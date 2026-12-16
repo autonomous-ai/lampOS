@@ -4,7 +4,7 @@
 //! `onboarding.done` is pushed. Only the four walk steps
 //! (`pai_msgs::OnboardingPending::steps_ended`), each with the walk's own
 //! outcome (`done`, `skipped`, `failed` or `not_available`) and its end in
-//! Unix ms; with the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), also
+//! Unix ms; with the voice's `PAI_ONBOARDING_WALK_V2` on (#8871), also
 //! `try_skill` and `make_skill`, and a step left for later as `later`. No
 //! names, no words.
 //!
@@ -19,7 +19,7 @@
 //! first looked at (ended offline) is let go. Behind `onboarding.done`'s
 //! place, and never holds `onboarding.done` up.
 //!
-//! With the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), the step Lamp
+//! With the voice's `PAI_ONBOARDING_WALK_V2` on (#8871), the step Lamp
 //! asks is told too, once, as soon as it is on the heartbeat, with
 //! `outcome` `asked` and `at` when it was asked ([`with_asked`]): the voice
 //! puts it there when the step's ask starts playing (the owner, 30 Nov:

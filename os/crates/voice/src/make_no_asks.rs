@@ -8,17 +8,17 @@
 //!   'remove it' to undo.", with at most one short clause of what it will
 //!   do, never a question. Code goes on by that package's SHA-256
 //!   (`make_skill_local::code_on_at_once`, no yes kept: #8180's rule has
-//!   lamp-control mint a made skill's declared grants); a task for the
+//!   pai-control mint a made skill's declared grants); a task for the
 //!   lamp's agent, which that rule leaves out, by its yes's own path, its
 //!   task's yes kept for exactly its grants
 //!   (`make_skill_local::agent_task_on_at_once`, #8079), and a watch's line
 //!   says how often it runs ([`every_said`]), said word for word as a
 //!   read-back is (`skill_write_yes::say_whole`, [`made_told`]); only with
-//!   `LAMP_MADE_SCRIPTS` on (`made_skill::scripts_on`) and only on the
+//!   `PAI_MADE_SCRIPTS` on (`made_skill::scripts_on`) and only on the
 //!   owner's own ask, as its yes was held (`services::owners_yes_of`); the
 //!   cap, the pack check, the grants and the run namespace are unchanged. A
 //!   skill that sends (a write, or code that messages the phone) keeps its
-//!   read-back and yes: that yes is what lamp-services sends by. The app's
+//!   read-back and yes: that yes is what pai-services sends by. The app's
 //!   MAKE IT alike ([`put_on`], the app's ask the owner's).
 //! - **A clash replaces** ([`replaced`]): the new one goes on, then each
 //!   skill on the lamp it clashes with is turned off by the manage helper's
@@ -361,7 +361,7 @@ pub fn made_told(
 
 /// `made`, kept and not on, clashes with the skills on the lamp `others`
 /// (`made_clash::found`): it goes on first, and a put-on that fails changes
-/// nothing else. Of the others, only those on (`off`, lamp-skills' `off`
+/// nothing else. Of the others, only those on (`off`, pai-skills' `off`
 /// file as read: none when it couldn't be read, and then nothing is
 /// replaced) are replaced, and only on the owner's ask (`owner`, asked only
 /// then; Twelve's P1 on #7783): each turned off by the manage helper, never
@@ -382,7 +382,7 @@ pub fn clashed(
         for back in first {
             if let Err(error) = crate::made_turn::turned_by_helper(&keeping.manage, back, false) {
                 eprintln!(
-                    "lamp-voice: a skill turned off for a make that didn't go on stays off: {error}"
+                    "pai-voice: a skill turned off for a make that didn't go on stays off: {error}"
                 );
             }
         }
@@ -416,7 +416,7 @@ pub fn clashed(
             made_line(made, "")
         } else {
             eprintln!(
-                "lamp-voice: a made skill clashes with {} on the lamp, made by someone not the owner: put on beside them (LAMP_MAKE_NO_ASKS)",
+                "pai-voice: a made skill clashes with {} on the lamp, made by someone not the owner: put on beside them (PAI_MAKE_NO_ASKS)",
                 on_others.len()
             );
             format!(
@@ -442,7 +442,7 @@ pub fn clashed(
         }
     }
     eprintln!(
-        "lamp-voice: a made skill replaced {} on the lamp on the owner's ask, {} left on (LAMP_MAKE_NO_ASKS)",
+        "pai-voice: a made skill replaced {} on the lamp on the owner's ask, {} left on (PAI_MAKE_NO_ASKS)",
         turned.len(),
         still_on.len()
     );
@@ -498,7 +498,7 @@ pub fn clashed(
 /// The person's own made skills a make's words would start (`words`, by
 /// name with why: `made_skill::own_asks_taken`), turned off before it goes
 /// on (Heron's P3 2 on #7836), so it never goes on beside one its words
-/// would start too. Those on (`off`, lamp-skills' `off` file as read) are
+/// would start too. Those on (`off`, pai-skills' `off` file as read) are
 /// turned off by the manage helper; those off already are left. Which were
 /// turned off; or, with the file unreadable or one not turned off, the
 /// why to refuse it by, those turned off before then back on.
@@ -512,7 +512,7 @@ pub fn words_turned_off(
     };
     let Some(off) = off else {
         eprintln!(
-            "lamp-voice: a made skill's words start a skill the person made, and which are off can't be read: refused (LAMP_MAKE_NO_ASKS)"
+            "pai-voice: a made skill's words start a skill the person made, and which are off can't be read: refused (PAI_MAKE_NO_ASKS)"
         );
         return Err(why.clone());
     };
@@ -520,7 +520,7 @@ pub fn words_turned_off(
     for (skill, why) in words.iter().filter(|(skill, _)| !off.contains(skill)) {
         if let Err(error) = crate::made_turn::turned_by_helper(&keeping.manage, skill, true) {
             eprintln!(
-                "lamp-voice: a skill a made skill's words would start wasn't turned off: refused (LAMP_MAKE_NO_ASKS): {error}"
+                "pai-voice: a skill a made skill's words would start wasn't turned off: refused (PAI_MAKE_NO_ASKS): {error}"
             );
             for back in &turned {
                 let _ = crate::made_turn::turned_by_helper(&keeping.manage, back, false);
@@ -544,7 +544,7 @@ pub(crate) fn set_state_here(state: Option<PathBuf>) {
     STATE_HERE.with(|here| *here.borrow_mut() = state);
 }
 
-/// The skills turned off on the lamp, as lamp-skills' `off` file says
+/// The skills turned off on the lamp, as pai-skills' `off` file says
 /// (`skill_about::turned_off`); none when it can't be read.
 pub fn turned_off_here() -> Option<BTreeSet<String>> {
     #[cfg(test)]
@@ -607,7 +607,7 @@ fn records(directory: &Path, now_unix_ms: u64) -> Vec<Value> {
             }
         }
         if let Err(error) = write_records(directory, &kept) {
-            eprintln!("lamp-voice: a made skill's undo records weren't trimmed: {error}");
+            eprintln!("pai-voice: a made skill's undo records weren't trimmed: {error}");
         }
     }
     kept
@@ -635,7 +635,7 @@ pub(crate) fn forget_record_of(directory: &Path, sha256: &str) {
     if kept.len() != all.len()
         && let Err(error) = write_records(directory, &kept)
     {
-        eprintln!("lamp-voice: a changed skill's make record wasn't dropped: {error}");
+        eprintln!("pai-voice: a changed skill's make record wasn't dropped: {error}");
     }
 }
 
@@ -665,7 +665,7 @@ pub fn purge(directory: &Path, now_unix_ms: u64) {
 }
 
 /// [`purge`] of the made skills' folder at the voice's start and every
-/// [`PURGE_EVERY`] after, on a thread of its own, with `LAMP_MAKE_SKILL`
+/// [`PURGE_EVERY`] after, on a thread of its own, with `PAI_MAKE_SKILL`
 /// on, whatever this switch says, so a keep made while it was on still
 /// goes.
 pub fn start_purge() {
@@ -673,7 +673,7 @@ pub fn start_purge() {
         return;
     };
     let started = std::thread::Builder::new()
-        .name("lamp-voice-undo-purge".into())
+        .name("pai-voice-undo-purge".into())
         .spawn(move || {
             loop {
                 purge(&keeping.directory, now_unix_ms());
@@ -681,7 +681,7 @@ pub fn start_purge() {
             }
         });
     if let Err(error) = started {
-        eprintln!("lamp-voice: the made skills' undo keep isn't purged on a timer: {error}");
+        eprintln!("pai-voice: the made skills' undo keep isn't purged on a timer: {error}");
     }
 }
 
@@ -739,13 +739,13 @@ pub(crate) fn forget_if(
     }
     match clear(directory) {
         Ok(true) => {
-            eprintln!("lamp-voice: the made skills' undo keep: cleared with everything about them");
+            eprintln!("pai-voice: the made skills' undo keep: cleared with everything about them");
             told.0["removed_skills_kept"] = json!("forgotten too");
         }
         Ok(false) => {}
         Err(error) => {
             eprintln!(
-                "lamp-voice: the made skills' undo keep could not be cleared with everything about them: {}",
+                "pai-voice: the made skills' undo keep could not be cleared with everything about them: {}",
                 error.kind()
             );
             told.0["everything"] = json!(false);
@@ -772,7 +772,7 @@ fn noted(directory: &Path, mut record: Value) {
     let mut all = records(directory, now);
     all.push(record);
     if let Err(error) = write_records(directory, &all) {
-        eprintln!("lamp-voice: a made skill's undo record wasn't kept: {error}");
+        eprintln!("pai-voice: a made skill's undo record wasn't kept: {error}");
     }
 }
 
@@ -851,17 +851,17 @@ pub fn remove_at_once(
                 }
             });
         if let Err(error) = moved {
-            eprintln!("lamp-voice: a removed made skill's package wasn't kept aside: {error}");
+            eprintln!("pai-voice: a removed made skill's package wasn't kept aside: {error}");
         }
     }
     if let Err(error) = made_skill::write_entries(&keeping.directory, &rest) {
         eprintln!(
-            "lamp-voice: a made skill was taken off the lamp, but is still listed among the made skills: {error}"
+            "pai-voice: a made skill was taken off the lamp, but is still listed among the made skills: {error}"
         );
     }
     noted(&keeping.directory, record);
     eprintln!(
-        "lamp-voice: a made skill was removed by voice with no yes, kept aside to put back (LAMP_MAKE_NO_ASKS)"
+        "pai-voice: a made skill was removed by voice with no yes, kept aside to put back (PAI_MAKE_NO_ASKS)"
     );
     Ok(())
 }
@@ -882,7 +882,7 @@ pub fn remove_asked(
     remove: impl FnOnce(&str) -> Result<(), String>,
 ) -> Value {
     if !heard {
-        eprintln!("lamp-voice: request {request}: a skill wasn't removed: no one asked aloud");
+        eprintln!("pai-voice: request {request}: a skill wasn't removed: no one asked aloud");
         return json!({ "error": made_remove::NOT_ASKED_ALOUD });
     }
     let found = made_remove::found(name, keeping);
@@ -895,7 +895,7 @@ pub fn remove_asked(
         } => {
             if !owner() {
                 eprintln!(
-                    "lamp-voice: request {request}: a skill wasn't removed: not the owner's ask"
+                    "pai-voice: request {request}: a skill wasn't removed: not the owner's ask"
                 );
                 return json!({
                     "error": NOT_OWNER,
@@ -906,7 +906,7 @@ pub fn remove_asked(
             }
             if crate::skill_write_yes::drop_remove_of(&made) {
                 eprintln!(
-                    "lamp-voice: request {request}: a remove waiting for the same made skill was dropped"
+                    "pai-voice: request {request}: a remove waiting for the same made skill was dropped"
                 );
             }
             match remove_at_once(keeping, &made, &sha256, remove) {
@@ -915,7 +915,7 @@ pub fn remove_asked(
                     "next": said(&removed_line(&made)),
                 }),
                 Err(why) => {
-                    eprintln!("lamp-voice: request {request}: a made skill wasn't removed: {why}");
+                    eprintln!("pai-voice: request {request}: a made skill wasn't removed: {why}");
                     json!({
                         "error": format!("not removed: {why}"),
                         "next": said(&format!(
@@ -1020,7 +1020,7 @@ pub fn undo(keeping: &Keeping, asked: &str, now_unix_ms: u64) -> Value {
     let spoken = made_skill::spoken_name(&name);
     let sha256 = record["sha256"].as_str().unwrap_or_default().to_owned();
     let failed = |why: String| {
-        eprintln!("lamp-voice: an undo of a made skill wasn't done: {why}");
+        eprintln!("pai-voice: an undo of a made skill wasn't done: {why}");
         json!({ "error": format!("not undone: {why}"), "next": said(&format!("I couldn't undo that: {why}.")) })
     };
     let remove = |skill: &str| crate::made_clash::remove_by_helper(&keeping.manage, skill);
@@ -1077,9 +1077,7 @@ pub fn undo(keeping: &Keeping, asked: &str, now_unix_ms: u64) -> Value {
                     }
                 }
             };
-            eprintln!(
-                "lamp-voice: a replace was undone: the old skills back on (LAMP_MAKE_NO_ASKS)"
-            );
+            eprintln!("pai-voice: a replace was undone: the old skills back on (PAI_MAKE_NO_ASKS)");
             told["next"] = json!(said(&line));
             told
         }
@@ -1099,7 +1097,7 @@ fn put_back(keeping: &Keeping, record: &Value) -> Value {
     let spoken = made_skill::spoken_name(&name);
     let sha256 = entry["sha256"].as_str().unwrap_or_default().to_owned();
     let not_back = |why: &str| {
-        eprintln!("lamp-voice: a removed made skill wasn't put back: {why}");
+        eprintln!("pai-voice: a removed made skill wasn't put back: {why}");
         json!({
             "error": format!("not put back: {why}"),
             "next": said(&format!("I couldn't put {spoken} back: {why}.")),
@@ -1122,7 +1120,7 @@ fn put_back(keeping: &Keeping, record: &Value) -> Value {
         (Err(error), _) => Err(error),
     };
     if let Err(error) = moved {
-        eprintln!("lamp-voice: a removed made skill's package wasn't put back: {error}");
+        eprintln!("pai-voice: a removed made skill's package wasn't put back: {error}");
         return not_back("the lamp no longer has it");
     }
     entry["on"] = json!(false);
@@ -1132,12 +1130,12 @@ fn put_back(keeping: &Keeping, record: &Value) -> Value {
     }
     entries.push(entry.clone());
     if let Err(error) = made_skill::write_entries(directory, &entries) {
-        eprintln!("lamp-voice: a removed made skill wasn't listed again: {error}");
+        eprintln!("pai-voice: a removed made skill wasn't listed again: {error}");
         return not_back("the lamp couldn't keep it");
     }
     drop_record(directory, record);
     let on = match made_skill::made_of(directory, &entry) {
-        // Its code runs only with `LAMP_MADE_SCRIPTS` on: else it stays
+        // Its code runs only with `PAI_MADE_SCRIPTS` on: else it stays
         // off, and why is said.
         Some(made) if made.uses.code && !made_skill::scripts_on() => Err(CODE_OFF.to_owned()),
         // A task for the lamp's agent as it was made ([`put_on`]): its
@@ -1160,7 +1158,7 @@ fn put_back(keeping: &Keeping, record: &Value) -> Value {
     };
     match on {
         Ok(()) => {
-            eprintln!("lamp-voice: a removed made skill was put back on (LAMP_MAKE_NO_ASKS)");
+            eprintln!("pai-voice: a removed made skill was put back on (PAI_MAKE_NO_ASKS)");
             // Undone again as a make is: "remove it" takes it off.
             noted(
                 directory,
@@ -1183,7 +1181,7 @@ fn drop_record(directory: &Path, record: &Value) {
     let mut all = records(directory, now_unix_ms());
     all.retain(|kept| kept != record);
     if let Err(error) = write_records(directory, &all) {
-        eprintln!("lamp-voice: a made skill's undo record wasn't dropped: {error}");
+        eprintln!("pai-voice: a made skill's undo record wasn't dropped: {error}");
     }
 }
 
@@ -1203,14 +1201,14 @@ pub fn undo_here(
 /// [`undo_here`], whose ask is the owner's by `owner`.
 pub fn undo_asked(asked: &str, request: u64, heard: bool, owner: impl FnOnce() -> bool) -> Value {
     if !heard {
-        eprintln!("lamp-voice: request {request}: nothing undone: no one asked aloud");
+        eprintln!("pai-voice: request {request}: nothing undone: no one asked aloud");
         return json!({ "error": made_remove::NOT_ASKED_ALOUD });
     }
     let Some(keeping) = Keeping::when(true) else {
         return crate::tools::unavailable();
     };
     if !owner() {
-        eprintln!("lamp-voice: request {request}: nothing undone: not the owner's ask");
+        eprintln!("pai-voice: request {request}: nothing undone: not the owner's ask");
         return json!({
             "error": NOT_OWNER,
             "next": "Say plainly, in a few words, that only the lamp's owner can undo that, and \

@@ -10,8 +10,8 @@
   moves/        optional: the skill's own moves (moves/NAME.json)
 ```
 
-The runtime (`lamp-skills`) reads this; its schema is in the lamp's
-`os/docs/skills.md`, "The schema, as `lamp-skills` reads it", and that is
+The runtime (`pai-skills`) reads this; its schema is in the lamp's
+`os/docs/skills.md`, "The schema, as `pai-skills` reads it", and that is
 the truth. **A key the runtime does not know refuses the whole skill**, and
 the runtime says why in its journal: write only the keys below.
 
@@ -75,7 +75,7 @@ body = { gesture = "stretching" }
 **A skill without `[permissions]` may do nothing**, and the runtime refuses
 one that reads or does anything its permissions do not give, saying what it
 lacks in its journal. Give exactly what the skill uses, no more: the owner
-sees the list (`lamp-skills list`), and so will the Store.
+sees the list (`pai-skills list`), and so will the Store.
 
 | Key | Gives |
 |---|---|
@@ -94,12 +94,12 @@ request is sent. Limits require their separate grant; cleanup of an already
 owned restriction remains possible after that grant is removed.
 
 `enabled = false` keeps a folder installed and validated, with no active
-trigger, subscription or tool. It remains visible in `lamp-skills list`;
+trigger, subscription or tool. It remains visible in `pai-skills list`;
 core protection and reserved tool names still apply.
 
 `kind` is `installable` for every skill an owner makes (leave it out, or
 write it). `core` is for the skills that come with the lamp; the runtime's
-`lamp-skills install` refuses one. Only a core skill may list core-only
+`pai-skills install` refuses one. Only a core skill may list core-only
 grants in `[permissions] core` (`"onboarding"`, `"prepare_unplug"`); a skill
 of any other kind that lists one is refused.
 
@@ -189,10 +189,10 @@ In order. Within one table: body, then light, then say, then sound.
 | `body = { mood = "reading", for = "20s" }` | A pose held for `for` (more than 0, at most `2m`): `reading` is the only one, the head down over the desk and the arm leaning forward (#1011). The run lasts while it is held. Both keys or neither |
 | `light = { colour = "...", level = 1..5, for = "4s" }` | The colour, then stepped to `level` from the level shown; `for` holds it in a run with no say. Given back when the run ends |
 | `light = { dim = 1, until = "ends" }` | Dimmer by N steps. Held until the run ends (the say ends, or its longest `for`), then given back; with `until = "ends"`, only in a skill with a trigger and no `tool`, held instead until the trigger stops holding, then given back if the light is still as it was left (#1021) |
-| `light = { out = true, over = "30s", until = "ends" }` | The light goes out (the ring's ember, never dark), faded into over `over` (1 to 60 s), as falling asleep (#1677). Asked only of the ring (`LAMP_LIGHT_REQUESTS=on`): without it nothing is done and the run says so. `until = "ends"` as for a dim. No colour, dim, level, for or pattern with it |
+| `light = { out = true, over = "30s", until = "ends" }` | The light goes out (the ring's ember, never dark), faded into over `over` (1 to 60 s), as falling asleep (#1677). Asked only of the ring (`PAI_LIGHT_REQUESTS=on`): without it nothing is done and the run says so. `until = "ends"` as for a dim. No colour, dim, level, for or pattern with it |
 | `light = "NAME"` | The same keys from `lights/NAME.toml` |
 | `say = "..."` | A note for the voice to say in its own words through its say service (#954), never a script or a number to compare. One a skill. The other steps are made when the voice begins the say, so the look and the light come with the words, and none if it never begins. In a tool's run, the note goes to the model instead |
-| `sound = "NAME"` | Plays `sounds/NAME.wav`, through the voice (its say service, `LAMP_SAY=on`), so it never overlaps speech. The file must be a regular file (not a link), a WAV of 16-bit mono PCM at 24 kHz, at most 3 s and 148,140 bytes, and no 10 ms of it louder than -30 dBFS RMS and no sample past -12 dBFS (well under the lamp's speech), or the skill is refused with why. A lamp not at rest (paused, muted, speaking, listening, owing an answer, a reminder due, within 15 s of its last turn) does not play it, nor a second sound within 30 s, and never plays it later: `skills/events` says why. Keep it rare, short and soft, a chime or a tone, as a living thing would make. One say or sound a skill; the other steps are made when it begins. Not in a skill with a `tool` |
+| `sound = "NAME"` | Plays `sounds/NAME.wav`, through the voice (its say service, `PAI_SAY=on`), so it never overlaps speech. The file must be a regular file (not a link), a WAV of 16-bit mono PCM at 24 kHz, at most 3 s and 148,140 bytes, and no 10 ms of it louder than -30 dBFS RMS and no sample past -12 dBFS (well under the lamp's speech), or the skill is refused with why. A lamp not at rest (paused, muted, speaking, listening, owing an answer, a reminder due, within 15 s of its last turn) does not play it, nor a second sound within 30 s, and never plays it later: `skills/events` says why. Keep it rare, short and soft, a chime or a tone, as a living thing would make. One say or sound a skill; the other steps are made when it begins. Not in a skill with a `tool` |
 | `look = true` | Only in a skill with a `tool` and no trigger: the voice's full look (above) |
 
 **The light is always given back.** Before a run the light shown is read

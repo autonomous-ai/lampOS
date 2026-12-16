@@ -1,4 +1,4 @@
-//! A yield's first words (#828, `LAMP_FIRST_WORDS=kept`): the detector keeps
+//! A yield's first words (#828, `PAI_FIRST_WORDS=kept`): the detector keeps
 //! 1.6 s of pre-roll with each block's own score, and a start the duplex rule
 //! marks as a yield begins 200 ms before the earliest speech-like block of
 //! it, never past a block heard without echo evidence. Every other start,

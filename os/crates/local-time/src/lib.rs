@@ -52,7 +52,7 @@ pub const QUIET_TO_MINUTE: u16 = 7 * 60;
 /// change helper): one line, `HH:MM-HH:MM`, root's, 0644, there only while
 /// they are on. Absent, or anything else, and the lamp has none. A reset
 /// wipes it.
-pub const QUIET_HOURS_FILE: &str = "/etc/lampOS/setup/quiet-hours";
+pub const QUIET_HOURS_FILE: &str = "/etc/pai/setup/quiet-hours";
 
 /// The most a kept window's file is read: one short line.
 const QUIET_FILE_MOST: u64 = 64;
@@ -250,7 +250,7 @@ impl LocalTime {
     }
 
     /// The zone itself, for a part that says a date or a time in it (a
-    /// calendar read-back, `lamp-services`): a fixed offset as a fixed zone,
+    /// calendar read-back, `pai-services`): a fixed offset as a fixed zone,
     /// the system's as it is now.
     pub fn time_zone(&self) -> TimeZone {
         match self {

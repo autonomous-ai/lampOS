@@ -1,5 +1,5 @@
 //! What a made skill may read of a linked service, and what of it is said
-//! (#5288): one rule, keyed by service, for `lamp-skills`' read step (what
+//! (#5288): one rule, keyed by service, for `pai-skills`' read step (what
 //! it takes and the lines it says) and the voice's made skills (the brief
 //! and the spoken yes). A later ruling for a service changes [`SPOKEN`]
 //! alone.
@@ -14,7 +14,7 @@
 //! - **Never a free-form read** (Thirteen's P2 on #5303): a GraphQL query,
 //!   any API path or an MCP tool's call can put any text where a title
 //!   goes, so a skill reads only fixed lists ([`FREE_FORM`]).
-//!   `lamp-services` holds both at its door ([`skill_read_refused`]).
+//!   `pai-services` holds both at its door ([`skill_read_refused`]).
 //! - **What is said**: the count, then one short line for each item: a
 //!   mail's sender and subject, an event's time and title, and for every
 //!   other service the item's title or name ([`TITLE_KEYS`]), never a body,
@@ -107,8 +107,8 @@ pub fn not_readable(code: &str) -> Option<String> {
 
 /// Why a made skill may not read `what` of `code`, or None when it may: a
 /// readable service, one of its fixed reads, never a whole text or a
-/// free-form read. `lamp-skills` and the voice hold a skill to it, and
-/// `lamp-services` holds every call from `lamp-skills` to it.
+/// free-form read. `pai-skills` and the voice hold a skill to it, and
+/// `pai-services` holds every call from `pai-skills` to it.
 pub fn skill_read_refused(code: &str, what: &str) -> Option<String> {
     if let Some(why) = not_readable(code) {
         return Some(why);

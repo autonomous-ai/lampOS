@@ -1,10 +1,10 @@
-//! A long held trigger kept across a short restart of lamp-skills
+//! A long held trigger kept across a short restart of pai-skills
 //! (`docs/skills.md`, "A hold kept across a restart").
 //!
 //! A trigger's `for` is counted in memory from when it began to hold
 //! (`since_us`, on the host's monotonic clock, which runs on through a
 //! restart of the program and begins again only at a reboot). Each update
-//! restarts lamp-skills, so without this a 50- or 90-minute sitting began
+//! restarts pai-skills, so without this a 50- or 90-minute sitting began
 //! again at every update (a product lamp, build 11756: restarted at 11:03,
 //! 11:03 and 11:39, and its water nudge rarely came).
 //!
@@ -306,7 +306,7 @@ impl Keeper {
                 if !self.faulted {
                     self.faulted = true;
                     eprintln!(
-                        "lamp-skills: the holds not kept on {}: {error}; {said}",
+                        "pai-skills: the holds not kept on {}: {error}; {said}",
                         SkillHolds::TOPIC
                     );
                 }

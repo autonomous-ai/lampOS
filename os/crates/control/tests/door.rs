@@ -625,7 +625,7 @@ async fn the_admin_socket_says_which_streams_are_usable() {
 }
 
 /// The app must not read the admin socket as an open door: the clients answer says whether
-/// the door listens (false until lamp-control binds it; #5299, the App Only E2E on lamp-0c89).
+/// the door listens (false until pai-control binds it; #5299, the App Only E2E on lamp-0c89).
 #[tokio::test]
 async fn the_clients_answer_says_whether_the_door_listens() {
     let lamp = lamp("listening").await;
@@ -1207,7 +1207,7 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
 }
 
 /// `get` `body` follows the body as it moves (the local leader's run on
-/// lamp-75c9, 4 Nov): `body/joint_states` as lamp-body publishes it, 12.5 a
+/// lamp-75c9, 4 Nov): `body/joint_states` as pai-body publishes it, 12.5 a
 /// second with its declaration and a second's lifespan, each new position
 /// shown within a few of them, never held at an old one.
 #[tokio::test]
@@ -1474,7 +1474,7 @@ struct Helper {
 }
 
 /// A stand-in for root's manage helper, serving each connection on its own
-/// thread (nothing says the real one is serial), answering as lamp-skills
+/// thread (nothing says the real one is serial), answering as pai-skills
 /// would, `{"done": …}` or `{"refused": WHY}`. An install reads the kept
 /// files from `state`, as the helper does; an install and a list answer
 /// after `install_takes`.
@@ -1689,7 +1689,7 @@ async fn a_skill_is_pushed_in_parts_installed_by_the_helper_listed_removed_and_t
     );
 }
 
-/// A package as `lamp-skills pack` lays it out, tar of one skill's folder.
+/// A package as `pai-skills pack` lays it out, tar of one skill's folder.
 fn tar_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (path, bytes) in files {
@@ -2223,7 +2223,7 @@ async fn a_motion_is_told_finished_or_dropped_as_the_body_says() {
                     .telling_motions(gestures),
             )
         },
-        // As the product: rates off (lamp-control's default).
+        // As the product: rates off (pai-control's default).
         |door, _| door,
     )
     .await;
@@ -2505,7 +2505,7 @@ async fn the_lamp_says_its_pin_check_and_a_cancelled_code_pairs_nobody() {
         [("lamp".to_owned(), expected.clone())]
     );
     assert_eq!(server::spoken_pin(&lamp.identity.pin), expected);
-    // Without `say_pin`, nothing is said (the person's own `lamp-control
+    // Without `say_pin`, nothing is said (the person's own `pai-control
     // code` at the lamp), and no `pin_said`.
     let quiet = admin(&lamp, json!({"code": {"grants": ["light"]}})).await;
     assert!(quiet.get("pin_said").is_none(), "{quiet}");
@@ -2597,7 +2597,7 @@ async fn the_owner_takes_the_lamp_back_and_the_computers_stay_paired() {
 /// ten's 75c9 case (9 Nov, stable 10824): a computer paired with `hear`,
 /// subscribed to `phrase.heard` alone with one phrase, hears it when the
 /// voice publishes `voice/heard` as it does on a lamp: a declared
-/// `lamp_msgs/Speech`, finished, with its `request`, through the real bus
+/// `pai_msgs/Speech`, finished, with its `request`, through the real bus
 /// and `watch_bus`, not handed to `deliver` directly.
 #[tokio::test]
 async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
@@ -2751,6 +2751,52 @@ async fn agent_hello(socket: &mut AgentSocket) -> Value {
     agent_next(socket).await.expect("hello's answer")
 }
 
+/// Exercise the shipped link with a client that knows only the previous name.
+#[tokio::test]
+async fn the_old_local_agent_path_reaches_only_the_same_named_user() {
+    use std::os::unix::fs::{MetadataExt, symlink};
+
+    let previous = concat!("/run/", "lampos-agent/agent.sock");
+    let target = pai_control::agent::SOCKET;
+    assert_eq!(target, pai_msgs::local_agent::SOCKET);
+    let rule = format!("L+ {previous} - - - - {target}");
+    assert!(
+        include_str!("../../../deploy/product/pai.conf")
+            .lines()
+            .any(|line| line == rule)
+    );
+
+    for allowed in [true, false] {
+        let lamp = lamp(if allowed { "old-yes" } else { "old-no" }).await;
+        let old = lamp.dir.join(&previous[1..]);
+        let current = lamp.dir.join(&target[1..]);
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        symlink(&current, &old).unwrap();
+        assert!(!old.exists());
+        let gid = std::fs::metadata(&lamp.dir).unwrap().gid();
+        let listener = pai_control::agent::bind(&current, gid).unwrap();
+        let client = lamp.shared.ensure_local("agent", 1).unwrap();
+        let uid = my_uid(&lamp) + u32::from(!allowed);
+        tokio::spawn(server::serve_agent(
+            listener,
+            uid,
+            "agent".into(),
+            client,
+            lamp.shared.clone(),
+        ));
+        let result = tokio::time::timeout(Duration::from_secs(3), agent_connect(&old))
+            .await
+            .expect("peer check finished");
+        if allowed {
+            assert_eq!(agent_hello(&mut result.unwrap()).await["ok"], true);
+        } else {
+            assert!(result.is_err());
+        }
+        std::fs::remove_file(&current).unwrap();
+        assert!(tokio::net::UnixStream::connect(&old).await.is_err());
+    }
+}
+
 #[tokio::test]
 async fn the_local_agent_says_hello_with_no_key_and_has_only_the_first_grants() {
     let lamp = lamp("agent-hello").await;
@@ -2819,7 +2865,7 @@ fn only_the_named_users_uid_passes_not_lamposs() {
 #[tokio::test]
 async fn a_peer_with_another_uid_is_closed_before_a_byte_is_read() {
     let lamp = lamp("agent-uid").await;
-    // The lamp names a uid that is not this process's: this peer is "lampos".
+    // The lamp names a uid that is not this process's: this peer is "pai".
     let (path, _client) = agent_socket(&lamp, "agent", my_uid(&lamp) + 1).await;
     let refused = tokio::time::timeout(Duration::from_secs(3), agent_connect(&path))
         .await
@@ -2923,7 +2969,7 @@ async fn run_socket(lamp: &Lamp, named_uid: u32) -> std::path::PathBuf {
     tokio::spawn(server::serve_run(
         listener,
         named_uid,
-        "lampos".to_owned(),
+        "pai".to_owned(),
         lamp.shared.clone(),
     ));
     path
@@ -3060,7 +3106,7 @@ async fn a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says() {
 /// #8180: a make's tried run's `say` is answered `finished` at once while
 /// the voice holds its turn (the make's own, which waits on this try): it
 /// never reaches the voice, and the run's end tells it said and its exact
-/// words, which lamp-tasks gives the make as the try's first words.
+/// words, which pai-tasks gives the make as the try's first words.
 #[tokio::test]
 async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
     let dir = std::env::temp_dir().join(format!("lamp-control-tried-say-{}", std::process::id()));
@@ -3126,12 +3172,12 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
 /// #8180 (First's condition): a tried run's `say` is checked as the voice
 /// checks an exact line: one the voice would refuse (empty, blank, over
 /// its bound, a control character) is refused, never counted, so the try
-/// fails (lamp-tasks' `SAID_NOTHING`). The bound is the voice's own.
+/// fails (pai-tasks' `SAID_NOTHING`). The bound is the voice's own.
 #[tokio::test]
 async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
     let most = pai_voice::say::MOST_WORDS_BYTES;
     assert_eq!(pai_control::protocol::SAY_MAX_BYTES, most);
-    // The line lamp-control sends the voice for a computer's exact say.
+    // The line pai-control sends the voice for a computer's exact say.
     let line = |text: &str| {
         json!({"skill": "control", "text": text, "expires_in_ms": 30000, "exact": true, "by": "c_1"})
             .to_string()
@@ -3200,7 +3246,7 @@ async fn a_token_is_minted_only_from_the_owners_yes() {
         let bad = mint(&lamp, skill, run).await;
         assert!(bad["error"].as_str().unwrap().starts_with("mint:"), "{bad}");
     }
-    // What lamp-tasks says of the grants is no part of it: the yes decides.
+    // What pai-tasks says of the grants is no part of it: the yes decides.
     let said = admin(
         &lamp,
         json!({"mint": {"skill": "booth", "run": "r9", "grants": ["camera"]}}),
@@ -3924,7 +3970,7 @@ async fn app_ask(socket: &mut AgentSocket, frame: Value) -> Value {
 async fn an_app_hellos_with_its_manifests_grants_and_uses_the_ops_only_it_has() {
     let lamp = lamp("app-sock").await;
     let path = app_socket(&lamp, "apps.sock", is_demo).await;
-    // The owner's value, kept where lamp-cloud's op keeps it.
+    // The owner's value, kept where pai-cloud's op keeps it.
     std::fs::write(lamp.dir.join("app-settings.json"), r#"{"demo":{"loud":7}}"#).unwrap();
     let mut socket = agent_connect(&path).await.unwrap();
     // The app ops come after hello.
@@ -4198,7 +4244,7 @@ struct AppsHelper {
     installed: Vec<(String, String, String)>,
 }
 
-/// A fake `lamp-apps-manage`'s door verbs at `socket`: it reads the staged
+/// A fake `pai-apps-manage`'s door verbs at `socket`: it reads the staged
 /// file once and answers as the real one does.
 fn apps_helper(socket: &std::path::Path) -> Arc<std::sync::Mutex<AppsHelper>> {
     use std::io::{BufRead as _, Write as _};
@@ -4437,7 +4483,7 @@ async fn first_client(lamp: &Lamp) -> String {
     clients["clients"][0]["id"].as_str().unwrap().to_owned()
 }
 
-/// Heron's P1 on #8358, test 1 (lamp-control's half; the helper's stop and
+/// Heron's P1 on #8358, test 1 (pai-control's half; the helper's stop and
 /// start-all are `lamp-apps`' `pushed` tests), and P2's last part: a pushed
 /// app with `net` is said on with the internet named; its computer revoked,
 /// the apps' helper is asked `off_pushed_by` for it alone, and once it
@@ -4482,7 +4528,7 @@ async fn a_revoked_computers_pushed_apps_are_stopped_by_the_apps_helper() {
 }
 
 /// Heron's P1 on #8358, test 2: a revoke the apps' helper never answered
-/// (it was down, then lamp-control stopped) is kept, and told at the next
+/// (it was down, then pai-control stopped) is kept, and told at the next
 /// start; then nothing is owed.
 #[tokio::test]
 async fn a_revoke_the_apps_helper_never_heard_is_told_after_a_restart() {
@@ -4507,14 +4553,14 @@ async fn a_revoke_the_apps_helper_never_heard_is_told_after_a_restart() {
         pai_control::apps_owed::owed(&owed),
         std::slice::from_ref(&off)
     );
-    // lamp-control again, the same state folder, the helper up.
+    // pai-control again, the same state folder, the helper up.
     let (after, helper, _) = app_lamp_owing("app-push-restarted", owed.clone()).await;
     after.shared.tell_owed_app_changes();
     until_apps_asked(&helper, &off).await;
     until_owed_none(&owed).await;
 }
 
-/// Heron's P1 on #8358, test 3 (lamp-control's half; which app stops is
+/// Heron's P1 on #8358, test 3 (pai-control's half; which app stops is
 /// `lamp-apps`' `pushed` test): the owner drops `camera` from a pairing, and
 /// the apps' helper is asked to hold its pushed apps to the grants left.
 #[tokio::test]
@@ -4627,8 +4673,8 @@ async fn app_push_needs_the_helper() {
 }
 
 /// Seventh's P2 on #9130 (CLAUDE.md rule 7): `agent.task`'s round trips
-/// to lamp-tasks run off the door's lock. While one computer's task waits
-/// 1 s on a lamp-tasks that is slow to answer, another computer's light is
+/// to pai-tasks run off the door's lock. While one computer's task waits
+/// 1 s on a pai-tasks that is slow to answer, another computer's light is
 /// answered in under 100 ms, and the task's own answer still comes, to its
 /// own connection.
 // One thread, as the lamp's server runs (main.rs, `new_current_thread`):
@@ -4641,7 +4687,7 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
     ));
     let _ = std::fs::remove_dir_all(&tasks);
     std::fs::create_dir_all(&tasks).unwrap();
-    // lamp-tasks, slow: it reads the ask, holds 1 s, then closes unanswered.
+    // pai-tasks, slow: it reads the ask, holds 1 s, then closes unanswered.
     let slow = std::os::unix::net::UnixListener::bind(tasks.join("request.sock")).unwrap();
     std::thread::spawn(move || {
         for stream in slow.incoming().flatten() {
@@ -4681,7 +4727,7 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
     eprintln!(
         "a light with a task in flight answered in {took:?} (from the task's send, with a 20 ms wait)"
     );
-    // The task's answer: lamp-tasks never answered, so unreachable, to its own computer.
+    // The task's answer: pai-tasks never answered, so unreachable, to its own computer.
     let answer = next_within(&mut asker, Duration::from_secs(5)).await;
     assert_eq!(answer["re"], 3, "{answer}");
     assert_eq!(answer["ok"], false, "{answer}");
@@ -4689,7 +4735,7 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
     let _ = std::fs::remove_dir_all(&tasks);
 }
 
-/// A stand-in lamp-tasks for agent.task in `dir`: `status` and `targets`
+/// A stand-in pai-tasks for agent.task in `dir`: `status` and `targets`
 /// on request.sock; on app.sock a `prepare` held until `release` sends, and
 /// each op's name told on `asked`.
 fn held_lamp_tasks(
@@ -4723,7 +4769,7 @@ fn held_lamp_tasks(
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
             // A connection closed with no line: a confirm not sent (its grant
-            // taken back after the connect), as lamp-tasks would just close it.
+            // taken back after the connect), as pai-tasks would just close it.
             let Ok(op) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
@@ -4760,9 +4806,9 @@ async fn asked_within(
 
 /// The Reviewer's P2 on #9130, at the door's own entry points: computer C,
 /// paired with `agent` and subscribed to its tasks' news on one connection,
-/// asks a task; while lamp-tasks holds the prepare, C's key is paired again
+/// asks a task; while pai-tasks holds the prepare, C's key is paired again
 /// on another connection with a code that leaves `agent` out. The task is
-/// refused (`no_grant`), no confirm reaches lamp-tasks, and a task's news
+/// refused (`no_grant`), no confirm reaches pai-tasks, and a task's news
 /// sent to C through the server's own events reaches neither connection.
 #[tokio::test]
 async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
@@ -4817,9 +4863,9 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
     assert_eq!(
         asked_within(&asked, Duration::from_millis(500)).await,
         None,
-        "a confirm reached lamp-tasks after the key was paired again without agent"
+        "a confirm reached pai-tasks after the key was paired again without agent"
     );
-    // A task's news to C, as lamp-tasks' would come: on neither connection.
+    // A task's news to C, as pai-tasks' would come: on neither connection.
     let events = news.lock().unwrap().clone().unwrap();
     events(
         &client,

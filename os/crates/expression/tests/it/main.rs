@@ -1,4 +1,4 @@
-//! `lamp-expression`'s integration tests, one module a file, built as one binary so
+//! `pai-expression`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 //! `tests/runtime.rs` stays a binary of its own: it runs that binary again
 //! by a test's name, and its children share no process with other tests.

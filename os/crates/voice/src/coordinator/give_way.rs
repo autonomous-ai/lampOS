@@ -11,8 +11,8 @@
 //! The owner's Auto update (#8769): a round it switches gives way the same
 //! (`round.asked == "auto"`). By day the line is said once even with nobody
 //! near, so the room hears the lamp is updating; in the lamp's quiet hours
-//! (`pai_local_time::quiet_hours`, the one definition lamp-control and
-//! lamp-skills keep) only to someone near, as Update now's, and a line heard
+//! (`pai_local_time::quiet_hours`, the one definition pai-control and
+//! pai-skills keep) only to someone near, as Update now's, and a line heard
 //! is answered with it as above. At night "near" is only a turn under way or
 //! speech since the lamp first saw the round, so a "goodnight" said before it
 //! gets no unasked line.
@@ -28,10 +28,10 @@
 //! Off, an Auto update round says nothing, day or night, not even to someone
 //! who speaks during it (the product owner, 27 Nov: silent when off); a line
 //! heard is answered as any other, and the ring still shows the update
-//! (`LAMP_RING_UPDATE`). Update now's line is not this switch's.
+//! (`PAI_RING_UPDATE`). Update now's line is not this switch's.
 //!
 //! No switch of its own for Update now: lamp-update says this only with `LAMP_UPDATE_NOW`
-//! on, and lamp-cloud asks for it only with its own.
+//! on, and pai-cloud asks for it only with its own.
 use pai_msgs::UpdateStatus;
 
 /// How often `update/status` is read: well within lamp-update's 3 s of
@@ -51,7 +51,7 @@ pub(super) fn giving_way(status: &UpdateStatus) -> Option<u64> {
 }
 
 /// Auto update's unasked lines, `on` exactly; off unless set (#8769).
-pub const SAY_SWITCH: &str = "LAMP_UPDATE_AUTO_SAY";
+pub const SAY_SWITCH: &str = "PAI_UPDATE_AUTO_SAY";
 
 /// A done line not said by then is dropped: it is about the update just
 /// over, never one long ago.
@@ -124,7 +124,7 @@ impl GiveWay {
     pub(super) fn from_environment() -> Self {
         Self {
             bus: pai_bus::Bus::from_environment().ok(),
-            tell: std::env::var(SAY_SWITCH).is_ok_and(|value| value == "on"),
+            tell: pai_env::var(SAY_SWITCH).is_ok_and(|value| value == "on"),
             ..Self::default()
         }
     }
@@ -188,7 +188,7 @@ impl GiveWay {
         self.quiet_hours = quiet_hours;
         if round.is_some() && round != self.round {
             eprintln!(
-                "lamp-voice: {}: giving way before the switch",
+                "pai-voice: {}: giving way before the switch",
                 if self.auto {
                     "Auto update"
                 } else {

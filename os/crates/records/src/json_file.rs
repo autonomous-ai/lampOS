@@ -272,7 +272,7 @@ fn set_aside_report(
     let kept = format!("{}.newer-{tag}-{at_unix_s}", name.to_str().unwrap());
     fs::renameat_with(dir, name, dir, kept.as_str(), RenameFlags::NOREPLACE)?;
     fs::fsync(dir)?;
-    eprintln!("lamp-records: cleanup result {why}; kept as {kept}; awaiting a new cleanup result");
+    eprintln!("pai-records: cleanup result {why}; kept as {kept}; awaiting a new cleanup result");
     Ok(())
 }
 

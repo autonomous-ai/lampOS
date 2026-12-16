@@ -189,9 +189,9 @@ cargo test -p pai-voice --release --target aarch64-unknown-linux-gnu --locked --
 
 Both release-build binaries were inspected as ARM aarch64 ELF executables:
 
-- `lamp-voice` SHA256:
+- `pai-voice` SHA256:
   `30e2c34b105fb561ed547cc9c7f85663250daeea81b2a45d4072cc76287f6d5a`.
-- `lamp-voice-eval` SHA256:
+- `pai-voice-eval` SHA256:
   `32adfe2f13e2be3317fcec1b9513b2b8434919a39b7f04d5e40a9d36a10f1460`.
 
 Later package-specific test compilation replaced `release/lamp-voice`; its final

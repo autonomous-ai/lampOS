@@ -3,11 +3,11 @@
 //!
 //! A cut-in heard as nothing the conversation could mean (another script,
 //! a number alone, no English word: `crate::not_speech`) is held, and with
-//! `LAMP_OTHER_LANGUAGE=sorry` the model is asked to say "Sorry?"
+//! `PAI_OTHER_LANGUAGE=sorry` the model is asked to say "Sorry?"
 //! (`crate::speak_up::ASK_AGAIN_NOTE`). Of the 59 times it was asked since
 //! 16 October, the model said it 13 times and went back to its story about
 //! 40: its answer to the misheard line, held, is in its context as said,
-//! and it goes on with it. With `LAMP_MISHEARD_HUM=on` no model turn is
+//! and it goes on with it. With `PAI_MISHEARD_HUM=on` no model turn is
 //! made for the misheard line. The lamp hums the head tap's "hm?" with the
 //! listening face as soon as the turn is over, as a person or a pet does
 //! when they didn't catch you, and the model is told so beside the next

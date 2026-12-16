@@ -1,5 +1,7 @@
 # Habit Tracking
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Habit tracking adds **predictive behavior** to Lamp's wellbeing and music systems. Instead of only reacting to events (threshold nudges, mood-based music), Lamp learns personal patterns over time and acts proactively.
 
 ## How It Works

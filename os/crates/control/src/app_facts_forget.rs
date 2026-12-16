@@ -1,11 +1,11 @@
 //! A removed app's facts in Lamp's memory (#7415, C166, Friday's P2 on
 //! #8203): `app_forget` marks the app here (`--state-dir`'s [`PENDING`],
-//! 0600) before anything else of it goes, and a thread of lamp-control's
+//! 0600) before anything else of it goes, and a thread of pai-control's
 //! sends memory's `forget_app_facts` for `app:<name>` on its forget socket
 //! ([`SOCKET`], which takes this op and `forget_person` only) at once and
 //! every [`RETRY_EVERY`] after, until memory answers `ok`; only then is the
 //! mark let go. So a remove forgets the app's facts even while memory, the
-//! voice or the bus is down, and across a restart of lamp-control. While a
+//! voice or the bus is down, and across a restart of pai-control. While a
 //! mark is pending the app's new facts are refused (a reinstall's facts
 //! would be forgotten with the old). The journal says the app and the
 //! count, never a fact.
@@ -17,8 +17,8 @@ use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Memory's forget socket (`lamp-memory --forget-socket`, group `lampos`).
-pub const SOCKET: &str = "/run/lampos-memory/forget.sock";
+/// Memory's forget socket (`pai-memory --forget-socket`, group `lampos`).
+pub const SOCKET: &str = "/run/pai-memory/forget.sock";
 /// The pending marks, in `--state-dir`.
 pub const PENDING: &str = "app-facts-forget.json";
 /// How often the pending forgets are tried again.
@@ -82,7 +82,7 @@ fn unmark(state: &Path, name: &str) {
     if names.remove(name)
         && let Err(why) = write(state, &names)
     {
-        eprintln!("lamp-control: app {name}: {why}");
+        eprintln!("pai-control: app {name}: {why}");
     }
 }
 
@@ -127,12 +127,12 @@ pub fn run(state: &Path, socket: &Path) -> usize {
         match ask(socket, &name) {
             Ok(removed) => {
                 unmark(state, &name);
-                eprintln!("lamp-control: app {name} removed: {removed} of its facts forgotten");
+                eprintln!("pai-control: app {name} removed: {removed} of its facts forgotten");
             }
             Err(why) => {
                 left += 1;
                 eprintln!(
-                    "lamp-control: app {name} removed: its facts are not forgotten yet, tried again in {} s: {why}",
+                    "pai-control: app {name} removed: its facts are not forgotten yet, tried again in {} s: {why}",
                     RETRY_EVERY.as_secs()
                 );
             }
@@ -166,7 +166,7 @@ pub fn start(state: PathBuf, socket: PathBuf, every: Duration) -> Option<mpsc::S
     match spawned {
         Ok(_) => Some(kick),
         Err(error) => {
-            eprintln!("lamp-control: a removed app's facts are not forgotten: {error}");
+            eprintln!("pai-control: a removed app's facts are not forgotten: {error}");
             None
         }
     }

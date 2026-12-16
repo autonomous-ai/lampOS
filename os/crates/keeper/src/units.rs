@@ -5,24 +5,40 @@ use pai_msgs::Health;
 use std::process::Command;
 
 /// The unit that is the whole lamp.
-pub const LAMP: &str = "lampos.target";
-/// What `status` asks systemd about: every lampOS part, and the lamp.
-pub const PATTERNS: [&str; 2] = ["lamp-*", LAMP];
+pub const LAMP: &str = "pai.target";
+/// What `status` asks systemd about: every part, the updater (which keeps
+/// its old unit names), and the lamp.
+pub const PATTERNS: [&str; 3] = ["pai-*", "lamp-update*", LAMP];
 /// The properties `status` reads.
 const PROPERTIES: &str = "--property=Id,LoadState,ActiveState,SubState,ExecStart";
 
-/// The unit of a part, or of the lamp: `body` is `lamp-body.service`.
+/// The updater keeps its old unit names for now: `lamp-update.service` and
+/// the units beside it (`lamp-update-apply`, `lamp-update-back`).
+fn keeps_old_name(part: &str) -> bool {
+    part == "update" || part.starts_with("update-")
+}
+
+/// The unit of a part, or of the lamp: `body` is `pai-body.service`, and
+/// `update` is `lamp-update.service`.
 pub fn unit_of(part: &str) -> String {
     if part == "lamp" {
         LAMP.to_owned()
-    } else {
+    } else if keeps_old_name(part) {
         format!("lamp-{part}.service")
+    } else {
+        format!("pai-{part}.service")
     }
 }
 
-/// The part a unit is, if it is one: `lamp-body.service` is `body`.
+/// The part a unit is, if it is one: `pai-body.service` is `body`, and
+/// `lamp-update.service` is `update`. A renamed part's old unit name is no
+/// part: nothing installs it any more.
 pub fn part_of(unit: &str) -> Option<&str> {
-    unit.strip_prefix("lamp-")?.strip_suffix(".service")
+    let name = unit.strip_suffix(".service")?;
+    name.strip_prefix("pai-").or_else(|| {
+        name.strip_prefix("lamp-")
+            .filter(|part| keeps_old_name(part))
+    })
 }
 
 /// A part's name as a person may give it on the command line: plain, so it
@@ -51,7 +67,7 @@ pub trait Systemd {
         Err("cannot reload".into())
     }
     /// `systemctl enable <unit>`: a part is wanted by the lamp through its
-    /// own `WantedBy=lampos.target`, which only enabling makes so.
+    /// own `WantedBy=pai.target`, which only enabling makes so.
     fn enable(&mut self, unit: &str) -> Result<(), String> {
         Err(format!("cannot enable {unit}"))
     }
@@ -136,7 +152,7 @@ pub struct Unit {
     pub active: String,
     pub sub: String,
     /// The build: the folder its program is in, when that is a hash, as the
-    /// lamp installs them (`/opt/lampOS/body/<sha256>/lamp-body`).
+    /// lamp installs them (`/opt/pai/body/<sha256>/pai-body`).
     pub build: Option<String>,
 }
 
@@ -166,7 +182,7 @@ pub fn parse_show(text: &str) -> Vec<Unit> {
     units
 }
 
-/// `{ path=/opt/lampOS/body/<hash>/lamp-body ; argv[]=... }` to `<hash>`.
+/// `{ path=/opt/pai/body/<hash>/pai-body ; argv[]=... }` to `<hash>`.
 fn build_of(exec_start: &str) -> Option<String> {
     let path = exec_start.split("path=").nth(1)?.split([' ', ';']).next()?;
     let folder = std::path::Path::new(path).parent()?.file_name()?.to_str()?;
@@ -174,7 +190,7 @@ fn build_of(exec_start: &str) -> Option<String> {
         .then(|| folder.to_owned())
 }
 
-/// What `lamp-keeper status` prints: a line for each unit, with its state,
+/// What `pai-keeper status` prints: a line for each unit, with its state,
 /// its build and its part's health.
 pub fn status_lines(units: &[Unit], health: Option<&Health>) -> String {
     let mut lines = String::new();
@@ -222,19 +238,19 @@ mod tests {
 
     /// As systemd 252 on a lamp prints it.
     const SHOW: &str = "\
-Id=lamp-body.service
+Id=pai-body.service
 LoadState=loaded
 ActiveState=active
 SubState=running
-ExecStart={ path=/opt/lampOS/body/d22c7fe890694663292020beb2639b09edfaa0141272188ba6ac58e6c24912a7/lamp-body ; argv[]=/opt/lampOS/body/d22c7fe890694663292020beb2639b09edfaa0141272188ba6ac58e6c24912a7/lamp-body --device /dev/ttyACM0 ; ignore_errors=no ; start_time=[Tue 2026-10-14 09:43:01 +07] ; stop_time=[n/a] ; pid=1234 ; code=(null) ; status=0/0 }
+ExecStart={ path=/opt/pai/body/d22c7fe890694663292020beb2639b09edfaa0141272188ba6ac58e6c24912a7/pai-body ; argv[]=/opt/pai/body/d22c7fe890694663292020beb2639b09edfaa0141272188ba6ac58e6c24912a7/pai-body --device /dev/ttyACM0 ; ignore_errors=no ; start_time=[Tue 2026-10-14 09:43:01 +07] ; stop_time=[n/a] ; pid=1234 ; code=(null) ; status=0/0 }
 
-Id=lamp-voice.service
+Id=pai-voice.service
 LoadState=loaded
 ActiveState=failed
 SubState=failed
-ExecStart={ path=/usr/local/bin/lamp-voice ; argv[]=/usr/local/bin/lamp-voice ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+ExecStart={ path=/usr/local/bin/pai-voice ; argv[]=/usr/local/bin/pai-voice ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
 
-Id=lampos.target
+Id=pai.target
 LoadState=not-found
 ActiveState=inactive
 SubState=dead
@@ -247,7 +263,7 @@ SubState=dead
         assert_eq!(
             units[0],
             Unit {
-                id: "lamp-body.service".into(),
+                id: "pai-body.service".into(),
                 load: "loaded".into(),
                 active: "active".into(),
                 sub: "running".into(),
@@ -284,7 +300,7 @@ SubState=dead
         assert_eq!(
             lines[0],
             [
-                "lamp-body.service",
+                "pai-body.service",
                 "active/running",
                 "d22c7fe89069",
                 "warn:",
@@ -295,19 +311,26 @@ SubState=dead
         );
         assert_eq!(
             lines[1],
-            ["lamp-voice.service", "failed/failed", "-", "missing"]
+            ["pai-voice.service", "failed/failed", "-", "missing"]
         );
-        assert_eq!(lines[2], ["lampos.target", "not-found", "-", "-"]);
+        assert_eq!(lines[2], ["pai.target", "not-found", "-", "-"]);
         let unknown = status_lines(&parse_show(SHOW), None);
         assert!(unknown.lines().next().unwrap().ends_with("unknown"));
     }
 
     #[test]
     fn parts_and_units_name_each_other() {
-        assert_eq!(unit_of("body"), "lamp-body.service");
-        assert_eq!(unit_of("lamp"), "lampos.target");
-        assert_eq!(part_of("lamp-body.service"), Some("body"));
-        assert_eq!(part_of("lampos.target"), None);
+        assert_eq!(unit_of("body"), "pai-body.service");
+        assert_eq!(unit_of("lamp"), "pai.target");
+        assert_eq!(part_of("pai-body.service"), Some("body"));
+        assert_eq!(part_of("pai.target"), None);
+        // The updater keeps its old unit names; a renamed part's old name is no part.
+        assert_eq!(unit_of("update"), "lamp-update.service");
+        assert_eq!(unit_of("update-back"), "lamp-update-back.service");
+        assert_eq!(part_of("lamp-update.service"), Some("update"));
+        assert_eq!(part_of("lamp-update-apply.service"), Some("update-apply"));
+        assert_eq!(part_of("lamp-body.service"), None);
+        assert!(PATTERNS.contains(&"pai-*") && PATTERNS.contains(&"lamp-update*"));
         assert!(is_part_name("turn-end"));
         for refused in ["", "Body", "../x", "a b", "body.service", "x;y"] {
             assert!(!is_part_name(refused), "{refused}");

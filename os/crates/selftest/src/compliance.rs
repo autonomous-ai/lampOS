@@ -28,9 +28,9 @@ fn snapshot(bus: &Bus, robot: &RobotFile, units: &[String]) -> Result<Vec<String
     let message = bus
         .latest(Health::TOPIC)
         .map_err(|e| e.to_string())?
-        .ok_or("no lamp/health report")?;
+        .ok_or("no robot/health report")?;
     if message.expired || message.header.source != "health" {
-        return Err("no current lamp/health from health".into());
+        return Err("no current robot/health from health".into());
     }
     let health = message.parse::<Health>().map_err(|e| e.to_string())?;
     health.check().map_err(|e| e.to_string())?;
@@ -113,21 +113,30 @@ fn compare(robot: &RobotFile, health: &Health, units: &[String]) -> Vec<String> 
                 errors.push(format!("{} has no fresh {owner} diagnostic", part.as_str()));
             }
         } else {
-            let primary = format!("lamp-{}.service", part.as_str());
-            for unit in units.iter().filter(|u| {
-                **u == primary
-                    || match part {
-                        Part::Eyes => u.starts_with("lamp-eyes-camera@"),
-                        Part::Body => *u == "lamp-body-port.service",
-                        Part::Air => *u == "lamp-air-clock.service",
-                        _ => false,
-                    }
-            }) {
+            // A leftover service from before the rename still drives hardware.
+            for unit in units.iter().filter(|unit| runs_part(unit, part)) {
                 errors.push(format!("undeclared {unit} is running"));
             }
         }
     }
     errors
+}
+
+fn runs_part(unit: &str, part: Part) -> bool {
+    let Some(name) = unit
+        .strip_prefix("pai-")
+        .or_else(|| unit.strip_prefix("lamp-"))
+        .and_then(|name| name.strip_suffix(".service"))
+    else {
+        return false;
+    };
+    name == part.as_str()
+        || match part {
+            Part::Eyes => name.starts_with("eyes-camera@"),
+            Part::Body => name == "body-port",
+            Part::Air => name == "air-clock",
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -166,7 +175,7 @@ mod tests {
         assert!(parse_units("").is_err());
         assert!(parse_units("Failed to connect to bus").is_err());
         let units = parse_units(
-            "lamp-health.service loaded active running lamp-body.service\n\
+            "pai-health.service loaded active running pai-body.service\n\
              lamp-body-helper.service loaded active running Helper",
         )
         .unwrap();
@@ -175,17 +184,45 @@ mod tests {
         assert!(compare(&robot, &health, &units).is_empty());
         let leaks = parse_units(
             "lamp-eyes-camera@42.service loaded active running Camera\n\
-             lamp-body.service loaded active running Arm",
+             pai-body.service loaded active running Arm",
         )
         .unwrap();
         let errors = compare(&robot, &health, &leaks);
         assert_eq!(errors.len(), 2);
-        assert!(errors.iter().any(|e| e.contains("lamp-body.service")));
+        assert!(errors.iter().any(|e| e.contains("pai-body.service")));
         assert!(
             errors
                 .iter()
                 .any(|e| e.contains("lamp-eyes-camera@42.service"))
         );
+    }
+
+    #[test]
+    fn undeclared_services_are_detected_under_both_names() {
+        let robot = sample("");
+        let health = reports(&["voice"]);
+        for prefix in ["pai", "lamp"] {
+            for name in [
+                "body",
+                "eyes-camera@42",
+                "body-port",
+                "air-clock",
+                "controls",
+            ] {
+                let unit = format!("{prefix}-{name}.service");
+                let expected = format!("undeclared {unit} is running");
+                assert_eq!(compare(&robot, &health, &[unit]), [expected]);
+            }
+            for name in [
+                "voice",
+                "body-helper",
+                "eyes-camera-helper@42",
+                "air-clockwork",
+            ] {
+                let unit = format!("{prefix}-{name}.service");
+                assert!(compare(&robot, &health, &[unit]).is_empty());
+            }
+        }
     }
 
     #[test]

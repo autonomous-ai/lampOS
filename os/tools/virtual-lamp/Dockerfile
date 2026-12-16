@@ -34,7 +34,7 @@ RUN python3 -m venv /venv-build \
 # OpenClaw, the lamp's own agent, as lamp-update leaves it (crates/update/src/openclaw_install.rs): Node 24.22.2 and the package tree of its shipped lockfile
 # (openclaw and the SearXNG plugin at 2026.11.2, `npm ci --ignore-scripts`), under the product's own folder names. The package step is finished once here.
 FROM node:${NODE_VERSION}-bookworm-slim AS openclaw
-WORKDIR /var/lib/lampos-openclaw/npm
+WORKDIR /var/lib/pai-openclaw/npm
 COPY os/crates/update/openclaw/package.json os/crates/update/openclaw/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund \
  && HOME=/tmp OPENCLAW_STATE_DIR=/tmp/openclaw-state ./node_modules/.bin/openclaw --version
@@ -78,18 +78,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -j "$JOBS" \
       -p pai-robot-file -p pai-sim -p pai-health -p pai-ears -p pai-skills \
-      --bin robot-parts --bin robot-voice --bin lamp-health --bin lamp-ears --bin lamp-skills \
- && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/lamp-health \
-      target/debug/lamp-ears target/debug/lamp-skills /out/
+      --bin robot-parts --bin robot-voice --bin pai-health --bin pai-ears --bin pai-skills \
+ && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/pai-health \
+      target/debug/pai-ears target/debug/pai-skills /out/
 
 FROM node AS robot-test
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 systemd \
- && mkdir -p /etc/lampOS/parts /robot && chown node /etc/lampOS/parts /robot && chmod 700 /robot
+ && mkdir -p /etc/pai/parts /robot && chown node /etc/pai/parts /robot && chmod 700 /robot
 COPY --from=robot-build /out/ /usr/local/bin/
 COPY skills/ /opt/skills/
 COPY os/deploy/product/ /opt/product/
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/
-COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/lampOS/
+COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/pai/
 COPY os/tools/virtual-lamp/robot/robot.mjs /opt/
 WORKDIR /robot
 USER node
@@ -97,7 +97,7 @@ ENTRYPOINT ["node", "/opt/robot.mjs"]
 
 FROM sources AS builder
 # lamp-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (LAMP_SIM_RUN_DIR, lamp-sim's
-# eyes.rs): the voice runs as `lamp` here, which can't make /run/lampos-voice. A product build never has it.
+# eyes.rs): the voice runs as `lamp` here, which can't make /run/pai-voice. A product build never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
@@ -120,15 +120,16 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
- && install -m 0755 target/release/lamp-phonon /out/lamp-phonon \
- && install -m 0755 target/release/lamp-same-voice /out/lamp-same-voice \
- && install -m 0755 target/release/lamp-policy /out/lamp-policy \
+ && install -m 0755 target/release/pai-phonon /out/pai-phonon \
+ && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \
+ && install -m 0755 target/release/pai-policy /out/pai-policy \
  && strip /out/*
 
 # TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.
 FROM debian:bookworm-slim AS common
+LABEL ai.autonomous.sim.layout="pai"
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
 # python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
@@ -150,7 +151,7 @@ COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/
 COPY os/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
 RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
 COPY os/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
-# The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
+# The lamp's built-in skills (a lamp has every core skill installed in /var/lib/pai/skills); the entrypoint puts them in the lamp's skills folder.
 COPY skills/ /opt/lampos/builtin-skills/
 # The Python SDK (the `lamp` command), in a venv of its own. `full` adds lamp-mcp to it.
 COPY os/crates/tasks/script-helper /tmp/lampos-sdk/python
@@ -158,21 +159,24 @@ RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
 # The folders the lamp's agent writes (state, the forwarder's token, lamp-tasks' store), open to whichever user the container runs as: there is no `lampos`
 # user here, one user runs it all.
-RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
- && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
+RUN mkdir -p /var/lib/pai-openclaw/state /var/lib/pai-cloud /var/lib/pai-tasks \
+ && chmod 0777 /var/lib/pai-openclaw /var/lib/pai-openclaw/state /var/lib/pai-cloud /var/lib/pai-tasks
 # lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
 RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
  && chmod 0755 /usr/local/bin/harness
-# The folders the lamp's own services keep their state in (/var/lib/lampOS/voice: the speech cache, the task news told, the history marks; consent, skills, light ...): on a lamp
+# The folders the lamp's own services keep their state in (/var/lib/pai/voice: the speech cache, the task news told, the history marks; consent, skills, light ...): on a lamp
 # they are root's, in a container the services run as whichever user the launcher chose, and without them open to it each start logged "not kept: Permission denied" lines
 # and kept nothing (the speech cache, 3 Dec; the task news told, sim-1). Open as the folders above are (one user runs it all here).
-RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
+RUN mkdir -p /var/lib/pai/voice/tts-cache /var/lib/pai/consent && chmod 0777 /var/lib/pai /var/lib/pai/voice /var/lib/pai/voice/tts-cache /var/lib/pai/consent
 # A skill's `run` step (docs/tasks.md, "No fence in the virtual lamp"): the SDK a script imports, where a lamp keeps it, and lamp-control's
 # runtime folder, a link into the lamp's own folder as the others below.
-COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/lampos/sdk-python/lampos
-COPY os/crates/tasks/script-helper/runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
-RUN ln -s /tmp/lampos-run-control /run/lampos-control
+COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/pai/sdk-python/lampos
+COPY os/crates/tasks/script-helper/runtime/websockets /usr/local/lib/pai/sdk-python/websockets
+# Unfenced virtual runs get the same file-only alias as the product fences.
+RUN ln -s /tmp/lampos-run-control /run/pai-control \
+ && mkdir /run/lampos-control \
+ && ln -s /run/pai-control/control.sock /run/lampos-control/control.sock
 # The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
 # follow your clock, as on a lamp that was set up).
 RUN ln -sfn /tmp/lampos-localtime /etc/localtime
@@ -185,15 +189,15 @@ COPY os/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/
 COPY os/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs
 # lamp-expression's catalogue, where its unit reads it.
-COPY os/deploy/product/settings/expression.json /etc/lampOS/expression/expression.json
+COPY os/deploy/product/settings/expression.json /etc/pai/expression/expression.json
 # The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks binds its think socket by it), and each part's
-# socket under /run where a program written for a lamp looks, and the eyes' folder for camera/image's file (/run/lampos-eyes-image, where the bridge takes the
-# camera's frames from). The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks binds think.sock only in a private
+# socket under /run where a program written for a lamp looks, and the eyes' folder for camera/image's file (/run/pai-eyes-image, where the bridge takes the
+# camera's frames from). The links lead to the folder the entrypoint makes; /run/pai-tasks is a real folder (lamp-tasks binds think.sock only in a private
 # one: the launcher mounts it).
-RUN install -d -m 0755 /etc/systemd/system/lamp-control.service.d /run/lampos-tasks \
- && printf '[Service]\nEnvironment=LAMP_CONTROL=on\n' > /etc/systemd/system/lamp-control.service.d/developer.conf \
- && chmod 0644 /etc/systemd/system/lamp-control.service.d/developer.conf \
- && for part in say body actions skills schedule memory eyes eyes-image; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/lampos-$part"; done
+RUN install -d -m 0755 /etc/systemd/system/pai-control.service.d /run/pai-tasks \
+ && printf '[Service]\nEnvironment=PAI_CONTROL=on\n' > /etc/systemd/system/pai-control.service.d/developer.conf \
+ && chmod 0644 /etc/systemd/system/pai-control.service.d/developer.conf \
+ && for part in say body actions skills schedule memory eyes eyes-image; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/pai-$part"; done
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
@@ -207,11 +211,11 @@ FROM common AS full
 USER root
 # OpenClaw under the product's paths (lamp-tasks and the gateway name them): the package tree, and Node where OpenClaw's PATH has it: the image's own node,
 # the same version, not a second copy.
-COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
-COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
-RUN mkdir -p /var/lib/lampos-openclaw/node/bin /var/lib/lampos-openclaw/state \
- && ln -s /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node \
- && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state
+COPY --from=openclaw /var/lib/pai-openclaw /var/lib/pai-openclaw
+COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/pai-openclaw/node/include/node/node_version.h
+RUN mkdir -p /var/lib/pai-openclaw/node/bin /var/lib/pai-openclaw/state \
+ && ln -s /usr/local/bin/node /var/lib/pai-openclaw/node/bin/node \
+ && chmod 0777 /var/lib/pai-openclaw /var/lib/pai-openclaw/state
 # Install the same kit, Mirror assets and MCP server as the native agent.
 COPY sdk/python /tmp/lampos-sdk/python
 COPY sdk/apps/mirror/dist /tmp/lampos-sdk/python/mirror-dist

@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn the_lamp_camera_s_1280_by_960_format_reply_is_taken() {
         let config = CaptureConfig {
-            source: crate::SourceId::new("lamp-eyes").unwrap(),
+            source: crate::SourceId::new("pai-eyes").unwrap(),
             width: 1280,
             height: 960,
             interval: None,

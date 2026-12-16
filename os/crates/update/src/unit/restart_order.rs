@@ -2,6 +2,21 @@
 //! This reads declarations, not effective systemd state or service readiness.
 use std::collections::{BTreeMap, BTreeSet};
 
+// A retained dependency may still spell a renamed unit by its old alias.
+// Only resolve that alias to a managed unit in this graph. Never manufacture
+// a product equivalent of the updater or its fixed recovery services.
+fn counterpart(name: &str) -> Option<String> {
+    if !(crate::manifest::is_unit_name(name) || crate::companion::kind(name).is_some()) {
+        return None;
+    }
+    if let Some(stem) = name.strip_prefix("lamp-") {
+        let renamed = format!("pai-{stem}");
+        (!crate::rollout::reserved(&renamed)).then_some(renamed)
+    } else {
+        name.strip_prefix("pai-").map(|stem| format!("lamp-{stem}"))
+    }
+}
+
 /// Put prerequisites before callers; units without an ordering relation use
 /// name order. Include unchanged managed units so a path through one still
 /// orders two changed units. External units are not added or started.
@@ -12,8 +27,19 @@ pub(crate) fn start_order<'a>(
     let mut needs: BTreeMap<&str, BTreeSet<&str>> =
         units.keys().map(|name| (*name, BTreeSet::new())).collect();
     for (name, text) in &units {
+        if crate::rollout::reserved(name) {
+            return Err(format!("reserved updater unit in product graph: {name}"));
+        }
+        if let Some(other) = counterpart(name)
+            && units.contains_key(other.as_str())
+        {
+            return Err(format!("two startup owners for one part: {name}, {other}"));
+        }
         for (before, dependency) in declarations(text).map_err(|why| format!("{name}: {why}"))? {
-            let Some((dependency, _)) = units.get_key_value(dependency.as_str()) else {
+            let Some((dependency, _)) = units
+                .get_key_value(dependency.as_str())
+                .or_else(|| units.get_key_value(counterpart(&dependency)?.as_str()))
+            else {
                 continue;
             };
             let (caller, prerequisite) = if before {
@@ -117,6 +143,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ordering_resolves_compatibility_names_to_one_owner_in_each_graph() {
+        for (live, alias) in [("pai", "lamp"), ("lamp", "pai")] {
+            let service = format!("{live}-a.service");
+            let template = format!("{live}-b@.service");
+            let socket = format!("{live}-z.socket");
+            let after = format!("[Unit]\nAfter={alias}-b@.service lamp-update.service");
+            let sockets = format!("[Service]\nSockets={alias}-z.socket");
+            let ordered = start_order([
+                (service.as_str(), after.as_str()),
+                (template.as_str(), sockets.as_str()),
+                (socket.as_str(), "[Socket]\nAccept=yes"),
+            ])
+            .unwrap();
+            assert_eq!(ordered, [socket, template, service]);
+        }
+        assert_eq!(counterpart("lamp-update.service"), None);
+        assert_eq!(counterpart("lamp-update-back.timer"), None);
+    }
+
+    #[test]
+    fn dual_owners_and_cycles_through_compatibility_names_are_refused() {
+        assert!(start_order([("lamp-a.service", ""), ("pai-a.service", "")]).is_err());
+        assert!(start_order([("pai-update.service", "")]).is_err());
+        assert!(
+            start_order([
+                ("pai-a.service", "[Unit]\nAfter=lamp-b.service"),
+                ("pai-b.service", "[Unit]\nAfter=pai-a.service"),
+            ])
+            .unwrap_err()
+            .contains("cycle")
+        );
+    }
+
+    #[test]
     fn the_shipped_managed_services_have_a_valid_startup_graph() {
         let units: Vec<_> = crate::install::PRODUCT
             .iter()
@@ -138,13 +198,9 @@ mod tests {
         assert!(
             units
                 .iter()
-                .any(|(name, _)| *name == "lamp-setup-wifi.socket")
+                .any(|(name, _)| *name == "pai-setup-wifi.socket")
         );
-        assert!(
-            units
-                .iter()
-                .any(|(name, _)| *name == crate::round::VOICE_UNIT)
-        );
+        assert!(units.iter().any(|(name, _)| *name == "pai-voice.service"));
         assert_eq!(
             start_order(units.iter().copied()).unwrap().len(),
             units.len()
@@ -203,23 +259,23 @@ mod tests {
     fn the_voice_starts_after_controls_so_it_stops_first() {
         for (voice, controls) in [
             (
-                include_str!("../../../../deploy/product/lamp-voice.service"),
-                include_str!("../../../../deploy/product/lamp-controls.service"),
+                include_str!("../../../../deploy/product/pai-voice.service"),
+                include_str!("../../../../deploy/product/pai-controls.service"),
             ),
             (
-                include_str!("../../../../deploy/units/lamp-voice.service"),
-                include_str!("../../../../deploy/units/lamp-controls.service"),
+                include_str!("../../../../deploy/units/pai-voice.service"),
+                include_str!("../../../../deploy/units/pai-controls.service"),
             ),
         ] {
             let order = start_order([
-                ("lamp-voice.service", voice),
-                ("lamp-controls.service", controls),
+                ("pai-voice.service", voice),
+                ("pai-controls.service", controls),
             ])
             .unwrap();
-            assert_eq!(order, ["lamp-controls.service", "lamp-voice.service"]);
+            assert_eq!(order, ["pai-controls.service", "pai-voice.service"]);
             assert!(
                 voice.lines().any(
-                    |line| line.starts_with("Wants=") && line.contains("lamp-controls.service")
+                    |line| line.starts_with("Wants=") && line.contains("pai-controls.service")
                 ),
                 "{voice}"
             );

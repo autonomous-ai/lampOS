@@ -1,5 +1,5 @@
-//! MAIN-021: offline verification of real lamp-voice diagnostics directories,
-//! written by lamp-voice's own `Recorder`, against a runtime trace.
+//! MAIN-021: offline verification of real pai-voice diagnostics directories,
+//! written by pai-voice's own `Recorder`, against a runtime trace.
 use crate::common;
 
 use pai_turn_owner::BootId;

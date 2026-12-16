@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The state folder: world-readable (lamp-cloud reads the marks in it), made
+/// The state folder: world-readable (pai-cloud reads the marks in it), made
 /// 0755 whatever the umask; the lock files in it are root's alone (0600), so
 /// no other user can open one and hold it.
 fn state_folder(state: &Path) -> Result<(), String> {

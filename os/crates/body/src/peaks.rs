@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Where the product body keeps them (`StateDirectory=lampos-body`).
-pub const DIR: &str = "/var/lib/lampos-body/peaks";
+/// Where the product body keeps them (`StateDirectory=pai-body`).
+pub const DIR: &str = "/var/lib/pai-body/peaks";
 pub const WRITE_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Today and the days before it, this many in all.
 pub const KEEP_DAYS: i64 = 30;
@@ -102,7 +102,7 @@ impl Peaks {
         {
             self.failed = true;
             eprintln!(
-                "lamp-body: the day's peaks could not be kept in {}: {error}; the body goes on, and says this once",
+                "pai-body: the day's peaks could not be kept in {}: {error}; the body goes on, and says this once",
                 self.dir.display()
             );
         }

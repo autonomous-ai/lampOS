@@ -295,7 +295,7 @@ fn case_e(l: &mut Live) -> Result<(), String> {
     let mut stuck = false;
     while t.elapsed() < Duration::from_secs(90) {
         let _ = l.session.wait(&run, Duration::from_secs(1));
-        // lamp-tasks' rule: no event from the gateway for `quiet` is stuck.
+        // pai-tasks' rule: no event from the gateway for `quiet` is stuck.
         stuck = l
             .session
             .progress(&run)

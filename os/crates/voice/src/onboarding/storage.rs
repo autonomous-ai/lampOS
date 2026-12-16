@@ -16,7 +16,7 @@ const MAX_PROGRESS: usize = 16 * 1024;
 const MAX_MAILBOX: usize = 16 * 1024;
 const MAX_LINES: usize = 128;
 /// How often the worker retries a take-back the disk refused, as often as
-/// lamp-eyes re-reads its yes.
+/// pai-eyes re-reads its yes.
 const RETRY_TAKE_BACK: Duration = Duration::from_secs(2);
 /// Consent files a take-back failed to remove, each with the bytes it held
 /// then: retried only while it still holds them, so a yes written after
@@ -30,11 +30,11 @@ pub(crate) struct Paths {
     pub mailbox: PathBuf,
     /// This home's near-call bar (`pai_near_call::FILE` in the product).
     pub near_call: PathBuf,
-    /// The room sounds yes for lamp-ears ([`super::ROOM_SOUNDS_PATH`] on a
+    /// The room sounds yes for pai-ears ([`super::ROOM_SOUNDS_PATH`] on a
     /// lamp), and the group that may read it: `None` keeps it root's alone.
     pub room_sounds: PathBuf,
     pub room_sounds_group: Option<u32>,
-    /// `LAMP_NOTICING_BY_DEFAULT` (#7767,
+    /// `PAI_NOTICING_BY_DEFAULT` (#7767,
     /// `pai_msgs::consent::noticing_by_default`), where a missing yes file
     /// is on once the old nos are kept ([`keep_old_nos`], run at each start
     /// with it on until done): a kept no is then left alone, and a "no" at
@@ -476,7 +476,7 @@ impl ServiceStorage {
                         });
                     if !was_owed && !owed.is_empty() {
                         eprintln!(
-                            "lamp-voice: a take-back the disk refused is retried every 2 s until it goes"
+                            "pai-voice: a take-back the disk refused is retried every 2 s until it goes"
                         );
                         retry_at = Instant::now() + RETRY_TAKE_BACK;
                     }
@@ -714,7 +714,7 @@ fn retry_take_backs(owed: &mut Owed) {
         }
     });
     if owed.is_empty() {
-        eprintln!("lamp-voice: no take-back the disk refused is owed any more");
+        eprintln!("pai-voice: no take-back the disk refused is owed any more");
     }
 }
 
@@ -755,7 +755,7 @@ fn kept_yes(progress: &Progress, step: &str) -> Option<u64> {
 }
 
 /// Whether the file at `path` is the owner's yes for `step` from the app
-/// (`"by":"app"`, written by `lamp-setup change`, #5500), which the voice's
+/// (`"by":"app"`, written by `pai-setup change`, #5500), which the voice's
 /// starts and writes keep. A "no" or a redo at the lamp takes it back when
 /// first written ([`take_back`]), never by comparing times. With no time,
 /// it doesn't stand.
@@ -764,8 +764,8 @@ fn app_yes_stands(path: &Path, step: &str) -> bool {
     kept.yes && kept.by_app() && kept.at_unix_s.is_some()
 }
 
-/// A yes for another part (room sounds for lamp-ears, face expressions for
-/// lamp-eyes; `docs/onboarding.md`), from the progress just written or
+/// A yes for another part (room sounds for pai-ears, face expressions for
+/// pai-eyes; `docs/onboarding.md`), from the progress just written or
 /// read: removed unless the step's kept outcome is a yes (`done`), or it is
 /// the owner's yes from the app that still stands ([`app_yes_stands`]);
 /// written, when `new` (the write that first keeps the yes), whole as
@@ -802,7 +802,7 @@ fn consent(paths: &Paths, progress: &Progress, step: &str, new: bool) -> io::Res
     // Not kept is no to the reader, the safe side; the progress stands.
     if let Err(error) = keep_yes(path, step, at, paths.room_sounds_group) {
         eprintln!(
-            "lamp-voice: the {step} yes was not kept at {}: {error}",
+            "pai-voice: the {step} yes was not kept at {}: {error}",
             path.display()
         );
     }
@@ -827,7 +827,7 @@ pub(crate) fn keep_yes(path: &Path, key: &str, at: u64, group: Option<u32>) -> i
 /// `key`'s no kept at `path` as [`keep_yes`] keeps a yes, given by voice at
 /// `at`: `{"version":1,KEY:"no","at_unix_s":AT,"by":"voice"}`
 /// (`pai_msgs::consent::no_bytes`, #7767), so that with
-/// `LAMP_NOTICING_BY_DEFAULT` on a stop is never read as the default.
+/// `PAI_NOTICING_BY_DEFAULT` on a stop is never read as the default.
 /// Kept as [`keep_yes`] keeps a yes: holding the folder, a fresh revision
 /// first (`pai_msgs::consent::keep_no_holding`, #5500).
 pub(crate) fn keep_no(path: &Path, key: &str, at: u64, group: Option<u32>) -> io::Result<()> {
@@ -884,7 +884,7 @@ fn keeps_nos(paths: &Paths) -> bool {
     paths.noticing_by_default || consent_folder(paths).is_some_and(pai_msgs::consent::old_nos_done)
 }
 
-/// The nos a person gave before `LAMP_NOTICING_BY_DEFAULT`, kept as nos
+/// The nos a person gave before `PAI_NOTICING_BY_DEFAULT`, kept as nos
 /// (#7767, the first builder's c7002724376 and c7003588081): with
 /// [`Paths::noticing_by_default`] on, at each start until done, before the
 /// readers take any default (`pai_msgs::consent::read_or` reads a missing
@@ -916,7 +916,7 @@ fn keep_old_nos(paths: &Paths, progress: &Progress) {
         Ok(lock) => lock,
         Err(error) => {
             eprintln!(
-                "lamp-voice: the earlier nos were not kept, tried again at the next start: the mark could not be locked in {}: {error}",
+                "pai-voice: the earlier nos were not kept, tried again at the next start: the mark could not be locked in {}: {error}",
                 folder.display()
             );
             return;
@@ -960,11 +960,11 @@ fn keep_old_nos(paths: &Paths, progress: &Progress) {
     drop(lock);
     match result {
         Ok(()) => eprintln!(
-            "lamp-voice: the earlier nos are kept as nos, once, before LAMP_NOTICING_BY_DEFAULT: [{}]",
+            "pai-voice: the earlier nos are kept as nos, once, before PAI_NOTICING_BY_DEFAULT: [{}]",
             kept.join(", ")
         ),
         Err(error) => eprintln!(
-            "lamp-voice: the earlier nos were not all kept, tried again at the next start: {error}"
+            "pai-voice: the earlier nos were not all kept, tried again at the next start: {error}"
         ),
     }
 }
@@ -1011,7 +1011,7 @@ fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Updat
                 && let Err(error) = pai_msgs::consent::hold(folder).and_then(|held| held.revs())
                 && error.kind() != io::ErrorKind::NotFound
             {
-                eprintln!("lamp-voice: the consent revisions were not kept: {error}");
+                eprintln!("pai-voice: the consent revisions were not kept: {error}");
             }
             update.progress = Some(progress);
             update.checkpoint = Some(None);
@@ -1202,7 +1202,7 @@ mod tests {
         privacy::Checkpoint::new(attempt, paths.checkpoint.clone())
     }
 
-    /// The yes for lamp-ears (#2110): 0640 and the reader group's, written
+    /// The yes for pai-ears (#2110): 0640 and the reader group's, written
     /// by the write that first keeps it; a removal (a forget of everything)
     /// is not undone by a later write or start; a progress without the yes
     /// removes it.
@@ -1245,7 +1245,7 @@ mod tests {
             fs::read(&paths.room_sounds).unwrap(),
             pai_msgs::consent::bytes_with_rev("room_sounds", 7, "voice", &rev)
         );
-        // The face expressions yes, kept the same way for lamp-eyes.
+        // The face expressions yes, kept the same way for pai-eyes.
         let kept = fs::metadata(&face).unwrap();
         assert_eq!(kept.permissions().mode() & 0o777, 0o640);
         assert_eq!(kept.gid(), group);
@@ -1370,7 +1370,7 @@ mod tests {
         );
     }
 
-    /// Twelve's HOLD on #7928 (#7767): with `LAMP_NOTICING_BY_DEFAULT` on,
+    /// Twelve's HOLD on #7928 (#7767): with `PAI_NOTICING_BY_DEFAULT` on,
     /// where a missing file is on, a kept no (the stop's, the app's) stays
     /// through every start and write whose progress holds no yes, and
     /// through a redo; a "no" in the walk keeps one in place of the

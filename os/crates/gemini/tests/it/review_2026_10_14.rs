@@ -34,7 +34,7 @@ fn plain() -> SessionConfig {
 }
 
 /// As the lamp runs it (`--provider-continuation kept-start` in
-/// `deploy/lamp-4ace/lamp-voice.service`; `Continuation::KeptStart`).
+/// `deploy/lamp-4ace/pai-voice.service`; `Continuation::KeptStart`).
 fn kept_start() -> SessionConfig {
     plain()
         .barrier_wait(BarrierWait::AtCommit)

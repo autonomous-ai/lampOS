@@ -280,7 +280,7 @@ impl Drop for Place {
 }
 
 fn command(place: &Place) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lamp-policy-fit"))
+    Command::new(env!("CARGO_BIN_EXE_pai-policy-fit"))
         .arg(place.0.join("rows.jsonl"))
         .arg(place.0.join("weights.json"))
         .arg(place.0.join("report.json"))

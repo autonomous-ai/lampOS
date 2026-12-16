@@ -1,4 +1,4 @@
-//! `lamp-keeper`: watches the lamp's health and, with `--act`, restarts a
+//! `pai-keeper`: watches the lamp's health and, with `--act`, restarts a
 //! part that stays unwell; and one place to ask what runs and to start,
 //! stop or restart a part or the lamp.
 use pai_bus::{Bus, Publisher};
@@ -17,15 +17,15 @@ use std::{
 };
 
 const USAGE: &str = "\
-lamp-keeper [serve] [--act] [--unwell-seconds N] [--most N] [--setup-marker PATH]
-lamp-keeper status
-lamp-keeper health
-lamp-keeper prepare
-lamp-keeper start|stop|restart PART|lamp
-lamp-keeper pause|resume
-lamp-keeper restart-asked
+pai-keeper [serve] [--act] [--unwell-seconds N] [--most N] [--setup-marker PATH]
+pai-keeper status
+pai-keeper health
+pai-keeper prepare
+pai-keeper start|stop|restart PART|lamp
+pai-keeper pause|resume
+pai-keeper restart-asked
 
-serve watches lamp/health on the bus (LAMP_BUS_ROOT, or /run/lampos-bus).
+serve watches robot/health on the bus (PAI_BUS_ROOT, or /run/pai-bus).
 Without --act it only says, in its journal, which part it would restart.
 With --act it restarts a part in error or stale for --unwell-seconds
 (default 30), at most --most times in ten minutes (default 3), and then
@@ -35,42 +35,43 @@ Started by the old runtime's updater as a service package's bin/service
 (AUTONOMOUS_SERVICE_NAME set), serve first stops and masks the old runtime's
 units the voice refuses to start beside, makes the bus root root's and the
 parts' group's (mode 2770), then brings the lamp up: it links the
-units in the release's units/ folder, ties lampos.target to its own unit so
-that stopping it stops the lamp, and starts lampos.target. health prints
+units in the release's units/ folder, ties pai.target to its own unit so
+that stopping it stops the lamp, and starts pai.target. health prints
 its ready, version and pid as JSON for the updater: ready once every part the release
 carries runs.
 prepare, run while the old runtime still owns the lamp (the lamp-os
 package's adapter calls it from its own prepare), writes the device key
-(llm_api_key of /root/config/config.json) to /etc/lampOS/voice/credential
-and /etc/lampOS/policy/jev.key where missing, 0600, with lamp-update
+(llm_api_key of /root/config/config.json) to /etc/pai/voice/credential
+and /etc/pai/policy/jev.key where missing, 0600, with lamp-update
 install's code. It stops nothing and touches no hardware or unit. With no
 usable key it says so and exits 0, as install does: setup takes the key.
 Then, where missing, it writes what a V1 lamp lacks for the generic
-package: /etc/lampOS/package-profile.json from a read-only hardware probe
-(with /etc/lampOS/body/lamp.env's poses if it has one; without, they are
-read seated after cutover by lamp-body-measure.service), the package's
+package: /etc/pai/package-profile.json from a read-only hardware probe
+(with /etc/pai/body/lamp.env's poses if it has one; without, they are
+read seated after cutover by pai-body-measure.service), the package's
 provision/ settings, setup's page and reset plan, and the runtime directories;
 with the reset plan, setup's marker, since a moved lamp is already on its
 Wi-Fi (#2937). A device it cannot find, or one
 found twice, stops it with exit 1 before any of these is written.
 Last, it fetches the voice's recorded failure lines that are missing from
-/var/lib/lampOS/voice/notices, checked against the product's pins; one it
+/var/lib/pai/voice/notices, checked against the product's pins; one it
 cannot fetch is said, never a refusal (#2943).
 status prints every lampOS unit: its state, its build and its health.
-start, stop and restart act on lamp-PART.service, or lampos.target for lamp.
-pause says on lamp/pause that the lamp is paused: each part that honours it
+start, stop and restart act on pai-PART.service, or pai.target for lamp.
+The updater and its helpers keep lamp-update service names.
+pause says on robot/pause that the lamp is paused: each part that honours it
 does no new work and holds what it has (the body rests); resume undoes it.
 stop lamp pauses first, waits up to 45 s for the voice to say it is
-resting, stops lampos.target, and then clears the pause.
-restart-asked reads one request on standard input (lamp-cloud's, on
-lamp-keeper-restart.socket) and answers on standard output: refused while
+resting, stops pai.target, and then clears the pause.
+restart-asked reads one request on standard input (pai-cloud's, on
+pai-keeper-restart.socket) and answers on standard output: refused while
 lamp-update holds its lock (an update installs); else answered, and then,
-holding that lock, lampos.target is restarted as stop lamp stops it.
+holding that lock, pai.target is restarted as stop lamp stops it.
 Never the machine.
 With --setup-marker, a lamp whose marker does not exist yet (not set up for
-a home) starts only lamp-setup.service, not lampos.target, and is not ready;
-serve starts lampos.target once the marker appears. Installed by the
-updater, serve also keeps /usr/local/bin/lamp-keeper pointing at itself.
+a home) starts only pai-setup.service, not pai.target, and is not ready;
+serve starts pai.target once the marker appears. Installed by the
+updater, serve also keeps /usr/local/bin/pai-keeper pointing at itself.
 ";
 
 fn main() -> ExitCode {
@@ -96,7 +97,7 @@ fn main() -> ExitCode {
             match Systemctl.command(verb, &units::unit_of(part)) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(why) => {
-                    eprintln!("lamp-keeper: {verb} {part}: {why}");
+                    eprintln!("pai-keeper: {verb} {part}: {why}");
                     ExitCode::FAILURE
                 }
             }
@@ -106,24 +107,24 @@ fn main() -> ExitCode {
     }
 }
 
-/// `lamp-keeper prepare`: V1's key where missing and never written before,
+/// `pai-keeper prepare`: V1's key where missing and never written before,
 /// by lamp-update install's own code and records; then what a V1 lamp lacks
 /// for the generic package (the profile, the settings and the directories),
 /// where missing (#2163). Last, the voice's recorded failure lines, where
 /// missing, by install's own fetch and check (#2943). Nothing it prints carries the key: the paths only.
 fn prepare() -> ExitCode {
     use pai_update::install;
-    let mut say = |line: &str| eprintln!("lamp-keeper: prepare: {line}");
+    let mut say = |line: &str| eprintln!("pai-keeper: prepare: {line}");
     let mut wrote: Vec<String> =
         match install::provision_device_key(Path::new("/"), install::RECORDS, &mut say) {
             Ok(wrote) => wrote.into_iter().map(str::to_owned).collect(),
             Err(why) => {
-                eprintln!("lamp-keeper: prepare: {why}");
+                eprintln!("pai-keeper: prepare: {why}");
                 return ExitCode::FAILURE;
             }
         };
     let Some(release) = Release::of_this_program() else {
-        eprintln!("lamp-keeper: prepare: cannot tell which release this program is in");
+        eprintln!("pai-keeper: prepare: cannot tell which release this program is in");
         return ExitCode::FAILURE;
     };
     // The mixer is asked, not set: `sget` only reads.
@@ -144,7 +145,7 @@ fn prepare() -> ExitCode {
     ) {
         Ok(more) => wrote.extend(more),
         Err(why) => {
-            eprintln!("lamp-keeper: prepare: {why}");
+            eprintln!("pai-keeper: prepare: {why}");
             return ExitCode::FAILURE;
         }
     }
@@ -162,21 +163,21 @@ fn prepare() -> ExitCode {
         )),
     }
     if wrote.is_empty() {
-        eprintln!("lamp-keeper: prepare: nothing written");
+        eprintln!("pai-keeper: prepare: nothing written");
     }
     for path in wrote {
-        eprintln!("lamp-keeper: prepare: wrote {path}");
+        eprintln!("pai-keeper: prepare: wrote {path}");
     }
     ExitCode::SUCCESS
 }
 
-/// Say on `lamp/pause` whether the lamp is paused. The value is kept on the
+/// Say on `robot/pause` whether the lamp is paused. The value is kept on the
 /// bus until the next, so the parts read it whenever they look.
 fn say_pause(paused: bool) -> ExitCode {
     match Bus::from_environment().and_then(|bus| publish_pause(&bus, paused)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("lamp-keeper: lamp/pause: {why}");
+            eprintln!("pai-keeper: robot/pause: {why}");
             ExitCode::FAILURE
         }
     }
@@ -193,10 +194,10 @@ fn publish_pause(bus: &Bus, paused: bool) -> std::io::Result<()> {
 const QUIET: Duration = Duration::from_secs(45);
 
 /// How long the asker is given to pass the answer on before the lamp is
-/// paused: lamp-cloud's reply to the app leaves before it is stopped.
+/// paused: pai-cloud's reply to the app leaves before it is stopped.
 const ANSWERED: Duration = Duration::from_secs(3);
 
-/// `lamp-keeper restart-asked` (#2193): one request from lamp-cloud on
+/// `pai-keeper restart-asked` (#2193): one request from pai-cloud on
 /// standard input, the answer on standard output, then the restart. The
 /// update's lock is held to the end, so no update starts under it.
 fn restart_asked() -> ExitCode {
@@ -208,7 +209,7 @@ fn restart_asked() -> ExitCode {
     let (reply, lock) = pai_keeper::restart::asked(&line, &records);
     let mut out = std::io::stdout();
     let _ = writeln!(out, "{reply}").and_then(|()| out.flush());
-    eprintln!("lamp-keeper: restart asked: {reply}");
+    eprintln!("pai-keeper: restart asked: {reply}");
     let Some(_lock) = lock else {
         return ExitCode::SUCCESS;
     };
@@ -222,10 +223,10 @@ fn quietly(verb: &str) -> ExitCode {
     let bus = Bus::from_environment().ok();
     if let Some(bus) = &bus {
         if let Err(why) = publish_pause(bus, true) {
-            eprintln!("lamp-keeper: lamp/pause: {why}");
+            eprintln!("pai-keeper: robot/pause: {why}");
         }
         if !wait_until(QUIET, Duration::from_millis(500), || voice_resting(bus)) {
-            eprintln!("lamp-keeper: the voice did not rest within 45 s; {verb} all the same");
+            eprintln!("pai-keeper: the voice did not rest within 45 s; {verb} all the same");
         }
     }
     let stopped = Systemctl.command(verb, units::LAMP);
@@ -236,7 +237,7 @@ fn quietly(verb: &str) -> ExitCode {
     match stopped {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("lamp-keeper: {verb} lamp: {why}");
+            eprintln!("pai-keeper: {verb} lamp: {why}");
             ExitCode::FAILURE
         }
     }
@@ -285,10 +286,10 @@ fn serve_with(options: &[&str]) -> ExitCode {
         }
     }
     // Installed by the updater: the lamp is this service's to bring up.
-    let package = match std::env::var(package::NAME_VARIABLE) {
+    let package = match pai_env::var(package::NAME_VARIABLE) {
         Ok(service) => {
             let Some(release) = Release::of_this_program() else {
-                eprintln!("lamp-keeper: cannot tell which release it runs from");
+                eprintln!("pai-keeper: cannot tell which release it runs from");
                 return ExitCode::FAILURE;
             };
             // Not ready until this run has looked: an answer left by the run
@@ -301,7 +302,7 @@ fn serve_with(options: &[&str]) -> ExitCode {
                 legacy_stopped: Vec::new(),
             };
             if let Err(why) = package::write_answer(&data_folder(), &not_yet) {
-                eprintln!("lamp-keeper: {why}");
+                eprintln!("pai-keeper: {why}");
             }
             // Before any part starts: the voice refuses to start while one
             // of these runs, and the parts not run as root need the bus root
@@ -318,24 +319,24 @@ fn serve_with(options: &[&str]) -> ExitCode {
             ) {
                 Ok(started) => started,
                 Err(why) => {
-                    eprintln!("lamp-keeper: bringing the lamp up: {why}");
+                    eprintln!("pai-keeper: bringing the lamp up: {why}");
                     return ExitCode::FAILURE;
                 }
             };
             if started {
                 eprintln!(
-                    "lamp-keeper: the lamp is started from {}",
+                    "pai-keeper: the lamp is started from {}",
                     release.root.display()
                 );
             } else {
                 eprintln!(
-                    "lamp-keeper: not set up yet ({} absent): only {} is started",
+                    "pai-keeper: not set up yet ({} absent): only {} is started",
                     setup_marker.as_deref().unwrap_or(Path::new("")).display(),
                     package::SETUP
                 );
             }
             if let Err(why) = package::link_command(&release, Path::new(package::COMMAND_LINK)) {
-                eprintln!("lamp-keeper: {why}");
+                eprintln!("pai-keeper: {why}");
             }
             let waiting_setup = if started { None } else { setup_marker };
             Some((release, legacy_stopped, waiting_setup))
@@ -349,35 +350,35 @@ fn serve_with(options: &[&str]) -> ExitCode {
 /// said and the lamp started anyway: the voice, as root, works without it.
 fn make_bus_root(release: &Release) {
     let Some(group) = package::parts_group(release) else {
-        eprintln!("lamp-keeper: no part runs in a group of its own; the bus root is left");
+        eprintln!("pai-keeper: no part runs in a group of its own; the bus root is left");
         return;
     };
     let Some(gid) = std::fs::read_to_string("/etc/group")
         .ok()
         .and_then(|groups| package::gid_of(&groups, &group))
     else {
-        eprintln!("lamp-keeper: no group {group}; the bus root is left");
+        eprintln!("pai-keeper: no group {group}; the bus root is left");
         return;
     };
     let root = match Bus::from_environment() {
         Ok(bus) => bus.root().to_owned(),
         Err(why) => {
-            eprintln!("lamp-keeper: the bus root: {why}");
+            eprintln!("pai-keeper: the bus root: {why}");
             return;
         }
     };
     match package::make_bus_root(&root, gid, |path, uid, gid| {
         std::os::unix::fs::chown(path, Some(uid), Some(gid))
     }) {
-        Ok(()) => eprintln!("lamp-keeper: {} is root:{group}, 2770", root.display()),
-        Err(why) => eprintln!("lamp-keeper: the bus root: {why}"),
+        Ok(()) => eprintln!("pai-keeper: {} is root:{group}, 2770", root.display()),
+        Err(why) => eprintln!("pai-keeper: the bus root: {why}"),
     }
 }
 
 /// Where `serve` leaves its answer for `health`: the service's data folder,
 /// or where it was started.
 fn data_folder() -> PathBuf {
-    std::env::var_os(package::DATA_VARIABLE)
+    pai_env::var_os(package::DATA_VARIABLE)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
 }
@@ -400,13 +401,13 @@ fn voice_resting(bus: &Bus) -> bool {
 
 fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf>)>) -> ExitCode {
     // ponytail: no signal handling (the standard library has none, as for
-    // lamp-health): SIGTERM ends it where it stands, between two looks.
+    // pai-health): SIGTERM ends it where it stands, between two looks.
     let notify = Notify::from_environment();
     let mut keeper = Keeper::new(rules);
     let mut out: Option<Publisher> = None;
     let started = Instant::now();
     eprintln!(
-        "lamp-keeper: watching lamp/health; {}",
+        "pai-keeper: watching robot/health; {}",
         if rules.act { "acting" } else { "watching only" }
     );
     notify.ready();
@@ -422,11 +423,11 @@ fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf
             if let Some(marker) = waiting_setup.as_deref() {
                 match package::start_when_set_up(&mut Systemctl, marker) {
                     Ok(true) => {
-                        eprintln!("lamp-keeper: set up; the lamp is started");
+                        eprintln!("pai-keeper: set up; the lamp is started");
                         *waiting_setup = None;
                     }
                     Ok(false) => {}
-                    Err(why) => eprintln!("lamp-keeper: starting the lamp after setup: {why}"),
+                    Err(why) => eprintln!("pai-keeper: starting the lamp after setup: {why}"),
                 }
             }
             let waiting_for = if waiting_setup.is_some() {
@@ -442,13 +443,13 @@ fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf
                 legacy_stopped: legacy_stopped.clone(),
             };
             if let Err(why) = package::write_answer(&data_folder(), &answer) {
-                eprintln!("lamp-keeper: {why}");
+                eprintln!("pai-keeper: {why}");
             }
         }
         let health = bus.as_ref().and_then(health);
         if let (Some(health), Some(bus)) = (&health, &bus) {
             for done in keeper.look(health, voice_resting(bus), now, &mut Systemctl) {
-                eprintln!("lamp-keeper: {done}");
+                eprintln!("pai-keeper: {done}");
             }
         }
         // Its own report, as every part's.
@@ -459,7 +460,7 @@ fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf
                 format!("will not stay up: {}", given_up.join(", ")),
             )
         } else if health.is_none() {
-            (Level::Warn, "lamp/health is not heard".to_owned())
+            (Level::Warn, "robot/health is not heard".to_owned())
         } else {
             (Level::Ok, String::new())
         };
@@ -490,7 +491,7 @@ fn status() -> ExitCode {
     let text = match Systemctl.show(&units::PATTERNS) {
         Ok(text) => text,
         Err(why) => {
-            eprintln!("lamp-keeper: systemctl show: {why}");
+            eprintln!("pai-keeper: systemctl show: {why}");
             return ExitCode::FAILURE;
         }
     };

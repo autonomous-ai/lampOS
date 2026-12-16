@@ -426,6 +426,8 @@ impl Bundle {
         if doc.version != 1 || doc.transaction.0 != transaction {
             return Err(invalid("unsupported preimage version or transaction"));
         }
+        let renamed = manifest::captured_layout(doc.entries.0.iter().map(|e| e.path.0.as_str()))
+            .ok_or_else(|| invalid("invalid or duplicate preimage path"))?;
         let mut paths = BTreeSet::new();
         let mut total = 0usize;
         let mut root = None;
@@ -436,7 +438,7 @@ impl Bundle {
             let parts = path.strip_prefix('/').map_or(0, |s| s.split('/').count());
             if path.len() > 511
                 || parts > 64
-                || !manifest::is_setting_path(path)
+                || !manifest::setting_path(path, renamed)
                 || !paths.insert(path.clone())
             {
                 return Err(invalid("invalid or duplicate preimage path"));

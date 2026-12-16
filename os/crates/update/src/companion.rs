@@ -36,6 +36,12 @@ pub fn kind(name: &str) -> Option<Kind> {
     manifest::is_binary_name(stem).then_some(kind)
 }
 
+// The unit stem can differ from the executable's (setup-wifi runs setup).
+// A trigger and its owner must still belong to the same installed graph.
+fn same_graph(name: &str, target: &str) -> bool {
+    name.starts_with("pai-") == target.starts_with("pai-")
+}
+
 /// The unit a socket or a timer starts, as systemd reads it: its
 /// `Service=` or `Unit=`, else the template of its name for a socket that
 /// accepts each connection, else the service of its name. None for a
@@ -64,7 +70,9 @@ pub fn starts(name: &str, text: &str) -> Option<String> {
         },
         str::to_owned,
     );
-    (manifest::is_unit_name(&started) || kind(&started) == Some(Kind::Template)).then_some(started)
+    (same_graph(name, &started)
+        && (manifest::is_unit_name(&started) || kind(&started) == Some(Kind::Template)))
+    .then_some(started)
 }
 
 /// The part a unit of these kinds belongs to: the folder of its builds and
@@ -80,15 +88,17 @@ pub fn part<'a>(
     text_of: impl Fn(&str) -> Option<&'a str>,
 ) -> Option<(String, String)> {
     let kind = kind(name)?;
-    if kind == Kind::Template {
-        return unit::linked(text);
-    }
-    let started = starts(name, text)?;
-    // A socket starts a template's instances; a timer, a service.
-    if (self::kind(&started) == Some(Kind::Template)) != (kind == Kind::Socket) {
-        return None;
-    }
-    unit::linked(text_of(&started)?)
+    let owner = if kind == Kind::Template {
+        unit::linked(text)?
+    } else {
+        let started = starts(name, text)?;
+        // A socket starts a template's instances; a timer, a service.
+        if (self::kind(&started) == Some(Kind::Template)) != (kind == Kind::Socket) {
+            return None;
+        }
+        unit::linked(text_of(&started)?)?
+    };
+    (owner.0 != crate::own::FOLDER && same_graph(name, &owner.1)).then_some(owner)
 }
 
 /// The last value a unit gives `key` in its `[section]` (`Unit` of
@@ -116,3 +126,54 @@ fn last<'t>(text: &'t str, section: &str, key: &str) -> Option<&'t str> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    #[test]
+    fn both_socket_layouts_find_their_own_template_and_program() {
+        for (prefix, root) in [("lamp", "/opt/lampOS"), ("pai", "/opt/pai")] {
+            let name = format!("{prefix}-setup-wifi.socket");
+            let template = format!("{prefix}-setup-wifi@.service");
+            let binary = format!("{prefix}-setup");
+            let owner = format!("ExecStart={root}/setup/current/{binary} wifi %i");
+            let text = "[Socket]\nAccept=yes";
+            let expected = Some((format!("{root}/setup/"), binary));
+            assert_eq!(part(&template, &owner, |_| None), expected);
+            assert_eq!(
+                part(&name, text, |unit| (unit == template.as_str())
+                    .then_some(owner.as_str())),
+                expected
+            );
+            let timer = format!("{prefix}-setup-check.timer");
+            let trigger = format!("[Timer]\nUnit={prefix}-setup.service");
+            assert_eq!(part(&timer, &trigger, |_| Some(owner.as_str())), expected);
+        }
+    }
+
+    #[test]
+    fn a_companion_cannot_switch_the_other_graph_or_the_updater() {
+        assert_eq!(kind("pai-update-back.timer"), None);
+        assert_eq!(kind("pai-update@.service"), None);
+        assert_eq!(starts("pai-a.timer", "[Timer]\nUnit=lamp-a.service"), None);
+        assert_eq!(
+            starts("lamp-a.socket", "[Socket]\nService=pai-a@.service"),
+            None
+        );
+        assert_eq!(
+            part(
+                "pai-a@.service",
+                "ExecStart=/opt/lampOS/a/current/lamp-a",
+                |_| None
+            ),
+            None
+        );
+        for program in [
+            "ExecStart=/opt/lampOS/update/current/lamp-update",
+            "ExecStart=/opt/pai/a/current/pai-a",
+        ] {
+            assert_eq!(part("lamp-a.timer", "[Timer]", |_| Some(program)), None);
+        }
+    }
+}

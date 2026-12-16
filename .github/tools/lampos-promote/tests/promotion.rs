@@ -17,6 +17,8 @@ fn context(sequence: u64) -> Context {
         run: 900,
         attempt: 3,
         key: public(),
+        rename_gate_pass: String::new(),
+        approved_pass: String::new(),
     }
 }
 fn payload(sequence: u64) -> Value {
@@ -347,6 +349,53 @@ impl Remote for Fake {
         Ok(result)
     }
 }
+#[test]
+fn level_17_requires_the_named_pass_for_this_signed_manifest_before_writes() {
+    let mut build = payload(10);
+    build["min_updater"] = json!(17);
+    let link = "https://github.com/autonomous-ai/physical-ai/issues/10966#issuecomment-123";
+    let approval = format!(
+        "PASS {link} 10 {} {}",
+        "a".repeat(40),
+        manifest::sha256_hex(&serde_json::to_vec(&build).unwrap())
+    );
+    for (request, record) in [
+        ("", ""),
+        ("", approval.as_str()),
+        (link, ""),
+        ("PASS", "PASS"),
+        (link, "PASS stale"),
+        (
+            "https://github.com/autonomous-ai/physical-ai/issues/10966#issuecomment-124",
+            approval.as_str(),
+        ),
+    ] {
+        let mut fake = Fake::new(Some(9));
+        fake.source_payload(build.clone());
+        let mut ctx = context(10);
+        ctx.rename_gate_pass = request.into();
+        ctx.approved_pass = record.into();
+        let err = promote(&mut fake, &ctx).unwrap_err();
+        assert!(err.contains("rename"), "{err}");
+        assert_eq!(fake.writes, 0);
+    }
+    let mut ctx = context(10);
+    ctx.rename_gate_pass = link.into();
+    ctx.approved_pass = approval;
+    let mut fake = Fake::new(Some(9));
+    let mut changed = build.clone();
+    changed["rollout_bps"] = json!(1000);
+    fake.source_payload(changed);
+    assert!(
+        promote(&mut fake, &ctx)
+            .unwrap_err()
+            .contains("rename PASS")
+    );
+    assert_eq!(fake.writes, 0);
+    fake.source_payload(build);
+    assert_eq!(promote(&mut fake, &ctx).unwrap().outcome, "promoted");
+}
+
 #[test]
 fn promotion_preserves_signed_bytes_and_old_backup() {
     let mut fake = Fake::new(Some(9));

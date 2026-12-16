@@ -1,6 +1,6 @@
 //! A made skill with code of its own that is not on is never said to be on
-//! (#7270; always on: it was `LAMP_MADE_NOT_ON_TOLD`, on in the product's
-//! lamp-voice).
+//! (#7270; always on: it was `PAI_MADE_NOT_ON_TOLD`, on in the product's
+//! pai-voice).
 //!
 //! On lamp-9adf (16 Nov, build 13383) a voice make the lamp's agent wrote
 //! took about four minutes, and its say-back ended "It waits for you to
@@ -43,7 +43,7 @@ use std::time::{Duration, Instant};
 
 /// The removed switch's name, kept only for `process.rs`'s code that still
 /// names it; it is read nowhere.
-pub const ENVIRONMENT: &str = "LAMP_MADE_NOT_ON_TOLD";
+pub const ENVIRONMENT: &str = "PAI_MADE_NOT_ON_TOLD";
 
 /// Always on: the switch was removed, as the product's unit had it on. The
 /// `on` arguments below stay for the second route's callers, which pass this.
@@ -87,7 +87,7 @@ pub fn note(on: bool, request: u64, now: Instant) -> Option<String> {
         return None;
     }
     eprintln!(
-        "lamp-voice second: request {request}: the model is told the made skill {skill} is not on, its yes too late (LAMP_MADE_NOT_ON_TOLD)"
+        "pai-voice second: request {request}: the model is told the made skill {skill} is not on, its yes too late (PAI_MADE_NOT_ON_TOLD)"
     );
     Some(format!(
         "(For you to know, not to answer: the skill {} that the lamp made is NOT on. It waited \
@@ -211,7 +211,7 @@ impl Guard {
         };
         if approves {
             eprintln!(
-                "lamp-voice second: request {}: its words came before its make_skill approve_id call for {} ran: not said, no line (LAMP_MADE_NOT_ON_TOLD)",
+                "pai-voice second: request {}: its words came before its make_skill approve_id call for {} ran: not said, no line (PAI_MADE_NOT_ON_TOLD)",
                 self.request, self.skill
             );
             return Round::Nothing;

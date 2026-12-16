@@ -544,7 +544,7 @@ fn a_lookup_left_by_one_setup_attempt_is_the_next_attempts_never_a_second() {
 #[test]
 fn a_name_that_is_not_found_in_time_is_waited_for_once_and_never_twice() {
     let mut reach = Reach::with_lookup(
-        "lamp-setup.invalid:443",
+        "pai-setup.invalid:443",
         Duration::from_millis(300),
         never_answers,
     );

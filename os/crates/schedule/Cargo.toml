@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
@@ -37,5 +38,5 @@ test = true
 workspace = true
 
 [[bin]]
-name = "lamp-schedule"
+name = "pai-schedule"
 path = "src/main.rs"

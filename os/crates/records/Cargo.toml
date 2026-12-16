@@ -6,8 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "lamp-records-fixture"
-path = "src/bin/lamp-records-fixture.rs"
+name = "pai-records-fixture"
+path = "src/bin/pai-records-fixture.rs"
 test = false
 bench = false
 
@@ -24,5 +24,5 @@ pai-voice-processes = { path = "../voice-processes" }
 workspace = true
 
 [[bin]]
-name = "lamp-records"
+name = "pai-records"
 path = "src/main.rs"

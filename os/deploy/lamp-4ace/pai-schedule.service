@@ -1,0 +1,30 @@
+# lampOS schedule: reminders and timers, kept on the lamp's flash, said due on schedule/due (lampOS/docs/schedule.md).
+# Nothing sets a reminder until the voice is wired to its socket; until then it runs empty. Its own process and unit.
+[Unit]
+Description=lampOS schedule (pai-schedule)
+After=local-fs.target time-sync.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+StateDirectory=pai-schedule
+StateDirectoryMode=0700
+RuntimeDirectory=pai-schedule
+RuntimeDirectoryMode=0700
+# The clock: timedatectl says it is synchronized on this lamp, without systemd-timesyncd's marker, so trust is asserted.
+# --zone system: a new reminder is set in the zone setup last pointed /etc/localtime at, followed
+# without a restart (#820, #1825; needs a pai-schedule with #1825); was --zone Asia/Ho_Chi_Minh.
+ExecStart=/opt/pai/schedule/a834961a4f8c36f0a8989ec04f7f44c601eb03410857dd48927f07c6854e5e74/pai-schedule serve --enable --dir /var/lib/pai-schedule/store --socket /run/pai-schedule/call.sock --zone system --bus-root /run/pai-bus --trust-clock
+Restart=on-failure
+RestartSec=5s
+SyslogIdentifier=pai-schedule
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

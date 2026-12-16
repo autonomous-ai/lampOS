@@ -1,5 +1,7 @@
 # Quyết Định Kiến Trúc: AI Lamp — Hybrid Hardware Control
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 > **Lưu ý:** bản tiếng Việt này không phải bản dịch 1-1 của [architecture-decision.md](../architecture-decision.md) — nó có thêm bảng phần cứng, bảng endpoint theo từng nhóm và mục trạng thái triển khai; hai bản có thể khác nhau về chi tiết.
 
 ## Ngày: 2026-03-24

@@ -1,6 +1,6 @@
 //! A cut-in that ended the lamp's answer with no words gets one short
 //! question (the first builder on #4710, 2 Nov), on with
-//! `LAMP_CUT_IN_WORDLESS_ASKS=on` (the product's, the memory owner's call
+//! `PAI_CUT_IN_WORDLESS_ASKS=on` (the product's, the memory owner's call
 //! on 4 Nov).
 //!
 //! A cough, a beep or a knock over the lamp's answer can make it yield,
@@ -23,7 +23,7 @@
 /// asking again and again.
 pub const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// Where the second route's worker reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_CUT_IN_WORDLESS_ASKS";
+pub const ENVIRONMENT: &str = "PAI_CUT_IN_WORDLESS_ASKS";
 /// What the lamp says when a cut-in ended its answer with no words: a
 /// polite opener first, so the person hears that the lamp was cut off by a
 /// sound, not that it simply stopped (the memory owner, 4 Nov: "'Did
@@ -34,7 +34,7 @@ pub const LINE: &str = "Um, excuse me, did anyone say something?";
 
 /// Whether the switch is on in this process's environment: `on` only.
 pub fn on() -> bool {
-    on_for(crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref())
+    on_for(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
 }
 
 fn on_for(value: Option<&str>) -> bool {

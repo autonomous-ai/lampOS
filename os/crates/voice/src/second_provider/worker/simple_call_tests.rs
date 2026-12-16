@@ -1,4 +1,4 @@
-//! `LAMP_SIMPLE_CALL`, the product owner on 27 Nov 2026: "we just start with
+//! `PAI_SIMPLE_CALL`, the product owner on 27 Nov 2026: "we just start with
 //! a simple 'hey lamp' + 20s renewing. then we'll slowly add one thing at a
 //! time and always make sure the quality is good.", and then "keep it
 //! strictly 'Hey Lamp'. reason: false positive. someone may say Lamp or a
@@ -15,8 +15,8 @@ use pai_msgs::SpeakingState::{No, Yes};
 
 const S: u64 = 1_000_000;
 
-/// A heeding as the product's second route judges (`LAMP_SPOKEN_TO`,
-/// `LAMP_SAID_TO_ME`), with the switch or without it; the lamp's last words
+/// A heeding as the product's second route judges (`PAI_SPOKEN_TO`,
+/// `PAI_SAID_TO_ME`), with the switch or without it; the lamp's last words
 /// ended `ended_ago_s` before now, or it never spoke.
 fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
     let mut heeding = Heeding::new(true, false, None, None);
@@ -65,7 +65,7 @@ fn one_face(heeding: &mut Heeding, speaking: pai_msgs::SpeakingState) {
 }
 
 /// The signs of a line: a face turned to the lamp or none, in `room`, with
-/// lamp-name's hearings of the name.
+/// pai-name's hearings of the name.
 fn signs(turned: Option<bool>, room: crate::room_told::Room, names: Vec<(u64, f32)>) -> Signs {
     Signs {
         room,
@@ -79,7 +79,7 @@ fn signs(turned: Option<bool>, room: crate::room_told::Room, names: Vec<(u64, f3
     }
 }
 
-/// The signs of a line lamp-name heard the name at, 100 ms into it: its
+/// The signs of a line pai-name heard the name at, 100 ms into it: its
 /// call, whatever its words.
 fn call_at(began_us: u64) -> Signs {
     signs(
@@ -863,7 +863,7 @@ fn simple_call_a_stop_ends_the_calls_carry() {
 }
 
 /// A line with no words and no call is never answered, in the window or
-/// out (#8875's room noise); a line lamp-name heard the name at the start of
+/// out (#8875's room noise); a line pai-name heard the name at the start of
 /// is a call whatever came back as its words, none included: "Hey Lamp."
 /// that speech to text lost (lamp-74ff, 27 Nov, request 143, heard at 1.000).
 #[test]
@@ -1019,7 +1019,7 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }
 
-/// `LAMP_NAME_WORDS_SHADOW` (#9697): a line with lamp-name's hearing at its
+/// `PAI_NAME_WORDS_SHADOW` (#9697): a line with pai-name's hearing at its
 /// start is counted with what its words began with, and its verdict is the
 /// one rule's, the same with the shadow off. A line with no hearing at its
 /// start counts nothing. (A near hearing comes from the bus's `name/near`;
@@ -1127,8 +1127,8 @@ fn simple_call_the_words_shadow_never_mends_the_words() {
     );
 }
 
-/// A line judged with the words rule (`LAMP_NAME_WORDS`): lamp-name's steps
-/// in its window (each `(us into the line, score)`), the hearing lamp-name
+/// A line judged with the words rule (`PAI_NAME_WORDS`): pai-name's steps
+/// in its window (each `(us into the line, score)`), the hearing pai-name
 /// itself said, if any, the line's own words, and its wake segment's second
 /// read when one came back.
 fn ruled_by_the_words(
@@ -1170,8 +1170,8 @@ fn ruled_by_the_words(
     )
 }
 
-/// `LAMP_NAME_WORDS` (#9697), every path of the frozen rule at the line's
-/// verdict: a hearing under lamp-name's bar is a call by the words, and one
+/// `PAI_NAME_WORDS` (#9697), every path of the frozen rule at the line's
+/// verdict: a hearing under pai-name's bar is a call by the words, and one
 /// at it that passes no path is none.
 #[test]
 fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
@@ -1179,12 +1179,12 @@ fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
     let called: Option<&'static str> = None;
     let held = Some(crate::second_provider::SIMPLE_HELD);
     let rise = |top: f32| vec![(500_000, 0.35_f32.min(top)), (580_000, top)];
-    // (steps' top, lamp-name's own hearing, the line's words, the segment's
+    // (steps' top, pai-name's own hearing, the line's words, the segment's
     // read) -> the verdict
     for (top, said, heard, segment, verdict) in [
         // Sure by sound, whatever the words.
         (0.9995, Some(0.9995), "What time is it?", None, called),
-        // The line's own words, from 0.1: lamp-name itself said nothing.
+        // The line's own words, from 0.1: pai-name itself said nothing.
         (0.12, None, "Hey Lamp, what time is it?", None, called),
         (0.5, None, "Hi Lam, what time is it?", None, called),
         (0.95, Some(0.95), "Okay, hello Lamp.", None, called),
@@ -1224,7 +1224,7 @@ fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
     }
 }
 
-/// `LAMP_NAME_WORDS` (#9697), every refusal: a hearing at lamp-name's own
+/// `PAI_NAME_WORDS` (#9697), every refusal: a hearing at pai-name's own
 /// bar, a call today, is none when no path holds; "OK Lamp" in the line's
 /// own read is never one, nor in the second read where that read decides;
 /// an explicit greeting still calls without a step.
@@ -1285,7 +1285,7 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
     );
 }
 
-/// The switch off: today's verdicts, the same lines as above. lamp-name's
+/// The switch off: today's verdicts, the same lines as above. pai-name's
 /// own hearing and an explicit greeting independently call.
 #[test]
 fn simple_call_without_the_words_rule_the_verdicts_are_todays() {
@@ -1350,7 +1350,7 @@ fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
     }
 }
 
-/// `LAMP_NAME_WORDS` at its defaults: the second read's two loose paths are
+/// `PAI_NAME_WORDS` at its defaults: the second read's two loose paths are
 /// off, so a greeting or a short read opens nothing at any score under
 /// sure, and the read's own "Hey Lamp" still does.
 #[test]
@@ -1398,7 +1398,7 @@ fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
     }
 }
 
-/// `LAMP_NAME_WORDS_BARS`' seventh bar (#9697): in a line the voice took, a
+/// `PAI_NAME_WORDS_BARS`' seventh bar (#9697): in a line the voice took, a
 /// hearing at that bar whose segment's second read opens nearly as the
 /// call ("Hay lamp") is a call. Under the bar, with a far read, with six
 /// bars, or with the hearing outside the line's window, the line is held.
@@ -1451,7 +1451,7 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
 }
 
 /// The same caller (#9697 goal 2), through the product's own
-/// prints (the join's, `LAMP_JOIN_SAME_VOICE`): a stand-in printer makes A's
+/// prints (the join's, `PAI_JOIN_SAME_VOICE`): a stand-in printer makes A's
 /// voice of a line whose first sample is 1, B's of -1.
 mod same_caller {
     use super::*;
@@ -1605,8 +1605,8 @@ mod same_caller {
     }
 
     /// The PM's ruling (#9697 c7648286688): the gate gets its own prints.
-    /// Under the product's own settings (`LAMP_SAME_VOICE_FOR=services`,
-    /// `LAMP_PRIVATE_ROOM=on`, the simple call, so no join by voice) no child
+    /// Under the product's own settings (`PAI_SAME_VOICE_FOR=services`,
+    /// `PAI_PRIVATE_ROOM=on`, the simple call, so no join by voice) no child
     /// was started, every line read "no prints on this lamp", and B going on
     /// after A's call stood (GOAL-RUN 1 and the A/B on lamp-dbda, 12 Dec).
     /// Through the worker's own setup, as `serve` calls it: the child starts
@@ -1715,12 +1715,12 @@ mod same_caller {
             heeding_by_switches(&mut heeding, &switches(pairs));
             heeding.gates_by_caller()
         };
-        assert!(read(&[("LAMP_SIMPLE_CALL", "on")]));
+        assert!(read(&[("PAI_SIMPLE_CALL", "on")]));
         assert!(!read(&[]));
     }
 }
 
-/// #9697, a guard (Core Loop's read on #10380): under `LAMP_SIMPLE_CALL`,
+/// #9697, a guard (Core Loop's read on #10380): under `PAI_SIMPLE_CALL`,
 /// were the lamp asking again on an unclear line (`asking_again`, set by
 /// hand here: the product's `unless_simple` strips `--ask-unclear` under the
 /// simple call today), a line the one rule holds as no call gets no reply of

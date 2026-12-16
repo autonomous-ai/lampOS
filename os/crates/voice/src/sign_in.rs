@@ -1,8 +1,8 @@
-//! Signing the lamp's Harness in by voice (#1676, `LAMP_TASKS_SIGN_IN=on`,
+//! Signing the lamp's Harness in by voice (#1676, `PAI_TASKS_SIGN_IN=on`,
 //! [`crate::agent_tasks::SIGN_IN_FLAG`]). A lamp has no screen for Harness's
 //! QR code; Harness 0.4.23 signs a device in by a code it says aloud
 //! (openharness#1410). The tasks part runs Harness's own sign-in and passes
-//! the answer on (`lamp-tasks serve --sign-in-by-code`, its trusted ops
+//! the answer on (`pai-tasks serve --sign-in-by-code`, its trusted ops
 //! `sign_in_start`, `sign_in_state`, `sign_in_take_code`, `sign_in_asked`
 //! and `sign_in_answer`).
 //! Where the sign-in is, whether its question was heard and whether an
@@ -331,7 +331,7 @@ pub fn code_to_say(code: &str) -> String {
     format!("{}, {}", digits[..half].join(" "), digits[half..].join(" "))
 }
 
-/// The code's digits said more slowly (#5198, `LAMP_TASKS_SIGN_IN_APP=on`):
+/// The code's digits said more slowly (#5198, `PAI_TASKS_SIGN_IN_APP=on`):
 /// one by one, a comma after each for a short pause and a full stop
 /// between the two groups for a longer one ("1, 2, 3, 4. 5, 6, 7, 8.").
 pub fn code_to_say_slowly(code: &str) -> String {
@@ -1061,7 +1061,7 @@ pub fn run(
     // model's own idea when an agent or a computer isn't there.
     if call.name == START && !asked_now(request) {
         eprintln!(
-            "lamp-voice: sign-in: request {request}: {START} refused: the person did not ask to sign in, nor say yes to the lamp's offer (#8700)"
+            "pai-voice: sign-in: request {request}: {START} refused: the person did not ask to sign in, nor say yes to the lamp's offer (#8700)"
         );
         return (json!({"error": NOT_ASKED}), true);
     }
@@ -1211,7 +1211,7 @@ fn asking_note(email: &str) -> String {
 #[derive(Debug, Default)]
 pub struct Follow {
     seen: std::collections::BTreeMap<u64, Seen>,
-    /// The code said more slowly (`LAMP_TASKS_SIGN_IN_APP=on`, #5198).
+    /// The code said more slowly (`PAI_TASKS_SIGN_IN_APP=on`, #5198).
     pub slow: bool,
 }
 
@@ -2136,10 +2136,10 @@ mod tests {
                         "--exact",
                         "sign_in::tests::code_delivery::provider_process_start",
                     ])
-                    .env("LAMP_TEST_SIGN_IN_DIRECTORY", directory)
-                    .env("LAMP_TEST_SIGN_IN_RESULT", &result)
-                    .env("LAMP_TEST_SIGN_IN_MODE", mode)
-                    .env("LAMP_TEST_SIGN_IN_ID", id.unwrap_or_default().to_string())
+                    .env("PAI_TEST_SIGN_IN_DIRECTORY", directory)
+                    .env("PAI_TEST_SIGN_IN_RESULT", &result)
+                    .env("PAI_TEST_SIGN_IN_MODE", mode)
+                    .env("PAI_TEST_SIGN_IN_ID", id.unwrap_or_default().to_string())
                     .stdin(std::process::Stdio::null())
                     .stdout(fs::File::create(&stdout).unwrap())
                     .stderr(fs::File::create(&stderr).unwrap())
@@ -2186,16 +2186,16 @@ mod tests {
 
         #[test]
         fn provider_process_start() {
-            let Some(directory) = std::env::var_os("LAMP_TEST_SIGN_IN_DIRECTORY") else {
+            let Some(directory) = pai_env::var_os("PAI_TEST_SIGN_IN_DIRECTORY") else {
                 return;
             };
-            let result = PathBuf::from(std::env::var_os("LAMP_TEST_SIGN_IN_RESULT").unwrap());
+            let result = PathBuf::from(pai_env::var_os("PAI_TEST_SIGN_IN_RESULT").unwrap());
             let directory = PathBuf::from(directory);
-            let mode = std::env::var("LAMP_TEST_SIGN_IN_MODE").unwrap();
+            let mode = pai_env::var("PAI_TEST_SIGN_IN_MODE").unwrap();
             let answer = if mode == "claim" {
                 // A replacement's internal continuation is never a new
                 // heard START. Only the real shared owner is contacted.
-                let id: u64 = std::env::var("LAMP_TEST_SIGN_IN_ID")
+                let id: u64 = pai_env::var("PAI_TEST_SIGN_IN_ID")
                     .unwrap()
                     .parse()
                     .unwrap();
@@ -2955,7 +2955,7 @@ mod tests {
         }
     }
 
-    /// #5198, `LAMP_TASKS_SIGN_IN_APP=on`: the code said more slowly, one
+    /// #5198, `PAI_TASKS_SIGN_IN_APP=on`: the code said more slowly, one
     /// digit at a time, and "say the code again" (a new heard START) gives
     /// it again while it is alive. A sign-in started in the app is never
     /// said: its START is refused without a digit, and the news, reading
@@ -3681,7 +3681,7 @@ mod tests {
         forget();
     }
 
-    /// `LAMP_TASKS_SIGN_IN=on` reaches the worker as its flag, after the
+    /// `PAI_TASKS_SIGN_IN=on` reaches the worker as its flag, after the
     /// others, and declares the two functions; anything else declares none.
     #[test]
     fn the_switch_reaches_the_worker_and_declares_the_two_functions() {
@@ -3699,7 +3699,7 @@ mod tests {
             .map(|tool| tool.name)
             .collect();
         assert!(names.contains(&START.to_owned()) && names.contains(&ANSWER.to_owned()));
-        // #5198: `LAMP_TASKS_SIGN_IN_APP=on` follows it, only with it; off,
+        // #5198: `PAI_TASKS_SIGN_IN_APP=on` follows it, only with it; off,
         // the worker's place is as before.
         assert!(!place.sign_in_app);
         use crate::agent_tasks::{SIGN_IN_APP_FLAG, sign_in_app};

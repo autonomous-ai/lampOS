@@ -13,15 +13,15 @@ Khai báo bằng
 
 | Chủ đề và kiểu | Ví dụ | Tác dụng |
 |---|---|---|
-| `body/gaze_command` · `lamp_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. Chỉ nhận khi đã cấu hình socket hướng nhìn. |
-| `body/mood_command` · `lamp_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` hoặc `reading`, mức 0–255. Chỉ `reading` dùng vị trí ngang tùy chọn từ −1 đến 1. |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. Chỉ nhận khi đã cấu hình socket hướng nhìn. |
+| `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` hoặc `reading`, mức 0–255. Chỉ `reading` dùng vị trí ngang tùy chọn từ −1 đến 1. |
 
 Thân đèn kiểm tra cả tên dịch vụ systemd và UID do nhân hệ điều hành
-cung cấp cho từng bản tin. Hướng nhìn nhận từ lamp-eyes và lamp-skills
-chạy bằng `lampos`. Tư thế nhận từ lamp-voice chạy bằng `root` và
-lamp-skills chạy bằng `lampos`. Control và Addons vẫn gửi động tác và
+cung cấp cho từng bản tin. Hướng nhìn nhận từ pai-eyes và pai-skills
+chạy bằng `pai`. Tư thế nhận từ pai-voice chạy bằng `root` và
+pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
 cử chỉ qua socket. Trong chế độ nhà phát triển, cầu nối Connect SDK
-(lamp-bridge.service chạy bằng `lampos`) được gửi cả hai loại với đúng
+(pai-bridge.service chạy bằng `pai`) được gửi cả hai loại với đúng
 kiểu và thời hạn ngay từ lần đầu. Tên nguồn tự khai không cấp quyền.
 Nếu không xác minh được bên gửi, socket vẫn hoạt động. Thân đèn không
 đọc bản tin đã lưu trên đĩa cho hai chủ đề này.

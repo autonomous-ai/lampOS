@@ -97,7 +97,7 @@ fn dry_run(dir: &common::Private, config: &std::path::Path) -> std::process::Out
         .map(|scene| (scene, common::tone_scene(&catalog, scene, 0.3)))
         .collect();
     let manifest = common::synthetic_cache(&dir.path, &catalog, &tones);
-    std::process::Command::new(env!("CARGO_BIN_EXE_lamp-voice-eval"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_pai-voice-eval"))
         .args([
             "physical-run",
             "--config",
@@ -122,7 +122,7 @@ fn sample() -> std::path::PathBuf {
 }
 
 /// The shipped pilot config parses, validates its runtime policy with
-/// lamp-voice's own rules and forwards it, in a dry run that starts nothing.
+/// pai-voice's own rules and forwards it, in a dry run that starts nothing.
 #[test]
 fn the_sample_pilot_config_forwards_the_installed_pilot_settings() {
     let dir = common::Private::new("cfg");
@@ -151,11 +151,11 @@ fn the_sample_pilot_config_forwards_the_installed_pilot_settings() {
             "--voice-route",
             "second",
             "--runtime-env",
-            "LAMP_SECOND_CHAT=deepseek",
+            "PAI_SECOND_CHAT=deepseek",
             "--runtime-env",
-            "LAMP_SECOND_SEARCH=deepseek",
+            "PAI_SECOND_SEARCH=deepseek",
             "--runtime-env",
-            "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json"
+            "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json"
         ])
     );
     assert_eq!(report["backend"]["noise_suppression"], "off");
@@ -200,11 +200,11 @@ fn the_endpoint_trial_config_adds_only_the_endpoint_flag() {
             "--voice-route",
             "second",
             "--runtime-env",
-            "LAMP_SECOND_CHAT=deepseek",
+            "PAI_SECOND_CHAT=deepseek",
             "--runtime-env",
-            "LAMP_SECOND_SEARCH=deepseek",
+            "PAI_SECOND_SEARCH=deepseek",
             "--runtime-env",
-            "LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json"
+            "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json"
         ])
     );
 }
@@ -257,7 +257,7 @@ fn a_config_policy_lamp_voice_would_refuse_is_refused_on_the_mac() {
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
-        error.contains("lamp-voice would refuse runtime options"),
+        error.contains("pai-voice would refuse runtime options"),
         "{error}"
     );
 }

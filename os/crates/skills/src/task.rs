@@ -7,13 +7,13 @@
 //!   ([`TaskFile::step`]): `run` a plain file inside the skill's own
 //!   `scripts/`, never a link or a path out of it.
 //! - **Its grants**: `grants = [...]` at the top of `skill.toml`, each one
-//!   of lamp-control's grants (`pai_voice::skill_task_yes::GRANTS`), once
+//!   of pai-control's grants (`pai_voice::skill_task_yes::GRANTS`), once
 //!   each, never `skills` ([`grants_of`]); only beside a `do.task`. What
-//!   the script may reach through lamp-control's `control.sock` with its
-//!   one-run token (#6304), nothing more. With `LAMP_AGENT_SERVICES=on`, a
+//!   the script may reach through pai-control's `control.sock` with its
+//!   one-run token (#6304), nothing more. With `PAI_AGENT_SERVICES=on`, a
 //!   linked service's grant too, `<code>-read` or `<code>-write` (#6432's
 //!   names, `gmail-read`): the run's agent reaches that service only
-//!   through lamp-control under it (`lamp-services mcp`); a Store or made
+//!   through pai-control under it (`pai-services mcp`); a Store or made
 //!   skill's alone, never a pushed one's.
 //! - **First kind only** ([`origin_refuses`]): a skill whose script came
 //!   from the Skills Store (backend-reviewed, its `.package.json`'s
@@ -21,16 +21,16 @@
 //!   developer folder's). A skill made or added on the lamp (`made: here`),
 //!   or put on by hand from a folder or a file, is not loaded with one,
 //!   but for one the lamp's own model made, put on as a package, with
-//!   `LAMP_MADE_SCRIPTS=on` ([`made_with_code`], #6307).
-//! - **The yes** (kept by lamp-control, `pai_control::task_yes`, never
+//!   `PAI_MADE_SCRIPTS=on` ([`made_with_code`], #6307).
+//! - **The yes** (kept by pai-control, `pai_control::task_yes`, never
 //!   here: the first builder's ruling on #6059; this unit's
-//!   `ProtectSystem=strict` gives it no write path to lamp-control's
-//!   folder, and lamp-control records a yes from the voice's cgroup
+//!   `ProtectSystem=strict` gives it no write path to pai-control's
+//!   folder, and pai-control records a yes from the voice's cgroup
 //!   alone): recorded on the voice's yes
 //!   (`pai_voice::skill_task_yes::approve_by`) with the grants said back
 //!   and the SHA-256 of the skill's folder ([`folder_sha256`]). At each run
-//!   the folder is hashed again and lamp-control asked ([`yes_refuses`]):
-//!   no yes, a yes for other bytes or grants, or lamp-control not reached
+//!   the folder is hashed again and pai-control asked ([`yes_refuses`]):
+//!   no yes, a yes for other bytes or grants, or pai-control not reached
 //!   hands nothing over, and the person is asked again.
 //! - **Asked aloud** (#6071's V2): a run refused for want of the yes
 //!   ([`WAITING`], [`CHANGED`]) asks the voice's say service to say the
@@ -47,12 +47,12 @@
 //!   ([`Runs`]); none once what is
 //!   left of the lamp's day on the relay is the voice's share
 //!   ([`crate::relay_share`], #7342).
-//! - **The hand-over** ([`HandOver::line`]): one line to lamp-tasks
+//! - **The hand-over** ([`HandOver::line`]): one line to pai-tasks
 //!   (`--tasks-socket`, #6306), answered when the run ends. The other steps
 //!   of the skill (light, cue, say) run at once beside it.
 //! - **What its agent found** ([`told`]): a run whose runner keeps its
 //!   agent's last answer (Harness's or a make's, whatever its grants; never a fixed
-//!   write's) ends with it in lamp-tasks' answer
+//!   write's) ends with it in pai-tasks' answer
 //!   (`pai_tasks::skill_task::tells_answer`), which is said to the owner
 //!   sentence by sentence as exact words, never a turn for the model,
 //!   as soon as the run ended, with no read's gate, held only while the
@@ -76,8 +76,8 @@ use std::{
     time::Duration,
 };
 
-/// The lamp's agent's connectors' switch (`LAMP_AGENT_SERVICES`, `on`
-/// only), here, in the manage helper, in the voice and in lamp-control,
+/// The lamp's agent's connectors' switch (`PAI_AGENT_SERVICES`, `on`
+/// only), here, in the manage helper, in the voice and in pai-control,
 /// which reads a skill's grants through this crate at each token's mint:
 /// on, a `do.task` may carry a linked service's grant ([`grants_of`]).
 pub const AGENT_SERVICES_ENVIRONMENT: &str = pai_voice::made_skill::AGENT_SERVICES_ENVIRONMENT;
@@ -94,7 +94,7 @@ pub fn agent_services_on() -> bool {
     if let Some(on) = AGENT_SERVICES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`agent_services_on`] for this test's thread alone.
@@ -118,13 +118,13 @@ pub const PER_SKILL: usize = 20;
 pub const ALL_SKILLS: usize = 100;
 /// The window the bounds count in, milliseconds.
 pub const DAY_MS: u64 = 86_400_000;
-/// The longest a run is waited for: lamp-tasks answers the hand-over line
+/// The longest a run is waited for: pai-tasks answers the hand-over line
 /// when the run ends.
 pub const RUN_MOST: Duration = Duration::from_secs(15 * 60);
 /// In `--state-dir`: when each skill's task was handed over, for the bounds.
 pub const RUNS_FILE: &str = "task-runs.json";
 /// In `--state-dir`: the told answers waiting for the read gate, each its
-/// skill and when it began to wait, kept so one a restart of lamp-skills
+/// skill and when it began to wait, kept so one a restart of pai-skills
 /// drops unsaid is journalled at the next start ([`telling_dropped`],
 /// #7180). Never a word of the answer.
 pub const TELLING_FILE: &str = "task-telling.json";
@@ -134,10 +134,10 @@ pub const WAITING: &str =
     "do.task: not handed over: waiting for the owner's yes (the lamp says it back and asks)";
 /// What a task whose folder or grants changed since the yes is told.
 pub const CHANGED: &str = "do.task: not handed over: its script or grants changed since the owner's yes, so it asks again";
-/// What a task is told when lamp-control, which keeps the owner's yes,
+/// What a task is told when pai-control, which keeps the owner's yes,
 /// can't say.
 pub const NO_CONTROL: &str =
-    "do.task: not handed over: lamp-control, which keeps the owner's yes, can't be asked";
+    "do.task: not handed over: pai-control, which keeps the owner's yes, can't be asked";
 
 /// `task = { … }` in a `[[do]]` table, as the folder writes it.
 #[derive(Debug, Deserialize)]
@@ -173,7 +173,7 @@ pub struct TaskStep {
     /// `do.read`'s is ([`crate::service_read::ReadStep::quiet`]).
     pub quiet: Option<(u16, u16)>,
     /// A `run` step (#8158, [`TaskStep::run_step`]): its script run by
-    /// lamp-tasks itself, with no agent, handed over as `skill_run`. Its
+    /// pai-tasks itself, with no agent, handed over as `skill_run`. Its
     /// `task` and `words` are [`RUN_WORDS`]. False for a `do.task`.
     pub direct: bool,
     /// Its `tell` is [`TELL_ONCE_WHILE_HOLDING`]: a watch made to speak
@@ -186,7 +186,7 @@ pub struct TaskStep {
 /// read-back, the hand-over line): it has none of its own (#8158).
 pub const RUN_WORDS: &str = "run its own script";
 
-/// The longest a `run` step's hand-over is waited for: lamp-tasks ends its
+/// The longest a `run` step's hand-over is waited for: pai-tasks ends its
 /// script at 30 s (`pai_tasks::skill_run::RUN_WITHIN`), and the token's
 /// mint and end take a few seconds at most.
 pub const RUN_STEP_MOST: Duration = Duration::from_secs(60);
@@ -201,7 +201,7 @@ pub fn run_failed_line(skill: &str) -> String {
     )
 }
 
-/// Whether lamp-tasks' answer to a `run` step's hand-over says it
+/// Whether pai-tasks' answer to a `run` step's hand-over says it
 /// succeeded: its script exited 0 within its bound and said something
 /// (`{"ok":true,...,"said":N}` with N at least 1).
 pub fn run_succeeded(answer: &str) -> bool {
@@ -210,7 +210,7 @@ pub fn run_succeeded(answer: &str) -> bool {
     })
 }
 
-/// What a `run` step's hand-over ended with (`sent`: lamp-tasks' answer,
+/// What a `run` step's hand-over ended with (`sent`: pai-tasks' answer,
 /// or why none came), for a run the person's words started (`by_words`):
 /// the journal's words, and the one line to say, if any (#8158). A run
 /// that succeeded ([`run_succeeded`]) says nothing more (its script said
@@ -339,7 +339,7 @@ fn run_ok(dir: &Path, run: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `grants = [...]` checked: each one of lamp-control's grants a script may
+/// `grants = [...]` checked: each one of pai-control's grants a script may
 /// hold (`pai_voice::skill_task_yes::GRANTS`), once each; never `skills`.
 pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
     let mut kept: Vec<String> = Vec::new();
@@ -350,8 +350,8 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
             );
         }
         // A linked service's grant (`gmail-read`), only with
-        // LAMP_AGENT_SERVICES on: the run reaches that service through
-        // lamp-control under it, and only the owner's yes names it.
+        // PAI_AGENT_SERVICES on: the run reaches that service through
+        // pai-control under it, and only the owner's yes names it.
         let service = agent_services_on() && pai_voice::made_skill::service_grant(grant).is_some();
         if !service && pai_voice::skill_task_yes::grant_named(grant).is_none() {
             let known: Vec<&str> = pai_voice::skill_task_yes::GRANTS
@@ -371,9 +371,9 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
     Ok(kept)
 }
 
-/// The task grant that gives a run the public web (`LAMP_TASK_NET`,
+/// The task grant that gives a run the public web (`PAI_TASK_NET`,
 /// `pai_voice::skill_task_yes::NET`): a grant here, in the manage helper
-/// and lamp-control while [`net_on`], never one of lamp-control's own.
+/// and pai-control while [`net_on`], never one of pai-control's own.
 pub const NET_GRANT: &str = pai_voice::skill_task_yes::NET.0;
 
 /// Whether the `net` grant's switch is on in this process.
@@ -398,7 +398,7 @@ pub fn made_on() -> bool {
     if let Some(on) = MADE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(MADE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(MADE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A made skill's code for this test's thread alone (another crate's test
@@ -426,7 +426,7 @@ pub fn made_with_code(folder: &Path, pushed: bool) -> bool {
 }
 
 /// Whether the skill in `folder` is an agent skill added from a file in the
-/// app (`pai_voice::upload_agent`), with `LAMP_UPLOAD_TO_AGENT` on: its
+/// app (`pai_voice::upload_agent`), with `PAI_UPLOAD_TO_AGENT` on: its
 /// card says `made: here`, `added: file` and `agent: file`, it went on as a
 /// package (the manage helper's `install_made`, held to
 /// `pai_voice::upload_agent::capped`), not from the Store nor pushed, and
@@ -476,7 +476,7 @@ pub fn origin_refuses(folder: &Path, pushed: bool) -> Option<String> {
 
 /// The lamp's own records in a skill's folder, never the skill's: left out
 /// of [`folder_sha256`].
-pub const LAMP_RECORDS: [&str; 3] = [
+pub const PAI_RECORDS: [&str; 3] = [
     package::INSTALLED_FROM,
     crate::PUSHED_FROM,
     package::REVOKED,
@@ -484,7 +484,7 @@ pub const LAMP_RECORDS: [&str; 3] = [
 
 /// Every plain file under `dir`, hidden ones too (a script may read a
 /// dotfile beside it), by its path in the folder, but the lamp's own
-/// records at its top ([`LAMP_RECORDS`]); a link, a name that is not
+/// records at its top ([`PAI_RECORDS`]); a link, a name that is not
 /// UTF-8 or has a control character, or a folder past a skill's bounds
 /// refuses it.
 fn hashed_files(dir: &Path) -> Result<package::Files, String> {
@@ -503,7 +503,7 @@ fn hashed_files(dir: &Path) -> Result<package::Files, String> {
             else {
                 return Err(format!("{}: not a plain name", entry.path().display()));
             };
-            if prefix.is_empty() && LAMP_RECORDS.contains(&name) {
+            if prefix.is_empty() && PAI_RECORDS.contains(&name) {
                 continue;
             }
             let path = if prefix.is_empty() {
@@ -541,7 +541,7 @@ fn hashed_files(dir: &Path) -> Result<package::Files, String> {
 /// its path in the folder in order, each as a line `SHA256  PATH` (as
 /// `sha256sum` writes it), and those lines hashed together, lowercase hex.
 /// One definition, for this program, the manage helper, the voice and
-/// lamp-control's one-run token (#6304).
+/// pai-control's one-run token (#6304).
 pub fn folder_sha256(dir: &Path) -> Result<String, String> {
     let files = hashed_files(dir)?;
     let mut listed = String::new();
@@ -581,11 +581,11 @@ fn read_small(path: &Path, most: u64) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// Why the skill `name`, its folder hashed `sha256` now and declaring
-/// `grants`, may not hand its task over, by lamp-control's word at
+/// `grants`, may not hand its task over, by pai-control's word at
 /// `control` (`pai_voice::skill_task_yes::agreed_by`), or none:
 /// [`WAITING`] with no yes of its name, [`CHANGED`] with one for other
-/// bytes or other grants, [`NO_CONTROL`] when lamp-control can't say. Only
-/// asked: lamp-skills never writes a yes.
+/// bytes or other grants, [`NO_CONTROL`] when pai-control can't say. Only
+/// asked: pai-skills never writes a yes.
 pub fn yes_refuses(
     control: &Path,
     name: &str,
@@ -829,7 +829,7 @@ pub fn take_asked_by_voice(skill: &str) -> Option<u64> {
 /// was asked by their owner (#7894, V2's 12:47 on #7902): a run now, which
 /// the voice runs only for the owner's own line (`pai_voice::made_run`,
 /// `services::owner_hears`: the person scope naming the owner, seen saying
-/// it alone), or any ask in the private room (`LAMP_PRIVATE_ROOM`, where
+/// it alone), or any ask in the private room (`PAI_PRIVATE_ROOM`, where
 /// whoever speaks is the owner). Its told answer is then said at once.
 static ASKED_BY_OWNER: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
@@ -985,7 +985,7 @@ pub fn begin(skill: &str, state: Option<&Path>, now_ms: u64) -> Result<Runs, Str
     })
 }
 
-/// One `do.task` handed to lamp-tasks (#6306): what it receives on its
+/// One `do.task` handed to pai-tasks (#6306): what it receives on its
 /// socket, as one line, and answers when the run ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HandOver<'a> {
@@ -995,13 +995,13 @@ pub struct HandOver<'a> {
     pub folder: &'a Path,
     /// The folder's SHA-256 as hashed for this run, which the yes holds.
     pub sha256: &'a str,
-    /// The grants the yes covers: lamp-control's one-run token's (#6304).
+    /// The grants the yes covers: pai-control's one-run token's (#6304).
     pub grants: &'a [String],
 }
 
 impl HandOver<'_> {
     /// `{"op": "skill_task", "skill", "task", "run", "folder", "sha256",
-    /// "grants"}`: the contract lamp-tasks' hand-over takes (#6306); a
+    /// "grants"}`: the contract pai-tasks' hand-over takes (#6306); a
     /// `run` step's `op` is `skill_run` (#8158), its `task` [`RUN_WORDS`].
     pub fn line(&self) -> String {
         serde_json::json!({
@@ -1018,9 +1018,9 @@ impl HandOver<'_> {
 }
 
 /// Where a skill's task is handed over: the program's `--state-dir`, where
-/// the runs' ledger is, lamp-control's owner's socket, which keeps the
+/// the runs' ledger is, pai-control's owner's socket, which keeps the
 /// owner's yes (`pai_voice::skill_task_yes::CONTROL_SOCKET`), and
-/// lamp-tasks' socket (`--tasks-socket`, #6306).
+/// pai-tasks' socket (`--tasks-socket`, #6306).
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
     pub state: Option<&'a Path>,
@@ -1028,7 +1028,7 @@ pub struct Place<'a> {
     pub socket: Option<&'a Path>,
     /// The run was started for the voice's named call (#8475,
     /// [`take_named_ask`]): its hand-over line says so
-    /// ([`ASKED_ALOUD`]), so lamp-tasks asks its token of lamp-control so
+    /// ([`ASKED_ALOUD`]), so pai-tasks asks its token of pai-control so
     /// marked. Every other run (a trigger's, a schedule's, another asker's
     /// call): false, and each of its writes keeps its yes.
     pub asked_aloud: bool,
@@ -1039,7 +1039,7 @@ pub struct Place<'a> {
 pub const ASKED_ALOUD: &str = "asked_aloud";
 
 /// The skills whose run is being started now for the voice's named call
-/// (#8475, the first builder's P1 on #8550): marked by `lamp-skills`' call
+/// (#8475, the first builder's P1 on #8550): marked by `pai-skills`' call
 /// handling just before it starts that run ([`named_ask`]), taken by its
 /// task's hand-over as it begins ([`take_named_ask`]), on the main loop,
 /// so no trigger's run comes between; what the start left untaken is let
@@ -1071,7 +1071,7 @@ pub fn forget_named_ask(skill: &str) {
 /// The folder a skill's task is handed over from: `name` under the lamp's
 /// skills `root`, or, for one the owner's computer pushed (`pushed`), under
 /// the developer folder `dev` (on a lamp [`crate::PUSHED_DIR`]), the one
-/// other place lamp-tasks and lamp-control take. `None` for a pushed skill
+/// other place pai-tasks and pai-control take. `None` for a pushed skill
 /// with no developer folder or whose name is on the lamp under `root`
 /// ([`lamp_has_skill_named`]), or a name that is not a plain one.
 pub fn folder_of(
@@ -1100,7 +1100,7 @@ pub fn folder_of(
 /// Whether anything named `name` (a plain name) is under the lamp's skills
 /// `root`: a folder, a file or a link, never followed (`symlink_metadata`).
 /// While one is, a pushed skill of that name is not loaded or handed over
-/// here, lamp-control hashes `root/<name>` at the mint, and lamp-tasks
+/// here, pai-control hashes `root/<name>` at the mint, and pai-tasks
 /// refuses the pushed folder (`pai_tasks::skill_task::lamp_has_skill_named`,
 /// the same rule written again there): one name, one folder, in all three
 /// (SubDarren's P2 on #6608).
@@ -1110,17 +1110,17 @@ pub fn lamp_has_skill_named(root: &Path, name: impl AsRef<Path>) -> bool {
 
 /// The `do.task` `step` of the skill `skill` in `folder`, declaring
 /// `grants`, handed over at `now_ms` through `send` (the socket and the
-/// line; lamp-tasks' answer), or why not: the journal's words. With no yes for the folder as it is now
+/// line; pai-tasks' answer), or why not: the journal's words. With no yes for the folder as it is now
 /// and these grants, nothing ([`WAITING`], [`CHANGED`]). Approval is
 /// asked aloud through `say_yes` ([`ask_yes`]): the run waits for its next
 /// trigger once agreed, never for this one; past the bounds or
 /// with its last still under way, nothing. The run is counted once it is
 /// handed over, and the skill holds its one place until `send` returns. A
-/// run lamp-tasks refused before its agent began
+/// run pai-tasks refused before its agent began
 /// ([`crate::service_write::Unrun::NotTaken`]: busy with another skill's,
 /// its agent not started, or not reached) is taken back off the ledger
 /// ([`uncount`]): nothing of it ran, so it spends none of the day's runs.
-#[allow(clippy::too_many_arguments)] // the run's two ways out, lamp-tasks and the voice, each its own
+#[allow(clippy::too_many_arguments)] // the run's two ways out, pai-tasks and the voice, each its own
 pub fn hand(
     skill: &str,
     step: &TaskStep,
@@ -1139,21 +1139,21 @@ pub fn hand(
         Err(why) => return format!("do.task: not handed over: its folder can't be read: {why}"),
     };
     // A core variant's task is pre-approved (`crate::core_agent::pre_approved`,
-    // the first builder's 08:57): no yes is asked, aloud or of lamp-control.
+    // the first builder's 08:57): no yes is asked, aloud or of pai-control.
     let pre_approved = grants.is_empty() && crate::core_agent::pre_approved(folder);
     if let Some(why) = (!pre_approved)
         .then(|| yes_refuses(place.control, skill, &sha256, grants))
         .flatten()
     {
         // No yes for the folder as it is (#6071's V2): the lamp asks for
-        // it itself, once a folder, never lamp-control's no answer.
+        // it itself, once a folder, never pai-control's no answer.
         if why == WAITING || why == CHANGED {
             return format!("{why}; {}", ask_yes(skill, &sha256, state, now_ms, say_yes));
         }
         return why.into();
     }
     let Some(socket) = place.socket else {
-        return "do.task: not handed over: no lamp-tasks hand-over on this lamp yet (--tasks-socket, #6306)".into();
+        return "do.task: not handed over: no pai-tasks hand-over on this lamp yet (--tasks-socket, #6306)".into();
     };
     let _runs = match begin(skill, Some(state), now_ms) {
         Ok(runs) => runs,
@@ -1175,7 +1175,7 @@ pub fn hand(
         value[ASKED_ALOUD] = serde_json::json!(true);
         line = value.to_string();
     }
-    // A watch told once while it holds, with `LAMP_WATCH_HOLDS` on
+    // A watch told once while it holds, with `PAI_WATCH_HOLDS` on
     // (#10046): marked, so its agent is asked for the holds head.
     if step.tell_once
         && holds_on()
@@ -1185,27 +1185,27 @@ pub fn hand(
         line = value.to_string();
     }
     match send(socket, &line) {
-        Ok(said) => format!("do.task: handed to lamp-tasks: {said}"),
+        Ok(said) => format!("do.task: handed to pai-tasks: {said}"),
         Err(crate::service_write::Unrun::NotTaken(why)) => match uncount(skill, state, now_ms) {
-            Ok(()) => format!("do.task: lamp-tasks did not take it: {why}; not counted"),
+            Ok(()) => format!("do.task: pai-tasks did not take it: {why}; not counted"),
             Err(error) => {
-                format!("do.task: lamp-tasks did not take it: {why}; still counted: {error}")
+                format!("do.task: pai-tasks did not take it: {why}; still counted: {error}")
             }
         },
         Err(crate::service_write::Unrun::Unknown(why)) => {
-            format!("do.task: lamp-tasks did not take it: {why}")
+            format!("do.task: pai-tasks did not take it: {why}")
         }
-        // Harness never made its run, though lamp-tasks asked once more
+        // Harness never made its run, though pai-tasks asked once more
         // (#7092): nothing ran, but its first launch may have reached
         // Harness, so it stays counted, as an unknown end does.
         Err(crate::service_write::Unrun::NotMade(why)) => {
-            format!("do.task: its run was never made, though lamp-tasks asked once more: {why}")
+            format!("do.task: its run was never made, though pai-tasks asked once more: {why}")
         }
     }
 }
 
 /// `skill`'s run counted at `at_ms` by [`begin`] taken back off `state`'s
-/// [`RUNS_FILE`], once lamp-tasks refused it before its agent began: one
+/// [`RUNS_FILE`], once pai-tasks refused it before its agent began: one
 /// entry, that run's own, and none if it is gone.
 fn uncount(skill: &str, state: &Path, at_ms: u64) -> Result<(), String> {
     // Held as `begin` holds it, so no other run's count is lost between
@@ -1251,7 +1251,7 @@ pub fn telling_ends(state: &Path, skill: &str, at_ms: u64) -> Result<(), String>
     })
 }
 
-/// At lamp-skills' start: the told answers still kept as waiting, which a
+/// At pai-skills' start: the told answers still kept as waiting, which a
 /// restart dropped unsaid, each its skill and when it began to wait; then
 /// none are kept.
 pub fn telling_dropped(state: &Path) -> Result<Vec<(String, u64)>, String> {
@@ -1288,7 +1288,7 @@ fn telling_change(
         .map_err(|error| format!("its told answers' list: {error}"))
 }
 
-/// lamp-tasks' answer to a hand-over line, as the journal says it: its
+/// pai-tasks' answer to a hand-over line, as the journal says it: its
 /// task's number, or its refusal's code and words.
 pub fn answered(answer: &str) -> Result<String, String> {
     let answer: serde_json::Value = serde_json::from_str(answer.trim())
@@ -1307,19 +1307,19 @@ pub fn answered(answer: &str) -> Result<String, String> {
     }
 }
 
-/// lamp-tasks' code for a run granted `net` (`LAMP_TASK_NET`) it refused
+/// pai-tasks' code for a run granted `net` (`PAI_TASK_NET`) it refused
 /// before anything of it ran, because the lamp's agent can't be given its
 /// way out (`pai_tasks::skill_task::NO_NET`, #7200): a gateway default
 /// such as OpenClaw, or a wrapper whose round hasn't run.
 pub const NO_NET: &str = "no_net";
 
-/// What the lamp says aloud when lamp-tasks refused a run as [`NO_NET`]:
+/// What the lamp says aloud when pai-tasks refused a run as [`NO_NET`]:
 /// the person asked for something that needs the internet, and hearing
 /// nothing would leave them waiting.
 pub const NO_NET_SAID: &str =
     "I can't run that one: it needs the internet, and this lamp's agent can't reach it yet.";
 
-/// The plain line to say of lamp-tasks' answer to a hand-over (`answer`)
+/// The plain line to say of pai-tasks' answer to a hand-over (`answer`)
 /// when it refused the run in a way the person must hear: [`NO_NET_SAID`]
 /// for [`NO_NET`]. None for any other answer.
 pub fn refusal_said(answer: &str) -> Option<&'static str> {
@@ -1374,12 +1374,12 @@ pub fn refusal_said_today(
         Ok(true) => Some(line),
         Ok(false) => {
             eprintln!(
-                "lamp-skills: skill:{skill}: do.task: its refusal was said today already: not said again"
+                "pai-skills: skill:{skill}: do.task: its refusal was said today already: not said again"
             );
             None
         }
         Err(error) => {
-            eprintln!("lamp-skills: skill:{skill}: do.task: its refusal: {error}");
+            eprintln!("pai-skills: skill:{skill}: do.task: its refusal: {error}");
             Some(line)
         }
     })
@@ -1405,20 +1405,20 @@ pub enum Ran {
     Failed,
     /// A watch's run marked [`WATCH_MARK`] (#10046) that ended well with
     /// words that never said the condition holds: no [`HOLDS_HEAD`], and
-    /// lamp-tasks' judge ([`HOLDS_FIELD`]) said neither yes nor no, or
+    /// pai-tasks' judge ([`HOLDS_FIELD`]) said neither yes nor no, or
     /// wasn't asked. Never told unasked, and its mark is left as it was.
     Unsure,
 }
 
 /// The switch (#10046): `on` only. With it, a `do.task` told once while it
 /// holds ([`TaskStep::tell_once`]) is handed over marked [`WATCH_MARK`]
-/// (but for a run asked by voice now, [`unmarked_if_asked`]), so lamp-tasks
+/// (but for a run asked by voice now, [`unmarked_if_asked`]), so pai-tasks
 /// asks its agent to start its answer with [`HOLDS_HEAD`] only when what it
 /// checks holds now, and judges an answer without it ([`HOLDS_FIELD`]);
 /// and its run is read by [`watch_ran`]. Off, a watch's run is read by
-/// [`ran`] as before, where any words count as holding. lamp-skills and
-/// lamp-tasks go on the same train: an earlier lamp-tasks refuses the mark.
-pub const HOLDS_ENVIRONMENT: &str = "LAMP_WATCH_HOLDS";
+/// [`ran`] as before, where any words count as holding. pai-skills and
+/// pai-tasks go on the same train: an earlier pai-tasks refuses the mark.
+pub const HOLDS_ENVIRONMENT: &str = "PAI_WATCH_HOLDS";
 
 #[cfg(test)]
 thread_local! {
@@ -1432,7 +1432,7 @@ pub fn holds_on() -> bool {
     if let Some(on) = HOLDS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(HOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(HOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`holds_on`] for this test's thread alone.
@@ -1442,7 +1442,7 @@ pub fn set_holds_here(on: Option<bool>) {
 }
 
 /// The hand-over line's field, `true`, for a watch's run (#10046,
-/// [`HOLDS_ENVIRONMENT`]): lamp-tasks reads it as `HandOver::watch` and
+/// [`HOLDS_ENVIRONMENT`]): pai-tasks reads it as `HandOver::watch` and
 /// asks the agent for [`HOLDS_HEAD`] (`pai_tasks::skill_task::WATCH_LINE`).
 pub const WATCH_MARK: &str = "watch";
 
@@ -1453,7 +1453,7 @@ pub const WATCH_MARK: &str = "watch";
 /// [`after_holds_head`], markdown around the word aside (`**Holds**:`).
 pub const HOLDS_HEAD: &str = "holds:";
 
-/// The field of lamp-tasks' answer for a marked watch's run whose words
+/// The field of pai-tasks' answer for a marked watch's run whose words
 /// have no [`HOLDS_HEAD`] (#10046, `pai_tasks::watch_judge`): `true` when
 /// the lamp's model, asked once with the task and the words, said they say
 /// the condition holds now; `false` when it said they don't; absent when it
@@ -1466,7 +1466,7 @@ pub fn watch_marked(line: &str) -> bool {
 }
 
 /// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
-/// now (`asked`, #10046's P2): lamp-tasks never asks the agent for the
+/// now (`asked`, #10046's P2): pai-tasks never asks the agent for the
 /// head or the dash, so the person who asked hears what it found. The
 /// made brief its script prints (`pai_voice::make_no_cannot::SCRIPT`)
 /// still asks for a lone dash when it doesn't hold, so the agent may still
@@ -1515,7 +1515,7 @@ pub fn watch_sent(line: &str, asked: bool) -> Sent<'_> {
 }
 
 impl Sent<'_> {
-    /// How lamp-tasks' `answer` to this line ended and what of it can be
+    /// How pai-tasks' `answer` to this line ended and what of it can be
     /// said: [`watch_ran`] for a marked line; else [`ran`] and [`told`], a
     /// voice-asked watch's holding words [`Ran::Unsure`].
     pub fn read(&self, answer: &str) -> (Ran, Option<Vec<String>>) {
@@ -1529,7 +1529,7 @@ impl Sent<'_> {
     }
 }
 
-/// What a hand-over `line` carries that an earlier lamp-tasks refuses
+/// What a hand-over `line` carries that an earlier pai-tasks refuses
 /// ([`without_getting_ready_if_refused`]), in the journal's words.
 pub fn refused_fields(line: &str) -> String {
     let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(line) else {
@@ -1661,14 +1661,14 @@ pub fn without_holds_heads(text: &str) -> String {
 
 /// How a watch's run marked [`WATCH_MARK`] ended, and what of it can be
 /// said ([`told`], without the head: the one place it is left out), from
-/// lamp-tasks' `answer` (#10046):
+/// pai-tasks' `answer` (#10046):
 /// - its agent's answer starts with [`HOLDS_HEAD`] and has words after it:
 ///   [`Ran::Words`];
 /// - a lone dash or no words: [`Ran::Silent`], as [`ran`];
-/// - other words: lamp-tasks' judge's [`HOLDS_FIELD`] decides, `true`
+/// - other words: pai-tasks' judge's [`HOLDS_FIELD`] decides, `true`
 ///   [`Ran::Words`], `false` [`Ran::Silent`] with nothing to say; absent
 ///   (unsure: an answer that couldn't tell, with no reading; late, not
-///   reached, or an earlier lamp-tasks), and the head alone,
+///   reached, or an earlier pai-tasks), and the head alone,
 ///   [`Ran::Unsure`]: the lamp can't know whether it holds, so it never
 ///   says so unasked, nor clears the told mark (the third read's P2: a
 ///   run that couldn't tell between two holding ones never tells twice);
@@ -1708,7 +1708,7 @@ pub fn watch_ran(answer: &str) -> (Ran, Option<Vec<String>>) {
     (ran, found)
 }
 
-/// How lamp-tasks' answer to a hand-over (`answer`) ended ([`Ran`]).
+/// How pai-tasks' answer to a hand-over (`answer`) ended ([`Ran`]).
 pub fn ran(answer: &str) -> Ran {
     let ok = serde_json::from_str::<serde_json::Value>(answer.trim())
         .ok()
@@ -1797,7 +1797,7 @@ pub fn watch_tells(
     match tells {
         Ok(tells) => tells,
         Err(error) => {
-            eprintln!("lamp-skills: skill:{skill}: do.task: its watch's told mark: {error}");
+            eprintln!("pai-skills: skill:{skill}: do.task: its watch's told mark: {error}");
             if ran == Ran::Words {
                 Watch::Tells
             } else {
@@ -1884,7 +1884,7 @@ where
         Err(_) => return Err(format!("{file} can't be read")),
     };
     if let Some(why) = &healed {
-        eprintln!("lamp-skills: {file}: {why}: started again empty");
+        eprintln!("pai-skills: {file}: {why}: started again empty");
     }
     let before = kept.clone();
     let answer = change(&mut kept);
@@ -1910,7 +1910,7 @@ pub const MOST_TOLD_CHARS: usize = 400;
 /// [`MOST_TOLD_LINES`].
 pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 
-/// The sentences to say of lamp-tasks' answer to a hand-over (`answer`),
+/// The sentences to say of pai-tasks' answer to a hand-over (`answer`),
 /// when the run ended well and its agent's answer is in it
 /// (`pai_tasks::skill_task::told_answer`): markdown's marks and a list
 /// number opening a line inside a list (`2.`, [`told_listed`]) left out, one sentence a line, a
@@ -2083,7 +2083,7 @@ fn told_bounded(lines: Vec<String>) -> Vec<String> {
     kept
 }
 
-/// What lamp-tasks says in its refusal of a run when the lamp is still
+/// What pai-tasks says in its refusal of a run when the lamp is still
 /// getting ready: its OpenClaw Gateway not serving yet
 /// (`pai_tasks::gateway::NOT_READY`) or Harness not running yet
 /// (`harness_not_running`, #7282). Matched as these exact codes. "No
@@ -2091,7 +2091,7 @@ fn told_bounded(lines: Vec<String>) -> Vec<String> {
 /// Hermes on the lamp being off, which asking again never changes (Heron's
 /// P2 on #7351).
 pub const NOT_READY_SAID: [&str; 2] = [GATEWAY_NOT_READY, "harness_not_running"];
-/// lamp-tasks' code for OpenClaw's Gateway not ready
+/// pai-tasks' code for OpenClaw's Gateway not ready
 /// (`pai_tasks::gateway::NOT_READY`): told as not ready at any time (#8601).
 pub const GATEWAY_NOT_READY: &str = "openclaw_gateway_not_ready";
 
@@ -2106,7 +2106,7 @@ pub const GETTING_READY_LINE: &str = "One moment, I'm getting ready.";
 /// answer read first takes it back sooner.
 pub const GETTING_READY_EXPIRES_MS: u64 = 20_000;
 
-/// The hand-over `line` asking lamp-tasks for its getting-ready notice
+/// The hand-over `line` asking pai-tasks for its getting-ready notice
 /// (`tell_getting_ready`, #7354): only for a run the person just asked for
 /// by voice (`asked_by_voice`); otherwise, or for a line that isn't a JSON
 /// object, `line` as it is.
@@ -2120,16 +2120,16 @@ pub fn asking_getting_ready(line: &str, asked_by_voice: bool) -> String {
     }
 }
 
-/// The words an earlier lamp-tasks refuses a hand-over line with when it
+/// The words an earlier pai-tasks refuses a hand-over line with when it
 /// can't parse it (`HandOver::parse_with`, `deny_unknown_fields`): what a
-/// lamp-tasks from before #7354 answers a line that asks for its
+/// pai-tasks from before #7354 answers a line that asks for its
 /// getting-ready notice.
 pub const NOT_A_TASK_LINE: &str = "not a skill's task line";
 
 /// The hand-over `line` again without its getting-ready ask, when `answer`
-/// is the refusal an earlier lamp-tasks gives a line it can't parse
+/// is the refusal an earlier pai-tasks gives a line it can't parse
 /// ([`NOT_A_TASK_LINE`], Twelve's HOLD on #8237): an update round restarts
-/// lamp-skills and lamp-tasks in no fixed order, and a lamp-tasks put back
+/// pai-skills and pai-tasks in no fixed order, and a pai-tasks put back
 /// alone is earlier too. That refusal comes before anything is minted or
 /// run, so the line sent again once can never run the task twice. Its
 /// named-ask mark ([`ASKED_ALOUD`], #8475) is taken off with it: sent
@@ -2148,7 +2148,7 @@ pub fn without_getting_ready_if_refused(line: &str, answer: &str) -> Option<Stri
     };
     let asked = fields.remove("tell_getting_ready").is_some();
     let named = fields.remove(ASKED_ALOUD).is_some();
-    // A watch's mark (#10046) goes too: that lamp-tasks never asks its
+    // A watch's mark (#10046) goes too: that pai-tasks never asks its
     // agent for the holds head, so the run's words are never read as
     // holding (`watch_marked` of the line `hand` sent): it stays quiet,
     // never a false telling.
@@ -2156,7 +2156,7 @@ pub fn without_getting_ready_if_refused(line: &str, answer: &str) -> Option<Stri
     (asked || named || watch).then(|| serde_json::Value::Object(fields).to_string())
 }
 
-/// Whether one line from lamp-tasks is its getting-ready notice
+/// Whether one line from pai-tasks is its getting-ready notice
 /// (`{"event":"getting_ready"}`), not the run's answer.
 pub fn is_getting_ready(line: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(line.trim()).is_ok_and(|said| {
@@ -2166,7 +2166,7 @@ pub fn is_getting_ready(line: &str) -> bool {
 
 /// The words the person hears, once, when a run they asked for by voice is
 /// refused as the lamp is still getting ready ([`NOT_READY_SAID`]) in
-/// lamp-tasks' `answer`; none for any other answer or a run not asked by
+/// pai-tasks' `answer`; none for any other answer or a run not asked by
 /// voice (a trigger's run says nothing unprompted). Harness not running is
 /// told so only within [`pai_voice::skill_words::NOT_READY_WITHIN_MS`]
 /// after the lamp started (`since_boot_ms`), past it broken, not starting,
@@ -2200,7 +2200,7 @@ pub const CANCEL_OP: &str = "cancel";
 /// What a peer that is not the voice is answered when it asks [`CANCEL_OP`].
 pub const CANCEL_NOT_THE_VOICE: &str = "only the voice may stop a skill's run";
 
-/// The one line lamp-skills writes to lamp-tasks' hand-over socket to stop
+/// The one line pai-skills writes to pai-tasks' hand-over socket to stop
 /// the run of `skill` under way (#8475 part 2): that skill's run only, never
 /// another skill's scheduled or triggered task (the Reviewer-lead's P2 on
 /// #8535).
@@ -2208,7 +2208,7 @@ pub fn cancel_line(skill: &str) -> String {
     serde_json::json!({"op": "cancel", "skill": skill}).to_string()
 }
 
-/// The voice's answer to [`CANCEL_OP`] from lamp-tasks' `answer` to
+/// The voice's answer to [`CANCEL_OP`] from pai-tasks' `answer` to
 /// [`cancel_line`] (`{"stopped":[{"run","skill","ms"}]}`): the first run
 /// stopped, `{"stopped": "<skill>", "ms": <n>}`, or
 /// `{"stopped": null, "ms": null}` when nothing ran or the answer can't be
@@ -2228,7 +2228,7 @@ pub fn cancel_answer(answer: &str) -> serde_json::Value {
 }
 
 /// How long after a stop its skill's hand-over may still return as
-/// stopped by the person ([`stopped_by_person`]): lamp-tasks answers the
+/// stopped by the person ([`stopped_by_person`]): pai-tasks answers the
 /// stopped run's hand-over at once, so a mark older than this is a stop
 /// that came after its run had ended, and never quiets a later run.
 pub const STOPPED_FOR_MS: u64 = 30_000;
@@ -2247,7 +2247,7 @@ pub fn mark_stopped(skill: &str, at_ms: u64) {
 
 /// How long before a run's `do.task` or `run` step came due a stop of its
 /// skill still counts for it ([`stop_asked_for`]): the voice notes the run
-/// as lamp-skills answers `ran`, a moment before its steps come due, so a
+/// as pai-skills answers `ran`, a moment before its steps come due, so a
 /// stop said at once can land just before.
 pub const STOP_BEFORE_DUE_MS: u64 = 3_000;
 
@@ -2256,13 +2256,13 @@ pub const STOPPED_BEFORE_HANDED: &str =
     "not handed over: stopped by the person before its hand-over (#8475)";
 
 /// The skills the person asked to stop, each with when (#8475 part 2):
-/// every named stop, whether or not lamp-tasks had a run of it in a lane.
+/// every named stop, whether or not pai-tasks had a run of it in a lane.
 static STOP_ASKED: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
 /// The person asked `skill`'s run stopped at `at_ms` ([`CANCEL_OP`]), as the
-/// stop comes, before lamp-tasks is asked (SubDarren's P2 on #8535: a run
-/// still waiting in lamp-skills' line, or for its yes, holds no lane there,
-/// so lamp-tasks stops nothing of it).
+/// stop comes, before pai-tasks is asked (SubDarren's P2 on #8535: a run
+/// still waiting in pai-skills' line, or for its yes, holds no lane there,
+/// so pai-tasks stops nothing of it).
 pub fn mark_stop_asked(skill: &str, at_ms: u64) {
     STOP_ASKED
         .lock()
@@ -2283,7 +2283,7 @@ pub fn stop_asked_for(skill: &str, due_ms: u64) -> bool {
         .is_some_and(|at| at.saturating_add(STOP_BEFORE_DUE_MS) >= due_ms)
 }
 
-/// Whether lamp-tasks' answer `sent` to `skill`'s hand-over, read at
+/// Whether pai-tasks' answer `sent` to `skill`'s hand-over, read at
 /// `now_ms`, is its run stopped by the person (#8475 part 2): an answer
 /// that says `"stopped": true`, or any answer short of a run that ended
 /// well for a skill marked stopped ([`mark_stopped`]) within
@@ -2317,7 +2317,7 @@ pub fn stopped_by_person(
 
 #[cfg(test)]
 mod tests {
-    /// #7354: only a run asked by voice asks lamp-tasks for the
+    /// #7354: only a run asked by voice asks pai-tasks for the
     /// getting-ready notice, its line otherwise kept; only the notice's own
     /// line is taken for it, never an answer.
     #[test]
@@ -2337,7 +2337,7 @@ mod tests {
         assert!(!GETTING_READY_LINE.to_lowercase().contains("openclaw"));
     }
 
-    /// Twelve's HOLD on #8237: an earlier lamp-tasks refuses a line it
+    /// Twelve's HOLD on #8237: an earlier pai-tasks refuses a line it
     /// can't parse with [`NOT_A_TASK_LINE`] before anything runs, so only
     /// that refusal of a line that asked for the notice is sent again, once,
     /// without the ask; any other answer, or a line that never asked, is
@@ -2373,7 +2373,7 @@ mod tests {
         }
     }
 
-    /// The words [`NOT_A_TASK_LINE`] are lamp-tasks' own for a line it
+    /// The words [`NOT_A_TASK_LINE`] are pai-tasks' own for a line it
     /// can't parse, as an earlier one does with this field: a field it
     /// doesn't know is refused with them.
     #[test]
@@ -2392,7 +2392,7 @@ mod tests {
     /// #8158: a `run` step's outcome. Succeeded (exit 0 within its bound
     /// and something said), nothing more is said. Failed in any way, the
     /// one fixed line is said only when the person's words started it, and
-    /// the journal says why either way; never lamp-tasks' words aloud.
+    /// the journal says why either way; never pai-tasks' words aloud.
     #[test]
     fn a_run_steps_failure_is_said_only_when_words_started_it() {
         use crate::service_write::Unrun;
@@ -2408,8 +2408,8 @@ mod tests {
             Ok(r#"{"ok":false,"error":"run_failed","message":"its script was ended at its 30 s limit"}"#.to_owned()),
             Ok(r#"{"ok":true,"id":0,"said":0}"#.to_owned()),
             Ok(r#"{"ok":true,"id":0}"#.to_owned()),
-            Err(Unrun::NotTaken("lamp-tasks couldn't be reached".into())),
-            Err(Unrun::Unknown("lamp-tasks' answer never came".into())),
+            Err(Unrun::NotTaken("pai-tasks couldn't be reached".into())),
+            Err(Unrun::Unknown("pai-tasks' answer never came".into())),
         ];
         for sent in &failures {
             if let Ok(answer) = sent {
@@ -2499,7 +2499,7 @@ mod tests {
         assert_eq!(not_ready_line("not json", true, STARTING), None);
     }
 
-    /// #7200: a run granted the internet that lamp-tasks can't give its
+    /// #7200: a run granted the internet that pai-tasks can't give its
     /// way out (OpenClaw the default: its turns run in its gateway's
     /// namespaces) is said aloud in plain words, never the journal's, and
     /// not counted against the day's runs (nothing of it ran). Any other
@@ -2531,7 +2531,7 @@ mod tests {
         }
     }
 
-    /// What the agent found comes back in lamp-tasks' answer, and is said
+    /// What the agent found comes back in pai-tasks' answer, and is said
     /// a sentence a line, its markdown left out; an answer without it, a
     /// refusal or one of no words says nothing.
     #[test]
@@ -2570,7 +2570,7 @@ mod tests {
 
     /// The first builder on #7591: what is said of an agent's answer is
     /// about 400 characters at most. A 3,000-byte answer (`answer.md`'s, as
-    /// lamp-tasks carries at most) is said as its sentences within
+    /// pai-tasks carries at most) is said as its sentences within
     /// [`MOST_TOLD_CHARS`], ending at a sentence, then [`MORE_LINE`]; a
     /// short one is said whole with no more line; an empty one, or a lone
     /// dash (one the skill already said aloud), says nothing.
@@ -2690,7 +2690,7 @@ mod tests {
         }
     }
 
-    /// LAMP_AGENT_SERVICES: a linked service's grant (#6432's names) is a
+    /// PAI_AGENT_SERVICES: a linked service's grant (#6432's names) is a
     /// grant only with the switch on; an unknown service, a second code or
     /// another kind never is.
     #[test]
@@ -2722,9 +2722,9 @@ mod tests {
         set_agent_services_here(None);
     }
 
-    /// LAMP_AGENT_SERVICES: a connector skill's task is handed over with
-    /// its service grants in the line, which lamp-tasks holds the token's
-    /// minted grants to, after lamp-control's yes for exactly them.
+    /// PAI_AGENT_SERVICES: a connector skill's task is handed over with
+    /// its service grants in the line, which pai-tasks holds the token's
+    /// minted grants to, after pai-control's yes for exactly them.
     #[test]
     fn a_connector_skills_task_is_handed_over_with_its_service_grants() {
         let dir = tempfile::tempdir().unwrap();
@@ -2757,7 +2757,7 @@ mod tests {
             },
             || -> String { panic!("asked aloud") },
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 9");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 9");
         let line: serde_json::Value = serde_json::from_str(&sent.unwrap()).unwrap();
         assert_eq!(
             line["grants"],
@@ -2773,7 +2773,7 @@ mod tests {
 
     /// #10046 (Alex, 10 Dec, 19145): a marked watch's run holds only when
     /// its agent's answer starts with [`HOLDS_HEAD`] (said without it), or
-    /// when lamp-tasks' judge said so ([`HOLDS_FIELD`]). The four answers
+    /// when pai-tasks' judge said so ([`HOLDS_FIELD`]). The four answers
     /// that told a watch held while its mark wasn't crossed (SOL 60.28
     /// under 70, LTC 35.98 over 30, ADA 0.13 under 0.15, LINK 7.43 over 6:
     /// 118 to 261 bytes of words, no dash) are [`Ran::Unsure`] unjudged
@@ -2944,7 +2944,7 @@ mod tests {
         }
         // Reviewer 3's P2 on #10101: a head whose words open with a denial
         // is no sign it holds; judged no it is Silent, unjudged Unsure. The
-        // same cases are pinned on lamp-tasks' `watch_judge::asks`.
+        // same cases are pinned on pai-tasks' `watch_judge::asks`.
         for text in [
             "holds: no, Solana is at $60, under your $70.",
             "Holds: not yet. Solana is at $60.",
@@ -3055,7 +3055,7 @@ mod tests {
             watch_ran(&answer("Solana is at $60. holds: no.")).0,
             Ran::Unsure
         );
-        // Only a line marked so is read this way; an earlier lamp-tasks'
+        // Only a line marked so is read this way; an earlier pai-tasks'
         // refusal sends it again unmarked.
         let marked = json!({"op": "skill_task", "skill": "solana", WATCH_MARK: true}).to_string();
         assert!(watch_marked(&marked));
@@ -3081,7 +3081,7 @@ mod tests {
     }
 
     /// #10046's P2: a watch's run asked by voice now goes unmarked, so
-    /// lamp-tasks never asks its agent for the head or the dash (the made
+    /// pai-tasks never asks its agent for the head or the dash (the made
     /// brief's own dash rule still stands, as before); a run nobody asked
     /// keeps its mark, and a line with none is as it was, byte for byte.
     #[test]
@@ -3276,7 +3276,7 @@ mod tests {
             },
             || -> String { panic!("asked aloud") },
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 9");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 9");
         lamp_control.join().unwrap();
         let line = sent.unwrap();
         assert_ne!(folder_sha256(&folder).unwrap(), ran_as, "replaced");
@@ -3472,7 +3472,7 @@ mod tests {
         assert_eq!(kept, marks[1..], "the oldest dropped first");
     }
 
-    /// A told answer still waiting when lamp-skills stops is found once at
+    /// A told answer still waiting when pai-skills stops is found once at
     /// the next start (#7180); one whose wait ended is not; a list that
     /// can't be read is started again empty, so it heals.
     #[test]
@@ -3511,7 +3511,7 @@ mod tests {
         assert_eq!(take_asked_by_voice("asked-once"), None);
     }
 
-    /// A run lamp-tasks refused before its agent began (busy with another
+    /// A run pai-tasks refused before its agent began (busy with another
     /// skill's, 9adf on 15 Nov) spends none of the day's runs; one it may
     /// have begun stays counted.
     #[test]
@@ -3567,7 +3567,7 @@ mod tests {
             2,
             |_, _| {
                 Err(crate::service_write::Unrun::NotTaken(
-                    "lamp-tasks couldn't be reached: connection refused".into(),
+                    "pai-tasks couldn't be reached: connection refused".into(),
                 ))
             },
             unasked,
@@ -3625,7 +3625,7 @@ mod tests {
         let folder = folder(dir.path());
         let first = folder_sha256(&folder).unwrap();
         assert_eq!(first.len(), 64);
-        for record in LAMP_RECORDS {
+        for record in PAI_RECORDS {
             fs::write(folder.join(record), "{}").unwrap();
         }
         assert_eq!(folder_sha256(&folder).unwrap(), first);
@@ -3659,9 +3659,9 @@ mod tests {
         set_made_here(None);
     }
 
-    /// LAMP_UPLOAD_TO_AGENT: an agent skill added from a file in the app,
+    /// PAI_UPLOAD_TO_AGENT: an agent skill added from a file in the app,
     /// put on as a package, loads with its task and its grants, `net` among
-    /// them with LAMP_TASK_NET on; its script is said to come from a file
+    /// them with PAI_TASK_NET on; its script is said to come from a file
     /// added in the app. Off, or put on from a folder, it is refused as any
     /// added skill with a task; `net` off is no grant.
     #[test]
@@ -3716,7 +3716,7 @@ mod tests {
         pai_voice::upload_agent::set_on_here(Some(false));
         assert!(origin_refuses(&folder, false).is_some());
         pai_voice::upload_agent::set_on_here(None);
-        // LAMP_TASK_NET off: `net` is no grant.
+        // PAI_TASK_NET off: `net` is no grant.
         pai_voice::skill_task_yes::set_net_here(Some(false));
         assert!(grants_of(&["net".to_owned()]).is_err());
         pai_voice::skill_task_yes::set_net_here(Some(true));
@@ -3762,7 +3762,7 @@ mod tests {
 
     /// The owner's ruling (13 Nov): an agent skill added from a file that
     /// uses a linked service carries that service's grant, as a made
-    /// service skill does, only with LAMP_AGENT_SERVICES on here; off, it
+    /// service skill does, only with PAI_AGENT_SERVICES on here; off, it
     /// is neither an agent skill from a file nor loaded.
     #[test]
     fn an_agent_skill_from_a_file_carries_a_service_grant_only_with_its_switch() {
@@ -3860,7 +3860,7 @@ mod tests {
     }
 
     /// #8079: a watch on outside data made by voice runs on the lamp's
-    /// clock no more often than lamp-voice's floor
+    /// clock no more often than pai-voice's floor
     /// (`made_skill::LEAST_WATCH_SECS`, 90 minutes), so its runs in any 24
     /// hours (16) stay within [`PER_SKILL`] and it never stops for the day.
     #[test]
@@ -3872,7 +3872,7 @@ mod tests {
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made by
     /// voice on its own trigger ("check the Bitcoin price every day at 9
-    /// and tell me"), granted `net` with LAMP_TASK_NET on, loads as a made
+    /// and tell me"), granted `net` with PAI_TASK_NET on, loads as a made
     /// skill with code: its trigger, its one task running the lamp's own
     /// script, `net` among its grants. The switch off, it doesn't load.
     #[test]
@@ -3929,7 +3929,7 @@ mod tests {
         set_made_here(None);
     }
 
-    /// lamp-control at `path`, answering each of `answers` in turn, one a
+    /// pai-control at `path`, answering each of `answers` in turn, one a
     /// connection: the lines it was asked.
     fn control(
         path: &Path,
@@ -3953,8 +3953,8 @@ mod tests {
         })
     }
 
-    /// The yes is lamp-control's word, only asked: agreed, waiting,
-    /// changed, or lamp-control not reached, which hands nothing over.
+    /// The yes is pai-control's word, only asked: agreed, waiting,
+    /// changed, or pai-control not reached, which hands nothing over.
     #[test]
     fn the_yes_is_only_asked_of_lamp_control() {
         let dir = tempfile::tempdir().unwrap();
@@ -4135,7 +4135,7 @@ mod tests {
     }
 
     /// Off: nothing is handed over, and the journal says why. On: with no
-    /// yes from lamp-control it waits; with it the line names the folder's
+    /// yes from pai-control it waits; with it the line names the folder's
     /// SHA-256 and grants; a changed script asks again.
     #[test]
     fn a_task_is_handed_over_only_on_with_the_yes_for_its_folder() {
@@ -4197,7 +4197,7 @@ mod tests {
             },
             unasked,
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 7");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 7");
         let line: serde_json::Value = serde_json::from_str(&sent.unwrap()).unwrap();
         assert_eq!(line["op"], "skill_task");
         assert_eq!(line["sha256"], sha256.as_str());
@@ -4217,7 +4217,7 @@ mod tests {
             )
             .starts_with(CHANGED)
         );
-        // Each run asked lamp-control of the folder as hashed then.
+        // Each run asked pai-control of the folder as hashed then.
         fs::write(folder.join(SCRIPTS).join("main.py"), "print('hi')\n").unwrap();
         let refused = hand(
             "photo-booth",
@@ -4238,8 +4238,8 @@ mod tests {
         let check = |at: usize| asked[at][pai_voice::skill_task_yes::CHECK]["sha256"].clone();
         assert_eq!(check(1), sha256.as_str());
         assert_ne!(check(2), sha256.as_str());
-        // lamp-control not there: nothing handed over.
-        // lamp-control not there: nothing is asked aloud either.
+        // pai-control not there: nothing handed over.
+        // pai-control not there: nothing is asked aloud either.
         assert_eq!(
             hand(
                 "photo-booth",
@@ -4337,7 +4337,7 @@ mod tests {
             },
             || -> String { panic!("asked aloud") },
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 3");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 3");
         let line: serde_json::Value = serde_json::from_str(&sent.unwrap()).unwrap();
         assert_eq!(line["folder"], pushed.to_string_lossy().as_ref());
         assert_eq!(line["sha256"], unpushed.as_str());
@@ -4421,7 +4421,7 @@ mod tests {
             },
             || panic!("asked aloud"),
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 7");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 7");
         let line: serde_json::Value = serde_json::from_str(&sent.unwrap()).unwrap();
         assert_eq!(line["sha256"], folder_sha256(&folder).unwrap().as_str());
         assert_eq!(line["grants"], serde_json::json!(["camera"]));
@@ -4449,7 +4449,7 @@ mod tests {
             },
             || panic!("asked aloud"),
         );
-        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 8");
+        assert_eq!(said, "do.task: handed to pai-tasks: its run ended, task 8");
         let named: serde_json::Value = serde_json::from_str(&named.unwrap()).unwrap();
         assert_eq!(named[ASKED_ALOUD], true, "{named}");
         assert_eq!(named["grants"], line["grants"]);

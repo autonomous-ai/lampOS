@@ -40,7 +40,7 @@ pub struct SkillAsk {
 }
 
 impl SkillAsk {
-    pub const TYPE: &str = "lamp_msgs/SkillAsk";
+    pub const TYPE: &str = "pai_msgs/SkillAsk";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/ask";
 

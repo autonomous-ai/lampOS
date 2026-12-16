@@ -248,7 +248,7 @@ async fn admit(dir: &Path, text: &str, nonce: &str, say: bool) -> Result<(Task, 
                 return Err("Tasks cannot keep this job text-only; update Tasks and Voice before submitting it".to_owned());
             }
             eprintln!(
-                "lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat"
+                "pai-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat"
             );
             request
                 .as_object_mut()

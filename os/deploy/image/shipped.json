@@ -7,7 +7,8 @@
         "2d9b9bcb8c2473c6c749f2a6d1a598f5a7e65aba0c82026a5aa6a163db42b38f",
         "490daf2fe3d265083a26a8e4dd95c06f096f2acfcef3fff0b0bca42f88c7091d",
         "55eef0b732a4c0b6227e22360df3414cf9326fb661e8b4ee3c9fec134b6d9245",
-        "9e66ca67ab1e40d86459e236913269fea8e2bf76114fb985a0ad50bf3e6e2d50"
+        "9e66ca67ab1e40d86459e236913269fea8e2bf76114fb985a0ad50bf3e6e2d50",
+        "82422cd83e7bf39f8e9400adbb0aa6e91af672e7341a011dd31976e26f3551b7"
       ],
       "/etc/default/orangepi-ramlog": [
         "4d0083afadd00ad3437fb74e60065be7c140385ff3dc3c9d31cd1b87e3cd3e06",
@@ -20,11 +21,13 @@
       ],
       "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf": [
         "b5a1d255287bb177b29e8ce262219d21910dbcdc8a42e76f2a89e3f3a79f0405",
-        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2"
+        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2",
+        "03663a201e567ef20e2754c729e843b37848347483e7c080324c1a1b2f293df9"
       ],
       "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf": [
         "60cc25ee4b6fd8795b9f5e27c5b649201ed5c209355bcd50fda9484254ee19b1",
-        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08"
+        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08",
+        "9c14740ce79f2655140ce448766176ab1b987317615301b1d39d23f622127149"
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
@@ -41,7 +44,8 @@
         "5cd7e3c01eb93044518490d704bd63d4d3965deaac9d4eea786e4ae255c32061",
         "8a2bd89d501e8e05734e429e1bfda69e9c87066fde51fce0d91097accc81540f",
         "a0cd2745986ce1faa23e4ccbafcdd1821f16fabebdf1318383de2ff6aa2e608a",
-        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8"
+        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8",
+        "d8cf902ebed1e9006f50de6ce927d7f0b068f890825b87a5280830bd28079c83"
       ],
       "/usr/local/libexec/lamp-journal-keep": [
         "3466654f4331b42d659b68bdf61cfde8657529ccd6aac5334c50b8e796e7c140",
@@ -61,6 +65,24 @@
       ],
       "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf": [
         "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf"
+      ],
+      "/etc/systemd/system/pai-cmedia-speaker.service": [
+        "18a4b16cd4eb627c22825f6927c5845a79ff7013a41dc968f18e80fd9e62fd10"
+      ],
+      "/etc/systemd/system/pai-journal-setup.service": [
+        "222b1320b2578d9535c765cb0d1e9e74e1d28242c324b6f8d793f39df2f9f0fd"
+      ],
+      "/etc/systemd/system/pai-journal-setup.timer": [
+        "3d6eb66fde2d22dc00a7a8fbd7ce7282ba49bb397277d467a00e6aa805b73b4e"
+      ],
+      "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf": [
+        "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
+      ],
+      "/usr/local/libexec/pai-journal-keep": [
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+      ],
+      "/usr/local/libexec/pai-ramlog-postrotate": [
+        "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
       ]
     },
     "pro": {
@@ -72,7 +94,8 @@
         "55eef0b732a4c0b6227e22360df3414cf9326fb661e8b4ee3c9fec134b6d9245",
         "9e66ca67ab1e40d86459e236913269fea8e2bf76114fb985a0ad50bf3e6e2d50",
         "b6afa2fd8cf0a8c205790bf21a481b5d2416aea9e36cefaa6eb7762835013fee",
-        "e919207b350881bc754ab0169d960b191a6fe53588d3f0a680d0bcf1a64f49e9"
+        "e919207b350881bc754ab0169d960b191a6fe53588d3f0a680d0bcf1a64f49e9",
+        "82422cd83e7bf39f8e9400adbb0aa6e91af672e7341a011dd31976e26f3551b7"
       ],
       "/etc/default/orangepi-ramlog": [
         "4d0083afadd00ad3437fb74e60065be7c140385ff3dc3c9d31cd1b87e3cd3e06",
@@ -87,11 +110,13 @@
       ],
       "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf": [
         "b5a1d255287bb177b29e8ce262219d21910dbcdc8a42e76f2a89e3f3a79f0405",
-        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2"
+        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2",
+        "03663a201e567ef20e2754c729e843b37848347483e7c080324c1a1b2f293df9"
       ],
       "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf": [
         "60cc25ee4b6fd8795b9f5e27c5b649201ed5c209355bcd50fda9484254ee19b1",
-        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08"
+        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08",
+        "9c14740ce79f2655140ce448766176ab1b987317615301b1d39d23f622127149"
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
@@ -110,7 +135,8 @@
         "5cd7e3c01eb93044518490d704bd63d4d3965deaac9d4eea786e4ae255c32061",
         "8a2bd89d501e8e05734e429e1bfda69e9c87066fde51fce0d91097accc81540f",
         "a0cd2745986ce1faa23e4ccbafcdd1821f16fabebdf1318383de2ff6aa2e608a",
-        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8"
+        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8",
+        "d8cf902ebed1e9006f50de6ce927d7f0b068f890825b87a5280830bd28079c83"
       ],
       "/usr/local/libexec/lamp-journal-keep": [
         "3466654f4331b42d659b68bdf61cfde8657529ccd6aac5334c50b8e796e7c140",
@@ -130,6 +156,24 @@
       ],
       "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf": [
         "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf"
+      ],
+      "/etc/systemd/system/pai-cmedia-speaker.service": [
+        "d76a02f2072a74efc2cbf122a4dc27c27b835d4c84f640dde4da6f4cefec3075"
+      ],
+      "/etc/systemd/system/pai-journal-setup.service": [
+        "222b1320b2578d9535c765cb0d1e9e74e1d28242c324b6f8d793f39df2f9f0fd"
+      ],
+      "/etc/systemd/system/pai-journal-setup.timer": [
+        "3d6eb66fde2d22dc00a7a8fbd7ce7282ba49bb397277d467a00e6aa805b73b4e"
+      ],
+      "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf": [
+        "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
+      ],
+      "/usr/local/libexec/pai-journal-keep": [
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+      ],
+      "/usr/local/libexec/pai-ramlog-postrotate": [
+        "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
       ]
     },
     "pro-respeaker-lite": {
@@ -141,7 +185,8 @@
         "490daf2fe3d265083a26a8e4dd95c06f096f2acfcef3fff0b0bca42f88c7091d",
         "55eef0b732a4c0b6227e22360df3414cf9326fb661e8b4ee3c9fec134b6d9245",
         "9e66ca67ab1e40d86459e236913269fea8e2bf76114fb985a0ad50bf3e6e2d50",
-        "e919207b350881bc754ab0169d960b191a6fe53588d3f0a680d0bcf1a64f49e9"
+        "e919207b350881bc754ab0169d960b191a6fe53588d3f0a680d0bcf1a64f49e9",
+        "f724841aae8f4d4d369aa0725ae23657d307e6d2be8744c4388bbbe676c0498c"
       ],
       "/etc/default/orangepi-ramlog": [
         "4d0083afadd00ad3437fb74e60065be7c140385ff3dc3c9d31cd1b87e3cd3e06",
@@ -158,11 +203,13 @@
       ],
       "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf": [
         "b5a1d255287bb177b29e8ce262219d21910dbcdc8a42e76f2a89e3f3a79f0405",
-        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2"
+        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2",
+        "03663a201e567ef20e2754c729e843b37848347483e7c080324c1a1b2f293df9"
       ],
       "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf": [
         "60cc25ee4b6fd8795b9f5e27c5b649201ed5c209355bcd50fda9484254ee19b1",
-        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08"
+        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08",
+        "9c14740ce79f2655140ce448766176ab1b987317615301b1d39d23f622127149"
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
@@ -183,7 +230,8 @@
         "5cd7e3c01eb93044518490d704bd63d4d3965deaac9d4eea786e4ae255c32061",
         "8a2bd89d501e8e05734e429e1bfda69e9c87066fde51fce0d91097accc81540f",
         "a0cd2745986ce1faa23e4ccbafcdd1821f16fabebdf1318383de2ff6aa2e608a",
-        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8"
+        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8",
+        "d8cf902ebed1e9006f50de6ce927d7f0b068f890825b87a5280830bd28079c83"
       ],
       "/usr/local/libexec/lamp-journal-keep": [
         "3466654f4331b42d659b68bdf61cfde8657529ccd6aac5334c50b8e796e7c140",
@@ -203,6 +251,24 @@
       ],
       "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf": [
         "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf"
+      ],
+      "/etc/systemd/system/pai-cmedia-speaker.service": [
+        "18a4b16cd4eb627c22825f6927c5845a79ff7013a41dc968f18e80fd9e62fd10"
+      ],
+      "/etc/systemd/system/pai-journal-setup.service": [
+        "222b1320b2578d9535c765cb0d1e9e74e1d28242c324b6f8d793f39df2f9f0fd"
+      ],
+      "/etc/systemd/system/pai-journal-setup.timer": [
+        "3d6eb66fde2d22dc00a7a8fbd7ce7282ba49bb397277d467a00e6aa805b73b4e"
+      ],
+      "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf": [
+        "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
+      ],
+      "/usr/local/libexec/pai-journal-keep": [
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+      ],
+      "/usr/local/libexec/pai-ramlog-postrotate": [
+        "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
       ]
     },
     "pro-xvf3800": {
@@ -225,11 +291,13 @@
       ],
       "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf": [
         "b5a1d255287bb177b29e8ce262219d21910dbcdc8a42e76f2a89e3f3a79f0405",
-        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2"
+        "ed111387c31b7a291348b0f81e40299ebf562eb812f57228eed07692d4ecfaf2",
+        "03663a201e567ef20e2754c729e843b37848347483e7c080324c1a1b2f293df9"
       ],
       "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf": [
         "60cc25ee4b6fd8795b9f5e27c5b649201ed5c209355bcd50fda9484254ee19b1",
-        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08"
+        "81b29cf03d6b8b48312c779626314b3c6a50edc591ca70c16023b9ce36656f08",
+        "9c14740ce79f2655140ce448766176ab1b987317615301b1d39d23f622127149"
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
@@ -246,7 +314,8 @@
         "5cd7e3c01eb93044518490d704bd63d4d3965deaac9d4eea786e4ae255c32061",
         "8a2bd89d501e8e05734e429e1bfda69e9c87066fde51fce0d91097accc81540f",
         "a0cd2745986ce1faa23e4ccbafcdd1821f16fabebdf1318383de2ff6aa2e608a",
-        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8"
+        "14061f629f6f662deb7e81451b1b261cddeb04dbe3cd4a42f41d215f19fe30c8",
+        "d8cf902ebed1e9006f50de6ce927d7f0b068f890825b87a5280830bd28079c83"
       ],
       "/usr/local/libexec/lamp-journal-keep": [
         "3466654f4331b42d659b68bdf61cfde8657529ccd6aac5334c50b8e796e7c140",
@@ -266,6 +335,24 @@
       ],
       "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf": [
         "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf"
+      ],
+      "/etc/systemd/system/pai-cmedia-speaker.service": [
+        "18a4b16cd4eb627c22825f6927c5845a79ff7013a41dc968f18e80fd9e62fd10"
+      ],
+      "/etc/systemd/system/pai-journal-setup.service": [
+        "222b1320b2578d9535c765cb0d1e9e74e1d28242c324b6f8d793f39df2f9f0fd"
+      ],
+      "/etc/systemd/system/pai-journal-setup.timer": [
+        "3d6eb66fde2d22dc00a7a8fbd7ce7282ba49bb397277d467a00e6aa805b73b4e"
+      ],
+      "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf": [
+        "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
+      ],
+      "/usr/local/libexec/pai-journal-keep": [
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+      ],
+      "/usr/local/libexec/pai-ramlog-postrotate": [
+        "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
       ]
     }
   }

@@ -1,8 +1,8 @@
-//! The environment the product's `lamp-skills.service` gives the running
-//! program, read from the unit itself (`lamp-skills environment`). The
+//! The environment the product's `pai-skills.service` gives the running
+//! program, read from the unit itself (`pai-skills environment`). The
 //! developer kit's bridge checks and packs a skill with exactly it
 //! (`sdk/bridge/src/skills.rs`), so a check holds a skill to what the
-//! running program will do with it, its switches (`LAMP_AGENT_SERVICES`,
+//! running program will do with it, its switches (`PAI_AGENT_SERVICES`,
 //! ...) and its developer folder included, with no list
 //! of them kept anywhere but the unit.
 use std::{
@@ -11,7 +11,7 @@ use std::{
 };
 
 /// The running program's unit.
-pub const UNIT: &str = "lamp-skills.service";
+pub const UNIT: &str = "pai-skills.service";
 /// Where the product's units are on a lamp (`pai_update::install::UNITS`).
 pub const UNITS: &str = pai_update::install::UNITS;
 
@@ -90,26 +90,26 @@ mod tests {
         let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
         let set = of_unit(&product).unwrap();
         for (name, on) in [
-            ("LAMP_AGENT_SERVICES", "on"),
-            ("LAMP_SKILLS_DEV_DIR", crate::PUSHED_DIR),
+            ("PAI_AGENT_SERVICES", "on"),
+            ("PAI_SKILLS_DEV_DIR", crate::PUSHED_DIR),
         ] {
             assert_eq!(value(&set, name), Some(on), "{name}");
         }
         // `%d/owner`: the credentials' folder, only systemd's to name.
-        assert_eq!(value(&set, "LAMP_SKILLS_OWNER_FILE"), None);
+        assert_eq!(value(&set, "PAI_SKILLS_OWNER_FILE"), None);
     }
 
     #[test]
     fn drop_ins_in_name_order_then_environment_files_win() {
         let units = tempfile::tempdir().unwrap();
         let file = units.path().join("skills.env");
-        fs::write(&file, "LAMP_C=from-file\n").unwrap();
+        fs::write(&file, "PAI_C=from-file\n").unwrap();
         fs::write(
             units.path().join(UNIT),
             format!(
-                "[Unit]\nDescription=x\n[Service]\nEnvironment=LAMP_A=on LAMP_B=on\n\
-                 Environment=\"LAMP_SAID=two words\"\nEnvironmentFile=-{}\n\
-                 Environment=LAMP_C=unit\n",
+                "[Unit]\nDescription=x\n[Service]\nEnvironment=PAI_A=on PAI_B=on\n\
+                 Environment=\"PAI_SAID=two words\"\nEnvironmentFile=-{}\n\
+                 Environment=PAI_C=unit\n",
                 file.display()
             ),
         )
@@ -119,35 +119,35 @@ mod tests {
         fs::create_dir(&drop_ins).unwrap();
         fs::write(
             drop_ins.join("20-later.conf"),
-            "[Service]\nEnvironment=LAMP_B=on\n",
+            "[Service]\nEnvironment=PAI_B=on\n",
         )
         .unwrap();
         fs::write(
             drop_ins.join("10-off.conf"),
-            "[Service]\nEnvironment=LAMP_B=off LAMP_D=%n\n",
+            "[Service]\nEnvironment=PAI_B=off PAI_D=%n\n",
         )
         .unwrap();
         fs::write(
             drop_ins.join("ignored.txt"),
-            "[Service]\nEnvironment=LAMP_A=off\n",
+            "[Service]\nEnvironment=PAI_A=off\n",
         )
         .unwrap();
         let set = of_unit(units.path()).unwrap();
-        assert_eq!(value(&set, "LAMP_A"), Some("on"), "not a .conf");
-        assert_eq!(value(&set, "LAMP_B"), Some("on"), "20 after 10");
-        assert_eq!(value(&set, "LAMP_SAID"), Some("two words"));
-        assert_eq!(value(&set, "LAMP_C"), Some("from-file"));
-        assert_eq!(value(&set, "LAMP_D"), None, "a specifier");
+        assert_eq!(value(&set, "PAI_A"), Some("on"), "not a .conf");
+        assert_eq!(value(&set, "PAI_B"), Some("on"), "20 after 10");
+        assert_eq!(value(&set, "PAI_SAID"), Some("two words"));
+        assert_eq!(value(&set, "PAI_C"), Some("from-file"));
+        assert_eq!(value(&set, "PAI_D"), None, "a specifier");
         // An empty Environment= clears what came before it.
         fs::write(
             drop_ins.join("30-clear.conf"),
-            "[Service]\nEnvironment=\nEnvironment=LAMP_E=on\n",
+            "[Service]\nEnvironment=\nEnvironment=PAI_E=on\n",
         )
         .unwrap();
         let set = of_unit(units.path()).unwrap();
-        assert_eq!(value(&set, "LAMP_A"), None);
-        assert_eq!(value(&set, "LAMP_E"), Some("on"));
-        assert_eq!(value(&set, "LAMP_C"), Some("from-file"));
+        assert_eq!(value(&set, "PAI_A"), None);
+        assert_eq!(value(&set, "PAI_E"), Some("on"));
+        assert_eq!(value(&set, "PAI_C"), Some("from-file"));
     }
 
     #[test]

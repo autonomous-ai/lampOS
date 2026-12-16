@@ -91,7 +91,7 @@ fn backend_after(
     (base, rx)
 }
 
-/// A stand-in lamp-voice on a short path: each line asked, and the canned
+/// A stand-in pai-voice on a short path: each line asked, and the canned
 /// answers in turn.
 fn voice(name: &str, answers: Vec<Value>) -> (PathBuf, mpsc::Receiver<Value>) {
     let dir = PathBuf::from(format!("/tmp/up-{name}-{}", std::process::id()));
@@ -280,7 +280,7 @@ fn left_off_or_never_asked_is_a_failure() {
     let uploads = uploads(&dir, "http://127.0.0.1:9", &socket);
     let kept = json!({"sha256": "a".repeat(64)});
     assert_eq!(uploads.settle(kept.clone()), Err(LEFT_OFF.to_owned()));
-    // Left off and why, as lamp-voice says it (the audit's B2, 16 Nov):
+    // Left off and why, as pai-voice says it (the audit's B2, 16 Nov):
     // told to the app whole, the journal's words fixed.
     let (socket, _seen) = voice(
         "left-why",
@@ -518,7 +518,7 @@ fn a_taken_name_is_refused() {
     assert!(journal.contains(REFUSED_BY_ITS_CHECKS), "{journal}");
 }
 
-/// lamp-voice's own refusal, which may name the skill, goes whole to the
+/// pai-voice's own refusal, which may name the skill, goes whole to the
 /// app and as a fixed reason to the journal; a fixed reason of this module
 /// is journaled as it is.
 #[test]
@@ -752,7 +752,7 @@ fn a_restart_while_fetching_fetches_it_again() {
     assert!(!state.exists());
 }
 
-/// A restart while it is fetched, lamp-voice not yet up (a reboot): the
+/// A restart while it is fetched, pai-voice not yet up (a reboot): the
 /// hand-over is tried again until it answers, the file fetched once.
 #[test]
 fn a_restart_before_the_voice_is_up_hands_it_over_once_it_is() {
@@ -785,7 +785,7 @@ fn a_restart_before_the_voice_is_up_hands_it_over_once_it_is() {
     assert!(heads.try_recv().is_err(), "fetched once");
 }
 
-/// LAMP_UPLOAD_TO_AGENT: off, a bare SKILL.md past 8 KiB is refused for
+/// PAI_UPLOAD_TO_AGENT: off, a bare SKILL.md past 8 KiB is refused for
 /// its length as before, and nothing reaches the voice; on, the same 4 KB
 /// photobooth-like file goes to the voice whole, and its grants come back
 /// for the app. Past 64 KiB it is refused even on.
@@ -831,8 +831,8 @@ fn an_agent_skills_file_is_taken_to_64_kib_only_with_its_switch() {
     assert_eq!(past.unwrap_err(), AGENT_TOO_LONG);
 }
 
-/// LAMP_MADE_SKILL_ASKS: the trigger phrases lamp-voice left out of an
-/// upload's asks reach the app's answer as lamp-voice said them; with none
+/// PAI_MADE_SKILL_ASKS: the trigger phrases pai-voice left out of an
+/// upload's asks reach the app's answer as pai-voice said them; with none
 /// said (or not a list), the answer holds no such field.
 #[test]
 fn the_phrases_left_out_reach_the_apps_answer_only_when_said() {

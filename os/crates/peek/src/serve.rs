@@ -83,7 +83,7 @@ pub struct Peek {
     /// The units, as `/status` lists them: systemd's on the lamp
     /// ([`units::read`]), a stand-in in the tests.
     pub units: Arc<dyn Fn() -> Vec<UnitRow> + Send + Sync>,
-    /// Monitor mode's gate, when `LAMP_PEEK=monitor`; then `token` is none.
+    /// Monitor mode's gate, when `PAI_PEEK=monitor`; then `token` is none.
     /// Its requests need [`Conn`] (`into_make_service_with_connect_info`).
     pub monitor: Option<Arc<Monitor>>,
     /// The kept turns' file, which `/history` pages: in monitor mode only,
@@ -224,7 +224,7 @@ fn monitor_refuses(monitor: &Monitor, request: &Request) -> Option<Response> {
         Ok(conn) => conn,
         Err(why) => {
             // One journal line per refusal: peer, local address, prefix (#7456).
-            eprintln!("lamp-peek: monitor {why}");
+            eprintln!("pai-peek: monitor {why}");
             return Some(
                 (
                     StatusCode::FORBIDDEN,
@@ -372,7 +372,7 @@ async fn redeem(State(served): State<Arc<Served>>, body: Bytes) -> Response {
         )
             .into_response(),
         Err(error) => {
-            eprintln!("lamp-peek: no session made: {error}");
+            eprintln!("pai-peek: no session made: {error}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
@@ -537,7 +537,7 @@ async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html
             &filter,
         )),
         Ok(Err(error)) => {
-            eprintln!("lamp-peek: the kept turns can't be read: {error}");
+            eprintln!("pai-peek: the kept turns can't be read: {error}");
             Html(page::history_page(
                 Err(page::HISTORY_UNREADABLE),
                 words,

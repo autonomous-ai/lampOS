@@ -2173,7 +2173,7 @@ fn joined_reminder_cut_receipt_latency() {
 
 impl Test {
     /// The test's own reply ended, then a due ring's clip committed as
-    /// `LAMP_OFFLINE_RINGS` commits it (#8632), its item's receipt on it.
+    /// `PAI_OFFLINE_RINGS` commits it (#8632), its item's receipt on it.
     fn offline_ring(&mut self, clip: Vec<i16>) {
         let done = self.reply.take().unwrap();
         self.owner.complete_turn(now(), done.owner).unwrap();

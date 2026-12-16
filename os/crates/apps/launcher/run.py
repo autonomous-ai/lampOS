@@ -8,7 +8,7 @@
 # RestartPreventExitStatus= so a refused entry does not loop. A crash inside
 # the app's own code is not a refusal: its exit is the app's.
 #
-# LAMP_APPS_ROOT is for tests; the unit never sets it.
+# PAI_APPS_ROOT is for tests. The unit never sets it.
 import importlib.util
 import os
 import re
@@ -22,23 +22,30 @@ ENTRY = re.compile(PART + r"(\." + PART + r"){0,7}\Z")
 
 
 def refuse(why):
-    print("lamp-apps launcher: " + why, file=sys.stderr)
+    print("pai-apps launcher: " + why, file=sys.stderr)
     sys.exit(REFUSED)
 
 
-name = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("LAMP_APP_NAME", "")
+def setting(key, default):
+    # Keep old callers for one release. An explicit empty value wins.
+    return os.environ.get("PAI_" + key, os.environ.get("LAMP_" + key, default))
+
+
+name = sys.argv[1] if len(sys.argv) > 1 else setting("APP_NAME", "")
 entry = os.environ.get("ENTRY", "")
 if not NAME.match(name):
     refuse("not an app name")
-os.environ["LAMP_APP_NAME"] = name
+os.environ["PAI_APP_NAME"] = os.environ["LAMP_APP_NAME"] = name
+os.environ["PAI_APP_SOCKET"] = os.environ["LAMP_APP_SOCKET"] = "/run/pai-apps/apps.sock"
 if len(entry) > 128 or not ENTRY.match(entry):
     refuse("not an entry")
 
-root = os.environ.get("LAMP_APPS_ROOT", "/opt/lampOS/apps")
+root = setting("APPS_ROOT", "/opt/pai/apps")
 sys.path.insert(0, os.path.join(root, name, "current", "src"))
 # The lamp's one copy of the SDK (lamp-update's, root's, read-only), after the
 # app's own src; `python3 -I` ignores PYTHONPATH.
-sys.path.append("/usr/local/lib/lampos/sdk-python")
+sdk = "/usr/local/lib/pai/sdk-python"
+sys.path.append(sdk if os.path.isdir(sdk) else "/usr/local/lib/lampos/sdk-python")
 sys.dont_write_bytecode = True
 
 try:

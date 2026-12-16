@@ -1,4 +1,4 @@
-//! The tokens' store: `/var/lib/lampos-services/<code>.json`, one file a
+//! The tokens' store: `/var/lib/pai-services/<code>.json`, one file a
 //! service, root's, 0600, in a 0700 folder, each written whole (beside,
 //! synced, renamed). Only this program reads or writes it.
 //!
@@ -17,7 +17,7 @@ use std::{
 };
 
 /// The store's folder on a lamp.
-pub const DIR: &str = "/var/lib/lampos-services";
+pub const DIR: &str = "/var/lib/pai-services";
 /// The longest credential kept, in bytes.
 pub const SECRET_MOST: usize = 8_192;
 /// How long an OAuth token lives when the backend says nothing of it and
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn the_store_is_root_only_and_written_whole() {
         let root = tempfile::tempdir().unwrap();
-        let store = Store(root.path().join("lampos-services"));
+        let store = Store(root.path().join("pai-services"));
         let entry = Entry::from_set("gmail", &gmail_data(), 100).unwrap();
         store.keep(&entry).unwrap();
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;

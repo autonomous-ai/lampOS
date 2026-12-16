@@ -1,10 +1,10 @@
 # The name, heard as a bare "Lamp"
 
-A name model for `lamp-name` that hears "Hey Lamp", "Lamp ơi" and a bare
+A name model for `pai-name` that hears "Hey Lamp", "Lamp ơi" and a bare
 "Lamp" at the start of a sentence ("Lamp, what time is it?"), and is made
 not to be set off by "Lan", "Liam", "lamb", "land", "plan", "lab", "Sam" or
 "ma'am" in the same place, by ordinary talk, or by the lamp's own voice. It
-has the shape of the model `lamp-name` runs now and can replace it.
+has the shape of the model `pai-name` runs now and can replace it.
 
 This is task 5 of [the builders' list](work-split.md); the gap it answers
 is in [conversation-latency.md](conversation-latency.md) and
@@ -15,13 +15,13 @@ lamp's.
 
 ## What exists and what we take
 
-**The lamp's own name model.** `lamp-name` runs openWakeWord's mel and
+**The lamp's own name model.** `pai-name` runs openWakeWord's mel and
 embedding models and then `name.onnx`, "a small classifier trained on
 generated speech of people saying 'Hey Lamp' and 'Lamp ơi', and of people
 saying other things" ([name.md](name.md)). A hearing is a score of 0.9 or
 more (`--least`, default 0.9) for one step or more, said when the score
 falls or after 0.8 s, then 1 s passed over (`crates/name/src/said.rs`). The
-file lives on the lamp in `/opt/lampOS/name/models/`; its training "is
+file lives on the lamp in `/opt/pai/name/models/`; its training "is
 outside the repository and was one afternoon's work on generated speech",
 and a version trained with similar names "did worse on the lamp's
 microphone" ([name.md](name.md), [attention.md](attention.md)). On the
@@ -90,7 +90,7 @@ found that a shipped model can be trained on:
 
 ## Answer
 
-On the laptop, on voices it never heard, at the threshold `lamp-name`
+On the laptop, on voices it never heard, at the threshold `pai-name`
 already uses (a score of 0.9 for one step):
 
 - **"Hey Lamp" and "Lamp ơi" are heard about as well as by a model
@@ -134,7 +134,7 @@ already uses (a score of 0.9 for one step):
   change; run inside `hear.rs` under tract 0.23.8 it gives training's
   scores to within 6e-6 (Mac and Linux ARM64).
 - **Proposed**: try it in place of the current file at 0.9, as a sign for
-  the policy and not a gate, and first run `lamp-name check` with it over
+  the policy and not a gate, and first run `pai-name check` with it over
   the lamp's own recordings of calls. The lamp's current file could not be
   found to measure beside it ("The lamp's current name.onnx").
 
@@ -214,7 +214,7 @@ quiet. "Onset lost": the first 100 ms after each silence 30 dB down.
 lines); Cori, a British voice from another Piper model, has a row of its
 own. The trade-off table counts every generated call together.
 
-### Calls, at 0.9 for one step (the threshold `lamp-name` uses now)
+### Calls, at 0.9 for one step (the threshold `pai-name` uses now)
 
 | Way of calling | Voices | as recorded | onset lost | loudspeaker | both | talk around |
 |---|---|---:|---:|---:|---:|---:|
@@ -374,7 +374,7 @@ rest finds only the code that loads it), and it is not on this machine
 (a Spotlight search for `.onnx` files and `find` for `name.onnx` under
 `~/code`, `~/harnesses` and `/private/tmp` found only copies made here).
 [name.md](name.md) says it is installed on lamp-4ace in
-`/opt/lampOS/name/models/` and that its training "is outside the
+`/opt/pai/name/models/` and that its training "is outside the
 repository"; [attention.md](attention.md) calls it "a study on 2026-10-14,
 kept outside the repository". No SHA-256 of it is recorded.
 
@@ -396,20 +396,20 @@ It has the shape of the current model, so steps 1 to 3 and 5 change no
 code; step 4 is for whatever takes `name/heard`, if it does not already
 pass over hearings while the lamp speaks:
 
-1. Keep the current file: `mv /opt/lampOS/name/models/name.onnx /opt/lampOS/name/models/name-hey.onnx`.
-2. Copy `models/name/name.onnx` to `/opt/lampOS/name/models/name.onnx`.
+1. Keep the current file: `mv /opt/pai/name/models/name.onnx /opt/pai/name/models/name-hey.onnx`.
+2. Copy `models/name/name.onnx` to `/opt/pai/name/models/name.onnx`.
 3. Leave the threshold at its default, 0.9, one step: the rule of
    `said.rs` does not change. For fewer false hearings at the cost of
    bare calls, `--least 0.98` ("The trade-off").
 4. Have whatever takes `name/heard` pass over hearings while the lamp's
    own reply is playing: the lamp saying "Lamp here, ..." sets it off.
-5. Restart `lamp-name.service`. To go back, put `name-hey.onnx` back.
+5. Restart `pai-name.service`. To go back, put `name-hey.onnx` back.
 
 **One command on the lamp, before any of that**: put the two front-end
 files and this `name.onnx` in a directory of their own and run
-`lamp-name check THAT_DIR FILE.wav ...` over recordings of the lamp's own
+`pai-name check THAT_DIR FILE.wav ...` over recordings of the lamp's own
 microphone (the 2026-10-14 ones in attention.md, or new ones made with
-`lamp-bus record DIR mic2/audio --seconds 600` and turned into WAV with
+`pai-bus record DIR mic2/audio --seconds 600` and turned into WAV with
 `models/training/stop/from_bus.py`). It prints each hearing at 0.9 and the
 highest score per file. `listen.py` (models/training/stop) does the same on the
 Mac at any threshold.
@@ -429,7 +429,7 @@ Mac at any threshold.
    Speech reading lamp-like replies, some with the word "Lamp" in them.
    Gemini's "Kore" voice through the loudspeaker and the canceller was not
    heard. Ten minutes of the lamp talking with nobody near, recorded and
-   run through `lamp-name check`, says how often it sets itself off.
+   run through `pai-name check`, says how often it sets itself off.
 4. **Played calls.** The 2026-10-14 checks played generated voices from a
    loudspeaker; the loudspeaker's muffling here is a guess too.
 
@@ -437,7 +437,7 @@ Mac at any threshold.
 
 On lamp-4ace's mic2, through its speaker and canceller, this model heard
 the bare call in one voice of three (#705, 18 Oct, 12:59, per-call windows
-of `lamp-name check`): Daniel's two bare calls reached 0.82 and 0.57,
+of `pai-name check`): Daniel's two bare calls reached 0.82 and 0.57,
 Samantha's and Karen's four stayed at 0.02 to 0.30, and its "Hey Lamp"
 swung from 0.01 to 0.89. The installed file heard all six "Hey Lamp" at
 0.97 to 1.00 and no bare call over 0.21. So the generated voices do not
@@ -455,7 +455,7 @@ judges a model only on voices it never heard:
   there is one. About 15 minutes.
 - `python lamp.py train --front DIR --plays PLAYED.tsv RECORD.jsonl
   [--negatives RECORD.jsonl…] [--compare NAME.onnx…]`: the recordings
-  (`lamp-bus record DIR mic2/audio --max-mb 160`, whose messages carry their
+  (`pai-bus record DIR mic2/audio --max-mb 160`, whose messages carry their
   own times, so no anchor is needed; the default 64 MiB stops after about
   19 minutes) and each played line's start (`UNIX_MS`, voice,
   kind). A call's steps from 0.35 s to 1.6 s after it began are its own,
@@ -474,10 +474,10 @@ judges a model only on voices it never heard:
   or, where that model reached G at this step or in the 1 s before it in the
   same recording, the higher of it and the trained folds' held-out score.
   So the installed model gates, and the trained one only rescues a call the
-  installed one half heard. The table is what `lamp-name` would say running
+  installed one half heard. The table is what `pai-name` would say running
   both models on each step with `said.rs`'s rule on that score.
 - The model is `train.py`'s "flat" shape on `[1, 16, 96]`, fitted with
-  scikit-learn's MLP, the scaling folded in: `lamp-name check` runs it as
+  scikit-learn's MLP, the scaling folded in: `pai-name check` runs it as
   it runs the installed file (shown on a stand-in, 18 Oct), and its ONNX
   matches the fit to 2e-7.
 - `python lamp.py dry-run --front DIR WAV…` runs it all on speech files and
@@ -519,7 +519,7 @@ lamp's channel, and that can be measured without a voice
 
 1. `channel.py make` writes three exponential sine sweeps and 20 s of pink
    noise; `channel.py play` plays them from the Mac beside the lamp and
-   writes when each began, while `lamp-bus record DIR mic2/audio` records
+   writes when each began, while `pai-bus record DIR mic2/audio` records
    the empty room.
 2. `channel.py analyse` gives the room's impulse response (each sweep
    deconvolved by Farina's inverse filter and the three averaged, from the

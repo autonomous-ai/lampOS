@@ -1,0 +1,38 @@
+# lampOS eyes: finds a face in the head camera's picture and tells the body where it is
+# (os/docs/eyes.md). The camera opens only while the voice keeps permitting it.
+# Template: replace every @NAME@ (README.md here). lamp-4ace's own unit is the worked example.
+# Type=simple until it calls the keeper's helper.
+[Unit]
+Description=lampOS eyes (pai-eyes)
+ConditionHost=@UNIT_ID@
+PartOf=pai.target
+# After the body, which is Type=notify: its gaze socket exists before the first look is sent
+# to it, and at stop the eyes end before the body. A look sent with no body is dropped, not an error.
+After=pai-voice.service pai-body.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@LAMP_USER@
+Group=@LAMP_USER@
+SupplementaryGroups=video
+Slice=pai-parts.slice
+WorkingDirectory=/
+RuntimeDirectory=pai-eyes
+RuntimeDirectoryMode=0755
+# Looking is never worth a late word.
+Nice=10
+# The faces on the bus (humans/faces/tracked), which the voice's name note and spoken-to rule read (#2883).
+Environment=PAI_BUS=on
+ExecStart=/opt/pai/eyes/@EYES_SHA256@/pai-eyes --device @CAMERA_DEVICE@ --lock-directory @CAMERA_LOCK_DIR@ --usb @CAMERA_USB@ --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --body-socket /run/pai-body/gaze.sock
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-eyes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=pai.target

@@ -1,5 +1,7 @@
 # DEV — Debugging the Sensing → Mood → Wellbeing → TTS Pipeline
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../../robot.toml) and [installation guide](../../../../os/docs/install.md).
+
 Playbook for reproducing and diagnosing agent compliance bugs on the `motion.activity` pipeline (emotional cues, wellbeing cron creation, mood logging, TTS output).
 
 This guide assumes you have shell access and can run `sshpass` / `curl` / `python3` locally. All `<IP>` below is the Pi's LAN address (e.g. `192.168.1.100`).

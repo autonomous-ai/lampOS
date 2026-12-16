@@ -1,11 +1,11 @@
-//! `lamp-phonon serve`: Phonon, the voice that runs on the lamp
+//! `pai-phonon serve`: Phonon, the voice that runs on the lamp
 //! (docs/phonon.md, #8754). Not chosen (no `own_phonon.voice` credential),
 //! it idles until stopped and touches nothing: no socket, no file, no
 //! network. Chosen, it fetches the model once if it isn't kept, checks
 //! every file against its pin, loads it, says one unheard warm-up word and
 //! serves the voice's socket.
 //!
-//! `lamp-phonon bench`: on a lamp with the model kept, the time to first
+//! `pai-phonon bench`: on a lamp with the model kept, the time to first
 //! audio, the real-time factor and the peak memory of three sentences, for
 //! a person measuring the lamp (nothing is played or kept).
 use pai_phonon::{
@@ -20,9 +20,9 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: lamp-phonon serve [--socket PATH] [--state DIR]\n\
-     \x20      lamp-phonon bench [--state DIR] [--voice NAME] [--pin big|all]\n\
-     LAMP_PHONON_THREADS (1-4, default 1), LAMP_PHONON_PIN (big, the default, or all)";
+const USAGE: &str = "usage: pai-phonon serve [--socket PATH] [--state DIR]\n\
+     \x20      pai-phonon bench [--state DIR] [--voice NAME] [--pin big|all]\n\
+     PAI_PHONON_THREADS (1-4, default 1), PAI_PHONON_PIN (big, the default, or all)";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -33,16 +33,16 @@ fn main() {
             .cloned()
     };
     let state = PathBuf::from(flag("--state").unwrap_or_else(|| STATE.to_owned()));
-    let threads = threads(std::env::var(THREADS_ENVIRONMENT).ok().as_deref());
+    let threads = threads(pai_env::var(THREADS_ENVIRONMENT).ok().as_deref());
     // The fastest cores, before any thread starts: every thread started
     // later (the model's) stays on them.
-    let pin = flag("--pin").or_else(|| std::env::var(cores::PIN_ENVIRONMENT).ok());
+    let pin = flag("--pin").or_else(|| pai_env::var(cores::PIN_ENVIRONMENT).ok());
     let pinned = if cores::pins(pin.as_deref()) {
         cores::pin_big()
     } else {
-        "on every core (LAMP_PHONON_PIN=all)".to_owned()
+        "on every core (PAI_PHONON_PIN=all)".to_owned()
     };
-    eprintln!("lamp-phonon: {pinned}, {threads} tensor thread(s)");
+    eprintln!("pai-phonon: {pinned}, {threads} tensor thread(s)");
     let result = match args.first().map(String::as_str) {
         Some("serve") => serve_chosen(
             flag("--socket").unwrap_or_else(|| pai_msgs::phonon::SOCKET.to_owned()),
@@ -53,7 +53,7 @@ fn main() {
         _ => Err(USAGE.to_owned()),
     };
     if let Err(why) = result {
-        eprintln!("lamp-phonon: {why}");
+        eprintln!("pai-phonon: {why}");
         std::process::exit(1);
     }
 }
@@ -69,7 +69,7 @@ fn chosen_voice() -> Option<pai_msgs::phonon::Voice> {
 
 fn serve_chosen(socket: String, state: &std::path::Path, threads: usize) -> Result<(), String> {
     let Some(voice) = chosen_voice() else {
-        eprintln!("lamp-phonon: not chosen; idle (no socket, no file, no network)");
+        eprintln!("pai-phonon: not chosen; idle (no socket, no file, no network)");
         loop {
             std::thread::park();
         }
@@ -78,7 +78,7 @@ fn serve_chosen(socket: String, state: &std::path::Path, threads: usize) -> Resu
     let started = Instant::now();
     let ensured = fetch::ensure(state, &mut web)?;
     eprintln!(
-        "lamp-phonon: the model kept ({} fetched, {} checked) in {} ms",
+        "pai-phonon: the model kept ({} fetched, {} checked) in {} ms",
         ensured.fetched,
         ensured.kept,
         started.elapsed().as_millis()
@@ -87,7 +87,7 @@ fn serve_chosen(socket: String, state: &std::path::Path, threads: usize) -> Resu
     let phonon = Phonon::load(&fetch::folder(state), threads)?;
     phonon.speak("Ready.", voice.name, &mut |_| true)?;
     eprintln!(
-        "lamp-phonon: loaded and warm in {} ms, {threads} threads, {} voices, chosen {}",
+        "pai-phonon: loaded and warm in {} ms, {threads} threads, {} voices, chosen {}",
         started.elapsed().as_millis(),
         phonon.voices().len(),
         voice.name

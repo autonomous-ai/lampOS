@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every lamp-* binary the build made is in exactly one list of
+# Every product binary the build made is in exactly one list of
 # deploy/package-binaries.json, which the lamp-os packager reads.
 # A binary in none would stop the next lamp-os build at packaging, a binary
 # in two would be packaged as neither; both fail here, in the pull request
@@ -15,13 +15,13 @@ set -euo pipefail
 list=$1 dir=$2
 [ -f "$list" ] || { echo "$list: not found" >&2; exit 2; }
 [ -d "$dir" ] || { echo "$dir: not found" >&2; exit 2; }
-classified=$(grep -o '"lamp-[a-z0-9-]*"' "$list" | tr -d '"' | sort)
+classified=$(grep -Eo '"(lamp|pai)-[a-z0-9-]*"' "$list" | tr -d '"' | sort)
 bad=0
 for twice in $(uniq -d <<<"$classified"); do
   echo "$twice is in more than one list of $list" >&2
   bad=1
 done
-for path in "$dir"/lamp-*; do
+for path in "$dir"/lamp-* "$dir"/pai-*; do
   [ -f "$path" ] && [ -x "$path" ] || continue
   name=$(basename "$path")
   case "$name" in *.d) continue ;; esac
@@ -30,5 +30,5 @@ for path in "$dir"/lamp-*; do
     bad=1
   fi
 done
-[ "$bad" -eq 0 ] && echo "every lamp-* binary in $dir is classified once"
+[ "$bad" -eq 0 ] && echo "every product binary in $dir is classified once"
 exit "$bad"

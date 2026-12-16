@@ -1,6 +1,6 @@
-//! Only the owner's `LAMP_PEEK=monitor` starts the page, on 0.0.0.0:80
+//! Only the owner's `PAI_PEEK=monitor` starts the page, on 0.0.0.0:80
 //! unless set, to the local network only, by one-time codes from the admin
-//! socket (`LAMP_PEEK_ADMIN_SOCKET`), never the token. In monitor mode
+//! socket (`PAI_PEEK_ADMIN_SOCKET`), never the token. In monitor mode
 //! the turns are kept 7 days in `$STATE_DIRECTORY/turns.jsonl` (#9211);
 //! in any other mode, the switch off too, that file is removed at start.
 use pai_bus::Bus;
@@ -16,7 +16,6 @@ use pai_peek::{
     words,
 };
 use std::{
-    env,
     net::SocketAddr,
     path::PathBuf,
     process::ExitCode,
@@ -27,26 +26,26 @@ use std::{
     thread,
 };
 
-/// lamp-peek's own folder: its admin socket's (`/run/lampos-peek` unless
-/// `LAMP_PEEK_ADMIN_SOCKET` says), where monitor mode's flag and words
+/// pai-peek's own folder: its admin socket's (`/run/pai-peek` unless
+/// `PAI_PEEK_ADMIN_SOCKET` says), where monitor mode's flag and words
 /// socket are too (#9211).
 fn own_folder() -> PathBuf {
-    let admin = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
+    let admin = pai_env::var_os(monitor::ADMIN_SOCKET).map_or_else(
         || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
         PathBuf::from,
     );
     admin
         .parent()
-        .map_or_else(|| PathBuf::from("/run/lampos-peek"), PathBuf::from)
+        .map_or_else(|| PathBuf::from("/run/pai-peek"), PathBuf::from)
 }
 
 fn main() -> ExitCode {
-    let switch = env::var(SWITCH).ok();
+    let switch = pai_env::var(SWITCH).ok();
     let monitor = monitor_mode(switch.as_deref());
     // Words are kept on the lamp in monitor mode only (#9211): in any
     // other mode, off too, the kept turns go before anything else, so the
     // lamp's next start after the owner's Off removes them.
-    let kept = env::var_os(history::STATE_DIRECTORY)
+    let kept = pai_env::var_os(history::STATE_DIRECTORY)
         .map(|folder| PathBuf::from(folder).join(history::FILE));
     if !monitor && let Some(kept) = &kept {
         history::forget(kept);
@@ -56,12 +55,12 @@ fn main() -> ExitCode {
     // said on only once its words socket listens ([`run`]).
     if !monitor {
         drop(words::Mode::say(pai_bus::Bus::from_environment(), false));
-        eprintln!("lamp-peek: off ({SWITCH} is not monitor)");
+        eprintln!("pai-peek: off ({SWITCH} is not monitor)");
         return ExitCode::SUCCESS;
     }
-    let listen = env::var(LISTEN).unwrap_or_else(|_| monitor::DEFAULT_LISTEN.to_owned());
+    let listen = pai_env::var(LISTEN).unwrap_or_else(|_| monitor::DEFAULT_LISTEN.to_owned());
     let Ok(listen) = listen.parse::<SocketAddr>() else {
-        eprintln!("lamp-peek: {LISTEN}={listen} is not an address and port");
+        eprintln!("pai-peek: {LISTEN}={listen} is not an address and port");
         return ExitCode::from(2);
     };
     let ran = run(listen, kept);
@@ -69,7 +68,7 @@ fn main() -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-peek: {error}");
+            eprintln!("pai-peek: {error}");
             ExitCode::FAILURE
         }
     }
@@ -79,7 +78,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
     let bus = Bus::from_environment()?;
     let monitor = Arc::new(Monitor::new(monitor::own_names()));
     {
-        let path = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
+        let path = pai_env::var_os(monitor::ADMIN_SOCKET).map_or_else(
             || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
             PathBuf::from,
         );
@@ -110,7 +109,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
     }));
     let at_stop = Arc::clone(&seen);
     // Monitor mode's words socket (#9211): a turn's exchange and a task's
-    // steps with their words, from the voice and lamp-tasks alone, as the
+    // steps with their words, from the voice and pai-tasks alone, as the
     // kernel names them. Ends with the process. The mode is said on
     // `peek/monitor` once it listens, for as long as this runs, and off when
     // it ends (#10152).
@@ -118,7 +117,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
         let listener = words::bind(&own_folder())?;
         let said = words::Mode::say(Ok(bus.clone()), true);
         let seen = Arc::clone(&seen);
-        let lampos = pai_ipc::caller::uid_named("lampos");
+        let lampos = pai_ipc::caller::uid_named("pai");
         thread::Builder::new()
             .name("lamp-peek-words".into())
             .spawn(move || {
@@ -139,7 +138,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
         bus,
         seen,
         token: None,
-        sessions: env::var_os(SESSIONS)
+        sessions: pai_env::var_os(SESSIONS)
             .map_or_else(|| PathBuf::from(DEFAULT_SESSIONS), PathBuf::from),
         units: Arc::new(units::read),
         monitor: Some(monitor),
@@ -152,13 +151,13 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
         let mut stopped =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
         let listener = tokio::net::TcpListener::bind(listen).await?;
-        eprintln!("lamp-peek: {mode}, on {listen}");
+        eprintln!("pai-peek: {mode}, on {listen}");
         serve::serve(listener, peek, async move {
             tokio::select! {
                 _ = stopped.recv() => {}
                 _ = tokio::signal::ctrl_c() => {}
             }
-            eprintln!("lamp-peek: asked to stop");
+            eprintln!("pai-peek: asked to stop");
         })
         .await
     });

@@ -1,25 +1,25 @@
 {
-  "_comment": "Every lamp-* binary the workspace builds, by what the lamp-os package does with it (main's scripts/release/lamp_os_package.py reads this). core: the parts, packaged with their units. optional: carried when built, no unit. provisioning: factory tools, in the generic package's tools/. development: never packaged. A new binary goes in one list in the same pull request; CI fails otherwise (tools/package-binaries.sh). lamp-apps (development) is the OLD name of the apps helper, now lamp-apps-manage, a core part because the boot start and the helper's units name it on every lamp even with LAMP_STORE_APPS off (its install folder would be /opt/lampOS/apps, the apps' own code folder): it is never built and never packaged, and is listed only because a CI cache restored from before the rename can still hold the stale file. lamp-bridge (core) is carried for the developer kit (sdk/bridge); its product unit starts only with the existing developer choice on.",
+  "_comment": "Workspace executables. core: the parts, packaged with their units. optional: carried when built, no unit. provisioning: factory tools, in the generic package's tools/. development: never packaged. A new binary goes in one list in the same pull request; CI fails otherwise (tools/package-binaries.sh). pai-bridge (optional) is carried for the developer kit (sdk/bridge); its product unit starts only with the existing developer choice on.",
   "core": [
-    "lamp-keeper", "lamp-voice", "lamp-turn-end", "lamp-body", "lamp-body-worker",
-    "lamp-eyes", "lamp-name", "lamp-memory", "lamp-actions", "lamp-controls",
-    "lamp-expression", "lamp-health", "lamp-policy", "lamp-apps-manage"
+    "pai-keeper", "pai-voice", "pai-turn-end", "pai-body", "pai-body-worker",
+    "pai-eyes", "pai-name", "pai-memory", "pai-actions", "pai-controls",
+    "pai-expression", "pai-health", "pai-policy", "pai-apps-manage"
   ],
   "optional": [
-    "lamp-surround", "lamp-update", "lamp-ears", "lamp-schedule", "lamp-tasks", "lamp-air",
-    "lamp-records", "lamp-mood", "lamp-world", "lamp-bus", "lamp-selftest", "lamp-settings", "lamp-setup",
-    "lamp-cloud", "lamp-skills", "lamp-peek", "lamp-addons", "lamp-control", "lamp-services",
-    "lamp-bridge", "lamp-same-voice", "lamp-seen", "lamp-play", "lamp-npu", "lamp-phonon"
+    "pai-surround", "lamp-update", "pai-ears", "pai-schedule", "pai-tasks", "pai-air",
+    "pai-records", "pai-mood", "pai-world", "pai-bus", "pai-selftest", "pai-settings", "pai-setup",
+    "pai-cloud", "pai-skills", "pai-peek", "pai-addons", "pai-control", "pai-services",
+    "pai-bridge", "pai-same-voice", "pai-seen", "pai-play", "pai-npu", "pai-phonon"
   ],
   "provisioning": [
-    "lamp-body-measure", "lamp-body-mood"
+    "pai-body-measure", "pai-body-mood"
   ],
   "development": [
-    "lamp-audio", "lamp-body-inspect", "lamp-ipc-probe", "lamp-memory-eval", "lamp-observer",
-    "lamp-policy-fit", "lamp-policy-judges", "lamp-sound-fixtures", "lamp-tasks-harness-fixture",
-    "lamp-voice-eval", "lamp-memory-bench", "lamp-memory-fixture", "lamp-records-fixture",
-    "lamp-policy-replay", "lamp-station", "lamp-seems-measure", "lamp-sim",
-    "lamp-memory-tiers-arm", "lamp-apps", "lamp-vision-eval", "lamp-eyes-replay",
-    "lamp-memory-semantic-probe"
+    "pai-audio", "pai-body-inspect", "pai-ipc-probe", "pai-memory-eval", "pai-observer",
+    "pai-policy-fit", "pai-policy-judges", "pai-sound-fixtures", "pai-tasks-harness-fixture",
+    "pai-voice-eval", "pai-memory-bench", "pai-memory-fixture", "pai-records-fixture",
+    "pai-policy-replay", "pai-station", "pai-seems-measure", "pai-sim",
+    "pai-memory-tiers-arm", "pai-vision-eval", "pai-eyes-replay",
+    "pai-memory-semantic-probe"
   ]
 }

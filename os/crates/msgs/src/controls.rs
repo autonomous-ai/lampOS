@@ -77,7 +77,7 @@ pub struct ControlGesture {
 }
 
 impl ControlGesture {
-    pub const TYPE: &str = "lamp_msgs/ControlGesture";
+    pub const TYPE: &str = "pai_msgs/ControlGesture";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/gesture";
 
@@ -245,7 +245,7 @@ pub struct ControlsState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy: Option<PrivacySwitch>,
     /// Controls runs the privacy route for a lamp with no slide
-    /// (`LAMP_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is
+    /// (`PAI_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is
     /// read. A positive statement, never inferred from `privacy` being
     /// absent, and never with it. Not a permit: Voice grants from its own
     /// controller. Left out when false, so other states are as before.
@@ -254,7 +254,7 @@ pub struct ControlsState {
 }
 
 impl ControlsState {
-    pub const TYPE: &str = "lamp_msgs/ControlsState";
+    pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
 
@@ -448,7 +448,7 @@ pub struct TouchEvent {
 }
 
 impl TouchEvent {
-    pub const TYPE: &str = "lamp_msgs/TouchEvent";
+    pub const TYPE: &str = "pai_msgs/TouchEvent";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/touch";
     pub fn declaration() -> Declaration {
@@ -726,7 +726,7 @@ pub struct TouchState {
     pub rejected_inputs: u64,
 }
 impl TouchState {
-    pub const TYPE: &str = "lamp_msgs/TouchState";
+    pub const TYPE: &str = "pai_msgs/TouchState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/touch_state";
     pub fn declaration() -> Declaration {
@@ -864,7 +864,7 @@ pub struct HeadPet {
 }
 
 impl HeadPet {
-    pub const TYPE: &str = "lamp_msgs/HeadPet";
+    pub const TYPE: &str = "pai_msgs/HeadPet";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/pet";
     pub fn declaration() -> Declaration {

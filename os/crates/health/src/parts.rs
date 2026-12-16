@@ -134,7 +134,7 @@ fn fact<'a>(report: &'a Diagnostic, key: &str) -> Option<&'a str> {
 /// speech service.
 pub const ONLINE_FROM: [&str; 1] = ["voice"];
 
-/// Whether the lamp is online at `now` (`lamp/online`): from the first
+/// Whether the lamp is online at `now` (`robot/online`): from the first
 /// part in [`ONLINE_FROM`] with a fresh report that has a link. `ready`
 /// and `connecting` (down under the voice's 5 s grace) are online, `down`
 /// is not; with none of them fresh, nobody knows.
@@ -278,14 +278,14 @@ pub fn mark_off(health: &mut Health, off: &[(String, String)]) {
 /// The name the self-test's newest run has among the lamp's parts.
 pub const SELFTEST: &str = "selftest";
 
-/// The self-test's runs as they came (`lamp/selftest`), as one item of the
+/// The self-test's runs as they came (`robot/selftest`), as one item of the
 /// lamp's health (#812: a lamp says a part has failed before its person
 /// finds out). Each part keeps its last *checked* verdict: a part that
 /// failed stays failed until a later run checks it again and it passes, or
 /// is not fitted. A run that could not check it (`not_checked`, or not in
 /// the run at all: a passive run checks no speaker, ring colours or head
 /// move) leaves its fail standing (the reviewer on #1243). Kept in memory
-/// only: `lamp/selftest` is on the bus's tmpfs, so a reboot forgets both.
+/// only: `robot/selftest` is on the bus's tmpfs, so a reboot forgets both.
 #[derive(Debug, Default)]
 pub struct SelfTests {
     /// When the newest run began (the wall clock's seconds), and how many
@@ -1574,8 +1574,8 @@ mod tests {
     }
 
     /// #2415's P3: own keys turned off at runtime (the voice's second worker
-    /// starts again with `LAMP_OWN_KEYS` off) and the second worker dropped
-    /// (#960) each end with `voice-keys` saying `stopping`. lamp-health
+    /// starts again with `PAI_OWN_KEYS` off) and the second worker dropped
+    /// (#960) each end with `voice-keys` saying `stopping`. pai-health
     /// forgets the part: five minutes and more later it is not quiet, not
     /// listed and not missing, and the lamp is ok, so Not feeling well never
     /// droops for it.
@@ -1615,7 +1615,7 @@ mod tests {
         assert_eq!(parts.reports().len(), MOST_PARTS);
     }
 
-    /// #8640 (lamp-52e6, 26 Nov 07:46): lamp-body stopped by systemd says it
+    /// #8640 (lamp-52e6, 26 Nov 07:46): pai-body stopped by systemd says it
     /// is stopping, is forgotten, and an expected body then went into
     /// `missing` as "has never reported": the app showed no body at all. An
     /// expected part that said it is stopping is kept as stopped: `stale`

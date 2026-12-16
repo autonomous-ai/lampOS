@@ -36,4 +36,4 @@ jobs:
         working-directory: os
         run: |
           cargo test --locked -p pai-robot-file
-          cargo test --locked -p pai-selftest --test robots --bin lamp-selftest
+          cargo test --locked -p pai-selftest --test robots --bin pai-selftest

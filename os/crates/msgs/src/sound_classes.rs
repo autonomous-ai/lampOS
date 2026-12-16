@@ -39,7 +39,7 @@ pub struct SoundScores {
     pub laughter: f32,
     /// A door (the highest of YAMNet's Door, Sliding door, Slam and
     /// Knock), and someone walking (#2562, guard mode's arrivals by
-    /// sound). Added to version 1: an older lamp-ears says neither, read
+    /// sound). Added to version 1: an older pai-ears says neither, read
     /// as 0, which is no door and no footsteps.
     #[serde(default)]
     pub door: f32,
@@ -71,7 +71,7 @@ pub enum SoundClasses {
 }
 
 impl SoundClasses {
-    pub const TYPE: &str = "lamp_msgs/SoundClasses";
+    pub const TYPE: &str = "pai_msgs/SoundClasses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "ears/classes";
 
@@ -179,7 +179,7 @@ mod tests {
         assert!(serde_json::from_value::<SoundClasses>(json).is_err());
     }
 
-    /// #2562: an older lamp-ears says no door or footsteps; read as none.
+    /// #2562: an older pai-ears says no door or footsteps; read as none.
     #[test]
     fn scores_without_a_door_or_footsteps_read_as_none() {
         let json = serde_json::json!({"speech": 0.1, "music": 0.2, "laughter": 0.0});

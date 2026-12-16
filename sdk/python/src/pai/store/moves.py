@@ -1,4 +1,4 @@
-"""The bounds of a skill's move, as the SDK's lampos.moves holds lamp-body's `moves::check`
+"""The bounds of a skill's move, as the SDK's lampos.moves holds pai-body's `moves::check`
 (crates/body/src/moves.rs), and the body's own gestures a skill's move may not be named as (the
 v1 protocol's `gesture` examples, docs/control.schema.json). tests/test_store_parity.py keeps
 them equal to the SDK's and the schema's."""

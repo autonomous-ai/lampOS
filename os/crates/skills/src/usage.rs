@@ -1,4 +1,4 @@
-//! How often skills run, by where each came from, for `lamp-cloud`'s opt-in
+//! How often skills run, by where each came from, for `pai-cloud`'s opt-in
 //! health report (`docs/cloud.md`, "Skills, counted"; the owner's ask on
 //! #4710, 3 Nov). Numbers only: a run is counted against its skill's
 //! [`Source`], a made skill's by its [`Maker`] as its card says it, and a
@@ -9,14 +9,14 @@
 //! memory: no lock and no file on a run's way. A thread of its own adds what
 //! was counted to [`RUNS_FILE`] in the part's `--state-dir` at most every
 //! [`FLUSH_EVERY`], so a restart loses at most that much. The file is
-//! running totals; `lamp-cloud`, the same user, reads it when it builds a
+//! running totals; `pai-cloud`, the same user, reads it when it builds a
 //! report, and makes a day's counts from two readings. When the person
 //! says no to reports, the manage helper deletes it ([`forget`], asked by
-//! `lamp-cloud`): the count begins again from nothing.
+//! `pai-cloud`): the count begins again from nothing.
 //!
 //! Both writers hold [`LOCK`], a file of its own in the folder, never the
 //! folder itself: the daily journal (`daily::Journal`, `daily.json` in the
-//! same folder) holds the folder's lock for as long as `lamp-skills` runs,
+//! same folder) holds the folder's lock for as long as `pai-skills` runs,
 //! so a writer waiting for the folder would wait for ever.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 /// The totals' file, in the part's `--state-dir`.
 pub const RUNS_FILE: &str = "runs.json";
 /// What every writer of [`RUNS_FILE`] holds across its read and write:
-/// beside it, 0600, made by `lamp-skills` (its user, the folder's owner).
+/// beside it, 0600, made by `pai-skills` (its user, the folder's owner).
 pub const LOCK: &str = ".runs.lock";
 /// The longest a flush waits for [`LOCK`]: then what was counted is
 /// counted again at the next flush. The manage helper's own wait, so no
@@ -229,7 +229,7 @@ impl Counting {
             let _held = held(folder, FLUSH_LOCK_WAIT, true)?.ok_or_else(|| {
                 io::Error::new(io::ErrorKind::NotFound, "the runs' lock is not there")
             })?;
-            // A file that can't be read is begun again: lamp-cloud reads a
+            // A file that can't be read is begun again: pai-cloud reads a
             // smaller total as a new beginning.
             let mut totals = read(path).unwrap_or_default();
             totals.version = VERSION;
@@ -274,7 +274,7 @@ impl Counting {
                         Ok(()) => said = false,
                         Err(error) if !said => {
                             said = true;
-                            eprintln!("lamp-skills: the runs counted not kept: {error}");
+                            eprintln!("pai-skills: the runs counted not kept: {error}");
                         }
                         Err(_) => {}
                     }
@@ -285,9 +285,9 @@ impl Counting {
 }
 
 /// `folder`'s [`LOCK`], locked: what every writer of [`RUNS_FILE`] holds
-/// across its read and write (`lamp-skills` as its user, the manage helper
+/// across its read and write (`pai-skills` as its user, the manage helper
 /// as root), released when the file returned is dropped. Made (0600) only
-/// with `make`, by `lamp-skills`; without it, one not there is `None`.
+/// with `make`, by `pai-skills`; without it, one not there is `None`.
 /// Another holder past `wait`: an error of kind `WouldBlock`, never a wait
 /// without end.
 /// [`LOCK`] at `path`, opened for its lock (made 0600 with `make`): never
@@ -347,8 +347,8 @@ fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File
 
 /// The person said no to reports: `state`'s [`RUNS_FILE`] deleted, under
 /// [`LOCK`] waited for at most `wait` (then `WouldBlock`, nothing deleted),
-/// by the manage helper (`lamp-cloud` asks it, as it cannot write
-/// `lamp-skills`' state). No [`LOCK`] yet: no `lamp-skills` has begun
+/// by the manage helper (`pai-cloud` asks it, as it cannot write
+/// `pai-skills`' state). No [`LOCK`] yet: no `pai-skills` has begun
 /// counting since this version came (it makes the lock at its start, a
 /// minute before its first write), so the file is deleted without it. Runs
 /// counted in the running part's memory and not yet written (at most
@@ -478,9 +478,9 @@ mod tests {
     }
 
     /// The daily journal holds the state folder's own lock for as long as
-    /// `lamp-skills` runs: a flush and a no still go through at once, and
+    /// `pai-skills` runs: a flush and a no still go through at once, and
     /// the no deletes the totals (the manage helper killed at 60 s, its
-    /// socket filled by `lamp-cloud`'s asks every 10 s, before).
+    /// socket filled by `pai-cloud`'s asks every 10 s, before).
     #[test]
     fn the_daily_journal_holding_the_folder_never_holds_up_a_flush_or_a_no() {
         use std::os::unix::fs::PermissionsExt;

@@ -209,7 +209,7 @@ impl Receiver {
 
     /// The same tap clears a mute the owner knows was left by its restart
     /// guard after a fault, not chosen by a person (#960, the voice's
-    /// `LAMP_RESTORED_MUTE=on`): a lamp brought up deaf by a crash can be
+    /// `PAI_RESTORED_MUTE=on`): a lamp brought up deaf by a crash can be
     /// woken at the lamp. Call only when the owner has established that; a
     /// person's own mute must keep to `request_wake`, which leaves it.
     pub fn request_wake_after_fault(

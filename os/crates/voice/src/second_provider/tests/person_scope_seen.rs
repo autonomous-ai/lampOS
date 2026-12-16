@@ -1,4 +1,4 @@
-//! `LAMP_PERSON_SCOPE_SEEN`: a line is in a known person's scope only when
+//! `PAI_PERSON_SCOPE_SEEN`: a line is in a known person's scope only when
 //! their own face was seen speaking it, else the room's (reviewer-three's P1
 //! and P2 on #3435, Second's late-keeper case at 09:24).
 use super::*;
@@ -7,7 +7,7 @@ use crate::speaking_faces::{SpeakingFaces, known_face_of};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The eyes' known file naming A with face `f1`, written by the eyes of
-/// boot [`BOOT`] after their first frame (as `lamp-eyes` writes it), so
+/// boot [`BOOT`] after their first frame (as `pai-eyes` writes it), so
 /// `known_with_boot` pairs it with that boot.
 fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     eyes.look(
@@ -82,13 +82,13 @@ const BOOT: &str = "eyes";
 thread_local! {
     /// The kept id a one-face line's `remember` is told and marked with as
     /// the memory's route marks it (`tools::ONE_FACE_KEPT`), for the bare
-    /// forget after it (`LAMP_ONE_FACE_FORGETS_ON_YES`); none, as before.
+    /// forget after it (`PAI_ONE_FACE_FORGETS_ON_YES`); none, as before.
     static KEEP_MARKS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-    /// A don't-know's search (`LAMP_MEMORY_DONT_KNOW_RECALLS`) the next
+    /// A don't-know's search (`PAI_MEMORY_DONT_KNOW_RECALLS`) the next
     /// [`lines_known`] on this thread is given, once.
     static DONT_KNOW_FOUND: std::cell::RefCell<Option<crate::second_provider::Remembered>> =
         const { std::cell::RefCell::new(None) };
-    /// `LAMP_PERSON_SCOPE_ONE_FACE_READS` ([`Engine::reading_by_one_face`])
+    /// `PAI_PERSON_SCOPE_ONE_FACE_READS` ([`Engine::reading_by_one_face`])
     /// for the next [`lines_known`] on this thread, once.
     static ONE_FACE_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The owner's language ([`Engine::in_language`]) for the next
@@ -103,11 +103,11 @@ thread_local! {
     /// [`lines_known`] on this thread, once: lines before it are in no
     /// conversation going on (#7454: a one-face line, then a carried yes).
     static GOING_ON_FROM: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// `LAMP_MEMORY_DOUBT_UNDOES` ([`Engine::undoing_doubted_keeps`]) for
+    /// `PAI_MEMORY_DOUBT_UNDOES` ([`Engine::undoing_doubted_keeps`]) for
     /// the next [`lines_known`] on this thread, once: a `remember` is then
     /// answered as a new keep with id 391, and a `forget` as forgotten.
     static DOUBT_UNDOES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_CONVERSATION_CARRIED_MEMORY` ([`Engine::reading_carried`]) for
+    /// `PAI_CONVERSATION_CARRIED_MEMORY` ([`Engine::reading_carried`]) for
     /// the next [`lines_known`] on this thread, once.
     static CARRIED_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same-voice check not running for the route
@@ -121,7 +121,7 @@ thread_local! {
     /// For the next [`lines_known`] on this thread, once: line 1's answer
     /// stops before this sentence is played, and line 2 begins then, so
     /// line 1 is cut short and its words wait for line 2's verdict
-    /// (`LAMP_JOIN_CUT_WORDS`, #1712); with the flag, short sounds are
+    /// (`PAI_JOIN_CUT_WORDS`, #1712); with the flag, short sounds are
     /// checked and line 2's end is marked as one, so a line 2 with words
     /// is held unjudged.
     static CUT_FIRST: std::cell::Cell<Option<(&'static str, bool)>> =
@@ -137,7 +137,7 @@ thread_local! {
     /// end, for the next [`lines_known`] on this thread, once (#8204).
     static FORGET_STALL: std::cell::RefCell<Option<ForgetStall>> =
         const { std::cell::RefCell::new(None) };
-    /// `LAMP_SESSION_PERSON` ([`Engine::keeping_session_person`]) for the
+    /// `PAI_SESSION_PERSON` ([`Engine::keeping_session_person`]) for the
     /// next [`lines_known`] on this thread, once.
     static SESSION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Whom the face cache names before each line of the next
@@ -156,7 +156,7 @@ thread_local! {
     /// thread, once, for a test reading what is kept by request across the
     /// crate (`remember::kept_out`).
     static REQUEST_BASE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// The voice's own copy of the eyes' speaking (`LAMP_EYES_SPEAKING`)
+    /// The voice's own copy of the eyes' speaking (`PAI_EYES_SPEAKING`)
     /// off for the next [`lines_known`] or [`held_for_face_yes`] on this
     /// thread, once, as in the product since #8791: no
     /// [`Engine::confirming_forgets_by_sight`], so `forget_sight` is `None`.
@@ -181,7 +181,7 @@ thread_local! {
 static KEEP_MARK_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The worker's own setup (`worker::see_who_speaks`) with
-/// `LAMP_SECOND_SPEAKING_FACE` on, then the engine's scoping by sight set
+/// `PAI_SECOND_SPEAKING_FACE` on, then the engine's scoping by sight set
 /// as `seen` (the worker always scopes by sight; the rig drives both), whose
 /// eyes' reader fails to start: a relative bus root, which
 /// `pai_bus::Bus::new` refuses (reviewer-two's P2, Second's P3 on #3437).
@@ -374,7 +374,7 @@ async fn one_line_eyes(
 
 /// [`one_line_eyes`] with `in_view` the faces in each of the eyes' looks
 /// ([`feed_faces`]) and `going_on` whether A is in a conversation going on
-/// (`LAMP_CONVERSATION_CARRIES`, #4339); none, the switch off. With
+/// (`PAI_CONVERSATION_CARRIES`, #4339); none, the switch off. With
 /// `named` false the face cache names nobody, so the line is admitted as the
 /// room's (lamp-06c1's turns with no face line, 29 Oct).
 #[allow(clippy::too_many_arguments)]
@@ -396,7 +396,7 @@ async fn one_line_with(
     .await
 }
 
-/// [`one_line_with`] with `saves` as `LAMP_CONVERSATION_CARRIED_SAVES`
+/// [`one_line_with`] with `saves` as `PAI_CONVERSATION_CARRIED_SAVES`
 /// ([`Engine::saving_carried`]).
 #[allow(clippy::too_many_arguments)]
 async fn one_line_saving(
@@ -428,7 +428,7 @@ async fn one_line_saving(
     .await
 }
 
-/// `LAMP_PERSON_SCOPE_ONE_FACE` for [`lines_saving`]: off, or on with the
+/// `PAI_PERSON_SCOPE_ONE_FACE` for [`lines_saving`]: off, or on with the
 /// rule's record of another voice in the conversation.
 #[derive(Clone, Copy, PartialEq)]
 enum Voice {
@@ -531,7 +531,7 @@ async fn lines_saving(
     .await
 }
 
-/// [`lines_saving`] with `past_silent` as `LAMP_CONVERSATION_CARRIES_PAST_SILENT`
+/// [`lines_saving`] with `past_silent` as `PAI_CONVERSATION_CARRIES_PAST_SILENT`
 /// ([`Engine::carrying_past_silent_where_heard`], the rule keeping its sign):
 /// whether the same-voice check runs, and whether the conversation has shown
 /// another voice, asked each time; none, the switch off.
@@ -568,7 +568,7 @@ async fn lines_past_silent(
     .await
 }
 
-/// [`lines_past_silent`] with `name_one_face` as `LAMP_SECOND_NAME_ONE_FACE`
+/// [`lines_past_silent`] with `name_one_face` as `PAI_SECOND_NAME_ONE_FACE`
 /// ([`Engine::naming_by_one_face`]), and `mouths`, when any, each look's
 /// mouth read for every face in turn ([`feed_faces`]).
 #[allow(clippy::too_many_arguments)]
@@ -649,7 +649,7 @@ async fn lines_known(
         *script.speech_hold.lock().unwrap() = Some((sentence, hold));
     }
     let (engine, _, now) = scripted(script.clone());
-    // `LAMP_SECOND_PREPARED`, with early words to prepare on.
+    // `PAI_SECOND_PREPARED`, with early words to prepare on.
     let engine = engine
         .preparing(early.is_some())
         .checking_sounds(cut_first.is_some_and(|(_, sound)| sound));
@@ -686,7 +686,7 @@ async fn lines_known(
             // its person's (`ScopeLease::reached_by_one_face`, the route's own
             // decision), all else the lease's scope. A `list_reminders` is
             // whose reminders the Schedule is asked for, as the route's caller
-            // tells it with `LAMP_ONE_FACE_REMINDERS` on.
+            // tells it with `PAI_ONE_FACE_REMINDERS` on.
             seen_calls.lock().unwrap().push(if name == "list_reminders" {
             crate::tools::schedule_whose::caller_among(Some(&lease), &name, &[], true)["asker"]
                 ["person"]
@@ -1208,7 +1208,7 @@ fn spoken(got: &Outcome, why: &str) {
     );
 }
 
-/// One line with `LAMP_SECOND_PREPARED` and early words.
+/// One line with `PAI_SECOND_PREPARED` and early words.
 async fn prepared_line(what: &str, f1_speaks: bool, seen: bool) -> Outcome {
     one_line_eyes(
         what,
@@ -1223,7 +1223,7 @@ async fn prepared_line(what: &str, f1_speaks: bool, seen: bool) -> Outcome {
     .await
 }
 
-/// Second's P2 on #3437: with `LAMP_SECOND_PREPARED`, the early words
+/// Second's P2 on #3437: with `PAI_SECOND_PREPARED`, the early words
 /// would ask memory and a chat told the owner's context before the line's
 /// end shows their face never spoke it. With the switch nothing is asked
 /// for them early: memory and the one chat are the room's, on the final
@@ -1273,7 +1273,7 @@ async fn without_the_switch_the_early_words_still_prepare() {
 }
 
 /// Off, nothing changes: the silent owner's line stays theirs, as on
-/// lamp-voice before the switch.
+/// pai-voice before the switch.
 #[tokio::test]
 async fn without_the_switch_an_off_camera_line_stays_the_silent_owners() {
     let a = crate::remember::person_id("A");
@@ -1412,7 +1412,7 @@ async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
 }
 
 /// #4339, lamp-3e83: A's line no face was seen speaking, A's own face in
-/// view and silent, in A's conversation going on (`LAMP_CONVERSATION_CARRIES`):
+/// view and silent, in A's conversation going on (`PAI_CONVERSATION_CARRIES`):
 /// told from A's conversation as it stood, a held scope, not the room's,
 /// so the chat keeps the talk it was part of. With no face in view at all
 /// from the start, it is the room's: an unseen line carries only within
@@ -1574,7 +1574,7 @@ async fn a_rooms_line_in_their_conversation_going_on_is_carried_as_it() {
 }
 
 /// One line of A's conversation going on, the faces `in_view`, with
-/// `LAMP_CONVERSATION_CARRIES_PAST_SILENT` and `another` as the
+/// `PAI_CONVERSATION_CARRIES_PAST_SILENT` and `another` as the
 /// conversation's sign of another voice, the same-voice check running.
 async fn past_silent_line(
     what: &str,
@@ -1610,7 +1610,7 @@ async fn past_silent_line_hearing(
     .await
 }
 
-/// #4339, lamp-3e83 on 30 Oct (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`): the
+/// #4339, lamp-3e83 on 30 Oct (`PAI_CONVERSATION_CARRIES_PAST_SILENT`): the
 /// known face in all 30 looks of a line and none with it alone, so a line no
 /// face was seen speaking went to the room's. A silent second face doesn't
 /// count: carried as A's conversation, held, whether admitted as A's or the
@@ -1695,7 +1695,7 @@ async fn a_silent_second_face_does_not_keep_their_conversations_line_the_rooms()
     }
 }
 
-/// #4339 (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`): a line carried past a
+/// #4339 (`PAI_CONVERSATION_CARRIES_PAST_SILENT`): a line carried past a
 /// silent face is judged again once the rule has heard its voice; another
 /// voice shown by then, and it is the room's before anything is told.
 #[tokio::test]
@@ -1823,7 +1823,7 @@ fn keep_the_hotel() -> Vec<Vec<net::Result<ChatEvent>>> {
 
 const THE_HOTEL: &str = "We booked the Pine Hill Hotel.";
 
-/// #4339, approved 30 Oct (`LAMP_CONVERSATION_CARRIED_SAVES`), with the
+/// #4339, approved 30 Oct (`PAI_CONVERSATION_CARRIED_SAVES`), with the
 /// first builder's call on #4508: A's line no face was seen speaking, in
 /// A's conversation going on, keeps nothing at once, its own line or one
 /// admitted as the room's alike, the scope still held. With the switch its
@@ -2181,7 +2181,7 @@ async fn a_keep_just_after_her_face_alone_opened_as_the_rooms_is_carried_for_her
 }
 
 /// lamp-06c1, 6 Nov, kit S4 on #5448's head (C55), replayed on the voice's
-/// own memory route with `LAMP_MEMORY_KEEP_HEARD` and `LAMP_KEEP_QUIETLY`
+/// own memory route with `PAI_MEMORY_KEEP_HEARD` and `PAI_KEEP_QUIETLY`
 /// on, as on the lamp: Olivia's opening line, her face alone in view, kept
 /// as the room's and named for her; her car line just after, her face
 /// hidden, carried, its keep held for her yes and the offer told as the
@@ -2297,9 +2297,9 @@ async fn her_seen_yes_to_a_carried_keep_writes_the_car_in_her_scope() {
 }
 
 /// lamp-06c1, 6 Nov, stock 10538, S4 requests 291 to 293 (C54, C55), with
-/// the product unit's switches (`LAMP_SECOND_NAME_ONE_FACE`,
-/// `LAMP_PERSON_SCOPE_ONE_FACE`, `LAMP_CONVERSATION_CARRIED_SAVES`;
-/// `LAMP_CONVERSATION_CARRIES_PAST_SILENT` inactive, as the journal's "no
+/// the product unit's switches (`PAI_SECOND_NAME_ONE_FACE`,
+/// `PAI_PERSON_SCOPE_ONE_FACE`, `PAI_CONVERSATION_CARRIED_SAVES`;
+/// `PAI_CONVERSATION_CARRIES_PAST_SILENT` inactive, as the journal's "no
 /// other face in view" shows). Olivia's opening (291) had her face alone in
 /// 9 of 9 looks, read speaking in 1, still in 7, unread in 1: never
 /// `alone_in_view` (still in over half), so named by the one-face count
@@ -2470,7 +2470,7 @@ async fn a_lone_face_never_read_speaking_opens_no_carried_keep() {
 /// conversation of A's, so line 2 is not carried: its keep runs as the
 /// room's (not held for A's yes), no memory hits read A's scope, and it is
 /// never told A's context or thread. With
-/// `LAMP_CONVERSATION_CARRIES_PAST_SILENT` inactive, active with its sign
+/// `PAI_CONVERSATION_CARRIES_PAST_SILENT` inactive, active with its sign
 /// shown, and active with its sign missed. Also with no voice rule at all
 /// (fails closed) and with another voice heard before line 1.
 #[tokio::test]
@@ -2587,7 +2587,7 @@ async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers(
             "{what}: the room's keep, never held for A"
         );
         // Line 2's hits (line 1's own may fall back to her face with no
-        // voice rule: `LAMP_SECOND_MEMORY_HITS`'s accepted risk, unchanged).
+        // voice rule: `PAI_SECOND_MEMORY_HITS`'s accepted risk, unchanged).
         assert!(
             !matches!(got.hits.last(), Some(Some((Some(whose), _))) if *whose == a),
             "{what}: line 2 reads no hits in A's scope: {:?}",
@@ -2839,7 +2839,7 @@ async fn a_near_yes_to_a_held_keep_writes_it_and_an_unclear_one_is_asked_again()
     }
 }
 
-/// #4339 with `LAMP_CONVERSATION_CARRIED_SAVES`: a carried line still
+/// #4339 with `PAI_CONVERSATION_CARRIED_SAVES`: a carried line still
 /// cannot forget, one thing or everything; only `remember` runs.
 #[tokio::test]
 async fn a_carried_line_that_saves_still_cannot_forget() {
@@ -2881,7 +2881,7 @@ async fn a_carried_line_that_saves_still_cannot_forget() {
     }
 }
 
-/// #4339 with `LAMP_CONVERSATION_CARRIED_SAVES`: a line not carried keeps
+/// #4339 with `PAI_CONVERSATION_CARRIED_SAVES`: a line not carried keeps
 /// as before, never in A's scope: another face in view, another face seen
 /// speaking it, no conversation going on, or no face of A's in view through
 /// it or within `CARRY_UNSEEN_WITHIN` before it (an empty view from the
@@ -2923,7 +2923,7 @@ async fn a_line_not_carried_never_saves_into_their_scope() {
     }
 }
 
-/// #4339 with `LAMP_CONVERSATION_CARRIED_SAVES` and the first builder's
+/// #4339 with `PAI_CONVERSATION_CARRIED_SAVES` and the first builder's
 /// call on #4508: a carried line is kept out of the journal whether or not
 /// it may save, so nothing said off camera is journalled as the carried
 /// person's; only a keep they say yes to, seen, is written. Its scope stays
@@ -3015,7 +3015,7 @@ async fn one_face_line(
     .await
 }
 
-/// The launch testers' item 1 on #3997 (`LAMP_PERSON_SCOPE_ONE_FACE`), as
+/// The launch testers' item 1 on #3997 (`PAI_PERSON_SCOPE_ONE_FACE`), as
 /// on lamp-220c: A's known face the one face in every look, never read
 /// speaking, and no other voice. Narrowed to option 2 of reviewer-three's
 /// P1 on #4584: A's keep lands in A's scope, but the line is told and read
@@ -3090,7 +3090,7 @@ async fn without_the_same_voice_check_a_one_face_keep_is_theirs_and_its_reads_th
 /// voice is heard) and asks about A's memory. Nothing of A's is read or
 /// told: the recall runs in the room's scope, the turn is told the room's
 /// context and no A note; with the switch off, the same.
-/// With `LAMP_PERSON_SCOPE_ONE_FACE_READS` (#5522) the guest is told A's
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522) the guest is told A's
 /// recall: the risk the memory owner accepted with it, asserted here so it
 /// is never taken silently
 /// ([`a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_and_record`]).
@@ -3199,7 +3199,7 @@ async fn a_second_face_an_unknown_face_no_face_or_another_voice_is_as_before() {
 }
 
 /// One line, "What's my name?", A's known face in every look per
-/// `in_view`, with `LAMP_SECOND_NAME_ONE_FACE` as `name_one_face`.
+/// `in_view`, with `PAI_SECOND_NAME_ONE_FACE` as `name_one_face`.
 async fn whats_my_name(
     what: &str,
     in_view: Vec<(&'static str, bool)>,
@@ -3236,7 +3236,7 @@ async fn whats_my_name_read(
     .await
 }
 
-/// lamp-06c1 (build 10343, request 42, `LAMP_SECOND_NAME_ONE_FACE`): the test
+/// lamp-06c1 (build 10343, request 42, `PAI_SECOND_NAME_ONE_FACE`): the test
 /// face, known and not the owner, alone in 12 of 12 looks, read speaking in
 /// 2, still in 4 and unread in 6, no other voice. The mouth rule
 /// (`speaking_faces::named_alone`) held too, and once it had named the line
@@ -3276,7 +3276,7 @@ async fn a_lone_known_face_the_mouth_rule_named_is_named_by_the_one_face_count_t
     assert_eq!(got.lease, None, "the room's");
 }
 
-/// lamp-06c1 (5 Nov 11:12, request 6, `LAMP_SECOND_NAME_ONE_FACE`): the test
+/// lamp-06c1 (5 Nov 11:12, request 6, `PAI_SECOND_NAME_ONE_FACE`): the test
 /// face alone in 11 of 11 looks, its mouth read still in 6, so the mouth
 /// rule (`speaking_faces::named_alone`) failed and "what's my name?" got "I
 /// don't have a name for you". With the switch on, A's known face the one
@@ -3307,7 +3307,7 @@ async fn a_lone_known_face_never_read_speaking_is_not_named_with_the_switch_off(
     assert_eq!(got.lease, None, "the room's");
 }
 
-/// Any sign of someone else wins (`LAMP_SECOND_NAME_ONE_FACE`): a second
+/// Any sign of someone else wins (`PAI_SECOND_NAME_ONE_FACE`): a second
 /// face in the looks, another voice heard before the line or in it, or a
 /// face other than A's seen speaking it names nobody, and the line stays
 /// the room's.
@@ -3351,7 +3351,7 @@ fn list_reminders() -> Vec<Vec<net::Result<ChatEvent>>> {
     ]
 }
 
-/// lamp-29e7 (3 Nov, `LAMP_ONE_FACE_REMINDERS`): A's face the one face in
+/// lamp-29e7 (3 Nov, `PAI_ONE_FACE_REMINDERS`): A's face the one face in
 /// every look, never read speaking, no other voice. "What reminders do I
 /// have?" asks the Schedule for A's own (and the room's) while the line is
 /// still told and read as the room's. A second face, a face the eyes don't
@@ -3436,7 +3436,7 @@ async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
     assert_eq!(got.calls, [Some(a.clone())], "the forget reaches A's scope");
     assert_eq!(got.lease, None, "told and read as the room's");
     assert_eq!(got.told, Message::system("for None"), "no A context");
-    // With `LAMP_PERSON_SCOPE_ONE_FACE_READS` (#5522): the mouth not read
+    // With `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522): the mouth not read
     // saying it, the forget reaches nobody's scope (the memory owner, 16:49).
     let got = one_face_reading(
         "one-face-forget-one-reads",
@@ -3496,7 +3496,7 @@ async fn forget_everything_on_a_one_face_line_never_runs_in_their_scope() {
         got.calls
     );
     assert_eq!(got.lease, None, "the room's");
-    // With `LAMP_PERSON_SCOPE_ONE_FACE_READS`: read as A's, but never run.
+    // With `PAI_PERSON_SCOPE_ONE_FACE_READS`: read as A's, but never run.
     let got = one_face_reading(
         "one-face-forget-reads",
         FORGET_ME,
@@ -3511,7 +3511,7 @@ async fn forget_everything_on_a_one_face_line_never_runs_in_their_scope() {
 
 /// A held forget's yes on a line theirs only by their face alone in view
 /// (`ScopeLease::by_one_face`) runs nothing, whatever else the yes passes:
-/// a forget is never relaxed by `LAMP_PERSON_SCOPE_ONE_FACE`. The same yes
+/// a forget is never relaxed by `PAI_PERSON_SCOPE_ONE_FACE`. The same yes
 /// on a line not so taken runs it.
 #[tokio::test]
 async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
@@ -3560,8 +3560,8 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
 }
 
 /// The memory owner's rule (17 Nov, "mouth detection only blocks the
-/// forget and nothing else"), with `LAMP_KEEP_QUIETLY_ONE_FACE`: a held
-/// keep (a carried line's, `LAMP_CONVERSATION_CARRIED_SAVES`) is let go by
+/// forget and nothing else"), with `PAI_KEEP_QUIETLY_ONE_FACE`: a held
+/// keep (a carried line's, `PAI_CONVERSATION_CARRIED_SAVES`) is let go by
 /// its person's plain yes on a line theirs by their face alone in view,
 /// none seen speaking it, as their mouth seen saying it lets it go. Off, or
 /// another face seen speaking the yes, or no face-in-view rule, or another
@@ -3769,7 +3769,7 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
     crate::person::set_private_room_for_test(None);
 }
 
-/// [`one_face_line`] with `LAMP_PERSON_SCOPE_ONE_FACE_READS` on (#5522).
+/// [`one_face_line`] with `PAI_PERSON_SCOPE_ONE_FACE_READS` on (#5522).
 async fn one_face_reading(
     what: &str,
     words: &str,
@@ -3783,7 +3783,7 @@ async fn one_face_reading(
 }
 
 /// C37, the memory owner's call A (11 Nov), with
-/// `LAMP_PERSON_SCOPE_ONE_FACE_READS` and `LAMP_MEMORY_DOUBT_UNDOES`: A's
+/// `PAI_PERSON_SCOPE_ONE_FACE_READS` and `PAI_MEMORY_DOUBT_UNDOES`: A's
 /// known face alone in view, never read speaking, keeps "renunctinus" as
 /// A's, and the next round asks "is that ranunculus?". That line's own keep
 /// is taken back in A's scope, though no other forget runs on such a line.
@@ -3867,7 +3867,7 @@ fn refused_by_one_face(got: &Outcome) -> bool {
         })
 }
 
-/// #5522 with `LAMP_PERSON_SCOPE_ONE_FACE_READS` (the memory owner's 16:43
+/// #5522 with `PAI_PERSON_SCOPE_ONE_FACE_READS` (the memory owner's 16:43
 /// "apply it", read for saving and recall): A's known face the one face in
 /// every look, never read speaking (lamp-220c, 29e7: 0 of 17), no other
 /// voice. The line is told, read and kept as A's: A's context and note,
@@ -3934,7 +3934,7 @@ async fn a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_
     assert_eq!(got.lease, Some(a));
 }
 
-/// With `LAMP_PERSON_SCOPE_ONE_FACE_READS` on, every privacy limit holds:
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` on, every privacy limit holds:
 /// a second face, an unknown face, no face, another voice before the line
 /// or heard as it is judged, or the one-face rule off, and the line is the
 /// room's, its keep and reads alike; in A's conversation going on it is
@@ -3977,7 +3977,7 @@ async fn with_reads_a_second_face_an_unknown_face_or_another_voice_is_the_rooms(
     assert!(got.held, "carried: held, no reads (#5508)");
 }
 
-/// With `LAMP_PERSON_SCOPE_ONE_FACE_READS` on, a forget on a line A's only
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` on, a forget on a line A's only
 /// by their face alone in view never runs: not "forget my coffee", which
 /// the keep's rule alone lets reach A's scope (`reached_by_one_face`), not
 /// "forget everything", in A's scope or the room's. Forgetting still needs
@@ -3995,7 +3995,7 @@ async fn with_reads_a_forget_the_mouth_was_not_read_saying_never_runs() {
     }
 }
 
-/// With `LAMP_PERSON_SCOPE_ONE_FACE_READS` on, A's own face seen speaking
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` on, A's own face seen speaking
 /// the forget is as before: the line is A's by sight, not by the one-face
 /// rule, and "forget my coffee" runs in A's scope.
 #[tokio::test]
@@ -4139,7 +4139,7 @@ fn drop_ready(mark: &str) -> u64 {
 }
 
 /// Line 1 matched, every later line from a name the eyes hold
-/// (`LAMP_FACE_STICKY`).
+/// (`PAI_FACE_STICKY`).
 fn held_after_line_one(line: u64) -> Option<bool> {
     Some(line > 1)
 }
@@ -4147,7 +4147,7 @@ fn held_after_line_one(line: u64) -> Option<bool> {
 /// #10166: "Lamp, forget my umbrella." on a line A's by their face alone in
 /// view, in the private room: asked about once and held for their yes
 /// ([`asked_once_chats`]). Their "Yes." 5 s later comes from a name the
-/// eyes hold (`LAMP_FACE_STICKY`), answered by `yes_chats`; then each line
+/// eyes hold (`PAI_FACE_STICKY`), answered by `yes_chats`; then each line
 /// of `after`, answered "Okay.". With `told_thread`, each line's context is
 /// told the voice's thread too ([`TOLD_THREAD`]).
 async fn held_umbrella_then_held_name_yes(
@@ -4390,7 +4390,7 @@ fn forget_umbrella_then(after: &[&'static str]) -> Vec<Vec<net::Result<ChatEvent
     chats
 }
 
-/// The PM's cost ruling on #5627, with `LAMP_PERSON_SCOPE_ONE_FACE_READS`
+/// The PM's cost ruling on #5627, with `PAI_PERSON_SCOPE_ONE_FACE_READS`
 /// and the eyes judging a held call's yes, as on the lamp: `lines`, the
 /// first "Lamp, forget my umbrella." on a line A's only by their face alone
 /// in view, A's umbrella the one kept thing it names ([`UMBRELLA`]), and
@@ -4400,7 +4400,7 @@ async fn asked_once(what: &str, lines: Vec<Line>, after: &[&'static str], room: 
 }
 
 /// [`asked_once`] with `going_on` whether A is in a conversation going on
-/// (`LAMP_CONVERSATION_CARRIES`, [`lines_saving`]).
+/// (`PAI_CONVERSATION_CARRIES`, [`lines_saving`]).
 async fn asked_once_going(
     what: &str,
     lines: Vec<Line>,
@@ -4504,7 +4504,7 @@ async fn a_named_one_face_forget_the_mouth_was_not_seen_saying_asks_once() {
 }
 
 /// #8204: a named one-face forget whose listing waits 1.5 s, as a frozen
-/// lamp-memory's does (`tools::ASK_DEADLINE`), waits off the worker's
+/// pai-memory's does (`tools::ASK_DEADLINE`), waits off the worker's
 /// thread: the runtime its control loop shares keeps reading the
 /// coordinator's 20 ms renewals through the wait, none refused as a full
 /// socket, and the forget is still asked about once. On the runtime's own
@@ -5282,7 +5282,7 @@ async fn a_no_with_another_request_goes_to_the_model() {
 
 /// #8185 (2): "Okay, I'll keep it." in English is said by the voice as the
 /// turn's piece; in the owner's language only from its clip rendered
-/// ahead, which is rendered with `LAMP_PERSON_SCOPE_ONE_FACE_READS`. Until
+/// ahead, which is rendered with `PAI_PERSON_SCOPE_ONE_FACE_READS`. Until
 /// then the model answers the no.
 #[tokio::test]
 async fn the_kept_line_waits_for_its_clip_in_the_owners_language() {
@@ -5689,7 +5689,7 @@ fn one_call(name: &str, args: Value) -> Vec<Vec<net::Result<ChatEvent>>> {
     ]
 }
 
-/// The privacy read's P2 on #5592, with `LAMP_PERSON_SCOPE_ONE_FACE_READS`:
+/// The privacy read's P2 on #5592, with `PAI_PERSON_SCOPE_ONE_FACE_READS`:
 /// A's face silent and alone in view. A `remember` that corrects a kept
 /// thing by id (`replaces`) is refused like a forget, since it retires the
 /// old fact; a plain new keep still lands in A's scope.
@@ -5760,7 +5760,7 @@ async fn with_reads_rules_are_never_kept_listed_or_forgotten() {
     }
 }
 
-/// The privacy read on #5385 (before `LAMP_MEMORY_ROLE` went on in the
+/// The privacy read on #5385 (before `PAI_MEMORY_ROLE` went on in the
 /// product): on a one-face-read line no role is set or ended. A guest off
 /// camera, with the owner's face silent and alone in view, saying "Be
 /// yourself again" or "You are Harry Potter now" would end or replace the
@@ -5811,7 +5811,7 @@ async fn with_reads_a_role_is_never_set_or_ended() {
 }
 
 /// The privacy read's P2 on #5592: a reminder's cancel or snooze on a
-/// one-face-read line is refused, unless `LAMP_ONE_FACE_REMINDERS` is on
+/// one-face-read line is refused, unless `PAI_ONE_FACE_REMINDERS` is on
 /// (its cancel risk accepted by the memory owner on 4 Nov). Listing stays.
 #[tokio::test]
 async fn with_reads_a_reminders_cancel_or_snooze_is_refused_unless_one_face_reminders() {
@@ -5889,7 +5889,7 @@ async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces:
     crate::speaking_faces::line_seen(request)
 }
 
-/// With `LAMP_SERVICES`, a line A was seen saying is kept as theirs for its
+/// With `PAI_SERVICES`, a line A was seen saying is kept as theirs for its
 /// services write, without the room speaker (lamp-9adf, 3 Nov:
 /// every calendar write refused as not seen said); without it, nothing.
 #[tokio::test]
@@ -5904,7 +5904,7 @@ async fn a_line_seen_said_by_its_person_is_kept_for_a_services_write() {
 
 /// One line said with `in_view` in the eyes' looks, admitted as A's (the
 /// face cache names A, face `f1`), and the scope each of its memory hits
-/// asks read, with the rule that chose it (`LAMP_SECOND_MEMORY_HITS`, the
+/// asks read, with the rule that chose it (`PAI_SECOND_MEMORY_HITS`, the
 /// memory owner's order of 4 Nov).
 async fn hits_for(what: &str, in_view: Vec<(&'static str, bool)>) -> Vec<HitsRead> {
     let chats = vec![vec![text("Pretzels?"), Ok(ChatEvent::Done)]];
@@ -6045,7 +6045,7 @@ async fn a_line_with_no_known_face_in_view_gets_the_rooms_hits() {
 }
 
 /// Heron's P2 on #5272: another voice the one-face rule
-/// (`LAMP_PERSON_SCOPE_ONE_FACE`) heard in the conversation, earlier or as
+/// (`PAI_PERSON_SCOPE_ONE_FACE`) heard in the conversation, earlier or as
 /// the line was judged, takes the face-in-view fallback back, with A's face
 /// alone in view or beside a second silent face: any sign of someone else
 /// wins. With no other voice heard, the fallback still holds.
@@ -6104,9 +6104,9 @@ async fn another_voice_heard_takes_the_face_in_view_hits_back() {
     );
 }
 
-/// Heron's P2 on #5508 (`LAMP_MEMORY_DONT_KNOW_RECALLS`): a line no face
+/// Heron's P2 on #5508 (`PAI_MEMORY_DONT_KNOW_RECALLS`): a line no face
 /// was seen speaking, A's face in view and silent, in A's conversation going
-/// on, is carried (`LAMP_CONVERSATION_CARRIES`), and an off-camera guest
+/// on, is carried (`PAI_CONVERSATION_CARRIES`), and an off-camera guest
 /// beside A looks the same. Its don't-know, "I don't have a time for your
 /// yoga class" (lamp-06c1, 5 Nov, S14, request 75), searches nothing of A's:
 /// the guest is never told A's kept class time. The room's line the same.
@@ -6164,8 +6164,8 @@ async fn a_carried_lines_dont_know_searches_nothing_of_theirs() {
 }
 
 /// One line no face was seen speaking, A's face silent in view, in A's
-/// conversation going on: carried, with `LAMP_CONVERSATION_CARRIED_SAVES`
-/// on as on the product, and `memory` as `LAMP_CONVERSATION_CARRIED_MEMORY`.
+/// conversation going on: carried, with `PAI_CONVERSATION_CARRIED_SAVES`
+/// on as on the product, and `memory` as `PAI_CONVERSATION_CARRIED_MEMORY`.
 /// With `named` false it is admitted as the room's.
 async fn carried_line(
     what: &str,
@@ -6198,7 +6198,7 @@ fn recall_doctor() -> Vec<Vec<net::Result<ChatEvent>>> {
     one_call(crate::remember::RECALL, json!({"query": "doctor"}))
 }
 
-/// The memory owner's decision of 9 Nov (`LAMP_CONVERSATION_CARRIED_MEMORY`,
+/// The memory owner's decision of 9 Nov (`PAI_CONVERSATION_CARRIED_MEMORY`,
 /// after lamp-06c1's S14 run): a carried line's keep is written in A's scope
 /// at once, its own line or one admitted as the room's, told and read as
 /// A's, not held. Off, it is held for A's seen yes, as before.
@@ -6254,7 +6254,7 @@ async fn with_carried_memory_a_carried_keep_is_written_in_their_scope_at_once() 
     }
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY`: a carried line's recall reads A's
+/// `PAI_CONVERSATION_CARRIED_MEMORY`: a carried line's recall reads A's
 /// memory, and so do its note and hits, as a lone known face's line does
 /// (lamp-06c1, S14: 11 of 14 asks refused on carried lines). Off, the recall
 /// runs for no one and nothing is read, as before.
@@ -6309,7 +6309,7 @@ async fn with_carried_memory_a_carried_recall_reads_their_memory() {
     assert!(got.noted.is_empty(), "off: nothing read: {:?}", got.noted);
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` never forgets, retires or changes: on
+/// `PAI_CONVERSATION_CARRIED_MEMORY` never forgets, retires or changes: on
 /// a carried line a forget of one thing or of everything, a correction of a
 /// kept thing and a standing rule never run, on or off; on, the lamp is told
 /// why, as on a lone known face's line.
@@ -6358,7 +6358,7 @@ async fn with_carried_memory_a_carried_line_never_forgets_corrects_or_keeps_rule
     }
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` widens nothing about who is carried:
+/// `PAI_CONVERSATION_CARRIED_MEMORY` widens nothing about who is carried:
 /// a line carried for A reads and keeps A's only, and a line with another
 /// face in view or seen speaking it, no conversation going on, or another
 /// voice recorded in the conversation (before it or as it is judged) reads
@@ -6447,8 +6447,8 @@ async fn with_carried_memory_a_carried_line_never_reads_another_persons_memory()
     );
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` with no one-face tracker
-/// (`LAMP_PERSON_SCOPE_ONE_FACE` off, so no other voice could ever be
+/// `PAI_CONVERSATION_CARRIED_MEMORY` with no one-face tracker
+/// (`PAI_PERSON_SCOPE_ONE_FACE` off, so no other voice could ever be
 /// recorded): a carried line is never read as A's. Its keep stays held for
 /// A's seen yes and its recall runs for no one, as with the switch off: an
 /// off-camera guest just after A's face is never told A's memory nor kept
@@ -6505,7 +6505,7 @@ async fn with_carried_memory_and_no_voice_tracker_a_carried_line_stays_held() {
     }
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` where the same-voice check is not
+/// `PAI_CONVERSATION_CARRIED_MEMORY` where the same-voice check is not
 /// running for the route: it still acts (the memory owner's call, 10 Nov),
 /// so a carried line the rule judged is read as A's; one the rule never
 /// judged is still never read as A's (Jarvis's P2 on #5842).
@@ -6563,7 +6563,7 @@ async fn with_carried_memory_and_no_voice_check_a_carried_line_is_theirs() {
     }
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` needs A's own face the one face in
+/// `PAI_CONVERSATION_CARRIED_MEMORY` needs A's own face the one face in
 /// view through the carried line, as a lone known face's read does: A seen
 /// saying the line before, then gone as an off-camera voice asks at once,
 /// within `CARRY_UNSEEN_WITHIN`, is carried but never read as A's (Jarvis's
@@ -6636,7 +6636,7 @@ async fn with_carried_memory_a_carried_line_with_their_face_gone_is_not_theirs()
     }
 }
 
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` leaves the one-face rule as it was: a
+/// `PAI_CONVERSATION_CARRIED_MEMORY` leaves the one-face rule as it was: a
 /// lone known face's line not in a conversation going on is taken by that
 /// rule, read and kept as theirs with its reads switch, the room's reads
 /// without it, whether or not this switch is on.
@@ -6662,9 +6662,9 @@ async fn with_carried_memory_a_one_face_line_is_as_before() {
     }
 }
 
-/// A carried line read as its person's (`LAMP_CONVERSATION_CARRIED_MEMORY`)
+/// A carried line read as its person's (`PAI_CONVERSATION_CARRIED_MEMORY`)
 /// is journalled in their record (the sticky plan's T9, as every lamp has
-/// it since `LAMP_CARRIED_JOURNAL` went on 11 Dec): it is not kept out. It
+/// it since `PAI_CARRIED_JOURNAL` went on 11 Dec): it is not kept out. It
 /// is still never in a talk note.
 #[test]
 fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
@@ -6715,8 +6715,8 @@ fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
 /// alone in view, cut short before its answer played by line 2, `second`
 /// (no words: a noise; or a short sound with words, held unjudged with
 /// `sound`), which answers line 1's words in its place, with
-/// `LAMP_CONVERSATION_CARRIED_MEMORY` on and `past_silent` as
-/// `LAMP_CONVERSATION_CARRIES_PAST_SILENT`.
+/// `PAI_CONVERSATION_CARRIED_MEMORY` on and `past_silent` as
+/// `PAI_CONVERSATION_CARRIES_PAST_SILENT`.
 async fn carried_ask_cut_by(
     what: &str,
     second: &str,
@@ -6755,7 +6755,7 @@ async fn carried_ask_cut_by(
 /// lamp-0c4e, 10 Nov, requests 238 and 239: a carried ask read as the
 /// person's, its memory told with 3 hits, was cut before its answer played
 /// by a 0-word line, which answered its words in its place; the rule never
-/// judges a line with no words, so `LAMP_CONVERSATION_CARRIED_MEMORY`'s
+/// judges a line with no words, so `PAI_CONVERSATION_CARRIED_MEMORY`'s
 /// fail-closed narrow made that line, and so the cut words' answer, the
 /// room's: "nothing in my memory says that". The cut words keep the scope
 /// their own line settled: A's recall, note and hits.
@@ -6815,7 +6815,7 @@ async fn a_round_asked_in_a_persons_scope_is_answered_in_their_place_from_itself
     );
 }
 
-/// The same cut with `LAMP_CONVERSATION_CARRIES_PAST_SILENT` on: its "the
+/// The same cut with `PAI_CONVERSATION_CARRIES_PAST_SILENT` on: its "the
 /// rule never heard its voice" on the 0-word line leaks no narrow into the
 /// cut words' answer either.
 #[tokio::test]
@@ -6848,7 +6848,7 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
     );
 }
 
-/// `LAMP_CONVERSATION_CARRIES_PAST_SILENT` alone (no carried reads): A's
+/// `PAI_CONVERSATION_CARRIES_PAST_SILENT` alone (no carried reads): A's
 /// face seen saying line 1, cut short by a 0-word line 2 carried past a
 /// silent face, which answers line 1's words in its place. The rule never
 /// heard line 2, and its "whether another voice spoke is unknown" made the
@@ -6935,7 +6935,7 @@ fn a_one_face_forget_not_asked_says_why_in_the_journal() {
     let line = crate::second_provider::one_face_forget_not_asked(12, &why);
     assert_eq!(
         line,
-        "lamp-voice second: request 12: a forget on a one-face line names no one kept thing of theirs: not asked: two or more kept things match the words (2) (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+        "pai-voice second: request 12: a forget on a one-face line names no one kept thing of theirs: not asked: two or more kept things match the words (2) (PAI_PERSON_SCOPE_ONE_FACE_READS)"
     );
     assert!(
         !line.contains("umbrella"),
@@ -7204,7 +7204,7 @@ async fn a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_m
     }
 }
 
-/// `LAMP_SESSION_PERSON` (the memory owner's decisions of 23 Nov): `lines`
+/// `PAI_SESSION_PERSON` (the memory owner's decisions of 23 Nov): `lines`
 /// said with the switch `on` or off, the product's one-face rule with reads
 /// on and no other voice heard, the face cache naming by `named` before each
 /// line, and the known file rewritten by `known_at`.
@@ -7620,7 +7620,7 @@ async fn a_forget_without_the_session_persons_mouth_is_refused() {
 }
 
 /// The seat swap (the memory owner's choice "B with 5s", 23 Nov): with
-/// `LAMP_SESSION_PERSON` on, the eyes follow a new face (`f2`) in the user's
+/// `PAI_SESSION_PERSON` on, the eyes follow a new face (`f2`) in the user's
 /// seat only within `who::FOLLOW_GAP` (5 s) of their last sighting. Past it
 /// the eyes name nobody on it, so its silent line, another face beside it,
 /// is the room's, the switch on or off.
@@ -7651,7 +7651,7 @@ async fn a_new_face_in_the_users_seat_past_the_follow_gap_is_the_rooms() {
     }
 }
 
-// #8570 S1a/S1b, `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling
+// #8570 S1a/S1b, `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling
 // of 25 Nov, 14:33): a forget, a correction, `forget_everything` and
 // `forget_my_face` on a line theirs by their face alone in view, the mouth
 // not seen, are each held for one yes, and their plain yes by their face
@@ -8070,7 +8070,7 @@ async fn a_second_face_at_the_yes_runs_the_held_call_only_while_it_is_silent() {
     }
 }
 
-/// A carried line (`LAMP_CONVERSATION_CARRIED_MEMORY`) with the switch on:
+/// A carried line (`PAI_CONVERSATION_CARRIED_MEMORY`) with the switch on:
 /// a forget of everything, of their face, a correction and a forget are
 /// refused as before, never held.
 #[tokio::test]
@@ -8095,7 +8095,7 @@ async fn a_carried_line_still_forgets_or_corrects_nothing_with_the_switch() {
 
 // The memory owner's calls on #8654, 27 Nov: "yes-alone rule cover this
 // too, like forgets and corrections" (17:34), then "Run on the request"
-// (17:5x): with `LAMP_ONE_FACE_FORGETS_ON_YES`, a `set_role` or `end_role`
+// (17:5x): with `PAI_ONE_FACE_FORGETS_ON_YES`, a `set_role` or `end_role`
 // on a line theirs by their face alone in view, the mouth not seen and the
 // private room on, runs on the request itself: no hold, no question, no new
 // words ([`role_on_request`]).
@@ -8229,7 +8229,7 @@ async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs()
     }
 }
 
-/// A carried line (`LAMP_CONVERSATION_CARRIED_MEMORY`) with the switch and
+/// A carried line (`PAI_CONVERSATION_CARRIED_MEMORY`) with the switch and
 /// the private room on sets and ends no role.
 #[tokio::test]
 async fn a_carried_line_sets_or_ends_no_role_with_the_switch() {
@@ -8476,7 +8476,7 @@ fn a_sticky_or_gap_line_is_unchanged_with_the_switch() {
         assert!(!matches!(taken, Taken::Runs(..)), "{what}: runs nothing");
     }
     // A held correction is no carried line's keep: its yes there runs
-    // nothing, `LAMP_KEEP_QUIETLY_ONE_FACE` on.
+    // nothing, `PAI_KEEP_QUIETLY_ONE_FACE` on.
     crate::keep_quietly::set_one_face_for_test(true);
     let taken = take_face_yes(
         "face-yes-carried-keep",
@@ -8553,8 +8553,8 @@ fn the_held_run_alone_passes_one_face_refused() {
     crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
 }
 
-/// Row 8654 L4 (lamp-06c1, build 16102, 2 of 2): with `LAMP_KEEP_QUIETLY`
-/// and `LAMP_KEEP_QUIETLY_ONE_FACE` on, as in the product, a correction on
+/// Row 8654 L4 (lamp-06c1, build 16102, 2 of 2): with `PAI_KEEP_QUIETLY`
+/// and `PAI_KEEP_QUIETLY_ONE_FACE` on, as in the product, a correction on
 /// their one-face line was held, and dropped at once as its answer asked
 /// nothing. The hold's round is told the quiet note's "never ask whether
 /// you should" no more, and the model's ask is said though the lamp
@@ -8715,7 +8715,7 @@ async fn row_8654_l2_a_bare_forget_on_the_yes_after_a_word_ask_runs_at_once() {
 #[tokio::test]
 async fn an_at_once_forget_on_the_yes_journals_no_refusal() {
     const NAME: &str = "second_provider::tests::person_scope_seen::an_at_once_forget_on_the_yes_journals_no_refusal";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_ROW_8654_AT_ONCE_NO_REFUSAL") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_ROW_8654_AT_ONCE_NO_REFUSAL") {
         assert!(
             !said.contains("face-hold: refused: not_bare"),
             "no refusal journalled for the forget that ran: {said}"
@@ -8888,12 +8888,12 @@ async fn a_bare_forget_on_a_yes_after_a_named_forget_is_held_not_run() {
 }
 
 /// Set in the child process [`row_8654_l2_on_the_real_route`] runs in.
-const REAL_ROUTE_CHILD: &str = "LAMP_TEST_ROW_8654_REAL_ROUTE";
+const REAL_ROUTE_CHILD: &str = "PAI_TEST_ROW_8654_REAL_ROUTE";
 
 /// El's lead on #8654 (20:23): the host tests faked the keep's mark
 /// (`KEEP_MARKS`), so only the row ran the real keep, mark and peek. Here
 /// the keep runs on the voice's own memory route against a Days memory
-/// with `LAMP_MEMORY_REPLACES` on, as on lamp-06c1, which marks the kept id
+/// with `PAI_MEMORY_REPLACES` on, as on lamp-06c1, which marks the kept id
 /// (`tools::ONE_FACE_KEPT`); then L2 as the lamp saw it: "Forget that."
 /// answered in words, no call, and a bare forget, no source named, called
 /// on "Yes, please.": it runs at once as the forget of that id and reaches
@@ -8983,7 +8983,7 @@ async fn row_8654_l2_on_the_real_route() {
     );
 }
 
-const KEEP_THEN_FORGET_CHILD: &str = "LAMP_TEST_ROW_8654_KEEP_THEN_FORGET";
+const KEEP_THEN_FORGET_CHILD: &str = "PAI_TEST_ROW_8654_KEEP_THEN_FORGET";
 
 /// Row 8654 L2 (lamp-06c1, build 16102, 2c7cdd0d21, 2 of 2), in its order:
 /// "Lamp, remember my parking spot is B twelve." kept as theirs by the
@@ -8994,8 +8994,8 @@ const KEEP_THEN_FORGET_CHILD: &str = "LAMP_TEST_ROW_8654_KEEP_THEN_FORGET";
 /// Here that mark is let go before the forget's line, as on the lamp, and
 /// the second route's own mark of the keep's told id holds it: asked once,
 /// and their "Yes." runs exactly the kept id's forget. With the product's
-/// switches the harness reads (`LAMP_PRIVATE_ROOM` on, the memory's
-/// `LAMP_MEMORY_REMEMBER_ONCE` and `LAMP_MEMORY_REPLACES`).
+/// switches the harness reads (`PAI_PRIVATE_ROOM` on, the memory's
+/// `PAI_MEMORY_REMEMBER_ONCE` and `PAI_MEMORY_REPLACES`).
 #[tokio::test]
 async fn row_8654_l2_a_bare_forget_right_after_the_keep_is_held_on_the_real_route() {
     const NAME: &str = "second_provider::tests::person_scope_seen::row_8654_l2_a_bare_forget_right_after_the_keep_is_held_on_the_real_route";
@@ -9252,7 +9252,7 @@ fn memory_forgot(memory: &[Value]) -> bool {
 #[tokio::test]
 async fn a_recall_in_the_keeps_own_request_ends_the_own_mark() {
     const NAME: &str = "second_provider::tests::person_scope_seen::a_recall_in_the_keeps_own_request_ends_the_own_mark";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_ROW_8654_SAME_REQUEST_RECALL") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_ROW_8654_SAME_REQUEST_RECALL") {
         assert!(
             !said.contains("face-hold: own_mark"),
             "no own mark after the recall: {said}"
@@ -9324,7 +9324,7 @@ async fn a_recall_in_the_keeps_own_request_ends_the_own_mark() {
 async fn a_recall_on_a_later_line_ends_the_own_mark() {
     const NAME: &str =
         "second_provider::tests::person_scope_seen::a_recall_on_a_later_line_ends_the_own_mark";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_ROW_8654_LATER_RECALL") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_ROW_8654_LATER_RECALL") {
         assert!(
             !said.contains("face-hold: own_mark"),
             "no own mark after the recall: {said}"
@@ -9369,7 +9369,7 @@ async fn a_recall_on_a_later_line_ends_the_own_mark() {
 }
 
 /// El's P2 2 (a) at 6c76c3257f: a keep on a line from a name the eyes hold
-/// (`LAMP_FACE_STICKY`, not their face alone in view), then "Lamp, forget
+/// (`PAI_FACE_STICKY`, not their face alone in view), then "Lamp, forget
 /// that." by their face alone in view and "Yes.": the second route's own
 /// mark is set only on a line by their face alone in view, so nothing is
 /// forgotten. The memory route's mark is let go before the forget's line,
@@ -9377,7 +9377,7 @@ async fn a_recall_on_a_later_line_ends_the_own_mark() {
 #[tokio::test]
 async fn a_sticky_keep_sets_no_own_mark() {
     const NAME: &str = "second_provider::tests::person_scope_seen::a_sticky_keep_sets_no_own_mark";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_ROW_8654_STICKY_KEEP") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_ROW_8654_STICKY_KEEP") {
         assert!(
             !said.contains("face-hold: own_mark"),
             "no own mark from a sticky keep: {said}"
@@ -9483,7 +9483,7 @@ async fn a_bare_forget_with_an_empty_about_is_held_as_bare() {
 
 // The memory owner's call, 27 Nov 14:11 (restating 25 Nov 14:33): the
 // mouth is not used for a forget or a correction. Since #8791 the product's
-// voice unit sets no `LAMP_EYES_SPEAKING`, so `forget_sight` is `None`;
+// voice unit sets no `PAI_EYES_SPEAKING`, so `forget_sight` is `None`;
 // each call held for a yes by their face alone in view still runs on their
 // yes, and the scope's one-face test (`ScopeLease::in_view_by_one_face`)
 // keeps a second face out.
@@ -9737,7 +9737,7 @@ fn with_no_sight_a_no_or_another_persons_yes_runs_nothing() {
 #[test]
 fn a_face_yes_hold_dropped_unasked_says_unfinished() {
     const NAME: &str = "second_provider::tests::person_scope_seen::a_face_yes_hold_dropped_unasked_says_unfinished";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_ROW_8654_L4_UNFINISHED") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_ROW_8654_L4_UNFINISHED") {
         assert!(
             said.contains("face-hold: dropped: unfinished (remember)"),
             "the face-yes drop is journalled: {said}"
@@ -9798,7 +9798,7 @@ fn a_face_yes_hold_dropped_unasked_says_unfinished() {
 }
 
 // The memory owner's call, 30 Nov 15:2x on #8654 ("keep it simple, single
-// user experience"): with `LAMP_ONE_FACE_FORGETS_ON_YES` on, a forget or a
+// user experience"): with `PAI_ONE_FACE_FORGETS_ON_YES` on, a forget or a
 // correction runs on the person's yes, with no face count and no mouth
 // check: every one on a line that is theirs is held for their yes, and
 // their plain yes runs it, however many faces are in view and whether or
@@ -9995,7 +9995,7 @@ async fn simple_with_the_switch_off_a_seen_forget_runs_at_once() {
 
 // The memory owner's call Q1, 1 Dec 10:02 on #8654 (comment 7299264191):
 // a forget or correction held for their yes whose answer asks nothing is
-// "run anyway", with `LAMP_ONE_FACE_FORGETS_ON_YES` on: the turn's end
+// "run anyway", with `PAI_ONE_FACE_FORGETS_ON_YES` on: the turn's end
 // runs it as called, through the held yes's own guards, and journals
 // `face-hold: ran: no_ask (<call>)`. The switch off: dropped, as before.
 
@@ -10008,7 +10008,7 @@ const ASKS_NOTHING: &str = "Okay.";
 #[tokio::test]
 async fn q1_a_held_forget_whose_answer_asks_nothing_runs_anyway() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_whose_answer_asks_nothing_runs_anyway";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FORGET_NO_ASK") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_FORGET_NO_ASK") {
         assert!(
             said.contains("face-hold: ran: no_ask (forget)"),
             "the run is journalled: {said}"
@@ -10042,7 +10042,7 @@ async fn q1_a_held_forget_whose_answer_asks_nothing_runs_anyway() {
 #[tokio::test]
 async fn q1_a_held_correction_whose_answer_asks_nothing_runs_anyway() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_correction_whose_answer_asks_nothing_runs_anyway";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_CORRECTION_NO_ASK") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_CORRECTION_NO_ASK") {
         assert!(
             said.contains("face-hold: ran: no_ask (remember)"),
             "the run is journalled: {said}"
@@ -10081,7 +10081,7 @@ async fn q1_a_held_correction_whose_answer_asks_nothing_runs_anyway() {
 #[tokio::test]
 async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_OFF_NO_ASK") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_OFF_NO_ASK") {
         assert!(
             said.contains("the lamp's answer asked nothing about it"),
             "dropped: {said}"
@@ -10116,7 +10116,7 @@ async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
 #[tokio::test]
 async fn q1_a_held_forget_whose_answer_asks_which_one_is_not_run() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_whose_answer_asks_which_one_is_not_run";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FORGET_ASKS_WHICH") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_FORGET_ASKS_WHICH") {
         assert!(
             said.contains("face-hold: dropped: asked_other (forget)"),
             "dropped, as asked something else: {said}"
@@ -10175,7 +10175,7 @@ async fn held_needs_yes(
 #[tokio::test]
 async fn q1_a_held_forget_everything_whose_answer_asks_nothing_is_dropped() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_everything_whose_answer_asks_nothing_is_dropped";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_EVERYTHING_NO_ASK") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_EVERYTHING_NO_ASK") {
         assert!(
             said.contains("face-hold: dropped: needs_yes (forget_everything)"),
             "dropped, as it needs their yes: {said}"
@@ -10207,7 +10207,7 @@ async fn q1_a_held_forget_everything_whose_answer_asks_nothing_is_dropped() {
 #[tokio::test]
 async fn q1_a_held_forget_everything_still_runs_on_their_yes() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_everything_still_runs_on_their_yes";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_EVERYTHING_YES") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_EVERYTHING_YES") {
         assert!(!said.contains("needs_yes"), "not dropped: {said}");
         return;
     }
@@ -10233,7 +10233,7 @@ async fn q1_a_held_forget_everything_still_runs_on_their_yes() {
 #[tokio::test]
 async fn q1_a_held_forget_my_face_whose_answer_asks_nothing_is_dropped() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_my_face_whose_answer_asks_nothing_is_dropped";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FACE_NO_ASK") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_FACE_NO_ASK") {
         assert!(
             said.contains("face-hold: dropped: needs_yes (forget_my_face)"),
             "dropped, as it needs their yes: {said}"
@@ -10261,7 +10261,7 @@ async fn q1_a_held_forget_my_face_whose_answer_asks_nothing_is_dropped() {
 #[tokio::test]
 async fn q1_a_held_forget_my_face_still_runs_on_their_yes() {
     const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_my_face_still_runs_on_their_yes";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FACE_YES") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_Q1_FACE_YES") {
         assert!(!said.contains("needs_yes"), "not dropped: {said}");
         return;
     }
@@ -10283,7 +10283,7 @@ async fn q1_a_held_forget_my_face_still_runs_on_their_yes() {
 }
 
 // The memory owner's call Q2, 1 Dec on #8654 (option (a)): with
-// `LAMP_ONE_FACE_FORGETS_ON_YES` on, a line with their face and another in
+// `PAI_ONE_FACE_FORGETS_ON_YES` on, a line with their face and another in
 // view and nobody seen speaking it is not narrowed to the room: it stays
 // the known person's for recall, keep and forget. Only a face not theirs
 // seen speaking it (`speaking_faces::someone_elses`) makes it another's.
@@ -10406,13 +10406,13 @@ impl pai_memory::server::Memory for SharedDays {
 
 /// Row on #9329 (Finn, 3 Dec 11:02): "Actually, my umbrella is green." on a
 /// line with only the owner's face in view is held for their yes
-/// (`LAMP_ONE_FACE_FORGETS_ON_YES`); their plain "Yes." in the next request
+/// (`PAI_ONE_FACE_FORGETS_ON_YES`); their plain "Yes." in the next request
 /// runs it. On a real Days store, the old fact (shown by a recall on the
 /// asking line) is replaced: the new one active, the old one superseded.
 #[tokio::test]
 async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store() {
     const NAME: &str = "second_provider::tests::person_scope_seen::a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store";
-    if let Some(said) = in_child(NAME, "LAMP_TEST_9329_HELD_CORRECTION") {
+    if let Some(said) = in_child(NAME, "PAI_TEST_9329_HELD_CORRECTION") {
         assert!(
             said.contains("ran a held forget (remember)"),
             "ran on the yes: {said}"
@@ -10488,7 +10488,7 @@ async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store
     crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
     ONE_FACE_READS.with(|reads| reads.set(true));
     crate::person::set_private_room_for_test(Some(false));
-    // `LAMP_MEMORY_KEEP_HEARD`, on in the product (lamp-voice.service).
+    // `PAI_MEMORY_KEEP_HEARD`, on in the product (pai-voice.service).
     crate::remember::heard::set_on_for_test(true);
     let got = lines_known(
         "9329-held-correction",
@@ -10549,7 +10549,7 @@ async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `LAMP_MEMORY_GUEST_MARKED` (#8639) for this thread; put back, the marks
+/// `PAI_MEMORY_GUEST_MARKED` (#8639) for this thread; put back, the marks
 /// forgotten, when dropped (a red assertion included).
 struct GuestSwitch;
 
@@ -10805,7 +10805,7 @@ async fn a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_stil
 }
 
 /// The Reviewer-lead's P3 3 on #8903: "a fresh known face". A's name held
-/// by the eyes or `LAMP_FACE_STICKY` past a miss, not a fresh match, is
+/// by the eyes or `PAI_FACE_STICKY` past a miss, not a fresh match, is
 /// unsure: a face seen speaking beside it marks no guest.
 #[tokio::test]
 async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
@@ -10844,8 +10844,8 @@ impl Drop for OwnerAwaySwitches {
     }
 }
 
-/// One "remember" line under `LAMP_DESK_OWNER_HOLD`, with
-/// `LAMP_OWNER_AWAY_KEEP` as `away` (#9374): the owner, A, named at the
+/// One "remember" line under `PAI_DESK_OWNER_HOLD`, with
+/// `PAI_OWNER_AWAY_KEEP` as `away` (#9374): the owner, A, named at the
 /// desk before it and the cache cold, so the line is admitted as the room's
 /// and looks later. `another` is the one-face rule's tracker (`None`: the
 /// rule off) and whether it heard another voice; with `named_late` the eyes
@@ -10944,10 +10944,10 @@ async fn owner_away_line(
     keeps.lock().unwrap().clone()
 }
 
-/// `LAMP_OWNER_AWAY_KEEP` (#9374): the owner named at the desk turns away
+/// `PAI_OWNER_AWAY_KEEP` (#9374): the owner named at the desk turns away
 /// and a line with no face named for it asks for a keep. The late look's
 /// latch keeps it for the owner, with the one-face rule's tracker there and
-/// no other voice heard. With no tracker (`LAMP_PERSON_SCOPE_ONE_FACE` off)
+/// no other voice heard. With no tracker (`PAI_PERSON_SCOPE_ONE_FACE` off)
 /// it fails closed (Seventh's P1 on #9382); another voice heard, a face named
 /// late but another face seen speaking it (his P2), or the switch off: the
 /// room's.

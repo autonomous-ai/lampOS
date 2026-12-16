@@ -2,7 +2,7 @@
 //! #720: YuNet's corners alone can't tell a talking face from a still one
 //! at desk distance (`speaking.rs`). With `--mouth-model`, the largest face
 //! is read once a look. The result goes to the journal, and with
-//! `LAMP_EYES_SPEAKING=on` to that face's speaking judge.
+//! `PAI_EYES_SPEAKING=on` to that face's speaking judge.
 use crate::{
     faces::Face,
     picture::{Frame, HEIGHT, Picture, WIDTH},
@@ -148,7 +148,7 @@ pub fn mouth_open(landmarks: &[f32]) -> Option<f32> {
 /// pixels (#1711). Off in the product: a silent person at the desk read
 /// `yes` on those crops on lamp-52e6, and a false `yes` names a silent known
 /// person as a line's speaker (#3764, docs/eyes.md).
-pub const FULL_LOOK_ENVIRONMENT: &str = "LAMP_EYES_MOUTH_FULL_LOOK";
+pub const FULL_LOOK_ENVIRONMENT: &str = "PAI_EYES_MOUTH_FULL_LOOK";
 
 /// Mesh the first face among those tied for the greatest height.
 pub fn largest_face(heights: &[f32]) -> Option<usize> {
@@ -161,7 +161,7 @@ pub fn largest_face(heights: &[f32]) -> Option<usize> {
 
 /// A voice line is heard until [`AFTER_LINE_US`] past its end. A line
 /// whose end never comes is let go [`LINE_MOST_US`] after its last words.
-/// With `LAMP_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
+/// With `PAI_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
 /// which is stricter: a line still coming is heard only
 /// [`SPEECH_AFTER_PIECE_US`] past its last piece, and the voice restarting or
 /// its topic going silent clears it. A late piece of a line already finished
@@ -175,7 +175,7 @@ pub struct Heard {
     /// request, when its first speech mark came, and its last.
     span: Option<(u64, u64, u64)>,
     /// The eyes' own span's start at the last look's frame
-    /// (`LAMP_EYES_SPEECH_OWN`, [`Heard::own_span`]), kept apart from the
+    /// (`PAI_EYES_SPEECH_OWN`, [`Heard::own_span`]), kept apart from the
     /// voice's line: [`Heard::span`] is the union of the two.
     own_began: Option<u64>,
     /// The requests whose line has finished, the last few, each with when it
@@ -188,7 +188,7 @@ pub struct Heard {
 pub const AFTER_LINE_US: u64 = crate::speaking::WINDOW_US;
 /// A line still coming, with no word for this long, is taken as over.
 pub const LINE_MOST_US: u64 = 15_000_000;
-/// For the speaking read (`LAMP_EYES_SPEAKING_HEARD`): a line still coming
+/// For the speaking read (`PAI_EYES_SPEAKING_HEARD`): a line still coming
 /// is heard this long after its last piece. Speech-to-text sends a piece at
 /// least every second or so while words come (the 2 to 4 Dec voice
 /// journals), so a line whose end was lost stops counting within 3 s,
@@ -200,7 +200,7 @@ const FINISHED_KEPT: usize = 16;
 /// own detector, `voice/activity`, opens the line too. The product voice says
 /// a line on `voice/heard` only once it is finished, so without it the
 /// speaking read's gate opens after the words, not while they come.
-pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "LAMP_EYES_HEARD_ACTIVITY";
+pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "PAI_EYES_HEARD_ACTIVITY";
 /// [`Heard::span`]: a line stays open this long past its last speech mark, so
 /// the voice's marks (about every 80 ms while it hears speech) and a short
 /// breath keep it; a longer pause closes it until the line's next speech.
@@ -264,11 +264,11 @@ impl Heard {
         };
     }
 
-    /// `LAMP_EYES_SPEAKING_SPAN`'s line, when it began, while it is open:
+    /// `PAI_EYES_SPEAKING_SPAN`'s line, when it began, while it is open:
     /// the union of the voice's own line by its speech marks (from its
     /// request's first speech mark until [`SPAN_HOLD_US`] past its last; the
     /// live form of the climb's HEARD_SPAN, lamp-vision-evals
-    /// `data/attention-climb-20261208/`) and, with `LAMP_EYES_SPEECH_OWN`, the
+    /// `data/attention-climb-20261208/`) and, with `PAI_EYES_SPEECH_OWN`, the
     /// eyes' own span at the last look ([`Heard::own_span`]). Its start, where
     /// the Light-ASD veto's mean begins, is the earlier of the two that hold
     /// now: the own-VAD re-score's union (lamp-vision-evals
@@ -306,12 +306,12 @@ impl Heard {
     }
 
     /// Whether a line is heard now, for the speaking read
-    /// (`LAMP_EYES_SPEAKING_HEARD`).
+    /// (`PAI_EYES_SPEAKING_HEARD`).
     pub fn speech(&self, now_us: u64) -> bool {
         self.speech_until_us.is_some_and(|until| now_us <= until)
     }
 
-    /// With `LAMP_EYES_SPEECH_OWN` (`own_speech::feed_heard`), at each look:
+    /// With `PAI_EYES_SPEECH_OWN` (`own_speech::feed_heard`), at each look:
     /// the eyes' own spans say whether a line is heard at it. Heard, the
     /// speaking read has a line now and the ASD gate stays open [`AFTER_LINE_US`] more,
     /// as after a finished line; not heard, the speaking read has none.
@@ -324,7 +324,7 @@ impl Heard {
         }
     }
 
-    /// With `LAMP_EYES_SPEECH_OWN`, at each look: the start of the eyes' own
+    /// With `PAI_EYES_SPEECH_OWN`, at each look: the start of the eyes' own
     /// span at its frame, if one covers it (none, none from this source).
     /// [`Heard::span`] joins it with the voice's line; neither overwrites the
     /// other.
@@ -736,7 +736,7 @@ mod tests {
         assert_eq!(heard.span(1_000_000), Some(500_000));
     }
 
-    /// Both on (LAMP_EYES_HEARD_ACTIVITY and LAMP_EYES_SPEECH_OWN), neither
+    /// Both on (PAI_EYES_HEARD_ACTIVITY and PAI_EYES_SPEECH_OWN), neither
     /// overwrites the other: each ends only by its own rule.
     #[test]
     fn both_sources_on_do_not_clobber_each_other() {

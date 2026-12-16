@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_FACE_REPAIR";
+pub const ENVIRONMENT: &str = "PAI_FACE_REPAIR";
 pub const TICKET_FOR: Duration = Duration::from_secs(120);
 pub const CAPTURE_FOR: Duration = Duration::from_secs(4);
 /// Consent must reach this core within the source evidence's freshness.

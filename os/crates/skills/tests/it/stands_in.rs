@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// 1 January 2026, 10:00 UTC: the case's `clock = "10:00"`, as
-/// `lamp-skills test` replays it.
+/// `pai-skills test` replays it.
 const TEN_O_CLOCK_MS: u64 = 1_767_225_600_000 + 10 * 3_600_000;
 
 fn skills_root() -> PathBuf {
@@ -171,7 +171,7 @@ fn quiet_focus_word_stands_in_for_a_member_of_its_group() {
 
 /// Each wellbeing skill under `skills/` (sharing `wellbeing_nudges`),
 /// turned on, with its `[present]` applied as the product's
-/// `LAMP_NUDGES_PRESENT=on` does.
+/// `PAI_NUDGES_PRESENT=on` does.
 fn wellbeing_present() -> Vec<Skill> {
     let mut folders: Vec<PathBuf> = std::fs::read_dir(skills_root())
         .unwrap()

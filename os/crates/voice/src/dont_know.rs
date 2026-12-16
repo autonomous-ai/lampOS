@@ -14,7 +14,7 @@
 //! One that does is searched for at once: the kept
 //! things of the line's own person that share its words, as memory's hits
 //! read them (`crate::remember::hits_note_counted`, within
-//! `crate::remember::hits_within`; with `LAMP_MEMORY_HITS_TOLD`, what
+//! `crate::remember::hits_within`; with `PAI_MEMORY_HITS_TOLD`, what
 //! they told too, `crate::remember::dont_know_note`, #9390, holding the
 //! reply's first sentence up to 2 x `hits_within` (120 ms at the default
 //! 60): the kept list + their own search, each its own bound, no room's).
@@ -22,7 +22,7 @@
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
 //! is searched. Never a line carried into
-//! their conversation going on (`LAMP_CONVERSATION_CARRIES`): no face was
+//! their conversation going on (`PAI_CONVERSATION_CARRIES`): no face was
 //! seen speaking it, and an off-camera guest beside them looks the same
 //! (Heron's P2 on #5508). With kept things found, the
 //! don't-know is not said, and the model is asked once more with them and
@@ -43,7 +43,7 @@
 /// The name the switch had, now always on. Kept only because the worker's
 /// journal lines and its pass list (`second_provider/worker.rs`,
 /// `process.rs`) still name it; nothing reads it.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALLS";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_DONT_KNOW_RECALLS";
 
 /// Whether a reply's don't-know recalls first: always (its switch was
 /// removed, on in the product).
@@ -68,13 +68,13 @@ pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::fr
 /// range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
 /// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
 /// `score-v2/BOUNDS-AUDIT-1208.md:27`).
-pub const WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_WITHIN_MS";
+pub const WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_DONT_KNOW_WITHIN_MS";
 
 /// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else
 /// [`DONT_KNOW_RECALL_WITHIN`].
 pub fn recall_within() -> std::time::Duration {
     recall_within_from(
-        std::env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
         crate::remember::hits_within,
     )
 }
@@ -319,14 +319,14 @@ pub fn opens_dont_know(held: &str, whole: bool) -> Option<bool> {
 mod tests {
     use super::*;
 
-    /// BOUNDS-AUDIT 8 Dec, item 6: `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` sets the
+    /// BOUNDS-AUDIT 8 Dec, item 6: `PAI_MEMORY_DONT_KNOW_WITHIN_MS` sets the
     /// don't-know recall's bound, `hits` follows the hits' bound, and
     /// anything else leaves the 300 ms as before.
     #[test]
     fn the_dont_know_recall_bound_reads_its_setting() {
         use std::time::Duration;
         let hits = || Duration::from_millis(400);
-        assert_eq!(WITHIN_MS_ENVIRONMENT, "LAMP_MEMORY_DONT_KNOW_WITHIN_MS");
+        assert_eq!(WITHIN_MS_ENVIRONMENT, "PAI_MEMORY_DONT_KNOW_WITHIN_MS");
         for (value, ms) in [("450", 450), ("20", 20), ("1000", 1000), ("hits", 400)] {
             let within = recall_within_from(Some(value), hits);
             assert_eq!(within, Duration::from_millis(ms), "{value}");
@@ -344,7 +344,7 @@ mod tests {
         }
         assert_eq!(DONT_KNOW_RECALL_WITHIN, Duration::from_millis(300));
         // Read from this process's environment (unset in the tests).
-        if std::env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
+        if pai_env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
             assert_eq!(recall_within(), DONT_KNOW_RECALL_WITHIN);
         }
     }

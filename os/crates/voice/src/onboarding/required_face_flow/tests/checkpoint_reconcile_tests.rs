@@ -466,11 +466,11 @@ fn inspection_socket_refuses_unqualified_host_peer_before_transmitting() {
     );
     server.join().unwrap();
     for (uid, unit, expected, allowed) in [
-        (9, Some("lamp-eyes.service"), Some(9), true),
-        (8, Some("lamp-eyes.service"), Some(9), false),
-        (9, Some("lamp-voice.service"), Some(9), false),
+        (9, Some("pai-eyes.service"), Some(9), true),
+        (8, Some("pai-eyes.service"), Some(9), false),
+        (9, Some("pai-voice.service"), Some(9), false),
         (9, None, Some(9), false),
-        (9, Some("lamp-eyes.service"), None, false),
+        (9, Some("pai-eyes.service"), None, false),
     ] {
         let peer = pai_ipc::caller::Caller {
             pid: 42,
@@ -478,7 +478,7 @@ fn inspection_socket_refuses_unqualified_host_peer_before_transmitting() {
             unit: unit.map(str::to_owned),
         };
         assert_eq!(
-            pai_ipc::caller::is_unit_as(Some(&peer), expected, "lamp-eyes.service"),
+            pai_ipc::caller::is_unit_as(Some(&peer), expected, "pai-eyes.service"),
             allowed
         );
     }

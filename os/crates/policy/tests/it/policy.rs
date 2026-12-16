@@ -769,7 +769,7 @@ fn the_judge_is_told_to_get_ready_each_time_someone_begins_to_speak() {
 }
 
 /// The rigs here report every 20 ms, so nothing else pins the lamp's own
-/// period (#1490's reviewer): `lamp-policy` passes `REPORT_EVERY`.
+/// period (#1490's reviewer): `pai-policy` passes `REPORT_EVERY`.
 #[test]
 fn the_lamps_policy_reports_once_a_second() {
     assert_eq!(policy::REPORT_EVERY, Duration::from_secs(1));
@@ -1224,7 +1224,7 @@ fn a_sound_stamped_before_what_was_heard_is_no_answer_to_it() {
     rig.stop();
 }
 
-/// The reviewer on #1657: a recorded session played again (`lamp-bus
+/// The reviewer on #1657: a recorded session played again (`pai-bus
 /// replay`) sends every message with its recorded stamp, minutes old. Each
 /// counts from its taking up, as before #1652, heard pieces, the lamp's words
 /// and its state alike. Timed by only some of those stamps, the lamp's sound

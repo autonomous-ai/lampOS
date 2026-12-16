@@ -73,7 +73,7 @@ impl Scratch {
         (path, config)
     }
     fn command(&self, seconds: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-records-fixture"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-records-fixture"));
         command
             .arg("report")
             .arg(self.0.join("config.json"))

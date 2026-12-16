@@ -1,4 +1,4 @@
-//! `LAMP_NAME_WORDS` (#9697) in the engine: a wake segment's second read
+//! `PAI_NAME_WORDS` (#9697) in the engine: a wake segment's second read
 //! belongs to its turn. Reviewer-three's P2 on #9732: a read whose stream
 //! was still opening, or whose queue was full, went on to send the turn's
 //! captured sound after a stop, a mute or a privacy change. Here each of
@@ -19,7 +19,7 @@ async fn a_turn_whose_second_read_is_held_up(
     a_turn_whose_second_read_is_held_up_carrying(opens_after, full, false).await
 }
 
-/// The same, with `LAMP_SECOND_NAME_CARRIES` as `carries`.
+/// The same, with `PAI_SECOND_NAME_CARRIES` as `carries`.
 async fn a_turn_whose_second_read_is_held_up_carrying(
     opens_after: Option<Duration>,
     full: bool,
@@ -169,7 +169,7 @@ async fn while_muted_no_sound_is_kept_for_a_second_read() {
     let _ = Path::Sure;
 }
 
-/// Reviewer-three's remaining P2 on #9732: with `LAMP_SECOND_NAME_CARRIES`
+/// Reviewer-three's remaining P2 on #9732: with `PAI_SECOND_NAME_CARRIES`
 /// (on in the product) a turn the coordinator called, ended and with its
 /// words not back is kept running for its coming name, not dropped, when it
 /// is retired or the next turn begins. Its second read ends at that

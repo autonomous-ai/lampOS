@@ -1,5 +1,7 @@
 # Pi Hardware Test Checklist
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Track which features have been manually tested on the Raspberry Pi 4.
 
 **Legend:** ✅ Tested & working | ❌ Tested, broken | ⏳ Not tested yet | ⚠️ Partial

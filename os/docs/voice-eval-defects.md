@@ -19,7 +19,7 @@ Shared setup for every command (from `os/`):
 
 ```sh
 cargo build --release --locked -p pai-voice-eval
-alias ve=target/release/lamp-voice-eval
+alias ve=target/release/pai-voice-eval
 ve self-test            # must print 21 canaries, all "detected": true
 ```
 
@@ -120,7 +120,7 @@ attempt under `attempts/`, including the exact reproduction command.
 - **Expected:** bounded waiting with an honest notice or retry; a deliberate,
   measured holdback policy for supply stalls (no stock fillers).
 
-## D9. Steady tones score as speech in lamp-voice's VAD (Codex; needs physical check)
+## D9. Steady tones score as speech in pai-voice's VAD (Codex; needs physical check)
 
 - **Evidence:** host-only signal probe: a 200 Hz tone reaches ~0.97 speech
   probability and is admitted under the 6 x 0.80 start rule; white noise peaks
@@ -143,7 +143,7 @@ no unterminated turns).
 
 ## Needed from other workstreams to test these physically
 
-- **P1 (Codex):** pass `--cue-socket` through `lamp-voice directed` and add
+- **P1 (Codex):** pass `--cue-socket` through `pai-voice directed` and add
   `input_admitted` and `local_endpoint` cue kinds. Until then, Gemini follow-ups,
   short answers, interruptions and acknowledgments can only run with the
   fixture provider, and those scenarios are withheld rather than run on fixed delays.

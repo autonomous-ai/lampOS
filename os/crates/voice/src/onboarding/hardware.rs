@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use std::{fs::File, io::Read, path::Path};
 
-pub(crate) const ENVIRONMENT: &str = "LAMP_ONBOARDING_HARDWARE_PROFILE";
+pub(crate) const ENVIRONMENT: &str = "PAI_ONBOARDING_HARDWARE_PROFILE";
 const MOST_BYTES: u64 = 4096;
 const MOST_CHARS: usize = 160;
 
@@ -17,7 +17,7 @@ struct Profile {
 /// Only explicit hardware-owner configuration supplies a location. This is
 /// neither user identity nor evidence that a person performed a privacy check.
 pub(crate) fn from_environment() -> Option<String> {
-    let path = std::env::var_os(ENVIRONMENT)?;
+    let path = pai_env::var_os(ENVIRONMENT)?;
     read(Path::new(&path))
 }
 

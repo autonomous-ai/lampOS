@@ -1,7 +1,7 @@
-//! `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket
+//! `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket
 //! PATH --person ID --day YYYY-MM-DD`: the voice's observation pass
-//! (`LAMP_MEMORY_OBSERVE`) over a past day of a known person's exchanges,
-//! against a lamp-memory already running, so the corpus kit can pass a
+//! (`PAI_MEMORY_OBSERVE`) over a past day of a known person's exchanges,
+//! against a pai-memory already running, so the corpus kit can pass a
 //! person's days as the live voice would have.
 //!
 //! The day's exchanges (`exchanges_after`, the person's scope, never the
@@ -37,7 +37,7 @@ const PAGE_BYTES: usize = 131_072;
 /// `--observe --socket PATH --person ID --day YYYY-MM-DD`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Asked {
-    /// The running lamp-memory's socket, absolute.
+    /// The running pai-memory's socket, absolute.
     pub socket: PathBuf,
     /// A known person's id: the room is never observed.
     pub person: String,
@@ -137,7 +137,7 @@ fn day_exchanges(
     Ok(found)
 }
 
-/// The voice's observation pass over `person`'s `day` on the lamp-memory at
+/// The voice's observation pass over `person`'s `day` on the pai-memory at
 /// `socket`, its model `observer`: one line of counts a conversation.
 pub(crate) fn day(
     socket: &Path,
@@ -191,15 +191,15 @@ pub(crate) fn day(
 }
 
 /// [`day`] with the voice's own model for the pass, on the lamp's zone, as
-/// the second route asks it; nothing with `LAMP_MEMORY_OBSERVE` off.
+/// the second route asks it; nothing with `PAI_MEMORY_OBSERVE` off.
 pub fn run(second_config: &Path, asked: &Asked) -> io::Result<()> {
     if !observe_on() {
-        println!("observe off: LAMP_MEMORY_OBSERVE and LAMP_MEMORY_DAYS are not both on");
+        println!("observe off: PAI_MEMORY_OBSERVE and PAI_MEMORY_DAYS are not both on");
         return Ok(());
     }
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let observer =
         crate::second_provider::worker::memory_observer(&config, credentials.as_deref())?;
     let zone = crate::local_time::system();
@@ -265,7 +265,7 @@ mod tests {
         );
     }
 
-    /// A lamp-memory on a socket of the test's own: the day's exchanges in
+    /// A pai-memory on a socket of the test's own: the day's exchanges in
     /// two pages, a job for each end, and every line it was sent.
     fn fake_memory(socket: &Path, exchanges: Vec<(u64, u64)>) -> Arc<Mutex<Vec<Value>>> {
         use std::io::{BufRead, Write};

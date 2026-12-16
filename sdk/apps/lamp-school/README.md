@@ -36,15 +36,15 @@ The first run puts the lamp's 3D model in place (see "The lamp's model").
 
 What is set by the environment (all optional):
 
-    LAMP_SCHOOL_DEEPSEEK_KEY     the free AI's key, a relay key; or put it, alone on a line, in data/deepseek.key (never committed)
-    LAMP_SCHOOL_DEEPSEEK_URL     where the free AI is asked (the company relay's DeepSeek); LAMP_SCHOOL_DEEPSEEK_MODEL its model
-    LAMP_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
-    LAMP_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
-    LAMP_SCHOOL_EFFORT           how hard the lamp thinks (low)
-    LAMP_SCHOOL_PORT             the backend's port (8810); LAMP_SCHOOL_PAGE_PORT the page's while it is worked on (5273)
-    LAMP_SCHOOL_LOG              set: every tool call the lamp makes is printed, with the move it wrote
-    LAMP_SCHOOL_GLB              a file that is the lamp's 3D model; LAMP_SCHOOL_GLB_URL another address for it;
-                                 LAMP_SCHOOL_NO_DOWNLOAD set: it is never fetched
+    PAI_SCHOOL_DEEPSEEK_KEY     the free AI's key, a relay key; or put it, alone on a line, in data/deepseek.key (never committed)
+    PAI_SCHOOL_DEEPSEEK_URL     where the free AI is asked (the company relay's DeepSeek); PAI_SCHOOL_DEEPSEEK_MODEL its model
+    PAI_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
+    PAI_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
+    PAI_SCHOOL_EFFORT           how hard the lamp thinks (low)
+    PAI_SCHOOL_PORT             the backend's port (8810); PAI_SCHOOL_PAGE_PORT the page's while it is worked on (5273)
+    PAI_SCHOOL_LOG              set: every tool call the lamp makes is printed, with the move it wrote
+    PAI_SCHOOL_GLB              a file that is the lamp's 3D model; PAI_SCHOOL_GLB_URL another address for it;
+                                 PAI_SCHOOL_NO_DOWNLOAD set: it is never fetched
 
 ## On the page
 
@@ -83,11 +83,11 @@ Everything about the body is the lamp's own software's, read from this repositor
   (`os/crates/body/src/cog.rs`, ported). A draft that would is refused, the lamp is told which pose, and it tries again
   by itself. This is the real bound on a big pose.
 
-**Checked against the lamp's own software** (1 December 2026, `lamp-sim` on a Mac, its real `lamp-control` and
-`lamp-body`, through the SDK's `move`): all 36 moves the page ships (the 15 fitted to `TODAY`, and the 21 gestures)
+**Checked against the lamp's own software** (1 December 2026, `pai-sim` on a Mac, its real `pai-control` and
+`pai-body`, through the SDK's `move`): all 36 moves the page ships (the 15 fitted to `TODAY`, and the 21 gestures)
 were sent. 34 were taken and played to the end. Two, exactly 10 s long, were refused as 57 ms too long by the wider
 steps the test sent them in, and the page's own mirror of the body's check (`check` in `motion.ts`) gave the same
-words for all 36. Moves of more than 90 poses were sent in wider steps, because `lamp-sim` on a Mac hands a move to
+words for all 36. Moves of more than 90 poses were sent in wider steps, because `pai-sim` on a Mac hands a move to
 its body in one datagram of 2 kB. The mirror works a speed out in single precision, as the body does: on 272 moves
 right at the speed bound (every joint, 18 step lengths, a count under, on and over) the two gave the same answer.
 **Not tried:** a real lamp; a move of 251 poses at 40 ms.
@@ -165,7 +165,7 @@ The lamp on the page is the lamp's own CAD model (`robots/lamp/hardware/cad/glb/
 22 MB and 459,000 triangles. It is kept once, in the repository's large-file store, and not a second time here:
 `public/lamp.glb` is not committed. `scripts/model.mjs` (run first by `pnpm dev`, `pnpm build` and `pnpm test:e2e`;
 alone as `pnpm model`) puts it there and checks its SHA-256, from the first of these that holds the right bytes: a
-file you name (`LAMP_SCHOOL_GLB`), this computer's cache (`~/.cache/lamp-school`), the checkout itself, and last
+file you name (`PAI_SCHOOL_GLB`), this computer's cache (`~/.cache/lamp-school`), the checkout itself, and last
 GitHub, at a fixed commit. One computer fetches it once.
 
 Its bones are turned as the SDK's twin turns them (`os/docs/lamp.model.json`: each joint's bone, axis and sign), a
@@ -200,12 +200,12 @@ two meshes renamed) has not been tried here.
 On 1 December 2026, on a Mac, in this folder: `pnpm typecheck`, clean; `pnpm test`, 83 pass; `pnpm test:e2e`, 10 pass
 (Chrome, the backend stood in for); `pnpm build`. The page was played in Chrome on this body the same day: gestures
 and taught moves by their keys, the list, and a new move taught in the chat (two tries, then kept) on Opus 5.5. The
-moves were sent to `lamp-sim` as said above. Not run: the free AI through the relay, and a real lamp.
+moves were sent to `pai-sim` as said above. Not run: the free AI through the relay, and a real lamp.
 
 ## Not done
 
 - **A move on a real lamp.** That is the next stage. Today a move reaches a lamp only through the SDK's door (a paired
-  computer's `move`, or a skill pushed with its own `moves/NAME.json`): both were tried on `lamp-sim`, outside this
+  computer's `move`, or a skill pushed with its own `moves/NAME.json`): both were tried on `pai-sim`, outside this
   folder, and neither is built into the page. The phone app's "add a skill from a file" takes no move file. What a
   lamp needs is small, one file a move; how it is delivered, kept and asked for by name is the lamp's own work.
 - **A lamp's own reach.** The page fits a downloaded move to `TODAY`. A lamp says its own ranges (`get body`), and

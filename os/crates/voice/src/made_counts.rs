@@ -1,4 +1,4 @@
-//! Made-skill asks, by voice and from the app, counted for `lamp-cloud`'s
+//! Made-skill asks, by voice and from the app, counted for `pai-cloud`'s
 //! opt-in health report (`docs/cloud.md`, "Skills, counted"; the owner's
 //! ask on #4710, 3 Nov): a made skill never reaches the backend, so the
 //! lamp says how many were asked for and what became of them, by its
@@ -9,7 +9,7 @@
 //! skill is in it.
 //!
 //! - `kept`, `on` and `left_off` are read from the made skills' own index
-//!   ([`crate::made_skill::INDEX`]) when `lamp-cloud` asks ([`counts`]),
+//!   ([`crate::made_skill::INDEX`]) when `pai-cloud` asks ([`counts`]),
 //!   under the maker its `from` says ([`Maker::of`]): a made skill counts
 //!   once as kept, once as on when it went on (at once, with no spoken
 //!   yes, since the owner's 10 Nov), and once as left off when it couldn't
@@ -22,14 +22,14 @@
 //!   [`FLUSH_EVERY`] by a thread of its own, or at the next ask in the same
 //!   process. A voice turn never waits on a file.
 //!
-//! The four, per maker, are running totals; `lamp-cloud` makes a day's
+//! The four, per maker, are running totals; `pai-cloud` makes a day's
 //! counts from two readings. Every writer holds [`LOCK`], so the worker's flush, the
 //! socket's read and [`forget`] never undo each other. When the person says
 //! no to reports, the manage helper deletes [`FILE`] ([`forget`], asked by
-//! `lamp-cloud`): the count begins again from nothing.
+//! `pai-cloud`): the count begins again from nothing.
 //!
 //! Whether a made skill is the app's or the voice's is on its own card
-//! (`made_by`, [`made_skill::Maker`]), where `lamp-skills` reads it: this
+//! (`made_by`, [`made_skill::Maker`]), where `pai-skills` reads it: this
 //! file and its answer name no package.
 use crate::made_skill::{self, Maker};
 use serde::{Deserialize, Serialize};
@@ -126,12 +126,12 @@ pub fn refused(directory: &Path, maker: Maker) {
     let directory = directory.to_path_buf();
     *place = Some(directory.clone());
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-made-counts".into())
+        .name("pai-voice-made-counts".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(FLUSH_EVERY);
                 if let Err(error) = locked(&directory, |_| ()) {
-                    eprintln!("lamp-voice: made-skill counts not kept: {error}");
+                    eprintln!("pai-voice: made-skill counts not kept: {error}");
                 }
             }
         });
@@ -282,7 +282,7 @@ pub fn counts(directory: &Path) -> Value {
     match read {
         Ok(made) => made,
         Err(error) => {
-            eprintln!("lamp-voice: made-skill counts not read: {error}");
+            eprintln!("pai-voice: made-skill counts not read: {error}");
             json!({"refused": "the counts can't be read now"})
         }
     }

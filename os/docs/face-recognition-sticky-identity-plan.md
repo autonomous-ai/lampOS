@@ -32,11 +32,11 @@ Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-compar
 |---|---|
 | Memory uses `remember::person_now()` on every call (`remember.rs:448`) | `person_now()` (`remember.rs:6165`) is only a fallback when a call has no lease. Every heard line on the product route gets a per-line scope lease (`second_provider.rs:5270-5323`, `memory_scope.rs`) |
 | Exchanges are journalled with whoever is current when they finish | `finished()` (`remember.rs:6373-6393`) files each exchange by its own `whose`, for Days and the legacy writer |
-| `lamp-eyes` deletes the known file on any single miss | `LAMP_FACE_KNOWN_HOLD=on` (#4493) holds the name 4 s through a miss (`who.rs:1955`, `main.rs:2963-3058`) |
+| `pai-eyes` deletes the known file on any single miss | `PAI_FACE_KNOWN_HOLD=on` (#4493) holds the name 4 s through a miss (`who.rs:1955`, `main.rs:2963-3058`) |
 | `Presence::seen` switches person at once | It switches only after `SOMEONE_ELSE_AFTER` = 10 s (`known_faces.rs:4071`) |
 | T1: switch memory to the session's person | The journal part is done. The read and keep parts are governed by the lease rules (§1.2), not `person_now()` |
-| T5: follow the face between prints, new work | Mostly built: `LAMP_FACE_REFOUND=on` (followed ids, 0.5 s retry) and `LAMP_FACE_KNOWN_ON_ID` (#7424, built, **off** in the product) |
-| T6: re-file a conversation's early lines, open design point | Built as `LAMP_MEMORY_FOLLOWS_FACE=on` with lamp-memory's `adopt` (`days.rs:2668-2677`), within limits (§1.5) |
+| T5: follow the face between prints, new work | Mostly built: `PAI_FACE_REFOUND=on` (followed ids, 0.5 s retry) and `PAI_FACE_KNOWN_ON_ID` (#7424, built, **off** in the product) |
+| T6: re-file a conversation's early lines, open design point | Built as `PAI_MEMORY_FOLLOWS_FACE=on` with pai-memory's `adopt` (`days.rs:2668-2677`), within limits (§1.5) |
 | Code refs at `ec8317fe2e` | All line numbers in draft 1 are stale |
 
 ### What changes in this draft
@@ -45,11 +45,11 @@ Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-compar
    today, and the most likely cause (an empty snapshot) writes no log line.
    Every later task is sized from this data.
 2. **T1 is rewritten:** hold the conversation's person when the eyes'
-   snapshot is empty, building on the existing `LAMP_FACE_GAP_HOLD` instead
+   snapshot is empty, building on the existing `PAI_FACE_GAP_HOLD` instead
    of `person_now()`.
 3. **T3 is rewritten:** lengthen and widen the eyes' existing 4 s hold
    rather than build a new one.
-4. **T5 becomes "turn on `LAMP_FACE_KNOWN_ON_ID` after its row".**
+4. **T5 becomes "turn on `PAI_FACE_KNOWN_ON_ID` after its row".**
 5. **T6 becomes "widen `FOLLOWS_FACE`".**
 6. **New T9:** carried lines are never journalled, so a long conversation
    carried as the person's doesn't grow their memory.
@@ -73,16 +73,16 @@ Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-compar
 
 | Cause | Switch (product) | Logged today |
 |---|---|---|
-| **Snapshot empty:** the eyes' 4 s hold lapsed, an unknown print under 0.30 or a new id let go, or nobody near | none | **No** (only with `LAMP_FACE_GAP_HOLD` on, `second_provider.rs:5290-5299`) |
-| Another face seen speaking the line | `LAMP_SECOND_SPEAKING_FACE` on | `second_provider.rs:9690` |
-| No face seen speaking it | `LAMP_PERSON_SCOPE_SEEN` on | `:9690`, `:9686` |
-| One face in view, but under 3 looks, or another face in a look | `LAMP_PERSON_SCOPE_ONE_FACE` (+`_READS`) on | `:9649`, `:9655` |
+| **Snapshot empty:** the eyes' 4 s hold lapsed, an unknown print under 0.30 or a new id let go, or nobody near | none | **No** (only with `PAI_FACE_GAP_HOLD` on, `second_provider.rs:5290-5299`) |
+| Another face seen speaking the line | `PAI_SECOND_SPEAKING_FACE` on | `second_provider.rs:9690` |
+| No face seen speaking it | `PAI_PERSON_SCOPE_SEEN` on | `:9690`, `:9686` |
+| One face in view, but under 3 looks, or another face in a look | `PAI_PERSON_SCOPE_ONE_FACE` (+`_READS`) on | `:9649`, `:9655` |
 | Another voice heard while the line is judged | one-face rule | `:10488` |
-| Carry ended (another voice, or none heard) | `LAMP_CONVERSATION_CARRIES_PAST_SILENT` on | `:10426`, `:10469` |
+| Carry ended (another voice, or none heard) | `PAI_CONVERSATION_CARRIES_PAST_SILENT` on | `:10426`, `:10469` |
 | No eyes reader | — | `:9869` |
-| Small or unsure faces aren't counted at the desk | `LAMP_FACES_AT_DESK_ONLY` on | counts only |
+| Small or unsure faces aren't counted at the desk | `PAI_FACES_AT_DESK_ONLY` on | counts only |
 
-`LAMP_FACE_GAP_HOLD` (12 s, held lines never read memory) exists but is
+`PAI_FACE_GAP_HOLD` (12 s, held lines never read memory) exists but is
 **off** in the product (`memory_scope.rs:29-47`).
 
 ### 1.3 Most likely causes, to confirm with T0
@@ -99,14 +99,14 @@ Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-compar
 
 ### 1.4 What the eyes log today
 
-`lamp-eyes: recognition best {best} height {tallest:.3} …`
+`pai-eyes: recognition best {best} height {tallest:.3} …`
 (`main.rs:2910-2913`) and a gap line (`:2954`). They don't log eye distance,
 `turned`, YuNet score, second-best likeness or print time.
 
 ### 1.5 Late recognition today
 
-`LAMP_MEMORY_FOLLOWS_FACE=on` (`follows_face.rs:1-28`). When a face is saved
-or becomes known in a conversation that began as the room's, lamp-memory's
+`PAI_MEMORY_FOLLOWS_FACE=on` (`follows_face.rs:1-28`). When a face is saved
+or becomes known in a conversation that began as the room's, pai-memory's
 `adopt` moves the caller's earlier lines (room ids 1–64) to them
 (`remember.rs:13863`, `:13936`, `:13991`). A line counts as the caller's by
 voice print, or by one speaking face. The anchor line must have been seen
@@ -140,7 +140,7 @@ Added in draft 2, to keep the plan inside rulings already made:
 - **The no-asks rule (first builder, 18 Nov 18:41)** applies: nothing here
   adds a question to the person.
 - **Memory changes are read by the memory owner, the lead's team (split 2 Dec)**,
-  since they own lamp-memory.
+  since they own pai-memory.
 
 ## 3. Target behaviour
 
@@ -174,7 +174,7 @@ on only when exactly `on`, until its row passes.
 
 ### T1. Hold the conversation's person when the snapshot is empty (after T0)
 
-- Build on `LAMP_FACE_GAP_HOLD` (`memory_scope.rs:29-47`), not
+- Build on `PAI_FACE_GAP_HOLD` (`memory_scope.rs:29-47`), not
   `person_now()`.
   - Widen its window from 12 s to the session's rule: `GONE_AFTER` 30 s
     with no face, and `QUIET_BEFORE_ROOM` 2 min with nothing said
@@ -185,8 +185,8 @@ on only when exactly `on`, until its row passes.
   the single-user decision, a held line **reads and keeps** as the person's
   and is journalled as theirs. It still runs **no forget, correction or
   rule**.
-- **Its own switch** (for example `LAMP_FACE_HOLD_CONVERSATION`), or a
-  widening of `LAMP_FACE_GAP_HOLD` named in the PR. A read by the memory
+- **Its own switch** (for example `PAI_FACE_HOLD_CONVERSATION`), or a
+  widening of `PAI_FACE_GAP_HOLD` named in the PR. A read by the memory
   owner, the lead's team (split 2 Dec), is needed.
 - **Tests:**
   - (a) the person matched, then `known` gone for 25 s mid-conversation:
@@ -234,7 +234,7 @@ on only when exactly `on`, until its row passes.
   it.
 - **Tests:** one stray B print keeps A; two B prints switch to B.
 
-### T5. Turn on `LAMP_FACE_KNOWN_ON_ID` (after T3)
+### T5. Turn on `PAI_FACE_KNOWN_ON_ID` (after T3)
 
 - It's built (#7424) and off in the product: "The lamp keeps your name while
   you sit at the desk, through a moment it reads your face poorly."
@@ -250,7 +250,7 @@ on only when exactly `on`, until its row passes.
   conversation's lines when the person is first matched alone in view, with
   no other voice in that conversation.
 - The memory owner, the lead's team (split 2 Dec), decides, since it changes
-  lamp-memory's `adopt` use. Propose on the PR before building.
+  pai-memory's `adopt` use. Propose on the PR before building.
 - **Tests:** a room conversation, then a lone match after 2 exchanges:
   those exchanges move to the person.
 
@@ -319,7 +319,7 @@ on only when exactly `on`, until its row passes.
   - Voice: `cargo test -p pai-voice <touched modules>` (for example
     `memory_scope::`, `known_faces::`, `second_provider::`, `remember::`).
   - Any change to `remember.rs`, `memory_scope.rs` or code `DaysClient`
-    calls: also run the `lamp-memory` targets that drive the voice:
+    calls: also run the `pai-memory` targets that drive the voice:
     `--test voice`, `--test voice_people`, `--test voice_submit`,
     `--test voice_timing`.
   - Eyes: `cargo test -p pai-eyes`.
@@ -370,15 +370,15 @@ another enrolled face. They are the accepted risk of §2, as the owner wrote it.
 | Task | Switch (product) | Built as |
 |---|---|---|
 | T0 | none | `who::recognition_told`, `memory_scope::room_line` |
-| T1 | `LAMP_FACE_NO_FACE_HOLD` (on) | `memory_scope::Gap::no_face`: 30 s with no face, 2 min quiet; the held line is `ScopeSnapshot::sticky`, read, kept and journalled as theirs, no forget, correction, rule or yes, never the owner |
-| T3 | `LAMP_FACE_STICKY` (on) | `who::Held`: any print or none on the held face's own or followed id keeps the name; each sighting renews `STICKY_HOLD` (30 s); a new id or nobody near for 30 s clears it; a new unknown id away from the held box (past `JUMP_SHARE`) is nobody near at their place, renewing nothing (`Held::keeps_away`) |
-| T4 | `LAMP_FACE_STICKY` | `who::sticky_look`, `who::Takeover`: one stray print of another enrolled person keeps the one held, two within 4 s switch |
-| T5 | `LAMP_FACE_KNOWN_ON_ID` (on) | built in #7424; subsumed under T3 |
-| T6 | `LAMP_FACE_STICKY` with `LAMP_MEMORY_FOLLOWS_FACE` | `follows_face::theirs_alone`: only a match anchors it |
-| T7 | `LAMP_FACE_STICKY` | `who::Recent`: 0.30 within 10 min of a match, when nobody else scores higher. A rematch is held, not a full match (the held mark, `who::keep_found`): read and kept, no forget, correction or rule, never the owner, no `adopt` anchor; only `SAME_PERSON` is a real match (Friday's P1, 20 Nov 03:16). While someone is held, only that person: a rematch of another is not taken (`who::held_rematch`) |
+| T1 | `PAI_FACE_NO_FACE_HOLD` (on) | `memory_scope::Gap::no_face`: 30 s with no face, 2 min quiet; the held line is `ScopeSnapshot::sticky`, read, kept and journalled as theirs, no forget, correction, rule or yes, never the owner |
+| T3 | `PAI_FACE_STICKY` (on) | `who::Held`: any print or none on the held face's own or followed id keeps the name; each sighting renews `STICKY_HOLD` (30 s); a new id or nobody near for 30 s clears it; a new unknown id away from the held box (past `JUMP_SHARE`) is nobody near at their place, renewing nothing (`Held::keeps_away`) |
+| T4 | `PAI_FACE_STICKY` | `who::sticky_look`, `who::Takeover`: one stray print of another enrolled person keeps the one held, two within 4 s switch |
+| T5 | `PAI_FACE_KNOWN_ON_ID` (on) | built in #7424; subsumed under T3 |
+| T6 | `PAI_FACE_STICKY` with `PAI_MEMORY_FOLLOWS_FACE` | `follows_face::theirs_alone`: only a match anchors it |
+| T7 | `PAI_FACE_STICKY` | `who::Recent`: 0.30 within 10 min of a match, when nobody else scores higher. A rematch is held, not a full match (the held mark, `who::keep_found`): read and kept, no forget, correction or rule, never the owner, no `adopt` anchor; only `SAME_PERSON` is a real match (Friday's P1, 20 Nov 03:16). While someone is held, only that person: a rematch of another is not taken (`who::held_rematch`) |
 | T9 | always on (its switch removed on 11 Dec) | `worker::keep_out_scoped` |
 
-Also under `LAMP_FACE_STICKY`: a newly seen face (a new id, a face after
+Also under `PAI_FACE_STICKY`: a newly seen face (a new id, a face after
 none, a box jump) is printed at once while a name is held (`who::NewFace`),
 which only speeds recognition. T8 is not built.
 
@@ -410,18 +410,18 @@ what the check did (`who::gap_told`).
 Built from it:
 
 - **On, no switch:** a T7 rematch never counts as a takeover look.
-- **Behind its own switch, on in the product by the owner's call (20 Nov): `LAMP_FACE_FOLLOW_NEAR_NEW_ID`.**
+- **Behind its own switch, on in the product by the owner's call (20 Nov): `PAI_FACE_FOLLOW_NEAR_NEW_ID`.**
   A new id in the held face's place (within `JUMP_SHARE` of its last box),
   with the sitter check saying the sitter is not standing up, is followed.
   It changes T3.
-  **Follow gap (`LAMP_SESSION_PERSON`, on in the product, the memory
+  **Follow gap (`PAI_SESSION_PERSON`, on in the product, the memory
   owner's choice "B with 5s", 23 Nov).** With it on, the new id follows only
   within `who::FOLLOW_GAP`, 5 s from the last look that saw the face (every
   250 ms, `Held::saw_near_at`, not the 2 s recognition check): the 0.2 to
   3 s losses above, plus a margin. A new face sitting down in the place
   later is not followed, so it is never named as the held person. Off, any
   gap within the sticky hold follows, as before.
-- **Behind its own switch, on in the product by the owner's call (20 Nov): `LAMP_FACE_TAKEOVER_SCORE`.**
+- **Behind its own switch, on in the product by the owner's call (20 Nov): `PAI_FACE_TAKEOVER_SCORE`.**
   A takeover look needs a detector score of at least `PERSON_SCORE` (0.8).
   It is a new cap with a thin margin: one covered print scored 0.81.
 

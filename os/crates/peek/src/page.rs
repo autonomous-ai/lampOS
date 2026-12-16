@@ -110,9 +110,9 @@ pub fn main_page(words: bool, name: &str, build: &str) -> String {
     let name = escape(name);
     let build = escape(&build.chars().take(12).collect::<String>());
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>lamp-peek · {name}</title>\
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>pai-peek · {name}</title>\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{STYLE}{TURN_STYLE}</style></head>\
-         <body><nav><b class=\"brand\">lamp-peek</b>{nav}<span class=\"grow\"></span>{older}\
+         <body><nav><b class=\"brand\">pai-peek</b>{nav}<span class=\"grow\"></span>{older}\
          <a href=\"/bus\"><span class=\"icon\">≡</span>bus</a><a href=\"/status\"><span class=\"icon\">▤</span>units</a></nav>\
          <div class=\"page\"><header><span id=\"live\" class=\"dot\" title=\"live while the lamp streams\"></span>\
          <b>{name}</b><span class=\"badge badge-grey\">build {build}</span>\
@@ -596,7 +596,7 @@ pub fn history_page(
     }
     links.push_str("</p>");
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>lamp-peek · kept turns</title>\
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>pai-peek · kept turns</title>\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{STYLE}{TURN_STYLE}</style></head>\
          <body><div class=\"page\"><main><h2>Kept turns: {}, {}, page {page}</h2>\
          <p class=\"small\">Every turn kept on this lamp for 7 days, newest first, {} a page.</p>\
@@ -730,7 +730,7 @@ fn path(decision: Option<&VoiceDecision>, request: u64) -> String {
 }
 
 /// The path of a turn that began a skill's run (#7873): AGENT, the engine
-/// it began on, the task as lamp-tasks' journal names it ([`run_name`]),
+/// it began on, the task as pai-tasks' journal names it ([`run_name`]),
 /// and how it is going: started, ran or failed.
 fn skill_path(run: &SkillRun) -> String {
     let stage = match run.ended {
@@ -1370,7 +1370,7 @@ pub fn health(health: Option<&Message>, units: &[UnitRow]) -> String {
                 );
             }
         }
-        None => html.push_str("<p>No word from lamp-health within 15 s.</p>"),
+        None => html.push_str("<p>No word from pai-health within 15 s.</p>"),
     }
     html.push_str(
         "<h3>Units</h3><table><tr><th>unit</th><th>state</th><th>running</th><th>release</th></tr>",
@@ -1542,7 +1542,7 @@ pub fn tasks_in(
     };
     let Some(status) = status else {
         return format!(
-            "<p>No word from lamp-tasks: its progress (tasks/status) is not on the bus.</p>{skills}"
+            "<p>No word from pai-tasks: its progress (tasks/status) is not on the bus.</p>{skills}"
         );
     };
     if status.tasks.is_empty() && status.unread.is_empty() && status.settled.is_empty() {
@@ -1647,7 +1647,7 @@ fn turn_links(entries: &[Entry], task: u64) -> String {
     format!("<div class=\"small\">turns: {}</div>", links.join(", "))
 }
 
-/// A skill's run as lamp-tasks' journal names it, `task <ms>-<pid>-<n>`,
+/// A skill's run as pai-tasks' journal names it, `task <ms>-<pid>-<n>`,
 /// or, with no run, a skill's answer.
 fn run_name(run: &SkillRun) -> String {
     match &run.run {

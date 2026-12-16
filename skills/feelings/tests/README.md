@@ -1,7 +1,7 @@
 # Feelings' tests
 
 **How they were made.** Not on a lamp, and not recorded: each case's
-`.jsonl` files were written by a script in the format `lamp-bus record`
+`.jsonl` files were written by a script in the format `pai-bus record`
 writes (#3691). `mood/state` every second, each good for 2.5 s, with `felt`
 named in the spans the case gives (glad and lively for 20 s, shorter than
 the 90 s Mood holds them, except where a case says; low for its two-minute
@@ -28,8 +28,8 @@ for one frame before rest. Glad holds its peak 3 frames (0.4 s) and low's
 overshoot 1, so neither pushes still for the body's 1.5 s stall rule. Whether they read on the lamp is that lamp check's, not these
 cases'.
 
-**Run** with `lamp-skills test skills/feelings` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/feelings` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result |
 |---|---|---|

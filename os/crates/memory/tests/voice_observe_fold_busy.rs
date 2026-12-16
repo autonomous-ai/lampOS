@@ -1,4 +1,4 @@
-//! #10063, `LAMP_MEMORY_OBSERVE_FOLDS`: a fold handed to an observation pass
+//! #10063, `PAI_MEMORY_OBSERVE_FOLDS`: a fold handed to an observation pass
 //! with two jobs already waiting is closed with nothing kept, and its
 //! exchanges are not counted as observed, so the conversation's end sends
 //! them with the rest. Before, they were marked observed before the hand-on

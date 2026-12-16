@@ -507,11 +507,11 @@ fn a_model_that_fails_its_pins_is_refused_before_parsing() {
 }
 
 /// Runs only with the pinned files present:
-/// `LAMP_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx cargo test -p pai-ears -- --nocapture`.
+/// `PAI_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx cargo test -p pai-ears -- --nocapture`.
 #[test]
 fn the_pinned_model_scores_a_patch_in_time() {
-    let Some(path) = std::env::var_os("LAMP_EARS_CLASSES_TEST_MODEL") else {
-        eprintln!("skipped: LAMP_EARS_CLASSES_TEST_MODEL is unset");
+    let Some(path) = std::env::var_os("PAI_EARS_CLASSES_TEST_MODEL") else {
+        eprintln!("skipped: PAI_EARS_CLASSES_TEST_MODEL is unset");
         return;
     };
     if !Path::new(&path).exists() {
@@ -587,7 +587,7 @@ fn a_lamp_muted_from_the_start_says_privacy() {
 }
 
 /// The classifier starts only with its switch exactly `on`: on a lamp with
-/// a slide (`LAMP_PRIVACY_CONTROLS=on`) as built, and on a lamp with no
+/// a slide (`PAI_PRIVACY_CONTROLS=on`) as built, and on a lamp with no
 /// slide only with the person's stored yes (the lead's decision, 07:33),
 /// which is asked for nowhere else. Any other route never runs it, and that
 /// is said; with the switch off there is nothing to say.
@@ -631,7 +631,7 @@ fn only_a_stored_room_sounds_yes_is_a_yes() {
         "one version ahead"
     );
     // With who gave it (#5500): the voice's onboarding, and the owner's
-    // switch in the app through `lamp-setup change`, byte for byte as
+    // switch in the app through `pai-setup change`, byte for byte as
     // `pai_msgs::consent::bytes` writes them.
     for by in ["voice", "app"] {
         assert!(read(&format!(
@@ -663,7 +663,7 @@ fn only_a_stored_room_sounds_yes_is_a_yes() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
-/// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, a missing room sounds file
+/// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing room sounds file
 /// is a yes once the old nos are done (c7003588081), and no before; a kept no and a file that can't be read stay no either way.
 /// Off, a missing file is no, as before.
 #[test]

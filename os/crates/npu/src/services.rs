@@ -141,10 +141,10 @@ impl Endpoint {
 
     fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
         let (name, stem, unit) = match &self {
-            Self::Infer(_) => ("npu/infer", "lamp_msgs/NpuInfer", "lamp-control.service"),
-            Self::Faces(_) => ("npu/faces", "lamp_msgs/NpuFaces", faces::EYES_UNIT),
+            Self::Infer(_) => ("npu/infer", "pai_msgs/NpuInfer", "pai-control.service"),
+            Self::Faces(_) => ("npu/faces", "pai_msgs/NpuFaces", faces::EYES_UNIT),
         };
-        let mut server = Server::bind(&bus, name, stem, "npu", &[Writer::new(unit, "lampos")])?;
+        let mut server = Server::bind(&bus, name, stem, "npu", &[Writer::new(unit, "pai")])?;
         std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {

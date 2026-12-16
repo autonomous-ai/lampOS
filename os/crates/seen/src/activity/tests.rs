@@ -488,7 +488,7 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
     assert!(!activity.sending(), "no burst for them");
     assert_eq!(activity.wiped(), 0, "never copied");
     assert_eq!(mock.seen(|seen| seen.connections), 0);
-    // The lamp's camera at 1280×960, V1's 640×480, and lamp-eyes' 320×240
+    // The lamp's camera at 1280×960, V1's 640×480, and pai-eyes' 320×240
     // as it came: all sent at 320×240.
     let small = camera_jpeg(320, 240);
     for (n, (frame, bytes)) in [

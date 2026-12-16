@@ -2,7 +2,7 @@
 
 **How they were made.** Not on a lamp: no lamp says `controls/pet` yet
 (#3997). Each case's `.jsonl` files were
-written by a script in the format `lamp-bus record` writes: `controls/pet`
+written by a script in the format `pai-bus record` writes: `controls/pet`
 as Controls says a pet (told apart, then every 100 ms, each good for
 500 ms, then `ended`); `voice/state` once a second; `expression/state`
 every 400 ms, each good for 500 ms, with `asleep`; and, where a case needs
@@ -11,10 +11,10 @@ of the case's first message (`clock`) and takes any of the seven lines, as
 one is picked at each run. Re-recording a case on lamp-06c1, at its lamp
 check, replaces the written one.
 
-**Run** with `lamp-skills test skills/head-pat` (or `cargo test
+**Run** with `pai-skills test skills/head-pat` (or `cargo test
 -p pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #3997) |
+| Case | What it holds | Result (pai-skills, #3997) |
 |---|---|---|
 | `a-pet-gets-one-line` | Awake and resting; a pet at 20 s | Pass: one line at 20 s |
 | `pets-30-s-apart-each-get-a-line` | Pets at 20 s, 50 s and 90 s | Pass: lines at 20 s, 50 s and 90 s |

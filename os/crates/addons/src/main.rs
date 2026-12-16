@@ -5,8 +5,8 @@ use std::{
     time::Duration,
 };
 
-const HELP: &str = "usage: lamp-addons serve [--enable] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N] [--say-quiet-ms N] [--move-quiet-ms N] [--body-socket PATH] [--mute-grace-ms N]
-LAMP_ADDONS=on is --enable.
+const HELP: &str = "usage: pai-addons serve [--enable] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N] [--say-quiet-ms N] [--move-quiet-ms N] [--body-socket PATH] [--mute-grace-ms N]
+PAI_ADDONS=on is --enable.
 --say-quiet-ms N  Tests only: wait 0..15000 ms of quiet before a say (default 15000 ms).
 --move-quiet-ms N  Tests only: wait 0..60000 ms of quiet before a move (default 60000 ms).
 --mute-grace-ms N  Tests only: wait 0..3000 ms for a voice/mute never said (default 3000 ms).";
@@ -22,7 +22,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err(HELP.into()),
     }
     let mut config = Config::default();
-    let mut enabled = std::env::var(ENVIRONMENT).as_deref() == Ok("on");
+    let mut enabled = pai_env::var(ENVIRONMENT).as_deref() == Ok("on");
     let mut seen = std::collections::BTreeSet::new();
     while let Some(arg) = args.next() {
         if !seen.insert(arg.clone()) {
@@ -94,10 +94,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // Off unless set: without the switch it opens nothing and publishes
-    // nothing, as lamp-skills loads no add-on then.
+    // nothing, as pai-skills loads no add-on then.
     if !enabled {
         println!(
-            "{{\"enabled\":false,\"message\":\"Add-ons are off; LAMP_ADDONS=on or --enable starts the judge.\"}}"
+            "{{\"enabled\":false,\"message\":\"Add-ons are off; PAI_ADDONS=on or --enable starts the judge.\"}}"
         );
         return Ok(());
     }
@@ -114,7 +114,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("lamp-addons: {error}");
+        eprintln!("pai-addons: {error}");
         std::process::exit(1);
     }
 }

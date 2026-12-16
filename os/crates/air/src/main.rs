@@ -1,22 +1,22 @@
-//! `lamp-air`: read the air sensor (SEN63C) every five seconds and say on
+//! `pai-air`: read the air sensor (SEN63C) every five seconds and say on
 //! the bus what the air is like. See `docs/air.md`.
 use std::{io::Write, process::ExitCode};
 
-const USAGE: &str = "usage: lamp-air [--bus-number N] [--bus-root ABSOLUTE_DIR]\n       lamp-air once [--bus-number N]\n       lamp-air limit-clock [--bus-number N]";
+const USAGE: &str = "usage: pai-air [--bus-number N] [--bus-root ABSOLUTE_DIR]\n       pai-air once [--bus-number N]\n       pai-air limit-clock [--bus-number N]";
 const HELP: &str =
     "Reads the lamp's air sensor (SEN63C) and says what the air is like. See docs/air.md.
 
   --bus-number  the I2C bus the sensor is on (0)
-  --bus-root    the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
+  --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
 It publishes air/state every five seconds (particles, humidity and temperature at the
 sensor, carbon dioxide, and how stuffy the air would feel) and how it is on diagnostics.
-lamp-air once prints the sensor's name and one reading as JSON, and touches no bus.
-lamp-air limit-clock lowers the bus's clock to 100 kHz, the most the sensor takes, and
-reads it back (as root, by lamp-air-clock.service); a bus already that slow is left.";
+pai-air once prints the sensor's name and one reading as JSON, and touches no bus.
+pai-air limit-clock lowers the bus's clock to 100 kHz, the most the sensor takes, and
+reads it back (as root, by pai-air-clock.service); a bus already that slow is left.";
 
 fn log(line: &str) {
-    let _ = writeln!(std::io::stderr(), "lamp-air: {line}");
+    let _ = writeln!(std::io::stderr(), "pai-air: {line}");
 }
 
 #[derive(Debug, PartialEq)]
@@ -315,7 +315,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-air: {why}\n{USAGE}");
+            eprintln!("pai-air: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
@@ -361,7 +361,7 @@ fn main() -> ExitCode {
         match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("lamp-air: {error}");
+                eprintln!("pai-air: {error}");
                 ExitCode::FAILURE
             }
         }
@@ -369,7 +369,7 @@ fn main() -> ExitCode {
     #[cfg(not(target_os = "linux"))]
     {
         eprintln!(
-            "lamp-air: the sensor on I2C bus {} is read on the lamp's Linux",
+            "pai-air: the sensor on I2C bus {} is read on the lamp's Linux",
             arguments.bus_number
         );
         ExitCode::FAILURE
@@ -401,14 +401,14 @@ mod tests {
             }
         );
         assert_eq!(
-            of("--bus-number 3 --bus-root /run/lampos-bus")
+            of("--bus-number 3 --bus-root /run/pai-bus")
                 .unwrap()
                 .unwrap(),
             Arguments {
                 once: false,
                 limit_clock: false,
                 bus_number: 3,
-                bus: Some("/run/lampos-bus".into())
+                bus: Some("/run/pai-bus".into())
             }
         );
         assert_eq!(

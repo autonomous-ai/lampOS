@@ -1,4 +1,4 @@
-//! lamp-world: reads the senses' topics, keeps one snapshot of the moment
+//! pai-world: reads the senses' topics, keeps one snapshot of the moment
 //! and says it on `world/state`, at once on a change and once a second
 //! (`docs/world.md`, #9154). It runs until SIGTERM or SIGINT, and then says
 //! that it stops on purpose.
@@ -16,13 +16,13 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "world";
-const USAGE: &str = "usage: lamp-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
-  --bus-root  the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)\n\
+const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
+  --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --zone      the lamp's zone for its quiet hours (default system)";
 /// Nothing waiting on any topic: rest this long before looking again.
 const REST: Duration = Duration::from_millis(50);
-/// How often lamp-world says how it is on `diagnostics`: once a second, as
-/// the topic asks. lamp-health takes a part not heard from for 5 s as stale.
+/// How often pai-world says how it is on `diagnostics`: once a second, as
+/// the topic asks. pai-health takes a part not heard from for 5 s as stale.
 const DIAGNOSTIC_US: u64 = 1_000_000;
 
 fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
@@ -54,10 +54,10 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
     // unknown.
     let boot = kernel_boot_id();
     if boot.is_none() {
-        eprintln!("lamp-world: this boot's id cannot be read: the slide is never told");
+        eprintln!("pai-world: this boot's id cannot be read: the slide is never told");
     }
     eprintln!(
-        "lamp-world: started, {} topics read, world/state said on change and once a second",
+        "pai-world: started, {} topics read, world/state said on change and once a second",
         ears.len()
     );
     while !stop.load(Ordering::Relaxed) {
@@ -96,17 +96,17 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
             thread::sleep(REST);
         }
     }
-    // Stopped on purpose: lamp-health forgets the part rather than count
+    // Stopped on purpose: pai-health forgets the part rather than count
     // its silence as a part that stopped working.
     let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
-    eprintln!("lamp-world: stopped on purpose");
+    eprintln!("pai-world: stopped on purpose");
     Ok(())
 }
 
 fn main() -> ExitCode {
-    let mut root = std::env::var_os("LAMP_BUS_ROOT")
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/run/lampos-bus"));
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let mut zone = String::from("system");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -120,13 +120,13 @@ fn main() -> ExitCode {
         }
     }
     if !root.is_absolute() {
-        eprintln!("lamp-world: --bus-root must be absolute\n{USAGE}");
+        eprintln!("pai-world: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
     match run(root, &zone) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-world: stopped: {error}");
+            eprintln!("pai-world: stopped: {error}");
             ExitCode::FAILURE
         }
     }

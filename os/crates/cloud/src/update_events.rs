@@ -19,11 +19,11 @@
 //! own screen, not the backend's alerts.
 //!
 //! `update/status` is looked at every [`EVERY`], connected or not, and what
-//! is owed is kept in [`FILE`] in lamp-cloud's state folder: a round that
-//! switches lamp-cloud restarts it mid-round, and the end must still go.
+//! is owed is kept in [`FILE`] in pai-cloud's state folder: a round that
+//! switches pai-cloud restarts it mid-round, and the end must still go.
 //! Each event is sent only while connected and kept until the broker's ack
 //! (sent again on the next connection otherwise), as `onboarding.done` is;
-//! once acked it is never sent again. A round whose end lamp-cloud never
+//! once acked it is never sent again. A round whose end pai-cloud never
 //! saw (lamp-update stopped mid-round, and a later round began) ends as
 //! `other`, so the app is not left "Updating". Off unless [`ENVIRONMENT`]
 //! is `on`, with a state folder; `system.info` then says
@@ -54,7 +54,7 @@ const MOST: usize = 4;
 /// [`FILE`]'s path while the switch is on, set once at start ([`switch`]).
 static KEPT_IN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-/// Turns it on, kept in `file`, or off (`None`): lamp-cloud's start, with
+/// Turns it on, kept in `file`, or off (`None`): pai-cloud's start, with
 /// the switch on and a state folder.
 pub fn switch(file: Option<PathBuf>) {
     *KEPT_IN
@@ -469,7 +469,7 @@ mod tests {
         assert!(events.handed(R, Which::Started).contains("handed"));
         assert!(events.due().is_empty());
         assert!(events.acked(R, Which::Started).ends_with("kept"));
-        // The switch restarts lamp-cloud mid-round: nothing owed again.
+        // The switch restarts pai-cloud mid-round: nothing owed again.
         let mut again = Events::new(file.clone());
         again.look(t, R + 9_000, || Some(status("watching", 813, BEFORE)));
         assert!(again.due().is_empty());

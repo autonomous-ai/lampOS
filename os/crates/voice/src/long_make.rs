@@ -6,10 +6,10 @@
 //!   answer [`RUN_ON_AFTER`] after its waiting line: the lamp says
 //!   [`RUN_ON_LINE`] once, in place of the long-wait line, and the voice
 //!   turn ends ([`let_go`]); the person is free to talk about anything.
-//! - **It runs on** in lamp-tasks, up to [`MAKE_WITHIN`] (10 minutes), for
+//! - **It runs on** in pai-tasks, up to [`MAKE_WITHIN`] (10 minutes), for
 //!   a make marked "may run on" alone (`"may_run_on":true` on its line,
 //!   `pai_tasks::skill_make::RUN_ON_MOST_WITHIN`); every other make keeps
-//!   lamp-tasks' `MOST_WITHIN`, also 10 minutes since #7245, its voice turn
+//!   pai-tasks' `MOST_WITHIN`, also 10 minutes since #7245, its voice turn
 //!   waiting for it. One at a time: a second make ask while one runs is told
 //!   [`still_making_line`], nothing made. Each make's news keeps a mark of
 //!   its own in [`FILE`] ([`marks`]), so a later make never takes an untold
@@ -33,7 +33,7 @@
 //!   put on then, its person is told why ([`not_on_line`]). One with code of
 //!   its own goes on the same way, by its yes's path with no yes asked, only
 //!   as a finished make's would (`made_skill::code_goes_on_at_once`); one
-//!   that keeps its yes (every one while `LAMP_MADE_CODE_ON_AT_ONCE` is
+//!   that keeps its yes (every one while `PAI_MADE_CODE_ON_AT_ONCE` is
 //!   off; one that sends, or with the camera, the microphone or hearing,
 //!   always) is read back as an app make's is, its yes awaited, never said
 //!   on; one the lamp can't run is said ready and off. One that clashes is
@@ -60,7 +60,7 @@ pub const RUN_ON_AFTER: Duration = Duration::from_secs(60);
 /// Said once, at [`RUN_ON_AFTER`]; the voice turn ends after it.
 pub const RUN_ON_LINE: &str = "This one's taking a while. I'll tell you when it's ready.";
 /// The longest a make that may run on goes on, its repairs included
-/// (lamp-tasks' `RUN_ON_MOST_WITHIN`).
+/// (pai-tasks' `RUN_ON_MOST_WITHIN`).
 pub const MAKE_WITHIN: Duration = Duration::from_secs(600);
 /// The longest one of its answers is waited for: a repair is begun only
 /// while one more still ends within [`MAKE_WITHIN`].
@@ -293,7 +293,7 @@ fn marks_in(directory: &Path, now_ms: u64) -> Vec<State> {
         })
         .collect();
     if ran_out {
-        eprintln!("lamp-voice: a long make's mark ran out with nobody to settle it: kept so");
+        eprintln!("pai-voice: a long make's mark ran out with nobody to settle it: kept so");
         write_all(directory, &marks);
     }
     marks
@@ -335,14 +335,14 @@ fn write_all(directory: &Path, marks: &[State]) {
         std::fs::rename(&new, directory.join(FILE))
     });
     if let Err(error) = kept {
-        eprintln!("lamp-voice: a long make's mark was not kept: {error}");
+        eprintln!("pai-voice: a long make's mark was not kept: {error}");
     }
 }
 
 /// As the second route's worker starts: a make marked `making` was cut by
 /// the restart, and its person is told so once ([`not_finished_line`]).
-/// A known limit: its run in lamp-tasks isn't stopped, and may go on up to
-/// [`WRITE_WITHIN`] for an answer thrown away, lamp-tasks refusing a new
+/// A known limit: its run in pai-tasks isn't stopped, and may go on up to
+/// [`WRITE_WITHIN`] for an answer thrown away, pai-tasks refusing a new
 /// make `busy` until then (`docs/skills.md`).
 pub fn after_start(directory: &Path, now_ms: u64) {
     crate::made_skill::index_locked(directory, || after_start_in(directory, now_ms));
@@ -363,7 +363,7 @@ fn after_start_in(directory: &Path, now_ms: u64) {
         }
     }
     if cut {
-        eprintln!("lamp-voice: a long make was cut by a restart: its person is told so");
+        eprintln!("pai-voice: a long make was cut by a restart: its person is told so");
         write_all(directory, &marks);
     }
 }
@@ -477,7 +477,7 @@ impl Drop for CutAtDrop {
     fn drop(&mut self) {
         if self.waiting && cut(self.request, crate::app_make::now_unix_ms()) {
             eprintln!(
-                "lamp-voice: request {}: a long make's turn was cut before its minute: it runs on, marked making",
+                "pai-voice: request {}: a long make's turn was cut before its minute: it runs on, marked making",
                 self.request
             );
         }
@@ -572,7 +572,7 @@ fn settled_in(directory: &Path, made: Result<(&str, &str), bool>, now_ms: u64) {
     let outcome = match made {
         Ok((name, sha256)) => {
             crate::made_skill::mark(directory, sha256, READY_UNTOLD, Some(json!(true)));
-            eprintln!("lamp-voice: a long make was made: kept off until its person hears it");
+            eprintln!("pai-voice: a long make was made: kept off until its person hears it");
             // The same package made again is told once.
             marks.retain(
                 |state| !matches!(state, State::Made { sha256: kept, .. } if kept == sha256),
@@ -584,7 +584,7 @@ fn settled_in(directory: &Path, made: Result<(&str, &str), bool>, now_ms: u64) {
         }
         Err(ran_out) => {
             eprintln!(
-                "lamp-voice: a long make made nothing ({}): its person is told so",
+                "pai-voice: a long make made nothing ({}): its person is told so",
                 if ran_out { "ran out" } else { "failed" }
             );
             State::NotMade {
@@ -617,9 +617,7 @@ pub fn dropped(directory: &Path, now_ms: u64) {
         let before = marks.len();
         marks.retain(|state| !matches!(state, State::Making { .. }));
         if marks.len() != before {
-            eprintln!(
-                "lamp-voice: a long make was declined while it ran on: its mark goes, untold"
-            );
+            eprintln!("pai-voice: a long make was declined while it ran on: its mark goes, untold");
             write_all(directory, &marks);
         }
     });
@@ -636,7 +634,7 @@ pub fn still_making(directory: &Path, now_ms: u64) -> Option<Value> {
         return None;
     };
     let line = still_making_line(name.as_deref());
-    eprintln!("lamp-voice: a make asked while a long make runs on: told so, nothing made");
+    eprintln!("pai-voice: a make asked while a long make runs on: told so, nothing made");
     Some(json!({
         "error": "a skill is still being made; one is made at a time",
         "next": format!("Say only this, in the language of the conversation, and nothing else: {line}"),
@@ -756,7 +754,7 @@ fn write_offers(directory: &Path, offers: &std::collections::BTreeMap<String, u3
             std::fs::rename(&new, directory.join(OFFERS_FILE))
         });
     if let Err(error) = kept {
-        eprintln!("lamp-voice: a long make's offers were not kept: {error}");
+        eprintln!("pai-voice: a long make's offers were not kept: {error}");
     }
 }
 
@@ -806,7 +804,7 @@ impl Tells {
                 if !removed(directory, state) {
                     return true;
                 }
-                eprintln!("lamp-voice: a long make's skill was removed: its mark goes quietly");
+                eprintln!("pai-voice: a long make's skill was removed: its mark goes quietly");
                 if let Some(key) = key(state) {
                     let _ = take(directory, &key, now_ms);
                 }
@@ -925,11 +923,11 @@ fn ready_on_with(name: &str, also: &str) -> String {
 
 /// Whether the ready skill `made`, its telling heard whole, goes on then
 /// ([`heard`]): with no code of its own and no clash; or with code that may
-/// go on with no yes (`LAMP_MADE_CODE_ON_AT_ONCE`,
+/// go on with no yes (`PAI_MADE_CODE_ON_AT_ONCE`,
 /// [`crate::made_skill::code_goes_on_at_once`], by the path a yes puts it
 /// on by, `make_skill_local::code_on_at_once`), exactly as a finished make
 /// does. One that keeps its yes (Twelve's P2 on #7774: every skill with
-/// code while `LAMP_MADE_CODE_ON_AT_ONCE` is off; one that sends, or with
+/// code while `PAI_MADE_CODE_ON_AT_ONCE` is off; one that sends, or with
 /// the camera, the microphone or hearing, always) is never put on here.
 fn goes_on_once_heard(
     keeping: &crate::made_skill::Keeping,
@@ -983,7 +981,7 @@ pub fn told(
     // taken.
     if crate::skill_write_yes::awaited(now) || crate::made_clash::awaited(now) {
         eprintln!(
-            "lamp-voice: request {request}: a long make's news waits: a yes or a clash's choice is still awaited"
+            "pai-voice: request {request}: a long make's news waits: a yes or a clash's choice is still awaited"
         );
         offer_given_back(directory, asked);
         return "(Nobody has spoken. Say nothing, and call nothing.)".to_owned();
@@ -994,7 +992,7 @@ pub fn told(
                 // Removed in the app since: its mark goes quietly, never
                 // told "couldn't finish" (El's P3 on #7774).
                 eprintln!(
-                    "lamp-voice: request {request}: a long make's skill is gone: its mark goes quietly"
+                    "pai-voice: request {request}: a long make's skill is gone: its mark goes quietly"
                 );
                 let _ = take(directory, asked, now_ms);
                 return "(Nobody has spoken. Say nothing, and call nothing.)".to_owned();
@@ -1008,7 +1006,7 @@ pub fn told(
             let on = crate::made_skill::is_on(directory, &sha256);
             if !on && made.uses.code && !crate::made_skill::scripts_on() {
                 eprintln!(
-                    "lamp-voice: request {request}: a long make's skill with code is told ready and off: this lamp runs no skill's code"
+                    "pai-voice: request {request}: a long make's skill with code is told ready and off: this lamp runs no skill's code"
                 );
                 return say_only(&format!(
                     "{} {}",
@@ -1017,7 +1015,7 @@ pub fn told(
                 ));
             }
             // Code that keeps its yes (every skill with code while
-            // `LAMP_MADE_CODE_ON_AT_ONCE` is off; one that sends, or with the
+            // `PAI_MADE_CODE_ON_AT_ONCE` is off; one that sends, or with the
             // camera, the microphone or hearing, always): never said on nor
             // put on with no yes, as a finished make's isn't (Twelve's 19:40
             // P2 on #7774). Said back as an app make's is
@@ -1032,7 +1030,7 @@ pub fn told(
                 );
                 crate::tools::walk_runtime::long_approval(&made.sha256, &id);
                 eprintln!(
-                    "lamp-voice: request {request}: a long make's skill with code that keeps its yes is told ready and said back; its yes is awaited"
+                    "pai-voice: request {request}: a long make's skill with code that keeps its yes is told ready and said back; its yes is awaited"
                 );
                 return format!(
                     "(Nobody has spoken. {} {})",
@@ -1049,7 +1047,7 @@ pub fn told(
                 if !clashes.is_empty() {
                     let asked = crate::made_clash::asked(keeping, &made, &clashes, request, now);
                     eprintln!(
-                        "lamp-voice: request {request}: a long make's skill is told ready; it clashes, so the person is asked"
+                        "pai-voice: request {request}: a long make's skill is told ready; it clashes, so the person is asked"
                     );
                     return format!(
                         "(Nobody has spoken. Say first, in the language of the conversation: \
@@ -1060,7 +1058,7 @@ pub fn told(
                 }
             }
             eprintln!(
-                "lamp-voice: request {request}: a long make's skill is told ready and on, in one line; it goes on once heard whole"
+                "pai-voice: request {request}: a long make's skill is told ready and on, in one line; it goes on once heard whole"
             );
             // #8180: a tried skill is said with what its try did.
             let ready = crate::made_skill::tried_line(&made, "")
@@ -1069,7 +1067,7 @@ pub fn told(
         }
         State::NotMade { name, why, .. } => {
             eprintln!(
-                "lamp-voice: request {request}: a long make that made nothing ({}) is told",
+                "pai-voice: request {request}: a long make that made nothing ({}) is told",
                 why.word()
             );
             say_only(&not_finished_line(name.as_deref()))
@@ -1079,12 +1077,12 @@ pub fn told(
         } => {
             if crate::made_skill::kept_by_sha256(directory, &sha256).is_none() {
                 eprintln!(
-                    "lamp-voice: request {request}: a long make's skill is gone: its mark goes quietly"
+                    "pai-voice: request {request}: a long make's skill is gone: its mark goes quietly"
                 );
                 let _ = take(directory, asked, now_ms);
                 return "(Nobody has spoken. Say nothing, and call nothing.)".to_owned();
             }
-            eprintln!("lamp-voice: request {request}: a long make's skill not put on is told why");
+            eprintln!("pai-voice: request {request}: a long make's skill not put on is told why");
             say_only(&not_on_line(&name, &why))
         }
         State::Making { .. } => text,
@@ -1160,7 +1158,7 @@ pub fn heard(
     else {
         return;
     };
-    eprintln!("lamp-voice: a long make's news was heard whole: told once");
+    eprintln!("pai-voice: a long make's news was heard whole: told once");
     match state {
         State::Made { sha256, .. } => {
             let made = crate::made_skill::kept_by_sha256(directory, &sha256);
@@ -1176,7 +1174,7 @@ pub fn heard(
             match (made, not_on) {
                 (Some(made), Some(why)) => {
                     eprintln!(
-                        "lamp-voice: a long make's skill, told ready, was not put on: {why}; its person is told why"
+                        "pai-voice: a long make's skill, told ready, was not put on: {why}; its person is told why"
                     );
                     replace(
                         directory,
@@ -1221,7 +1219,7 @@ pub fn heard_here(told: String) {
         return;
     };
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-long-make".into())
+        .name("pai-voice-long-make".into())
         .spawn(move || {
             heard(&keeping, &told, crate::app_make::now_unix_ms(), |made| {
                 if made.uses.code {
@@ -1232,7 +1230,7 @@ pub fn heard_here(told: String) {
             });
         });
     if spawned.is_err() {
-        eprintln!("lamp-voice: a long make's news was heard, but no thread was had to act on it");
+        eprintln!("pai-voice: a long make's news was heard, but no thread was had to act on it");
     }
 }
 

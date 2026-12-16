@@ -6,7 +6,7 @@
 //!
 //! ```sh
 //! cargo run --locked --release -p pai-gemini --example early_end_probe -- \
-//!     /etc/lampOS/voice/provider.json SPEECH_DIR [--dry-run]
+//!     /etc/pai/voice/provider.json SPEECH_DIR [--dry-run]
 //! ```
 //!
 //! The provider file is the voice's own, read as it is (fields a probe does

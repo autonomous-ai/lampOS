@@ -14,14 +14,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_OUTPUT_CAPS";
+pub const ENVIRONMENT: &str = "PAI_OUTPUT_CAPS";
 pub const FLAG: &str = "--output-caps";
 /// At most one bounded latest-value read per 20 ms, on an intake thread.
 /// A tighter accepted limit blanks the ring in that same worker pass.
 pub const LOOK_EVERY_US: u64 = 20_000;
 
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -291,7 +291,7 @@ mod tests {
             |m: &mut Message| m.header.seq += 1,
             |m: &mut Message| m.header.at_us += 1,
             |m: &mut Message| m.header.kind = Kind::Event,
-            |m: &mut Message| m.header.type_name = Some("lamp_msgs/Light".into()),
+            |m: &mut Message| m.header.type_name = Some("pai_msgs/Light".into()),
             |m: &mut Message| m.header.at_unix_ms += 10_000,
             |m: &mut Message| m.header.expires_ms = None,
             |m: &mut Message| m.expired = true,

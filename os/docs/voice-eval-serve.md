@@ -1,11 +1,11 @@
 # Serve-session conversation runner
 
 Status 2026-10-11 (Agent 2): implemented and tested offline only. The runner
-has driven a fake `lamp-voice serve` through the real `lamp-session` relay on one
+has driven a fake `pai-voice serve` through the real `lamp-session` relay on one
 Mac and a Linux VM. It has **not** run against a Lamp, a real provider or the
 iMac speakers. Nothing below is an acoustic, latency or quality result.
 
-One attempt is one supervised `lamp-voice serve` runtime and one provider
+One attempt is one supervised `pai-voice serve` runtime and one provider
 session. It carries a whole pre-registered conversation of up to 20
 context-linked turns. Every stimulus is cached speech: the runner never renders
 audio and never replays a prompt. Every attempt, including a failed or
@@ -27,8 +27,8 @@ Runtime policy is forwarded typed and validated. The fields are
 `turn_taking`, `reference_clock`, `reference_recovery`, `playout_start_ms` and
 `provider_continuation`, in the config or as the same `lamp-session` flags.
 
-- Each value is parsed with lamp-voice's own types.
-- The whole set is checked with lamp-voice's own `DirectedOptions` rules, on the
+- Each value is parsed with pai-voice's own types.
+- The whole set is checked with pai-voice's own `DirectedOptions` rules, on the
   Mac and again in the relay before any child starts. For example, bounded
   recovery without a masking policy is refused.
 - An omitted field passes nothing, so the default child argv is unchanged.
@@ -40,28 +40,28 @@ the owner, 19 Oct 19:3x, every voice test runs on the second route, and Live
 only for a comparison the first builder names on #1712.
 
 - `voice_route` is `"second"` (the default) or `"live"` (`--voice-route` to
-  `lamp-session`). The relay sets `LAMP_VOICE_ROUTE` (`second`, or `gemini`
+  `lamp-session`). The relay sets `PAI_VOICE_ROUTE` (`second`, or `gemini`
   for live) in the runtime's environment, not its argv.
-- `runtime_env` holds the `LAMP_*` settings the voice reads, copied from the
+- `runtime_env` holds the `PAI_*` settings the voice reads, copied from the
   lamp's voice unit (`--runtime-env NAME=VALUE`, each name once). The second
-  route needs `LAMP_VOICE_SECOND_CONFIG`, and takes its switches
-  (`LAMP_SECOND_CHAT`, `LAMP_SECOND_SEARCH`, `LAMP_SECOND_SPEECH`, ...) from
-  here. `LAMP_VOICE_ROUTE` itself is set only by `voice_route`. The values
+  route needs `PAI_VOICE_SECOND_CONFIG`, and takes its switches
+  (`PAI_SECOND_CHAT`, `PAI_SECOND_SEARCH`, `PAI_SECOND_SPEECH`, ...) from
+  here. `PAI_VOICE_ROUTE` itself is set only by `voice_route`. The values
   travel on the relay's command line, which a process list shows, so a name
   ending in `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD` is refused (the first
   builder on #1916); keys come by `LoadCredential`, below.
-- A run on the second route without `LAMP_VOICE_SECOND_CONFIG` is refused on
-  the Mac before anything starts on the lamp. lamp-voice would refuse it at
+- A run on the second route without `PAI_VOICE_SECOND_CONFIG` is refused on
+  the Mac before anything starts on the lamp. pai-voice would refuse it at
   start too. A fixture run refuses both fields.
 - **Keys** (the first builder, #1722, 20:08): the second route reads its keys
   from the voice unit's systemd credentials (`CREDENTIALS_DIRECTORY`), so a
   `lamp-session` started over plain SSH has none.
-  - Once the attended pilot unit (`lamp-voice-pilot@.service`) is on the second
+  - Once the attended pilot unit (`pai-voice-pilot@.service`) is on the second
     route (step 2 on #1712), a run uses that unit: it carries the voice unit's
     `LoadCredential` lines, and that's the way to keep.
   - Until then, the `lamp_command` starts `lamp-session` in a transient unit
     with the same lines, as the first builder's probes run:
-    `systemd-run --wait --pipe --collect -p LoadCredential=gemini.key:/etc/lampOS/voice/second-llm.key -p LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key … lamp-session …`.
+    `systemd-run --wait --pipe --collect -p LoadCredential=gemini.key:/etc/pai/voice/second-llm.key -p LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key … lamp-session …`.
   - Never copy a key, pass one in the environment or on the command line, or
     read one into a file the run keeps.
 
@@ -83,7 +83,7 @@ It contains no secrets: the SSH target is a placeholder, and the provider path
 is the template's path, not its content. The serve child then runs:
 
 ```text
-lamp-voice serve PROVIDER OUT --noise-suppression off --turn-taking duplex --reference-clock capture
+pai-voice serve PROVIDER OUT --noise-suppression off --turn-taking duplex --reference-clock capture
   --reference-recovery off --playout-start-ms 200 --provider-continuation kept-start
   --cue-socket WORK/cue.sock --ring-channel-ceiling 12
 ```
@@ -338,11 +338,11 @@ In addition to the proposed `input_availability`, `provider_link` and
   it just validated, `provider_link_current`. It is a fresh `provider_link`
   cue, never a re-stamped old record.
 
-Both are separate lamp-voice proposal commits.
+Both are separate pai-voice proposal commits.
 
 ## Offline controls
 
-These ran through the real relay process, lamp-voice's own `CueSink` and the
+These ran through the real relay process, pai-voice's own `CueSink` and the
 fake serve runtime and player, one attempt at a time. The 100 ms bound was
 unchanged; no lease was widened.
 
@@ -365,7 +365,7 @@ unchanged; no lease was widened.
 
 ## Limits
 
-- The fake runtime is a policy simulation of serve's shape, not lamp-voice. The
+- The fake runtime is a policy simulation of serve's shape, not pai-voice. The
   real serve path additionally needs the physical privacy worker, Gemini and
   hardware.
 - The prepared observer has not run in this runner against the iMac speakers.
@@ -390,7 +390,7 @@ expiry and refuses readiness.
 ## Microphone comparison option
 
 The physical configuration can set `"microphone": "mic1"` to forward the typed
-`--microphone mic1` option to lamp-voice. Omission leaves the original command
+`--microphone mic1` option to pai-voice. Omission leaves the original command
 unchanged and uses its mic2 default. No mixer is changed by the runner. Use an
 independent room recorder, retain the selected role in the report, and keep this
 cohort separate from mic2 and direct-human results. See [microphone topology](microphone-topology.md).

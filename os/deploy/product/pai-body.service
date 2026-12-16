@@ -1,0 +1,91 @@
+# lampOS body: all motion; it alone owns the servo port (lampOS/docs/body.md).
+# The product unit (lampOS/docs/install.md). Its poses are this lamp's own, measured on it, in
+# /etc/pai/body/lamp.env as BODY_POSES="--home .. --folded-arm .. --stand .. --pitch-window ..
+# --torque on" (pai-body-measure at the factory) and any other option only this lamp needs; its
+# --gaze is added once measured with a face, and until then it looks with the product's turn
+# (#8344). Without that file the body does not start: a body
+# never moves on poses measured on another lamp.
+# A body that stopped itself three times in ten minutes stays stopped until someone has looked.
+[Unit]
+Description=lampOS body (pai-body)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/body
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-voice.service
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=5
+# READY=1 comes after a power-up fold and wake (#5693), up to ~109 s found in an odd pose; before each
+# move the body sends EXTEND_TIMEOUT_USEC sized to it. This is the backstop under that, not the budget.
+TimeoutStartSec=180
+# Never root: the servo port's owner refuses a process that could bypass its lock.
+User=pai
+Group=pai
+SupplementaryGroups=dialout
+Slice=pai-parts.slice
+WorkingDirectory=/
+RuntimeDirectory=pai-body
+RuntimeDirectoryMode=0755
+# Its own state: under the strain guard, each joint's peaks of the day in peaks/ (#4501).
+# Shared with pai-body-measure's measured.env and the first stand's record, at the same mode.
+StateDirectory=pai-body
+StateDirectoryMode=0755
+# pai-control's state folder hidden (#6305): it keeps the owner's yes to a skill's task, which a part
+# running as lampos with no ProtectSystem=strict could otherwise write by hand. "-": the folder is
+# made at pai-control's first start, and a part started before it is not refused.
+InaccessiblePaths=-/var/lib/pai-control
+# pai-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
+InaccessiblePaths=-/run/pai-apps
+Environment=PAI_BUS=on
+Environment=PAI_EXPRESSION_BODY=on
+# A hand held on the head puts the lamp to sleep (#711): while the voice says so (voice/mute), the
+# body folds now, whoever is in front of it (#1362).
+Environment=PAI_HEAD_TOUCH=on
+# A long strain or a fast-warming joint sits the arm down; twice within an hour seats it until a head hold (#4501, #4899).
+# A lamp seated hot stands again by itself once cool (50 for 5 min), once an hour; a seat says one line (#7281).
+# A strain sit-down's rest ends folded until someone asks it up, a hot one once it has cooled (#7344, body.md).
+# "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
+# (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
+Environment=PAI_UNPLUG=on
+# The character's energy level, 1 to 5, sets how lively the lamp moves: pace, roll, lean, nods, gestures (#6893,
+# body.md "How lively it moves"); set on Body, Expression, Skills and Voice together. lamp-52e6 15 Nov, row-6893h:
+# level 5 PASS (https://github.com/autonomous-ai/lampOS/issues/6893#issuecomment-6885667954).
+# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its
+# shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).
+# A lamp with no --gaze of its own (every product lamp until it is measured with a face) looks with the product
+# camera's 760,555 instead of running with gaze off, so it turns to a face that calls it from a side desk (#8344, body.md).
+# The lamp's own reach map holds a pose that would leave it (#7513's switch-on, docs/switches.md; no map file: one line, the body as before).
+# A computer's move takes 90% of the hardware's range on the joints the map holds, only under it (#7513's switch-on; the same line in pai-control).
+EnvironmentFile=/etc/pai/body/lamp.env
+# --speed 300, Tuning::SPEED_CAP (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): Expression's offsets, the mood poses and gaze moves reach the head at this
+# rate, with the software acceleration six times it (720 -> 1800 counts/s^2); leans keep their 1.5 s and the arm's stand
+# and fold follow --stand-seconds. Measured on lamp-4ace through one spoken answer each, body/joint_states read 10 times
+# a second: at 120, 2 head swings of 2 degrees or more (its posture only); at 300, 6 of 3 to 7 degrees (the nods).
+# Body's exit reports, 17.6 min at 300 against 43 min at 120: single-step peaks pitch 328/281, roll 32/32, yaw 196/200,
+# arm 376,488/396,488; the strain bounds (pitch/roll/yaw 240/150/220 for six 20 ms steps in a row, arm 560 under
+# --force-limit 600) eased and retreated nothing at 300. The factory's first stand (deploy/factory/steps.sh) stays at
+# 120.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
+Restart=on-failure
+RestartSec=15s
+KillMode=mixed
+KillSignal=SIGTERM
+# A standing lamp folds down before it leaves.
+TimeoutStopSec=25s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-body
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=pai.target

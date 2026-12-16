@@ -9,7 +9,7 @@
 //! the lamp (the voice listening, thinking or speaking, or anything heard
 //! or said in the last 15 s, as the hello question knows it). While it
 //! holds the answer is `wait`, by the rule, and no model is asked. With
-//! `lamp-policy --rules` a second holds as it does: a rule the people at the
+//! `pai-policy --rules` a second holds as it does: a rule the people at the
 //! lamp kept about it speaking first ([`crate::rules`], #813), `news` by its
 //! `news` limits and anything else by the limits of either kind. Then one
 //! question, `good_moment`, from the progress question's own, put to the
@@ -67,7 +67,7 @@ pub const RULE_NO: f32 = 0.1;
 /// question is out.
 pub const REMINDER: &str = "reminder";
 
-/// How the question is asked (`lamp-policy --gate`).
+/// How the question is asked (`pai-policy --gate`).
 #[derive(Clone, Debug)]
 pub struct Options {
     /// How long one asking may take: at most [`MOST_ASKING`].
@@ -82,7 +82,7 @@ pub struct Options {
     /// (`--gate-by-rule`, the core loop #9152): the hard rules, the goals and
     /// the nudge budget, then [`fallback`]. Off unless set.
     pub by_rule: bool,
-    /// `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set is held
+    /// `PAI_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set is held
     /// only while the voice listens, thinks or speaks, or within
     /// [`REMINDER_QUIET`] after it stopped or a line was heard, not for the
     /// 15 s of quiet the lamp's own initiative waits for.
@@ -1893,7 +1893,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
+    /// `PAI_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
     /// reminder the person set is held only while the voice listens, thinks
     /// or speaks, or within `REMINDER_QUIET` after it stopped or a line was
     /// heard. In steady talk, at a pause of

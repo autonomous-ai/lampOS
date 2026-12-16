@@ -1065,7 +1065,7 @@ fn with_tools(
 
 /// An app's tools file (#8386): a manifest naming `tools.json` reads and the
 /// file is among the app's own. The path stays inside the app's folder; the
-/// file's contents are lamp-control's to check, so a bad one never stops this.
+/// file's contents are pai-control's to check, so a bad one never stops this.
 #[test]
 fn an_apps_tools_file_reads_and_stays_in_its_folder() {
     let tools = |manifest: &mut Value, files: &mut Files| {

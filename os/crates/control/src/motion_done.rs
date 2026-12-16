@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 /// How long a motion handed to the body may wait for it to begin: the body
 /// stands a folded lamp up first, which took more than 4 s on lamp-75c9
-/// (9 Nov, run3: a nod asked 11 s after lamp-body's start was still waiting
+/// (9 Nov, run3: a nod asked 11 s after pai-body's start was still waiting
 /// at 4 s), so past a stand-up with room to spare.
 pub const BEGIN_WITHIN_US: u64 = 10_000_000;
 /// The same, for the docs.

@@ -1,6 +1,6 @@
 //! What a lamp the strain guard seated says, once (#7281, `docs/body.md`,
 //! "The strain guard"): as it is seated, one fixed line through the voice's
-//! say service (`/run/lampos-say/say.sock`, `"exact": true`, so the voice
+//! say service (`/run/pai-say/say.sock`, `"exact": true`, so the voice
 //! says it in the owner's language from `language::FIXED_LINES`). The line
 //! is true: [`RESTS`] only when it will stand again by itself
 //! (`Glimpse::seat_rests`), [`WAITS`] when it waits for a touch. Never in
@@ -13,7 +13,7 @@ pub const RESTS: &str = "I'm a bit warm, so I'll rest a little while.";
 /// Said as a seat begins that waits for a person.
 pub const WAITS: &str = "I need a rest. Hold my head a second when you'd like me up.";
 /// The voice's say service, as the first stand asks it (`first_stand`).
-pub const SOCKET: &str = "/run/lampos-say/say.sock";
+pub const SOCKET: &str = "/run/pai-say/say.sock";
 const SKILL: &str = "body_seat";
 const PRIORITY: u8 = 5;
 const EXPIRES_MS: u64 = 120_000;
@@ -72,8 +72,8 @@ pub fn ask(socket: &std::path::Path, line: &'static str) {
             Ok::<_, std::io::Error>("no outcome".to_owned())
         })();
         match said {
-            Ok(outcome) => eprintln!("lamp-body: seated, said \"{line}\": {outcome}"),
-            Err(error) => eprintln!("lamp-body: seated, \"{line}\" not said: {error}"),
+            Ok(outcome) => eprintln!("pai-body: seated, said \"{line}\": {outcome}"),
+            Err(error) => eprintln!("pai-body: seated, \"{line}\" not said: {error}"),
         }
     });
 }

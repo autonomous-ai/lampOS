@@ -1,5 +1,5 @@
 //! What was said before a lone face was known follows that person (#2176,
-//! 5a), with `LAMP_MEMORY_EARLY_WORDS=on` and the Days memory. Off unless
+//! 5a), with `PAI_MEMORY_EARLY_WORDS=on` and the Days memory. Off unless
 //! set.
 //!
 //! The eyes take a few seconds to know a face. Until they do, what a person

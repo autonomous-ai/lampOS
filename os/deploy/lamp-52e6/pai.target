@@ -1,0 +1,15 @@
+# The lamp as one. Every lampOS part is PartOf this target, so
+#   systemctl start pai.target     starts the lamp's parts, in their order
+#   systemctl stop pai.target      stops them, in the reverse order
+#   systemctl restart pai.target   does both
+# A part belongs to the lamp once it is enabled (its [Install] says WantedBy=pai.target).
+# The lamp starts at power-up only once this target itself is enabled:
+#   systemctl enable pai.target
+# Copying the files in enables nothing (os/docs/keeper.md).
+[Unit]
+Description=lampOS: the lamp
+After=local-fs.target
+ConditionHost=lamp-52e6
+
+[Install]
+WantedBy=multi-user.target

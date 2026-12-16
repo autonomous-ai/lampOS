@@ -1,5 +1,5 @@
 //! Where a turn with a function call spends its time, measured against the
-//! model itself and nothing else (`lamp-voice provider-check CONFIG
+//! model itself and nothing else (`pai-voice provider-check CONFIG
 //! --tool-turns ROUNDS`, #799).
 //!
 //! On lamp-4ace on 2026-10-15 a plain answer began 0.87 to 1.45 s after the
@@ -32,7 +32,7 @@ use std::time::Duration;
 pub const PAUSE: Duration = Duration::from_secs(3);
 /// `--hand-overs` with one paired computer whose agent runs this engine
 /// (`claude`, `codex`); none without it (#6547).
-pub const COMPUTER_ENVIRONMENT: &str = "LAMP_HAND_OVERS_COMPUTER";
+pub const COMPUTER_ENVIRONMENT: &str = "PAI_HAND_OVERS_COMPUTER";
 /// The longest pause, after failures in a row.
 pub const MOST_PAUSE: Duration = Duration::from_secs(30);
 

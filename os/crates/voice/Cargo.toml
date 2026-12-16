@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-weather-skill = { path = "../weather-skill" }
 serde.workspace = true
 serde_json.workspace = true
@@ -26,7 +27,7 @@ pai-robot-file = { path = "../robot-file" }
 # The real light functions for `provider-check --tool-turns` (#6456).
 pai-actions = { path = "../actions" }
 # A made skill's read (#5288): the services it may read and how it is
-# said, from lamp-services' own catalogue (`pai_services::spoken`).
+# said, from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
 # This home's near-call bar, measured by onboarding (#1803).
 pai-near-call = { path = "../near-call" }
@@ -40,7 +41,7 @@ pai-local-time = { path = "../local-time" }
 pai-health = { path = "../health" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 # The second voice route's clients: the same pins and TLS setup (ring,
-# webpki roots) as `lamp-gemini` and `lamp-surround`, so no new package.
+# webpki roots) as `lamp-gemini` and `pai-surround`, so no new package.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 flate2 = "=1.1.11"
@@ -60,7 +61,7 @@ webpki-roots = "1"
 base64 = "=0.22.1"
 # A look's frame from camera/image too large for a full look's bytes, shrunk
 # to fit (`look_topic::fit`, #10152): the pure Rust JPEG decoder
-# and encoder lamp-eyes and lamp-seen pin, so the lock gains no package.
+# and encoder pai-eyes and pai-seen pin, so the lock gains no package.
 zune-jpeg = "=0.4.21"
 jpeg-encoder = "=0.7.1"
 rustix = { version = "=1.1.5", features = ["fs", "process", "net", "pipe", "stdio", "event", "time", "thread"] }
@@ -68,11 +69,11 @@ sonora-agc2 = "=0.2.0"
 sonora-simd = "=0.2.0"
 signal-hook = { version = "=0.4.4", default-features = false }
 # A skill made by voice is held to what a made skill may use (`made_skill`,
-# #1685), as `lamp-skills` reads `skill.toml`: the same version and features.
+# #1685), as `pai-skills` reads `skill.toml`: the same version and features.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # A kept fact held against the words heard (`remember::heard`, #2176), and
 # `forget {about}` folding words as the memory's search does (#2176): the
-# version `lamp-memory` already builds, so no new package.
+# version `pai-memory` already builds, so no new package.
 unicode-normalization = "0.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -86,9 +87,9 @@ gpiocdev = "=0.8.0"
 thread-priority = "=3.1.1"
 
 [features]
-# The virtual lamp's builds only (lamp-sim, its container and its native
+# The virtual lamp's builds only (pai-sim, its container and its native
 # bundle): take a look's still and the eyes' camera/image file may be under
-# the folder LAMP_SIM_RUN_DIR names in place of /run (`look_topic::still_file`,
+# the folder PAI_SIM_RUN_DIR names in place of /run (`look_topic::still_file`,
 # `look_topic::eyes_image`). Never in a product build.
 sim-paths = []
 
@@ -130,5 +131,5 @@ name = "stop_words_stt_replay"
 test = true
 
 [[bin]]
-name = "lamp-voice"
+name = "pai-voice"
 path = "src/main.rs"

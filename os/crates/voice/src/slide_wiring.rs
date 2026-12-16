@@ -2,12 +2,12 @@
 //! privacy line (#9865). It reads v1's slide only: active-low chip 1 line 9,
 //! pulled up, and only once the board is positively v1 ([`Board::V1`]).
 //! Until then, and on any other wiring, it opens no line and reports muted,
-//! so the voice stays muted until lamp-controls owns the slide
-//! (`LAMP_PRIVACY_CONTROLS=on`), which reads it as the factory wrote it. The
+//! so the voice stays muted until pai-controls owns the slide
+//! (`PAI_PRIVACY_CONTROLS=on`), which reads it as the factory wrote it. The
 //! slide is never read with the wrong polarity.
 
 /// The lamp's own pins file, as the factory and the updater keep it.
-pub const PINS: &str = "/etc/lampOS/controls/controls-pins.json";
+pub const PINS: &str = "/etc/pai/controls/controls-pins.json";
 
 /// Where the board's USB devices are listed.
 pub const USB_DEVICES: &str = "/sys/bus/usb/devices";

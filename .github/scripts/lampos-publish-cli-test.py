@@ -22,6 +22,16 @@ SOURCE = Path(__file__).resolve().parents[2]
 UPDATER = None
 
 
+def fixture_names(source):
+    # The real CLI uses the checkout's package list. Keep the expected
+    # release membership independent of how the publisher classifies it.
+    groups = json.loads((source / "os/deploy/package-binaries.json").read_bytes())
+    prefix = "pai-" if "pai-voice" in groups["core"] else "lamp-"
+    retained = {"lamp-update", prefix + "voice", prefix + "body-measure", prefix + "body-mood"}
+    excluded = {prefix + "station", "schedule_check", "replay_cost"}
+    return retained, excluded
+
+
 class LocalCommands(T.FakeCommands):
     def __init__(self):
         super().__init__(None)
@@ -72,7 +82,8 @@ class CliTests(unittest.TestCase):
         self.artifact.mkdir()
         shutil.copyfile(UPDATER, self.artifact / "lamp-update")
         (self.artifact / "lamp-update").chmod(0o600)  # Downloaded artifact loses executable mode.
-        for name in sorted((T.RETAINED | T.EXCLUDED) - {"lamp-update"}):
+        self.retained, self.excluded = fixture_names(SOURCE)
+        for name in sorted((self.retained | self.excluded) - {"lamp-update"}):
             (self.artifact / name).write_bytes(b"test-only payload, never executed\n")
         (self.artifact / "SHA256SUMS").write_text("".join(f"{P.digest(path)}  {path.name}\n" for path in sorted(self.artifact.iterdir())))
         (self.artifact / "TREE").write_text(T.TREE + "\n")  # what the fake git answers for SHA^{tree}
@@ -124,7 +135,7 @@ class CliTests(unittest.TestCase):
         receipt = self.publish()
         self.assertEqual(receipt["sequence"], 10)
         release = self.fake.release_map[receipt["published"]]
-        T.assert_release_subset(self, self.artifact, release["assets"])
+        T.assert_release_subset(self, self.artifact, release["assets"], self.retained, self.excluded)
         self.assertEqual(P.tree_info(self.artifact), original)
         manifest = json.loads(release["assets"]["manifest.json"]["data"])
         self.assertIn("lamp-product-skills", {file["name"] for file in manifest["files"]})
@@ -135,7 +146,7 @@ class CliTests(unittest.TestCase):
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
     def test_real_excluded_artifact_tampering_refuses_before_execution(self):
-        for name in sorted(T.EXCLUDED):
+        for name in sorted(self.excluded):
             with self.subTest(name=name):
                 original = (self.artifact / name).read_bytes()
                 try:

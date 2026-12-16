@@ -1,5 +1,5 @@
 //! `waiting-cuts` (#1866): waiting answers held, cut and kept, on both voice
-//! routes, from `journalctl -u lamp-voice -o short-iso` and, read only, the
+//! routes, from `journalctl -u pai-voice -o short-iso` and, read only, the
 //! session records of the same runs
 //! (`<sessions>/<invocation>/metadata/events-*.jsonl`).
 //!
@@ -24,7 +24,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-pub const SESSIONS: &str = "/var/lib/lampOS/voice/sessions";
+pub const SESSIONS: &str = "/var/lib/pai/voice/sessions";
 const ROUTES: [&str; 2] = ["live", "second"];
 /// A follow-up is short under this many speech blocks
 /// (`pai_voice::not_speech::SHORT_BLOCKS`).
@@ -64,112 +64,112 @@ const JOURNAL: &[Pattern] = &[
     p(
         "route_second_only",
         None,
-        "lamp-voice: the voice route is second only (LAMP_VOICE_ROUTE=second)",
+        "pai-voice: the voice route is second only (PAI_VOICE_ROUTE=second)",
         true,
         None,
     ),
     p(
         "second_route_worker_exited",
         None,
-        "lamp-voice: the second voice route's worker exited",
+        "pai-voice: the second voice route's worker exited",
         true,
         None,
     ),
     p(
         "wait_words_ready",
         None,
-        "lamp-voice: wait words: a sound while an answer waits is judged by its words",
+        "pai-voice: wait words: a sound while an answer waits is judged by its words",
         true,
         None,
     ),
     p(
         "wait_words_unavailable",
         None,
-        "lamp-voice: LAMP_WAIT_KEEPS_ANSWER=words has no speech-to-text",
+        "pai-voice: PAI_WAIT_KEEPS_ANSWER=words has no speech-to-text",
         true,
         None,
     ),
     p(
         "wait_words_unavailable",
         None,
-        "lamp-voice: wait words are not heard",
+        "pai-voice: wait words are not heard",
         true,
         None,
     ),
     p(
         "wait_words_stream_ready",
         None,
-        "lamp-voice: wait words: a stream is ready, connected in {n} ms",
+        "pai-voice: wait words: a stream is ready, connected in {n} ms",
         true,
         Some(0),
     ),
     p(
         "stop_words_ready",
         None,
-        "lamp-voice: stop words: heard",
+        "pai-voice: stop words: heard",
         true,
         None,
     ),
     p(
         "stop_phrase_acts",
         None,
-        "lamp-voice: stop words: a held stop phrase acts after {n} ms held",
+        "pai-voice: stop words: a held stop phrase acts after {n} ms held",
         true,
         Some(0),
     ),
     p(
         "stop_phrase_was_lamps_own",
         None,
-        "lamp-voice: stop words: a stop phrase heard was the lamp's own, let go after {n} ms held",
+        "pai-voice: stop words: a stop phrase heard was the lamp's own, let go after {n} ms held",
         true,
         Some(0),
     ),
     p(
         "stop_phrase_over_voice",
         None,
-        "lamp-voice: stop words: a stop phrase was heard over the lamp's voice",
+        "pai-voice: stop words: a stop phrase was heard over the lamp's voice",
         false,
         None,
     ),
     p(
         "yield_words_stop",
         None,
-        "lamp-voice: a yield's words came: {n} word, a stop phrase",
+        "pai-voice: a yield's words came: {n} word, a stop phrase",
         false,
         None,
     ),
     p(
         "yield_words_stop",
         None,
-        "lamp-voice: a yield's words came: {n} words, a stop phrase",
+        "pai-voice: a yield's words came: {n} words, a stop phrase",
         false,
         None,
     ),
     p(
         "yield_words_not_stop",
         None,
-        "lamp-voice: a yield's words came: {n} word, not a stop phrase",
+        "pai-voice: a yield's words came: {n} word, not a stop phrase",
         false,
         None,
     ),
     p(
         "yield_words_not_stop",
         None,
-        "lamp-voice: a yield's words came: {n} words, not a stop phrase",
+        "pai-voice: a yield's words came: {n} words, not a stop phrase",
         false,
         None,
     ),
     p(
         "yield_no_words",
         None,
-        "lamp-voice: a yield ended before its words came",
+        "pai-voice: a yield ended before its words came",
         false,
         None,
     ),
     p(
         "short_sound_after_stop",
         None,
-        "lamp-voice: a short sound just after the lamp was stopped is not taken as a request",
+        "pai-voice: a short sound just after the lamp was stopped is not taken as a request",
         false,
         None,
     ),
@@ -177,35 +177,35 @@ const JOURNAL: &[Pattern] = &[
     p(
         "second_heard",
         SECOND,
-        "lamp-voice second: request {n} heard {n} words, the last {n} ms after the line ended",
+        "pai-voice second: request {n} heard {n} words, the last {n} ms after the line ended",
         false,
         None,
     ),
     p(
         "second_goes_on",
         SECOND,
-        "lamp-voice second: request {n} goes on from the request given up: its {n} words begin it",
+        "pai-voice second: request {n} goes on from the request given up: its {n} words begin it",
         false,
         None,
     ),
     p(
         "second_first_audio",
         SECOND,
-        "lamp-voice second: request {n} first answer audio {n} ms after the words were heard",
+        "pai-voice second: request {n} first answer audio {n} ms after the words were heard",
         false,
         Some(1),
     ),
     p(
         "second_answer_held_back",
         SECOND,
-        "lamp-voice second: request {n}: its answer is held back",
+        "pai-voice second: request {n}: its answer is held back",
         true,
         None,
     ),
     p(
         "second_answer_played",
         SECOND,
-        "lamp-voice second: request {n}: its answer is played",
+        "pai-voice second: request {n}: its answer is played",
         true,
         None,
     ),
@@ -357,16 +357,34 @@ fn read_journal(text: &str, since: Option<&str>, until: Option<&str>) -> (Vec<Ru
             window = Some(window.map_or((*at, *at), |(first, _)| (first, *at)));
         }
         if ident == "systemd"
-            && (message.starts_with("Started lamp-voice.service")
+            && (message.starts_with("Started pai-voice.service")
                 // systemd before 249 names only the Description.
+                || message.starts_with("Started lampOS voice (pai-voice serve)")
+                || message.starts_with("Started lamp-voice.service")
                 || message.starts_with("Started lampOS voice (lamp-voice serve)"))
         {
             runs.push(Run::new(time));
             continue;
         }
-        if !message.starts_with("lamp-voice") {
+        // Read pre-rename recordings as well. Only translate fixed prefixes,
+        // leaving any quoted speech or diagnostics after them untouched.
+        let current;
+        let message = if let Some(rest) = message.strip_prefix("lamp-voice") {
+            current = if let Some(tail) =
+                rest.strip_prefix(": the voice route is second only (LAMP_VOICE_ROUTE=")
+            {
+                format!("pai-voice: the voice route is second only (PAI_VOICE_ROUTE={tail}")
+            } else if let Some(tail) = rest.strip_prefix(": LAMP_WAIT_KEEPS_ANSWER=") {
+                format!("pai-voice: PAI_WAIT_KEEPS_ANSWER={tail}")
+            } else {
+                format!("pai-voice{rest}")
+            };
+            current.as_str()
+        } else if message.starts_with("pai-voice") {
+            message
+        } else {
             continue;
-        }
+        };
         if runs.is_empty() {
             runs.push(Run::new(None));
         }
@@ -846,18 +864,18 @@ mod tests {
         assert_eq!(
             matches(
                 heard,
-                "lamp-voice second: request 6 heard 3 words, the last 210 ms after the line ended"
+                "pai-voice second: request 6 heard 3 words, the last 210 ms after the line ended"
             ),
             Some(vec![6, 3, 210])
         );
         assert_eq!(
             matches(
                 heard,
-                "lamp-voice second: request 6 heard 3 words, the last 210 ms after the line ended!"
+                "pai-voice second: request 6 heard 3 words, the last 210 ms after the line ended!"
             ),
             None
         );
-        assert_eq!(matches(heard, "lamp-voice second: request x heard"), None);
+        assert_eq!(matches(heard, "pai-voice second: request x heard"), None);
     }
 
     #[test]
@@ -879,7 +897,7 @@ mod tests {
 
     #[test]
     fn a_near_word_begins_a_word() {
-        assert_eq!(near("lamp-voice: the request failed"), Some("request"));
-        assert_eq!(near("lamp-voice: nonstop"), None);
+        assert_eq!(near("pai-voice: the request failed"), Some("request"));
+        assert_eq!(near("pai-voice: nonstop"), None);
     }
 }

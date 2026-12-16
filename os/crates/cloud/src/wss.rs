@@ -204,7 +204,7 @@ mod tests {
 
     /// A WebSocket server on a free local port that answers `mqtt` and
     /// sends back each binary frame reversed. tungstenite's handshake
-    /// callback has a large `Err` by its own signature, as in lamp-control.
+    /// callback has a large `Err` by its own signature, as in pai-control.
     #[allow(clippy::result_large_err)]
     async fn server() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

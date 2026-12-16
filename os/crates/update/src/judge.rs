@@ -70,7 +70,7 @@ pub const HELD: &str = "held, nothing moves: ";
 /// waking face has ended: Released"), and the put-back's own restart ended
 /// the same way, "the previous build is not well either". One that failed,
 /// crashed or is started again by systemd is still not well.
-pub const ENDS_BY_DESIGN: &[&str] = &["lamp-waking.service"];
+pub const ENDS_BY_DESIGN: &[&str] = &["lamp-waking.service", "pai-waking.service"];
 
 // A unit whose restart its own condition skipped ([`UnitState::skipped_by_condition`])
 // is not this lamp's now, not stopped: lamp-52e6 on 6 Nov put back 10441
@@ -81,7 +81,7 @@ pub const ENDS_BY_DESIGN: &[&str] = &["lamp-waking.service"];
 // Not setup's own unit: a completed setup the round restarted anyway, then
 // skipped by its marker, is a phone grace period cut short, which
 // `setup_lifecycle` exists to prevent; its watch rules stand as they are.
-const CONDITION_OWN_RULES: &[&str] = &[SETUP];
+const CONDITION_OWN_RULES: &[&str] = &[SETUP, "pai-setup.service"];
 
 /// Setup's own unit. It ends by itself once setup is done (its marker
 /// written, exit 0, `Restart=on-failure`). A first update switches while
@@ -95,7 +95,10 @@ const SETUP: &str = "lamp-setup.service";
 
 /// A part's name in the lamp's health: its binary's without `lamp-`.
 pub fn part_of(binary: &str) -> &str {
-    binary.strip_prefix("lamp-").unwrap_or(binary)
+    binary
+        .strip_prefix("lamp-")
+        .or_else(|| binary.strip_prefix("pai-"))
+        .unwrap_or(binary)
 }
 
 /// What the part said of itself in the lamp's health just before the
@@ -194,7 +197,9 @@ impl Watch {
             self.first = None;
             return Ok(());
         }
-        let setup_finished = self.unit == SETUP && self.setup_done && state.condition != "no";
+        let setup_finished = matches!(self.unit.as_str(), SETUP | "pai-setup.service")
+            && self.setup_done
+            && state.condition != "no";
         if (ENDS_BY_DESIGN.contains(&self.unit.as_str()) || setup_finished) && state.ended_cleanly()
         {
             // Its job done: a later start of it is seen afresh.
@@ -402,6 +407,25 @@ mod tests {
             Before::of("health", Some(&health(&[]))),
         );
         assert!(watch.finish(&running(41, 0), None).is_err());
+    }
+
+    #[test]
+    fn both_generations_use_the_same_health_parts_and_terminal_rules() {
+        for prefix in ["lamp", "pai"] {
+            assert_eq!(part_of(&format!("{prefix}-body")), "body");
+            for part in ["setup", "waking"] {
+                let mut state = waking("inactive", "dead", 0, "success");
+                state.unit = format!("{prefix}-{part}.service");
+                let mut watch = Watch::new(&state.unit, part, Before::default());
+                watch.setup_done(true);
+                watch.look(&state).unwrap();
+                watch.finish(&state, None).unwrap();
+                state.result = "exit-code".into();
+                let mut failed = Watch::new(&state.unit, part, Before::default());
+                failed.setup_done(true);
+                assert!(failed.look(&state).is_err() || failed.finish(&state, None).is_err());
+            }
+        }
     }
 
     fn waking(active: &str, sub: &str, pid: u32, result: &str) -> UnitState {

@@ -22,8 +22,8 @@ review."}`.
 ## What is kept
 
 - One journal line, from the provider worker:
-  `lamp-voice: marked for review: <reason>, session <id>, last 60 s`.
-- A folder `/var/lib/lampOS/voice/marked/<unix ms>-<session id>/`, mode 0700,
+  `pai-voice: marked for review: <reason>, session <id>, last 60 s`.
+- A folder `/var/lib/pai/voice/marked/<unix ms>-<session id>/`, mode 0700,
   beside `sessions/`:
   - `events.jsonl`: the lines of the session's `metadata/events-*.jsonl`
     whose `at_us` lies in the 60 s before the call (the voice's monotonic
@@ -35,7 +35,7 @@ review."}`.
     bounds in `at_us`, and how many lines were kept.
 - No audio: the voice keeps none (sessions hold `metadata/` only).
 
-The copy is outside `sessions/`, so `lamp-records`, which deletes whole
+The copy is outside `sessions/`, so `pai-records`, which deletes whole
 closed session folders (over 2 GB or 14 days, [records.md](records.md)),
 never touches it. Nothing is held inside `sessions/`.
 
@@ -52,14 +52,14 @@ uploaded or published; marks stay on the lamp.
 
 ## Listing
 
-`lamp-voice marked [MARKS]` lists the marks newest first, one line each:
+`pai-voice marked [MARKS]` lists the marks newest first, one line each:
 local date and minute, reason, session, window, how many records, folder.
-`MARKS` defaults to `/var/lib/lampOS/voice/marked`. The first builder reads
+`MARKS` defaults to `/var/lib/pai/voice/marked`. The first builder reads
 them each evening and files what they show as issues, with numbers only.
 
 ## The switch
 
-`LAMP_MARK_WEIRD=on` on the voice service. The serving coordinator then
+`PAI_MARK_WEIRD=on` on the voice service. The serving coordinator then
 gives the provider worker (and the second route, which takes the same
 flags) `--mark-weird <session folder>`, and the function is declared. The
 worker needs the folder because it runs the call; the marks folder is

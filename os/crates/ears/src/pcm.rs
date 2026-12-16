@@ -328,7 +328,7 @@ pub fn export_enabled(audio: Option<&str>, privacy: Option<&str>) -> io::Result<
     if !crate::privacy::enabled(privacy) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "Ears LAMP_BUS_AUDIO=on requires LAMP_PRIVACY_CONTROLS=on or no-slide",
+            "Ears PAI_BUS_AUDIO=on requires PAI_PRIVACY_CONTROLS=on or no-slide",
         ));
     }
     Ok(true)

@@ -1,7 +1,7 @@
 //! Alerts about the lamp's own software update, to the backend's alert
 //! endpoint (#1683, `docs/cloud.md`, "Software update alerts"). They go
-//! behind the same three gates as health and crash reports: `LAMP_CLOUD=on`,
-//! `LAMP_REPORTS=on`, and the person's yes, read at each send through the
+//! behind the same three gates as health and crash reports: `PAI_CLOUD=on`,
+//! `PAI_REPORTS=on`, and the person's yes, read at each send through the
 //! reports' own reading ([`crate::reports::Reports::consent`]). Nothing is
 //! sent or retried without the yes. The small file of what was told is kept
 //! either way: it holds no personal data (outcomes, builds, times), and it
@@ -20,10 +20,10 @@
 //! plants secrets in every input.
 //!
 //! `update/status` repeats the last result every minute and says it again
-//! whenever lamp-update or lamp-cloud starts, and a round can restart
-//! lamp-cloud itself. So the last end told, and the round whose start was
-//! told, are kept in a small file of lamp-cloud's own state folder, and an
-//! alert goes once however often the value is said or lamp-cloud begins.
+//! whenever lamp-update or pai-cloud starts, and a round can restart
+//! pai-cloud itself. So the last end told, and the round whose start was
+//! told, are kept in a small file of pai-cloud's own state folder, and an
+//! alert goes once however often the value is said or pai-cloud begins.
 //! The first value found with no such file is taken as already told.
 //! Best effort: one try with a timeout, a failure said in the journal and
 //! dropped.
@@ -51,7 +51,7 @@ const MOST_BYTES: usize = 512;
 /// The alert's type, as the lamp's other ops alerts carry it.
 pub const TYPE: &str = "ops";
 
-/// The file of what was told, in lamp-cloud's state folder.
+/// The file of what was told, in pai-cloud's state folder.
 pub const FILE: &str = "update-alerts.json";
 
 /// The reason names lamp-update may say in `last.reason`: the last phase a
@@ -109,7 +109,7 @@ impl Stage {
 /// does not know, are told as none.
 fn told_as(outcome: &str) -> Option<Stage> {
     match outcome {
-        // Kept with lamp-body held as it was before (#6113): done.
+        // Kept with pai-body held as it was before (#6113): done.
         "switched" | "held" => Some(Stage::Done),
         "self-switched" => Some(Stage::SelfSwitched),
         "self-confirmed" => Some(Stage::SelfConfirmed),
@@ -595,7 +595,7 @@ fn now_ms() -> u64 {
 
 /// The driver: looks at `update/status` every [`LOOK_EVERY`], forever. The
 /// account is the newest one the ping kept; `key` is the ping's bearer;
-/// `state` is lamp-cloud's state folder.
+/// `state` is pai-cloud's state folder.
 pub async fn run(
     shared: Arc<Shared>,
     bus: Option<pai_bus::Bus>,
@@ -867,7 +867,7 @@ mod tests {
         );
         // Text that is not on the list, or a time that is not a number.
         assert_eq!(
-            read(json!({"last": {"reason": "/etc/lampOS/x Alice", "started_at_unix_ms": "5"}})),
+            read(json!({"last": {"reason": "/etc/pai/x Alice", "started_at_unix_ms": "5"}})),
             none()
         );
         // The names lamp-update says, each passing as the code; others do not.
@@ -1231,7 +1231,7 @@ mod tests {
         assert_eq!(told, [Stage::Started, Stage::Refused]);
     }
 
-    /// A round restarts lamp-cloud when it changed, and a reboot begins it
+    /// A round restarts pai-cloud when it changed, and a reboot begins it
     /// again: the file joins the start and the end, and tells neither twice.
     #[test]
     fn a_restart_between_the_start_and_the_end_keeps_both_once() {
@@ -1250,7 +1250,7 @@ mod tests {
                 .len(),
             1
         );
-        // lamp-cloud is restarted by the round: a new run, the same file.
+        // pai-cloud is restarted by the round: a new run, the same file.
         let mut second = Watcher::new(Some(store.clone()));
         assert!(
             second
@@ -1274,13 +1274,13 @@ mod tests {
                 .observe(&status("idle", 3310, ended), &none(), T0 + 660_000)
                 .is_empty()
         );
-        // The file is the lamp-cloud's own, 0600, and holds only keys and a build.
+        // The file is the pai-cloud's own, 0600, and holds only keys and a build.
         let mode =
             std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&store).unwrap().permissions());
         assert_eq!(mode & 0o777, 0o600);
         let kept = fs::read_to_string(&store).unwrap();
         assert!(!kept.contains("Alice"), "{kept}");
-        // An end that came while lamp-cloud was down is told when it is back.
+        // An end that came while pai-cloud was down is told when it is back.
         let after = Some(("failed", None, T0 + 900_000));
         let mut fourth = Watcher::new(Some(store));
         let told = fourth.observe(&status("idle", 3310, after), &none(), T0 + 901_000);

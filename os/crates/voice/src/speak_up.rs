@@ -15,7 +15,7 @@ use pai_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
 /// What the model is given with the picture when the lamp takes a look,
 /// and without one when its eyes are shut.
 pub const LOOK_NOTE: &str = "(You are looking now, and this is what your eye sees. Answer what they just asked you in a sentence or two, the way you would tell a friend what you see. It is not a picture or a camera to you: it is what you see.)";
-/// The same with a full look (`LAMP_LOOK_FULL=on`, #836): what the lamp
+/// The same with a full look (`PAI_LOOK_FULL=on`, #836): what the lamp
 /// cannot make out it says, rather than guess.
 pub const LOOK_FULL_NOTE: &str = "(You are looking now, and this is what your eye sees. Answer what they just asked you in a sentence or two, the way you would tell a friend what you see. It is not a picture or a camera to you: it is what you see. If you cannot make out what they are showing you, say so plainly and ask them to hold it a bit closer to you; never guess what it might be.)";
 /// The written turn that asks again when what was heard in a conversation
@@ -60,7 +60,7 @@ pub enum LookOpening {
 
 /// [`asks_to_look`]'s rule, read as an answer streams: whether `opening`
 /// says it will look, may yet, or never will; and where the phrase ends
-/// (`LAMP_LOOK_BEFORE_WORDS`, [`crate::look_first`]).
+/// (`PAI_LOOK_BEFORE_WORDS`, [`crate::look_first`]).
 pub fn look_opening(opening: &str) -> LookOpening {
     // Each word, lowercased, with where it ends in `opening`.
     let mut words: Vec<(String, usize)> = Vec::new();
@@ -270,8 +270,8 @@ mod tests {
         let own_hello = [
             ["lamp_speaks", "_first"].concat(),
             ["has just come ", "and sat down"].concat(),
-            ["LAMP_SPEAK", "_FIRST"].concat(),
-            ["LAMP_HELLO", "_ASKS_POLICY"].concat(),
+            ["PAI_SPEAK", "_FIRST"].concat(),
+            ["PAI_HELLO", "_ASKS_POLICY"].concat(),
         ];
         let mut folders = vec![crate_dir.join("src")];
         let mut read = 0;
@@ -447,7 +447,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_LOOK_BEFORE_WORDS`: the same rule read as an answer streams,
+    /// `PAI_LOOK_BEFORE_WORDS`: the same rule read as an answer streams,
     /// with where the lamp's words for a look end.
     #[test]
     fn a_streaming_opening_says_where_the_look_ends_or_that_it_may_yet() {

@@ -28,7 +28,7 @@ pub struct Hold {
     pub retained_age_us: u64,
     pub decision_blocks: usize,
     /// Blocks a candidate may hold before its 300 ms of pre-roll: a yield's
-    /// first words, with `LAMP_FIRST_WORDS=kept` (#828). They count toward
+    /// first words, with `PAI_FIRST_WORDS=kept` (#828). They count toward
     /// neither its deadline nor its retained age.
     pub lead_blocks: usize,
 }

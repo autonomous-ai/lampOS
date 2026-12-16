@@ -14,8 +14,8 @@
 //! - [`reach`]: whether the internet answers while the voice's link is
 //!   down, so a relay outage is not taken for no internet (#830).
 //! - [`serve`]: the loop that listens on the bus and publishes
-//!   `lamp/health`, `board/state` and `board/heat`.
-//! - [`show`]: what `lamp-health` prints for a person, and the status it
+//!   `robot/health`, `board/state` and `board/heat`.
+//! - [`show`]: what `pai-health` prints for a person, and the status it
 //!   ends with.
 
 // Nothing in this library prints. What the loop has to say about itself

@@ -18,7 +18,7 @@
 //!   ([`merged_request`]), and kept under the old skill's own name, never
 //!   `name-2` (`made_skill::ChangeAs`). It goes on as a make does; the
 //!   manage helper puts it in the old one's folder, so its on/off state
-//!   (lamp-skills' `off` file, by name) is kept. Never a second skill, and
+//!   (pai-skills' `off` file, by name) is kept. Never a second skill, and
 //!   never a remove. Only the owner's ask, as a remove's.
 //! - **Put it back, for a week** ([`put_back`]): the old entry is kept
 //!   under the new one's `old`, its package with it, with `replaced_at_ms`
@@ -163,7 +163,7 @@ fn which_told(names: &[String]) -> Value {
 /// The change `request` of the person's made skill named `asked` as
 /// heard, by `make` (a make of the words it is given, on this thread):
 /// re-made under its name, on, in place ([`made_skill::ChangeAs`]). Only
-/// the owner's ask (`owner`). `off`, lamp-skills' `off` file as read, says
+/// the owner's ask (`owner`). `off`, pai-skills' `off` file as read, says
 /// whether it was off. What the model is told.
 pub fn changed(
     keeping: &Keeping,
@@ -178,7 +178,7 @@ pub fn changed(
     // Only the owner's ask, read before any skill of theirs is named
     // (Twelve's P2 1 on #8008: a guest was told their names).
     if !owner() {
-        eprintln!("lamp-voice: a made skill wasn't changed: not the owner's ask");
+        eprintln!("pai-voice: a made skill wasn't changed: not the owner's ask");
         return json!({
             "error": NOT_OWNER,
             "next": "Say plainly, in a few words, that only the lamp's owner can change a skill \
@@ -245,7 +245,7 @@ fn finished(keeping: &Keeping, name: &str, old_sha: &str, was_off: bool, mut tol
         // put back, never removed.
         crate::make_no_asks::forget_record_of(directory, new_sha);
         let line = changed_line(name, was_off);
-        eprintln!("lamp-voice: a made skill was changed in place, its old one kept a week");
+        eprintln!("pai-voice: a made skill was changed in place, its old one kept a week");
         told["changed"] = json!(name);
         told["next"] = json!(crate::make_no_asks::told(
             &line,
@@ -258,7 +258,7 @@ fn finished(keeping: &Keeping, name: &str, old_sha: &str, was_off: bool, mut tol
         return told;
     }
     // Waiting for the person's yes (a skill that sends), or for their
-    // choice on a clash (`LAMP_MAKE_NO_ASKS` off): it replaces the old one
+    // choice on a clash (`PAI_MAKE_NO_ASKS` off): it replaces the old one
     // in place once it goes on.
     if told.get(crate::skill_write_yes::APPROVE_ID).is_some()
         || told.get(crate::made_clash::CLASH_ID).is_some()
@@ -279,7 +279,7 @@ fn finished(keeping: &Keeping, name: &str, old_sha: &str, was_off: bool, mut tol
             "I couldn't change {}: {why}. It stays as it was.",
             made_skill::spoken_name(name)
         );
-        eprintln!("lamp-voice: a made skill wasn't changed: its change didn't go on: {why}");
+        eprintln!("pai-voice: a made skill wasn't changed: its change didn't go on: {why}");
         told["on"] = json!(false);
         told["next"] = json!(crate::make_no_asks::said(&line));
         crate::make_skill_local::said_line_now(line, crate::make_skill_local::Outcome::Failed);
@@ -298,9 +298,9 @@ pub fn drop_old(directory: &Path, now_ms: u64) {
     };
     match drop_olds(directory, past) {
         Ok(0) => {}
-        Ok(_) => eprintln!("lamp-voice: a changed skill's old version is past its week: deleted"),
+        Ok(_) => eprintln!("pai-voice: a changed skill's old version is past its week: deleted"),
         Err(error) => {
-            eprintln!("lamp-voice: a changed skill's old version wasn't dropped: {error}")
+            eprintln!("pai-voice: a changed skill's old version wasn't dropped: {error}")
         }
     }
 }
@@ -395,7 +395,7 @@ fn now_unix_ms() -> u64 {
 /// The changed skill `name`'s old version put back on, in place, within
 /// [`UNDO_FOR`] of `now_ms`: its entry back in the new one's place, put on
 /// by its SHA-256 (the manage helper puts it in the same folder, so its
-/// on/off state stays: `off`, lamp-skills' `off` file as read, says it is
+/// on/off state stays: `off`, pai-skills' `off` file as read, says it is
 /// told as off), the new one's package then deleted. On a failed put-on
 /// the new one stays, as it was. Only the owner's ask (`owner`). What the
 /// model is told.
@@ -462,9 +462,9 @@ pub fn put_back(
             made_skill::write_entries(directory, &entries)
         });
         if let Err(error) = restored {
-            eprintln!("lamp-voice: a changed skill's new version isn't listed again: {error}");
+            eprintln!("pai-voice: a changed skill's new version isn't listed again: {error}");
         }
-        eprintln!("lamp-voice: a changed skill's old version couldn't go back on: {why}");
+        eprintln!("pai-voice: a changed skill's old version couldn't go back on: {why}");
         return json!({
             "error": format!("not put back: {why}"),
             "next": crate::make_no_asks::said(&format!(
@@ -484,7 +484,7 @@ pub fn put_back(
     {
         let _ = fs::remove_file(directory.join(package));
     }
-    eprintln!("lamp-voice: a changed skill's old version is put back");
+    eprintln!("pai-voice: a changed skill's old version is put back");
     // Turned off, it stays off in its folder: told so, never as on.
     let stays_off = off.is_some_and(|off| off.contains(name));
     let line = if stays_off {

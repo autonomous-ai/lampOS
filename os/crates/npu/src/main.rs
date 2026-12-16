@@ -1,14 +1,14 @@
-//! `lamp-npu serve`: the lamp's NPU service (docs/npu.md). Off unless
-//! `LAMP_NPU=on`: off, it idles until stopped and touches nothing (no
+//! `pai-npu serve`: the lamp's NPU service (docs/npu.md). Off unless
+//! `PAI_NPU=on`: off, it idles until stopped and touches nothing (no
 //! socket, no file, no NPU, no network).
 //!
-//! `lamp-npu pack`: the Store's side, the three files a model is served as,
-//! signed with the Store's key (as `lamp-skills pack --key-file`).
+//! `pai-npu pack`: the Store's side, the three files a model is served as,
+//! signed with the Store's key (as `pai-skills pack --key-file`).
 //!
 //! With `--faces-socket`, `serve` also runs `faces`, the eyes' face
-//! detector, on that second socket for lamp-eyes alone (`pai_npu::faces`,
+//! detector, on that second socket for pai-eyes alone (`pai_npu::faces`,
 //! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
-//! same socket: in the product while `LAMP_EYES_NPU` in its own environment
+//! same socket: in the product while `PAI_EYES_NPU` in its own environment
 //! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
 //! `,asd` for Light-ASD's two encoders, #9157), the models fetched from the
 //! Store as `pose`'s is; for development with `--faces-model` (and
@@ -16,13 +16,13 @@
 //! with `--faces-asd-audio-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
 //! off, nothing of it runs.
 //!
-//! `lamp-npu print-check`: aligned faces kept as files through `print`'s own
+//! `pai-npu print-check`: aligned faces kept as files through `print`'s own
 //! load, conversion, run and answer, without the socket or a face at the
 //! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
-//! `lamp-npu pose`: asks a running service for one JPEG's pose, and
-//! `lamp-npu status` for what it has: for a person at the lamp, through
-//! the same socket lamp-control uses.
+//! `pai-npu pose`: asks a running service for one JPEG's pose, and
+//! `pai-npu status` for what it has: for a person at the lamp, through
+//! the same socket pai-control uses.
 use pai_npu::{
     BOARD, SOCKET, STATE, SWITCH, faces,
     model::{self, Source, Store},
@@ -38,15 +38,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-npu serve [--socket PATH] [--state DIR] [--bus-root DIR] [--board TARGET]\n\
+const USAGE: &str = "usage: pai-npu serve [--socket PATH] [--state DIR] [--bus-root DIR] [--board TARGET]\n\
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
      \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
      \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH]]]\n\
-     \x20      lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|asd_visual|asd_audio] --out DIR\n\
-     \x20      lamp-npu pose [--socket PATH] JPEG\n\
-     \x20      lamp-npu status [--socket PATH]";
+     \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
+     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|asd_visual|asd_audio] --out DIR\n\
+     \x20      pai-npu pose [--socket PATH] JPEG\n\
+     \x20      pai-npu status [--socket PATH]";
 
 /// How often idle models are let go and installed apps looked at.
 const TICK: Duration = Duration::from_secs(10);
@@ -69,7 +69,7 @@ fn main() {
         _ => Err(USAGE.to_owned()),
     };
     if let Err(why) = result {
-        eprintln!("lamp-npu: {why}");
+        eprintln!("pai-npu: {why}");
         std::process::exit(2);
     }
 }
@@ -126,8 +126,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     if !words.is_empty() {
         return Err(USAGE.to_owned());
     }
-    if !on(std::env::var(SWITCH).ok().as_deref()) {
-        eprintln!("[lamp-npu] {SWITCH} is not on: idle");
+    if !on(pai_env::var(SWITCH).ok().as_deref()) {
+        eprintln!("[pai-npu] {SWITCH} is not on: idle");
         loop {
             std::thread::park();
         }
@@ -138,15 +138,15 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let socket = get("socket", SOCKET);
     let state = get("state", STATE);
     let bus_root = get("bus-root", pai_bus::DEFAULT_ROOT);
-    let skills = get("skills", "/var/lib/lampOS/skills");
+    let skills = get("skills", "/var/lib/pai/skills");
     let store_key = get("store-key", pai_skills::package::STORE_KEY);
-    let apps_root = get("apps", "/opt/lampOS/apps");
+    let apps_root = get("apps", "/opt/pai/apps");
     let board = flags.get("board").map_or(BOARD, String::as_str);
     // The eyes' switch, read here as the eyes read it: what of `faces`
     // runs when its models come from the Store (#8964).
     let wanted =
-        faces::Wanted::parse(std::env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
-            eprintln!("[lamp-npu] {why}");
+        faces::Wanted::parse(pai_env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
+            eprintln!("[pai-npu] {why}");
             faces::Wanted::OFF
         });
     let faces_settings = faces::Settings::from_flags(
@@ -215,7 +215,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))
         .map_err(|error| format!("{}: {error}", socket.display()))?;
     eprintln!(
-        "[lamp-npu] serving {} (board {board}, models {})",
+        "[pai-npu] serving {} (board {board}, models {})",
         socket.display(),
         source
             .as_ref()
@@ -224,14 +224,14 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for lamp-eyes alone, on its own socket and thread (#8964).
+    // `faces`, for pai-eyes alone, on its own socket and thread (#8964).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the
         // rest serve on, and the eyes use the CPU's.
         Some(settings) if settings.from_store() && faces_store.is_none() => {
             eprintln!(
-                "[lamp-npu] faces: {} asks for it, but its models come from the Store and no --models-url is set: not served",
+                "[pai-npu] faces: {} asks for it, but its models come from the Store and no --models-url is set: not served",
                 faces::SWITCH
             );
             None
@@ -274,7 +274,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
                 .or_else(|| faces.as_ref().and_then(|faces| faces.hung(now)))
             {
                 eprintln!(
-                    "[lamp-npu] the NPU's run or load has taken {} ms, past its deadline: exiting for a restart",
+                    "[pai-npu] the NPU's run or load has taken {} ms, past its deadline: exiting for a restart",
                     taken.as_millis()
                 );
                 std::process::exit(HUNG_EXIT);
@@ -311,7 +311,7 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[lamp-npu] faces on {} for {} only (model {}{}{}{})",
+        "[pai-npu] faces on {} for {} only (model {}{}{}{})",
         socket.display(),
         faces::EYES_UNIT,
         said(&settings.model),
@@ -468,7 +468,7 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
         };
         let bytes = std::fs::read(jpeg).map_err(|error| format!("{jpeg}: {error}"))?;
         use base64::Engine;
-        serde_json::json!({"op": "pose", "client": "lamp-npu",
+        serde_json::json!({"op": "pose", "client": "pai-npu",
             "jpeg": base64::engine::general_purpose::STANDARD.encode(bytes)})
     };
     let mut stream =

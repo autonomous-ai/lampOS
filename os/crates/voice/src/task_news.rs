@@ -5,7 +5,7 @@
 //! Codex on another computer ([`crate::agent_tasks`]) and tells the person
 //! when the work comes back, unasked, the way someone at the next desk
 //! would: "Oh, Claude Code just finished the names you asked for." The
-//! tasks part watches each task handed over (unless `lamp-tasks serve --no-watch`)
+//! tasks part watches each task handed over (unless `pai-tasks serve --no-watch`)
 //! and keeps what its agent came back with once it has finished, stopped,
 //! or stopped to ask something. A thread of the voice's own reads that
 //! every ten seconds, and at once when `tasks/status` lists a task newly
@@ -15,13 +15,13 @@
 //! told is kept in a file, so a restart does not tell it again.
 //!
 //! On whenever the tasks part is ([`crate::agent_tasks::ENVIRONMENT`]).
-//! `LAMP_TASKS_TOLD` names the file of what was told, [`DEFAULT_TOLD`]
+//! `PAI_TASKS_TOLD` names the file of what was told, [`DEFAULT_TOLD`]
 //! unless set.
 //!
 //! **Progress** while an agent works (#732, #752) is told too, only with
 //! [`PROGRESS_ENVIRONMENT`] `on`: the policy decides on `policy/decisions`
 //! whether a change of the agent's progress line is worth telling now
-//! (`lamp-policy --progress --act progress`), and a `say_now` that is fresh,
+//! (`pai-policy --progress --act progress`), and a `say_now` that is fresh,
 //! of this store and about the newest change on `tasks/status` is fetched
 //! (`get_progress`) and offered here like any other news, under the same
 //! gates.
@@ -45,18 +45,18 @@ use std::{
 };
 
 /// Where the coordinator reads the file of what was told.
-pub const TOLD_ENVIRONMENT: &str = "LAMP_TASKS_TOLD";
+pub const TOLD_ENVIRONMENT: &str = "PAI_TASKS_TOLD";
 /// `skill`: news of work finished, stopped or asking waits for a skill's
 /// `from: tasks` ask, at most [`crate::say::SKILL_WAITS_US`], and is then
 /// told with its ticket, or by the voice itself (#939, (c)). Progress is
 /// the Policy's to time already, and is told as it was.
-pub const BY_SKILL_ENVIRONMENT: &str = "LAMP_TASK_NEWS";
+pub const BY_SKILL_ENVIRONMENT: &str = "PAI_TASK_NEWS";
 
 /// Whether news waits for a skill ([`BY_SKILL_ENVIRONMENT`]).
 pub fn by_skill() -> bool {
-    std::env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
+    pai_env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
 }
-pub const DEFAULT_TOLD: &str = "/var/lib/lampOS/voice/tasks-told";
+pub const DEFAULT_TOLD: &str = "/var/lib/pai/voice/tasks-told";
 /// How often the tasks part is read.
 const READ_EVERY: Duration = Duration::from_secs(10);
 /// Each request to the tasks part, connecting included.
@@ -130,7 +130,7 @@ pub const BY_THE_WAY_STOPPED: &str = "By the way, the work you handed over has s
 /// #560): a person at the lamp who handed work to it hears the result
 /// within 20 s of the agent settling, at their first pause of at least 1 s
 /// if they are talking. Read at start; off unless set.
-pub const AT_PAUSE_ENVIRONMENT: &str = "LAMP_TASK_NEWS_AT_PAUSE";
+pub const AT_PAUSE_ENVIRONMENT: &str = "PAI_TASK_NEWS_AT_PAUSE";
 /// The pause news waits for with [`AT_PAUSE_ENVIRONMENT`] after someone
 /// spoke: nobody heard speaking for this long, and the turn over as long,
 /// as a due reminder waits (`coordinator::reminder_quiet`).
@@ -145,7 +145,7 @@ pub const AFTER_LAMP_US: u64 = 3_000_000;
 /// voice, and the microphone took up to 270 ms to fall back to its floor
 /// after a reply (`duplex-listening.md`). The duplex mask's wait before it
 /// hears anyone in the clear (`Hearing::clear_after_blocks`, 10 ms each).
-pub const LAMP_TAIL_US: u64 =
+pub const PAI_TAIL_US: u64 =
     pai_audio::duplex::Hearing::EVALUATED.clear_after_blocks as u64 * 10_000;
 
 thread_local! {
@@ -181,7 +181,7 @@ pub fn at_pause(value: Option<&str>) -> bool {
 /// the first pause: [`PAUSE_US`] since the turn, with nobody heard speaking
 /// for as long (`speech_paused`, as the coordinator judges it for a
 /// reminder), and, unless anyone's speech (`last_speech_us`) was heard past
-/// the tail of the lamp's own words (`lamp_spoke_us`, [`LAMP_TAIL_US`]),
+/// the tail of the lamp's own words (`lamp_spoke_us`, [`PAI_TAIL_US`]),
 /// [`AFTER_LAMP_US`] since them.
 pub fn quiet_for_news(
     at_pause: bool,
@@ -196,7 +196,7 @@ pub fn quiet_for_news(
         return since_turn >= QUIET_US;
     }
     let after_the_lamp = lamp_spoke_us.is_none_or(|spoke| {
-        spoke.saturating_add(LAMP_TAIL_US) < last_speech_us
+        spoke.saturating_add(PAI_TAIL_US) < last_speech_us
             || now_us.saturating_sub(spoke) >= AFTER_LAMP_US
     });
     speech_paused && since_turn >= PAUSE_US && after_the_lamp
@@ -260,7 +260,7 @@ pub fn someone_there(
     )
 }
 /// Only a policy decision can enable progress news.
-pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
+pub const PROGRESS_ENVIRONMENT: &str = "PAI_PROGRESS_NEWS";
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
 /// begin at `every` and grow ([`beat_after`]), at most `most`, with no
@@ -325,7 +325,7 @@ pub(crate) enum Wake {
 #[derive(Clone)]
 struct SignInFollow {
     on: bool,
-    /// The code said more slowly (`LAMP_TASKS_SIGN_IN_APP=on`, #5198).
+    /// The code said more slowly (`PAI_TASKS_SIGN_IN_APP=on`, #5198).
     slow: bool,
     heard: Arc<Mutex<BTreeSet<u64>>>,
     again_after: Duration,
@@ -373,7 +373,7 @@ impl News {
     fn journal_beat(&self, what: &str, more: &str) {
         if let Some(beat) = self.beat() {
             eprintln!(
-                "lamp-voice: task news still beat {what}: task {} b{beat}{more}",
+                "pai-voice: task news still beat {what}: task {} b{beat}{more}",
                 self.task().map_or("?".into(), |task| task.to_string())
             );
         }
@@ -495,16 +495,16 @@ pub struct TaskNews {
     /// beats (spaced by [`beat_after`]), are as before.
     progress_told: BTreeMap<(String, u64), (Instant, bool)>,
     /// When each still beat was told, across all tasks, for
-    /// [`LAMP_BEATS_WITHIN`]: at most [`LAMP_BEATS_MOST`] in it.
+    /// [`PAI_BEATS_WITHIN`]: at most [`PAI_BEATS_MOST`] in it.
     beats_told: VecDeque<Instant>,
 }
 
-/// At most this many still beats told in any [`LAMP_BEATS_WITHIN`] across
+/// At most this many still beats told in any [`PAI_BEATS_WITHIN`] across
 /// all tasks (#8977 review): one beat a quiet window is a rate, and five
 /// tasks at work would give up to twenty in six and a half minutes. A beat
 /// due past it is dropped (`lamp cap`).
-const LAMP_BEATS_MOST: usize = 4;
-const LAMP_BEATS_WITHIN: Duration = Duration::from_secs(300);
+const PAI_BEATS_MOST: usize = 4;
+const PAI_BEATS_WITHIN: Duration = Duration::from_secs(300);
 
 /// How news first in line that has waited [`WAITS_AT_MOST`] is told
 /// (#8240).
@@ -571,7 +571,7 @@ pub fn progress_on(value: Option<&str>) -> bool {
 
 /// The file of what was told.
 pub fn told_file() -> PathBuf {
-    std::env::var_os(TOLD_ENVIRONMENT)
+    pai_env::var_os(TOLD_ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| PathBuf::from(DEFAULT_TOLD))
@@ -586,7 +586,7 @@ pub fn keep_told(file: &Path, key: &str) {
         .and_then(|mut file| writeln!(file, "{key}"));
     if let Err(error) = kept {
         eprintln!(
-            "lamp-voice: task news told, not kept in {}: {error}",
+            "pai-voice: task news told, not kept in {}: {error}",
             file.display()
         );
     }
@@ -620,7 +620,7 @@ const TOLD_PASSES: u32 = 360;
 
 /// Tell the tasks part in `directory`, on its trusted socket, that the news
 /// `key` of a task's observation was heard (#1390): with
-/// `lamp-tasks serve --close-told` the harness the lamp started for it is
+/// `pai-tasks serve --close-told` the harness the lamp started for it is
 /// then closed. The model says the news in its own words, so no text is
 /// claimed, as `claim_speech` would. News of another store than the one
 /// kept now is of a task gone.
@@ -669,7 +669,7 @@ fn send_told(directory: &Path, key: &str) -> Sent {
         ]
         .contains(&code)
         {
-            eprintln!("lamp-voice: the tasks part did not take the news heard ({key}): {code}");
+            eprintln!("pai-voice: the tasks part did not take the news heard ({key}): {code}");
             return Sent::Done;
         }
     }
@@ -700,7 +700,7 @@ fn send_heard(
                     }
                     if !crate::sign_in::tell_asked(directory, id, request) {
                         eprintln!(
-                            "lamp-voice: the sign-in question heard ({key}) was not taken by the tasks part"
+                            "pai-voice: the sign-in question heard ({key}) was not taken by the tasks part"
                         );
                     }
                     continue;
@@ -723,7 +723,7 @@ fn send_heard(
             if *passes < TOLD_PASSES {
                 return true;
             }
-            eprintln!("lamp-voice: the news heard ({key}) could not be told to the tasks part");
+            eprintln!("pai-voice: the news heard ({key}) could not be told to the tasks part");
             false
         });
     }
@@ -784,7 +784,7 @@ pub fn keep_typed(store: &str, id: u64) {
         .and_then(|mut file| writeln!(file, "{task}"));
     if let Err(error) = kept {
         eprintln!(
-            "lamp-voice: a task asked for by text, not kept in {}: {error}",
+            "pai-voice: a task asked for by text, not kept in {}: {error}",
             file.display()
         );
     }
@@ -826,7 +826,7 @@ impl ForTexts {
             let socket = directory.join("request.sock");
             let (file, read, stopping) = (told_file.clone(), read.clone(), stopping.clone());
             std::thread::Builder::new()
-                .name("lamp-voice-text-news".into())
+                .name("pai-voice-text-news".into())
                 .spawn(move || {
                     while !stopping.load(Ordering::Relaxed) {
                         if let Some(now) = clock() {
@@ -871,7 +871,7 @@ impl ForTexts {
 
     /// The news `keys`, given in a reply: kept as told at once, and the
     /// tasks part told so once, on a thread of its own (with
-    /// `lamp-tasks serve --close-told` the harness its task started is then
+    /// `pai-tasks serve --close-told` the harness its task started is then
     /// closed, as for news heard, #1390).
     pub fn given(&self, keys: &[String]) {
         for key in keys {
@@ -882,7 +882,7 @@ impl ForTexts {
         }
         let (directory, keys) = (self.directory.clone(), keys.to_vec());
         let _ = std::thread::Builder::new()
-            .name("lamp-voice-text-news-told".into())
+            .name("pai-voice-text-news-told".into())
             .spawn(move || {
                 for key in keys {
                     let _ = send_told(&directory, &key);
@@ -896,16 +896,16 @@ impl TaskNews {
     /// woken by a task newly settled on the lamp's bus (#560); progress
     /// too, with [`PROGRESS_ENVIRONMENT`] `on`.
     pub fn from_environment() -> Option<Self> {
-        let directory = std::env::var_os(crate::agent_tasks::ENVIRONMENT)
+        let directory = pai_env::var_os(crate::agent_tasks::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
-        let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
+        let switch = pai_env::var(PROGRESS_ENVIRONMENT).ok();
         let progress = Progress::from(progress_on(switch.as_deref()));
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
+                    "pai-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
                     READ_EVERY.as_secs(),
                     if progress.policy || progress.still.is_some() {
                         " and tells no progress"
@@ -947,8 +947,8 @@ impl TaskNews {
         let directory = directory.to_path_buf();
         // A sign-in by voice is followed only with its switch (#1676).
         let sign_in = SignInFollow {
-            on: std::env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
-            slow: std::env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
+            on: pai_env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
+            slow: pai_env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
             heard: Arc::new(Mutex::new(BTreeSet::new())),
             again_after: crate::sign_in::ASK_AGAIN_AFTER,
         };
@@ -966,18 +966,18 @@ impl TaskNews {
                     // Without the watcher news is still read every
                     // `READ_EVERY` (the first builder on #1156).
                     if let Err(error) = std::thread::Builder::new()
-                        .name("lamp-voice-task-settled".into())
+                        .name("pai-voice-task-settled".into())
                         .spawn(move || wake_on_settled(statuses, &wake, &stopping))
                     {
                         eprintln!(
-                            "lamp-voice: task news cannot watch {}, so it reads every {} s: {error}",
+                            "pai-voice: task news cannot watch {}, so it reads every {} s: {error}",
                             TaskStatus::TOPIC,
                             READ_EVERY.as_secs()
                         );
                     }
                 }
                 Err(error) => eprintln!(
-                    "lamp-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
+                    "pai-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
                     TaskStatus::TOPIC,
                     READ_EVERY.as_secs()
                 ),
@@ -1008,12 +1008,12 @@ impl TaskNews {
                         still: progress.still,
                     };
                     std::thread::Builder::new()
-                        .name("lamp-voice-progress-news".into())
+                        .name("pai-voice-progress-news".into())
                         .spawn(move || reader.run(decisions, statuses))
                         .ok()?;
                 }
                 Err(error) => {
-                    eprintln!("lamp-voice: progress news cannot subscribe: {error}");
+                    eprintln!("pai-voice: progress news cannot subscribe: {error}");
                 }
             }
         }
@@ -1025,13 +1025,13 @@ impl TaskNews {
             let (directory, stopping) = (directory.clone(), stopping.clone());
             let asked = sign_in.heard.clone();
             std::thread::Builder::new()
-                .name("lamp-voice-task-heard".into())
+                .name("pai-voice-task-heard".into())
                 .spawn(move || send_heard(&directory, &to_send, &stopping, &asked))
                 .ok()?;
         }
         let shared = told_already.clone();
         std::thread::Builder::new()
-            .name("lamp-voice-task-news".into())
+            .name("pai-voice-task-news".into())
             .spawn(move || {
                 read_forever(
                     &directory,
@@ -1176,8 +1176,8 @@ impl TaskNews {
         });
         // Nor more than a few beats in all, however many tasks work.
         self.beats_told
-            .retain(|at| now.saturating_duration_since(*at) < LAMP_BEATS_WITHIN);
-        let capped = self.beats_told.len() >= LAMP_BEATS_MOST;
+            .retain(|at| now.saturating_duration_since(*at) < PAI_BEATS_WITHIN);
+        let capped = self.beats_told.len() >= PAI_BEATS_MOST;
         self.waiting
             .retain(|news| news.kept(!capped || news.beat().is_none(), "lamp cap"));
         if self.waiting.iter().any(|news| news.progress.is_some())
@@ -1331,7 +1331,7 @@ impl TaskNews {
         // One line a telling (#8240): its task and how long it waited since
         // it came in, never what it says.
         eprintln!(
-            "lamp-voice: task news told: task {}, {} ms after it landed",
+            "pai-voice: task news told: task {}, {} ms after it landed",
             news.task().map_or("?".into(), |task| task.to_string()),
             landed.map_or("?".into(), |at| at.elapsed().as_millis().to_string())
         );
@@ -1389,7 +1389,7 @@ impl TaskNews {
             return;
         };
         eprintln!(
-            "lamp-voice: task news short line told: task {}, {} ms after it landed",
+            "pai-voice: task news short line told: task {}, {} ms after it landed",
             front.task().map_or("?".into(), |task| task.to_string()),
             self.found
                 .get(&front.key)
@@ -1421,7 +1421,7 @@ impl TaskNews {
         }
         front.journal_beat("held", &format!(", {why}"));
         eprintln!(
-            "lamp-voice: task news held: task {}, {why}, {} ms since it landed",
+            "pai-voice: task news held: task {}, {why}, {} ms since it landed",
             front.task().map_or("?".into(), |task| task.to_string()),
             self.found
                 .get(&front.key)
@@ -1431,7 +1431,7 @@ impl TaskNews {
     }
 
     /// [`Self::tell`], with other tasks that finished told in the same
-    /// turn, at most [`TOGETHER_MOST`] in all (`LAMP_TASK_NEWS_AT_PAUSE=on`,
+    /// turn, at most [`TOGETHER_MOST`] in all (`PAI_TASK_NEWS_AT_PAUSE=on`,
     /// the reviewer on #1161). A person would say them together. Told one
     /// by one, each 3 s after the lamp's words before it, three were told
     /// at about 1, 9 and 17 s, each "Oh, Claude Code just finished…", and a
@@ -1563,7 +1563,7 @@ fn read_forever(
             }
             for key in again.due(sign_in.again_after, std::time::Instant::now()) {
                 eprintln!(
-                    "lamp-voice: the sign-in's question ({key}) was not heard whole: offered again"
+                    "pai-voice: the sign-in's question ({key}) was not heard whole: offered again"
                 );
                 offered.remove(&key);
             }
@@ -1724,7 +1724,7 @@ fn read_once(
                 continue;
             };
             // Work the person said yes to that went into one of their
-            // earlier sessions (lamp-tasks' `serve --reply-named`, #5535):
+            // earlier sessions (pai-tasks' `serve --reply-named`, #5535):
             // which one is told at once, so a wrong one is heard (the
             // Reviewer-lead's P2 on #5784 at 71bf964baa). Its finish is
             // news of its own, below.
@@ -1747,7 +1747,7 @@ fn read_once(
                     });
                 }
             }
-            // A start that timed out, still being checked (lamp-tasks'
+            // A start that timed out, still being checked (pai-tasks'
             // `start_checking`, #8170): said as being checked, never as
             // failed, and once settled told by what became of it.
             if checking_hand_over(item, now) {
@@ -1781,7 +1781,7 @@ fn read_once(
                 }
                 let key = format!("{store}:{id}:hand-over");
                 // The computer has no such folder, or the engine isn't
-                // signed in on it: lamp-tasks says so only with `serve
+                // signed in on it: pai-tasks says so only with `serve
                 // --folder-missing` (#2840) and `serve --engines-ready`
                 // (openharness#1788).
                 let code = told_code(
@@ -1793,7 +1793,7 @@ fn read_once(
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
                     && !no_news(&task)
                     // A make handed to the lamp's agent
-                    // (`LAMP_MAKE_SKILL_AGENT`): the voice says what became
+                    // (`PAI_MAKE_SKILL_AGENT`): the voice says what became
                     // of it, never this news.
                     && !crate::made_skill::is_brief(task["text"].as_str().unwrap_or_default())
                     && let Some(note) = note_failed(&words, &task, failed, code)
@@ -1962,12 +1962,12 @@ fn failed_hand_over(item: &Value, now: &BootClock) -> Option<bool> {
         // prepared task never said yes to expires too, and stays unsaid
         // (no `confirmed`, below).
         "invalidated" if dispatch["code"].as_str() == Some(EXPIRED) => false,
-        // Said yes to, still queued when lamp-tasks restarted (an update),
+        // Said yes to, still queued when pai-tasks restarted (an update),
         // so never sent (`restart`): told once the same way. Only when the
         // yes was in this boot as well: across a reboot how long ago it was
         // asked is not known, and "just now" could be hours late. And only
         // when the yes is at most a queued life plus "just now" old
-        // ([`YES_MS`]): a lamp-tasks that stayed down for hours (its start
+        // ([`YES_MS`]): a pai-tasks that stayed down for hours (its start
         // limit) and came back in the same boot ends the task at that late
         // start, and it is not told then. A task that was being sent at the
         // restart is `uncertain`, above.
@@ -1991,15 +1991,15 @@ fn failed_hand_over(item: &Value, now: &BootClock) -> Option<bool> {
         .then_some(unsure)
 }
 
-/// lamp-tasks' code for a task past its life before it was sent
+/// pai-tasks' code for a task past its life before it was sent
 /// (`pai_tasks::engine`'s `tick`).
 const EXPIRED: &str = "expired";
 
-/// lamp-tasks' code for work a restart of it ended (`Engine::open`): a
+/// pai-tasks' code for work a restart of it ended (`Engine::open`): a
 /// queued task is `invalidated`, one being sent `uncertain`.
 const RESTART: &str = "restart";
 
-/// lamp-tasks' queued life (`pai_tasks::engine::QUEUED_MS`, never linked
+/// pai-tasks' queued life (`pai_tasks::engine::QUEUED_MS`, never linked
 /// here; a test keeps the two the same).
 const QUEUED_MS: u64 = 30 * 60_000;
 
@@ -2008,7 +2008,7 @@ const QUEUED_MS: u64 = 30 * 60_000;
 /// the restart.
 const YES_MS: u64 = QUEUED_MS + JUST_MS;
 
-/// lamp-tasks' code for a new start that timed out and is being checked
+/// pai-tasks' code for a new start that timed out and is being checked
 /// (#8170): its dispatch stays `uncertain`, and it is never sent again.
 const START_CHECKING: &str = "start_checking";
 
@@ -2037,7 +2037,7 @@ fn note_checking(words: &NewsWords, task: &Value) -> Option<String> {
 }
 
 /// The earlier session of the person's that a task they said yes to went
-/// into within the last [`JUST_MS`] of this boot, as lamp-tasks keeps it
+/// into within the last [`JUST_MS`] of this boot, as pai-tasks keeps it
 /// (`dispatch.joined`: its `name`, its first `ask`); none for a new
 /// session, or one the router chose, which keep none.
 fn joined_hand_over<'a>(item: &'a Value, now: &BootClock) -> Option<&'a Value> {
@@ -2055,7 +2055,7 @@ fn joined_hand_over<'a>(item: &'a Value, now: &BootClock) -> Option<&'a Value> {
 }
 
 /// The most of a joined session's name or first ask quoted in its note:
-/// lamp-tasks keeps 80 characters of an ask.
+/// pai-tasks keeps 80 characters of an ask.
 const MOST_SESSION_CHARS: usize = 80;
 
 /// Which earlier session a task went into ([`joined_hand_over`]), fitted
@@ -2075,7 +2075,7 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
         (None, Some(ask)) => (&words.joined_asked, "earlier", ask),
         (None, None) => return None,
     };
-    // Closed, and reopened for it (lamp-tasks):
+    // Closed, and reopened for it (pai-tasks):
     // said so, and whether its earlier conversation came back.
     let reopened = match session["resumed"].as_bool() {
         Some(true) => Some(&words.joined_reopened),
@@ -2094,27 +2094,27 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
     })
 }
 
-/// lamp-tasks' code for a task refused at once because its agent is not the
-/// lamp's default now (`pai_tasks::direct::NOT_DEFAULT`; lamp-tasks is
+/// pai-tasks' code for a task refused at once because its agent is not the
+/// lamp's default now (`pai_tasks::direct::NOT_DEFAULT`; pai-tasks is
 /// only a dev-dependency here, so a test holds the two the same).
 const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
-/// lamp-tasks' last words for a task its agent switch ended
+/// pai-tasks' last words for a task its agent switch ended
 /// (`pai_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
-/// lamp-tasks' last words for a task whose stop it could not resolve in
+/// pai-tasks' last words for a task whose stop it could not resolve in
 /// time, ended `failed` with its end unknown (`pai_tasks::direct::LOST_TRACK`,
-/// the exact text: lamp-tasks gives no code for it).
+/// the exact text: pai-tasks gives no code for it).
 const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// The refusal code a failed hand-over is told by: Harness not running
 /// only when it was refused within
 /// [`crate::skill_words::NOT_READY_WITHIN_MS`] of the lamp's start, at
-/// `refused_ms` on lamp-tasks' boot clock; past it, none, so the plain
+/// `refused_ms` on pai-tasks' boot clock; past it, none, so the plain
 /// failure is told, as before (El's P2 on #7351). OpenClaw's Gateway not
 /// ready is told as not ready at any time (#8601): lamp-update stops it on
 /// a lamp whose default isn't OpenClaw, so a cold start long after boot is
-/// the usual case, and lamp-tasks gives it up only after its own hold.
+/// the usual case, and pai-tasks gives it up only after its own hold.
 fn told_code(code: Option<&str>, refused_ms: Option<u64>) -> Option<&str> {
     match code {
         Some("harness_not_running") if !crate::skill_words::not_ready_told(refused_ms) => None,
@@ -2165,7 +2165,7 @@ fn note_failed(
         // (#7906 sign 5): ended at once, the person asks again later.
         Some("one_session_stuck") => Some(&words.failed_stuck),
         // OpenClaw is not the lamp's agent now (the lamp runs Hermes):
-        // refused at once by lamp-tasks, told as that, never as a
+        // refused at once by pai-tasks, told as that, never as a
         // hand-over that failed.
         Some(NOT_DEFAULT_CODE) => Some(&words.failed_not_default),
         // A start that timed out, checked, and never begun (#8170).
@@ -2286,12 +2286,12 @@ pub(crate) fn their_computer(task: &Value) -> String {
 }
 
 /// Whether the work was done on the lamp itself, by OpenClaw or Hermes
-/// there (`lamp-tasks`, #5978, #6226), or by another of the lamp's own
+/// there (`pai-tasks`, #5978, #6226), or by another of the lamp's own
 /// engines as the tasks part last said them (Codex, Claude Code run
 /// directly, #9646, #9647; `crate::agent_tasks::lamp_engines`), so a
 /// computer someone named `lamp` by hand is still no lamp.
 pub(crate) fn on_the_lamp(task: &Value) -> bool {
-    *alias_of(task) == crate::agent_tasks::LAMP_TARGET
+    *alias_of(task) == crate::agent_tasks::PAI_TARGET
         && engine_of(task).as_str().is_some_and(|engine| {
             engine == "hermes"
                 || engine == "openclaw"
@@ -2351,7 +2351,7 @@ pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
     (flat.chars().take(most).collect(), cut)
 }
 
-/// Whether settled look `data` is a task lamp-tasks lost track of after
+/// Whether settled look `data` is a task pai-tasks lost track of after
 /// the person's stop: `failed` (or `stopped`) with [`LOST_TRACK_WORDS`] as
 /// its last words.
 fn lost_track(data: &Value) -> bool {
@@ -2396,7 +2396,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
         state @ ("needs-input" | "stopped" | "failed") => state,
         _ => return None,
     };
-    // Stopped or failed by the lamp's agent switch: lamp-tasks gives its
+    // Stopped or failed by the lamp's agent switch: pai-tasks gives its
     // fixed words as the task's last (`direct::SWITCHED`).
     let switched = matches!(state, "stopped" | "failed")
         && data["answer"].as_str().map(str::trim) == Some(SWITCHED_WORDS);
@@ -2405,7 +2405,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
     }
-    // Its stop was never resolved, so its end is unknown (lamp-tasks'
+    // Its stop was never resolved, so its end is unknown (pai-tasks'
     // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
     // `lost_track` line, said whole. Never a stop told, and never the
     // lamp's own words quoted as the agent's.
@@ -2804,14 +2804,14 @@ fn beats_due(
         // Slots past before they were looked at: never told late.
         for skipped in *next..slot {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{skipped}, slot passed",
+                "pai-voice: task news still beat dropped: task {} b{skipped}, slot passed",
                 entry.task
             );
         }
         *next = slot + 1;
         if status_age > STATUS_STALE {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{slot}, status stale",
+                "pai-voice: task news still beat dropped: task {} b{slot}, status stale",
                 entry.task
             );
             continue;
@@ -2819,7 +2819,7 @@ fn beats_due(
         let until = *handed + beat_after(still, entry.task, slot) + BEAT_LATE.min(still.every);
         if now >= until {
             eprintln!(
-                "lamp-voice: task news still beat dropped: task {} b{slot}, slot passed",
+                "pai-voice: task news still beat dropped: task {} b{slot}, slot passed",
                 entry.task
             );
             continue;
@@ -2843,7 +2843,7 @@ fn beats_due(
 }
 
 /// A beat falls due only while the newest `tasks/status` was published
-/// within this (#8977 review): lamp-tasks quiet, the task it last showed
+/// within this (#8977 review): pai-tasks quiet, the task it last showed
 /// at work may have settled since. It publishes after each read, every
 /// 30 s in a machine's first ten minutes of a task, then every two
 /// minutes (`pai_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
@@ -3076,7 +3076,7 @@ impl ProgressReader {
                 Ok(wanted) => wanted,
                 Err(why) => {
                     if decision.about == "progress" && decision.choice == "say_now" {
-                        eprintln!("lamp-voice: progress to say let go ({why})");
+                        eprintln!("pai-voice: progress to say let go ({why})");
                     }
                     continue;
                 }
@@ -3093,12 +3093,12 @@ impl ProgressReader {
                 .or_default();
             match self.news(&wanted, said, expires) {
                 Ok(news) => {
-                    eprintln!("lamp-voice: progress to say offered ({})", news.key);
+                    eprintln!("pai-voice: progress to say offered ({})", news.key);
                     if self.offer.send(news).is_err() {
                         return;
                     }
                 }
-                Err(why) => eprintln!("lamp-voice: progress to say let go ({why})"),
+                Err(why) => eprintln!("pai-voice: progress to say let go ({why})"),
             }
         }
     }
@@ -3124,7 +3124,7 @@ impl ProgressReader {
                 continue;
             }
             // Both replies of the store, and the progress of the run, the
-            // beat is of, as `news` checks them: lamp-tasks restarted, or
+            // beat is of, as `news` checks them: pai-tasks restarted, or
             // another store, between the status and these asks may answer a
             // reused task id with another task's words (#8977 review).
             let of_store = |reply: &Value| reply["store_id"].as_str() == Some(of.store.as_str());
@@ -3295,7 +3295,7 @@ mod tests {
     };
 
     /// Task news' own words, as the repository has them.
-    /// lamp-tasks' code for a folder that isn't on the computer (#2840).
+    /// pai-tasks' code for a folder that isn't on the computer (#2840).
     const FOLDER: Option<&str> = Some("folder_missing");
 
     fn own() -> NewsWords {
@@ -3744,7 +3744,7 @@ mod tests {
 
     fn task(engine: &str, observations: Value) -> Value {
         json!({"ok":true,"text":"Suggest three \"friendly\" names for a desk lamp",
-            "target":{"engine":engine,"machine_id":"c533fbfda3de5f8f1fdb6619ae2e30b5","project":"lamp-tasks"},
+            "target":{"engine":engine,"machine_id":"c533fbfda3de5f8f1fdb6619ae2e30b5","project":"pai-tasks"},
             "observations":observations})
     }
     fn seen(id: u64, state: &str, boot: &str, ms: u64) -> Value {
@@ -4526,7 +4526,7 @@ mod tests {
         );
     }
 
-    /// A task said yes to that was still queued when lamp-tasks restarted
+    /// A task said yes to that was still queued when pai-tasks restarted
     /// (`invalidated` `restart`, an update) is told once, as one that did
     /// not reach its agent, under its one hand-over key; never said yes to,
     /// or said yes to before a reboot (how long ago is not known), it is
@@ -4551,7 +4551,7 @@ mod tests {
             failed_hand_over(&ended(edge, "restart"), &now()),
             Some(false)
         );
-        // A yes in this boot but older (lamp-tasks stayed down past its
+        // A yes in this boot but older (pai-tasks stayed down past its
         // start limit, then started hours later): silent.
         let old = json!({"boot_id":"boot-a","monotonic_ms":NOW - YES_MS - 1});
         assert_eq!(failed_hand_over(&ended(old, "restart"), &now()), None);
@@ -4578,7 +4578,7 @@ mod tests {
             told.contains("did not reach") && told.contains("offer to try again"),
             "{told}"
         );
-        // Read from lamp-tasks as the voice reads it: offered once; once
+        // Read from pai-tasks as the voice reads it: offered once; once
         // kept as told, a voice started again (reading the same file) does
         // not offer it again.
         let root = std::env::temp_dir().join(format!("task-news-restart-{}", std::process::id()));
@@ -4668,7 +4668,7 @@ mod tests {
             told.contains("did not reach Claude Code")
                 && told.contains("the folder it works in isn't on their computer")
                 && told.contains("no technical words or paths")
-                && !told.contains("lamp-tasks"),
+                && !told.contains("pai-tasks"),
             "{told}"
         );
         // Not sure it didn't start: told as before.
@@ -4755,7 +4755,7 @@ mod tests {
     }
 
     /// A task for OpenClaw refused at once because OpenClaw is not the
-    /// lamp's agent now (lamp-tasks' `agent_not_lamp_default`) is told the
+    /// lamp's agent now (pai-tasks' `agent_not_lamp_default`) is told the
     /// lamp's short line, never as a hand-over that did not reach its agent.
     #[test]
     fn a_task_for_an_agent_not_the_lamps_now_is_told_so() {
@@ -4778,7 +4778,7 @@ mod tests {
     }
 
     /// A task whose stop the tasks part lost track of (failed, its last words
-    /// lamp-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
+    /// pai-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
     /// told Task news' `lost_track` line, said whole: never a stop told and
     /// never those words quoted as the agent's; nor its short line "has
     /// stopped". Another failure keeps the plain words.
@@ -4806,7 +4806,7 @@ mod tests {
         assert!(short_note(&other).is_some());
     }
 
-    /// A task ended by the lamp's agent switch (its last words lamp-tasks'
+    /// A task ended by the lamp's agent switch (its last words pai-tasks'
     /// `direct::SWITCHED`, stopped or failed) is told the lamp's short line,
     /// never as a plain stop; another stop keeps the plain words.
     #[test]
@@ -4964,7 +4964,7 @@ mod tests {
         assert!(
             told.contains("did not reach Codex, as it isn't signed in on their computer")
                 && told.contains("it has to be signed in there first")
-                && !told.contains("lamp-tasks"),
+                && !told.contains("pai-tasks"),
             "{told}"
         );
         assert_eq!(
@@ -6228,7 +6228,7 @@ mod tests {
 
     /// #560, the first builder's bound, the eighth's case: someone talks
     /// with the lamp until 18 s after the agent settled, and the lamp says
-    /// nothing after. With `LAMP_TASK_NEWS_AT_PAUSE=on` the news is told at
+    /// nothing after. With `PAI_TASK_NEWS_AT_PAUSE=on` the news is told at
     /// their first pause of a second, about 19 s; without it, 15 s after the
     /// last turn, about 33 s, as before.
     #[test]
@@ -7136,7 +7136,7 @@ mod tests {
         let idle = status_of(AgentState::Idle, 1, Some(0));
         let later = now + Duration::from_secs(40);
         assert!(beats_due(&still, Some(&idle), Duration::ZERO, &mut beats, later).is_empty());
-        // #8977 review: lamp-tasks quiet past [`STATUS_STALE`] while the
+        // #8977 review: pai-tasks quiet past [`STATUS_STALE`] while the
         // task reads at work: its beat due is dropped, not told later.
         let mut stale = Beats::new();
         let mut stale_at = |age: u64, at: u64| {
@@ -7151,7 +7151,7 @@ mod tests {
         assert!(stale_at(0, 0).is_empty());
         assert!(
             STATUS_STALE.as_millis() > u128::from(pai_tasks::engine::WATCH_LATER_MS),
-            "above lamp-tasks' slowest publish"
+            "above pai-tasks' slowest publish"
         );
         assert!(stale_at(151, 31).is_empty(), "b0 dropped, status stale");
         assert!(stale_at(0, 32).is_empty(), "b0 never told late");
@@ -7279,8 +7279,8 @@ mod tests {
         );
     }
 
-    /// #8977 review: at most [`LAMP_BEATS_MOST`] beats told in any
-    /// [`LAMP_BEATS_WITHIN`] across all tasks; one more due is dropped
+    /// #8977 review: at most [`PAI_BEATS_MOST`] beats told in any
+    /// [`PAI_BEATS_WITHIN`] across all tasks; one more due is dropped
     /// (`lamp cap`), a policy note kept; once the oldest is past the
     /// window, a beat is told again.
     #[test]
@@ -7328,7 +7328,7 @@ mod tests {
         assert_eq!(news.waiting().and_then(News::task), Some(7));
         news.waiting.clear();
         // The oldest past the window: a beat is told again.
-        news.beats_told[0] -= LAMP_BEATS_WITHIN;
+        news.beats_told[0] -= PAI_BEATS_WITHIN;
         news.waiting.push_back(line(7, Some(1)));
         assert_eq!(news.waiting().and_then(News::task), Some(7));
     }
@@ -7623,7 +7623,7 @@ mod tests {
 
     /// #8977 review: a still beat fetched over the real request socket
     /// tells a reply's words only when its store and run are the task's
-    /// (`of`); lamp-tasks restarted, or another store, between the status
+    /// (`of`); pai-tasks restarted, or another store, between the status
     /// and these replies may hand back a reused task id's words. Through
     /// `beat`, `waiting` and `tell`, as the lamp takes them.
     fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> Option<String> {

@@ -18,16 +18,16 @@
 //! - [`outcome`]: what the lamp did after a decision, and how long before
 //!   its first sound the decision was known.
 //! - [`progress`]: the second decision, "say this progress now?", about
-//!   the work the lamp handed over (`lamp-policy --progress`).
+//!   the work the lamp handed over (`pai-policy --progress`).
 //! - [`hello`]: "say hello now?", when someone comes back and sits down
-//!   (`lamp-policy --hello`).
+//!   (`pai-policy --hello`).
 //! - [`moment`]: "is this a good moment to start this itself?", for a
-//!   skill's ask of news or anything else unprompted (`lamp-policy --gate`).
+//!   skill's ask of news or anything else unprompted (`pai-policy --gate`).
 //! - [`rules`]: what the people at the lamp asked it about speaking first
-//!   (#813), obeyed by the progress question (`lamp-policy --rules`).
+//!   (#813), obeyed by the progress question (`pai-policy --rules`).
 //! - [`policy`]: the loop that listens on the bus and does the rest.
 //! - [`replay`]: the logged decisions asked again of other models
-//!   (`lamp-policy-replay`, #871), for comparing them, with no words out.
+//!   (`pai-policy-replay`, #871), for comparing them, with no words out.
 
 // Nothing in this library prints. What it has to say about itself leaves
 // it as a `policy::Note`, which cannot hold what was heard or said, and

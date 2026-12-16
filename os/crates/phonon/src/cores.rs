@@ -9,7 +9,7 @@ use std::path::Path;
 
 /// The switch's name: `big` (the default) pins to the fastest cores, `all`
 /// leaves the process on every core.
-pub const PIN_ENVIRONMENT: &str = "LAMP_PHONON_PIN";
+pub const PIN_ENVIRONMENT: &str = "PAI_PHONON_PIN";
 
 /// Whether to pin, as `value` gives it: anything but `all` pins.
 pub fn pins(value: Option<&str>) -> bool {

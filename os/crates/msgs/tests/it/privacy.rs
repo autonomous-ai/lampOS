@@ -258,6 +258,6 @@ fn the_camera_permit_is_the_voices_alone_and_reads_as_sent() {
     );
     assert_eq!(
         CameraPermit::WRITERS,
-        [pai_bus::Writer::new("lamp-voice.service", "root")]
+        [pai_bus::Writer::new("pai-voice.service", "root")]
     );
 }

@@ -1,7 +1,7 @@
 //! The second route's link when it is the lamp's only voice (#1844). Before,
 //! the worker said Ready once at start and never again, so with the Wi-Fi
 //! off every turn failed in silence: the coordinator's offline line, its
-//! breath, "I'm back online" and `lamp/online` all follow the link, and it
+//! breath, "I'm back online" and `robot/online` all follow the link, and it
 //! never went down.
 //!
 //! Now a turn that fails on the network (a connection refused or reset, a
@@ -156,7 +156,7 @@ impl Link {
         self.confirmed_at_us = Some(now_us);
     }
 
-    /// A ring is due soon (`LAMP_OFFLINE_RINGS`, #8632): true when a check
+    /// A ring is due soon (`PAI_OFFLINE_RINGS`, #8632): true when a check
     /// should run now, once, as for a turn failed on the network. Only while
     /// the link is up with no check running, and not within
     /// [`crate::offline_rings::LINK_CONFIRMED_WITHIN_US`] of a turn or a
@@ -302,7 +302,7 @@ impl Watch {
         }
     }
 
-    /// A ring is due soon (`LAMP_OFFLINE_RINGS`, #8632): the same check a
+    /// A ring is due soon (`PAI_OFFLINE_RINGS`, #8632): the same check a
     /// turn failed on the network starts, begun now, once ([`Link::ask`]).
     /// True when it began. Without targets (a standby) never.
     pub fn ask(&mut self, now_us: u64) -> bool {

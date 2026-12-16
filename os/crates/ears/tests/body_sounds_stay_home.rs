@@ -45,7 +45,7 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
 #[test]
 fn no_part_that_leaves_the_lamp_or_lasts_reads_a_persons_body_sounds() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    // The kit's crates under `sdk/` (lamp-bridge) are parts too.
+    // The kit's crates under `sdk/` (pai-bridge) are parts too.
     let kit = fs::read_dir(crates.join("../../sdk"))
         .into_iter()
         .flatten()

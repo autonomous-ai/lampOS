@@ -326,7 +326,7 @@ impl Case {
                         .expect("explicit pinned Controls input"),
                 )
             } else {
-                PathBuf::from(env!("CARGO_BIN_EXE_lamp-controls"))
+                PathBuf::from(env!("CARGO_BIN_EXE_pai-controls"))
             };
             assert!(input.is_absolute());
             let bytes = read(&input, 64 * 1024 * 1024);

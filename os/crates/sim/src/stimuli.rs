@@ -1,6 +1,6 @@
 //! What a person does in front of the lamp, made by hand, so that the
 //! examples that react can run on the virtual lamp: the air, a hand, words
-//! heard. Each is a file in the lamp's folder that `lamp-sim air|hand|hear`
+//! heard. Each is a file in the lamp's folder that `pai-sim air|hand|hear`
 //! writes and the running lamp takes (and removes) within 200 ms, then says
 //! on the bus as the part that senses it would. No model runs.
 use pai_bus::{Bus, Publisher};
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The sound classes lamp-control reads from `ears/classes`.
+/// The sound classes pai-control reads from `ears/classes`.
 pub const SOUND_CLASSES: [&str; 4] = ["music", "laughter", "door", "footsteps"];
 /// A sound set by hand is said this often, and for this long.
 const SOUND_EVERY: Duration = Duration::from_millis(500);
@@ -27,7 +27,7 @@ const SOUND_FOR: Duration = Duration::from_millis(1500);
 fn sound_scores(class: &str, heard: bool, now_us: u64) -> SoundClasses {
     let at = |name: &str| if heard && name == class { 0.9 } else { 0.0 };
     SoundClasses::Scored {
-        model_id: "lamp-sim".to_owned(),
+        model_id: "pai-sim".to_owned(),
         window: SoundWindow {
             start_us: now_us.saturating_sub(960_000),
             end_us: now_us,
@@ -72,9 +72,9 @@ pub struct Stimuli {
 }
 
 /// The base button's gesture as `pai_msgs::ControlGesture` is (stamp, source, intent, durations): the real typed contract, so a
-/// consumer that deserializes it (not only lamp-control's reading of its fields) accepts it. What it does NOT do: lamp-controls'
+/// consumer that deserializes it (not only pai-control's reading of its fields) accepts it. What it does NOT do: pai-controls'
 /// own `controls/state` (its `latest_mute`, which the real voice's software mute reads) is made by that process from its sensors,
-/// and lamp-sim runs no sensor, so a long press is told to programs as a `button` event but does not mute the real voice.
+/// and pai-sim runs no sensor, so a long press is told to programs as a `button` event but does not mute the real voice.
 pub(crate) fn button_gesture(
     clock_id: &str,
     sequence: u64,
@@ -84,7 +84,7 @@ pub(crate) fn button_gesture(
     held_us: u64,
 ) -> serde_json::Value {
     json!({"stamp": {"clock_id": clock_id, "at_us": now_us, "sequence": sequence},
-           "enabled": true, "session_id": "lamp-sim", "source": "button", "name": "base",
+           "enabled": true, "session_id": "pai-sim", "source": "button", "name": "base",
            "gesture": gesture, "intent": intent, "duration_us": held_us, "released_us": now_us})
 }
 
@@ -176,7 +176,7 @@ impl Stimuli {
             } else {
                 // A file written by hand: it would score every class zero, silently.
                 eprintln!(
-                    "lamp-sim: sound {class:?} is not one of {SOUND_CLASSES:?}; nothing heard"
+                    "pai-sim: sound {class:?} is not one of {SOUND_CLASSES:?}; nothing heard"
                 );
             }
         }
@@ -227,7 +227,7 @@ impl Stimuli {
 }
 
 /// Who the stand-in controls say they are, as both reader and writer.
-const CONTROLS: &str = "lamp-sim";
+const CONTROLS: &str = "pai-sim";
 
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
     ClockStamp {
@@ -301,7 +301,7 @@ fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
         })
 }
 
-/// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
+/// Makes one thing happen to the lamp in `dir`, from the words of `pai-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
 /// the command line and the page's buttons both call. `None` for words that are none of them.
 pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
     // A line each, not a file written over: two claps are two.

@@ -251,6 +251,11 @@ pub fn make_with(
     {
         min_updater = Some(min_updater.unwrap_or(1).max(manifest::COMPANIONS_UPDATER));
     }
+    let renamed = files.iter().any(|file| file.name.starts_with("pai-"))
+        || units.iter().any(|unit| unit.unit.starts_with("pai-"));
+    if renamed {
+        min_updater = Some(min_updater.unwrap_or(1).max(crate::rollout::LEVEL));
+    }
     if let Some(needed) = min_updater {
         if !files.iter().any(|file| file.name == "lamp-update") {
             return Err(invalid(format!(
@@ -264,6 +269,16 @@ pub fn make_with(
             )));
         }
     }
+    // Repository model pins stay reusable. Only the destination changes,
+    // never the source URL, archive member, byte count or digest.
+    let mut models = models;
+    if renamed {
+        for model in &mut models {
+            if let Some(relative) = model.path.strip_prefix("/opt/lampOS/") {
+                model.path = format!("/opt/pai/{relative}");
+            }
+        }
+    }
     let made = Manifest {
         schema: SCHEMA,
         channel: channel.to_owned(),
@@ -273,6 +288,7 @@ pub fn make_with(
         files,
         units,
         min_updater,
+        rollout_bps: renamed.then_some(crate::rollout::FIRST_WAVE),
         models,
         settings,
         image,
@@ -297,10 +313,10 @@ mod tests {
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(deploy.join("product")).unwrap();
         fs::write(out.join("lamp-update"), "update").unwrap();
-        fs::write(out.join("lamp-bridge"), "bridge").unwrap();
+        fs::write(out.join("pai-bridge"), "bridge").unwrap();
         fs::write(
-            deploy.join("product/lamp-bridge.service"),
-            include_str!("../../../deploy/product/lamp-bridge.service"),
+            deploy.join("product/pai-bridge.service"),
+            include_str!("../../../deploy/product/pai-bridge.service"),
         )
         .unwrap();
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
@@ -317,8 +333,8 @@ mod tests {
         )
         .unwrap();
         // The product floor includes the kit and the skills check.
-        assert_eq!(made.min_updater, Some(manifest::SKILL_PARTS_UPDATER));
-        assert!(made.files.iter().any(|file| file.name == "lamp-bridge"));
+        assert_eq!(made.min_updater, Some(crate::rollout::LEVEL));
+        assert!(made.files.iter().any(|file| file.name == "pai-bridge"));
         assert!(
             made.units
                 .iter()
@@ -327,7 +343,7 @@ mod tests {
         let bytes = serde_json::to_vec(&made).unwrap();
         assert_eq!(
             manifest::too_old(&bytes, 13).unwrap().needed,
-            manifest::SKILL_PARTS_UPDATER
+            crate::rollout::LEVEL
         );
     }
 
@@ -681,14 +697,26 @@ mod tests {
 
     #[test]
     fn models_are_carried_with_the_updater_they_need() {
+        check_models_layout("pai-eyes", crate::rollout::LEVEL);
+        check_models_layout("lamp-eyes", manifest::MODELS_UPDATER);
+    }
+
+    fn check_models_layout(eyes: &str, needed: u64) {
         let folder = tempfile::tempdir().unwrap();
         let out = folder.path().join("out");
         let deploy = folder.path().join("deploy");
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(&deploy).unwrap();
-        fs::write(out.join("lamp-eyes"), b"eyes").unwrap();
+        fs::write(out.join(eyes), b"eyes").unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
-        let models = crate::install::models().unwrap();
+        let mut models = crate::install::models().unwrap();
+        if eyes == "lamp-eyes" {
+            // Reconstruct the old destinations without changing any model pin.
+            for model in &mut models {
+                let path = model.path.strip_prefix("/opt/pai/").unwrap();
+                model.path = format!("/opt/lampOS/{path}");
+            }
+        }
         let url = "https://channel.test/build-7/";
         let commit = "c".repeat(40);
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
@@ -705,7 +733,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.models, models);
-        assert_eq!(made.min_updater, Some(manifest::MODELS_UPDATER));
+        assert_eq!(made.min_updater, Some(needed));
         let written = fs::read(out.join("manifest.json")).unwrap();
         assert_eq!(manifest::parse(&written).unwrap(), made);
         // Without lamp-update the build could strand a lamp: refused.
@@ -733,6 +761,7 @@ mod tests {
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(&deploy).unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
+        fs::write(out.join("pai-voice"), b"voice").unwrap();
         let settings = crate::install::product_settings();
         let commit = "c".repeat(40);
         let url = "https://channel.test/build-8/";
@@ -757,7 +786,7 @@ mod tests {
         // switch file, which only updater 10 takes, the models switch file,
         // which only updater 11 takes, and lamp-update's own switch file,
         // which only updater 12 takes.
-        assert_eq!(made.min_updater, Some(manifest::UPDATE_ENV_UPDATER));
+        assert_eq!(made.min_updater, Some(crate::rollout::LEVEL));
         assert_eq!(
             made.reset_plan
                 .as_ref()
@@ -768,8 +797,8 @@ mod tests {
         assert_eq!(manifest::parse(&written).unwrap(), made);
         // Every product setting and the tmpfiles, and none of the keys.
         let paths: Vec<&str> = made.settings.iter().map(|s| s.path.as_str()).collect();
-        assert!(paths.contains(&"/etc/lampOS/expression/expression.json"));
-        assert!(paths.contains(&"/etc/tmpfiles.d/lampos.conf"));
+        assert!(paths.contains(&"/etc/pai/expression/expression.json"));
+        assert!(paths.contains(&"/etc/tmpfiles.d/pai.conf"));
         assert!(paths.contains(&manifest::STORE_ENV));
         assert!(paths.contains(&manifest::MODELS_ENV));
         assert!(paths.contains(&manifest::UPDATE_ENV));
@@ -782,7 +811,7 @@ mod tests {
         assert!(
             !paths
                 .iter()
-                .any(|path| path.starts_with("/var/lib/lampOS/skills/"))
+                .any(|path| path.starts_with("/var/lib/pai/skills/"))
         );
     }
     /// The Skills Store's key (#3692): carried as a setting at
@@ -796,16 +825,16 @@ mod tests {
         // 7071's two files are still settings; the Store's switch file
         // came after it (updater 10), and the key never depends on it.
         assert!(
-            ["/etc/lampOS/records.json", "/etc/tmpfiles.d/lampos.conf"]
+            ["/etc/pai/records.json", "/etc/tmpfiles.d/pai.conf"]
                 .iter()
                 .all(|path| manifest::SETTING_FILES.contains(path))
         );
         assert_eq!(
             manifest::SETTING_FOLDERS,
             [
-                "/etc/lampOS/expression/",
-                "/etc/lampOS/controls/",
-                "/var/lib/lampOS/skills/",
+                "/etc/pai/expression/",
+                "/etc/pai/controls/",
+                "/var/lib/pai/skills/",
             ]
         );
         assert_eq!(manifest::SETTING_MODES, ["0644", "0600"]);
@@ -827,6 +856,7 @@ mod tests {
         let out = folder.path().join("out");
         fs::create_dir_all(&out).unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
+        fs::write(out.join("pai-voice"), b"voice").unwrap();
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make_with(
             &out,
@@ -880,6 +910,7 @@ mod tests {
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(&deploy).unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
+        fs::write(out.join("pai-voice"), b"voice").unwrap();
         // Outside os/: None in a lampOS-only copy (`repo_file`, #9220).
         let Some(lamp) = crate::repo_file::path("robots/lamp") else {
             return;
@@ -905,7 +936,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.image, image);
-        assert_eq!(made.min_updater, Some(manifest::IMAGE_UPDATER));
+        assert_eq!(made.min_updater, Some(crate::rollout::LEVEL));
         let written = fs::read(out.join("manifest.json")).unwrap();
         assert!(
             written.len() < manifest::MOST_MANIFEST_BYTES,
@@ -915,7 +946,7 @@ mod tests {
         assert_eq!(manifest::parse(&written).unwrap(), made);
         // An updater older than the field refuses it by min_updater, clearly.
         let too_old = manifest::too_old(&written, manifest::SETTINGS_UPDATER).unwrap();
-        assert_eq!(too_old.needed, manifest::IMAGE_UPDATER);
+        assert_eq!(too_old.needed, crate::rollout::LEVEL);
     }
 
     /// Every unit a build carries for a dev lamp by name (`deploy/lamp-*/`
@@ -1018,7 +1049,7 @@ mod tests {
             manifest::MOST_UNIT_BYTES
         );
         assert!(made.units.iter().any(|unit| {
-            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "lamp-voice.service"
+            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "pai-voice.service"
         }));
     }
 }

@@ -1,6 +1,6 @@
-//! `lamp-sim run DIR --agent`: the lamp's real agent on the virtual lamp, as
+//! `pai-sim run DIR --agent`: the lamp's real agent on the virtual lamp, as
 //! the container's `--full` image runs it: the model forwarder, OpenClaw's
-//! gateway and lamp-tasks (built with `sim-paths`), on the developer's relay
+//! gateway and pai-tasks (built with `sim-paths`), on the developer's relay
 //! key. Without the key, or without a part, the stand-in answers (tasks.rs).
 //!
 //! With --kit the agent uses lamp-mcp on this simulator’s loopback bridge.
@@ -26,25 +26,25 @@ const DENIED: [&str; 3] = [
     "lamp__lamp_skill_remove",
     "lamp__lamp_volume",
 ];
-/// The forwarder's and the gateway's loopback ports, as lamp-tasks and the
+/// The forwarder's and the gateway's loopback ports, as pai-tasks and the
 /// product's settings name them. Taken (another virtual lamp, your own
 /// OpenClaw), this lamp takes free ones and tells every part.
 const PORTS: [u16; 2] = [7741, 18789];
 /// The product's own OpenClaw settings: the model provider is taken from it.
 const PRODUCT: &str = include_str!("../../tasks/src/openclaw_config_today.json");
-const TARGETS: &str = r#"{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}"#;
-/// The app'"'"'s choice of the lamp'"'"'s default engine, as lamp-tasks keeps it (`tasks/src/runtime.rs`, `ENGINE_DEFAULT_FILE`). The
-/// product'"'"'s first engine for a new home is Hermes, and the sim runs only OpenClaw'"'"'s gateway, so its own lamp-tasks is told, as the
+const TARGETS: &str = r#"{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/pai-tasks/lamp","engine":"openclaw"}}}"#;
+/// The app'"'"'s choice of the lamp'"'"'s default engine, as pai-tasks keeps it (`tasks/src/runtime.rs`, `ENGINE_DEFAULT_FILE`). The
+/// product'"'"'s first engine for a new home is Hermes, and the sim runs only OpenClaw'"'"'s gateway, so its own pai-tasks is told, as the
 /// app would, that OpenClaw is the default. Written at every start into the store folder, as the `--dir` below names it.
 const ENGINE_DEFAULT: (&str, &str) = (
     "engine-default.json",
     r#"{"version":1,"engine":"openclaw"}"#,
 );
-/// lamp-tasks insists on a Harness program: this one is signed in to nothing.
+/// pai-tasks insists on a Harness program: this one is signed in to nothing.
 const HARNESS: &str = "#!/bin/sh\necho '{\"signedIn\":false}'\n";
 
 /// What the agent reads about the lamp's tools, in its work folder.
-const LAMP_GUIDE: &str = "
+const PAI_GUIDE: &str = "
 ## The lamp (lamp-mcp: the lamp's body here)
 You are the lamp's brain; the lamp's body is reached through the MCP tools of the `lamp` server:
 - To say something out loud, call `lamp__lamp_say` with the words. There is no speech provider for the `tts` tool: never use it.
@@ -53,7 +53,7 @@ You are the lamp's brain; the lamp's body is reached through the MCP tools of th
 - Do small, natural things, only what the task asks: never move, light up or speak on your own.
 ";
 
-/// Whether `lamp-sim run` was asked for the real agent.
+/// Whether `pai-sim run` was asked for the real agent.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--agent")
 }
@@ -75,7 +75,7 @@ pub struct Plan {
     coming: Option<PathBuf>,
 }
 
-/// Where OpenClaw's package tree is: `LAMP_SIM_AGENT_DIR`, else
+/// Where OpenClaw's package tree is: `PAI_SIM_AGENT_DIR`, else
 /// `$XDG_CACHE_HOME` or `$HOME/.cache`, under `lampos-sim/agent`.
 fn packages(environment: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let absolute = |name: &str| {
@@ -83,7 +83,7 @@ fn packages(environment: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
     };
-    absolute("LAMP_SIM_AGENT_DIR").or_else(|| {
+    absolute("PAI_SIM_AGENT_DIR").or_else(|| {
         let cache =
             absolute("XDG_CACHE_HOME").or_else(|| absolute("HOME").map(|h| h.join(".cache")));
         cache.map(|cache| cache.join("lampos-sim/agent"))
@@ -112,7 +112,7 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     let key = keys
         .relay
         .as_ref()
-        .ok_or("no relay key (put LAMP_RELAY_KEY=... in .env)")?
+        .ok_or("no relay key (put PAI_RELAY_KEY=... in .env)")?
         .expose()
         .to_owned();
     let relay_base = relay_base_of(keys.relay_url.as_ref().map(|url| url.expose().trim()))?;
@@ -120,9 +120,9 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
         let path = bin.join(name);
         path.is_file()
             .then_some(path)
-            .ok_or_else(|| format!("{name} is not beside lamp-sim"))
+            .ok_or_else(|| format!("{name} is not beside pai-sim"))
     };
-    let (forwarder, tasks) = (part("lamp-forwarder")?, part("lamp-tasks")?);
+    let (forwarder, tasks) = (part("lamp-forwarder")?, part("pai-tasks")?);
     let packages = packages(environment).ok_or("no home folder")?;
     let openclaw = packages.join("node_modules/.bin/openclaw");
     let coming = Some(packages.with_file_name("agent.fetching")).filter(|mark| mark.is_file());
@@ -211,8 +211,8 @@ fn private_file(path: &Path, mode: u32, text: &str) -> io::Result<()> {
         .write_all(text.as_bytes())
 }
 
-/// A part under a shell that stops it when lamp-sim ends, even killed, in a
-/// process group of its own, with nothing of lamp-sim's environment.
+/// A part under a shell that stops it when pai-sim ends, even killed, in a
+/// process group of its own, with nothing of pai-sim's environment.
 /// `before` runs in that shell first.
 fn part(program: &Path, before: &str, path: &OsString, log: &Path) -> io::Result<Command> {
     use std::os::unix::process::CommandExt as _;
@@ -228,7 +228,7 @@ fn part(program: &Path, before: &str, path: &OsString, log: &Path) -> io::Result
         .env("OWNER", std::process::id().to_string())
         .arg("-c")
         .arg(format!(
-            "{before}\"$@\" & F=$!; unset LAMP_RELAY_KEY; \
+            "{before}\"$@\" & F=$!; unset PAI_RELAY_KEY; \
              while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do sleep 1; done; \
              kill $F 2>/dev/null; wait $F 2>/dev/null"
         ))
@@ -247,7 +247,7 @@ impl Plan {
         self.coming.clone()
     }
 
-    /// Starts the three; lamp-tasks serves `tasks_folder` for lamp-control.
+    /// Starts the three; pai-tasks serves `tasks_folder` for pai-control.
     pub fn start(
         self,
         dir: &Path,
@@ -268,7 +268,7 @@ impl Plan {
         let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let token_file = home.join("gateway-token");
         private_file(&token_file, 0o600, &token)?;
-        let workspace = tasks_home.join("harnesses/lamp-tasks/lamp");
+        let workspace = tasks_home.join("harnesses/pai-tasks/lamp");
         let program = self.lamp_tools.as_ref().map(|venv| venv.join("lamp-mcp"));
         let lamp_mcp = program.as_deref().zip(kit_port);
         let guide = workspace.join("AGENTS.md");
@@ -283,7 +283,7 @@ impl Plan {
                 }
             }
             if lamp_mcp.is_some() {
-                text.push_str(LAMP_GUIDE);
+                text.push_str(PAI_GUIDE);
             }
             private_file(&guide, 0o600, &text)?;
         }
@@ -299,7 +299,7 @@ impl Plan {
         let mut children = Vec::new();
         let mut forwarder = part(
             &self.forwarder,
-            "read -r LAMP_RELAY_KEY; export LAMP_RELAY_KEY; ",
+            "read -r PAI_RELAY_KEY; export PAI_RELAY_KEY; ",
             &self.path,
             &home.join("forwarder.log"),
         )?;
@@ -334,7 +334,7 @@ impl Plan {
         if let Some(mark) = &self.coming {
             openclaw.env("COMING", mark);
             eprintln!(
-                "lamp-sim: --agent: the agent is still downloading (about 900 MB); the lamp talks meanwhile, and says here when the agent is in"
+                "pai-sim: --agent: the agent is still downloading (about 900 MB); the lamp talks meanwhile, and says here when the agent is in"
             );
         }
         children.push(
@@ -344,11 +344,11 @@ impl Plan {
                 .env("HOME", &oc_home)
                 .env("OPENCLAW_STATE_DIR", &state)
                 .env("OPENCLAW_NO_AUTO_UPDATE", "1")
-                .env("LAMP_HERMES_TOKEN", local)
+                .env("PAI_HERMES_TOKEN", local)
                 .spawn()?,
         );
 
-        // While the agent downloads, a stand-in has these sockets (kit_stand_ins.rs); lamp-tasks takes them once it is in.
+        // While the agent downloads, a stand-in has these sockets (kit_stand_ins.rs); pai-tasks takes them once it is in.
         let take = format!("{AWAIT}rm -f \"$TASKS\"/request.sock \"$TASKS\"/voice.sock; ");
         let mut tasks = part(
             &self.tasks,
@@ -360,17 +360,17 @@ impl Plan {
             tasks.env("COMING", mark).env("TASKS", tasks_folder);
         }
         tasks.env("HOME", &tasks_home);
-        tasks.env("LAMP_SIM_OPENCLAW_TOKEN", &token_file);
-        tasks.env("LAMP_SIM_FORWARDER_PORT", &forwarder_port);
-        tasks.env("LAMP_SIM_OPENCLAW_PORT", &gateway_port);
+        tasks.env("PAI_SIM_OPENCLAW_TOKEN", &token_file);
+        tasks.env("PAI_SIM_FORWARDER_PORT", &forwarder_port);
+        tasks.env("PAI_SIM_OPENCLAW_PORT", &gateway_port);
         // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
         // none could start: left off, not left to depend on the stub).
         for switch in [
-            "LAMP_HARNESS_HOLD_UPDATES",
-            "LAMP_OPENCLAW_ON_LAMP",
-            "LAMP_TASKS_ONE_SESSION",
-            "LAMP_TASKS_KEPT_SESSION",
-            "LAMP_TASKS_OPENCLAW_DIRECT",
+            "PAI_HARNESS_HOLD_UPDATES",
+            "PAI_OPENCLAW_ON_LAMP",
+            "PAI_TASKS_ONE_SESSION",
+            "PAI_TASKS_KEPT_SESSION",
+            "PAI_TASKS_OPENCLAW_DIRECT",
         ] {
             tasks.env(switch, "on");
         }
@@ -384,7 +384,7 @@ impl Plan {
             "--set-up-later",
             "--sign-in-by-code",
         ]);
-        // A Mac has no /proc boot id for lamp-tasks to read: the lamp's own.
+        // A Mac has no /proc boot id for pai-tasks to read: the lamp's own.
         tasks.arg("--boot-id").arg(boot_id);
         for (flag, path) in [
             ("--bus-root", bus_root.to_owned()),
@@ -489,10 +489,10 @@ mod tests {
     fn no_key_says_how_to_set_one() {
         let none = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
         let why = plan(Path::new("/nonexistent"), &none).err().unwrap();
-        assert_eq!(why, "no relay key (put LAMP_RELAY_KEY=... in .env)");
+        assert_eq!(why, "no relay key (put PAI_RELAY_KEY=... in .env)");
     }
 
-    /// A new home, signed out: lamp-tasks starts with no app choice kept, no look at Harness's engines (`reported` none) and the
+    /// A new home, signed out: pai-tasks starts with no app choice kept, no look at Harness's engines (`reported` none) and the
     /// product's order, Hermes first, as `lamp_side` builds it. The sim's own gateway is OpenClaw's alone.
     #[test]
     fn a_fresh_signed_out_home_makes_openclaw_the_lamps_task_engine() {
@@ -507,7 +507,7 @@ mod tests {
         let fresh = |store: &Path| {
             let side = lamp_side(Some(home.clone())).unwrap();
             assert_eq!(side.reported(), None, "signed out: no look at Harness yet");
-            // lamp-tasks at start: the app's choice, read from the file in `--dir`.
+            // pai-tasks at start: the app's choice, read from the file in `--dir`.
             if let Some(chosen) = read_engine_default(&store.join(ENGINE_DEFAULT_FILE)) {
                 *side.app.lock().unwrap() = Some(chosen);
             }

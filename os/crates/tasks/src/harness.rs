@@ -182,9 +182,9 @@ impl EngineKind {
     }
 
     /// Whether this is an engine lamp-update installs on the lamp and
-    /// lamp-tasks writes settings for: Hermes (#5978) or OpenClaw (#6226).
+    /// pai-tasks writes settings for: Hermes (#5978) or OpenClaw (#6226).
     /// Not the lamp's list of engines: the target
-    /// [`crate::runtime::LAMP_TARGET`] runs any engine Harness reports on
+    /// [`crate::runtime::PAI_TARGET`] runs any engine Harness reports on
     /// the lamp and starts with a task (#6492,
     /// [`crate::runtime::lamp_order`]).
     pub fn on_lamp(self) -> bool {
@@ -292,28 +292,28 @@ pub struct JoinedOn {
 /// The machines a named hand-over to the lamp's own target looks among
 /// for the session (#5978): the lamp's own first,
 /// then each computer target's, by alias, with its engine. Kept by
-/// lamp-tasks from its targets as it reads them.
+/// pai-tasks from its targets as it reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionMachines {
     pub lamp: Option<String>,
     pub computers: Vec<(String, String, EngineKind)>,
     /// The computers the last `harness machines` look said are offline
-    /// (`status: offline`), kept by lamp-tasks as it lists the machines:
+    /// (`status: offline`), kept by pai-tasks as it lists the machines:
     /// their sessions are not listed ([`Cli::reply_named`]).
     pub offline: BTreeSet<String>,
 }
 
 impl SessionMachines {
-    /// From the targets: the lamp's own ([`crate::runtime::LAMP_TARGET`],
+    /// From the targets: the lamp's own ([`crate::runtime::PAI_TARGET`],
     /// with Hermes or OpenClaw, or any engine Harness runs there in the
     /// lamp's own folder, #6492) and every other on a computer (not a
     /// cloud agent), each machine once.
     pub fn from_targets(targets: &BTreeMap<String, Target>) -> Self {
         let lamp = targets
-            .get(crate::runtime::LAMP_TARGET)
+            .get(crate::runtime::PAI_TARGET)
             .filter(|target| {
                 target.engine.on_lamp()
-                    || (!target.engine.cloud() && target.project == crate::runtime::LAMP_PROJECT)
+                    || (!target.engine.cloud() && target.project == crate::runtime::PAI_PROJECT)
             })
             .map(|target| target.machine_id.clone());
         let mut computers: Vec<(String, String, EngineKind)> = Vec::new();
@@ -721,10 +721,10 @@ const FIRST_MESSAGE_LOOK: Duration = Duration::from_millis(500);
 pub const OPENCLAW_PROOF_WITHIN: Duration = Duration::from_secs(45);
 
 /// Where the Gateway keeps agent `main`'s sessions under its state folder
-/// `state` (`OPENCLAW_STATE_DIR`, `/var/lib/lampos-openclaw/state` on the
+/// `state` (`OPENCLAW_STATE_DIR`, `/var/lib/pai-openclaw/state` on the
 /// lamp): OpenClaw 2026.11.2's agent database, schema 27, as Harness reads
 /// it (openharness `engines/openclaw/contract.ts`, `openclawAgentDb`;
-/// lamp-c0a4's own file list on #6343). lamp-tasks runs as `lampos`, the
+/// lamp-c0a4's own file list on #6343). pai-tasks runs as `lampos`, the
 /// Gateway's own user, and the Gateway's namespace shows this folder at
 /// the same path, so it is read here directly: no OpenClaw CLI call (a
 /// Node start of about 10 s on the lamp) is made.
@@ -1165,13 +1165,13 @@ pub struct CliConfig {
     /// `harness resume` (openharness#3606) and the words typed into it then
     /// ([`Cli::reply_named`]), when the installed Harness has it
     /// ([`Cli::has_resume`], 0.5.98 or newer). Off unless set
-    /// (in lamp-tasks,
+    /// (in pai-tasks,
     /// [`RESUME_CLOSED_SWITCH`]): `not_sent` with `session_closed` or
     /// `session_stopped`.
     pub resume_closed: bool,
     /// Harness's env file ([`crate::hold::FILE`]) was written with other
     /// words while its daemon was running (#5978): the daemon reads it
-    /// only at its start, so lamp-tasks starts it again once
+    /// only at its start, so pai-tasks starts it again once
     /// ([`Cli::restart_daemon`]), when no task is busy.
     pub restart_daemon: bool,
     /// File recording the machines project folder seen on each computer.
@@ -1223,7 +1223,7 @@ pub const USER_RUNTIME_ROOT: &str = "/run/user";
 /// not already set is taken from the user's own runtime folder,
 /// `/run/user/<uid>`, and its `bus`, only where they exist; one already set
 /// is kept as it is. It is looked at for each call ([`Cli::child_environment`]),
-/// not once at start: after a reboot lamp-tasks may start before logind has
+/// not once at start: after a reboot pai-tasks may start before logind has
 /// made the lingering user's folder (#5393's reads).
 pub fn with_user_bus(
     mut environment: BTreeMap<String, OsString>,
@@ -1258,7 +1258,7 @@ impl CliConfig {
             read_timeout: Duration::from_secs(10),
             environment: ENVIRONMENT
                 .iter()
-                .filter_map(|name| std::env::var_os(name).map(|value| ((*name).into(), value)))
+                .filter_map(|name| pai_env::var_os(name).map(|value| ((*name).into(), value)))
                 .collect(),
             user_runtime_root: PathBuf::from(USER_RUNTIME_ROOT),
             cancel: None,
@@ -2133,7 +2133,7 @@ impl Cli {
     /// #7246: `words` typed into the lamp's one
     /// standing pane, `agent_id` on `machine`, with `harness reply`, the
     /// verb [`Cli::reply_named`] types with, but by the pane's own id:
-    /// lamp-tasks opened that pane, so nothing is looked up by name. One
+    /// pai-tasks opened that pane, so nothing is looked up by name. One
     /// try under the operation lock; never typed twice here. Harness has
     /// no steer and no turn id, so a busy pane is `NotIdle` (its
     /// `NOT_IDLE`, retryable) and the caller waits for idle first.
@@ -3622,11 +3622,11 @@ impl Cli {
         self.close_with(machine, agent_id, within, false, false)
     }
 
-    /// Stop a skill run lamp-tasks itself started, at its deadline or its
+    /// Stop a skill run pai-tasks itself started, at its deadline or its
     /// end (#6510 step 2): `harness close --now`, which Harness carries out
     /// even while the session is working. Never for a harness the person
     /// asked for: those go through [`Cli::close`], which never passes
-    /// `--now`. The session's conversation is not kept by lamp-tasks: the
+    /// `--now`. The session's conversation is not kept by pai-tasks: the
     /// caller removes the run's folder. The same checks as
     /// [`Cli::close_within`]: ids that aren't one start no process, a cloud
     /// harness is refused, and the time is never more than one
@@ -3795,7 +3795,7 @@ impl Cli {
     }
 
     /// Each harness on one machine with its name and folder, from one `ps`
-    /// (#6691: lamp-tasks' start finds the skill runs an earlier start
+    /// (#6691: pai-tasks' start finds the skill runs an earlier start
     /// left by their `skill-<run-id>` names in their own folders). A read
     /// only; a row with no name is left out.
     pub fn named(&self, machine: &str) -> Result<Vec<PsSession>, String> {
@@ -4871,14 +4871,14 @@ pub fn parse_engines(bytes: &[u8], machine: &str) -> Result<Vec<EngineRow>, &'st
 }
 
 /// A hand-over `new` refused as no Harness daemon runs on this computer
-/// (Harness's `NOT_RUNNING`): `not_sent`, nothing started. lamp-tasks starts
+/// (Harness's `NOT_RUNNING`): `not_sent`, nothing started. pai-tasks starts
 /// the daemon and hands the task over once more on it ([`DaemonOnce`]).
 pub const HARNESS_NOT_RUNNING: &str = "harness_not_running";
 
 /// "Not running here → start Harness's daemon → try once more", shared by
-/// every `harness new` caller in lamp-tasks. The product install starts
+/// every `harness new` caller in pai-tasks. The product install starts
 /// no daemon at boot (`update/src/harness_install.rs`), and one that died
-/// is never started again otherwise, so lamp-tasks is the only starter
+/// is never started again otherwise, so pai-tasks is the only starter
 /// (build 13373, a product lamp signed out).
 ///
 /// - The spoken hand-over (`Cli::launch`, `runtime.rs`' owner loop) asks
@@ -4889,7 +4889,7 @@ pub const HARNESS_NOT_RUNNING: &str = "harness_not_running";
 /// - A caller that runs `new` itself and can wait on the daemon there (a
 ///   pane opened on one session, #7258; a make runner, #7245) uses
 ///   [`DaemonOnce::run`] with [`DaemonGate::shared`]: it waits for a start
-///   lamp-tasks' owner has due or under way (the one at boot, say, for a
+///   pai-tasks' owner has due or under way (the one at boot, say, for a
 ///   make seconds after it) and never fires a second; then its own `new`,
 ///   and on a not-running answer the daemon's start (or the wait for one
 ///   already starting) and that `new` once more; a second not-running
@@ -4954,7 +4954,7 @@ pub const DAEMON_GATE_WAIT: Duration = Duration::from_secs(30);
 
 /// Whether a start of Harness's daemon is due or under way in this
 /// process, so a `harness new` caller waits for it and fires no second one
-/// ([`DaemonOnce::run`]). lamp-tasks' owner loop marks its own starts
+/// ([`DaemonOnce::run`]). pai-tasks' owner loop marks its own starts
 /// (`runtime.rs`: due, or its job in flight) with [`DaemonGate::starting`];
 /// counted per starter, so services in one process (tests) keep apart.
 #[derive(Debug, Default)]

@@ -9,7 +9,7 @@
 //! the voice's "hm?" ([`crate::ring_face::Face::hum_frame`]), so a tap the
 //! voice does not answer gets no face (First on #705, 17 Oct 07:26).
 //!
-//! Switched on with `LAMP_HEAD_TOUCH=on`, which the voice passes to its ring
+//! Switched on with `PAI_HEAD_TOUCH=on`, which the voice passes to its ring
 //! worker as `--head-touch`. Off unless set.
 //!
 //! The bus is read by a thread of its own, never by the ring's loop, so a

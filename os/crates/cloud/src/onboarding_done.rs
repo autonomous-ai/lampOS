@@ -6,7 +6,7 @@
 //!
 //! Read off the voice's `onboarding/pending` heartbeat every [`EVERY`], sent
 //! only while connected, kept until the broker's ack (sent again on the next
-//! connection otherwise), and once acked written to [`FILE`] in lamp-cloud's
+//! connection otherwise), and once acked written to [`FILE`] in pai-cloud's
 //! state folder, so a restart never sends it again. No date (a walk not
 //! ended, or set up before it was dated) sends nothing. Off unless
 //! [`ENVIRONMENT`] is `on`, as the product's unit sets it (the lead's call,
@@ -27,7 +27,7 @@ pub const EVERY: Duration = Duration::from_secs(1);
 /// [`FILE`]'s path while the switch is on, set once at start ([`switch`]).
 static KEPT_IN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-/// Turns it on, kept in `file`, or off (`None`): lamp-cloud's start, with
+/// Turns it on, kept in `file`, or off (`None`): pai-cloud's start, with
 /// the switch on and a state folder.
 pub fn switch(file: Option<PathBuf>) {
     *KEPT_IN

@@ -98,7 +98,7 @@ impl Raced {
     fn told(&self) -> String {
         match self.opened.first() {
             Some((place, ms)) => format!(
-                "lamp-voice second: a name's {} addresses raced: the one at place {place} opened first in {ms} ms; opened by place {}",
+                "pai-voice second: a name's {} addresses raced: the one at place {place} opened first in {ms} ms; opened by place {}",
                 self.addresses,
                 self.opened
                     .iter()
@@ -107,7 +107,7 @@ impl Raced {
                     .join(" ")
             ),
             None => format!(
-                "lamp-voice second: a name's {} addresses raced: none opened in {} ms; tried in the resolver's order",
+                "pai-voice second: a name's {} addresses raced: none opened in {} ms; tried in the resolver's order",
                 self.addresses,
                 RACE_WITHIN.as_millis()
             ),
@@ -534,7 +534,7 @@ mod tests {
         .told();
         assert_eq!(
             told,
-            "lamp-voice second: a name's 3 addresses raced: the one at place 2 opened first in 41 ms; opened by place 2:41 3:43 1:176"
+            "pai-voice second: a name's 3 addresses raced: the one at place 2 opened first in 41 ms; opened by place 2:41 3:43 1:176"
         );
         assert!(!told.contains("192.0.2"));
     }

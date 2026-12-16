@@ -9,9 +9,9 @@ use std::{
     time::Duration,
 };
 pub(crate) const ENDPOINT: &str = "http://127.0.0.1:7741/v1/deepseek/chat/completions";
-/// [`ENDPOINT`], or in a `sim-paths` build at the forwarder port lamp-sim chose.
+/// [`ENDPOINT`], or in a `sim-paths` build at the forwarder port pai-sim chose.
 pub(crate) fn endpoint() -> String {
-    match crate::gateway::sim_port("LAMP_SIM_FORWARDER_PORT") {
+    match crate::gateway::sim_port("PAI_SIM_FORWARDER_PORT") {
         Some(port) => ENDPOINT.replacen(":7741/", &format!(":{port}/"), 1),
         None => ENDPOINT.into(),
     }

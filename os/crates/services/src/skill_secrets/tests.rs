@@ -39,7 +39,7 @@ fn names_are_read_from_the_ways_a_file_names_a_variable() {
                 The environment variable SLACK_WEBHOOK is read too.\n\
                 Writes to $OUTPUT_DIR and reads $HOME and $PATH.\n\
                 Say HELLO WORLD in CAPS, with an API call.\n\
-                LAMP_CONTROL_TOKEN and PYTHONPATH are the lamp's own.\n";
+                PAI_CONTROL_TOKEN and PYTHONPATH are the lamp's own.\n";
     assert_eq!(
         names_in(text),
         [
@@ -73,7 +73,8 @@ fn a_name_is_plain_and_never_the_runs_own() {
         "PATH",
         "HOME",
         "LD_PRELOAD",
-        "LAMP_CONTROL_TOKEN",
+        concat!("LAMP_", "CONTROL_TOKEN"),
+        "PAI_CONTROL_TOKEN",
         "HERMES_HOME",
         "PYTHONPATH",
         "HTTPS_PROXY",

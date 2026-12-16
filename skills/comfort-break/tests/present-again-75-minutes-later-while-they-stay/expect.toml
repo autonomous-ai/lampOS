@@ -1,4 +1,4 @@
-# The same with LAMP_NUDGES_PRESENT=on, as in the product: at 60 and 135 minutes.
+# The same with PAI_NUDGES_PRESENT=on, as in the product: at 60 and 135 minutes.
 clock = "10:00"
 present = true
 

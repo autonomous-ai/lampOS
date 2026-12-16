@@ -198,7 +198,7 @@ impl LightPattern {
 }
 
 impl LightRequest {
-    pub const TYPE: &str = "lamp_msgs/LightRequest";
+    pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";
     /// A fade from a second, longer than any ease of the face, to a minute:
@@ -259,7 +259,7 @@ pub struct LightReached {
 }
 
 impl LightReached {
-    pub const TYPE: &str = "lamp_msgs/LightReached";
+    pub const TYPE: &str = "pai_msgs/LightReached";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/reached";
 
@@ -287,7 +287,7 @@ pub struct LightOutranked {
 }
 
 impl LightOutranked {
-    pub const TYPE: &str = "lamp_msgs/LightOutranked";
+    pub const TYPE: &str = "pai_msgs/LightOutranked";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/outranked";
     /// `by` for the person's own light (`light/command`), over every
@@ -323,7 +323,7 @@ pub enum MarkKind {
 }
 
 /// The ring's mark while a computer sees or hears through the lamp
-/// (`light/mark`, lamp-control's camera and microphone, docs/control.md
+/// (`light/mark`, pai-control's camera and microphone, docs/control.md
 /// "The camera"): one small steady dot over whatever the ring shows, a
 /// turn's face included, so a person can always tell. The asker renews it
 /// while a stream runs; it lapses at its claim's `until_us`, at most
@@ -338,7 +338,7 @@ pub struct RingMark {
 }
 
 impl RingMark {
-    pub const TYPE: &str = "lamp_msgs/RingMark";
+    pub const TYPE: &str = "pai_msgs/RingMark";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/mark";
     /// The furthest ahead a mark may be asked to hold.
@@ -362,7 +362,7 @@ impl RingMark {
 
 /// The ring drew a computer's mark (`light/mark_drawn`): said by the ring
 /// for each asker whose mark ([`RingMark`]) was in a frame it showed, at
-/// most every [`RingMarkDrawn::EVERY_US`] each. lamp-control sends a camera
+/// most every [`RingMarkDrawn::EVERY_US`] each. pai-control sends a camera
 /// frame only within a second of one for that asker, so a mark asked but
 /// not drawn (the ring's authority lapsed, its ceiling at 0, the shutdown's
 /// warning, its marks never started) stops the pictures: it fails closed
@@ -377,10 +377,10 @@ pub struct RingMarkDrawn {
 }
 
 impl RingMarkDrawn {
-    pub const TYPE: &str = "lamp_msgs/RingMarkDrawn";
+    pub const TYPE: &str = "pai_msgs/RingMarkDrawn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/mark_drawn";
-    /// The ring's name as its publisher: lamp-control hears no other's. A
+    /// The ring's name as its publisher: pai-control hears no other's. A
     /// bus source is the publisher's own word, not the kernel's, so this
     /// keeps out a stray or mistaken publisher, not one that lies.
     pub const SOURCE: &str = "voice_ring_mark";
@@ -403,20 +403,20 @@ pub enum RunsAs {
 /// The most each part's caller may ask at, by its systemd unit (phase 0 of
 /// the lamp programming protocol, #3504): a claim above it is held to it.
 pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
-    ("lamp-voice.service", RunsAs::Root, Priority::Person),
+    ("pai-voice.service", RunsAs::Root, Priority::Person),
     // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
-    ("lamp-cloud.service", RunsAs::Lampos, Priority::Conversation),
+    ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
     // The voice's light and volume tools go through it.
     (
-        "lamp-actions.service",
+        "pai-actions.service",
         RunsAs::Lampos,
         Priority::Conversation,
     ),
-    ("lamp-skills.service", RunsAs::Lampos, Priority::Skill),
-    // The programming door (#3715), not `lamp-controls`, the touch pads.
-    ("lamp-control.service", RunsAs::Lampos, Priority::Skill),
-    ("lamp-addons.service", RunsAs::Lampos, Priority::Idle),
-    ("lamp-expression.service", RunsAs::Lampos, Priority::Idle),
+    ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
+    // The programming door (#3715), not `pai-controls`, the touch pads.
+    ("pai-control.service", RunsAs::Lampos, Priority::Skill),
+    ("pai-addons.service", RunsAs::Lampos, Priority::Idle),
+    ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
 ];
 
 /// The most a caller may ask at, as the kernel named it (`pai_ipc::caller`):
@@ -444,24 +444,24 @@ mod tests {
         use Priority::*;
         let lampos = Some(990);
         let most = |unit, uid| most_for(unit, uid, lampos);
-        assert_eq!(most(Some("lamp-voice.service"), 0), Some(Person));
-        assert_eq!(most(Some("lamp-cloud.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("lamp-actions.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("lamp-skills.service"), 990), Some(Skill));
-        assert_eq!(most(Some("lamp-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("lamp-addons.service"), 990), Some(Idle));
-        assert_eq!(most(Some("lamp-expression.service"), 990), Some(Idle));
+        assert_eq!(most(Some("pai-voice.service"), 0), Some(Person));
+        assert_eq!(most(Some("pai-cloud.service"), 990), Some(Conversation));
+        assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
+        assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
+        assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
+        assert_eq!(most(Some("pai-addons.service"), 990), Some(Idle));
+        assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
         // Root's own helpers keep what they ask.
-        assert_eq!(most(Some("lamp-waking.service"), 0), None);
+        assert_eq!(most(Some("pai-waking.service"), 0), None);
         assert_eq!(most(None, 0), None);
         // A known name with another unit's user is nobody's.
-        assert_eq!(most(Some("lamp-voice.service"), 990), Some(Idle));
-        assert_eq!(most(Some("lamp-skills.service"), 1000), Some(Idle));
-        assert_eq!(most(Some("lamp-skills.service"), 0), Some(Idle));
-        assert_eq!(most_for(Some("lamp-skills.service"), 990, None), Some(Idle));
+        assert_eq!(most(Some("pai-voice.service"), 990), Some(Idle));
+        assert_eq!(most(Some("pai-skills.service"), 1000), Some(Idle));
+        assert_eq!(most(Some("pai-skills.service"), 0), Some(Idle));
+        assert_eq!(most_for(Some("pai-skills.service"), 990, None), Some(Idle));
         // Anyone else asks at idle.
         assert_eq!(most(None, 1000), Some(Idle));
-        assert_eq!(most(Some("lamp-eyes.service"), 990), Some(Idle));
+        assert_eq!(most(Some("pai-eyes.service"), 990), Some(Idle));
     }
 
     fn claim(priority: Priority, until_us: u64) -> Claim {

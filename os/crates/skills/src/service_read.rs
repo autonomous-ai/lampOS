@@ -1,20 +1,20 @@
 //! A skill's read of one of the owner's linked services (#5288, the first
 //! builder's privacy ruling there, 4 Nov 20:5x; every linked service, the
 //! owner's word the same night): "every evening at nine, when you're alone
-//! with me, I'll read tomorrow's calendar". Off unless `LAMP_SKILL_READS=on`
-//! ([`ENVIRONMENT`]), here and in `lamp-services`.
+//! with me, I'll read tomorrow's calendar". Off unless `PAI_SKILL_READS=on`
+//! ([`ENVIRONMENT`]), here and in `pai-services`.
 //!
 //! - **The step**: `read = { service = "<code>", what = "<what>", ... }`, a
 //!   skill's only step, with a trigger and no tool, and `[permissions]
 //!   services = { <code> = "read" }` and `speak = true`. Any service in
-//!   `lamp-services`' catalogue with a fixed read, and none that only sends
+//!   `pai-services`' catalogue with a fixed read, and none that only sends
 //!   (`pai_services::spoken::not_readable`); any of its fixed reads, never
 //!   a whole text or a free-form read (a query, a path, an MCP call;
 //!   `pai_services::spoken::skill_read_refused`). A calendar's
 //!   events take `day = "today" | "tomorrow"`. Reads only: no skill writes
 //!   to a service.
-//! - **Who reads**: this program, as its own caller of `lamp-services`'
-//!   tools socket (`call.sock`), which takes `lamp-skills.service` for
+//! - **Who reads**: this program, as its own caller of `pai-services`'
+//!   tools socket (`call.sock`), which takes `pai-skills.service` for
 //!   `service_read` alone. Nothing it reads reaches a model: each line is
 //!   said as exact words (`"exact": true`, the say service's), so what a
 //!   mail or an event says is never an instruction, and no other action
@@ -26,7 +26,7 @@
 //!   paused, not in quiet hours. Waited for up to [`WAIT`], then skipped
 //!   with nothing said. Judged again before each line: a face or a voice
 //!   that comes stops it after the line said, with [`STOP_LINE`] alone.
-//!   In the voice's private room (`LAMP_PRIVATE_ROOM=on`,
+//!   In the voice's private room (`PAI_PRIVATE_ROOM=on`,
 //!   `pai_voice::person::private_room`, the owner's call on 6 Nov) no
 //!   ownership check runs: one face alone in view will do, with no owner's
 //!   name or known face. Counting faces is not an ownership check, so two
@@ -45,7 +45,7 @@
 //!   and title, each mail's sender and subject, and for any other service
 //!   each item's title or name; never a body, a message's text, a file's
 //!   content or a comment. Security mail and one-time codes are left out by
-//!   `lamp-services` before they come here, and are not said at all.
+//!   `pai-services` before they come here, and are not said at all.
 //! - **The journal**: counts and the gate's outcome only ([`run`]'s words),
 //!   never a title, a sender or a subject.
 //! - **Not linked**: a read
@@ -60,13 +60,13 @@ use serde_json::{Map, Value, json};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// The switch, here and in `lamp-services` (`LAMP_SKILL_READS`), its
+/// The switch, here and in `pai-services` (`PAI_SKILL_READS`), its
 /// manage helper and the voice. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_READS";
+pub const ENVIRONMENT: &str = "PAI_SKILL_READS";
 
 /// Whether a skill's reads are on in this process.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The file in `--state-dir` that keeps the skills told their service
@@ -254,7 +254,7 @@ pub fn ordering(query: &str) -> bool {
 }
 
 /// `read = { … }`, as the folder writes it: `service` and `what`, and the
-/// keys `lamp-services`' `service_read` takes for a fixed read, but `from`
+/// keys `pai-services`' `service_read` takes for a fixed read, but `from`
 /// and `to` (a calendar's day is `day`); never a free-form read's
 /// `graphql`, `variables`, `path`, `params`, `tool` or `arguments`.
 #[derive(Debug, Deserialize)]
@@ -275,7 +275,7 @@ pub struct ReadFile {
 /// A read step as loaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadStep {
-    /// The service's code in `lamp-services`' catalogue.
+    /// The service's code in `pai-services`' catalogue.
     pub service: String,
     /// What is read, as the service lists it (`pai_services::reads::WHATS`).
     pub what: String,
@@ -403,7 +403,7 @@ impl ReadStep {
         Ok(Value::Object(args))
     }
 
-    /// The lines said of `answer` (`lamp-services`' quoted result): the
+    /// The lines said of `answer` (`pai-services`' quoted result): the
     /// count first, then one for each item, by the service's rule
     /// (`pai_services::spoken::lines`). An item left out (a security mail
     /// or message) is neither said nor counted.
@@ -547,7 +547,7 @@ pub trait Room {
     fn wait(&mut self, wait: Duration);
     /// The lamp's local moment and its offset east of UTC, if known.
     fn local(&mut self) -> Option<(u64, i32)>;
-    /// `lamp-services`' `service_read` with `args`: its quoted result.
+    /// `pai-services`' `service_read` with `args`: its quoted result.
     fn read(&mut self, args: &Value) -> Result<Value, String>;
     /// Says `text` as exact words: Ok once it was said whole.
     fn say(&mut self, text: &str) -> Result<(), String>;
@@ -560,7 +560,7 @@ pub trait Room {
     /// Keeps whether this skill was told its service isn't linked.
     fn keep_link_note(&mut self, _told: bool) {}
     /// The turn this read waits for, shared by every read on the lamp
-    /// ([`TURNS`] in `lamp-skills`). `None`, the default: none waited for.
+    /// ([`TURNS`] in `pai-skills`). `None`, the default: none waited for.
     fn turns(&self) -> Option<&'static Turns> {
         None
     }
@@ -600,7 +600,7 @@ pub fn run(step: &ReadStep, room: &mut impl Room) -> String {
 /// What a skill's task's agent found (`crate::task::told`'s lines, its
 /// run's runner keeping it, a `net` run's too), or its run's #7200
 /// refusal. `asked`: said to the person who asked by voice now, ready
-/// within five minutes of the ask (`lamp-skills`' `asked_now`): for what
+/// within five minutes of the ask (`pai-skills`' `asked_now`): for what
 /// the agent found only its owner's ask ([`tell_answer`]); for a refusal,
 /// which carries nothing the run read, whoever asked. Asked, it is said as
 /// soon as its run ended, as exact words, in order, with no read's gate
@@ -666,7 +666,7 @@ pub const NOT_JUST_YOU: &str = "I'll tell you when it's just you.";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
     /// Its owner, asked by voice now: in the private room
-    /// (`LAMP_PRIVATE_ROOM`) whoever asked; outside it the owner the voice
+    /// (`PAI_PRIVATE_ROOM`) whoever asked; outside it the owner the voice
     /// heard (the person scope naming them, `pai_voice::made_run`).
     Owner,
     /// Asked by voice now by anyone else: a guest, or nobody named.
@@ -927,10 +927,10 @@ fn speak(step: &ReadStep, room: &mut impl Room) -> String {
     format!("read {items}")
 }
 
-/// A read `lamp-services` refused, `why`, for the journal. Refused because
+/// A read `pai-services` refused, `why`, for the journal. Refused because
 /// its service isn't linked ([`NOT_LINKED`]), with the note on
 /// ([`Room::link_note`]) and not told yet, the lamp says so once, in
-/// `lamp-services`' own words for the step's service, as exact words
+/// `pai-services`' own words for the step's service, as exact words
 /// behind the same gate, and keeps that it did. Anything else (not
 /// reached, refused for another reason, told already, the note off) says
 /// nothing, as before.
@@ -1496,9 +1496,9 @@ mod tests {
         assert_eq!(lamp.waits, ["private", "private", "paused"]);
     }
     /// Any run's told answer (a `net` run's, text from the open web) goes
-    /// the one exact-words way: lamp-tasks' answer made lines
+    /// the one exact-words way: pai-tasks' answer made lines
     /// ([`crate::task::told`]) and each said whole through [`Room::say`]
-    /// (exact words in `lamp-skills`), words that would steer a model
+    /// (exact words in `pai-skills`), words that would steer a model
     /// included, with nothing read and no other way to be heard.
     #[test]
     fn a_net_runs_told_answer_is_said_as_exact_words() {
@@ -1560,7 +1560,7 @@ mod tests {
     }
 
     /// Two skills' reads due together on one lamp, each on its own thread
-    /// as `lamp-skills` runs them: one says every line, and the other's
+    /// as `pai-skills` runs them: one says every line, and the other's
     /// first comes a minute after, never between them.
     #[test]
     fn two_reads_due_together_are_said_one_after_the_other() {
@@ -1798,7 +1798,7 @@ mod tests {
                 assert!(read.args(None).unwrap().get("query").is_none(), "{order}");
             }
         }
-        // As lamp-services plans them: Drive's latest files, and a mail
+        // As pai-services plans them: Drive's latest files, and a mail
         // search, which needs a query, read as the recent mail (Thirteen's
         // P2 on #5402: left a search, it failed on every run).
         let entry = pai_services::store::Entry::default();
@@ -2042,7 +2042,7 @@ mod tests {
         assert!(lamp.waits.len() <= seconds + 1, "{:?}", lamp.waits);
     }
 
-    /// A failed run's line (`LAMP_SKILL_TASK_SURE`,
+    /// A failed run's line (`PAI_SKILL_TASK_SURE`,
     /// `crate::task_sure::failed_line`) said as news goes through a read's gate:
     /// the owner alone, it is said as it is; quiet hours or another face,
     /// nothing is said.
@@ -2171,7 +2171,7 @@ mod tests {
         assert!(lamp.now - read_at < (STEADY + BLINK).as_millis() as u64);
     }
 
-    /// A read refused by `lamp-services` says nothing.
+    /// A read refused by `pai-services` says nothing.
     #[test]
     fn a_failed_read_says_nothing() {
         let mut lamp = Lamp::new(vec![alone()], events());
@@ -2184,7 +2184,7 @@ mod tests {
     }
 
     /// A read refused as not linked says
-    /// `lamp-services`' words once, kept, and not again; a read that then
+    /// `pai-services`' words once, kept, and not again; a read that then
     /// succeeds lets it be said again when the link is lost again. A read
     /// that couldn't be reached says nothing, and with the note off a
     /// refused read says nothing, as before.
@@ -2253,7 +2253,7 @@ mod tests {
         assert_eq!(came.noted, Some(false));
     }
 
-    /// The private room (`LAMP_PRIVATE_ROOM`, the owner's call on 6 Nov):
+    /// The private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov):
     /// a read passes with one face alone and no owner known. Two faces
     /// still hold it and a face that comes mid-read still stops it, as a
     /// skill reads unasked; a voice heard, nobody in view, the privacy

@@ -1,7 +1,7 @@
 //! The developer door from the owner's app (#5299, docs/cloud.md, "The
 //! developer door"): `control.code`, `control.clients` and `control.revoke`,
-//! each one line asked of lamp-control's admin socket (docs/control.md,
-//! "Running the door"), as `lamp-control code`, `clients` and `revoke` ask
+//! each one line asked of pai-control's admin socket (docs/control.md,
+//! "Running the door"), as `pai-control code`, `clients` and `revoke` ask
 //! it at the lamp. Only with `--control-admin-socket`, and named in `can`
 //! only while that socket is there, so an app never shows a door the lamp
 //! can't open.
@@ -34,9 +34,9 @@ pub const KINDS: [&str; 6] = [
     "control.set_grants",
 ];
 
-/// lamp-control's admin socket on a lamp (`lamp-control serve
+/// pai-control's admin socket on a lamp (`pai-control serve
 /// --admin-socket`'s default), for the unit's `--control-admin-socket`.
-pub const ADMIN_SOCKET: &str = "/run/lampos-control/admin.sock";
+pub const ADMIN_SOCKET: &str = "/run/pai-control/admin.sock";
 
 /// The HPKE `info` every code is sealed under.
 pub const INFO: &[u8] = b"lampos/v1/control.code";
@@ -44,21 +44,21 @@ pub const INFO: &[u8] = b"lampos/v1/control.code";
 /// The sealed answer's format, so a later one can be told apart.
 pub const SEALED_V: u64 = 1;
 
-/// lamp-control answers its admin socket at once; the broker's loop waits
+/// pai-control answers its admin socket at once; the broker's loop waits
 /// on it, so it is bounded short.
 pub const WAIT: Duration = Duration::from_secs(3);
 
-/// The most bytes read of lamp-control's answer: 128 computers' rows at
+/// The most bytes read of pai-control's answer: 128 computers' rows at
 /// most (65 KB with the longest names and every grant, measured in
-/// lamp-control's `the_computers_list_of_128_fits_what_the_app_reads`, which
+/// pai-control's `the_computers_list_of_128_fits_what_the_app_reads`, which
 /// holds this cap), with room for more grants. It was 64 KiB for 16.
 const ANSWER_MOST: u64 = 256 * 1024;
 
-/// How long `system.info` waits for lamp-control's `features`.
+/// How long `system.info` waits for pai-control's `features`.
 const FEATURES_WAIT: Duration = Duration::from_millis(300);
 
-/// A code lasts this long on lamp-control (`pairing::CODE_FOR_US`), for an
-/// older lamp-control that doesn't say `until_unix_ms`.
+/// A code lasts this long on pai-control (`pairing::CODE_FOR_US`), for an
+/// older pai-control that doesn't say `until_unix_ms`.
 const CODE_FOR_MS: u64 = 5 * 60 * 1_000;
 
 /// The app's refusals, shown as they are.
@@ -69,9 +69,9 @@ pub const UNKNOWN_GRANT: &str = "a grant this lamp doesn't know";
 pub const BAD_CLIENT: &str = "client must be a computer's id";
 /// The computer `control.set_grants` names is not paired.
 pub const NO_SUCH_COMPUTER: &str = "no such computer";
-/// lamp-control could not keep the new grants: the computer keeps the ones it had.
+/// pai-control could not keep the new grants: the computer keeps the ones it had.
 pub const GRANTS_NOT_SAVED: &str = "not saved, so the computer keeps the grants it had";
-/// lamp-control's socket isn't there or refused the connection: its switch
+/// pai-control's socket isn't there or refused the connection: its switch
 /// is off, or it isn't running.
 pub const OFF: &str = "developer access is off on this lamp";
 /// Connected, but no answer that can be read in time.
@@ -79,7 +79,7 @@ pub const UNREACHED: &str = "developer access did not answer on the lamp now";
 /// The code couldn't be sealed (the system's random source or the cipher).
 pub const NOT_SEALED: &str = "the code could not be sealed on the lamp now";
 
-/// lamp-control's admin socket, and the device id each sealed code is bound
+/// pai-control's admin socket, and the device id each sealed code is bound
 /// to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Door {
@@ -89,8 +89,8 @@ pub struct Door {
 }
 
 impl Door {
-    /// Whether lamp-control's socket is there: `can` names the kinds only
-    /// then. lamp-control's runtime folder goes with it when it stops.
+    /// Whether pai-control's socket is there: `can` names the kinds only
+    /// then. pai-control's runtime folder goes with it when it stops.
     pub fn here(&self) -> bool {
         self.socket.exists()
     }
@@ -98,16 +98,16 @@ impl Door {
 
 /// `system.info`'s `developer`: `{"camera": bool, "microphone": bool, "speaker": bool}`,
 /// whether a camera, microphone or speaker stream is usable on this lamp (wired, and
-/// the owner's switch for the microphone and the speaker), asked of lamp-control; `None` while its admin
+/// the owner's switch for the microphone and the speaker), asked of pai-control; `None` while its admin
 /// socket is gone (developer access off), so the app offers no grants screen.
-/// A lamp-control that can't say (an older one) reads as all false, and one that
+/// A pai-control that can't say (an older one) reads as all false, and one that
 /// says nothing of the speaker reads it false: the ticks stay off rather than
 /// promise a stream the lamp may refuse.
 pub fn developer(door: &Door) -> Option<Value> {
     if !door.here() {
         return None;
     }
-    // `system.info` is answered on the broker's loop and must never hold its keepalive: lamp-control answers
+    // `system.info` is answered on the broker's loop and must never hold its keepalive: pai-control answers
     // at once, so a short bound is enough, and one that hangs reads as both false.
     let told = ask_within(
         &door.socket,
@@ -133,9 +133,7 @@ pub fn developer(door: &Door) -> Option<Value> {
 /// `kind`, one of [`KINDS`], with the app's `data`: its reply's `data`, or
 /// the refusal the app shows. What it did goes to the journal.
 pub fn answer(door: &Door, kind: &str, data: &Value) -> Result<Option<Value>, String> {
-    answer_saying(door, kind, data, &mut |line| {
-        eprintln!("lamp-cloud: {line}")
-    })
+    answer_saying(door, kind, data, &mut |line| eprintln!("pai-cloud: {line}"))
 }
 
 /// [`answer`], its journal lines handed to `say`.
@@ -158,7 +156,7 @@ pub fn answer_saying(
 
 /// `{"grants": [...], "seal_to", "request_id"}` → `{"sealed": {"v", "enc",
 /// "ct"}, "until_unix_ms", "shown"}`, `ct` opening to `{"code", "pin",
-/// "until_unix_ms"}`. Everything the app sent is checked before lamp-control
+/// "until_unix_ms"}`. Everything the app sent is checked before pai-control
 /// is asked, since a new code voids the one out.
 fn code(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, String> {
     let seal_to = data
@@ -186,7 +184,7 @@ fn code(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option<V
     let asked = json!({"code": {"grants": grants, "say_pin": say_pin}});
     let issued = ask(&door.socket, &asked, "control.code", say)?;
     if let Some(error) = issued.get("error").and_then(Value::as_str) {
-        // lamp-control's own words name the grant; the app is told plainly.
+        // pai-control's own words name the grant; the app is told plainly.
         say(&format!(
             "control.code from the app refused: {}",
             short(error)
@@ -201,7 +199,7 @@ fn code(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option<V
         issued.get("code").and_then(Value::as_str),
         issued.get("pin").and_then(Value::as_str),
     ) else {
-        say("control.code from the app: lamp-control's answer had no code");
+        say("control.code from the app: pai-control's answer had no code");
         return Err(UNREACHED.to_owned());
     };
     let until_unix_ms = issued
@@ -239,13 +237,13 @@ fn code(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option<V
         "until_unix_ms": until_unix_ms,
         "shown": issued.get("shown").cloned().unwrap_or_else(|| json!([])),
         // Whether the lamp's voice took the spoken pin check; an older
-        // lamp-control says nothing, and the app has no check to match.
+        // pai-control says nothing, and the app has no check to match.
         "pin_said": issued.get("pin_said").and_then(Value::as_bool).unwrap_or(false),
     })))
 }
 
 /// `{}` → `{"clients": [{"id", "name", "grants", "paired_at_unix_ms"}], "shown", "listening"}`, `listening`
-/// whether the door listens on the network (left out by a lamp-control that does not say).
+/// whether the door listens on the network (left out by a pai-control that does not say).
 fn clients(door: &Door, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, String> {
     let listed = ask(
         &door.socket,
@@ -254,13 +252,13 @@ fn clients(door: &Door, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, Stri
         say,
     )?;
     let Some(rows) = listed.get("clients").and_then(Value::as_array) else {
-        say("control.clients from the app: lamp-control's answer had no list");
+        say("control.clients from the app: pai-control's answer had no list");
         return Err(UNREACHED.to_owned());
     };
     let clients: Vec<Value> = rows
         .iter()
         .map(|row| {
-            // An older lamp-control says only `paired_at`, in seconds.
+            // An older pai-control says only `paired_at`, in seconds.
             let paired_at_unix_ms = row
                 .get("paired_at_unix_ms")
                 .and_then(Value::as_u64)
@@ -282,14 +280,14 @@ fn clients(door: &Door, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, Stri
         clients.len()
     ));
     // The words for every grant the lamp knows, once, for a grant the app has no
-    // label of its own for; an older lamp-control says none.
+    // label of its own for; an older pai-control says none.
     let mut answer = json!({"clients": clients});
     if let Some(shown) = listed.get("shown").filter(|shown| shown.is_object()) {
         answer["shown"] = shown.clone();
     }
-    // Whether the door listens on the network: an admin socket with no door behind it (lamp-control
+    // Whether the door listens on the network: an admin socket with no door behind it (pai-control
     // serving only the owner's side and skill runs) must not read as "On" in the app (#5299). An
-    // older lamp-control says nothing, and the field is then left out.
+    // older pai-control says nothing, and the field is then left out.
     if let Some(listening) = listed
         .get("listening")
         .filter(|listening| listening.is_boolean())
@@ -299,7 +297,7 @@ fn clients(door: &Door, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, Stri
     Ok(Some(answer))
 }
 
-/// `{"client": "c_…"}` → `{"revoked", "saved"}`, with lamp-control's words
+/// `{"client": "c_…"}` → `{"revoked", "saved"}`, with pai-control's words
 /// as `why` when `saved` is false: refused at once either way, but a restart
 /// before a save succeeds would bring the computer back.
 fn revoke(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, String> {
@@ -318,7 +316,7 @@ fn revoke(door: &Door, data: &Value, say: &mut dyn FnMut(&str)) -> Result<Option
         revoked.get("revoked").and_then(Value::as_bool),
         revoked.get("saved").and_then(Value::as_bool),
     ) else {
-        say("control.revoke from the app: lamp-control's answer can't be read");
+        say("control.revoke from the app: pai-control's answer can't be read");
         return Err(UNREACHED.to_owned());
     };
     let mut answer = json!({"revoked": was, "saved": saved});
@@ -347,7 +345,7 @@ fn code_cancel(door: &Door, say: &mut dyn FnMut(&str)) -> Result<Option<Value>, 
         say,
     )?;
     let Some(dropped) = answered.get("dropped").and_then(Value::as_bool) else {
-        say("control.code_cancel from the app: lamp-control's answer can't be read");
+        say("control.code_cancel from the app: pai-control's answer can't be read");
         return Err(UNREACHED.to_owned());
     };
     say(&format!(
@@ -378,7 +376,7 @@ fn take_back(
     };
     let answered = ask(&door.socket, &asked, "control.take_back", say)?;
     let Some(taken) = answered.get("taken").and_then(Value::as_u64) else {
-        say("control.take_back from the app: lamp-control's answer can't be read");
+        say("control.take_back from the app: pai-control's answer can't be read");
         return Err(UNREACHED.to_owned());
     };
     say(&format!(
@@ -395,7 +393,7 @@ fn take_back(
 /// `{"client": "c_1", "grants": ["body", "camera"]}` → `{"client", "grants",
 /// "added", "removed", "saved": true}`: the computer's grants become exactly
 /// that list, with no new code. The owner's tap in the app is the consent
-/// (the same channel and guard as a code); lamp-control saves it, ends a
+/// (the same channel and guard as a code); pai-control saves it, ends a
 /// stream whose grant goes, and closes the computer's connections so it reads
 /// its new grants at its next `hello`.
 fn set_grants(
@@ -422,7 +420,7 @@ fn set_grants(
         return Err(if error == "no such computer" {
             NO_SUCH_COMPUTER.to_owned()
         } else if error.starts_with("set_grants: grants") {
-            // lamp-control wants the whole list (a missing `grants` is refused): the app sends it, so this is a slip.
+            // pai-control wants the whole list (a missing `grants` is refused): the app sends it, so this is a slip.
             BAD_GRANTS.to_owned()
         } else if error.starts_with("grants") {
             UNKNOWN_GRANT.to_owned()
@@ -439,7 +437,7 @@ fn set_grants(
         names("removed"),
         answered.get("saved").and_then(Value::as_bool),
     ) else {
-        say("control.set_grants from the app: lamp-control's answer can't be read");
+        say("control.set_grants from the app: pai-control's answer can't be read");
         return Err(UNREACHED.to_owned());
     };
     say(&format!(
@@ -469,7 +467,7 @@ pub(crate) fn key_of(text: &str) -> Option<[u8; crate::seal::KEY_BYTES]> {
         .ok()
 }
 
-/// One line asked of lamp-control's admin socket, and its one line back.
+/// One line asked of pai-control's admin socket, and its one line back.
 fn ask(
     socket: &Path,
     asked: &Value,
@@ -479,7 +477,7 @@ fn ask(
     ask_within(socket, asked, kind, say, WAIT)
 }
 
-/// [`ask`], waiting at most `wait` for lamp-control's answer.
+/// [`ask`], waiting at most `wait` for pai-control's answer.
 fn ask_within(
     socket: &Path,
     asked: &Value,
@@ -489,7 +487,7 @@ fn ask_within(
 ) -> Result<Value, String> {
     let mut stream = UnixStream::connect(socket).map_err(|error| {
         say(&format!(
-            "{kind} from the app: lamp-control not reached: {error}"
+            "{kind} from the app: pai-control not reached: {error}"
         ));
         OFF.to_owned()
     })?;
@@ -503,19 +501,19 @@ fn ask_within(
     };
     let line = exchanged().map_err(|error| {
         say(&format!(
-            "{kind} from the app: lamp-control did not answer: {error}"
+            "{kind} from the app: pai-control did not answer: {error}"
         ));
         UNREACHED.to_owned()
     })?;
     serde_json::from_str(line.trim()).map_err(|_| {
         say(&format!(
-            "{kind} from the app: lamp-control's answer can't be read"
+            "{kind} from the app: pai-control's answer can't be read"
         ));
         UNREACHED.to_owned()
     })
 }
 
-/// lamp-control's own words, bounded for a journal line.
+/// pai-control's own words, bounded for a journal line.
 fn short(text: &str) -> String {
     text.chars().take(120).collect()
 }
@@ -533,7 +531,7 @@ mod tests {
         dir
     }
 
-    /// A stand-in for lamp-control's admin socket: each line asked, and the
+    /// A stand-in for pai-control's admin socket: each line asked, and the
     /// answer `answer` gives it.
     fn admin(dir: &Path, answer: fn(&Value) -> Value) -> (Door, std::sync::mpsc::Receiver<Value>) {
         let socket = dir.join("admin.sock");
@@ -584,7 +582,7 @@ mod tests {
     }
 
     /// The spoken pin check is the app's choice: `say_pin: true` reaches
-    /// lamp-control as asked, and a non-boolean is no yes.
+    /// pai-control as asked, and a non-boolean is no yes.
     #[test]
     fn the_apps_say_pin_reaches_lamp_control_and_only_true_says_the_pin() {
         let seal_to = URL_SAFE_NO_PAD.encode(crate::seal::public_of(&APP_KEY));
@@ -677,7 +675,7 @@ mod tests {
     }
 
     /// No key, or one that isn't 32 bytes of base64url: refused with the
-    /// app's words, and lamp-control never asked, so the owner's code out
+    /// app's words, and pai-control never asked, so the owner's code out
     /// stays good. No request id or bad grants likewise.
     #[test]
     fn an_app_that_cant_seal_is_refused_before_any_code_is_made() {
@@ -713,7 +711,7 @@ mod tests {
                 "{data}"
             );
         }
-        assert!(asked.try_recv().is_err(), "lamp-control was asked");
+        assert!(asked.try_recv().is_err(), "pai-control was asked");
         // A small-order key passes as base64 but is refused at the seal.
         let zero = URL_SAFE_NO_PAD.encode([0u8; 32]);
         let mut lines = Vec::new();
@@ -731,7 +729,7 @@ mod tests {
                 .iter()
                 .all(|line| !line.contains(CODE) && !line.contains(PIN))
         );
-        // A grant lamp-control doesn't know: its words in the journal only.
+        // A grant pai-control doesn't know: its words in the journal only.
         let mut lines = Vec::new();
         let unknown = json!({"grants": ["air"], "seal_to": good, "request_id": "r-1"});
         assert_eq!(
@@ -747,7 +745,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// Each row in the app's shape; an older lamp-control's seconds made
+    /// Each row in the app's shape; an older pai-control's seconds made
     /// milliseconds.
     #[test]
     fn the_computers_are_listed_with_milliseconds() {
@@ -769,7 +767,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// Whether the door listens comes through as lamp-control says it; an older lamp-control says none and
+    /// Whether the door listens comes through as pai-control says it; an older pai-control says none and
     /// the answer has no `listening` (#5299: the app must not read the admin socket as an open door).
     #[test]
     fn whether_the_door_listens_comes_with_the_list() {
@@ -789,7 +787,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(other);
     }
 
-    /// The words for every grant, once per answer, when lamp-control says them
+    /// The words for every grant, once per answer, when pai-control says them
     /// (an older one says none, and the answer has no `shown`).
     #[test]
     fn the_words_for_every_grant_come_once_with_the_list() {
@@ -809,7 +807,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A revoke passes lamp-control's answer on, its words as `why` when
+    /// A revoke passes pai-control's answer on, its words as `why` when
     /// not saved; a bad id is refused without asking.
     #[test]
     fn a_revoke_says_whether_it_was_saved() {
@@ -845,7 +843,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// `control.set_grants` passes lamp-control's answer on, and says its
+    /// `control.set_grants` passes pai-control's answer on, and says its
     /// refusals plainly; a bad id or a grants list that isn't names is
     /// refused without asking.
     #[test]
@@ -900,8 +898,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// `developer` says what lamp-control says about its streams; an older
-    /// lamp-control (an error) reads as all false, one that does not know the
+    /// `developer` says what pai-control says about its streams; an older
+    /// pai-control (an error) reads as all false, one that does not know the
     /// speaker reads it false; no socket, none.
     #[test]
     fn developer_says_which_streams_are_usable() {
@@ -926,7 +924,7 @@ mod tests {
             Some(json!({"camera": false, "microphone": false, "speaker": false}))
         );
         let _ = std::fs::remove_dir_all(dir);
-        // A lamp-control from before the speaker says camera and microphone only.
+        // A pai-control from before the speaker says camera and microphone only.
         let dir = folder("developer-no-speaker");
         let (door, _asked) = admin(&dir, |_| json!({"camera": true, "microphone": true}));
         assert_eq!(
@@ -960,7 +958,7 @@ mod tests {
     }
 
     /// The app drops the code out on a spoken check that doesn't match:
-    /// lamp-control is asked to, and says whether there was one.
+    /// pai-control is asked to, and says whether there was one.
     #[test]
     fn a_code_cancel_drops_the_code_out() {
         let dir = folder("cancel");
@@ -980,7 +978,7 @@ mod tests {
             lines,
             ["control.code_cancel from the app: the pairing code dropped (true)"]
         );
-        // With lamp-control off, the app is told so.
+        // With pai-control off, the app is told so.
         let off = Door {
             socket: dir.join("gone.sock"),
             device_id: "d-42".into(),
@@ -992,7 +990,7 @@ mod tests {
     }
 
     /// The owner takes the lamp back: from every computer with `{}`, from
-    /// one with `{"client"}`; lamp-control says how many leases ended.
+    /// one with `{"client"}`; pai-control says how many leases ended.
     #[test]
     fn a_take_back_ends_the_computers_leases() {
         let dir = folder("takeback");
@@ -1028,7 +1026,7 @@ mod tests {
                 "control.take_back from the app: 1 lease(s) taken back from c_1",
             ]
         );
-        // A client that isn't an id is refused before lamp-control is asked.
+        // A client that isn't an id is refused before pai-control is asked.
         assert_eq!(
             answer_saying(
                 &door,

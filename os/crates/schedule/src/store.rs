@@ -421,7 +421,7 @@ pub struct Store {
 /// (`schedule.sqlite3.newer-<schema>-<unix seconds>`, or
 /// `newer-db<version>-<unix seconds>` for a newer database), if any: until someone
 /// looks, health says reminders were set aside and won't sound (#1562's
-/// follow-up, as lamp-tasks' #1554). Read only for its names.
+/// follow-up, as pai-tasks' #1554). Read only for its names.
 pub fn kept_aside(dir: &Path) -> io::Result<Option<String>> {
     let prefix = format!("{DATABASE}.newer-");
     let mut newest: Option<(u64, String)> = None;

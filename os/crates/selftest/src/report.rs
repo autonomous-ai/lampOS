@@ -1,4 +1,4 @@
-//! Where a run is kept: `/var/lib/lampOS/selftest/`, one JSON report per run
+//! Where a run is kept: `/var/lib/pai/selftest/`, one JSON report per run
 //! named by when it started, and `latest.json` and `latest.txt` (one line a
 //! part) for the newest. Each file is written whole and then renamed, so a
 //! reader or a power cut never finds half a report.
@@ -9,7 +9,7 @@ use std::{
 };
 
 /// Where the lamp keeps its self-tests.
-pub const DIR: &str = "/var/lib/lampOS/selftest";
+pub const DIR: &str = "/var/lib/pai/selftest";
 
 /// How many runs are kept besides the newest. Older ones are removed.
 pub const KEEP: usize = 20;

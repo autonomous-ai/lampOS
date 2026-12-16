@@ -146,7 +146,7 @@ fn disabled_and_invalid_reminders_never_reach_the_input_sink_in_any_room() {
     }
 }
 
-/// The reviewer's P1 on #1038: with `LAMP_SCHEDULE_SPEAK=skill` a due
+/// The reviewer's P1 on #1038: with `PAI_SCHEDULE_SPEAK=skill` a due
 /// reminder reaches the model. The worker's setting comes from the flags the
 /// parent makes for it (`tools::schedule_arguments`, read by `tools::take`)
 /// and enables reminders as the worker does at its start. Under `skill`

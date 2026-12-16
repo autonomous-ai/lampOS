@@ -4,7 +4,7 @@ import test from 'node:test';
 import { captionOf, parseJournalLine } from '../examples/twin/agent-feed.js';
 
 test('an action line says who asked, what and how the lamp answered', () => {
-  const ok = parseJournalLine('lamp-control: c_90b1 (openclaw): light (warm, level 3, steady, for_ms 10000): ok, to the ring, 0.2 ms', 'c_other');
+  const ok = parseJournalLine('pai-control: c_90b1 (openclaw): light (warm, level 3, steady, for_ms 10000): ok, to the ring, 0.2 ms', 'c_other');
   assert.deepEqual(ok, { client: 'c_90b1', name: 'openclaw', op: 'light', fields: 'warm, level 3, steady, for_ms 10000', ok: true, own: false });
   assert.equal(captionOf(ok), 'OpenClaw: light (warm, level 3, steady, for_ms 10000)');
   const refused = parseJournalLine('lamp-control: c_90b1 (openclaw): gesture (nod): refused: no_grant', null);

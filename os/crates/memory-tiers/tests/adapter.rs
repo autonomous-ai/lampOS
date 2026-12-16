@@ -25,7 +25,7 @@ impl ArmProcess {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         }
-        let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-memory-tiers-arm"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_pai-memory-tiers-arm"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

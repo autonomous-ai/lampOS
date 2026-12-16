@@ -1,4 +1,4 @@
-//! `LAMP_MAKE_NO_ASKS` (the first builder, 18:41 and 18:45): each written
+//! `PAI_MAKE_NO_ASKS` (the first builder, 18:41 and 18:45): each written
 //! first and seen failing with the switch-on branch disabled.
 use super::*;
 use crate::make_skill_local::tests::{
@@ -154,7 +154,7 @@ fn a_plain_make_is_on_at_once_with_the_one_line() {
 }
 
 /// A code make goes on at once with no yes, even one granted the camera,
-/// only on the owner's ask; with `LAMP_MADE_SCRIPTS` off it never goes on,
+/// only on the owner's ask; with `PAI_MADE_SCRIPTS` off it never goes on,
 /// and neither does it for anyone but the owner: each said plainly.
 #[test]
 fn a_code_make_is_on_at_once_with_no_yes_and_scripts_on_still_holds() {
@@ -692,7 +692,7 @@ fn a_sending_skill_keeps_its_yes() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// A put-back of a skill with code of its own, `LAMP_MADE_SCRIPTS` off:
+/// A put-back of a skill with code of its own, `PAI_MADE_SCRIPTS` off:
 /// back in the index, kept off, and why said; never on.
 #[test]
 fn a_code_skill_put_back_with_scripts_off_stays_off() {
@@ -1040,7 +1040,7 @@ fn coin_flip() -> String {
 /// What a make of [`coin_flip`] beside `others` on the lamp answers, made
 /// in `name`'s folder, on the owner's ask or not (`owner`), with the
 /// manage helper answering `helped` asks (none: no helper at all) and
-/// lamp-skills' `off` file readable or not (`readable`): what it was told,
+/// pai-skills' `off` file readable or not (`readable`): what it was told,
 /// the line kept for its turn, the helper's asks, and the made skills
 /// listed after.
 fn coin_flip_made(

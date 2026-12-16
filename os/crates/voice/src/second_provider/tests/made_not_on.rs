@@ -1,4 +1,4 @@
-//! `LAMP_MADE_NOT_ON_TOLD` on the second route (#7270): on lamp-9adf a
+//! `PAI_MADE_NOT_ON_TOLD` on the second route (#7270): on lamp-9adf a
 //! voice make by the lamp's agent took about four minutes, its say-back
 //! ended "It waits for you to agree before it runs any code.", and the
 //! person's "Yeah." came over 200 s after those words, with no conversation

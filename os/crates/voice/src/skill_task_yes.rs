@@ -5,32 +5,32 @@
 //! computer, may carry a `scripts/` folder and one `do.task` step that
 //! hands that work to the lamp's agent (`pai_skills::task`). Its
 //! `grants = [...]` name what the script may reach through the lamp's
-//! control socket, each one of lamp-control's grants ([`GRANTS`]).
+//! control socket, each one of pai-control's grants ([`GRANTS`]).
 //!
 //! - **Said back in plain words.** Asked what such a skill uses ("what does
 //!   my photo booth skill use?", `make_skill`'s `read_back`), the lamp says
 //!   its task, where its script came from and each grant in plain words
 //!   ("it uses the camera") ([`line`]), from what the manage helper reads of
 //!   the skill on the lamp now (`{"task_asks": NAME}`, [`asks_by`]), and
-//!   whether lamp-control keeps a yes for exactly that ([`agreed_by`]).
-//! - **The yes covers exactly that, and lamp-control keeps it.** The yes
+//!   whether pai-control keeps a yes for exactly that ([`agreed_by`]).
+//! - **The yes covers exactly that, and pai-control keeps it.** The yes
 //!   is taken as a made skill's write yes is ([`crate::skill_write_yes`]:
 //!   said whole and uncut first, a later heard line, the echo held, the
 //!   route with the echo judge). The voice reads the skill on the lamp
 //!   again, and only while its folder still has the SHA-256 and the grants
-//!   said back does it ask lamp-control to record the yes
+//!   said back does it ask pai-control to record the yes
 //!   (`{"task_yes_record": {"name", "sha256", "grants"}}` on its owner's
 //!   socket, [`CONTROL_SOCKET`], [`approve_by`]), which takes it from the
 //!   voice's cgroup alone and keeps it in its own state folder (the first
-//!   builder's ruling on #6059). No other part writes it: `lamp-skills`
+//!   builder's ruling on #6059). No other part writes it: `pai-skills`
 //!   and the other `ProtectSystem=strict` parts have no write path there,
 //!   and the other `lampos` parts hide the folder (`InaccessiblePaths=`).
 //!   A script changed since asks
-//!   again; `lamp-skills` hands a run over only while lamp-control says the
+//!   again; `pai-skills` hands a run over only while pai-control says the
 //!   yes holds for the folder as it is at that run (`{"task_yes_check":
 //!   …}`, [`agreed_by`]).
 //! - **Asked unasked too** (#6071's V2): a skill's trigger fired with no yes
-//!   for its folder, `lamp-skills` asks the say service for `task_yes`
+//!   for its folder, `pai-skills` asks the say service for `task_yes`
 //!   (`pai_skills::task::ask_yes`, once a folder's SHA-256 a day, three a
 //!   day in all). On its client thread the voice reads the skill itself and
 //!   builds the same say-back ([`asked_aloud`]): outside the lamp's quiet
@@ -51,24 +51,24 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// lamp-control's owner's socket (`lamp-control serve --admin-socket`),
+/// pai-control's owner's socket (`pai-control serve --admin-socket`),
 /// where the owner's yeses to skills' tasks are recorded and checked
 /// (`pai_control::task_yes`).
-pub const CONTROL_SOCKET: &str = "/run/lampos-control/admin.sock";
-/// The voice's request to lamp-control after the person's yes:
+pub const CONTROL_SOCKET: &str = "/run/pai-control/admin.sock";
+/// The voice's request to pai-control after the person's yes:
 /// `{"task_yes_record": {"name", "sha256", "grants"}}`.
 pub const RECORD: &str = "task_yes_record";
-/// Anyone's question to lamp-control: `{"task_yes_check": {"name",
+/// Anyone's question to pai-control: `{"task_yes_check": {"name",
 /// "sha256", "grants"}}`, answered `{"agreed": BOOL, "why"?}`.
 pub const CHECK: &str = "task_yes_check";
-/// A remove's word to lamp-control: `{"task_yes_forget": NAME}`.
+/// A remove's word to pai-control: `{"task_yes_forget": NAME}`.
 pub const FORGET: &str = "task_yes_forget";
 /// What a yes for a skill no longer as it was said back is told: nothing
 /// is recorded.
 pub const NOT_SAID_BACK: &str =
     "the skill on the lamp is not the one said back: nothing was agreed";
 
-/// The grants a `do.task`'s script may hold, as lamp-control's protocol
+/// The grants a `do.task`'s script may hold, as pai-control's protocol
 /// names them (`pai_control::protocol::Grant`), each in the plain words
 /// the say-back uses: the five a pushed skill's own permissions may ask
 /// say what `pai_skills::package::grants_asked` says of them. `skills`
@@ -94,12 +94,12 @@ pub const GRANTS: [(&str, &str); 13] = [
     ("volume", "changes the speaker's volume"),
 ];
 
-/// lamp-control's grant a script never holds: putting skills on the lamp.
+/// pai-control's grant a script never holds: putting skills on the lamp.
 pub const NEVER: &str = "skills";
 
 /// A linked service's grant on a `do.task` (`gmail-read`,
 /// `google_calendar-write`; #6432's names), its code and whether it writes,
-/// with `LAMP_AGENT_SERVICES` on in this process
+/// with `PAI_AGENT_SERVICES` on in this process
 /// ([`crate::made_skill::agent_services_here`]); `None` for any other name,
 /// and for every name when that is off.
 pub fn service_grant(name: &str) -> Option<(&str, bool)> {
@@ -123,8 +123,8 @@ pub fn service_words(name: &str) -> Option<String> {
 }
 
 /// The task grant that keeps the run on the lamp's network (with
-/// [`NET_ENVIRONMENT`] on): never one of lamp-control's own, so it is never
-/// in a one-run token; lamp-tasks reads it from the hand-over.
+/// [`NET_ENVIRONMENT`] on): never one of pai-control's own, so it is never
+/// in a one-run token; pai-tasks reads it from the hand-over.
 pub const NET: (&str, &str) = ("net", "reaches the public internet");
 
 /// Said after the grants when `air` alone sits beside [`NET`]
@@ -274,7 +274,7 @@ pub struct TaskAsks {
     /// Where its script came from: "the Skills Store", or "your computer
     /// NAME".
     pub from: String,
-    /// Whether lamp-control keeps the owner's yes for exactly this folder
+    /// Whether pai-control keeps the owner's yes for exactly this folder
     /// and grants ([`agreed_by`]); the manage helper never says.
     pub approved: bool,
     /// The function the model calls to run it (its `tool`), when it has
@@ -452,7 +452,7 @@ pub fn read_back(
         }
         Err(why) => {
             // The helper's words name no script, only why.
-            eprintln!("lamp-voice: request {request}: a skill's task wasn't read back: {why}");
+            eprintln!("pai-voice: request {request}: a skill's task wasn't read back: {why}");
             return Some(json!({
                 "skill": asked,
                 "error": "its task can't be read now",
@@ -466,7 +466,7 @@ pub fn read_back(
     // wait starts.
     if !asking.owner_hears {
         eprintln!(
-            "lamp-voice: request {request}: a skill's task read back by name only: the owner wasn't seen asking"
+            "pai-voice: request {request}: a skill's task read back by name only: the owner wasn't seen asking"
         );
         return Some(json!({
             "skill": task.name,
@@ -475,7 +475,7 @@ pub fn read_back(
         }));
     }
     if task.approved {
-        eprintln!("lamp-voice: request {request}: a skill's task read back: agreed already");
+        eprintln!("pai-voice: request {request}: a skill's task read back: agreed already");
         return Some(json!({
             "skill": task.name,
             "task": true,
@@ -488,7 +488,7 @@ pub fn read_back(
     }
     if !asking.sends_here {
         eprintln!(
-            "lamp-voice: request {request}: a skill's task read back: its yes can't be taken on this route"
+            "pai-voice: request {request}: a skill's task read back: its yes can't be taken on this route"
         );
         return Some(json!({
             "skill": task.name,
@@ -499,7 +499,7 @@ pub fn read_back(
     }
     let id = skill_write_yes::wait_for_yes(task.asks(), request, now);
     eprintln!(
-        "lamp-voice: request {request}: a skill's task read back: it waits for the person's yes ({} grant(s))",
+        "pai-voice: request {request}: a skill's task read back: it waits for the person's yes ({} grant(s))",
         task.grants.len()
     );
     Some(json!({
@@ -515,10 +515,10 @@ pub fn read_back(
 /// asked as [`crate::made_skill::name_asked`] writes it, nothing else of
 /// the line (Seventh on #6071: the next row shows a mismatch).
 pub fn missed(request: u64, asked: &str) -> String {
-    format!("lamp-voice: request {request}: no skill with a task by the name asked: {asked}")
+    format!("pai-voice: request {request}: no skill with a task by the name asked: {asked}")
 }
 
-/// The skill pushed from a computer, in `pushed` (lamp-skills' developer
+/// The skill pushed from a computer, in `pushed` (pai-skills' developer
 /// folder, [`crate::made_skill::pushed`]), that `asked` names, as
 /// [`crate::made_skill::name_asked`] writes it: the exact name first, else
 /// the one alone whose name matches with number words as digits
@@ -555,22 +555,22 @@ pub fn pushed_names(pushed: &Path) -> Vec<String> {
 /// Where the voice keeps the one task ask it says unasked ([`asked_aloud`]),
 /// from the say service's client thread, which reads the skill, to the
 /// second route's worker, which starts its wait ([`asked_in`]): a file in
-/// the voice's own runtime folder (`RuntimeDirectory=lampos-voice`, 0700),
+/// the voice's own runtime folder (`RuntimeDirectory=pai-voice`, 0700),
 /// 0600, so no skill's own note can stand for it.
-pub const ASKED_FILE: &str = "/run/lampos-voice/task-asked.json";
+pub const ASKED_FILE: &str = "/run/pai-voice/task-asked.json";
 /// How a task's ask said unasked opens: the turn nobody spoke.
 pub const ASKED_OPENS: &str = "(Nobody has spoken. A skill on this lamp waits for the owner's yes before its task runs. Call nothing now.) ";
 /// How long a kept ask waits for its turn, past the say's own expiry
 /// (`pai_skills::task::ASK_EXPIRES_MS`, a minute).
 pub const ASKED_WITHIN_MS: u64 = 120_000;
 /// Why a task's ask is not said unasked: what only the owner may hear is
-/// not said whole here (outside `LAMP_PRIVATE_ROOM`, the owner not seen
+/// not said whole here (outside `PAI_PRIVATE_ROOM`, the owner not seen
 /// alone), so it is kept for a later trigger.
 pub const NOT_WHOLE_HERE: &str =
     "its read-back can't be said whole here (the owner isn't seen alone): kept for later";
 /// Why not: the lamp's quiet hours.
 pub const QUIET_HOURS: &str = "the lamp's quiet hours: kept for later";
-/// Why not: lamp-control keeps the yes already.
+/// Why not: pai-control keeps the yes already.
 pub const AGREED_ALREADY: &str = "its task is agreed already";
 /// Why not: no skill of that name has a `do.task` on the lamp.
 pub const NO_TASK: &str = "no skill of that name has a task on the lamp";
@@ -580,7 +580,7 @@ pub const SECOND_ROUTE_ONLY: &str = "a task's yes is taken on the second route o
 /// Why not: another skill's task ask is kept for its turn. The voice waits
 /// for one yes at a time, so a second ask said now would end the first's
 /// wait (App Only's P2 on #6581); refused, it is not counted as said and
-/// lamp-skills tries it at a later trigger.
+/// pai-skills tries it at a later trigger.
 pub const ANOTHER_ASKED: &str = "another skill's ask waits for its turn: kept for later";
 /// Why a task's kept ask is not waited for in its turn: a yes is awaited
 /// in the second route's worker (a task's, a make's writes or an app's
@@ -690,7 +690,7 @@ fn put_back(path: &Path, claimed: &Path) {
     if let Err(error) = std::fs::hard_link(claimed, path)
         && error.kind() != std::io::ErrorKind::AlreadyExists
     {
-        eprintln!("lamp-voice: a skill's kept task ask can't be put back for its turn: {error}");
+        eprintln!("pai-voice: a skill's kept task ask can't be put back for its turn: {error}");
     }
     let _ = std::fs::remove_file(claimed);
 }
@@ -712,7 +712,7 @@ pub struct Here {
 }
 
 /// The ask for the yes to the skill `skill`'s task, said unasked when its
-/// trigger fires and lamp-skills finds no yes for its folder (#6071's V2;
+/// trigger fires and pai-skills finds no yes for its folder (#6071's V2;
 /// `{"skill", "task_yes": true}` on the say service): outside the lamp's quiet hours (or in them, the owner having asked for
 /// the skill by voice just before, `here.asked_by_voice`, #7180), and only
 /// where it can be said whole
@@ -750,19 +750,19 @@ pub fn asked_aloud(
     }))?;
     if here.quiet_hours {
         eprintln!(
-            "lamp-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice ({})",
+            "pai-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice ({})",
             crate::told_when_asked::ENVIRONMENT
         );
     }
     eprintln!(
-        "lamp-voice: a skill's task with no yes is said back unasked ({} grant(s))",
+        "pai-voice: a skill's task with no yes is said back unasked ({} grant(s))",
         task.grants.len()
     );
     Ok(note)
 }
 
 /// [`asked_aloud`] on the lamp: the lamp's quiet hours, the
-/// private room or the owner seen alone, the manage helper and lamp-control,
+/// private room or the owner seen alone, the manage helper and pai-control,
 /// and [`ASKED_FILE`].
 pub fn asked_aloud_here(skill: &str) -> Result<String, String> {
     let now_unix_ms = std::time::SystemTime::now()
@@ -833,7 +833,7 @@ pub fn asked_in(
         return text;
     }
     if skill_write_yes::awaited(now) {
-        eprintln!("lamp-voice: request {request}: a skill's task ask not said: {ANOTHER_WAITS}");
+        eprintln!("pai-voice: request {request}: a skill's task ask not said: {ANOTHER_WAITS}");
         return ASKED_WAITS_TURN.to_owned();
     }
     let Some(kept) = kept() else {
@@ -862,7 +862,7 @@ pub fn asked_in(
     };
     if note != text || at > now_unix_ms || now_unix_ms - at > ASKED_WITHIN_MS {
         eprintln!(
-            "lamp-voice: request {request}: a task's ask not kept for this turn: nothing waits"
+            "pai-voice: request {request}: a task's ask not kept for this turn: nothing waits"
         );
         return text;
     }
@@ -880,7 +880,7 @@ pub fn asked_in(
         now,
     );
     eprintln!(
-        "lamp-voice: request {request}: a skill's task said back unasked waits for the owner's yes"
+        "pai-voice: request {request}: a skill's task said back unasked waits for the owner's yes"
     );
     format!("{text} {}", then_wait(&id))
 }
@@ -931,11 +931,11 @@ pub fn route_refuses(turn: &str, role: &str) -> Option<&'static str> {
     (turn.starts_with(ASKED_OPENS) && role != "second").then_some(SECOND_ROUTE_ONLY)
 }
 
-/// How long the manage helper, or lamp-control, is waited for.
+/// How long the manage helper, or pai-control, is waited for.
 const HELPER_WAIT: Duration = Duration::from_secs(8);
 
 /// The skill `name` on the lamp as the manage helper at `manage` reads it
-/// (`{"task_asks": NAME}`), without lamp-control's word: none for one with
+/// (`{"task_asks": NAME}`), without pai-control's word: none for one with
 /// no `do.task`, or none of that name; why not when the helper refused or
 /// couldn't be reached.
 fn read_by(manage: &Path, name: &str) -> Result<Option<TaskAsks>, String> {
@@ -965,9 +965,9 @@ pub(crate) fn read_within(
 }
 
 /// The skill `name` on the lamp ([`read_by`] the manage helper at
-/// `manage`), approved only when lamp-control at `control` says the
+/// `manage`), approved only when pai-control at `control` says the
 /// owner's yes holds for exactly its folder and grants ([`agreed_by`]);
-/// lamp-control not reached reads as not agreed.
+/// pai-control not reached reads as not agreed.
 pub fn asks_by(manage: &Path, control: &Path, name: &str) -> Result<Option<TaskAsks>, String> {
     let Some(mut asks) = read_by(manage, name)? else {
         return Ok(None);
@@ -977,7 +977,7 @@ pub fn asks_by(manage: &Path, control: &Path, name: &str) -> Result<Option<TaskA
     Ok(Some(asks))
 }
 
-/// What lamp-control says of the owner's yes to a skill's task.
+/// What pai-control says of the owner's yes to a skill's task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agreement {
     /// A yes for exactly that folder and those grants.
@@ -988,10 +988,10 @@ pub enum Agreement {
     Changed,
 }
 
-/// Whether lamp-control at `control` keeps the owner's yes for the skill
+/// Whether pai-control at `control` keeps the owner's yes for the skill
 /// `name`, its folder hashed `sha256` and declaring `grants`
 /// (`{"task_yes_check": …}`); why not when it refused or couldn't be
-/// reached. lamp-skills asks this at each run, and never writes a yes.
+/// reached. pai-skills asks this at each run, and never writes a yes.
 pub fn agreed_by(
     control: &Path,
     name: &str,
@@ -1001,7 +1001,7 @@ pub fn agreed_by(
     agreed_within(control, name, sha256, grants, HELPER_WAIT)
 }
 
-/// [`agreed_by`], lamp-control waited for at most `wait`.
+/// [`agreed_by`], pai-control waited for at most `wait`.
 pub(crate) fn agreed_within(
     control: &Path,
     name: &str,
@@ -1011,8 +1011,8 @@ pub(crate) fn agreed_within(
 ) -> Result<Agreement, String> {
     let line = json!({ CHECK: {"name": name, "sha256": sha256, "grants": grants} });
     let answer = crate::tools::reached(control, &line, wait)
-        .ok_or("lamp-control couldn't be reached")?
-        .ok_or("lamp-control didn't answer in time")?;
+        .ok_or("pai-control couldn't be reached")?
+        .ok_or("pai-control didn't answer in time")?;
     if let Some(why) = answer.get("error").and_then(Value::as_str) {
         return Err(why.to_owned());
     }
@@ -1023,16 +1023,16 @@ pub(crate) fn agreed_within(
         (Some(true), _) => Ok(Agreement::Agreed),
         (Some(false), Some("changed")) => Ok(Agreement::Changed),
         (Some(false), _) => Ok(Agreement::Waiting),
-        (None, _) => Err("lamp-control's answer can't be read".to_owned()),
+        (None, _) => Err("pai-control's answer can't be read".to_owned()),
     }
 }
 
-/// The owner's yes to the skill `name` taken back by lamp-control at
+/// The owner's yes to the skill `name` taken back by pai-control at
 /// `control` (`{"task_yes_forget": NAME}`), as a remove takes the camera's.
 pub fn forget_by(control: &Path, name: &str) -> Result<(), String> {
     let answer = crate::tools::reached(control, &json!({ FORGET: name }), HELPER_WAIT)
-        .ok_or("lamp-control couldn't be reached")?
-        .ok_or("lamp-control didn't answer in time")?;
+        .ok_or("pai-control couldn't be reached")?
+        .ok_or("pai-control didn't answer in time")?;
     match answer.get("error").and_then(Value::as_str) {
         Some(why) => Err(why.to_owned()),
         None => Ok(()),
@@ -1051,7 +1051,7 @@ fn read_from_file(manage: &Path, name: &str) -> bool {
     })
 }
 
-/// The person's yes to `asks` recorded by lamp-control at `control`
+/// The person's yes to `asks` recorded by pai-control at `control`
 /// (`{"task_yes_record": {"name", "sha256", "grants"}}`), only while the
 /// skill on the lamp, read again by the manage helper at `manage`, still
 /// has the SHA-256 and the grants said back; else [`NOT_SAID_BACK`] and
@@ -1061,7 +1061,7 @@ pub fn approve_by(manage: &Path, control: &Path, asks: &Asks) -> Result<Value, S
 }
 
 /// Whether the owner asked for `skill` by voice within
-/// [`crate::told_when_asked::WITHIN_MS`] (`LAMP_TOLD_WHEN_ASKED`, on in the
+/// [`crate::told_when_asked::WITHIN_MS`] (`PAI_TOLD_WHEN_ASKED`, on in the
 /// product): its run waits on this yes, so the yes runs it (#8415). The ask
 /// is kept under the function the call named (`skill_named::function_of`):
 /// the skill's `tool` when the model called it by its tool, which is often
@@ -1142,13 +1142,13 @@ pub fn approve_by_asked(
     };
     let line = json!({ RECORD: {"name": asks.skill, "sha256": asks.sha256, "grants": grants} });
     let answer = crate::tools::reached(control, &line, HELPER_WAIT)
-        .ok_or("lamp-control couldn't be reached")?
-        .ok_or("lamp-control didn't answer in time")?;
+        .ok_or("pai-control couldn't be reached")?
+        .ok_or("pai-control didn't answer in time")?;
     match (
         answer.get("recorded").and_then(Value::as_bool),
         answer.get("error").and_then(Value::as_str),
     ) {
-        // An agent skill added from a file (`LAMP_UPLOAD_TO_AGENT`): its
+        // An agent skill added from a file (`PAI_UPLOAD_TO_AGENT`): its
         // first run asked this yes, so it runs now, as the person asked.
         (Some(true), _) if crate::upload_agent::on() && read_from_file(manage, &asks.skill) => {
             Ok(json!({ "approved": 1, "call": asks.skill.replace('-', "_") }))
@@ -1160,7 +1160,7 @@ pub fn approve_by_asked(
             _ => Ok(json!({ "approved": 1 })),
         },
         (_, Some(why)) => Err(why.to_owned()),
-        _ => Err("lamp-control said nothing".to_owned()),
+        _ => Err("pai-control said nothing".to_owned()),
     }
 }
 
@@ -1182,11 +1182,11 @@ mod tests {
     }
 
     /// #6715 (c0a4, 13 Nov, 12583): a pushed skill's say-back once said
-    /// its script came from "your computer a computer" (lamp-skills'
+    /// its script came from "your computer a computer" (pai-skills'
     /// fallback name after "your computer"), and the model's read-back,
     /// "from your computer, and", never held it: the first yes was always
     /// refused at the say-back's 27th word. With "your computer" alone, as
-    /// lamp-skills now gives it, that read-back holds every word.
+    /// pai-skills now gives it, that read-back holds every word.
     #[test]
     fn a_read_back_from_your_computer_holds_a_pushed_skills_say_back() {
         let pushed = TaskAsks {
@@ -1341,7 +1341,7 @@ mod tests {
         assert_eq!(asked, ["skill2"]);
         assert_eq!(
             missed(44, &crate::made_skill::name_asked("My Desk Check skill")),
-            "lamp-voice: request 44: no skill with a task by the name asked: desk-check"
+            "pai-voice: request 44: no skill with a task by the name asked: desk-check"
         );
         let _ = std::fs::remove_dir_all(&dev);
     }
@@ -1502,7 +1502,7 @@ mod tests {
         );
     }
 
-    /// LAMP_AGENT_SERVICES: a connector skill's service grants are said
+    /// PAI_AGENT_SERVICES: a connector skill's service grants are said
     /// back in plain words, the send's yes named, only with it on;
     /// off, or an unknown service, by its name as any unknown grant.
     #[test]
@@ -1786,7 +1786,7 @@ mod tests {
 
     /// A skill made or added here carrying `grants` or a `task` step is
     /// refused by the made cap, before and as it is put on, with a made
-    /// skill's code off (`LAMP_MADE_SCRIPTS`, #6307).
+    /// skill's code off (`PAI_MADE_SCRIPTS`, #6307).
     #[test]
     fn a_made_skill_carrying_a_task_or_grants_is_refused() {
         crate::made_skill::set_scripts_here(Some(false));
@@ -1853,9 +1853,9 @@ mod tests {
         })
     }
 
-    /// The yes goes to lamp-control, never the manage helper, and only for
+    /// The yes goes to pai-control, never the manage helper, and only for
     /// the folder and grants said back: a skill changed since records
-    /// nothing. lamp-control's check is read as agreed, waiting or changed.
+    /// nothing. pai-control's check is read as agreed, waiting or changed.
     #[test]
     fn the_yes_is_recorded_by_lamp_control_only_for_the_folder_said_back() {
         let dir = std::env::temp_dir().join(format!("lamp-voice-task-yes-{}", std::process::id()));
@@ -1878,7 +1878,7 @@ mod tests {
         let recorded = lamp_control.join().unwrap();
         assert_eq!(recorded[0][RECORD]["sha256"], "ab".repeat(32));
         assert_eq!(recorded[0][RECORD]["grants"], json!(["camera", "light"]));
-        // Changed since the say-back: lamp-control is never asked.
+        // Changed since the say-back: pai-control is never asked.
         let mut changed = read;
         changed["done"]["sha256"] = json!("cd".repeat(32));
         let helper = answering(&manage, vec![changed]);
@@ -1887,7 +1887,7 @@ mod tests {
             NOT_SAID_BACK
         );
         helper.join().unwrap();
-        // lamp-control's word on a run.
+        // pai-control's word on a run.
         let grants = ["camera".to_owned()];
         let checks = answering(
             &control,
@@ -2483,7 +2483,7 @@ mod tests {
 
     /// The process that plays the second route's worker
     /// ([`a_tasks_yes_is_admitted_in_the_worker_alone_never_over_a_live_wait`]).
-    const ADMIT_CHILD: &str = "LAMP_TASK_YES_ADMIT_TEST_CHILD";
+    const ADMIT_CHILD: &str = "PAI_TASK_YES_ADMIT_TEST_CHILD";
     const ADMIT_TEST: &str =
         "skill_task_yes::tests::a_tasks_yes_is_admitted_in_the_worker_alone_never_over_a_live_wait";
     /// The test's own watchdog on each step the other process takes, not a
@@ -2533,7 +2533,7 @@ mod tests {
     /// replaces A's live wait, and B stays kept.
     #[test]
     fn a_tasks_yes_is_admitted_in_the_worker_alone_never_over_a_live_wait() {
-        if let Some(dir) = std::env::var_os(ADMIT_CHILD) {
+        if let Some(dir) = pai_env::var_os(ADMIT_CHILD) {
             admitting_worker(Path::new(&dir));
             return;
         }

@@ -13,7 +13,7 @@ use std::{fs::File, io::Read, path::Path};
 /// The clip's name, as the engine reports it.
 pub const NAME: &str = "glance at a sound";
 /// Where the product installs the skill's file (`lamp-update`'s settings).
-pub const INSTALLED: &str = "/var/lib/lampOS/skills/startle/skill.toml";
+pub const INSTALLED: &str = "/var/lib/pai/skills/startle/skill.toml";
 /// The most a skill's file may be.
 pub const MOST_FILE_BYTES: u64 = 64 * 1024;
 
@@ -55,7 +55,7 @@ impl Startle {
     }
 }
 
-/// The skill file's other tables are lamp-skills'; only `[startle]` is read.
+/// The skill file's other tables are pai-skills'; only `[startle]` is read.
 #[derive(Deserialize)]
 struct SkillFile {
     startle: Option<Startle>,

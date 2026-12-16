@@ -259,7 +259,7 @@ fn diagnostic_value<'a>(report: &'a Diagnostic, key: &str) -> &'a str {
 
 /// #1798: what the probe at start found on the head pads' lines goes on
 /// `diagnostics` beside Controls' own report, once a second, where
-/// lamp-health reads it. A pad read touched from the first acquisition is
+/// pai-health reads it. A pad read touched from the first acquisition is
 /// named as left out, a warning, until it is let go. Without a probe there
 /// is no item.
 #[test]
@@ -1577,12 +1577,12 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
     }
     for (controls, voice) in [
         (
-            include_str!("../../../../deploy/product/lamp-controls.service"),
-            include_str!("../../../../deploy/product/lamp-voice.service"),
+            include_str!("../../../../deploy/product/pai-controls.service"),
+            include_str!("../../../../deploy/product/pai-voice.service"),
         ),
         (
-            include_str!("../../../../deploy/lamp-4ace/lamp-controls.service"),
-            include_str!("../../../../deploy/lamp-4ace/lamp-voice.service"),
+            include_str!("../../../../deploy/lamp-4ace/pai-controls.service"),
+            include_str!("../../../../deploy/lamp-4ace/pai-voice.service"),
         ),
     ] {
         assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));

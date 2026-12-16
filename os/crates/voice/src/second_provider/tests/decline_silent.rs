@@ -1,4 +1,4 @@
-//! `LAMP_DECLINE_SILENT` (#3945): a line the model declines says nothing,
+//! `PAI_DECLINE_SILENT` (#3945): a line the model declines says nothing,
 //! whatever it wrote before its `not_for_me` call, and "not for me" written
 //! as words on any line that may not be for the lamp is the decline.
 use super::*;
@@ -12,7 +12,7 @@ type Answered = (Vec<String>, Vec<(u64, pai_msgs::TurnVerdict)>, Vec<u64>);
 
 /// One spoken line, told `note` (`worker::DECLINE_NOTE`,
 /// `worker::CONVERSATION_ALONE` or `worker::BY_NAME_NOTE`), answered with
-/// `events`, with the switch `on`; `LAMP_NOT_FOR_ME_WORDS` on as the
+/// `events`, with the switch `on`; `PAI_NOT_FOR_ME_WORDS` on as the
 /// product runs it, and its words cut at four (the configured voice default)
 /// as lamp-4ace runs. A piece comes every 40 ms, as a stream's chunks do:
 /// with none the writing half never waits, and the saying half never
@@ -131,7 +131,7 @@ async fn a_decline_with_words_streamed_before_the_call_says_nothing() {
 /// "Not for me…" written as words, with no call, on a line let out by
 /// anything but the conversation alone (a face turned to the lamp, a line
 /// begun over its answer, one that asks for its work: each told
-/// `worker::DECLINE_NOTE`) is said with `LAMP_NOT_FOR_ME_WORDS` alone; with
+/// `worker::DECLINE_NOTE`) is said with `PAI_NOT_FOR_ME_WORDS` alone; with
 /// this switch it is the decline. A real answer opening the same way is
 /// still said whole.
 #[tokio::test(start_paused = true)]
@@ -250,7 +250,7 @@ async fn the_hold_costs_the_first_audio_only_on_lines_that_may_be_declined() {
         let off = first_audio(false, None, worker::DECLINE_NOTE, reply).await;
         let on = first_audio(true, None, worker::DECLINE_NOTE, reply).await;
         eprintln!(
-            "LAMP_DECLINE_SILENT first audio: by name off {} ms, on {} ms; may be declined off {} ms, on {} ms: {reply}",
+            "PAI_DECLINE_SILENT first audio: by name off {} ms, on {} ms; may be declined off {} ms, on {} ms: {reply}",
             named_off.as_millis(),
             named_on.as_millis(),
             off.as_millis(),
@@ -281,7 +281,7 @@ async fn round_one_waits_only_where_the_rule_says_others_may_talk() {
             let quiet = first_audio(true, Some(false), note, reply).await;
             let busy = first_audio(true, Some(true), note, reply).await;
             eprintln!(
-                "LAMP_DECLINE_SILENT first audio: off {} ms, on in a quiet room {} ms, on where others may talk {} ms: {reply}",
+                "PAI_DECLINE_SILENT first audio: off {} ms, on in a quiet room {} ms, on where others may talk {} ms: {reply}",
                 off.as_millis(),
                 quiet.as_millis(),
                 busy.as_millis()

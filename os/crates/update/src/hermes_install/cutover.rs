@@ -112,12 +112,12 @@ impl Cut {
     }
 }
 
-/// What lamp-tasks' merge writes in Hermes's `config.yaml` (its
+/// What pai-tasks' merge writes in Hermes's `config.yaml` (its
 /// `model.provider`, `pai_tasks::hermes_config::PROVIDER`): the sign the
 /// forwarder and the skills are in.
 pub(super) const MERGED: &str = "provider: \"custom:lamp\"";
 /// How long the gateway's start waits for that merge, at most: it counts in
-/// the gap, so a lamp-tasks that does not merge never holds the gateway
+/// the gap, so a pai-tasks that does not merge never holds the gateway
 /// longer.
 pub(super) const MERGE_AT_MOST: std::time::Duration = std::time::Duration::from_secs(20);
 /// How often the merge is looked for (a millisecond in tests).
@@ -127,7 +127,7 @@ pub(super) const MERGE_EVERY: std::time::Duration = if cfg!(test) {
     std::time::Duration::from_millis(250)
 };
 
-/// Whether lamp-tasks runs (`systemctl show`): only a running one is
+/// Whether pai-tasks runs (`systemctl show`): only a running one is
 /// started again by `try-restart`, so only its merge is waited for.
 pub(super) fn tasks_running(run: &mut Runner) -> bool {
     run(&[
@@ -137,13 +137,13 @@ pub(super) fn tasks_running(run: &mut Runner) -> bool {
         "ActiveState",
         "--value",
         "--",
-        "lamp-tasks.service",
+        "pai-tasks.service",
     ]
     .map(str::to_owned))
     .is_ok_and(|state| matches!(state.trim(), "active" | "activating" | "reloading"))
 }
 
-/// lamp-tasks' merge waited for in the new Hermes's `config.yaml`
+/// pai-tasks' merge waited for in the new Hermes's `config.yaml`
 /// ([`MERGED`]), [`MERGE_AT_MOST`] at most, `pause` between looks. Said
 /// either way.
 pub(super) fn await_merge(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()) {
@@ -161,14 +161,14 @@ pub(super) fn await_merge(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dy
     loop {
         if merged() {
             say(&format!(
-                "Hermes's settings merged by lamp-tasks in {} ms: {UNIT} starts with them",
+                "Hermes's settings merged by pai-tasks in {} ms: {UNIT} starts with them",
                 began.elapsed().as_millis()
             ));
             return;
         }
         if waited >= MERGE_AT_MOST {
             say(&format!(
-                "Hermes's settings not merged by lamp-tasks in {} s: {UNIT} starts without the lamp's provider until lamp-tasks merges them",
+                "Hermes's settings not merged by pai-tasks in {} s: {UNIT} starts without the lamp's provider until pai-tasks merges them",
                 MERGE_AT_MOST.as_secs()
             ));
             return;

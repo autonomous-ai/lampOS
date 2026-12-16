@@ -12,6 +12,7 @@ license = "Apache-2.0"
 dependencies = ["physical-ai-sdk>=0.1.113rc2", "mcp>=1.22,<2"]
 
 [project.scripts]
+pai-mcp = "lamp_mcp.server:main"
 lamp-mcp = "lamp_mcp.server:main"
 
 [project.optional-dependencies]

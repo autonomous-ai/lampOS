@@ -1,5 +1,7 @@
 # Pure ordinary-settings preparation
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 This private, unwired API prepares an in-memory result for a future settings
 writer. It verifies a signed input against independently protected expectations
 and derives ordinary setting decisions from saved observations. It does not

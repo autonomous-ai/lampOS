@@ -24,7 +24,7 @@
 //! drop, then at most one a minute for that subscriber, with the count since
 //! its last line and never a payload. The entry in `pubs/` carries each
 //! subscriber's total since the publisher began, rewritten only at a refresh
-//! after a drop, for `lamp-bus drops` (`Bus::drops`) to read.
+//! after a drop, for `pai-bus drops` (`Bus::drops`) to read.
 use crate::{
     Bus, FILE_MODE,
     declare::{self, Declaration},
@@ -344,6 +344,7 @@ impl Publisher {
         source: &str,
         now: impl Fn() -> Instant + Send + Sync + 'static,
     ) -> io::Result<Self> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         name::source(source)?;
         let directory = bus.root.join(topic);
@@ -418,6 +419,9 @@ impl Publisher {
         source: &str,
         now: impl Fn() -> Instant + Send + Sync + 'static,
     ) -> io::Result<Self> {
+        let mut normalized = declaration.clone();
+        crate::compat::normalize(&mut normalized.type_name);
+        let declaration = &normalized;
         declaration.check()?;
         let mut publisher =
             Self::new_with_cadence_clock(bus, topic, declaration.kind, source, now)?;
@@ -566,7 +570,7 @@ impl Publisher {
                 continue;
             }
             (self.say_drop)(&format!(
-                "lamp-bus: drops topic={} publisher={} subscriber={} dropped={} total={} \
+                "pai-bus: drops topic={} publisher={} subscriber={} dropped={} total={} \
                  (dropped since this subscriber's last line; at most one line a minute)",
                 self.header.topic,
                 self.header.source,

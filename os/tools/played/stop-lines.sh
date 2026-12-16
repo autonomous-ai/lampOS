@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The lamp check for #4710's fixed lines on the second route: a stop always gets "Okay, I'll stop there."
-# (LAMP_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
-# words gets "Um, excuse me, did anyone say something?" (LAMP_CUT_IN_WORDLESS_ASKS). Run from the played kit:
+# (PAI_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
+# words gets "Um, excuse me, did anyone say something?" (PAI_CUT_IN_WORDLESS_ASKS). Run from the played kit:
 #
 #   LAMP_HOST=<lamp> os/tools/played/stop-lines.sh LABEL [ROUNDS]
 #
@@ -24,7 +24,7 @@
 # - What passes: over, over-name and after each fire their condition and play; wordless either fires and plays, or the
 #   yield resumed and the story went on (no 0-word request left the lamp quiet).
 #
-# STOP_LINES_ENV, optional: space-separated NAME=VALUE pairs for lamp-voice (for example LAMP_CUT_IN_WORDLESS_ASKS=on),
+# STOP_LINES_ENV, optional: space-separated NAME=VALUE pairs for pai-voice (for example PAI_CUT_IN_WORDLESS_ASKS=on),
 # put on through a /run drop-in (zz-stop-lines-check.conf) and the voice restarted; on any exit the drop-in is removed
 # and the voice restarted without it. Without it nothing on the lamp is changed: it measures the voice as it runs.
 #
@@ -49,7 +49,7 @@ SOUND=${STOP_LINES_SOUND:-/System/Library/Sounds/Funk.aiff}
 RATE=${LAMP_SAY_RATE:-185}
 VOICE=${STOP_LINES_VOICE:-Daniel}
 OUT=$PLAYED_OUT/scenarios
-DROPIN=/run/systemd/system/lamp-voice.service.d/zz-stop-lines-check.conf
+DROPIN=/run/systemd/system/pai-voice.service.d/zz-stop-lines-check.conf
 LABEL=${1:-}
 ROUNDS=${2:-1}
 STORY="Hey Lamp, tell me a long story about a lighthouse keeper."
@@ -59,8 +59,9 @@ if [[ -z $LABEL || ! $ROUNDS =~ ^[1-9]$ ]]; then
   echo "usage: stop-lines.sh LABEL [ROUNDS, 1 to 9]" >&2
   exit 2
 fi
+# A staged older voice may still read the fallback spelling.
 for pair in ${STOP_LINES_ENV:-}; do
-  [[ $pair =~ ^LAMP_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "stop-lines.sh: STOP_LINES_ENV: '$pair' is not LAMP_NAME=value" >&2; exit 2; }
+  [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "stop-lines.sh: STOP_LINES_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
 if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
   echo "stop-lines.sh: not between 12:00 and 14:00 local, when the office rests" >&2
@@ -70,9 +71,9 @@ fi
 
 lamp() { "$LAMP_SSH" "$@" </dev/null; }
 
-unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart lamp-voice') \
+unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') \
   || { echo "stop-lines.sh: no answer from the lamp" >&2; exit 3; }
-[[ $unit == *ActiveState=active* ]] || { echo "stop-lines.sh: lamp-voice is not active; nothing changed" >&2; exit 3; }
+[[ $unit == *ActiveState=active* ]] || { echo "stop-lines.sh: pai-voice is not active; nothing changed" >&2; exit 3; }
 bin=$(sed -n 's/.*ExecStart={ path=\([^ ;]*\).*/\1/p' <<<"$unit" | head -n 1)
 
 mkdir -p "$OUT"
@@ -84,10 +85,10 @@ put_back() { # on every exit: the Mac's volume, then the drop-in; a failed put-b
   rm -rf "$work"
   [[ -n $volume_before ]] && "$VOLUME" -e "set volume output volume $volume_before" >/dev/null 2>&1
   if [[ $changed == yes ]]; then
-    if lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice"; then
-      echo "stop-lines.sh: drop-in removed, lamp-voice restarted without it"
+    if lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice"; then
+      echo "stop-lines.sh: drop-in removed, pai-voice restarted without it"
     else
-      echo "stop-lines.sh: putting lamp-voice back FAILED: remove $DROPIN, daemon-reload and restart lamp-voice by hand" >&2
+      echo "stop-lines.sh: putting pai-voice back FAILED: remove $DROPIN, daemon-reload and restart pai-voice by hand" >&2
       ((rc)) || rc=6
     fi
   fi
@@ -99,10 +100,10 @@ trap 'exit 130' INT TERM HUP
 if [[ -n ${STOP_LINES_ENV:-} ]]; then
   changed=yes
   lines=$(for pair in $STOP_LINES_ENV; do printf 'Environment=%s\\n' "$pair"; done)
-  lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\\n$lines' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice" \
+  lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\\n$lines' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice" \
     || { echo "stop-lines.sh: the drop-in could not be put on (sudo -n)" >&2; exit 4; }
-  echo "stop-lines.sh: lamp-voice restarted with $STOP_LINES_ENV"
-  unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart lamp-voice') || unit=""
+  echo "stop-lines.sh: pai-voice restarted with $STOP_LINES_ENV"
+  unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') || unit=""
 fi
 "$VOLUME" -e 'set volume output volume 45' >/dev/null 2>&1 || echo "stop-lines.sh: the volume could not be set to 45%" >&2
 
@@ -113,7 +114,7 @@ tally=$work/tally.tsv
 {
   echo "stop-lines $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
-  echo "flags: $(grep -o 'LAMP_\(SPOKEN_STOP_ENDS\|CUT_IN_WORDLESS_ASKS\|VOICE_ROUTE\)=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
+  echo "flags: $(grep -Eo '(PAI|LAMP)_(SPOKEN_STOP_ENDS|CUT_IN_WORDLESS_ASKS|VOICE_ROUTE)=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
 } | tee -a "$report"
 
 quiet() { # until the lamp has heard and said nothing for 45 s (a voice just restarted counts as busy)
@@ -135,7 +136,7 @@ say_line() { # TEXT: said from this Mac's speaker, made once and kept
 
 # The session's first writes and turns' ends, then the lamp's monotonic clock as "now US".
 # shellcheck disable=SC2016 # expanded on the lamp, not here
-ENDS='S=$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); sudo -n sh -c "grep -h -e speaker_first_write -e turn_finished /var/lib/lampOS/voice/sessions/$S/metadata/events-*.jsonl"; python3 -c "import time; print(\"now\", time.monotonic_ns()//1000)"'
+ENDS='S=$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); sudo -n sh -c "grep -h -e speaker_first_write -e turn_finished /var/lib/pai/voice/sessions/$S/metadata/events-*.jsonl"; python3 -c "import time; print(\"now\", time.monotonic_ns()//1000)"'
 now_us() { lamp "python3 -c 'import time; print(time.monotonic_ns()//1000)'"; }
 
 answer_ended() { # SINCE_US SECONDS: until the first turn answered after SINCE_US has finished (its turn_finished:
@@ -184,7 +185,7 @@ episode() { # NAME: one episode played and counted
       fi ;;
   esac
   sleep 12
-  lamp "sudo -n journalctl -u lamp-voice --since @$((began - 1)) --no-pager -o short-iso" >"$work/journal.txt"
+  lamp "sudo -n journalctl -u pai-voice --since @$((began - 1)) --no-pager -o short-iso" >"$work/journal.txt"
   python3 - "$name" "$work/journal.txt" "$tally" <<'PY' | tee -a "$report"
 import re, sys
 name, journal, tally = sys.argv[1:4]

@@ -6,7 +6,7 @@ description: When a reminder the person set comes due, the lamp looks at them an
 # Reminders
 
 A reminder or timer the person asked for, said when it is due
-(`lampOS/docs/skills.md`, "The first skills"). The lamp looks up at the
+(`os/docs/skills.md`, "The first skills"). The lamp looks up at the
 person, as someone at the next desk does before saying "your call's in
 five minutes", and says it. Nothing more: no gesture, no light.
 
@@ -25,7 +25,7 @@ five minutes", and says it. Nothing more: no gesture, no light.
   skill look at the face, if one is in view. Voice says it in this skill's own words
   (`[reminder.words]` in its `skill.toml`, #940, `docs/skills.md`), and
   acknowledges it to Schedule only once it was heard whole. With
-  `LAMP_SCHEDULE_SPEAK=skill` the voice waits up to 10 s for this skill,
+  `PAI_SCHEDULE_SPEAK=skill` the voice waits up to 10 s for this skill,
   then says the reminder itself, so a reminder never waits on this skill.
 
 A positive count is an opportunity, not a delivery identity. Voice selects

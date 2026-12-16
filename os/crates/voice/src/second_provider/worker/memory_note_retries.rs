@@ -32,7 +32,7 @@ const JOURNAL_CHILD: &str = "NOTE_CAUSE_TEST_CHILD";
 /// failed for `cause`, from this `test` run again in a child process (the
 /// line is its stderr); none in the child itself, which only asks.
 fn incomplete_line(test: &str, cause: NoteCause) -> Option<String> {
-    if std::env::var(JOURNAL_CHILD).ok().as_deref() == Some("1") {
+    if pai_env::var(JOURNAL_CHILD).ok().as_deref() == Some("1") {
         let mut sessions = Sessions::default();
         sessions.frozen(false, Instant::now(), |_| SessionNote {
             text: NOTE_WORDS.into(),
@@ -73,7 +73,7 @@ fn says_cause(line: Option<String>, code: &str) {
         assert_eq!(
             line,
             format!(
-                "lamp-voice second: memory note incomplete; retry on the next turn; cause={code}"
+                "pai-voice second: memory note incomplete; retry on the next turn; cause={code}"
             )
         );
     }
@@ -868,7 +868,7 @@ enum Reply {
 }
 
 /// A memory on its own thread that answers each request in turn, as
-/// lamp-memory does: each snapshot open as `pace` says for its count from
+/// pai-memory does: each snapshot open as `pace` says for its count from
 /// 0, an answer with one fact naming that count and whose it is, a
 /// person's follow-up with [`THREAD`], and everything else at once. A wake
 /// connection stops it.
@@ -1416,7 +1416,7 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
 
 /// S5 (#9389, the rule 3 of the S5 plan): a note opened for the owner is
 /// never told to a turn that is not freshly theirs. Each turn here is a
-/// line begun and answered in its own scope, with `LAMP_MEMORY_NOTE_RICH`
+/// line begun and answered in its own scope, with `PAI_MEMORY_NOTE_RICH`
 /// off (0) and on ([`crate::remember::RICH_NOTE_BYTES`]); the memory's note
 /// names whose it is ([`Paced`]).
 fn told_after_the_owners(rich: u64, after: &[ScopeSnapshot]) -> (String, Vec<String>) {
@@ -1484,8 +1484,8 @@ fn a_change_of_person_opens_the_turns_own_note() {
 }
 
 /// S5 on Alex: a guest's face in the owner's place, the eyes still holding
-/// the owner's name (`LAMP_FACE_STICKY`): the line's scope is the owner's,
-/// sticky, not a fresh match. With `LAMP_PRIVATE_ROOM` off, it is told the
+/// the owner's name (`PAI_FACE_STICKY`): the line's scope is the owner's,
+/// sticky, not a fresh match. With `PAI_PRIVATE_ROOM` off, it is told the
 /// room's note, never the owner's, with the rich note off and on; the
 /// owner's next fresh turn is told theirs again.
 #[test]
@@ -1514,7 +1514,7 @@ fn a_held_name_turn_is_told_no_owner_fact() {
     crate::person::set_private_room_for_test(None);
 }
 
-/// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+/// #9389, First's ruling (#7570): with `PAI_PRIVATE_ROOM` on, whoever
 /// speaks is the owner, so a held name's turn is told the owner's note, as
 /// before the S5 rule: S5 (a guest in the owner's place) is outside the
 /// private-room design (#5552).

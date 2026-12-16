@@ -12,7 +12,7 @@ fn main() {
             }
         }
         Err(error) => {
-            eprintln!("lamp-observer: {error}");
+            eprintln!("pai-observer: {error}");
             std::process::exit(1);
         }
     }
@@ -21,7 +21,7 @@ fn main() {
 fn usage() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
-        "usage: lamp-observer devices | authorization [--out NEW_DIR] | authorize --out NEW_DIR | record --input EXACT_NAME --seconds 1..600 --out NEW_DIR | inspect-output --output 'iMac Speakers' | play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR [--cancel-file PATH] [--prepared-start MAX_WAIT_MS]",
+        "usage: pai-observer devices | authorization [--out NEW_DIR] | authorize --out NEW_DIR | record --input EXACT_NAME --seconds 1..600 --out NEW_DIR | inspect-output --output 'iMac Speakers' | play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR [--cancel-file PATH] [--prepared-start MAX_WAIT_MS]",
     )
 }
 

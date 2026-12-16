@@ -1,14 +1,14 @@
-//! `lamp-services [--enable] [--store DIR] [--run DIR] [--run-calls]`: the person's linked
-//! services, on the admin socket (`<run>/admin.sock`, lamp-cloud only) and
-//! the voice's tools folder (`<run>/tools/`, lamp-voice only). Off unless
-//! `LAMP_SERVICES=on` (a drop-in on its unit, as in lamp-cloud's and the
+//! `pai-services [--enable] [--store DIR] [--run DIR] [--run-calls]`: the person's linked
+//! services, on the admin socket (`<run>/admin.sock`, pai-cloud only) and
+//! the voice's tools folder (`<run>/tools/`, pai-voice only). Off unless
+//! `PAI_SERVICES=on` (a drop-in on its unit, as in pai-cloud's and the
 //! voice's) or `--enable`: off, it opens no socket and exits at once, so its
-//! unit stays inactive. `lamp-services --pdf-text` is the service's own
+//! unit stays inactive. `pai-services --pdf-text` is the service's own
 //! child for one PDF's text (`mail::pdf`), never started by hand.
-//! `lamp-services mcp` is the lamp's agent's MCP server over stdio
-//! (`mcp_server`, `LAMP_AGENT_SERVICES`), started by Hermes in a skill's
+//! `pai-services mcp` is the lamp's agent's MCP server over stdio
+//! (`mcp_server`, `PAI_AGENT_SERVICES`), started by Hermes in a skill's
 //! run: it holds no service token and reaches the services only through
-//! lamp-control's control socket with the run's one-run token.
+//! pai-control's control socket with the run's one-run token.
 //! `--run-calls` keeps the last 64 calls across all skill runs, no
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
@@ -29,10 +29,10 @@ use std::{
     sync::Arc,
 };
 
-const USAGE: &str = "usage: lamp-services [--enable] [--store DIR] [--run DIR] [--run-calls] (LAMP_SERVICES=on is --enable)";
+const USAGE: &str = "usage: pai-services [--enable] [--store DIR] [--run DIR] [--run-calls] (PAI_SERVICES=on is --enable)";
 
 fn say(line: &str) {
-    eprintln!("lamp-services: {line}");
+    eprintln!("pai-services: {line}");
 }
 
 /// A socket at `path`, a stale one removed first, then opened to its
@@ -58,7 +58,7 @@ fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some(mcp_server::ARG) {
         if std::env::args().nth(2).is_some() {
             say(
-                "usage: lamp-services mcp (LAMP_CONTROL_SOCKET and LAMP_CONTROL_TOKEN, a skill run's)",
+                "usage: pai-services mcp (PAI_CONTROL_SOCKET and PAI_CONTROL_TOKEN, a skill run's)",
             );
             return ExitCode::from(2);
         }
@@ -71,9 +71,9 @@ fn main() -> ExitCode {
             }
         };
     }
-    let mut enable = on(std::env::var(ENVIRONMENT).ok().as_deref());
+    let mut enable = on(pai_env::var(ENVIRONMENT).ok().as_deref());
     let mut store = PathBuf::from(store::DIR);
-    let mut run = PathBuf::from("/run/lampos-services");
+    let mut run = PathBuf::from("/run/pai-services");
     let mut run_calls_on = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -98,35 +98,34 @@ fn main() -> ExitCode {
         }
     }
     if !enable {
-        say("off: LAMP_SERVICES=on or --enable starts it; no socket opened");
+        say("off: PAI_SERVICES=on or --enable starts it; no socket opened");
         return ExitCode::SUCCESS;
     }
-    // The backend, for refresh only, as lamp-cloud reads it.
+    // The backend, for refresh only, as pai-cloud reads it.
     let backend = std::env::var_os("CREDENTIALS_DIRECTORY")
         .map(PathBuf::from)
         .and_then(|credentials| Backend::load(&credentials));
     if backend.is_none() {
         say("no backend link: OAuth links are used until they expire, never renewed");
     }
-    // A made skill's reads (#5288): lamp-skills may call, for service_read.
-    let skill_reads = on(std::env::var(SKILL_READS_ENVIRONMENT).ok().as_deref());
+    // A made skill's reads (#5288): pai-skills may call, for service_read.
+    let skill_reads = on(pai_env::var(SKILL_READS_ENVIRONMENT).ok().as_deref());
     if skill_reads {
-        say("a made skill's reads on: lamp-skills may read, never write");
+        say("a made skill's reads on: pai-skills may read, never write");
     }
-    // A made skill's approved write (#6066): lamp-skills may send it.
-    let skill_writes = on(std::env::var(skill_writes::ENVIRONMENT).ok().as_deref());
+    // A made skill's approved write (#6066): pai-skills may send it.
+    let skill_writes = on(pai_env::var(skill_writes::ENVIRONMENT).ok().as_deref());
     if skill_writes {
-        say("a made skill's writes on: lamp-skills may send each write the owner said yes to");
+        say("a made skill's writes on: pai-skills may send each write the owner said yes to");
     }
-    // A skill's run on the lamp's Hermes (#6432): lamp-control may call, for
+    // A skill's run on the lamp's Hermes (#6432): pai-control may call, for
     // a read or a write prepared, under the run's grants.
-    say("a skill run's services on: lamp-control may read, or prepare a write for a spoken yes");
-    // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
-    // kept here, and asked for by lamp-tasks for a run.
-    let skill_secrets =
-        skill_secrets::on(std::env::var(skill_secrets::ENVIRONMENT).ok().as_deref());
+    say("a skill run's services on: pai-control may read, or prepare a write for a spoken yes");
+    // An uploaded skill's keys given in the app (PAI_SKILL_SECRETS):
+    // kept here, and asked for by pai-tasks for a run.
+    let skill_secrets = skill_secrets::on(pai_env::var(skill_secrets::ENVIRONMENT).ok().as_deref());
     if skill_secrets {
-        say("a skill's keys on: kept from the app, given to its run by lamp-tasks alone");
+        say("a skill's keys on: kept from the app, given to its run by pai-tasks alone");
     }
     // The last 64 calls across all skill runs, no content, for the voice
     // (slice 4).

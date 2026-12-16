@@ -1,5 +1,5 @@
 //! The Core-verifier's GATE 23 FAIL on lamp-52e6 (stable 9980, 4 Nov): with
-//! `LAMP_PERSON_SCOPE_ONE_FACE`, a line from the one known face in view, not
+//! `PAI_PERSON_SCOPE_ONE_FACE`, a line from the one known face in view, not
 //! seen speaking, is told and read as the room's, its keep theirs. Henry's
 //! "my favorite drink is jasmine cheese" was kept as his; the next line's
 //! answer, "Jasmine cheese — that's the favorite I have for you, Henry.", went

@@ -1,7 +1,7 @@
 //! A made skill's write to one of the owner's linked services (#6066, the
 //! owner's lift of rule (b), 10 Nov): "when I arrive, mail my boss that I'm
-//! in". Off unless `LAMP_SKILL_WRITES=on` ([`ENVIRONMENT`]), here and in
-//! `lamp-services` (`pai_services::skill_writes`).
+//! in". Off unless `PAI_SKILL_WRITES=on` ([`ENVIRONMENT`]), here and in
+//! `pai-services` (`pai_services::skill_writes`).
 //!
 //! - **The step**: `write = { service = "<code>", action = "<action>",
 //!   ... }`, a skill's only step, with a trigger and no tool, and
@@ -11,9 +11,9 @@
 //!   tool call. **Every field is the file's own**, checked as it loads
 //!   (`pai_services::skill_writes::check`); nothing is filled at run time.
 //! - **Loads only with the switch on**, and with its permission.
-//! - **Who sends**: this program, on `lamp-services`' tools socket, with the
+//! - **Who sends**: this program, on `pai-services`' tools socket, with the
 //!   skill's name and the step's exact content ([`WriteStep::content`]).
-//!   `lamp-services` sends it only if the owner said yes to that content
+//!   `pai-services` sends it only if the owner said yes to that content
 //!   for that skill under the same link, within its bounds. Putting the
 //!   skill on approves nothing: until the owner's yes it is refused,
 //!   "waiting for the owner's yes".
@@ -22,20 +22,20 @@
 //! - **The journal**: the outcome only, never a recipient or a text.
 //! - **Through the lamp's agent** (the owner's ruling, 13 Nov: everything
 //!   that touches a linked service runs through it): with
-//!   `LAMP_AGENT_SERVICES=on` (on in the
-//!   product's four units) and `LAMP_AGENT_SERVICES=on` ([`agent`]), this program never
-//!   calls `lamp-services` for the write: it hands it to `lamp-tasks` as a
+//!   `PAI_AGENT_SERVICES=on` (on in the
+//!   product's four units) and `PAI_AGENT_SERVICES=on` ([`agent`]), this program never
+//!   calls `pai-services` for the write: it hands it to `pai-tasks` as a
 //!   skill's run on the `do.task` socket ([`hand`]), with its one grant
 //!   (`<code>-write`, [`WriteStep::grant`]) and its exact content, which
-//!   the agent sends through `lamp-services mcp`'s `service_write`.
-//!   `lamp-control` mints the run's token for that one grant
-//!   ([`fixed_write_of`]), and `lamp-services` sends it only as the owner's
+//!   the agent sends through `pai-services mcp`'s `service_write`.
+//!   `pai-control` mints the run's token for that one grant
+//!   ([`fixed_write_of`]), and `pai-services` sends it only as the owner's
 //!   kept yes has it, within the same bounds, once a run. An agent that
-//!   couldn't take it (lamp-tasks not there or not reached, or refusing it
+//!   couldn't take it (pai-tasks not there or not reached, or refusing it
 //!   before its agent began: Harness signed out, no Hermes) has it sent as
 //!   above instead, with one journal line why (the first builder's ruling
 //!   on #6823); once the run may have begun, never ([`hand`]). A run
-//!   Harness never made, though lamp-tasks asked once more (#7092,
+//!   Harness never made, though pai-tasks asked once more (#7092,
 //!   [`Unrun::NotMade`]), is not sent either, and the lamp tells the owner
 //!   once ([`NOT_SENT_LINE`]). Off, the write goes as above, unchanged.
 use pai_services::skill_writes;
@@ -45,7 +45,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-/// The switch, here and in `lamp-services`. `on` only.
+/// The switch, here and in `pai-services`. `on` only.
 pub const ENVIRONMENT: &str = skill_writes::ENVIRONMENT;
 
 #[cfg(test)]
@@ -60,7 +60,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone.
@@ -70,7 +70,7 @@ pub fn set_on_here(on: Option<bool>) {
 }
 
 /// Whether a fixed write goes through the lamp's agent: with
-/// the agent's connectors on (`LAMP_AGENT_SERVICES`,
+/// the agent's connectors on (`PAI_AGENT_SERVICES`,
 /// [`crate::task::agent_services_on`]), without which its run has no
 /// `service_write`.
 pub fn agent() -> bool {
@@ -78,7 +78,7 @@ pub fn agent() -> bool {
 }
 
 /// What a write step is told as it loads with the switch off.
-pub const OFF: &str = "write: a skill's writes are off on this lamp (LAMP_SKILL_WRITES is not on)";
+pub const OFF: &str = "write: a skill's writes are off on this lamp (PAI_SKILL_WRITES is not on)";
 
 /// `write = { … }`, as the folder writes it: `service`, `action` and the
 /// action's own fields (`pai_services::skill_writes::KINDS`).
@@ -107,7 +107,7 @@ pub struct WriteFile {
 /// A write step as loaded: its content, checked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WriteStep {
-    /// The service's code in `lamp-services`' catalogue.
+    /// The service's code in `pai-services`' catalogue.
     pub service: String,
     /// What it does there.
     pub action: String,
@@ -159,7 +159,7 @@ impl WriteFile {
 }
 
 impl WriteStep {
-    /// The exact content `lamp-services` checks against the owner's yes.
+    /// The exact content `pai-services` checks against the owner's yes.
     pub fn content(&self) -> &Value {
         &self.content
     }
@@ -170,12 +170,12 @@ impl WriteStep {
     }
 
     /// The one grant its run holds through the lamp's agent: `<code>-write`
-    /// as lamp-control names it ([`skill_writes::run_grant`]).
+    /// as pai-control names it ([`skill_writes::run_grant`]).
     pub fn grant(&self) -> String {
         skill_writes::run_grant(&self.service)
     }
 
-    /// The line `lamp-tasks` takes for `skill`'s write, its folder `folder`,
+    /// The line `pai-tasks` takes for `skill`'s write, its folder `folder`,
     /// run through the lamp's agent: `{"op": "skill_write", "skill",
     /// "folder", "grants": [<the one>], "write": <the exact content>}`
     /// (`pai_tasks::skill_task::WriteHandOver`).
@@ -200,9 +200,9 @@ const MOST_FILE_BYTES: u64 = 64 * 1024;
 /// The fixed write of the skill in `folder`, read from its `skill.toml`
 /// alone, whatever this process's switches: its only `[[do]]` step a
 /// `write` and nothing beside it, its content checked ([`WriteFile::step`]);
-/// none otherwise, or for a file that is a link. lamp-control names a fixed
+/// none otherwise, or for a file that is a link. pai-control names a fixed
 /// write's run's one grant from it (`pai_control::task_yes::KeptYes`),
-/// as `lamp-services` holds its send to the owner's kept yes.
+/// as `pai-services` holds its send to the owner's kept yes.
 pub fn fixed_write_of(folder: &Path) -> Option<WriteStep> {
     use std::io::Read as _;
     #[derive(Deserialize)]
@@ -241,20 +241,20 @@ pub fn fixed_write_of(folder: &Path) -> Option<WriteStep> {
 /// Why the lamp's agent didn't run a fixed write to its end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unrun {
-    /// lamp-tasks not reached, or it refused the run before its agent
+    /// pai-tasks not reached, or it refused the run before its agent
     /// began ([`NOT_TAKEN`]): nothing of it can have been sent.
     NotTaken(String),
     /// Its agent may have begun, or what became of the run is not known: it
     /// may have sent, so nothing more is tried.
     Unknown(String),
     /// Harness never made its run, though asked, once more when it answered
-    /// (lamp-tasks' [`NOT_MADE`], #7092): nothing was sent, but its first
+    /// (pai-tasks' [`NOT_MADE`], #7092): nothing was sent, but its first
     /// launch may have reached Harness, so it isn't sent straight either;
     /// the owner is told once ([`NOT_SENT_LINE`]).
     NotMade(String),
 }
 
-/// lamp-tasks' code for a fixed write's run Harness never made
+/// pai-tasks' code for a fixed write's run Harness never made
 /// (`pai_tasks::skill_task::NOT_MADE`, #7092).
 pub const NOT_MADE: &str = "not_made";
 
@@ -263,7 +263,7 @@ pub const NOT_MADE: &str = "not_made";
 pub const NOT_SENT_LINE: &str =
     "A skill's send didn't go: the lamp's agent couldn't start it, so nothing was sent.";
 
-/// lamp-tasks' refusals that come before a run's agent begins: off, a line
+/// pai-tasks' refusals that come before a run's agent begins: off, a line
 /// it doesn't take, no token, another run going, or its agent not started
 /// (`pai_tasks::skill_task::NOT_STARTED`: Harness signed out or not set
 /// up, no Hermes target, a launch Harness never sent), or a run granted
@@ -280,7 +280,7 @@ pub const NOT_TAKEN: [&str; 7] = [
     crate::task::NO_NET,
 ];
 
-/// lamp-tasks' answer to a fixed write's line, read when its run ended:
+/// pai-tasks' answer to a fixed write's line, read when its run ended:
 /// what the run became ([`crate::task::answered`]), or why not, as
 /// [`Unrun`]. An answer that can't be read is [`Unrun::Unknown`].
 pub fn agent_answered(answer: &str) -> Result<String, Unrun> {
@@ -294,13 +294,13 @@ pub fn agent_answered(answer: &str) -> Result<String, Unrun> {
     })
 }
 
-/// `skill`'s write handed to `lamp-tasks` (its socket, `--tasks-socket`)
+/// `skill`'s write handed to `pai-tasks` (its socket, `--tasks-socket`)
 /// as a run on the lamp's agent ([`agent`]), from its `folder`, through
-/// `send` (the socket and the line; lamp-tasks' answer when the run ends,
-/// [`agent_answered`]). `lamp-services` is never called for it here, but
-/// when the agent couldn't take it (no folder, no socket, lamp-tasks not
+/// `send` (the socket and the line; pai-tasks' answer when the run ends,
+/// [`agent_answered`]). `pai-services` is never called for it here, but
+/// when the agent couldn't take it (no folder, no socket, pai-tasks not
 /// reached, or [`Unrun::NotTaken`]): then it is sent straight, as with the
-/// switch off, through `direct` (with every check of `lamp-services'`), and
+/// switch off, through `direct` (with every check of `pai-services'`), and
 /// `journal` is told the one line why (the first builder's ruling on
 /// #6823: no lamp loses a send it has today). Once the run may have begun
 /// ([`Unrun::Unknown`], or a run that ended, its send refused for its
@@ -308,7 +308,7 @@ pub fn agent_answered(answer: &str) -> Result<String, Unrun> {
 /// Harness never made ([`Unrun::NotMade`], #7092) is not sent either, and
 /// `tell` says [`NOT_SENT_LINE`] to the owner, once. The journal's words
 /// for the run.
-#[allow(clippy::too_many_arguments)] // the write's ways out: lamp-tasks, straight, the journal and the owner
+#[allow(clippy::too_many_arguments)] // the write's ways out: pai-tasks, straight, the journal and the owner
 pub fn hand(
     skill: &str,
     write: &WriteStep,
@@ -321,7 +321,7 @@ pub fn hand(
 ) -> String {
     let why = match (folder, socket) {
         (None, _) => "its folder is not known".to_owned(),
-        (_, None) => "no lamp-tasks hand-over on this lamp (--tasks-socket)".to_owned(),
+        (_, None) => "no pai-tasks hand-over on this lamp (--tasks-socket)".to_owned(),
         (Some(folder), Some(socket)) => match send(socket, &write.hand_line(skill, folder)) {
             Ok(said) => return format!("handed to the lamp's agent: {said}"),
             Err(Unrun::Unknown(why)) => {
@@ -337,7 +337,7 @@ pub fn hand(
         },
     };
     journal(&format!(
-        "the lamp's agent couldn't take its write ({why}), so it goes straight to lamp-services"
+        "the lamp's agent couldn't take its write ({why}), so it goes straight to pai-services"
     ));
     direct()
 }
@@ -361,7 +361,7 @@ pub fn stopped(skill: &str) -> bool {
         .contains(skill)
 }
 
-/// The journal's words for `lamp-services`' answer to a write, and
+/// The journal's words for `pai-services`' answer to a write, and
 /// whether the skill's writes stop with it: "sent to gmail", or the
 /// refusal (which names no recipient or text).
 pub fn outcome(answer: Result<Value, String>, service: &str) -> (String, bool) {
@@ -374,7 +374,7 @@ pub fn outcome(answer: Result<Value, String>, service: &str) -> (String, bool) {
     }
 }
 
-/// Whether a write's outcome is `lamp-services`' "not sent: waiting for
+/// Whether a write's outcome is `pai-services`' "not sent: waiting for
 /// the owner's yes": nothing was made, so its run spends nothing
 /// (`Engine::unwritten`).
 pub fn waiting(outcome: &str) -> bool {
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(
             skill_writes::hash(step.content()).len(),
             64,
-            "hashed as lamp-services does"
+            "hashed as pai-services does"
         );
         for (bad, why) in [
             (
@@ -495,8 +495,8 @@ mod tests {
     /// neither straight nor again, and the owner is told once.
     #[test]
     fn a_write_whose_run_was_never_made_tells_the_owner_once() {
-        let folder = Path::new("/var/lib/lampOS/skills/arrive-mail");
-        let socket = Path::new("/run/lampos-tasks/skill-task.sock");
+        let folder = Path::new("/var/lib/pai/skills/arrive-mail");
+        let socket = Path::new("/run/pai-tasks/skill-task.sock");
         let (said, lines, direct, journal, told) = handed_told(
             Some(folder),
             Some(socket),
@@ -509,13 +509,13 @@ mod tests {
         assert!(said.contains("new_failed"), "{said}");
     }
 
-    /// Through the agent, the write goes to lamp-tasks as a skill's run with
-    /// its one grant and its exact content, and lamp-services is not called:
+    /// Through the agent, the write goes to pai-tasks as a skill's run with
+    /// its one grant and its exact content, and pai-services is not called:
     /// the straight send is never reached once the run is taken.
     #[test]
     fn a_fixed_write_is_handed_to_lamp_tasks_with_its_one_grant() {
-        let folder = Path::new("/var/lib/lampOS/skills/arrive-mail");
-        let socket = Path::new("/run/lampos-tasks/skill-task.sock");
+        let folder = Path::new("/var/lib/pai/skills/arrive-mail");
+        let socket = Path::new("/run/pai-tasks/skill-task.sock");
         let (said, lines, direct, journal) = handed(
             Some(folder),
             Some(socket),
@@ -527,18 +527,18 @@ mod tests {
         assert_eq!(
             line,
             json!({"op": "skill_write", "skill": "arrive-mail",
-                   "folder": "/var/lib/lampOS/skills/arrive-mail",
+                   "folder": "/var/lib/pai/skills/arrive-mail",
                    "grants": ["gmail-write"], "write": arrival().content()})
         );
     }
 
-    /// #6823: an agent that couldn't take the write (lamp-tasks refused it
+    /// #6823: an agent that couldn't take the write (pai-tasks refused it
     /// before its agent began, wasn't reached, or isn't there) has it sent
     /// straight, once, with one journal line why.
     #[test]
     fn a_write_the_agent_couldnt_take_is_sent_straight_once() {
-        let folder = Path::new("/var/lib/lampOS/skills/arrive-mail");
-        let socket = Path::new("/run/lampos-tasks/skill-task.sock");
+        let folder = Path::new("/var/lib/pai/skills/arrive-mail");
+        let socket = Path::new("/run/pai-tasks/skill-task.sock");
         let harness = r#"{"ok":false,"error":"not_started","message":"Harness isn't set up on this lamp yet, so a skill's run can't be started"}"#;
         for answer in [
             agent_answered(harness),
@@ -546,7 +546,7 @@ mod tests {
             agent_answered(r#"{"ok":false,"error":"no_token","message":"no yes"}"#),
             agent_answered(r#"{"ok":false,"error":"off","message":"off"}"#),
             Err(Unrun::NotTaken(
-                "lamp-tasks couldn't be reached: gone".into(),
+                "pai-tasks couldn't be reached: gone".into(),
             )),
         ] {
             let (said, _, direct, journal) = handed(Some(folder), Some(socket), answer);
@@ -571,12 +571,12 @@ mod tests {
     }
 
     /// #6823: never two sends. A run that ended (its send refused by
-    /// lamp-services for its content or a cap among it), one that began and
+    /// pai-services for its content or a cap among it), one that began and
     /// failed, or an answer that can't be read: nothing is sent straight.
     #[test]
     fn no_straight_send_once_the_agents_run_began() {
-        let folder = Path::new("/var/lib/lampOS/skills/arrive-mail");
-        let socket = Path::new("/run/lampos-tasks/skill-task.sock");
+        let folder = Path::new("/var/lib/pai/skills/arrive-mail");
+        let socket = Path::new("/run/pai-tasks/skill-task.sock");
         for answer in [
             // The run ended: its send refused for its content or the cap.
             agent_answered(r#"{"ok":true,"id":8}"#),
@@ -585,7 +585,7 @@ mod tests {
             ),
             agent_answered("not json"),
             Err(Unrun::Unknown(
-                "lamp-tasks' answer never came: timed out".into(),
+                "pai-tasks' answer never came: timed out".into(),
             )),
         ] {
             let (said, _, direct, journal) = handed(Some(folder), Some(socket), answer);
@@ -593,7 +593,7 @@ mod tests {
         }
     }
 
-    /// lamp-control's mint reads a skill's fixed write from its file alone:
+    /// pai-control's mint reads a skill's fixed write from its file alone:
     /// a lone `write` step, checked; anything else, none.
     #[test]
     fn a_fixed_write_is_read_from_a_lone_write_step() {

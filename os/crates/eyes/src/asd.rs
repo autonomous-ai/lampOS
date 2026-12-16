@@ -2,8 +2,8 @@
 //! the contract is lamp-vision-evals `data/attention-climb-20261208/
 //! ASD-CONTRACT.md` §3, the design and its measures ASD-NPU.md beside it).
 //!
-//! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
-//! `,asd` and the eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, on whose
+//! With [`ENVIRONMENT`] on, and `PAI_EYES_SPEAKING_HEARD`, `PAI_EYES_NPU`'s
+//! `,asd` and the eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, on whose
 //! thread the sound is made, [`mfcc`]), the camera runs at 25 frames a second
 //! (about 21 arrive). While the voice hears a line, every frame (kept as the
 //! camera made it until its crop, then decoded by libjpeg-turbo only in the
@@ -15,7 +15,7 @@
 //! moved between looks ([`between`]); the last 2 s of crops stay in memory only
 //! ([`Ring`]), never written anywhere. Each face is read every [`HOP_US`]: its
 //! last second of crops (a slot with no frame filled from its neighbours,
-//! [`Ring::second_filled`]) goes to lamp-npu's `asd_visual`, the same second's
+//! [`Ring::second_filled`]) goes to pai-npu's `asd_visual`, the same second's
 //! 100 MFCC frames to `asd_audio` ([`crate::npu::asd`]), and the two embeddings
 //! to the [`Head`] here on the CPU: Light-ASD's two GRUs and its classifier. A
 //! frame read twice scores the mean of both ([`merged`]); a frame scored over
@@ -23,22 +23,22 @@
 //! over it is read `yes`, else `no` ([`Verdicts`]). The speaking read takes
 //! that verdict for [`FRESH_US`] (`speaking::Mouths::set_asd`); with none,
 //! outside lines, or when any part fails, #9796's reading
-//! (`LAMP_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
+//! (`PAI_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
 //! The MFCCs are the eyes' own, made from `mic2/audio` on the speech detector's
 //! thread ([`mfcc`]).
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
-//! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
+//! ([`Cropper`]), the other asks pai-npu and the head ([`Asker`]) through a
 //! queue of one per face ([`ASK_QUEUE`]), so a slow NPU never stops the
 //! crops and two faces' seconds, due on the same frame, are both read.
 //!
-//! Nothing of a face or a sound leaves the process but the asks to lamp-npu,
+//! Nothing of a face or a sound leaves the process but the asks to pai-npu,
 //! and nothing is written: each crop and MFCC goes [`RING_US`] after it was
 //! taken, by its own age (checked on every frame and every
 //! [`IDLE_CHECK_US`]), and everything at once on [`Asd::clear`] (the camera
 //! closed or failed, seeing not permitted). A read is checked again before
 //! each of its two asks ([`may_ask`]), so nothing from before a clear
-//! reaches lamp-npu after it.
+//! reaches pai-npu after it.
 
 use crate::npu::{self, Breaker, Failure};
 use sha2::{Digest, Sha256};
@@ -50,14 +50,14 @@ use std::{
 };
 
 /// `on` exactly: the speaking read uses Light-ASD while a line is heard.
-pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ASD";
+pub const ENVIRONMENT: &str = "PAI_EYES_SPEAKING_ASD";
 /// The head's weights (`asd_head_f32.bin`); for development, another path.
-pub const HEAD_ENVIRONMENT: &str = "LAMP_EYES_ASD_HEAD";
+pub const HEAD_ENVIRONMENT: &str = "PAI_EYES_ASD_HEAD";
 /// Where `lamp-update install` places the head (`deploy/product/models.json`,
 /// from `models-2026-12-11`).
-pub const HEAD_FILE: &str = "/opt/lampOS/eyes/models/asd_head_f32.bin";
+pub const HEAD_FILE: &str = "/opt/pai/eyes/models/asd_head_f32.bin";
 /// The head's pin: the GRUs and classifier of the same fine-tune as the
-/// encoders lamp-npu pins (#9821, Light-ASD on 14 AMI meetings;
+/// encoders pai-npu pins (#9821, Light-ASD on 14 AMI meetings;
 /// `asd_head_export.py`). Another head beside those encoders scores wrong
 /// with no error, so the service refuses it ([`Head::load_pinned`]); the
 /// replay takes any head (`--head`).
@@ -84,9 +84,9 @@ pub const SMOOTHING: usize = 13;
 /// Columbia_test smooths over the whole track. A verdict comes 0.2 s later.
 pub const LOOKAHEAD_FRAMES: usize = 5;
 /// How often a lone near face is read: every second. A half second
-/// (`lamp-eyes-replay --hop-ms 500`) read AMI's held-out meeting with 0.9%
+/// (`pai-eyes-replay --hop-ms 500`) read AMI's held-out meeting with 0.9%
 /// false against 2.0% at the same bar, but it doubles the NPU's time (about
-/// 0.56 s a second against the contract's 0.30), lamp-npu allows one
+/// 0.56 s a second against the contract's 0.30), pai-npu allows one
 /// `asd_audio` a second, and the looks it makes busy fall to the CPU.
 pub const HOP_US: u64 = WINDOW_US;
 /// How long crops and MFCCs are kept: the last 2 s, in memory.
@@ -116,11 +116,11 @@ use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_for(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The switch read from its value: on for `on` exactly; unset, empty or
-/// anything else is off, and lamp-eyes starts nothing of the read (the
+/// anything else is off, and pai-eyes starts nothing of the read (the
 /// camera's rate, the threads and the head are as without it).
 pub fn on_for(value: Option<&str>) -> bool {
     value == Some("on")
@@ -128,7 +128,7 @@ pub fn on_for(value: Option<&str>) -> bool {
 
 /// The head's path: [`HEAD_ENVIRONMENT`] if set, else [`HEAD_FILE`].
 pub fn head_path() -> PathBuf {
-    std::env::var_os(HEAD_ENVIRONMENT)
+    pai_env::var_os(HEAD_ENVIRONMENT)
         .filter(|path| !path.is_empty())
         .map_or_else(|| PathBuf::from(HEAD_FILE), PathBuf::from)
 }
@@ -771,7 +771,7 @@ pub fn faces_region(
     union
 }
 
-// The workspace denies unsafe code; this module is the one place lamp-eyes
+// The workspace denies unsafe code; this module is the one place pai-eyes
 // calls C: libjpeg-turbo's decompressor through mozjpeg-sys. Each call is
 // libjpeg's documented order (create, source, header, start, crop/skip, read
 // scanlines, destroy in the guard's drop), on a buffer the call owns, and its
@@ -1012,11 +1012,11 @@ impl NotCut {
         self.said.push((why, decoded));
         Some(if decoded {
             format!(
-                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame (said once for each reason)"
+                "pai-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame (said once for each reason)"
             )
         } else {
             format!(
-                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): not decoded whole-width either, counted undecoded (said once for each reason)"
+                "pai-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): not decoded whole-width either, counted undecoded (said once for each reason)"
             )
         })
     }
@@ -1317,15 +1317,15 @@ pub struct Verdicts {
     /// The reads failing since the last one landed ([`Verdicts::reads_lost`]).
     /// Not a face's: a clear keeps it.
     failing: Mutex<Option<Failing>>,
-    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it while the reads
+    /// Looks `PAI_EYES_SPEAKING_SPAN` read as without it while the reads
     /// were lost, since the minute line last took them.
     span_fell_back: std::sync::atomic::AtomicU64,
 }
 
 /// Light-ASD's reads failing, with none landing, from the first such second to
 /// the last this long apart: the reads are lost ([`Verdicts::reads_lost`]), and
-/// `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading until
-/// one lands. A failure is lamp-npu refusing or failing a read (`asd_visual` or
+/// `PAI_EYES_SPEAKING_SPAN` gives `PAI_EYES_SPEAKING_HEARD`'s reading until
+/// one lands. A failure is pai-npu refusing or failing a read (`asd_visual` or
 /// `asd_audio` not loaded, its breaker open, the head's numbers refused) or a
 /// due second with no sound for it: the eyes make the sound whatever the line
 /// ([`mfcc`]), so a second with none is the sound's source missing. A second
@@ -1347,12 +1347,12 @@ struct Failing {
 fn say_reads(lost: bool) {
     if lost {
         eprintln!(
-            "lamp-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (lamp-npu's asd_visual and asd_audio, or the sound for them): LAMP_EYES_SPEAKING_SPAN, if on, gives LAMP_EYES_SPEAKING_HEARD's reading until one lands",
+            "pai-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (pai-npu's asd_visual and asd_audio, or the sound for them): PAI_EYES_SPEAKING_SPAN, if on, gives PAI_EYES_SPEAKING_HEARD's reading until one lands",
             READS_LOST_AFTER_US / 1_000_000
         );
     } else {
         eprintln!(
-            "lamp-eyes: {ENVIRONMENT}: a Light-ASD read landed again: LAMP_EYES_SPEAKING_SPAN, if on, reads as before"
+            "pai-eyes: {ENVIRONMENT}: a Light-ASD read landed again: PAI_EYES_SPEAKING_SPAN, if on, reads as before"
         );
     }
 }
@@ -1384,7 +1384,7 @@ impl Verdicts {
     }
 
     /// One read of face `id`: the second ending at `end_us` and its frames'
-    /// scores (`LAMP_EYES_SPEAKING_SPAN`'s veto reads their running mean).
+    /// scores (`PAI_EYES_SPEAKING_SPAN`'s veto reads their running mean).
     pub fn record(&self, id: u32, end_us: u64, scores: &[f32]) {
         if scores.is_empty() {
             return;
@@ -1418,7 +1418,7 @@ impl Verdicts {
     }
 
     /// Face `id`'s own reads whose second ended after `since_us` and by
-    /// `until_us` (`LAMP_EYES_ASD_CARRY`): their running mean, how much of
+    /// `until_us` (`PAI_EYES_ASD_CARRY`): their running mean, how much of
     /// the face's sound they read (the union of their seconds, so reads
     /// that overlap count each second once) and when the newest one's second
     /// ended; none without one.
@@ -1503,7 +1503,7 @@ impl Verdicts {
             .is_some_and(|failing| failing.lost)
     }
 
-    /// One look `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost.
+    /// One look `PAI_EYES_SPEAKING_SPAN` read as without it, the reads lost.
     pub fn span_fell_back(&self) {
         self.span_fell_back
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1571,7 +1571,7 @@ pub struct Counts {
     /// Reads that waited so long their oldest crop passed [`RING_US`]:
     /// dropped unasked.
     pub aged: u64,
-    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost
+    /// Looks `PAI_EYES_SPEAKING_SPAN` read as without it, the reads lost
     /// ([`Verdicts::reads_lost`]).
     pub span_fell_back: u64,
 }
@@ -1804,13 +1804,13 @@ pub fn may_ask(ask: &Ask, generation: u64, now_us: u64) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The encoders' two asks: lamp-npu's, or in a replay, the Mac's.
+/// The encoders' two asks: pai-npu's, or in a replay, the Mac's.
 pub trait Encoders: Send {
     fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure>;
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
 
     /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
-    /// lamp-npu, just before the first byte is written. `false` asks
+    /// pai-npu, just before the first byte is written. `false` asks
     /// nothing ([`Failure::Withdrawn`]).
     fn visual_gated(
         &mut self,
@@ -1832,7 +1832,7 @@ pub trait Encoders: Send {
     }
 }
 
-/// lamp-npu's faces socket, each op through its own breaker.
+/// pai-npu's faces socket, each op through its own breaker.
 pub struct Npu {
     pub socket: PathBuf,
     pub visual_breaker: Breaker,
@@ -1858,7 +1858,7 @@ fn through<T>(
     }
     let answer = ask();
     if let Some(said) = breaker.answered(answer.as_ref().err(), Instant::now()) {
-        eprintln!("lamp-eyes: {said}");
+        eprintln!("pai-eyes: {said}");
     }
     answer
 }
@@ -2264,7 +2264,7 @@ impl Cropper {
                 if !self.whole_region_said.contains(&why) {
                     self.whole_region_said.push(why);
                     eprintln!(
-                        "lamp-eyes: {ENVIRONMENT}: a frame's crops' rows not decoded ({why}): its faces' whole region decoded at its crop instead, as is any other such frame (said once for each reason)"
+                        "pai-eyes: {ENVIRONMENT}: a frame's crops' rows not decoded ({why}): its faces' whole region decoded at its crop instead, as is any other such frame (said once for each reason)"
                     );
                 }
                 self.counts.lock().expect("counts").whole_region += 1;
@@ -2408,9 +2408,9 @@ impl<E: Encoders> Asker<E> {
             stopped(&self.counts, stop);
             return None;
         }
-        // Each encoder asks `go_on` again at its last moment, for lamp-npu
+        // Each encoder asks `go_on` again at its last moment, for pai-npu
         // just before the first byte goes: a read withdrawn there sends
-        // nothing and says nothing of lamp-npu.
+        // nothing and says nothing of pai-npu.
         let gate = || go_on().is_ok();
         let withdrawn = |counts: &Arc<Mutex<Counts>>| {
             stopped(counts, go_on().err().unwrap_or(Stop::Cleared));
@@ -2720,13 +2720,13 @@ pub struct Asd {
     oldest: Arc<std::sync::atomic::AtomicU64>,
     /// The reads waiting for the NPU's thread.
     asks: Arc<AskQueue>,
-    /// Whether the NPU's thread is asking lamp-npu now ([`Asd::asking`]).
+    /// Whether the NPU's thread is asking pai-npu now ([`Asd::asking`]).
     asking: Arc<std::sync::atomic::AtomicBool>,
     reported_at: Instant,
 }
 
 impl Asd {
-    /// Starts the threads with lamp-npu's faces socket at `faces_socket`.
+    /// Starts the threads with pai-npu's faces socket at `faces_socket`.
     /// The MFCCs are the eyes' own ([`mfcc`]): the speech detector's thread
     /// fills [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
     pub fn start(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
@@ -2751,7 +2751,7 @@ impl Asd {
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
+    /// The threads with `encoders` (pai-npu's, or a test's stand-in), the
     /// sound filled by whoever holds [`Asd::sound`].
     pub fn start_with<E: Encoders + 'static>(head: Head, encoders: E) -> std::io::Result<Self> {
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -2937,8 +2937,8 @@ impl Asd {
         })
     }
 
-    /// Whether lamp-npu is being asked for a read now: a look then would find
-    /// the NPU busy and fall to the CPU (`LAMP_EYES_ASD_LOOK_WAITS`).
+    /// Whether pai-npu is being asked for a read now: a look then would find
+    /// the NPU busy and fall to the CPU (`PAI_EYES_ASD_LOOK_WAITS`).
     pub fn asking(&self) -> bool {
         self.asking.load(std::sync::atomic::Ordering::SeqCst)
     }

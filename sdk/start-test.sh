@@ -40,7 +40,7 @@ uv --version && pai --version" >/dev/null || { cat /tmp/own.log; exit 1; }
 for data in /tmp/x/.local/share /tmp/elsewhere/share; do
     rm -rf /tmp/x /tmp/elsewhere; mkdir -p /tmp/x
     env -i HOME=/tmp/x XDG_DATA_HOME="$data" PATH=/usr/bin:/bin LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/sdk/start.sh 127.0.0.1:9 >/tmp/xdg.log 2>&1 || true
-    grep -q '^the kit is installed' /tmp/xdg.log || { cat /tmp/xdg.log; exit 1; }
+    grep -Fqx 'The kit is installed. No robot answered.' /tmp/xdg.log || { cat /tmp/xdg.log; exit 1; }
     if grep -qi 'shadowed' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi
     if [ "$data" = /tmp/x/.local/share ] && grep -q 'share/\.\./' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi # no "share/../bin" anywhere
 done

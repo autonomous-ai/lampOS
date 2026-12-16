@@ -1,5 +1,5 @@
 //! The person's yes to a made skill that sends or writes (#6066, the
-//! owner's lift of rule (b), 10 Nov; `LAMP_SKILL_WRITES`).
+//! owner's lift of rule (b), 10 Nov; `PAI_SKILL_WRITES`).
 //!
 //! A made skill with a write is put on as any made skill is, and its
 //! say-back ends on [`crate::made_skill::WAITS_FOR_YES`]: nothing is sent
@@ -7,7 +7,7 @@
 //! in memory, one skill at a time, for [`YES_WITHIN`], with an id the
 //! voice's model is given (`approve_id`), never the writes themselves.
 //!
-//! A made skill with code of its own (#6307, `LAMP_MADE_SCRIPTS`) waits
+//! A made skill with code of its own (#6307, `PAI_MADE_SCRIPTS`) waits
 //! here the same way, with every guard below, but is not on until then:
 //! its say-back ends on [`crate::made_skill::RUNS_AFTER_YES`], and the yes
 //! puts on the very package said back, by its SHA-256
@@ -15,10 +15,10 @@
 //!
 //! - **The yes** is the model's to judge, in any words, as #6009 has a
 //!   waiting mail's send judged: on an agreement it calls `make_skill` again
-//!   with only that id. The voice itself then calls `lamp-services`'
+//!   with only that id. The voice itself then calls `pai-services`'
 //!   `skill_write_approve` ([`crate::services::skill_write_approve`]) with
 //!   the skill's name, its writes' exact contents and the SHA-256 of the
-//!   package said back, after the skill is on: `lamp-services` approves
+//!   package said back, after the skill is on: `pai-services` approves
 //!   nothing when another package of its name is installed by then (App
 //!   Only's P2 on #6142). A decline, a wait or a change calls nothing:
 //!   nothing is approved, and a change is a new make.
@@ -40,7 +40,7 @@
 //!   model; such a line's request is also kept here ([`echo_held`]), and an
 //!   approval in it is refused.
 //! - **No identity check** (the owner, 10 Nov): whoever is at the lamp is
-//!   its owner (`LAMP_PRIVATE_ROOM`).
+//!   its owner (`PAI_PRIVATE_ROOM`).
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -70,7 +70,7 @@ pub struct Asks {
     /// grants said back, which the yes covers with `sha256`, then the
     /// skill's folder's; `writes` is empty. None for a made skill's writes.
     pub grants: Option<Vec<String>>,
-    /// It runs code of its own (#6307, `LAMP_MADE_SCRIPTS`), with no
+    /// It runs code of its own (#6307, `PAI_MADE_SCRIPTS`), with no
     /// write: the yes puts that package on by its SHA-256
     /// ([`crate::made_skill::put_on_agreed`]), then keeps its task for the
     /// folder as it went on and the `grants` said
@@ -117,7 +117,7 @@ pub struct Waiting {
     pub newest_line: u64,
     /// When each request's words from the make's on were played to their
     /// end, in monotonic µs ([`played_until`]): where the carry of a yes
-    /// counts from (`LAMP_SKILL_YES_CARRY`, #7148, [`asked_until`]).
+    /// counts from (`PAI_SKILL_YES_CARRY`, #7148, [`asked_until`]).
     pub played: VecDeque<(u64, u64)>,
     /// A remove's (#6960) answer line ([`line_heard`]): the first later
     /// line that was more than the lamp's name, its request and its words
@@ -231,7 +231,7 @@ pub fn said_by_the_say_service(request: u64, cut: &str) -> Option<String> {
             .filter(|waiting| waiting.request == request)?;
         waiting.noted = true;
         eprintln!(
-            "lamp-voice: request {request}: its made skill's say-back goes through the say service: the next line must answer its wait"
+            "pai-voice: request {request}: its made skill's say-back goes through the say service: the next line must answer its wait"
         );
         (code_line && waiting.asks.code && !waiting.asks.remove)
             .then(|| said_back_line(&waiting.asks))
@@ -281,15 +281,15 @@ fn wait_for_yes_with(asks: Asks, request: u64, now: Instant, noted: bool) -> Str
     });
     if remove {
         eprintln!(
-            "lamp-voice: request {request}: a made skill's remove waits for the person's yes (#6960)"
+            "pai-voice: request {request}: a made skill's remove waits for the person's yes (#6960)"
         );
     } else if code {
         eprintln!(
-            "lamp-voice: request {request}: a made skill with code of its own waits for the person's yes (#6307)"
+            "pai-voice: request {request}: a made skill with code of its own waits for the person's yes (#6307)"
         );
     } else {
         eprintln!(
-            "lamp-voice: request {request}: a made skill's {count} write(s) wait for the person's yes (#6066)"
+            "pai-voice: request {request}: a made skill's {count} write(s) wait for the person's yes (#6066)"
         );
     }
     id
@@ -498,11 +498,11 @@ pub fn drop_remove_of(skill: &str) -> bool {
 /// Where the second route's worker keeps the made skill with code whose
 /// spoken yes it awaits ([`code_yes_awaited_told`]): the app's make status
 /// is answered by the outer voice process (`app_make::status`, its socket
-/// for lamp-cloud), and the wait lives in the worker's own memory, so on a
+/// for pai-cloud), and the wait lives in the worker's own memory, so on a
 /// lamp the status never saw it (sim-2's HOLD on #7130). A file in the
-/// voice's own runtime folder (`RuntimeDirectory=lampos-voice`, 0700),
+/// voice's own runtime folder (`RuntimeDirectory=pai-voice`, 0700),
 /// 0600, as [`crate::skill_task_yes::ASKED_FILE`] crosses the same two.
-pub const CODE_AWAITED_FILE: &str = "/run/lampos-voice/code-yes-awaited.json";
+pub const CODE_AWAITED_FILE: &str = "/run/pai-voice/code-yes-awaited.json";
 
 #[cfg(not(test))]
 fn code_awaited_file() -> Option<std::path::PathBuf> {
@@ -554,7 +554,7 @@ fn mirrored<R>(waiting: &mut Option<Waiting>, f: impl FnOnce(&mut Option<Waiting
                 let told = json!({"sha256": sha256, "until_unix_ms": until});
                 if let Err(error) = crate::thread::write_file(&path, &told.to_string()) {
                     eprintln!(
-                        "lamp-voice: a made skill's awaited yes isn't kept for the app: {error}"
+                        "pai-voice: a made skill's awaited yes isn't kept for the app: {error}"
                     );
                 }
             }
@@ -713,7 +713,7 @@ pub fn played_until(request: u64, until_us: u64) {
 /// skill's yes is awaited ([`answer_awaited`]): the request whose answer
 /// held the whole say-back, and when its words ended as played (monotonic
 /// µs, [`played_until`]). The carry of a yes counts its 45 s from there
-/// (`LAMP_SKILL_YES_CARRY`, #7148), as #6749 C's thread window does. None
+/// (`PAI_SKILL_YES_CARRY`, #7148), as #6749 C's thread window does. None
 /// when no yes is awaited or that answer's play was never told.
 pub fn asked_until(request: u64, now: Instant) -> Option<(u64, u64)> {
     kept::waiting(|waiting| {
@@ -776,7 +776,7 @@ pub fn approve_force() -> crate::second_provider::net::Force {
             return None;
         }
         eprintln!(
-            "lamp-voice second: the line after a skill's task said back whole: its first round must call {}",
+            "pai-voice second: the line after a skill's task said back whole: its first round must call {}",
             crate::made_skill::MAKE
         );
         Some(crate::second_provider::net::Forced {
@@ -878,7 +878,7 @@ pub fn line_heard(request: u64, name_only: bool, line: &str) {
             None => waiting.answer_line = Some((request, line.to_owned())),
             Some((answer, _)) if request > *answer => {
                 eprintln!(
-                    "lamp-voice: request {request}: a remove's question was not confirmed on the line right after it: dropped, nothing removed (#6960)"
+                    "pai-voice: request {request}: a remove's question was not confirmed on the line right after it: dropped, nothing removed (#6960)"
                 );
                 *kept = None;
             }
@@ -1105,7 +1105,7 @@ pub const NAME_ONLY_NOT_TAKEN: &str = "Not taken: that line was only your name, 
 /// `request`.
 fn name_only_not_taken(request: u64, skill: &str) -> Value {
     eprintln!(
-        "lamp-voice: request {request}: an answer to {skill}'s say-back not taken: its line was only the lamp's name; the wait goes on (#6307)"
+        "pai-voice: request {request}: an answer to {skill}'s say-back not taken: its line was only the lamp's name; the wait goes on (#6307)"
     );
     json!({ "approved": false, "error": NAME_ONLY_NOT_TAKEN })
 }
@@ -1233,7 +1233,7 @@ pub fn answered(
                         .flatten()?;
                     *kept = None;
                     eprintln!(
-                        "lamp-voice: request {request}: a yes to removing {skill} not taken: {why}: nothing removed, the wait dropped (#6960)"
+                        "pai-voice: request {request}: a yes to removing {skill} not taken: {why}: nothing removed, the wait dropped (#6960)"
                     );
                     return Some(json!({
                         "approved": false,
@@ -1247,7 +1247,7 @@ pub fn answered(
                 }
                 None if answer_forced(waiting) => {
                     eprintln!(
-                        "lamp-voice: request {request}: a yes to {skill}'s wait named no skill: read as unclear"
+                        "pai-voice: request {request}: a yes to {skill}'s wait named no skill: read as unclear"
                     );
                     "unclear"
                 }
@@ -1262,7 +1262,7 @@ pub fn answered(
         if answer == NEW_ASK {
             *kept = None;
             eprintln!(
-                "lamp-voice: request {request}: the line after {skill}'s {} was a new ask, not an answer{}: nothing kept, the wait dropped",
+                "pai-voice: request {request}: the line after {skill}'s {} was a new ask, not an answer{}: nothing kept, the wait dropped",
                 if remove { "question" } else { "say-back" },
                 other
                     .map(|other| format!(" (a yes naming {other}, not {skill})"))
@@ -1281,7 +1281,7 @@ pub fn answered(
             // its answer line now.
             waiting.answer_line = None;
             eprintln!(
-                "lamp-voice: request {request}: the answer to {skill}'s say-back was unclear: nothing kept, asked once more"
+                "pai-voice: request {request}: the answer to {skill}'s say-back was unclear: nothing kept, asked once more"
             );
             let next = if remove {
                 remove_unclear_next(&spoken)
@@ -1293,7 +1293,7 @@ pub fn answered(
         *kept = None;
         if remove {
             eprintln!(
-                "lamp-voice: request {request}: the answer to removing {skill} was {}: it stays",
+                "pai-voice: request {request}: the answer to removing {skill} was {}: it stays",
                 if answer == "unclear" {
                     "unclear again"
                 } else {
@@ -1303,7 +1303,7 @@ pub fn answered(
             return Some(json!({ "approved": false, "next": remove_declined_next(&spoken) }));
         }
         eprintln!(
-            "lamp-voice: request {request}: the answer to {skill}'s say-back was {}: nothing kept, it stays off",
+            "pai-voice: request {request}: the answer to {skill}'s say-back was {}: nothing kept, it stays off",
             if answer == "unclear" {
                 "unclear again"
             } else {
@@ -1430,7 +1430,7 @@ fn first_missing(say_back: &str, said: &str) -> Option<(usize, usize)> {
 /// that holds the most of it in order, an uncut one on a tie). Counts and
 /// places only, never a word of the say-back nor of what the lamp said: a
 /// say-back is the person's content, and the journal holds counts and
-/// outcomes only (`LAMP_SKILL_WRITES`).
+/// outcomes only (`PAI_SKILL_WRITES`).
 fn not_said_whole_line(waiting: &Waiting, request: u64) -> String {
     let kept: Vec<String> = waiting
         .said
@@ -1469,7 +1469,7 @@ fn not_said_whole_line(waiting: &Waiting, request: u64) -> String {
         kept.join("; ")
     };
     format!(
-        "lamp-voice: request {request}: a made skill's yes not taken: its say-back was not heard whole (kept: {kept}; {missing})"
+        "pai-voice: request {request}: a made skill's yes not taken: its say-back was not heard whole (kept: {kept}; {missing})"
     )
 }
 
@@ -1481,7 +1481,7 @@ pub fn skipped_line(request: u64, guard: &str) -> Option<String> {
     kept::waiting(|waiting| {
         waiting.as_ref().map(|waiting| {
             format!(
-                "lamp-voice: request {request}: the lamp's words skip the thread ({guard}) while a skill's yes waits (made in request {}): they don't count toward its say-back",
+                "pai-voice: request {request}: the lamp's words skip the thread ({guard}) while a skill's yes waits (made in request {}): they don't count toward its say-back",
                 waiting.request
             )
         })
@@ -1511,7 +1511,7 @@ pub fn then_wait(id: &str) -> String {
 
 /// What the model is told when an approval is not taken: the way to a
 /// yes is the read-back (`make_skill_local::read_back`), never the app,
-/// which has none (Thirteen's HOLD on #6223: lamp-cloud has no kind for
+/// which has none (Thirteen's HOLD on #6223: pai-cloud has no kind for
 /// `skill_write_approve`).
 pub const NOT_APPROVED: &str = "Not approved: nothing waits for a yes now, or that was not the person's own answer. Say nothing is sent, and that they can ask me what that skill sends (\"what does my … skill send?\") to hear it again and say yes then.";
 /// What the model is told when the yes came before the say-back was
@@ -1652,7 +1652,7 @@ pub fn approve(
     });
     let waiting = match took {
         Took::Nothing => {
-            eprintln!("lamp-voice: request {request}: a made skill's yes found nothing waiting");
+            eprintln!("pai-voice: request {request}: a made skill's yes found nothing waiting");
             return json!({ "error": NOT_APPROVED });
         }
         Took::NameOnly(told) => return told,
@@ -1680,12 +1680,12 @@ pub fn approve(
     };
     let remove = waiting.asks.remove;
     if let Some(why) = refused(&waiting, request, heard, now) {
-        eprintln!("lamp-voice: request {request}: a made skill's yes not taken: {why}");
+        eprintln!("pai-voice: request {request}: a made skill's yes not taken: {why}");
         return json!({ "error": if remove { REMOVE_NOT_TAKEN } else { NOT_APPROVED } });
     }
     if !sends_here {
         eprintln!(
-            "lamp-voice: request {request}: a made skill's yes not taken: this route has no echo judge"
+            "pai-voice: request {request}: a made skill's yes not taken: this route has no echo judge"
         );
         return json!({ "error": if remove { REMOVE_NOT_HERE } else { NOT_HERE } });
     }
@@ -1693,7 +1693,7 @@ pub fn approve(
         // A remove (#6960): the made skill taken off and dropped.
         Ok(result) if remove => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill removed on the person's yes (#6960){}",
+                "pai-voice: request {request}: a made skill removed on the person's yes (#6960){}",
                 if result["still_listed"] == true {
                     ": off the lamp, still listed among the made skills"
                 } else {
@@ -1716,7 +1716,7 @@ pub fn approve(
             told
         }
         Err(why) if remove => {
-            eprintln!("lamp-voice: request {request}: a made skill's remove failed: {why}");
+            eprintln!("pai-voice: request {request}: a made skill's remove failed: {why}");
             json!({
                 "error": format!("Not removed: {why}."),
                 "next": "Say it wasn't removed, and why, in a few words. Call nothing."
@@ -1730,7 +1730,7 @@ pub fn approve(
                 agreed_in(&waiting.asks.skill, request, now);
             }
             eprintln!(
-                "lamp-voice: request {request}: a made skill with code of its own is on, on the person's yes (#6307); its task {}",
+                "pai-voice: request {request}: a made skill with code of its own is on, on the person's yes (#6307); its task {}",
                 if task { "kept" } else { "not kept" }
             );
             let next = if task {
@@ -1746,7 +1746,7 @@ pub fn approve(
         Ok(result) if waiting.asks.grants.is_some() => {
             agreed_in(&waiting.asks.skill, request, now);
             eprintln!(
-                "lamp-voice: request {request}: a skill's task approved on the person's yes (#6305)"
+                "pai-voice: request {request}: a skill's task approved on the person's yes (#6305)"
             );
             // An agent skill's first run asked it, or a run the person
             // asked for aloud just now (#8415): run now, as asked.
@@ -1758,7 +1758,7 @@ pub fn approve(
         }
         Ok(result) => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill's {} write(s) approved on the person's yes (#6066)",
+                "pai-voice: request {request}: a made skill's {} write(s) approved on the person's yes (#6066)",
                 waiting.asks.writes.len()
             );
             let public: Vec<&str> = result["public"]
@@ -1777,8 +1777,8 @@ pub fn approve(
             json!({ "approved": true, "next": next })
         }
         Err(why) => {
-            // `lamp-services`' words name no recipient or text.
-            eprintln!("lamp-voice: request {request}: a made skill's yes not kept: {why}");
+            // `pai-services`' words name no recipient or text.
+            eprintln!("pai-voice: request {request}: a made skill's yes not kept: {why}");
             json!({
                 "error": format!("Not approved: {why}."),
                 "next": "Say nothing is sent, and why, in a few words."
@@ -2321,7 +2321,7 @@ mod tests {
         let waiting = || kept::waiting(|waiting| waiting.clone().unwrap());
         assert_eq!(
             not_said_whole_line(&waiting(), 2),
-            "lamp-voice: request 2: a made skill's yes not taken: its say-back was not heard whole (kept: none; no answer kept)"
+            "pai-voice: request 2: a made skill's yes not taken: its say-back was not heard whole (kept: none; no answer kept)"
         );
         lamp_said(
             1,
@@ -2332,7 +2332,7 @@ mod tests {
         let line = not_said_whole_line(&waiting(), 3);
         assert_eq!(
             line,
-            "lamp-voice: request 3: a made skill's yes not taken: its say-back was not heard whole (kept: r1 cut=false 10 words; r2 cut=true 9 words; first missing word in r1: 10 of 14)"
+            "pai-voice: request 3: a made skill's yes not taken: its say-back was not heard whole (kept: r1 cut=false 10 words; r2 cut=true 9 words; first missing word in r1: 10 of 14)"
         );
         // No word of the say-back reaches the journal: places and counts only.
         let line_words = crate::services::check_words(&line);
@@ -2356,7 +2356,7 @@ mod tests {
         assert_eq!(
             skipped_line(5, "no scope").as_deref(),
             Some(
-                "lamp-voice: request 5: the lamp's words skip the thread (no scope) while a skill's yes waits (made in request 1): they don't count toward its say-back"
+                "pai-voice: request 5: the lamp's words skip the thread (no scope) while a skill's yes waits (made in request 1): they don't count toward its say-back"
             )
         );
     }
@@ -2389,7 +2389,7 @@ mod tests {
         }
         let id = said_back("leaving-mail", &[mail()], 3, now);
         assert_eq!(approve(&id, 4, true, false, now, never)["error"], NOT_HERE);
-        // A refusal by lamp-services is told, nothing approved.
+        // A refusal by pai-services is told, nothing approved.
         let id = said_back("leaving-mail", &[mail()], 3, now);
         let told = approve(&id, 4, true, true, now, |_| {
             Err("the skill on the lamp is not the one said back: nothing was approved".into())
@@ -2713,7 +2713,7 @@ mod tests {
     }
 
     /// Thirteen's HOLD on #6223 (App Only confirming): the app has no yes
-    /// for a made skill's writes (lamp-cloud has no kind for
+    /// for a made skill's writes (pai-cloud has no kind for
     /// `skill_write_approve`, the app nothing), so no line the voice's
     /// model is told of a skill's writes, here, in the made-skill lines or
     /// in the read-back's, names the app; and no line outside the tests

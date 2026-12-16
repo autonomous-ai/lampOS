@@ -4,7 +4,7 @@ use pai_bus::{action::Client, service::Caller as Peer};
 use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
-const UNIT: &str = "lamp-voice.service";
+const UNIT: &str = "pai-voice.service";
 
 struct Root(PathBuf);
 impl Drop for Root {

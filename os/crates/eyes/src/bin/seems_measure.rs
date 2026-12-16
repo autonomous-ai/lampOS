@@ -1,4 +1,4 @@
-//! `lamp-seems-measure READS LABELS [--delete]` (#1671, step 0): how often
+//! `pai-seems-measure READS LABELS [--delete]` (#1671, step 0): how often
 //! the face read was wrong, counted from historical reads and
 //! a labelled session's notes, one line a label, `{"t": unix_s, "says":
 //! "positive"|"negative"|"neutral"}`. Prints, for each reader and each
@@ -15,7 +15,7 @@ fn main() -> ExitCode {
         [reads, labels] => (reads, labels, false),
         [reads, labels, flag] if flag == "--delete" => (reads, labels, true),
         _ => {
-            eprintln!("usage: lamp-seems-measure READS LABELS [--delete]");
+            eprintln!("usage: pai-seems-measure READS LABELS [--delete]");
             return ExitCode::from(2);
         }
     };
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
     {
         Ok(rows) => rows,
         Err(error) => {
-            eprintln!("lamp-seems-measure: {error}");
+            eprintln!("pai-seems-measure: {error}");
             return ExitCode::from(1);
         }
     };
@@ -36,7 +36,7 @@ fn main() -> ExitCode {
     if delete {
         for path in [reads, labels] {
             if let Err(error) = std::fs::remove_file(path) {
-                eprintln!("lamp-seems-measure: {path} not removed: {error}");
+                eprintln!("pai-seems-measure: {path} not removed: {error}");
                 return ExitCode::from(1);
             }
         }

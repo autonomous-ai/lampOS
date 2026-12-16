@@ -181,7 +181,7 @@ async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
 #[tokio::test]
 #[ignore = "requires the paired synthetic pause and chat replay"]
 async fn paired_pause_chat_host_replay() {
-    let data = std::fs::read_to_string(std::env::var("LAMP_PAUSE_REPLAY").unwrap()).unwrap();
+    let data = std::fs::read_to_string(std::env::var("PAI_PAUSE_REPLAY").unwrap()).unwrap();
     let rows: Vec<Row> = data
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -241,7 +241,7 @@ async fn pause_chat_refreshes_memory_on_a_case_sensitive_correction() {
     assert!(!asked[1].contains(&Message::system("MEMORY A")));
 }
 
-/// #9658, 12 Dec: an End-words chat (`LAMP_SECOND_PAUSE_CHAT=end`) on a simple-call
+/// #9658, 12 Dec: an End-words chat (`PAI_SECOND_PAUSE_CHAT=end`) on a simple-call
 /// line is kept when the final words differ from its interim only in punctuation,
 /// and dropped when a word or its case differs.
 #[tokio::test(start_paused = true)]

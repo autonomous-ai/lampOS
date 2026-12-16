@@ -15,7 +15,7 @@ fn read_backlog(peer: &mut WorkerChannels) {
     {}
 }
 
-/// The rig with the second route alone (`LAMP_VOICE_ROUTE=second`): its
+/// The rig with the second route alone (`PAI_VOICE_ROUTE=second`): its
 /// worker in the provider's slot and no standby, so it is mandatory, as on
 /// lamp-06c1 when the forget's listing stalled it.
 fn second_only(directory: &SessionDirectory) -> (Rig, Peers, WorkerChannels) {

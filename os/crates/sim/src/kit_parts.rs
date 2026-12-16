@@ -1,60 +1,60 @@
 //! The lamp's own small services the kit's programs read, beside a `--kit` lamp as the container's entrypoint starts them
-//! (`tools/virtual-lamp/entrypoint.sh`): lamp-schedule (timers and reminders), lamp-expression (`expression/state`) and
-//! lamp-controls (`controls/state`). Each is the product's binary with the product unit's switches, if it is beside
-//! lamp-sim; what this computer cannot give is left out, in `LEFT_OUT`. None of them ends the lamp by ending.
+//! (`tools/virtual-lamp/entrypoint.sh`): pai-schedule (timers and reminders), pai-expression (`expression/state`) and
+//! pai-controls (`controls/state`). Each is the product's binary with the product unit's switches, if it is beside
+//! pai-sim; what this computer cannot give is left out, in `LEFT_OUT`. None of them ends the lamp by ending.
 use std::{
     io,
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
 };
 
-/// lamp-schedule.service's switches.
+/// pai-schedule.service's switches.
 const SCHEDULE: &[(&str, &str)] = &[];
-/// lamp-expression.service's switches, less `LEFT_OUT`.
+/// pai-expression.service's switches, less `LEFT_OUT`.
 #[cfg(test)]
 const EXPRESSION: &[(&str, &str)] = &[];
-/// lamp-actions.service's switches for timers, reminders and short answers, given to the lamp-actions beside the kit.
-const ACTIONS_SCHEDULE: &[(&str, &str)] = &[("LAMP_SCHEDULE_TOOLS", "on")];
+/// pai-actions.service's switches for timers, reminders and short answers, given to the pai-actions beside the kit.
+const ACTIONS_SCHEDULE: &[(&str, &str)] = &[("PAI_SCHEDULE_TOOLS", "on")];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging is set on four parts
 /// together.
 #[cfg(test)]
-const LEFT_OUT: &[&str] = &["LAMP_UNPLUG"];
+const LEFT_OUT: &[&str] = &["PAI_UNPLUG"];
 
-/// lamp-body takes lamp-expression's moves only with this (lamp-body.service).
-pub const BODY: (&str, &str) = ("LAMP_EXPRESSION_BODY", "on");
-pub const EXPRESSION_PROGRAM: &str = "lamp-expression";
-const SCHEDULE_PROGRAM: &str = "lamp-schedule";
+/// pai-body takes pai-expression's moves only with this (pai-body.service).
+pub const BODY: (&str, &str) = ("PAI_EXPRESSION_BODY", "on");
+pub const EXPRESSION_PROGRAM: &str = "pai-expression";
+const SCHEDULE_PROGRAM: &str = "pai-schedule";
 
-/// lamp-memory's switches, as its product unit sets them and the container's entrypoint runs it.
-const MEMORY: &[(&str, &str)] = &[("LAMP_MEMORY_TIERS", "shadow")];
+/// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
+const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
 /// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
 pub fn full(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--full")
 }
 
-/// With `--full` and lamp-memory beside lamp-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
+/// With `--full` and pai-memory beside pai-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
 pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, PathBuf)> {
-    (full(args) && bin.join("lamp-memory").is_file())
+    (full(args) && bin.join("pai-memory").is_file())
         .then(|| (dir.join("memory/memory.sock"), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: lamp-memory, and lamp-policy answering Welcome back's hello by its rules.
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-policy answering Welcome back's hello by its rules.
 /// No judge model is asked: its key file is a placeholder and its address a closed port on this computer, so nothing leaves it.
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
     let bus = bus_root.display().to_string();
     let at = |name: &str| dir.join(name).display().to_string();
     let (mut parts, mut missing) = (Vec::new(), Vec::new());
     for (name, without) in [
-        ("lamp-memory", "memory is"),
-        ("lamp-policy", "Welcome back's hello is"),
+        ("pai-memory", "memory is"),
+        ("pai-policy", "Welcome back's hello is"),
     ] {
         let program = bin.join(name);
         if !program.is_file() {
-            missing.push(format!("no {name} beside lamp-sim: {without} off"));
+            missing.push(format!("no {name} beside pai-sim: {without} off"));
             continue;
         }
-        let (args, env) = if name == "lamp-memory" {
+        let (args, env) = if name == "pai-memory" {
             private(&dir.join("memory"))?;
             let args = words(&[
                 "--dir",
@@ -126,7 +126,7 @@ fn words(list: &[&str]) -> Vec<String> {
 }
 
 /// The parts whose binaries are in `bin`, their folders made in the lamp's `dir`, and a line for each one that is not.
-/// `controls` is false when lamp-sim already runs one (`--controls`, a real voice).
+/// `controls` is false when pai-sim already runs one (`--controls`, a real voice).
 pub fn parts(
     bin: &Path,
     bus_root: &Path,
@@ -150,7 +150,7 @@ pub fn parts(
                 env,
             });
         } else {
-            missing.push(format!("no {name} beside lamp-sim: {without} off"));
+            missing.push(format!("no {name} beside pai-sim: {without} off"));
         }
     };
 
@@ -181,7 +181,7 @@ pub fn parts(
         SCHEDULE,
     );
 
-    // lamp-expression is started by lamp-sim itself (`kit::expression`): the lamp-sim that runs the kit, not these parts.
+    // pai-expression is started by pai-sim itself (`kit::expression`): the pai-sim that runs the kit, not these parts.
 
     if controls {
         match crate::controls::launch(bin, bus_root, boot_id) {
@@ -192,7 +192,7 @@ pub fn parts(
                 env: &[crate::controls::ROUTE],
             }),
             Err(_) => missing.push(format!(
-                "no {} beside lamp-sim: controls/state is off",
+                "no {} beside pai-sim: controls/state is off",
                 crate::controls::PROGRAM
             )),
         }
@@ -200,7 +200,7 @@ pub fn parts(
     Ok((parts, missing))
 }
 
-/// What lamp-actions beside the kit is also given when lamp-schedule runs there: the unit's switches and the socket.
+/// What pai-actions beside the kit is also given when pai-schedule runs there: the unit's switches and the socket.
 pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
     if !bin.join(SCHEDULE_PROGRAM).is_file() {
         return Vec::new();
@@ -210,7 +210,7 @@ pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
     env.push((
-        "LAMP_SCHEDULE_SOCKET".to_owned(),
+        "PAI_SCHEDULE_SOCKET".to_owned(),
         dir.join("schedule/call.sock").display().to_string(),
     ));
     env
@@ -238,11 +238,11 @@ mod tests {
     fn each_part_has_its_units_switches_and_the_rest_are_named_as_left_out() {
         for (unit, given) in [
             (
-                include_str!("../../../deploy/product/lamp-schedule.service"),
+                include_str!("../../../deploy/product/pai-schedule.service"),
                 SCHEDULE,
             ),
             (
-                include_str!("../../../deploy/product/lamp-expression.service"),
+                include_str!("../../../deploy/product/pai-expression.service"),
                 EXPRESSION,
             ),
         ] {
@@ -257,11 +257,11 @@ mod tests {
                 );
             }
         }
-        let actions = switches(include_str!("../../../deploy/product/lamp-actions.service"));
+        let actions = switches(include_str!("../../../deploy/product/pai-actions.service"));
         for switch in ACTIONS_SCHEDULE {
             assert!(actions.contains(switch), "{switch:?} differs from the unit");
         }
-        let body = switches(include_str!("../../../deploy/product/lamp-body.service"));
+        let body = switches(include_str!("../../../deploy/product/pai-body.service"));
         assert!(body.contains(&BODY));
     }
 
@@ -273,20 +273,20 @@ mod tests {
         assert_eq!(missing.len(), 2, "{missing:?}");
         assert!(actions_environment(&dir, &dir).is_empty());
 
-        for name in ["lamp-schedule", "lamp-controls"] {
+        for name in ["pai-schedule", "pai-controls"] {
             std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
         }
         let (all, missing) = parts(&dir, &dir.join("bus"), &dir, "boot", true).unwrap();
         assert_eq!(
             all.iter().map(|part| part.name).collect::<Vec<_>>(),
-            ["lamp-schedule", "lamp-controls"]
+            ["pai-schedule", "pai-controls"]
         );
         assert!(missing.is_empty());
         assert!(dir.join("schedule/store").is_dir());
         assert!(
             actions_environment(&dir, &dir)
                 .iter()
-                .any(|(name, value)| name == "LAMP_SCHEDULE_SOCKET" && value.ends_with("call.sock"))
+                .any(|(name, value)| name == "PAI_SCHEDULE_SOCKET" && value.ends_with("call.sock"))
         );
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();

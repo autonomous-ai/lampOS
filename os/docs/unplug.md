@@ -7,7 +7,7 @@ for the call before any words: with "will unplug" alone, lamp-52e6 heard "Lamp,
 I'm unplugging you now." twice and answered in words with no call (#5747). A
 deterministic trigger on the heard words is a follow-up; Skills has no trigger
 on heard text today, so the call is still the model's. It is installed with the product, but its tool is not
-advertised unless Skills runs with `LAMP_UNPLUG=on`. Body, Expression and Voice
+advertised unless Skills runs with `PAI_UNPLUG=on`. Body, Expression and Voice
 need the same opt-in. The code's default stays off; the product's four units
 set it on since #5747, after lamp-52e6's row 1 on #1699 (20 Oct).
 
@@ -39,20 +39,20 @@ that same snapshot. Independently, live physical readiness still expires and
 Voice cancels its completion reply if the body's proof is lost. This feature
 does not add a new revocation protocol or change ordinary skill lifetimes.
 
-**While the tool is not offered** (`LAMP_UNPLUG` off), the model is told it
+**While the tool is not offered** (`PAI_UNPLUG` off), the model is told it
 cannot get itself ready to be unplugged: told "I'm unplugging you", it never
 says OK as if it were ready (launch lamps did, four times). Only with the
-app's off button on (`LAMP_SHUTDOWN=on` in the voice's unit, `system.shutdown`,
+app's off button on (`PAI_SHUTDOWN=on` in the voice's unit, `system.shutdown`,
 cloud.md) does it say to turn it off from the app first and unplug it once it
 is off; without it, it says plainly that pulling the plug is the only way for
-now, and names no app (`lamp-voice`'s `without_a_tool`, the first builder's
+now, and names no app (`pai-voice`'s `without_a_tool`, the first builder's
 option (b) on #4595). The voice hands the switch to its provider worker as
-`--shutdown-from-app`, as it does `LAMP_SLEEP_ASKED`. It is told this on the
+`--shutdown-from-app`, as it does `PAI_SLEEP_ASKED`. It is told this on the
 Live route while its session has no `prepare_to_unplug` (on its own or
 through `use_skill`), and on the second route while the skills' catalogs
 offer none; with the tool there it is not told.
 
-Unset `LAMP_UNPLUG_OFF_SOCKET`, this prepares the arm only; it does not run
+Unset `PAI_UNPLUG_OFF_SOCKET`, this prepares the arm only; it does not run
 an operating-system shutdown or cut power. The product sets it (#5763's P1):
 a running lamp's storage is still written, and a plug pulled then can corrupt
 the SD card, so a product lamp never says it may be unplugged while it runs.
@@ -71,7 +71,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
 3. The latch expires the ordinary wake window immediately. The existing
    calibrated, guarded folding trajectory runs; moods, name calls, gaze,
    gestures, Expression and idle motion cannot stand the lamp up. This is not
-   `lamp/pause`: ordinary pause can leave the 90-second wake window open.
+   `robot/pause`: ordinary pause can leave the 90-second wake window open.
 4. Body alone proves physical settling. Its `body/unplug_state` says
    `folding`, `ready`, or `failed`, with the same request identifier and a
    reason on failure. It is refreshed every 50 ms and expires after 500 ms.
@@ -85,7 +85,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    ring worker renders the asleep pixels through its existing permission and
    sink-write checks; `ring/unplug_state` acknowledges a successful write.
    The ring worker starts with a cleared environment, so Voice hands it
-   `LAMP_UNPLUG=on` (and no other worker), as it does each worker's switches.
+   `PAI_UNPLUG=on` (and no other worker), as it does each worker's switches.
    There is no second ring writer and no synthetic privacy/mute event.
 6. Skills requires all three fresh, matching receipts before asking Voice for
    the skill's `ready` line, “My arm is folded. You can unplug me now.”
@@ -113,14 +113,14 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    model's last word was its own "I'm preparing to fold", and it answered three
    asks to unplug "I'm still folding" with no call); its `exact_line` event
    carries the words. An exact line that is not a fixed line (a computer's, the
-   pairing pin, a service's read) is never kept nor journalled. A file from before `[unplug]` says the words lamp-skills kept
+   pairing pin, a service's read) is never kept nor journalled. A file from before `[unplug]` says the words pai-skills kept
    before, for this release only, and the journal says so. The request carries
    `unplug_request`; Voice keeps that completion guard while the reply is
    queued or under way. An ordinary tool answer or an old asleep frame is
    never readiness. Privacy, playback ownership and the voice's own gates
    remain authoritative.
-7. **With `LAMP_UNPLUG_OFF_SOCKET` set** (the product's lamp-skills unit:
-   `/run/lampos-setup-change/change.sock`, root:lampos 0660), the `ready`
+7. **With `PAI_UNPLUG_OFF_SOCKET` set** (the product's pai-skills unit:
+   `/run/pai-setup-change/change.sock`, root:pai 0660), the `ready`
    line is never asked. At the same three receipts Skills says the skill's
    `ask_off` line ("My arm is folded. Shall I turn myself off now? Say yes,
    and I will."), said before anything turns off, and waits 30 s
@@ -139,9 +139,9 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    stands up after its line). Only on the yes, Ready read once more,
    Skills sends setup's change helper `{"shutdown":"lamp"}`, the app's Turn
    off (shutdown.md, "The ways a person asks"), and waits 2 s for its answer.
-   The helper takes this one request from `lamp-skills.service`, by its
+   The helper takes this one request from `pai-skills.service`, by its
    cgroup, and refuses it any other (setup.md, "Changed after setup"; #5747:
-   before, it took only `lamp-cloud`, and lamp-52e6 on build 11913 answered
+   before, it took only `pai-cloud`, and lamp-52e6 on build 11913 answered
    the yes with "only the app's link may change the lamp's settings").
    On `{"done":{"shutting_down":true}}` the runner says "Going to sleep now.
    Unplug me when my light turns green.", stops every part read back
@@ -157,7 +157,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    `updating` line ("I'm in the middle of an update, so I can't turn
    myself off yet. I'll get back up; ask me again once it's done.") and
    stands up at once, as a "never mind" does. Nothing waits for the update
-   in lamp-skills, which an install round restarts (#5777's P2: a wait
+   in pai-skills, which an install round restarts (#5777's P2: a wait
    there was lost at the restart, the lamp left folded, never off and
    never up). Refused otherwise, not reached or no answer:
    Skills says the skill's `not_off` line ("I couldn't turn myself off just
@@ -175,7 +175,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    (a follow-up); and nothing tells who said the yes, so a TV's short
    "Yes." right after a fold the TV itself caused would turn the lamp off
    (two coincidences; it needs the voice to tell a person from a speaker).
-   lamp-skills reads the owner's language from `LAMP_LANGUAGE_FILE`, as
+   pai-skills reads the owner's language from `PAI_LANGUAGE_FILE`, as
    the voice does. Tests:
    `a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes`,
    `a_fold_that_hears_no_yes_stands_up_and_never_turns_off`,
@@ -233,8 +233,8 @@ readiness line ended in "physical readiness was lost" for good; host tests
 show that nothing a turn sends (moods, a face, Expression offsets, a
 gesture) moves a latched lamp. At 09:46 the same day one bad read while the
 readiness line played failed it ("a read was bad or a goal unsent"), which
-is now a gap. While latched, lamp-body journals what its evidence says
-(`lamp-body: unplug step N: <why>; head/base … arm … loads … temperatures …
+is now a gap. While latched, pai-body journals what its evidence says
+(`pai-body: unplug step N: <why>; head/base … arm … loads … temperatures …
 bad reads …`): an unsafe step at once, a change between gaps and evidence at
 most once a second, and the same again every 5 s.
 
@@ -250,26 +250,26 @@ clears the latch: the body refuses `torque_write(_, 1)` while recovery is
 inhibited.
 
 The latch is not cleared by a cancelled speech, skill reload or completion.
-With the default volatile bus at `/run/lampos-bus`, an uncancelled request
-stays until reboot clears that bus. If `LAMP_BUS_ROOT` points to persistent storage, reboot
+With the default volatile bus at `/run/pai-bus`, an uncancelled request
+stays until reboot clears that bus. If `PAI_BUS_ROOT` points to persistent storage, reboot
 alone does not remove the request; a persistent bus is not a supported automatic
 recovery path for this first version. No software resume command is provided.
 A failed preparation must be inspected before an operator plans recovery; never
 clear the request merely to make a startup pass.
 
 A kept or malformed request with no matching cancel makes a restarted body
-refuse startup before actuator access, **even when `LAMP_UNPLUG` is now off**.
+refuse startup before actuator access, **even when `PAI_UNPLUG` is now off**.
 A kept request with its matching Skills cancel starts normally, unless the
 body's last state for it was Failed. A refused body does not exit: it is held
 before any actuator access, its process up, telling systemd it is ready and
-alive with the reason as its status, and journals once `lamp-body: held,
+alive with the reason as its status, and journals once `pai-body: held,
 nothing moves: <why>`. It looks again every second (`unplug::HOLD`), so a
 refusal that clears (a read that failed once) starts it; a kept request
 holds it until a reboot clears the bus. The hold neither writes nor removes
 the request (`no_body_path_clears_the_kept_request`). Exiting instead made a
 restart-loop (#5777's P1: on lamp-52e6, 10 Nov 14:54, the fold rested 26
 counts off on arm joint 1, failed at 30 s, and the kit's restart left
-lamp-body refused three times, 15 s apart, then stopped by systemd's start limit
+pai-body refused three times, 15 s apart, then stopped by systemd's start limit
 until a reboot; any service restart or update round would have done the
 same). Tests: `a_failed_fold_kept_at_restart_holds_the_body_up_and_still`,
 `a_held_start_with_its_cancel_starts_at_once`. Removing the switch is

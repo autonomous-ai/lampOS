@@ -5,7 +5,7 @@
 //! still has it.
 //!
 //! Order: mark; stop both unit variants; wait until neither has a process;
-//! clear their failed state; `systemctl clean --what=state` for both (systemd removes the dynamic user's data and its link; the helper writes in no state folder) and a look that it is gone; lamp-control's `app_forget` (what it kept of the app); the code;
+//! clear their failed state; `systemctl clean --what=state` for both (systemd removes the dynamic user's data and its link; the helper writes in no state folder) and a look that it is gone; pai-control's `app_forget` (what it kept of the app); the code;
 //! the companion skills (with the apps lock let go); the stopped mark; the
 //! removing mark. There is no
 //! user to delete: systemd's dynamic user goes with the unit.
@@ -116,7 +116,7 @@ pub fn remove(
         fx.systemctl(Verb::Clean, unit)?;
     }
     data_gone(layout, name)?;
-    // Both variants have stopped: lamp-control drops what it kept of the app
+    // Both variants have stopped: pai-control drops what it kept of the app
     // (settings, panel, notes, clips, moves) and closes its connections. An
     // answer that is not a yes leaves the remove cut at its mark, resumed by
     // the next sweep or the owner asking again; an app left half-forgotten

@@ -22,7 +22,7 @@ fn truth(call: bool, business: bool, jitter: f64) -> [f64; 7] {
     ]
 }
 
-/// `n` labelled lines as `lamp-policy-replay` prints them, drawn from
+/// `n` labelled lines as `pai-policy-replay` prints them, drawn from
 /// `seed`: a third call the lamp, in either room (to be answered); a third
 /// are people's own talk in a busy room (left alone); and the rest are
 /// questions in a quiet room (to be answered).

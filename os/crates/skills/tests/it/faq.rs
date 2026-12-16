@@ -43,12 +43,12 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
     answer
 }
 
-/// Each `LAMP_*` name in `text`.
+/// Each `PAI_*` name in `text`.
 fn switches(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     let bytes = text.as_bytes();
     let mut at = 0;
-    while let Some(start) = text[at..].find("LAMP_").map(|offset| at + offset) {
+    while let Some(start) = text[at..].find("PAI_").map(|offset| at + offset) {
         let end = start
             + text[start..]
                 .bytes()
@@ -59,7 +59,7 @@ fn switches(text: &str) -> Vec<String> {
         let whole =
             start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
         let name = &text[start..end];
-        if whole && name.len() > "LAMP_".len() && !found.iter().any(|seen| seen == name) {
+        if whole && name.len() > "PAI_".len() && !found.iter().any(|seen| seen == name) {
             found.push(name.to_owned());
         }
         at = end.max(start + 1);
@@ -157,7 +157,7 @@ fn each_topic_is_told_its_section_within_the_link() {
 }
 
 /// A skill a section names is told as on, off or not on this lamp, as
-/// lamp-skills has it: never described as working when it is not here.
+/// pai-skills has it: never described as working when it is not here.
 #[test]
 fn a_skill_named_is_told_as_on_off_or_not_on_this_lamp() {
     let answer = told_of(json!({ "topic": "guard_mode" }), &[], &[]);
@@ -353,7 +353,7 @@ fn knowledge_is_refused_out_of_its_place() {
 /// product's install leaves it: on, or not on this lamp, whether not one of
 /// `install::PRODUCT_SKILLS` (Guard mode's case) or installed disabled, by
 /// `install::PRODUCT_SKILLS_OFF` or its own `enabled = false` (Comfort
-/// break without `LAMP_NUDGES_PRESENT`). So a skill the product installs
+/// break without `PAI_NUDGES_PRESENT`). So a skill the product installs
 /// off (#5804's light skills) is told as not on, never offered.
 #[test]
 fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {

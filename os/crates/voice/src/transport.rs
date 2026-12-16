@@ -64,7 +64,7 @@ pub struct Channel {
 /// A worker's first control message is sent as soon as its peer is there and
 /// waits until the receiver first reads, which at start may be after it has
 /// started other workers. On lamp-4ace on 2026-10-15 a plain
-/// `systemctl restart lamp-voice` ended twice on such a message, older than
+/// `systemctl restart pai-voice` ended twice on such a message, older than
 /// the usual bound, and the lamp was deaf for 23 s. Later control messages,
 /// and every data message (sound must not arrive late), keep the bound; the
 /// microphone's stale frames at the start are dropped instead, while the
@@ -472,7 +472,7 @@ impl Channel {
         self.late_oldest_us = self.late_oldest_us.max(age_us);
         if self.late_run == 1 {
             say(format!(
-                "lamp-voice: {}: a message {} us old (bound {bound_us} us) taken late, in order: the receiver was behind",
+                "pai-voice: {}: a message {} us old (bound {bound_us} us) taken late, in order: the receiver was behind",
                 self.name, age_us
             ));
         }
@@ -487,7 +487,7 @@ impl Channel {
         self.passed_oldest_us = self.passed_oldest_us.max(age_us);
         if self.passed_run == 1 {
             say(format!(
-                "lamp-voice: {}: a renewal {age_us} us old (bound {bound_us} us) passed over: the next renewal is behind it",
+                "pai-voice: {}: a renewal {age_us} us old (bound {bound_us} us) passed over: the next renewal is behind it",
                 self.name
             ));
         }
@@ -500,7 +500,7 @@ impl Channel {
     fn say_run(&mut self, how: &str) {
         if self.passed_run > 0 {
             say(format!(
-                "lamp-voice: {}: {how} after {} renewals passed over, the oldest {} us",
+                "pai-voice: {}: {how} after {} renewals passed over, the oldest {} us",
                 self.name, self.passed_run, self.passed_oldest_us
             ));
             self.passed_run = 0;
@@ -508,7 +508,7 @@ impl Channel {
         }
         if self.late_run > 0 {
             say(format!(
-                "lamp-voice: {}: {how} after {} late messages, the oldest {} us",
+                "pai-voice: {}: {how} after {} late messages, the oldest {} us",
                 self.name, self.late_run, self.late_oldest_us
             ));
             self.late_run = 0;
@@ -521,7 +521,7 @@ impl Channel {
     fn say_dropped(&mut self, how: &str) {
         if self.dropped_run > 0 {
             say(format!(
-                "lamp-voice: {}: {} stale first messages dropped, the oldest {} us (bound {} us), {how}: they waited for the receiver's first look",
+                "pai-voice: {}: {} stale first messages dropped, the oldest {} us (bound {} us), {how}: they waited for the receiver's first look",
                 self.name, self.dropped_run, self.dropped_oldest_us, self.dropped_bound_us
             ));
             self.dropped_run = 0;
@@ -836,7 +836,7 @@ mod tests {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
             lines[0].starts_with(
-                "lamp-voice: capture.d.p: 6 stale first messages dropped, the oldest 154172 us (bound 100000 us), the next taken"
+                "pai-voice: capture.d.p: 6 stale first messages dropped, the oldest 154172 us (bound 100000 us), the next taken"
             ),
             "{lines:?}"
         );
@@ -867,7 +867,7 @@ mod tests {
         let lines = said();
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
-            lines[0].starts_with("lamp-voice: capture.d.p: 2 stale first messages dropped"),
+            lines[0].starts_with("pai-voice: capture.d.p: 2 stale first messages dropped"),
             "{lines:?}"
         );
     }
@@ -1423,7 +1423,7 @@ mod tests {
         assert_eq!(
             said(),
             [
-                "lamp-voice: provider.d.w: ended by an error after 2 late messages, the oldest 101000 us"
+                "pai-voice: provider.d.w: ended by an error after 2 late messages, the oldest 101000 us"
             ]
         );
         // Closed with the channel, the worker gone quiet.
@@ -1434,7 +1434,7 @@ mod tests {
         drop(worker);
         assert_eq!(
             said(),
-            ["lamp-voice: provider.d.w: closed after 2 late messages, the oldest 101000 us"]
+            ["pai-voice: provider.d.w: closed after 2 late messages, the oldest 101000 us"]
         );
         drop(parent);
         // The bound said is the one used: the receiver held up 150 ms

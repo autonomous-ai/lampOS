@@ -1,4 +1,6 @@
-# Bộ đếm trong báo cáo (#6256 F8, `LAMP_REPORT_COUNTERS`, đã xây, tắt trừ khi được bật)
+# Bộ đếm trong báo cáo (#6256 F8, `PAI_REPORT_COUNTERS`, đã xây, tắt trừ khi được bật)
+
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
 
 Bản tiếng Việt của mục "Report counters" trong [cloud.md](../cloud.md); nếu
 hai trang khác nhau, bản tiếng Anh đúng.
@@ -6,7 +8,7 @@ hai trang khác nhau, bản tiếng Anh đúng.
 Cho bảng số liệu theo vùng B10 của Backend (đèn ở Trung Quốc so với phần còn
 lại): một trường thêm vào dưới `lamp-report/1`, `metrics`, trên báo cáo sức
 khoẻ, theo đúng dạng Backend đăng trên #6256 (12/11, cùng khối `mqtt` của
-Twelve). Tắt trừ khi `LAMP_REPORT_COUNTERS=on`; khi bật vẫn chỉ đi qua ba
+Twelve). Tắt trừ khi `PAI_REPORT_COUNTERS=on`; khi bật vẫn chỉ đi qua ba
 cổng của báo cáo, nên không bao giờ gửi sau khi người dùng nói không. Khi
 tắt, báo cáo giống hệt trước từng byte (không có khoá `metrics`). Chỉ có
 số: không dữ liệu từng sự kiện, không id, không lời nói, không vùng (cloud
@@ -25,12 +27,12 @@ Một giá trị nằm ở ô đầu tiên có mốc lớn hơn nó; vượt m�
 cuối. Khối không có gì thì bỏ ra; `mqtt` luôn có, toàn số 0 khi không có gì
 hỏng.
 
-| Khối | Đo bởi | Đến `lamp-cloud` bằng cách nào |
+| Khối | Đo bởi | Đến `pai-cloud` bằng cách nào |
 |---|---|---|
-| `voice_turn_ms` | `lamp-voice`: từ lúc quyết định người nói đã xong tới âm thanh đầu tiên của câu trả lời, chính là `after_decision_ms` của `answer_first_audio` trong trace (câu đèn tự nói, không có điểm kết thúc lời, không được đếm) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, một event), chỉ phát khi giọng có `LAMP_REPORT_COUNTERS=on` (`turn_time_out.rs`) |
+| `voice_turn_ms` | `pai-voice`: từ lúc quyết định người nói đã xong tới âm thanh đầu tiên của câu trả lời, chính là `after_decision_ms` của `answer_first_audio` trong trace (câu đèn tự nói, không có điểm kết thúc lời, không được đếm) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, một event), chỉ phát khi giọng có `PAI_REPORT_COUNTERS=on` (`turn_time_out.rs`) |
 | `ota_download_s` | bước `fetching` của `lamp-update`: từ `step_started_at_unix_ms` của nó tới của bước kế tiếp trong cùng một vòng; vòng kết thúc ngay trong `fetching` (tải hỏng) không được đếm | `update/status`, đọc mỗi giây khi có lời đồng ý (`counters::Fetching`) |
-| `wifi_setup` | lần join của `lamp-setup` (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (mọi lý do khác) | tổng cộng dồn trong `/etc/lampOS/setup/wifi-setup.json` (0644, bị xoá khi reset), chỉ ghi khi setup có `LAMP_REPORT_COUNTERS=on` (`wifi_counts.rs`) |
-| `mqtt` | kết nối của chính `lamp-cloud` (`online.rs`): `transport` hiện tại (`tcp`, hoặc `wss` khi cầu nối F9 đang sống), `reconnects` (mỗi CONNACK sau cái đầu tiên kể từ khi `lamp-cloud` chạy), `tcp_fail` (kết nối TCP không tới được CONNACK), `wss_switches` (số lần chuyển sang WSS) | trong cùng tiến trình (`Reports::link`) |
+| `wifi_setup` | lần join của `pai-setup` (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (mọi lý do khác) | tổng cộng dồn trong `/etc/pai/setup/wifi-setup.json` (0644, bị xoá khi reset), chỉ ghi khi setup có `PAI_REPORT_COUNTERS=on` (`wifi_counts.rs`) |
+| `mqtt` | kết nối của chính `pai-cloud` (`online.rs`): `transport` hiện tại (`tcp`, hoặc `wss` khi cầu nối F9 đang sống), `reconnects` (mỗi CONNACK sau cái đầu tiên kể từ khi `pai-cloud` chạy), `tcp_fail` (kết nối TCP không tới được CONNACK), `wss_switches` (số lần chuyển sang WSS) | trong cùng tiến trình (`Reports::link`) |
 
 - **Tính từ báo cáo trước:** những gì đã đếm mà chưa được broker xác nhận
   được giữ trong state của báo cáo (`state.json`); một báo cáo sức khoẻ mang
@@ -41,7 +43,7 @@ hỏng.
   cáo được đưa vào hàng đợi hoặc được xác nhận): không số đếm nào tự thêm
   một lần ghi.
 - **Các lần join của setup chờ trên đèn** tới khi một báo cáo mang chúng đi,
-  nên đèn join được sau vài lần hỏng vẫn kể được; phần `lamp-cloud` đã lấy
+  nên đèn join được sau vài lần hỏng vẫn kể được; phần `pai-cloud` đã lấy
   được giữ làm mốc, nên mỗi lần join chỉ gửi một lần.
 - **Chỉ khi có lời đồng ý:** một lần chờ của giọng, một lần nối lại hay một
   lần tải xảy ra lúc không có lời đồng ý thì không được đếm (các lần chờ

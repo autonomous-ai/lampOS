@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SOCKET: &str = "/run/lampos-schedule/call.sock";
+const SOCKET: &str = "/run/pai-schedule/call.sock";
 const BUDGET: Duration = Duration::from_secs(5);
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
