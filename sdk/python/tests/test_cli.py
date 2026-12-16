@@ -149,7 +149,7 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
 def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
     # FT-2: the stand left at 30% (and night-sleep) dropped every nod and move.
     FakeBody(bridge)
-    bridge.add_topic("body/stand_asked", "lamp_msgs/StandAsked", kept={"share": 30}, kind="latest")
+    bridge.add_topic("body/stand_asked", "pai_msgs/StandAsked", kept={"share": 30}, kind="latest")
     bridge.kept["body/joint_states"] = dict(STANDING, position=[0.0, 0.01, 0.0, 0.0, -0.2])  # shoulder by its fold
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 0 and out.splitlines()[-4:] == [
@@ -187,10 +187,10 @@ def at(bridge):
 def test_ls_lists_topics_with_their_types_and_services(capsys, at):
     code, out, _ = run_cli(capsys, "ls", "--robot", at)
     assert code == 0
-    assert out.splitlines()[:2] == ["topics:", "  air/state          lamp_msgs/AirState"]
+    assert out.splitlines()[:2] == ["topics:", "  air/state          pai_msgs/AirState"]
     assert "services:\n  body/mood\n  think/fast\n  voice/say\n" in out
     code, out, _ = run_cli(capsys, "--robot", at, "ls", "--topics", "--json")  # --robot before the command too
-    assert code == 0 and {"topic": "room/presence", "type": "lamp_msgs/RoomPresence"} in json.loads(out)
+    assert code == 0 and {"topic": "room/presence", "type": "pai_msgs/RoomPresence"} in json.loads(out)
     code, out, _ = run_cli(capsys, "ls", "--services", "--robot", at)
     assert (code, out) == (0, "body/mood\nthink/fast\nvoice/say\n")
 
@@ -1105,7 +1105,7 @@ def test_doctor_says_a_hand_holds_the_lamp_and_whether_think_fast_runs(capsys, b
     # The RC1 developer's run: every move was dropped while the body felt a hand, and think fast's
     # missing socket was found only by asking it a question.
     FakeBody(bridge)
-    bridge.add_topic("body/hand", "lamp_msgs/Hand", kept={"pushed": True, "since_us": 4_000_000_000}, kind="latest")
+    bridge.add_topic("body/hand", "pai_msgs/Hand", kept={"pushed": True, "since_us": 4_000_000_000}, kind="latest")
 
     def no_socket(request):
         raise RuntimeError("no such socket")

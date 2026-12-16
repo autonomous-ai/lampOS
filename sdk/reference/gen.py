@@ -702,7 +702,7 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 # their examples out; these are the guards' own names. gen.py still reads
 # each one back as its type before it writes the pages (`check_examples`).
 STAYS_HOME = (
-    "lamp/did", "LampDid", "did_history", "DidHistory",
+    "lamp/did", "robot/did", "LampDid", "did_history", "DidHistory",
     "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
 )
 
@@ -1154,7 +1154,7 @@ GROUPS = [
     ("Privacy", "The slide and the privacy the parts keep.",
      ("privacy/",)),
     ("System", "Health, heat, power, updates and the lamp's own state.",
-     ("lamp/", "board/", "diagnostics", "logs", "update/", "account/", "selftest/")),
+     ("lamp/", "robot/", "board/", "diagnostics", "logs", "update/", "account/", "selftest/")),
 ]
 OTHER = ("Other", "Topics no group above takes.", ())
 
@@ -1676,7 +1676,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             what = first_sentence(TOPIC_NOTES.get(topic) or meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", [])) or "")
             rate = RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)
             seen_text = "off on a product lamp" if topic in OFF_ON_PRODUCT else measured_text(seen.get(topic))
-            lines.append(f"| [`{topic}`](#{anchor(topic)}) | `{kind_type}` | {kind} | "
+            lines.append(f"| [`{topic}`](#{anchor(topic)}) | `{public_type(kind_type)}` | {kind} | "
                          f"{rate} | {seen_text} | {what or '—'} |")
         for topic in grouped[group]:
             d = declared.get(topic)
@@ -1686,7 +1686,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             type_name = (d or {}).get("type") or (m or {}).get("type") or (s or {}).get("type") or "json"
             lines += ["", f'<a id="{anchor(topic)}"></a>', "", f"### `{topic}`", ""]
             off = OFF_ON_PRODUCT.get(topic)
-            facts = [f"**Type** `{type_name}`" + (f" v{d['version']}" if d and d.get("version") else ""),
+            facts = [f"**Type** `{public_type(type_name)}`" + (f" v{d['version']}" if d and d.get("version") else ""),
                      f"**Kind** {kind}",
                      f"**Rate** {RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)}",
                      f"**Seen** off on a product lamp: {off[2]}" if off else f"**Seen** {measured_text(s)}"]
@@ -1698,7 +1698,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 said, done = MEANING_FIXES[topic]
                 need(meaning and said in meaning, f"{rel(MSGS_DOC)} no longer says, of {topic}: {said}")
                 meaning = meaning.replace(said, done)
-            obj = rust.type_for(type_name) if type_name.startswith("lamp_") else None
+            obj = rust.type_for(type_name) if type_name.startswith(("lamp_", "pai_")) else None
             rust_name = obj.name if obj else None
             struct = obj if isinstance(obj, Struct) else None
             if not meaning and topic in rust.topic_docs:
@@ -1792,6 +1792,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     topics_md = "\n".join(lines) + "\n"
     check_examples(page.checks)
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
+    # Publish the new vocabulary even when building against a pre-replay tree.
+    # Only identifiers move. Captured examples and fields remain byte-for-byte data.
+    for part in ("topics", "services"):
+        catalog[part] = {PUBLIC_NAMES.get(k, k): v for k, v in catalog[part].items()}
+    types.topics = {PUBLIC_NAMES.get(k, k): v for k, v in types.topics.items()}
+    for entry in catalog["topics"].values():
+        entry["type"] = public_type(entry["type"])
+    for old, new in PUBLIC_NAMES.items():
+        topics_md = topics_md.replace(f"`{old}`", f"`{new}`")
+        services_md = services_md.replace(f"`{old}`", f"`{new}`")
     catalog_json = json.dumps(
         {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
@@ -2128,6 +2138,17 @@ def render_services(services: dict, catalog: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+INSTALLED = json.loads((LAMPOS / "tools/rename-installed.json").read_text())
+PUBLIC_NAMES = INSTALLED["topic"]
+OLD_NAMES = {new: old for old, new in PUBLIC_NAMES.items()}
+
+
+def public_type(name: str) -> str:
+    package, sep, message = name.partition("/")
+    types = INSTALLED["type"]
+    return types.get(name, types.get(package, package) + sep + message)
+
+
 def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
@@ -2153,6 +2174,8 @@ def render_api(catalog: dict) -> str:
         for name in names:
             said = catalog[kind][name]["summary"].replace("\\", "").replace('"', "'") or name
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
+            if name in OLD_NAMES:
+                lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
     return "\n".join(lines) + "\n"
 
 
@@ -2180,6 +2203,9 @@ def render_api_js(catalog: dict) -> str:
         lines += ["", f"export const {kind} = Object.freeze({{"]
         for name in names:
             lines += [js_doc(catalog[kind][name]["summary"] or name), f"  {api_name(name)}: new {made}({json.dumps(name)}),"]
+        for name in names:
+            if name in OLD_NAMES:
+                lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2299,6 +2325,8 @@ class TsTypes:
         for name in sorted(catalog["topics"]):
             lines += [js_doc(catalog["topics"][name]["summary"] or name),
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
+            if name in OLD_NAMES:
+                lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]
@@ -2310,6 +2338,8 @@ class TsTypes:
                 request = "Record<string, never>"
             lines += [js_doc(spec["summary"] or name),
                       f"  readonly {api_name(name)}: Service<{json.dumps(name)}, {request}, {self.loose(spec['example']['response'])}>;"]
+            if name in OLD_NAMES:
+                lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines.append("};")
         for name in sorted(self.named):
             declared = self.named[name]

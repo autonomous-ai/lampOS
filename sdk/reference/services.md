@@ -9,7 +9,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
     print(pai.call("voice/say", {"text": "Hello"}))     # {'outcome': 'spoken'}
 ```
 
-**Two kinds of no.** What the lamp's program answers is the response, its own `error` or refusal included (a say the voice refused, a tool that could not run). When the bridge itself cannot carry the call, the call fails (Foxglove's `serviceCallFailure`, an exception in the Python library) with why: `no such socket` when the program is not running, `permission denied: PATH`, `nobody answers on PATH`, no reply in time (a connection within 2 s, an answer within 30 s for ordinary one-line calls), a reply over 1,048,576 bytes, a body socket whose queue stays full for 1 s, or a request that is not a JSON object. A client may have 16 calls under way at once. `voice/say`, `lamp/socket` and skills management have the waits described below; app changes and slow jobs also have their own shared limits. A call that has reached the lamp may continue after its caller disconnects.
+**Two kinds of no.** What the lamp's program answers is the response, its own `error` or refusal included (a say the voice refused, a tool that could not run). When the bridge itself cannot carry the call, the call fails (Foxglove's `serviceCallFailure`, an exception in the Python library) with why: `no such socket` when the program is not running, `permission denied: PATH`, `nobody answers on PATH`, no reply in time (a connection within 2 s, an answer within 30 s for ordinary one-line calls), a reply over 1,048,576 bytes, a body socket whose queue stays full for 1 s, or a request that is not a JSON object. A client may have 16 calls under way at once. `voice/say`, `robot/socket` and skills management have the waits described below; app changes and slow jobs also have their own shared limits. A call that has reached the lamp may continue after its caller disconnects.
 
 | Service | What it does | Socket |
 |---|---|---|
@@ -26,7 +26,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 | [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… | `/run/lampos-tasks/request.sock` |
 | [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/lampos-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`sdk/bridge/src/slow.rs`). | the bridge |
-| [`lamp/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
+| [`robot/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
 | [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files replace an earlier version whole. | the bridge |
 | [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished; an already running one keeps running. | the bridge |
 | [`apps/stop`](#topic-apps-stop) | Stop a program's process group: SIGTERM, then SIGKILL if it remains after 2 s. | the bridge |
@@ -304,7 +304,7 @@ pai.call("think/slow", {"task": "Check tomorrow's weather"})
 
 <a id="topic-lamp-socket"></a>
 
-## `lamp/socket`
+## `robot/socket`
 
 One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.
 
