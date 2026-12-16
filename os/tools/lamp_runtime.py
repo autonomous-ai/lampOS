@@ -24,7 +24,21 @@ def run(*args):
     ).stdout
 
 
-def units():
+def private_unit(name, key):
+    """Keep the template visible for renaming, tag the instance on the guest."""
+    base, marker, suffix = name.partition("@")
+    if not marker:
+        return name
+    instance, dot, kind = suffix.rpartition(".")
+    if not dot or not kind:
+        raise ValueError("invalid unit instance")
+    if not instance:
+        return name
+    tag = hmac.digest(key, b"unit-instance\0" + instance.encode(), "sha256").hex()
+    return f"{base}@{tag}.{kind}"
+
+
+def units(key):
     def names(command, state):
         rows = run(
             "systemctl",
@@ -39,7 +53,7 @@ def units():
 
     def product(names):
         return sorted(
-            n
+            private_unit(n, key)
             for n in names
             if n.startswith(("lamp-", "lampos-", "lampos.", "pai-", "pai."))
         )
@@ -73,7 +87,7 @@ def compare_units(before, after, manifest):
             ("extra", actual - expected),
         ):
             if diff:
-                errors.append(f"{field} {label} " + ", ".join(sorted(diff)))
+                errors.append(f"{field} {label} {len(diff)}")
     return errors
 
 
@@ -186,7 +200,7 @@ def capture(root, phase, key, previous=None):
     after = phase == "after"
     prefix = "pai" if after else "lamp"
     target = "pai.target" if after else "lampos.target"
-    result = units()
+    result = units(key)
     now = time.time_ns() // 1_000_000
     uptime = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1_000_000
     entered = (
