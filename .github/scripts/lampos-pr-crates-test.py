@@ -337,6 +337,31 @@ class Contracts(unittest.TestCase):
         notice.assert_called_once()
         self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
 
+    def test_quick_budget_counts_voice_and_preserves_standalone_tests(self):
+        limit = selector.QUICK_OWNER_LIMIT
+        voice = ("os", ["-p", "pai-voice", "--no-run"])
+        others = ["-p", "pai-bus"]
+        tools = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
+        args = [arg for i in range(limit - 1) for arg in ("-p", f"pkg-{i}")]
+        with patch.object(selector, "quick_tests") as quick, patch.object(
+                selector.subprocess, "run") as run, patch("builtins.print") as notice:
+            quick.return_value = [voice, ("os", args)]
+            selector.main(["--quick"])
+            self.assertEqual(run.call_count, 3)  # clean, link voice, test others
+            run.reset_mock()
+            notice.reset_mock()
+            quick.return_value = [voice, ("os", args + others)]
+            selector.main(["--quick"])
+            run.assert_not_called()
+            notice.assert_called_once()
+            self.assertIn(f"Skipping x86 workspace tests for {limit + 1} packages",
+                          notice.call_args.args[0])
+            quick.return_value.append((".", tools))
+            selector.main(["--quick"])
+            run.assert_called_once_with(
+                ["cargo", "test", "--locked", *tools, "--", "--test-threads=1"],
+                cwd=".", check=True)
+
     def test_quick_test_failures_still_fail_the_job(self):
         with patch.object(selector, "quick_tests", return_value=[("os", ["-p", "pai-bus"])]), patch.object(
                 selector.subprocess, "run", side_effect=[None, subprocess.CalledProcessError(1, "cargo test")]):
