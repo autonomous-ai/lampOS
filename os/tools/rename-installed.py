@@ -103,6 +103,10 @@ class Replay:
         # paths and workflow keys. Only local Cargo selectors track this checkout.
         if re.fullmatch(r"os/crates/[^/]+/tests/(?:support/)?release_pair(?:/.*|_systemd)?\.rs", path):
             return text
+        if path.startswith("sdk/bridge/") and path.endswith(".rs"):
+            # Sockets::under joins relative names to --run, including the camera folder.
+            text = re.sub(r"(?<![\w-])lampos-(?=(?:say|body|actions|skills(?:-manage)?|schedule|memory|eyes(?:-image)?|tasks)\b)",
+                          "pai-", text)
         if path == "sdk/bridge/Cargo.toml":
             # Keep the package and library selector stable. Only its binary is installed.
             before, sep, after = text.partition("[[bin]]")

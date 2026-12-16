@@ -1558,7 +1558,7 @@ def off_on_product_checked() -> None:
         folder = LAMPOS / "deploy/product"
         path = folder / INSTALLED["unit"].get(unit, unit)
         if not path.is_file():
-            path = folder / unit
+            path = folder / next((old for old, new in INSTALLED["unit"].items() if new == unit), unit)
         need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
         lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
         if switch is None:  # Reserved topic without a product switch.
@@ -1595,11 +1595,11 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     # Join pre-rename recordings, documentation and live declarations by one
     # key. The frozen recordings keep their original keys on disk.
     def recorded(rows):
-        return {OLD_NAMES.get(name, name): value for name, value in rows.items()}
+        return {PUBLIC_NAMES.get(name, name): value for name, value in rows.items()}
 
     meanings, who = recorded(meanings), recorded(who)
     for entry in found:
-        key = OLD_NAMES.get(entry["topic"], entry["topic"])
+        key = PUBLIC_NAMES.get(entry["topic"], entry["topic"])
         declared.setdefault(key, entry["declaration"])
         sources.setdefault(key, []).append(entry["from"])
     seen = recorded(examples.get("topics", {}))
@@ -1802,16 +1802,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     topics_md = "\n".join(lines) + "\n"
     check_examples(page.checks)
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
-    # Publish the new vocabulary even when building against a pre-replay tree.
-    # Only identifiers move. Captured examples and fields remain byte-for-byte data.
-    for part in ("topics", "services"):
-        catalog[part] = {PUBLIC_NAMES.get(k, k): v for k, v in catalog[part].items()}
-    types.topics = {PUBLIC_NAMES.get(k, k): v for k, v in types.topics.items()}
     for entry in catalog["topics"].values():
         entry["type"] = public_type(entry["type"])
-    for old, new in PUBLIC_NAMES.items():
-        topics_md = topics_md.replace(f"`{old}`", f"`{new}`")
-        services_md = services_md.replace(f"`{old}`", f"`{new}`")
     catalog_json = json.dumps(
         {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
@@ -2052,7 +2044,7 @@ SERVICES = {
 
 
 def render_services(services: dict, catalog: dict) -> str:
-    names = [OLD_NAMES.get(name, name) for name in services["names"]]
+    names = [PUBLIC_NAMES.get(name, name) for name in services["names"]]
     need(set(names) == set(SERVICES), "the bridge's services are not the ones gen.py describes: "
          f"only in the bridge {sorted(set(names) - set(SERVICES))}, only in gen.py {sorted(set(SERVICES) - set(names))}")
     socket_paths = {
@@ -2063,6 +2055,8 @@ def render_services(services: dict, catalog: dict) -> str:
         "tasks": services["sockets"].get("tasks"), "think_fast": services["sockets"].get("think_fast"),
     }
     for key, path in socket_paths.items():
+        if path and path.startswith("lampos-"):
+            socket_paths[key] = "pai-" + path.removeprefix("lampos-")
         need(path, f"{rel(SERVICES_RS)}: Sockets::under has no `{key}`")
     fill = {
         "say_expires_ms": f"{services['say_expires_ms']:,}",

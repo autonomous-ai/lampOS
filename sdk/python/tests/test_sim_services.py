@@ -102,3 +102,13 @@ def test_lamp_socket_reaches_only_the_kits_sockets(sim) -> None:
     with pai.connect(f"127.0.0.1:{sim.port}") as conn:
         with pytest.raises(Exception, match="reaches only the kit's sockets"):
             conn.call("lamp/socket", {"path": "/run/other.sock", "line": "x"})
+
+
+@pytest.mark.parametrize("name,folder", [("lamp/socket", "lampos"), ("robot/socket", "pai")])
+def test_both_socket_names_apply_the_same_allowlist(sim, name, folder):
+    with pai.connect(f"127.0.0.1:{sim.port}") as conn:
+        path = f"/run/{folder}-schedule/call.sock"
+        result = conn.call(name, {"path": path, "line": {"op": "status"}})
+        assert result["lines"][0]["pending"] == 0
+        with pytest.raises(pai.ServiceError, match="reaches only"):
+            conn.call(name, {"path": path.replace("call.sock", "../call.sock"), "line": "x"})

@@ -13,6 +13,12 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_bridge_relative_socket_paths(self):
+        old = 'run.join("lampos-tasks/think.sock") "lampos-eyes-image" "lampos-update"'
+        new = 'run.join("pai-tasks/think.sock") "pai-eyes-image" "lampos-update"'
+        for text in (old, new):
+            self.assertEqual(replay.rewrite("sdk/bridge/src/services.rs", text), new)
+
     def test_release_pair_protocol(self):
         for path, protocol in (
             ("memory/tests/release_pair.rs", "LAMP_PAIR_CURRENT_MEMORY"),
