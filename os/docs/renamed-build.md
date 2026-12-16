@@ -8,7 +8,7 @@
 
 Use the new names in new work. `pai` names the software, `robot` names the machine and `lamp` still names the product.
 
-**For one release, every previously published name for a setting, topic, message type, script helper socket or agent tool keeps working.** Use this release to update your integrations. If your scripts start services or read files directly, update those commands and paths when you upgrade.
+**For one release, every previously published name for a setting, topic, message type, script helper socket setting or agent tool keeps working.** Use this release to update your integrations. If your scripts start services or read files directly, update those commands and paths when you upgrade.
 
 | Example | Previous name | New name |
 | --- | --- | --- |
