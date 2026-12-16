@@ -481,7 +481,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
         json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     fs::write(root.0.join("etc/group"), "root:x:0:\n").unwrap();
-    fs::create_dir_all(root.0.join("run/lampos-agent")).unwrap();
+    fs::create_dir_all(root.0.join("run/pai-agent")).unwrap();
     let (reply, _) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,

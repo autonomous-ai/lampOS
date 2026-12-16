@@ -44,7 +44,7 @@ fn printed_every_line(bytes: &[u8], wanted: &[&str]) -> bool {
 #[test]
 fn journal_completion_waits_for_the_whole_terminal_record() {
     let wanted = ["pai-health: started", "pai-health: health warn -> error"];
-    let partial = b"pai-health: started\nlamp-health: health warn -> error";
+    let partial = b"pai-health: started\npai-health: health warn -> error";
     assert!(!printed_every_line(partial, &wanted));
     let mut complete = partial.to_vec();
     complete.extend_from_slice(b": voice: the link to the service is down\n");

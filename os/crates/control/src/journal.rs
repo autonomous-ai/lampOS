@@ -604,7 +604,7 @@ mod tests {
             journal.fields(&op(r#"{"op":"gesture","name":"nod"}"#)),
             " (nod)"
         );
-        let made_up = op(r#"{"op":"gesture","name":"nod\nlamp-control: forged"}"#);
+        let made_up = op(r#"{"op":"gesture","name":"nod\npai-control: forged"}"#);
         assert_eq!(journal.fields(&made_up), " (a name the door doesn't write)");
         let lease =
             op(r#"{"op":"lease.take","parts":["body"],"for_ms":10000,"why":"their own words"}"#);
