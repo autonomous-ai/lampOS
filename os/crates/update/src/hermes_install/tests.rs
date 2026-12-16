@@ -107,6 +107,8 @@ impl Lamp {
         ] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
+        // Select the installed product SDK rather than the pre-migration writer.
+        fs::write(root.path().join("etc/systemd/system/pai.target"), "").unwrap();
         let lamp = Self { root };
         lamp.memory(4 * NEEDS_AVAILABLE_KB);
         lamp
@@ -629,7 +631,9 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let good = ran();
     assert!(good.status.success(), "{good:?}");
     let out = String::from_utf8_lossy(&good.stdout);
-    let (uid, gid) = own_ids();
+    // The wrapper uses id -u/-g. On macOS a temp file can inherit /tmp's group.
+    let uid = rustix::process::geteuid().as_raw();
+    let gid = rustix::process::getegid().as_raw();
     assert!(out.contains(&format!(
         "token=tok_0123456789abcdef0123456789abcdef home={HERMES_HOME} ids={uid}:{gid}\n"
     )));
@@ -1011,7 +1015,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
                 ip) if [ \"$*\" = \"-o link show\" ]; then echo \"1: lo: <LOOPBACK,UP> mtu 65536\"; \
                 [ ! -f \"$LOG.link\" ] || echo \"2: $(cat \"$LOG.link\"): <BROADCAST> mtu 1500\"; fi;; esac\n";
     for name in [
-        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip",
+        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip", "ln",
     ] {
         let path = stubs.join(name);
         fs::write(&path, stub).unwrap();
@@ -1137,6 +1141,11 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         when_tasks(format!("mount --move {stage}/l {control}")),
         when_tasks(format!(
             "mount -o remount,bind,ro,nosuid,nodev,relatime {control}"
+        )),
+        when_tasks(format!("mkdir {}", at("/run/lampos-control"))),
+        when_tasks(format!(
+            "ln -s {control} {}",
+            at("/run/lampos-control/control.sock")
         )),
         when_net(format!("mkdir -p {bridge_folder}")),
         when_net(format!("touch {bridge}")),
@@ -1304,6 +1313,8 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         format!("mount --move {stage}/l"),
         format!("findmnt -no VFS-OPTIONS -M {control}"),
         format!("remount,bind,ro,nosuid,nodev,relatime {control}"),
+        format!("mkdir {}", at("/run/lampos-control")),
+        format!("ln -s {control} {}", at("/run/lampos-control/control.sock")),
     ];
     let net_steps = [
         format!("touch {stage}/b"),
@@ -4926,7 +4937,7 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
                 J=${NODE_USE_ENV_PROXY-} E=${PAI_NS_EGRESS-none}\";; esac;; \
                 ip) [ \"$*\" != \"-o link show\" ] || echo \"1: lo: <LOOPBACK,UP> mtu 65536\";; esac\n";
     for name in [
-        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip",
+        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip", "ln",
     ] {
         let path = stubs.join(name);
         fs::write(&path, stub).unwrap();
