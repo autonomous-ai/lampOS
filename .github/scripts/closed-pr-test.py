@@ -13,6 +13,22 @@ run = dict(id=4, event="pull_request", head_repository=repo, status="queued",
 
 
 class Closure(unittest.TestCase):
+    def test_only_the_closed_source_is_retired(self):
+        signal = dict(run, display_title="Closed PR 7", path=".github/workflows/closed-pr-signal.yml")
+        handler = module["on_signal"]
+        stop = Mock()
+        with patch.dict(handler.__globals__, api=Mock(return_value=json.dumps(pr)), retire=stop):
+            for change in (dict(event="push"), dict(display_title="Closed PR 7/other"),
+                           dict(head_sha="other"), dict(head_repository=None), dict(head_branch="other"),
+                           dict(path="unrelated.yml"), dict(head_repository=dict(id=99))):
+                handler(dict(signal, **change))
+            stop.assert_not_called()
+            handler(signal)
+            stop.assert_called_once_with(pr)
+        with patch.dict(handler.__globals__, api=Mock(return_value=json.dumps(dict(pr, state="open"))), retire=stop):
+            handler(signal)
+            stop.assert_called_once_with(pr)
+
     def test_missing_link_needs_an_unshared_final_head(self):
         self.assertTrue(belongs(run, pr, False))
         self.assertFalse(belongs(run, pr, True))
