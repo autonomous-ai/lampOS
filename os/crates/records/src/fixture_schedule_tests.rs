@@ -386,3 +386,10 @@ fn real_construction_failure_can_only_recover_on_the_original_next_due() {
         assert!(worker.join().unwrap().is_err());
     });
 }
+
+#[test]
+fn fixture_requires_seconds_before_opening_the_host_channel() {
+    let error = fixture_schedule::report(PathBuf::new(), PathBuf::new(), None).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    assert_eq!(error.to_string(), "records fixture requires --seconds");
+}
