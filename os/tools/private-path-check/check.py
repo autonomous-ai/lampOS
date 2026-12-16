@@ -155,17 +155,7 @@ def product_sockets(repo, ref=None):
         text=True, capture_output=True)
     if result.returncode not in (0, 1):  # git grep exits 1 for no matches
         raise ValueError(result.stderr.strip())
-    sockets = set(re.findall(r"/[\w./@%+-]+[.]sock\b", result.stdout))
-    # Older app units bind the directory and rely on control's default.
-    # Count that endpoint once, whether or not the unit also spells it out.
-    default = subprocess.run(
-        ["git", "-C", repo, "grep", "-h", "^pub const SOCKET:", *([ref] if ref else []),
-         "--", f"{workspace_at(repo, ref)}/crates/control/src/app_socket.rs"],
-        text=True, capture_output=True)
-    if default.returncode not in (0, 1):
-        raise ValueError(default.stderr.strip())
-    sockets.update(re.findall(r'"(/[\w./@%+-]+[.]sock)"', default.stdout))
-    return sockets
+    return set(re.findall(r"/[\w./@%+-]+[.]sock\b", result.stdout))
 
 
 def socket_problems(current, previous):
