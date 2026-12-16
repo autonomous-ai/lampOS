@@ -36,7 +36,6 @@ No robot? Use the simulator:
 
 ```sh
 pai sim --background
-export ROBOT=localhost
 pai mirror               # watch it in your browser
 ```
 
