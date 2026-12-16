@@ -5,24 +5,118 @@
 //! The eyes take each ask only from the parts that ask it, by the unit and
 //! uid the kernel names for the call, never from anything it says.
 //!
-//! Each thread keeps one client for a bus root and a source, made at its
-//! first ask (its reply socket on the bus stays until the thread ends), so
-//! an ask costs a datagram each way. Each call has an id of its own, never
-//! another's in this process or another: the eyes keep no answer for a
-//! retry, so none is ever given back to another call.
+//! The bus names a private client's reply socket by its process
+//! (`rpc.<pid>.<boot>.sock`), so a process keeps one client for a bus root
+//! and a service, made at its first ask and shared by its threads one call
+//! at a time: a thread waits its turn within its own bound. An ask costs a
+//! datagram each way. Each call has an id of its own, never another's in
+//! this process or another: the eyes keep no answer for a retry, so none is
+//! ever given back to another call.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::known::{WHO_SERVICE, WHO_TYPE};
 use serde_json::Value;
 use std::{
-    cell::RefCell,
+    collections::VecDeque,
     io,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-thread_local! {
-    static CLIENT: RefCell<Option<(PathBuf, String, Client)>> = const { RefCell::new(None) };
+/// A client, with the source it was made for; none until an ask makes it,
+/// and again after a failure that may have taken its reply socket.
+type Kept = Option<(String, Client)>;
+
+/// This process's client for a bus root and a service, and whose turn on
+/// it is.
+#[derive(Default)]
+struct Shared {
+    turns: Mutex<Turns>,
+    changed: Condvar,
+    kept: Mutex<Kept>,
+}
+
+/// The threads waiting for the client, first come first served, and
+/// whether one has it now.
+#[derive(Default)]
+struct Turns {
+    busy: bool,
+    waiting: VecDeque<u64>,
+    next: u64,
+}
+
+/// One thread's turn on the client: the next waiting thread's comes when
+/// this is dropped.
+struct Turn<'a> {
+    shared: &'a Shared,
+    kept: MutexGuard<'a, Kept>,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        lock(&self.shared.turns).busy = false;
+        self.shared.changed.notify_all();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// This process's clients: one for each bus root and service.
+type Clients = Vec<(PathBuf, &'static str, Arc<Shared>)>;
+static CLIENTS: Mutex<Clients> = Mutex::new(Vec::new());
+
+/// The client for `root` and `service`, shared by this process's threads.
+fn client_for(root: &Path, service: &'static str) -> Arc<Shared> {
+    let mut clients = lock(&CLIENTS);
+    if let Some((_, _, shared)) = clients
+        .iter()
+        .find(|(at, serving, _)| at == root && *serving == service)
+    {
+        return Arc::clone(shared);
+    }
+    let shared = Arc::new(Shared::default());
+    clients.push((root.to_path_buf(), service, Arc::clone(&shared)));
+    shared
+}
+
+/// The client's turn, after every thread that waited for it before (a
+/// thread that keeps a wait on the eyes asks again at once, and must not
+/// keep the others out), waited for until `deadline`: none past it, and
+/// the thread is out of the line.
+fn turn(shared: &Shared, deadline: Instant) -> Option<Turn<'_>> {
+    let mut turns = lock(&shared.turns);
+    let me = turns.next;
+    turns.next += 1;
+    turns.waiting.push_back(me);
+    loop {
+        if !turns.busy && turns.waiting.front() == Some(&me) {
+            turns.waiting.pop_front();
+            turns.busy = true;
+            drop(turns);
+            return Some(Turn {
+                shared,
+                kept: lock(&shared.kept),
+            });
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            turns.waiting.retain(|&waiting| waiting != me);
+            drop(turns);
+            // The one after it may be first now.
+            shared.changed.notify_all();
+            return None;
+        }
+        turns = shared
+            .changed
+            .wait_timeout(turns, left)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
 }
 
 /// Calls made by this process, for each call's own id.
@@ -50,32 +144,49 @@ fn call_id() -> String {
 /// serving it is `NotConnected` at once, a caller the bus refuses
 /// `PermissionDenied`, no answer in time `TimedOut`; the eyes' own refusal
 /// (`{"error":"authority"}`, and any other error line) is an answer, as on
-/// the socket.
+/// the socket. Another thread's call out on the same client is waited for
+/// within `within` too (`TimedOut` past it).
 pub fn ask(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    CLIENT.with(|kept| {
-        let mut kept = kept.borrow_mut();
-        if !kept
-            .as_ref()
-            .is_some_and(|(at, from, _)| at == root && from == source)
-        {
-            let bus = Bus::new(root)?;
-            *kept = Some((
-                root.to_path_buf(),
-                source.to_owned(),
-                Client::new_private(&bus, WHO_SERVICE, WHO_TYPE, source)?,
-            ));
-        }
-        let (_, _, client) = kept.as_mut().expect("made above");
-        let answer = client.call(&call_id(), body, within);
-        // A client whose reply socket may be gone is made again next time.
-        if answer
-            .as_ref()
-            .is_err_and(|error| error.kind() != io::ErrorKind::TimedOut)
-        {
-            *kept = None;
-        }
-        answer
-    })
+    ask_at(root, WHO_SERVICE, source, body, within)
+}
+
+fn ask_at(
+    root: &Path,
+    service: &'static str,
+    source: &str,
+    body: &Value,
+    within: Duration,
+) -> io::Result<Value> {
+    let deadline = Instant::now()
+        .checked_add(within)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let shared = client_for(root, service);
+    let mut held = turn(&shared, deadline).ok_or(io::ErrorKind::TimedOut)?;
+    let kept: &mut Kept = &mut held.kept;
+    if kept.as_ref().is_none_or(|(from, _)| from != source) {
+        // One reply socket a process: the old client's goes before a new
+        // one is made.
+        *kept = None;
+        let bus = Bus::new(root)?;
+        *kept = Some((
+            source.to_owned(),
+            Client::new_private(&bus, service, WHO_TYPE, source)?,
+        ));
+    }
+    let (_, client) = kept.as_mut().expect("made above");
+    let answer = client.call(
+        &call_id(),
+        body,
+        deadline.saturating_duration_since(Instant::now()),
+    );
+    // A client whose reply socket may be gone is made again next time.
+    if answer
+        .as_ref()
+        .is_err_and(|error| error.kind() != io::ErrorKind::TimedOut)
+    {
+        *kept = None;
+    }
+    answer
 }
 
 #[cfg(test)]
@@ -138,6 +249,133 @@ mod tests {
         assert_eq!(ids.len(), 2);
         assert_ne!(ids[0], ids[1]);
         assert!(ids[0].starts_with(&format!("{}.", std::process::id())));
+        drop(eyes);
+        std::fs::remove_dir_all(at).unwrap();
+    }
+
+    /// Two threads of one process asking at once: the bus gives a process
+    /// one reply socket for the service, so the second waits for the
+    /// first's answer, then is answered itself; one past its own bound while
+    /// it waits is `TimedOut`.
+    #[test]
+    fn threads_take_turns_on_the_process_client() {
+        let at = root("turns");
+        let bus = Bus::new(&at).unwrap();
+        let mut eyes = Server::bind_private_for_test(
+            &bus,
+            WHO_SERVICE,
+            WHO_TYPE,
+            "eyes",
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // The first call held 300 ms, then the second answered.
+                for held in [300, 0] {
+                    let call = eyes.recv(Duration::from_secs(3)).unwrap().unwrap();
+                    std::thread::sleep(Duration::from_millis(held));
+                    let said = call.body.clone();
+                    eyes.reply(call, Ok(json!({ "said": said }))).unwrap();
+                    eyes.forget_kept();
+                }
+            });
+            let first = scope
+                .spawn(|| ask(&at, "voice", &json!({"who":true}), Duration::from_secs(2)).unwrap());
+            std::thread::sleep(Duration::from_millis(50));
+            // Past its bound while the first is out.
+            let started = std::time::Instant::now();
+            assert_eq!(
+                ask(
+                    &at,
+                    "voice",
+                    &json!({"list":true}),
+                    Duration::from_millis(100)
+                )
+                .unwrap_err()
+                .kind(),
+                io::ErrorKind::TimedOut
+            );
+            assert!(started.elapsed() < Duration::from_millis(250));
+            let second = scope.spawn(|| {
+                ask(&at, "voice", &json!({"list":true}), Duration::from_secs(2)).unwrap()
+            });
+            assert_eq!(first.join().unwrap(), json!({"said":{"who":true}}));
+            assert_eq!(second.join().unwrap(), json!({"said":{"list":true}}));
+        });
+        drop(eyes);
+        std::fs::remove_dir_all(at).unwrap();
+    }
+
+    /// A thread that asks again the moment it is answered (a wait kept on
+    /// the eyes) does not keep another thread out: turns go in the order
+    /// they were waited for.
+    #[test]
+    fn a_thread_asking_again_at_once_keeps_no_other_out() {
+        let at = root("fair");
+        let bus = Bus::new(&at).unwrap();
+        let mut eyes = Server::bind_private_for_test(
+            &bus,
+            WHO_SERVICE,
+            WHO_TYPE,
+            "eyes",
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // Each call answered after 50 ms, as a wait held to a change.
+                while !stop.load(Ordering::Relaxed) {
+                    let Ok(Some(call)) = eyes.recv(Duration::from_millis(200)) else {
+                        continue;
+                    };
+                    std::thread::sleep(Duration::from_millis(50));
+                    let said = call.body.clone();
+                    eyes.reply(call, Ok(json!({ "said": said }))).unwrap();
+                    eyes.forget_kept();
+                }
+            });
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = ask(
+                        &at,
+                        "voice",
+                        &json!({"known_wait":null}),
+                        Duration::from_secs(1),
+                    );
+                }
+            });
+            std::thread::sleep(Duration::from_millis(120));
+            // One wait out and one to come at once: this ask is next.
+            let started = std::time::Instant::now();
+            assert_eq!(
+                ask(
+                    &at,
+                    "voice",
+                    &json!({"known":true}),
+                    Duration::from_millis(400)
+                )
+                .unwrap(),
+                json!({"said":{"known":true}})
+            );
+            assert!(
+                started.elapsed() < Duration::from_millis(200),
+                "{:?}",
+                started.elapsed()
+            );
+            stop.store(true, Ordering::Relaxed);
+        });
         drop(eyes);
         std::fs::remove_dir_all(at).unwrap();
     }

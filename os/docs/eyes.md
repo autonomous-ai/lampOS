@@ -2160,7 +2160,11 @@ goes.
 - **No answer is given again.** The bus keeps no answer for a retry past
   the turn that gave it (`Server::forget_kept`): who is known may have
   changed since. A caller gives each call its own id
-  (`pai_ipc::eyes_who::ask`).
+  (`pai_ipc::eyes_who::ask`). The bus names a private caller's reply socket
+  by its process, so a process keeps one client for the service, shared by
+  its threads one call at a time: a thread waits its turn within its own
+  bound (a wait that is out holds the turn up to its answer, at most a
+  second while the eyes run).
 - **The wait for who is known**, the subscription's form on the bus:
   `{"known_wait":REV}` (`pai_msgs::known::KNOWN_WAIT`) is answered the
   known answer with `rev`, the eyes' count of changes and renewals
