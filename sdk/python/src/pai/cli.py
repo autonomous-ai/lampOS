@@ -137,7 +137,7 @@ def _robot_argument(sub: argparse.ArgumentParser) -> None:
     """The robot as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
     apps, skill ls), as find and forward take it: pai doctor lamp-340d is pai doctor --robot lamp-340d."""
     sub.add_argument("plain_robot", nargs="?", default=None, metavar="robot",
-                     help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
+                     help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -191,7 +191,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
-                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
@@ -204,7 +204,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=None,
-                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -219,10 +219,10 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     choice = use.add_mutually_exclusive_group(required=True)
     choice.add_argument("robot", nargs="?", metavar="NAME")
     choice.add_argument("--clear", action="store_true", help="forget the saved robot")
-    hello = command("hello", _hello, "connect to a named robot and nod if supported; without a target only list nearby robots")
+    hello = command("hello", _hello, "connect to a named robot and nod if supported; try a sole simulator before listing nearby robots")
     _robot_argument(hello)
     find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
-    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, then the saved selection)")
+    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then a single local simulator)")
     find.add_argument(
         "--seconds", type=_seconds, default=3.0,
         help="the time for each robot, its name's lookups and every address all told (default 3)",
@@ -238,7 +238,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "your robot on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
         "(under tmux, SSH or an agent); export ROBOT as it says",
     )
-    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
+    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no robot yet: the simulated robot on this computer, until Ctrl-C; export ROBOT as it says")
     sim.add_argument("what", nargs="?", choices=["status", "stop"],
@@ -514,14 +514,16 @@ def _use(args: argparse.Namespace) -> int:
 
 
 def _destination(args: argparse.Namespace) -> str:
-    value = args.target or robots.environment() or robots.selected()
+    value = args.target or robots.default()
     return robots.local(value)
 
 
 def _hello(args: argparse.Namespace) -> int:
-    """The first run: the robot named (an argument, --robot, ROBOT) nods once. With no name, the network
-    is looked along and nothing moves: which robot is yours is for you to say, even when there is one."""
+    """Nod on an explicitly named robot or the only simulator when nothing is selected.
+    Without an explicit name, never move a saved or discovered physical robot."""
     target = args.target or robots.environment()
+    if not target and not robots.selected():
+        target = robots.only_simulator()
     if target:
         name = address = robots.local(target)
     else:
@@ -1031,7 +1033,7 @@ def _sim(args: argparse.Namespace) -> int:
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
     lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
     the apps (pai deploy's programs, run here as the bridge runs them, ended with it), each taking
-    a robot's time unless --fast. Nothing moves or speaks. It prints the line that
+    a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
     if args.what or args.background:
@@ -1076,23 +1078,23 @@ def _sim(args: argparse.Namespace) -> int:
     with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # pai sim stop ends it as Ctrl-C does
     try:
-        if args.json:
-            _print_json({"robot": at})
-        else:
-            print(f"export ROBOT={at}", flush=True)
-            print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
-                  "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
-                  + ("at once" if args.fast else "in a robot's time")
-                  + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here, and pai mirror shows it in 3D. "
-                  "Ctrl-C ends it",
-                  file=sys.stderr, flush=True)
-            if taken:
-                print(_port_taken(bridge.port), file=sys.stderr, flush=True)
-        sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
         note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
         with note:
+            if args.json:
+                _print_json({"robot": at})
+            else:
+                print(f"export ROBOT={at}", flush=True)
+                print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
+                      "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
+                      + ("at once" if args.fast else "in a robot's time")
+                      + ("; its body drops every gesture and move" if args.drop else "")
+                      + "; nothing moves on a real robot. Run pai mirror to see it in 3D and read what it says. "
+                      "Ctrl-C ends it",
+                      file=sys.stderr, flush=True)
+                if taken:
+                    print(_port_taken(bridge.port), file=sys.stderr, flush=True)
+            sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
             while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
                 time.sleep(0.25)  # and Python acts on it only when the main thread runs
     except KeyboardInterrupt:  # how it ends

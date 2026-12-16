@@ -748,6 +748,8 @@ def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
         and not any(unicodedata.category(char) == "Cc" for char in words)
     ):
         return {"outcome": "refused", "why": SAY_WORDS}
+    if given[0] == "text":
+        bridge.emit("voice/said", {"text": words, "finished": True})
     if not bridge.fast and isinstance(words, str):
         time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words))
     return {"outcome": "spoken"}

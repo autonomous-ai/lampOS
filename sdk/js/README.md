@@ -25,8 +25,8 @@ export ROBOT=lamp-1a2b.local
 ```
 
 **With the simulator**, install the [Python kit](../README.md)
-and run `pai sim` in a separate terminal. Copy its `export ROBOT=…` line into
-the terminal where you run Node. Run `pai doctor` to check the connection or
+and run `pai sim` in a separate terminal. With no `ROBOT` or saved choice, Node uses
+`pai sim status` to find a single simulator on macOS or Linux. Run `pai doctor` or
 `pai mirror` to see the simulated lamp.
 
 Save this as `hello.mjs` and run `node hello.mjs`.
@@ -180,7 +180,7 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 
 | Call | Result |
 |---|---|
-| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT` when you omit the host. |
+| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node tries `ROBOT`, your saved robot, then a single local simulator. Browsers need a host. |
 | `pai.theRobot()` | The most recently connected robot. Throws `NotConnected` if there is no current connection. |
 | `robot.topics()`, `robot.services()` | Topic names and kinds, and a list of service names. |
 | `await robot.latest(topic, { timeout: 1 })` | The newest retained value, or `null` for an event. |

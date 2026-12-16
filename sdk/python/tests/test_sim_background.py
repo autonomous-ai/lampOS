@@ -137,3 +137,32 @@ def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_
         for run in runs:
             if run.poll() is None:
                 run.kill()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="simulator status needs process locks")
+def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeypatch):
+    from pai import robots, sim_background
+
+    monkeypatch.delenv("ROBOT", raising=False)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    with pytest.raises(pai.NotConnected, match="which robot"):
+        pai.connect()
+    port = free_port()
+    started = run_cli(tmp_path, "sim", "--background", "--fast", "--port", str(port))
+    try:
+        assert started.returncode == 0, started.stderr
+        with pai.connect() as here, here.listen("voice/said", timeout=5) as said:
+            spoken = run_cli(tmp_path, "say", "Hello, world")
+            assert spoken.returncode == 0, spoken.stderr
+            assert next(said) == {"text": "Hello, world", "finished": True}
+        with sim_background.foreground(f"127.0.0.1:{free_port()}"):
+            with pytest.raises(pai.NotConnected, match="which robot"):
+                pai.connect()
+            assert "which robot" in run_cli(tmp_path, "say", "No guessing").stderr
+        robots.save("saved.local")
+        assert robots.default() == "saved.local"
+        monkeypatch.setenv("ROBOT", "chosen.local")
+        assert robots.default() == "chosen.local"
+    finally:
+        run_cli(tmp_path, "sim", "stop")

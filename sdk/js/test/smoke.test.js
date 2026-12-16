@@ -1,13 +1,19 @@
 // The client against the simulated robot: connect, the lists, a call, a topic of its own read back.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import * as pai from "@autonomous-ai/physical-ai";
 import { startSim } from "./sim.js";
 
+const home = mkdtempSync(join(tmpdir(), "pai-js-"));
+process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = home;
+process.env.PAI_PYTHON ??= "python3";
 let sim;
 before(async () => { sim = await startSim(); });
-after(async () => { await sim?.stop(); });
+after(async () => { await sim?.stop(); rmSync(home, { recursive: true, force: true }); });
 
 test("connect lists the sim's topics and services", async () => {
   const l = await pai.connect(sim.at);
@@ -56,7 +62,7 @@ test("an unknown service is refused by name, with a near one", async () => {
   }
 });
 
-test("ROBOT supplies the default host and an explicit host wins", async (t) => {
+test("a sole simulator, saved robot, ROBOT and explicit host in increasing priority", async (t) => {
   const { ROBOT, LAMP } = process.env;
   t.after(() => {
     for (const [key, value] of Object.entries({ ROBOT, LAMP })) {
@@ -66,7 +72,21 @@ test("ROBOT supplies the default host and an explicit host wins", async (t) => {
   });
   process.env.LAMP = sim.at;
   delete process.env.ROBOT;
-  await assert.rejects(pai.connect(), (error) => error instanceof pai.RobotError && /ROBOT/.test(error.message));
+  const missing = () => assert.rejects(pai.connect(), (e) => e instanceof pai.RobotError && /ROBOT/.test(e.message));
+  process.env.XDG_STATE_HOME = join(home, "empty");
+  await missing();
+  process.env.XDG_STATE_HOME = home;
+  (await pai.connect()).close();
+  const other = await startSim();
+  try {
+    await missing();
+    mkdirSync(join(home, "pai"), { recursive: true });
+    writeFileSync(join(home, "pai", "robot"), sim.at);
+    (await pai.connect()).close();
+    writeFileSync(join(home, "pai", "robot"), "127.0.0.1:1");
+  } finally {
+    await other.stop();
+  }
 
   process.env.ROBOT = sim.at;
   const robot = await pai.connect();

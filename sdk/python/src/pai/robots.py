@@ -38,6 +38,28 @@ def selected() -> str:
     return target
 
 
+def default() -> str:
+    """Only fall back to the one simulator registered by this user, never a network scan."""
+    return environment() or selected() or only_simulator()
+
+
+def only_simulator() -> str:
+    from . import sim_background
+
+    try:
+        if not sim_background.folder().exists():
+            return ""
+        running = sim_background.running()
+    except (OSError, sim_background.SimFailed):
+        return ""
+    if len(running) == 1:
+        address = running[0]["robot"]
+        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", address)
+        if match and 0 < int(match[1]) <= 65535:
+            return address
+    return ""
+
+
 def save(target: str | None) -> None:
     path = _file()
     try:
