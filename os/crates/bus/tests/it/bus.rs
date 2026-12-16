@@ -2159,3 +2159,41 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     assert_eq!(sockets(&subs).len(), 1);
     assert_eq!(publisher.subscribers().len(), 1);
 }
+
+#[test]
+fn both_robot_topic_spellings_share_one_typed_bus_directory() {
+    for (suffix, message) in [
+        ("health", "Health"),
+        ("online", "Online"),
+        ("did", "LampDid"),
+        ("pause", "Pause"),
+        ("selftest", "SelfTest"),
+        ("shutdown_request", "ShutdownRequest"),
+    ] {
+        let old = format!("lamp/{suffix}");
+        let new = format!("robot/{suffix}");
+        let old_type = format!("lamp_msgs/{message}");
+        let new_type = format!("pai_msgs/{message}");
+        for (topic, ty, read, expected) in [
+            (&old, &old_type, &new, &new_type),
+            (&new, &new_type, &old, &old_type),
+        ] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus.subscribe_typed(read, "reader", expected).unwrap();
+            let mut publisher = bus
+                .publisher_declared(topic, &Declaration::new(ty, 1, Kind::Latest), "writer")
+                .unwrap();
+            publisher.publish_json(1, &json!(42)).unwrap();
+            let received = sub.recv(WAIT).unwrap().unwrap();
+            assert_eq!(received.header.topic, new);
+            assert_eq!(received.header.type_name.as_ref(), Some(&new_type));
+            assert_eq!(received.json().unwrap(), json!(42));
+            assert_eq!(
+                bus.declaration(&old).unwrap(),
+                bus.declaration(&new).unwrap()
+            );
+            assert!(!root.0.join(&old).exists());
+        }
+    }
+}

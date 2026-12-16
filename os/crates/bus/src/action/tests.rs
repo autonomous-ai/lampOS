@@ -59,6 +59,34 @@ fn start(s: &mut Server, c: &mut Client, call: &str) -> String {
 }
 
 #[test]
+fn legacy_action_stems_share_the_native_status_and_result() {
+    for (server, client) in [
+        ("lamp_msgs/Say", "pai_msgs/Say"),
+        ("pai_msgs/TasksRun", "lamp_msgs/TasksRun"),
+    ] {
+        let f = Fixture::new();
+        let mut s = Server::bind_for_test(
+            &f.0,
+            NAME,
+            server,
+            "worker",
+            &[Writer::new("lamp-test.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("lamp-test.service".into()),
+            },
+        )
+        .unwrap();
+        let mut c = Client::new(&f.0, NAME, client, "tester").unwrap();
+        let id = start(&mut s, &mut c, "one");
+        assert_eq!(c.status().unwrap(), [id.clone()]);
+        s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
+        assert_eq!(c.result(WAIT).unwrap().unwrap().goal_id, id);
+    }
+}
+
+#[test]
 fn single_server_and_refusal_leave_no_work() {
     let f = Fixture::new();
     let mut s = f.server().unwrap();
