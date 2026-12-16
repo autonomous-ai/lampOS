@@ -2038,7 +2038,7 @@ mod tests {
         let refused = "{\"error\":\"lock directory ancestor is group/world writable\"}\n";
         assert_eq!(why_in(refused), refused.trim());
         assert_eq!(
-            why_in("first\nlamp-body: bad flag\n\n"),
+            why_in("first\npai-body: bad flag\n\n"),
             "pai-body: bad flag"
         );
         let long = "x".repeat(500);

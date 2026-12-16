@@ -310,18 +310,22 @@ impl Say {
             folder,
             ready: std::sync::Mutex::new(None),
         };
-        *say.ready.lock().unwrap_or_else(|e| e.into_inner()) = say.start().ok();
+        *say.ready.lock().unwrap_or_else(|e| e.into_inner()) = say.start(None).ok();
         say
     }
 
-    fn start(&self) -> io::Result<Started> {
+    fn start(&self, voice: Option<&str>) -> io::Result<Started> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let file = self.folder.join(format!(
             "say-{}-{}.wav",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
-        let child = crate::keys::command("/usr/bin/say")
+        let mut command = crate::keys::command("/usr/bin/say");
+        if let Some(name) = voice {
+            command.args(["-v", name]);
+        }
+        let child = command
             .arg("-o")
             .arg(&file)
             .args(["--file-format=WAVE", "--data-format=LEI16@24000", "-f", "-"])
@@ -341,16 +345,14 @@ impl Say {
         });
         let this = match waiting {
             Some(started) => started,
-            None => self.start()?,
+            None => self.start(None)?,
         };
-        *ready = self.start().ok();
+        *ready = self.start(None).ok();
         Ok(this)
     }
-}
 
-impl Engine for Say {
-    fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
-        let Started { mut child, file } = self.take()?;
+    fn render(started: Started, text: &str) -> io::Result<Vec<u8>> {
+        let Started { mut child, file } = started;
         let result = (|| {
             if let Some(mut stdin) = child.stdin.take() {
                 stdin.write_all(text.as_bytes())?;
@@ -359,13 +361,30 @@ impl Engine for Say {
             if !status.success() {
                 return Err(io::Error::other(format!("say ended: {status}")));
             }
-            let wav = std::fs::read(&file)?;
-            out(pcm_of_wav(&wav)?)
+            std::fs::read(&file)
         })();
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_file(&file);
         result
+    }
+}
+
+impl Engine for Say {
+    fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+        let wav = Self::render(self.take()?, text)?;
+        let pcm = pcm_of_wav(&wav)?;
+        // A missing system voice can exit successfully with just 128 samples
+        // of padding. Retry once before handing any audio to the caller.
+        if pcm.len() <= 256 && text.chars().any(char::is_alphanumeric) {
+            let fallback = Self::render(self.start(Some("Samantha"))?, text)?;
+            let pcm = pcm_of_wav(&fallback)?;
+            if pcm.len() <= 256 {
+                return Err(io::Error::other("say returned no speech"));
+            }
+            return out(pcm);
+        }
+        out(pcm)
     }
 }
 
