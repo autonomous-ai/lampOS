@@ -150,16 +150,6 @@ export const topics = Object.freeze({
   humans_posture: new Topic("humans/posture"),
   /** How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. */
   humans_seems: new Topic("humans/seems"),
-  /** How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported */
-  lamp_health: new Topic("lamp/health"),
-  /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
-  lamp_online: new Topic("lamp/online"),
-  /** Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
-  lamp_pause: new Topic("lamp/pause"),
-  /** The self-test's newest run, kept until the next (selftest.md) */
-  lamp_selftest: new Topic("lamp/selftest"),
-  /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
-  lamp_shutdown_request: new Topic("lamp/shutdown_request"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -224,6 +214,16 @@ export const topics = Object.freeze({
   reports_state: new Topic("reports/state"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   ring_unplug_state: new Topic("ring/unplug_state"),
+  /** How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported */
+  robot_health: new Topic("robot/health"),
+  /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
+  robot_online: new Topic("robot/online"),
+  /** Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
+  robot_pause: new Topic("robot/pause"),
+  /** The self-test's newest run, kept until the next (selftest.md) */
+  robot_selftest: new Topic("robot/selftest"),
+  /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
+  robot_shutdown_request: new Topic("robot/shutdown_request"),
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   room_activity: new Topic("room/activity"),
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
@@ -318,6 +318,11 @@ export const topics = Object.freeze({
   voice_turn_time: new Topic("voice/turn_time"),
   /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`… */
   world_state: new Topic("world/state"),
+  get lamp_health() { return this.robot_health; },
+  get lamp_online() { return this.robot_online; },
+  get lamp_pause() { return this.robot_pause; },
+  get lamp_selftest() { return this.robot_selftest; },
+  get lamp_shutdown_request() { return this.robot_shutdown_request; },
 });
 
 export const services = Object.freeze({
@@ -343,10 +348,10 @@ export const services = Object.freeze({
   body_mood: new Service("body/mood"),
   /** Ask the eyes about faces they know. */
   eyes_who: new Service("eyes/who"),
-  /** One line to one of the kit's own stream sockets, and every line it answers. */
-  lamp_socket: new Service("lamp/socket"),
   /** Not open to the kit yet: memory's socket is its own user's alone. */
   memory_call: new Service("memory/call"),
+  /** One line to one of the kit's own stream sockets, and every line it answers. */
+  robot_socket: new Service("robot/socket"),
   /** Ask the schedule (timers and reminders), one line and its answer. */
   schedule_call: new Service("schedule/call"),
   /** Call an installed skill's tool, as the voice does. */
@@ -369,4 +374,5 @@ export const services = Object.freeze({
   think_slow: new Service("think/slow"),
   /** Say something. */
   voice_say: new Service("voice/say"),
+  get lamp_socket() { return this.robot_socket; },
 });

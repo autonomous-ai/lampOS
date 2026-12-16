@@ -54,6 +54,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 from websockets.sync.server import ServerConnection, serve
 
+from . import _compat
 from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
@@ -147,6 +148,15 @@ class Client:
                 pass
 
     def json(self, message: dict[str, Any]) -> None:
+        # An unmodified RC3 client gets one legacy view, including later rescans.
+        if self.ws.request.headers.get("X-PAI-Names") != "robot":
+            if message.get("op") == "advertise":
+                message = dict(message, channels=[
+                    dict(c, topic=_compat.legacy(c["topic"]), schemaName=_compat.schema(c["schemaName"], old=True))
+                    for c in message["channels"]
+                ])
+            elif message.get("op") == "advertiseServices":
+                message = dict(message, services=[dict(s, name=_compat.legacy(s["name"])) for s in message["services"]])
         self.send(json.dumps(message))
 
 
@@ -196,7 +206,7 @@ class FakeBridge:
         self._made: dict[str, str] = {}  # topic a client made -> its kind, latest or event
         self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
         self._closed = threading.Event()
-        self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
+        self.refused_topics: dict[str, str] = {"robot/did": "private activity stays on the robot"}  # topic -> why the bus won't take a publisher there
         self._server = serve(
             self._handle,
             host,  # 127.0.0.1, or ::1 for a bridge reached over IPv6
@@ -220,11 +230,12 @@ class FakeBridge:
         with its bus kind as the bridge says it ("lamp_kind": "latest", "event" or "unknown"), or
         without one, as a bridge before it."""
         with self.lock:
+            topic = _compat.current(topic)
             channel = {
                 "id": next(self._ids),
                 "topic": topic,
                 "encoding": "json",
-                "schemaName": schema_name,
+                "schemaName": _compat.schema(schema_name),
                 "schemaEncoding": "jsonschema",
                 "schema": "{}",
             }
@@ -240,6 +251,7 @@ class FakeBridge:
     def remove_topic(self, topic: str) -> None:
         """A topic goes from the bus: unadvertised, and every subscription to it dropped."""
         with self.lock:
+            topic = _compat.current(topic)
             ids = [i for i, channel in self.channels.items() if channel["topic"] == topic]
             for i in ids:
                 del self.channels[i]
@@ -254,6 +266,7 @@ class FakeBridge:
         """A message on the bus: to every client subscribed to the topic."""
         data = json.dumps(payload).encode()
         with self.lock:
+            topic = _compat.current(topic)
             if keep:
                 self.kept[topic] = payload
             ids = {i for i, channel in self.channels.items() if channel["topic"] == topic}
@@ -264,6 +277,7 @@ class FakeBridge:
 
     def add_service(self, name: str, handler: Callable[[Any], Any], service_type: str = "json") -> int:
         with self.lock:
+            name = _compat.current(name)
             service = {"id": next(self._ids), "name": name, "type": service_type, "handler": handler}
             self.services[service["id"]] = service
             for client in self.clients:
@@ -272,6 +286,7 @@ class FakeBridge:
 
     def remove_service(self, name: str) -> None:
         with self.lock:
+            name = _compat.current(name)
             ids = [i for i, service in self.services.items() if service["name"] == name]
             for i in ids:
                 del self.services[i]
@@ -470,6 +485,8 @@ class FakeBridge:
             self._violation(client, "advertise without the clientPublish capability")
             return
         for channel in message.get("channels", []):
+            if isinstance(channel.get("topic"), str):
+                channel = dict(channel, topic=_compat.current(channel["topic"]))
             cid = channel.get("id")
             if not isinstance(cid, int) or cid in client.channels:
                 self._violation(client, f"a client channel id missing or used twice: {channel}")

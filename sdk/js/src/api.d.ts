@@ -145,16 +145,6 @@ export declare const topics: {
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
   /** How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. */
   readonly humans_seems: Topic<"humans/seems", HumanSeems>;
-  /** How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported */
-  readonly lamp_health: Topic<"lamp/health", Health>;
-  /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
-  readonly lamp_online: Topic<"lamp/online", Online>;
-  /** Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
-  readonly lamp_pause: Topic<"lamp/pause", Pause>;
-  /** The self-test's newest run, kept until the next (selftest.md) */
-  readonly lamp_selftest: Topic<"lamp/selftest", SelfTest>;
-  /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
-  readonly lamp_shutdown_request: Topic<"lamp/shutdown_request", ShutdownRequest>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -219,6 +209,21 @@ export declare const topics: {
   readonly reports_state: Topic<"reports/state", ReportsState>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly ring_unplug_state: Topic<"ring/unplug_state", unknown>;
+  /** How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported */
+  readonly robot_health: Topic<"robot/health", Health>;
+  readonly lamp_health: Topic<"robot/health", Health>;
+  /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
+  readonly robot_online: Topic<"robot/online", Online>;
+  readonly lamp_online: Topic<"robot/online", Online>;
+  /** Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
+  readonly robot_pause: Topic<"robot/pause", Pause>;
+  readonly lamp_pause: Topic<"robot/pause", Pause>;
+  /** The self-test's newest run, kept until the next (selftest.md) */
+  readonly robot_selftest: Topic<"robot/selftest", SelfTest>;
+  readonly lamp_selftest: Topic<"robot/selftest", SelfTest>;
+  /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
+  readonly robot_shutdown_request: Topic<"robot/shutdown_request", ShutdownRequest>;
+  readonly lamp_shutdown_request: Topic<"robot/shutdown_request", ShutdownRequest>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
@@ -338,10 +343,11 @@ export declare const services: {
   readonly body_mood: Service<"body/mood", { gesture?: string; mood?: string; level?: unknown; move?: Record<string, unknown> }, { sent?: boolean; [key: string]: unknown }>;
   /** Ask the eyes about faces they know. */
   readonly eyes_who: Service<"eyes/who", { remember?: string; forget?: string; list?: boolean; who?: boolean }, { forgot?: boolean; name_id_free?: boolean; [key: string]: unknown }>;
-  /** One line to one of the kit's own stream sockets, and every line it answers. */
-  readonly lamp_socket: Service<"lamp/socket", { path?: string; line?: unknown; timeout_ms?: unknown; lines?: unknown }, { lines?: unknown[]; [key: string]: unknown }>;
   /** Not open to the kit yet: memory's socket is its own user's alone. */
   readonly memory_call: Service<"memory/call", Record<string, never>, unknown>;
+  /** One line to one of the kit's own stream sockets, and every line it answers. */
+  readonly robot_socket: Service<"robot/socket", { path?: string; line?: unknown; timeout_ms?: unknown; lines?: unknown }, { lines?: unknown[]; [key: string]: unknown }>;
+  readonly lamp_socket: Service<"robot/socket", { path?: string; line?: unknown; timeout_ms?: unknown; lines?: unknown }, { lines?: unknown[]; [key: string]: unknown }>;
   /** Ask the schedule (timers and reminders), one line and its answer. */
   readonly schedule_call: Service<"schedule/call", { op?: string; [key: string]: unknown }, { ok?: boolean; store_id?: string; revision?: number; pending?: number; [key: string]: unknown }>;
   /** Call an installed skill's tool, as the voice does. */
@@ -1046,6 +1052,9 @@ export type Unprompted = { never: boolean; not_before_minute?: number | null; no
 /** A build, by its sequence on the channel and its commit. */
 export type UpdateBuild = { sequence: number; commit: string };
 
+/** Only these fixed decision codes may cross the update boundary. */
+export type UpdateCause = "skill_incompatible" | "part_unwell" | "cut_short" | "self_unconfirmed" | "other";
+
 /** The app's Check for update (`update/check`, #4153): lamp-cloud asks `lamp-update serve` for its next round now instead of after its wait. */
 export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 
@@ -1053,13 +1062,16 @@ export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 export type UpdateRefused = { sequence: number; reason: string; at_unix_ms: number };
 
 /** One round's end. */
-export type UpdateResult = { outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+
+/** Installation attempts for a target put back after a failed start. */
+export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 
 /** A round under way (#5473): when it began (its `checking`), when the step `now` names began, and the build it is going to, once the round has read it from the channel and found it newer (absent befo… */
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through lamp-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";

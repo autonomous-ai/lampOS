@@ -39,7 +39,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
 
-from . import wire
+from . import _compat, wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
@@ -317,6 +317,7 @@ class Lamp:
                 url,
                 sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
+                additional_headers={"X-PAI-Names": "robot"},
                 open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
@@ -423,6 +424,7 @@ class Lamp:
         message.
         """
         _check_topic(topic)
+        topic = _compat.current(topic)
         until = _deadline(seconds)
         if timeout is None:
             return Listener(self, self._attach_coming(topic, queue_size), timeout, until)
@@ -444,6 +446,7 @@ class Lamp:
         if not callable(fn):
             raise TypeError("subscribe() takes a function to call with each message")
         _check_topic(topic)
+        topic = _compat.current(topic)
         if timeout is None:
             return Subscription(self, topic, self._attach_coming(topic, queue_size), fn)
         return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
@@ -472,6 +475,7 @@ class Lamp:
         not there within ``timeout`` raises UnknownTopic.
         """
         _check_topic(topic)
+        topic = _compat.current(topic)
         deadline = time.monotonic() + timeout
         with self._cond:
             self._check_open()
@@ -513,6 +517,7 @@ class Lamp:
         why = topic_problem(topic)
         if why is not None:
             raise ValueError(why)
+        topic = _compat.current(topic)
         payload = _encode(msg, "the message")
         with self._cond:
             self._check_open()
@@ -532,9 +537,11 @@ class Lamp:
                         "channels": [
                             {
                                 "id": channel,
-                                "topic": topic,
+                                # RC3 servers only understand the old spelling. Both generations
+                                # accept it, even before any publisher has declared this topic.
+                                "topic": known.get("wire_topic", _compat.legacy(topic)),
                                 "encoding": "json",
-                                "schemaName": str(known.get("schemaName") or "json"),
+                                "schemaName": str(known.get("wire_schema") or "json"),
                                 "schemaEncoding": "jsonschema",
                                 "schema": "{}",
                                 **({"lamp_kind": "latest"} if latest else {}),  # the default, an event, said by none
@@ -625,7 +632,7 @@ class Lamp:
         with self._cond:
             self._check_open()
             self._require("services", "offers no services")
-            service_id = self._service_of.get(service)
+            service_id = self._service_of.get(_compat.current(service))
             if service_id is None:
                 raise UnknownService(_unknown("service", service, self._service_of, "pai.services()"))
             encoding = _request_encoding(self._services[service_id])
@@ -1613,7 +1620,7 @@ class Lamp:
         ``appear_by`` (time.monotonic(); None: the bridge's next rescan), then UnknownTopic."""
         if size < 1:
             raise ValueError("queue_size is at least 1")
-        topics = tuple(topics)
+        topics = tuple(dict.fromkeys(_compat.current(t) for t in topics))
         with self._cond:
             self._check_open()
             if must_exist:
@@ -1657,7 +1664,7 @@ class Lamp:
         """Wait for ``topic`` to be advertised, ``within`` seconds (None: the bridge's rescan)."""
         with self._cond:
             self._check_open()
-            self._appear((topic,), _deadline(within))
+            self._appear((_compat.current(topic),), _deadline(within))
 
     def _detach(self, inbox: _Inbox) -> None:
         inbox.close()
@@ -1854,6 +1861,9 @@ class Lamp:
                 except (KeyError, TypeError, ValueError):
                     log.warning("pai: ignoring a channel without an id and a topic: %r", channel)
                     continue
+                raw_type = str(channel.get("schemaName") or "json")
+                channel = dict(channel, wire_topic=topic, wire_schema=raw_type, schemaName=_compat.schema(raw_type))
+                topic = _compat.current(topic)
                 before = self._channels.get(channel_id)
                 if before is not None and before["topic"] != topic:
                     touched.add(self._forget_channel(channel_id))
@@ -1902,6 +1912,7 @@ class Lamp:
                 except (KeyError, TypeError, ValueError):
                     log.warning("pai: ignoring a service without an id and a name: %r", service)
                     continue
+                name = _compat.current(name)
                 before = self._services.get(service_id)
                 if before is not None and self._service_of.get(before["name"]) == service_id:
                     del self._service_of[before["name"]]
