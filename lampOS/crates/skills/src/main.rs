@@ -7795,6 +7795,112 @@ mod tests {
         assert!(moment_marked(ask, &exact, true).get("moment").is_none());
     }
 
+    /// #10683 (Reviewer-lead's P2-1 on #10981), through the program's own
+    /// paths: a trigger's run (`Run::from` set, `dispatch` ->
+    /// `start_or_queue` -> `start` -> `perform`) asks its note with
+    /// `"moment": true`; the same calls started as a run a person asked for
+    /// (`start` with `(None, false)`, as `run_now_call` and `tool_call` do)
+    /// ask it without.
+    #[test]
+    fn a_trigger_runs_note_is_asked_as_a_moment_and_an_asked_runs_is_not() {
+        let dir = tempfile::Builder::new()
+            .prefix("mo")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let say_path = dir.path().join("say.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&say_path).unwrap();
+        let (asks, asked) = std::sync::mpsc::channel();
+        let voice = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let mut stream = &stream;
+                writeln!(stream, "{}", json!({"event": "begun", "at_us": 1})).unwrap();
+                writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+                asks.send(serde_json::from_str::<serde_json::Value>(&line).unwrap())
+                    .unwrap();
+            }
+        });
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, done) = waking(&Arc::new(waker));
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::new(HashMap::from([(
+                "welcome-back".to_owned(),
+                Permissions {
+                    speak: true,
+                    ..Permissions::default()
+                },
+            )])),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                known_file: None,
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let calls = || vec![Call::Say("Say hello.".into())];
+        let ended = || loop {
+            let event = done.recv_timeout(Duration::from_secs(5)).unwrap();
+            if event.stage == SkillStage::Done {
+                break;
+            }
+        };
+        // Its trigger's run.
+        let mut fired = lamp_skills::Run::made("welcome-back", Vec::new(), calls());
+        fired.from = Some((0, None));
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: None,
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        dispatch(vec![fired], &mut runs, &mut out, &runner, &mut asking);
+        let ask = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(ask["note"], "Say hello.");
+        assert_eq!(ask["moment"], true, "{ask}");
+        ended();
+        // The same calls, as a run a person asked for.
+        let _ = start(
+            "welcome-back".into(),
+            calls(),
+            (None, false),
+            &mut HashSet::new(),
+            &mut out,
+            &runner,
+        );
+        let ask = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(ask["note"], "Say hello.");
+        assert!(ask.get("moment").is_none(), "{ask}");
+        ended();
+        voice.join().unwrap();
+    }
+
     /// Heron's HOLD c7017400653 on #7668: the seen reactions are told the
     /// lease's whole `permitted`, not the slide alone. A software mute (or a
     /// no-slide lamp's) with `physical_muted` false or absent keeps them

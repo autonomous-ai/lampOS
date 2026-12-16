@@ -6484,7 +6484,8 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
     });
     let (mut engine, _, _) = scripted(script);
     crate::onboarding::set_under_way(false);
-    engine.submit(ProviderInput::Written { moment: false,
+    engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
