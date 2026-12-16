@@ -3279,7 +3279,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             at_us,
                             face,
                             frame: frame.clone(),
-                            given: Instant::now(),
+                            // The look's start: the gaze's asks end by
+                            // DEADLINE after it, before the next look's.
+                            given: looked_at,
                         });
                     }
                 }

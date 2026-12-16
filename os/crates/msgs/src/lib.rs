@@ -572,13 +572,15 @@ pub struct Face {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f32>,
     /// Whether the eyes themselves look toward the lamp, if that was read:
-    /// for the largest face, with the eyes' NPU mesh on (`LAMP_EYES_NPU`'s
-    /// `,mesh`, the gaze model with `,gaze`), the median of its gaze's
-    /// angles from the camera over the last second: `true` at 16 degrees or
-    /// less, `false` above (docs/eyes.md, "Whether a face looks at the
-    /// lamp", #10529), each gaze voted from the look after it. Absent is
-    /// unknown (too few looks, or not read), not away. The voice does not
-    /// read it yet: no line is held on it.
+    /// for the largest face, with the eyes' `LAMP_EYES_NPU` `,mesh` and
+    /// `,gaze` both (the gaze model's answer joins where lamp-npu has it),
+    /// the median of its gaze's angles from the camera over the last second:
+    /// `true` at 16 degrees or less, `false` above (docs/eyes.md, "Whether a
+    /// face looks at the lamp", #10529), each gaze voted from the look after
+    /// it. A face that stops being the largest keeps it for up to that
+    /// second, from its last gazes. Absent is unknown (too few looks, or not
+    /// read), not away. The voice does not read it yet: no line is held on
+    /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the

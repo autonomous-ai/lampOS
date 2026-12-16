@@ -63,6 +63,9 @@ cấu hình bổ sung của CDN (#10932), đổi tiêu đề lược đồ kỹ 
 PhysicalAI (#10971), và thêm `,gaze` vào `LAMP_EYES_NPU` trong
 `lamp-eyes.service` và `lamp-npu.service` của sản phẩm, mỗi tệp kèm một dòng
 chú thích (#10797). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
-dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
+dữ liệu cũ trước khi so sánh. Tác động của thay đổi `,gaze`: có nó, lamp-npu
+xin thư mục `gaze/` từ Store (hiện chưa phát hành), thử lại sau 30 giây, thời
+gian chờ nhân đôi tới tối đa 30 phút, trong lúc mắt chỉ đọc bằng lưới mặt; khi
+đưa về 21233, các unit của 21233 được ghi lại, không có `,gaze`. Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.

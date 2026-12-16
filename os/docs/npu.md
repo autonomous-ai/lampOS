@@ -456,9 +456,10 @@ development, the faces socket also answers `gaze`: ptgaze's ETH-XGaze
 ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0, used under the product
 owner's direction of 16 Dec to set licences aside for now), for whether a
 face looks at the lamp (eyes.md, "Whether a face looks at the lamp"). The
-Store has no `gaze/` folder yet (Backend hasn't published the model): until
-it does, lamp-npu answers `gaze` `busy` or `unavailable` and the eyes read the mesh
-alone (`gaze::Blend` without the model's answer).
+Store has no `gaze/` folder: Backend won't publish the model (#8964,
+c7768224324). So on a product lamp lamp-npu answers `gaze` `busy` or
+`unavailable`, and the eyes read the mesh alone (`gaze::Blend` without the
+model's answer); the model runs only where it is given by path.
 
 - **The model, pinned:** `xgaze_resnet18_224_uint8.nb`, 7,375,528 bytes,
   SHA-256 `fb24973a8adda212b4027b7d86856c4f615979e58930bb1a86d5a956c91ed31f`,
@@ -494,7 +495,7 @@ alone (`gaze::Blend` without the model's answer).
   The runs themselves stay on the socket's thread, one ask at a time: on
   a thread of their own they would hold the NPU while a look's `faces`
   came, and a look never waits for the NPU (`busy`, the CPU's look). The
-  eyes end every gaze ask by 200 ms after its look instead (eyes.md).
+  eyes end every gaze ask by 200 ms after its look began instead (eyes.md).
 - **`gaze_mesh`, the gaze's mesh:** with `,gaze` beside `,mesh` (or
   `--faces-gaze-model` beside `--faces-mesh-model`) the socket also answers
   `gaze_mesh`: `mesh`'s crop, answer, model and Store folder under its own

@@ -3401,11 +3401,13 @@ and it is never said.
   After a look has said its faces on the bus and sent the body its
   datagram, it offers its largest face and the frame at its own size (the
   look's own decode, shared, never copied) to the gaze's thread, and goes
-  on. Only the newest offer is kept; one taken more than 120 ms after its
-  look is dropped (counted), and every ask of it ends by 200 ms after its
-  look (each waits only the time left, and the model is not asked with
-  under 10 ms left: the mesh's gaze then, counted), so the gaze's asks are
-  off lamp-npu's socket before the next look's, 250 ms on. Its counts are
+  on. Only the newest offer is kept; one taken more than 180 ms after its
+  look began is dropped (counted), and every ask of it ends by 200 ms after
+  its look began (each waits only the time left, and the model is not
+  asked, nor its patch cut, with under 10 ms left or its breaker open: the
+  mesh's gaze then, counted), so the gaze's asks are off lamp-npu's socket
+  before the next look's, which begins 250 ms after this one did, however
+  long this look's own work took. Its counts are
   added under their lock only once a read is done, so the look's minute
   report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
@@ -3453,25 +3455,34 @@ and it is never said.
   models on the Mac, and was deleted on the lamp and the Mac. Per look,
   with the first 0.75 s of a photo left out, each gaze voted from the next
   look as the thread gives it, looking photos and away photos balanced,
-  the third run (16:21):
+  the third run (16:21). **Held out by person** means both maps (`MAP`,
+  `FUSED_MAP`) refit, and the share and the line chosen, on the other 14
+  people, then scored on the 15th, each in turn (the vision evals'
+  `data/looking-20261216/analysis/choose_blend.py`):
 
-  | Reader | Line or vote | Balanced, per look |
+  | Reader | How it was scored | Balanced, per look |
   |---|---|---|
-  | **`gaze::Blend`, 0.4 fused + 0.6 mesh, line 16** | share and line chosen on 14 people, scored on the 15th, each in turn | **92.9%** |
-  | the same, share and line fixed | in-sample | 93.9% (looking 582 of 613, away 573 of 617), per person 82 to 100% |
-  | the fused reader alone | chosen held out | 89.7% |
-  | the mesh alone (runs 2 and 3) | chosen held out | 89.3% |
-  | blends with Intel's gaze-estimation-adas-0002 | chosen held out | 90.6% |
+  | **`gaze::Blend`, 0.4 fused + 0.6 mesh, line 16** | held out by person | **89.8%** (looking 548 of 613, away 557 of 617) |
+  | **`gaze::HeadIris` alone, what a product lamp runs** | held out by person | **88.4%** (89.7% at the shipped 16-degree line, the map held out) |
+  | `gaze::Fused` alone | held out by person | 87.0% |
+  | blends with Intel's gaze-estimation-adas-0002 | held out by person | 88.5% |
+  | the blend at 0.4 and 16, maps fitted on all 15 | in-sample | 93.9% (looking 582 of 613, away 573 of 617), per person 82 to 100% |
   | `facing` (the stable product) | — | 51.4% |
 
-  13 of the 15 held-out choices were the 0.4 share and the 16-degree line.
-  Shares from 0.3 to 0.5 read 93.6 to 94.0%, and a band (true at 15,
-  false at 18, the last say between) about 1.5 points lower. Runs on the
-  same material differ by about 1.5 points. The material is photos on a
-  display, not people at the lamp.
+  `MAP` and `FUSED_MAP` as shipped were fitted on all 15 people (50 and 18
+  of the 180 photos shown are among their rows), so only the held-out rows
+  say how a new person reads. The pair most chosen held out was 0.4 and 16.
+  A band (true at 15, false at 18, the last say between) read about 1.5
+  points lower. Runs on the same material differ by about 1.5 points. The
+  material is photos on a display, not people at the lamp.
+- **What a product lamp runs.** Backend won't publish the ETH-XGaze model
+  to the Store (#8964, c7768224324), so lamp-npu never has `gaze` there
+  and `gaze::Blend` reads `gaze::HeadIris` alone at the 16-degree line:
+  about 88% held out, against `facing`'s 51%. The blend runs only on a
+  lamp where `gaze/` is staged by path (a test lamp).
 - **Datasets and licences.** The maps were fitted on MPIIFaceGaze, the
   gaze model was trained on ETH-XGaze, and the blend and the line were
-  chosen on MPIIFaceGaze photos. All three are CC BY-NC-SA 4.0. They are
+  chosen on lamp frames of MPIIFaceGaze photos. All three are CC BY-NC-SA 4.0. They are
   used under the product owner's direction of 16 Dec to set the licences
   aside for now; this records what a clean-up would replace.
 - **Before the blend** (lamp-vision-evals `data/look-at-lamp-20261215/`,

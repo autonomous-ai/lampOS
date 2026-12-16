@@ -14,13 +14,17 @@
 //! the face's [`patch`], normalised as ETH-XGaze takes it, through a second
 //! map; with no answer from the model it reads as [`HeadIris`]. [`Blend`],
 //! the eyes' reader, takes [`BLEND_FUSED`] of [`Fused`]'s angle and the rest
-//! of [`HeadIris`]'s: on lamp-9e5f's re-record (16 Dec, 180 MPIIFaceGaze
-//! photos on a display) it read 92.9% per look with its share and line
-//! chosen on 14 people and scored on the 15th, each in turn, against 89.7%
-//! for [`Fused`] alone and 51.4% for `facing` (docs/eyes.md, "Whether a
-//! face looks at the lamp"). Its maps were fitted on MPIIFaceGaze and its
-//! model trained on ETH-XGaze (CC BY-NC-SA 4.0), used under the product
-//! owner's direction of 16 Dec to set licences aside for now.
+//! of [`HeadIris`]'s. On lamp-9e5f's re-record (16 Dec, 180 MPIIFaceGaze
+//! photos on a display), held out by person (both maps refit, and the share
+//! and line chosen, on the other 14 people, each in turn) it read 89.8% per
+//! look, [`HeadIris`] alone at its line 88.4% and [`Fused`] alone 87.0%,
+//! against 51.4% for `facing`; 93.9% in-sample (docs/eyes.md, "Whether a
+//! face looks at the lamp"). Backend won't publish the gaze model to the
+//! Store, so a product lamp reads [`HeadIris`] alone ([`Blend`] without the
+//! model's answer); the blend runs where `gaze/` is staged. Its maps were
+//! fitted on MPIIFaceGaze and its model trained on ETH-XGaze (CC BY-NC-SA
+//! 4.0), used under the product owner's direction of 16 Dec to set licences
+//! aside for now.
 //!
 //! The eyes read it on the gaze's own thread after each look
 //! (`gaze_worker`). [`Votes`] keeps each passing id's gazes, each at its own
@@ -151,10 +155,11 @@ pub const FOCAL_SHARE: f64 = 0.617_5;
 pub const WINDOW_US: u64 = 1_000_000;
 pub const LEAST_READINGS: usize = 2;
 /// The median angle that says looking, and the one that says away: the
-/// same line, 16 degrees, so a vote is always one or the other. Chosen on
-/// lamp-9e5f's re-record with [`Blend`]'s share, held out by person (13 of
-/// 15 folds chose it); a band between 15 and 18 that kept the last say read
-/// about 1.5 points lower there.
+/// same line, 16 degrees, so a vote is always one or the other. Chosen with
+/// [`Blend`]'s share on lamp-9e5f's re-record: with both maps refit and the
+/// pair chosen without each held-out person, 0.4 and 16 was the pair most
+/// chosen; a band between 15 and 18 that kept the last say read about 1.5
+/// points lower there.
 pub const LOOKING_AT_MOST_DEG: f32 = 16.0;
 pub const AWAY_FROM_DEG: f32 = 16.0;
 /// [`Fused`]'s share of [`Blend`]'s angle; [`HeadIris`] has the rest.

@@ -11,10 +11,11 @@
 //! never sends the mouth's mesh or the faces to the CPU. Never the CPU here
 //! either: a crop the NPU doesn't mesh gives no gaze, and a patch the model
 //! doesn't read gives the mesh's gaze alone. An offer taken later than
-//! [`LATE`] after its look is dropped (counted), and every ask ends by
-//! [`DEADLINE`] after its look (its wait the time left, the model's ask not
-//! made with too little), so the gaze's asks are off lamp-npu's socket
-//! before the next look's, 250 ms on. Only the newest offer is kept
+//! [`LATE`] after its look began is dropped (counted), and every ask ends by
+//! [`DEADLINE`] after its look began (its wait the time left, the model's
+//! ask not made with too little, its patch not cut with the model's breaker
+//! open), so the gaze's asks are off lamp-npu's socket before the next
+//! look's, which begins 250 ms after this one did. Only the newest offer is kept
 //! (`latest`); the frame is the look's own, shared, never copied or kept.
 //! The counts are kept apart during the asks and added under the lock at
 //! the end, so the look's minute report never waits for an ask.
@@ -33,12 +34,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// An offer this long after its look is dropped: the next look is due 250
-/// ms after the last, and the gaze's asks take about 10 ms.
-pub const LATE: Duration = Duration::from_millis(120);
-/// Every ask of an offer ends by this long after its look: each waits at
-/// most the time left ([`npu::WAIT`] at most), and one with under
-/// [`LEAST_ASK`] left is not made (counted).
+/// An offer taken this long after its look began is dropped: its asks could
+/// not end by the [`DEADLINE`] (two of at least [`LEAST_ASK`] each).
+pub const LATE: Duration = Duration::from_millis(180);
+/// Every ask of an offer ends by this long after its look began: each waits
+/// at most the time left ([`npu::WAIT`] at most), and one with under
+/// [`LEAST_ASK`] left is not made (counted). The next look begins 250 ms
+/// after this one did, so the gaze's asks are off lamp-npu's socket before
+/// its `faces` ask.
 pub const DEADLINE: Duration = Duration::from_millis(200);
 /// The least time left worth an ask: about a crop's ask on the lamp.
 pub const LEAST_ASK: Duration = Duration::from_millis(10);
@@ -52,7 +55,9 @@ pub struct Offer {
     pub at_us: u64,
     pub face: Face,
     pub frame: Arc<Frame>,
-    /// When the look offered it.
+    /// When its look began (the look loop's `looked_at`): [`LATE`] and
+    /// [`DEADLINE`] count from it, so the gaze's asks end before the next
+    /// look's, however long this look's own work took.
     pub given: Instant,
 }
 
@@ -212,34 +217,41 @@ impl Gazer {
             }
         };
         let features = gaze::features(&landmarks)?;
-        let patch = self
-            .model
-            .is_some()
-            .then(|| gaze::patch(&offer.frame, &offer.face, features.head_yaw))
-            .flatten();
-        let angles = match (self.model.as_mut(), patch) {
-            (Some(model), Some(patch)) => match left(offer) {
+        let angles = match self.model.as_mut() {
+            None => None,
+            Some(model) => match left(offer) {
                 // Too little time left before the next look: the mesh alone.
                 None => {
                     counts.patches_late += 1;
                     None
                 }
-                Some(wait) => match npu::through(&mut self.model_breaker, || model(&patch, wait)) {
-                    Ok(answer) => {
-                        counts.patches += 1;
-                        Some(answer.angles)
+                Some(wait) => {
+                    // The patch (a 224-square warp) is cut only for an ask that
+                    // goes: with the breaker open, none is cut, as none is asked.
+                    let asked = if self.model_breaker.is_open(Instant::now()) {
+                        Some(Err(Failure::Open))
+                    } else {
+                        gaze::patch(&offer.frame, &offer.face, features.head_yaw).map(|patch| {
+                            npu::through(&mut self.model_breaker, || model(&patch, wait))
+                        })
+                    };
+                    match asked {
+                        None => None,
+                        Some(Ok(answer)) => {
+                            counts.patches += 1;
+                            Some(answer.angles)
+                        }
+                        Some(Err(failure)) => {
+                            counts.patches_unanswered += 1;
+                            *counts
+                                .failures
+                                .entry(format!("gaze {}", failure.word()))
+                                .or_default() += 1;
+                            None
+                        }
                     }
-                    Err(failure) => {
-                        counts.patches_unanswered += 1;
-                        *counts
-                            .failures
-                            .entry(format!("gaze {}", failure.word()))
-                            .or_default() += 1;
-                        None
-                    }
-                },
+                }
             },
-            _ => None,
         };
         let reading = self.reader.read(&gaze::Look {
             landmarks: &landmarks,
