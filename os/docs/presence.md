@@ -141,7 +141,7 @@ nobody, is measured by no labelled set: on the empty desk's evenings every
 such face was nobody.
 
 **How it is measured** (the goal "99% of the time it knows if someone is
-there", goals/Goals.md). Truth is a label per second, someone at the desk
+there", team/goals/Goals.md). Truth is a label per second, someone at the desk
 or nobody, with the posture (sitting, turned, head down, leaning, standing,
 a back turned, away), from the session's own stamps or a dataset's labels,
 never from the lamp; 3 s either side of each change are not scored. The

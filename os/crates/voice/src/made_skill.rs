@@ -16508,13 +16508,19 @@ light = { colour = "green", level = 3, for = "20s" }
                 .iter()
                 .find(|(known, _)| *known == topic)
                 .map_or(&[], |(_, left)| left);
-            let offered: Vec<String> = fields(message)
-                .into_iter()
+            let own = fields(message);
+            let offered: Vec<String> = own
+                .iter()
                 .filter(|field| !left_out.contains(&field.as_str()))
+                .cloned()
                 .collect();
             assert_eq!(readable(topic), offered, "{topic}");
             // Each field left out is the message's own, and never offered.
             for field in left_out {
+                assert!(
+                    own.iter().any(|known| known == field),
+                    "{topic} {field}: not the message's own"
+                );
                 assert!(
                     !readable(topic).iter().any(|known| known == field),
                     "{topic} {field}"

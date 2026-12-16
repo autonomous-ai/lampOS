@@ -101,11 +101,13 @@ fn main() {
         }
         next = Some(at);
         let found: Vec<Face> = look.faces.iter().map(|b| face(b, look.picture)).collect();
-        // As `bus_out::saw`: the faces that count (sure, or near by the
-        // detector's own height), their height clamped to the picture.
+        // As `bus_out::saw`: the faces with some width in the picture that
+        // count (sure, or near by the detector's own height), their height
+        // clamped to the picture.
         let tallest = look
             .faces
             .iter()
+            .filter(|b| b.x.max(0.0) < (b.x + b.width).min(1.0))
             .filter(|b| pai_eyes::away::face_counts(b.score, b.height))
             .map(|b| (b.y + b.height).min(1.0) - b.y.max(0.0))
             .filter(|tall| *tall > 0.0)
