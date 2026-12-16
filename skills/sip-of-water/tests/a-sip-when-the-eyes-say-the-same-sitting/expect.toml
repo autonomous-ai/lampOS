@@ -1,5 +1,5 @@
 # As a-sip-after-30-minutes, with the eyes' room/activity beside the faces
-# (LAMP_ACTIVITY on): the sitter's own sitting_s has lasted as long, so at 30
+# (PAI_ACTIVITY on): the sitter's own sitting_s has lasted as long, so at 30
 # minutes it turns to them and its light breathes once.
 clock = "10:00"
 

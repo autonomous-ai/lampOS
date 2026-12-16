@@ -2,8 +2,8 @@
 # PM2.5 line of 35 ug/m3, the US EPA's edge of "Unhealthy for Sensitive
 # Groups", not tuned to an office's own readings): the air at the desk
 # dusty for five minutes. One short line, worded by the voice, as Stuffy
-# air's is. Written to lamp-skills' schema (docs/skills.md, "The schema, as
-# lamp-skills reads it").
+# air's is. Written to pai-skills' schema (docs/skills.md, "The schema, as
+# pai-skills reads it").
 needs = ["air", "voice"]
 kind = "installable"
 version = "1.0.0"

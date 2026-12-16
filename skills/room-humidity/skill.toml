@@ -4,8 +4,8 @@
 # line, worded by the voice, as Stuffy air's is. Installed disabled
 # (`install::PRODUCT_SKILLS_OFF`): the SEN63C sits inside the lamp's base
 # and reads the lamp's own heat (docs/air.md: "they are not the room's"), so
-# it would tell every room it is warm and dry. Written to lamp-skills'
-# schema (docs/skills.md, "The schema, as lamp-skills reads it").
+# it would tell every room it is warm and dry. Written to pai-skills'
+# schema (docs/skills.md, "The schema, as pai-skills reads it").
 needs = ["air", "voice"]
 kind = "core"
 version = "1.0.0"

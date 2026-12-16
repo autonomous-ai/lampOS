@@ -1,13 +1,13 @@
 # Point the light's tests
 
 **How they were made.** Not on a lamp. `never-on-its-own`'s `.jsonl` files
-are in `lamp-bus record`'s shape, written by hand (`voice/heard`,
+are in `pai-bus record`'s shape, written by hand (`voice/heard`,
 `voice/state`); the `point-*` cases are the model's calls of the tool, as
 `[[call_tool]]` in `expect.toml`.
 
-**Run** with `lamp-skills test skills/point-light`.
+**Run** with `pai-skills test skills/point-light`.
 
-| Case | What it holds | Result (lamp-skills, twelve/scenes-and-aim) |
+| Case | What it holds | Result (pai-skills, twelve/scenes-and-aim) |
 |---|---|---|
 | `point-ahead` | `point_light` with no argument (its default, ahead) | Pass: the look, the reading pose for two minutes, white at 4 kept, the note |
 | `point-left` | `point_light(toward = "left")` | Pass: the same, then the pose turned toward -0.5 |

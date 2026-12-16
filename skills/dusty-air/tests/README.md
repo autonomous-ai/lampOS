@@ -2,7 +2,7 @@
 
 **How they were made.** Not on a lamp: no dusty day has been recorded yet
 (#1684). Each case's `.jsonl` files were written by a script in the format
-`lamp-bus record` writes: `air/state` every 30 s (the trigger's gap is 1
+`pai-bus record` writes: `air/state` every 30 s (the trigger's gap is 1
 minute), PM2.5 joined by straight lines between the points each case names
 (PM1 0.8, PM4 1.05 and PM10 1.1 times it; CO2 700 ppm, humidity 50 %,
 temperature 38 °C), and `voice/state` resting unless the case says
@@ -12,10 +12,10 @@ and wrote every case again for them. The script is a scratch tool, not kept
 in the repository. Each `expect.toml` says what its case holds, and sets
 the local time of its first message (`clock`).
 
-**Run** with `lamp-skills test skills/dusty-air` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/dusty-air` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #9608) |
+| Case | What it holds | Result (pai-skills, #9608) |
 |---|---|---|
 | `speaks-once-over-35-held-five-minutes` | From 10:00, up to 36 by 10:01, an hour there | Pass: the line once, at 10:06 |
 | `never-at-35` | An hour at 35.0 | Pass: nothing (V1: at the line is not over it) |
@@ -37,5 +37,5 @@ slow rise each speak once, 5 minutes after the air passed 35 (485, 645 and
 The skill is on in the product since #9608, with V1's numbers (the lead:
 V1's, not tuned to an office's own readings; an office at about 100 µg/m³
 hears it). What no case shows: the Policy's gate (`nudge`), which
-`lamp-skills test` skips, the voice's own gates for a say, and the air's
+`pai-skills test` skips, the voice's own gates for a say, and the air's
 `[apart]` gap shared with the other air skills.
