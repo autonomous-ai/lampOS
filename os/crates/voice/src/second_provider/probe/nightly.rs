@@ -550,7 +550,13 @@ mod tests {
             ..Counting::default()
         };
         let answer = counting
-            .prepare(&nightly::prepare_line(PERSON, "2026-10-13", 0, false))
+            .prepare(&nightly::prepare_line(
+                PERSON,
+                "2026-10-13",
+                0,
+                false,
+                false,
+            ))
             .unwrap();
         let prepared = nightly::prepared_of(&answer).unwrap().unwrap();
         assert_eq!(
