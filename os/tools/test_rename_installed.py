@@ -100,6 +100,13 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(result.count("lamp-voice.service@5521000000.json"), 2)
         self.assertEqual(replay.rewrite(path, "lamp-voice.service"), "pai-voice.service")
 
+    def test_caller_follows_account_and_provider_stays(self):
+        example = 'Writer::new("lamp-control.service", "lampos") uid_named("lampos")'
+        expected = 'Writer::new("pai-control.service", "pai") uid_named("pai")'
+        self.assertEqual(replay.rewrite("os/crates/actions/src/server.rs", example), expected)
+        provider = 'pub const PROVIDER: &str = "lampos";'
+        self.assertEqual(replay.rewrite("os/crates/tasks/src/openclaw_config.rs", provider), provider)
+
     def test_product_lifecycle_included_by_updater(self):
         for name in ("sdk/product/lifecycle.rs", "sdk/product/tests.rs"):
             self.assertTrue(tool["selected"](name))

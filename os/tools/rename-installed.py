@@ -70,6 +70,24 @@ class Replay:
                 parts[i] = self.names[base] + part[len(base):]
         return "/".join(parts)
 
+    def rust_accounts(self, text):
+        # UID checks must follow the account in the unit. A provider identifier,
+        # script import or AI_AGENT value with the same spelling stays literal.
+        def account(m):
+            return m[1] + '"' + self.accounts[m[2]] + '"'
+
+        text = re.sub(r'((?:Writer::new|uid_in|uid_in_passwd|group_id)\([^\n)]*,\s*'
+                      r'|(?:uid_named|uid_of)\(|fields.next\(\) == Some\('
+                      r'|(?:DEFAULT_GROUP|[A-Z_]+_GROUP|[A-Z_]+_USER): &str = '
+                      r'|user: |--forget-group", |"-[og]", )"(lampos(?:-memory)?)"',
+                      account, text)
+        text = re.sub(r'((?:--reuid|--regid|SupplementaryGroups|User|Group)=)lampos\b(?!-)',
+                      r'\1pai', text)
+        text = text.replace("lampos:lampos", "pai:pai")
+        text = re.sub(r'(?<=[":,])lampos(?=:x:|,agent|\\n)', 'pai', text)
+        text = text.replace(r'\nlampos:x:', r'\npai:x:')
+        return text
+
     def rewrite(self, path, text):
         if path.startswith(UPDATE) and path not in GENERATORS:
             # Keep old-layout behavior in the updater. Its compile-time inputs
@@ -97,6 +115,14 @@ class Replay:
                       r"\1pai-", text)
         text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
         text = re.sub(r"(?<![\w-])lamp-(app(?:-net)?)@", r"pai-\1@", text)
+        if path.endswith(".rs") and "lampos" in text:
+            text = self.rust_accounts(text)
+            if path in {"os/crates/memory/src/main.rs", "os/crates/control/tests/door.rs",
+                        "os/crates/cloud/tests/it/switch.rs", "os/crates/setup/tests/it/reset.rs",
+                        "os/crates/msgs/src/local_agent.rs"}:
+                text = text.replace('"lampos"', '"pai"')
+            text = re.sub(r'"lampos-(actions|body|eyes|eyes-image|services|skills|tasks)"',
+                          r'"pai-\1"', text)
         if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
             text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
             text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")
