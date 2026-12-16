@@ -132,6 +132,10 @@ và thành viên nhóm được giữ nguyên. Sau khi mất điện, mỗi tệ
 bản gốc hoặc bản đã đổi tên. Chỉnh sửa cục bộ sẽ chặn cả hai chiều.
 Khi hoàn tác, hệ thống khôi phục tên cũ trước khi cho dịch vụ chạy lại.
 
+Sau khi trình cập nhật xác nhận đã loại bỏ các bản sao, kế hoạch đặt lại
+cũng xóa nội dung hai thư mục có quyền ghi để quên từng người, `/var/lib/lampos-memory`
+và `/var/lib/lampos-eyes`, kể cả ảnh đang chờ và tệp ghi dở.
+
 Khi đặt lại thiết bị, tiến trình thiết lập riêng chạy `lamp-update retire-rename`
 sau khi dừng các dịch vụ ghi và gỡ dấu hoàn tất, trước bước xóa thông thường.
 Trình cập nhật giữ khóa, kiểm tra nhật ký đặt lại tương ứng, xóa bản gốc đã

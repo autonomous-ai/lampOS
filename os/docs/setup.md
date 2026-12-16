@@ -116,6 +116,9 @@ Reset stops the installed `pai-setup-*` and `pai-skills-manage@` writers
 and clears app packages and state under `/opt/pai/apps`,
 `/var/lib/pai-apps-state` and `/var/lib/pai-apps-staging`.
 
+After the updater retires migration backups, the plan empties any remaining
+`/var/lib/lampos-memory` and `/var/lib/lampos-eyes` directories, including pending photos.
+
 From the units (lamp-4ace's and the product's) and the reset plans: memory `/var/lib/pai-memory`, faces
 `/var/lib/pai-eyes/people.json`, its exact interrupted-write siblings
 `people.json.new` and `people.json.repair.new` in the same directory, the

@@ -4549,6 +4549,11 @@ After a cut, each whole file must match the old or new spelling of that
 same snapshot. A local edit blocks both directions until resolved. Rollback
 restores the original names before releasing the service barrier.
 
+The reset plan explicitly wipes both retained roots writable for selective
+forgetting, `/var/lib/lampos-memory` and `/var/lib/lampos-eyes`. This also
+covers pending face photos and interrupted saves. The wipe still requires
+the updater to confirm retirement first.
+
 During factory reset, detached setup runs `lamp-update retire-rename`
 after stopping writers and removing the setup marker, before its normal
 wipe. Under the update lock the command checks the matching reset journal,

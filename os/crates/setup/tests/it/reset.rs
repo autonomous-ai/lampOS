@@ -1006,7 +1006,10 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 56] = [
+const PERSON_STORES: [&str; 58] = [
+    // The retained roots are writable for selective forgetting.
+    "/var/lib/lampos-memory",
+    "/var/lib/lampos-eyes",
     // lamp-4ace's units.
     "/var/lib/pai-memory",
     "/var/lib/pai-eyes/people.json",
@@ -5364,6 +5367,10 @@ const LIVE: &[&str] = &[
 const RETAINED: &[&str] = &[
     "var/lib/lampos-memory/a/item",
     "var/lib/lampos-memory/b/item",
+    // Leave these to the plan even when the fake updater confirms retirement.
+    "var/lib/lampos-memory/memory-days.sqlite3",
+    "var/lib/lampos-eyes/people.json",
+    "var/lib/lampos-eyes/set-aside/pending",
     "retained/withdrawn",
     "retained/staged",
     "retained/recovery-key",
@@ -5407,6 +5414,9 @@ fn rename_retirement_precedes_live_wipe_and_survives_a_cut() {
             assert!(out.status.success(), "{out:?}");
         }
         assert!(root.path("confirmed").exists());
+        for name in ["var/lib/lampos-memory", "var/lib/lampos-eyes"] {
+            assert!(fs::read_dir(root.path(name)).unwrap().next().is_none());
+        }
         assert!(!plan.journal.exists() && !plan.marker.exists());
         assert!(
             LIVE.iter()

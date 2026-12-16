@@ -3,6 +3,8 @@
   "journal": "/var/lib/pai-setup/reset.json",
   "wipe": [
     "/var/lib/pai-memory",
+    "/var/lib/lampos-memory",
+    "/var/lib/lampos-eyes",
     "/var/lib/pai-eyes/people.json",
     "/var/lib/pai-eyes/people.json.new",
     "/var/lib/pai-eyes/people.json.repair.new",
