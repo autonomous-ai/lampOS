@@ -3288,6 +3288,12 @@ fn a_looks_round_trip_with_a_fake_npu_as_faces_sock_was_and_on_the_bus() {
     let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let (mut before, mut after) = (Vec::new(), Vec::new());
     let picture = frame();
+    // `npu/faces` loads its model on its own thread first, the NPU held
+    // meanwhile: one ask on the bus waits for that before either is timed.
+    assert_eq!(
+        ask(&npu, &faces::ask_line(), &picture).unwrap().0["ok"],
+        true
+    );
     for _ in 0..ROUNDS {
         let began = Instant::now();
         let stream = UnixStream::connect(&socket).unwrap();
