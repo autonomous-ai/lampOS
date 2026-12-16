@@ -44,7 +44,7 @@ Environment=PAI_ACTIVITY=place
 # Whether each face is speaking, from YuNet's five marks, on humans/faces/tracked: the voice's
 # PAI_SECOND_SPEAKING_FACE reads it (#720, #2008; the lead, 21 Oct 07:19 on #1711).
 Environment=PAI_EYES_SPEAKING=on
-# One memory id per person, kept in people.json through a rename and said beside the name on who.sock (#2176
+# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176
 # row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
 # memory moves. The memory owner's yes on 4 Nov (#4710).
 Environment=PAI_MEMORY_STABLE_ID=on
@@ -85,7 +85,7 @@ LimitRTPRIO=21
 # humans/faces/tracked (docs/eyes.md, "Whether a face looks at the lamp"); the mesh alone until the model is fetched.
 Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
-# each miss let the known person go with their face still in view, the voice went cold and named nobody, and
+# each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
 Environment=PAI_FACE_KNOWN_HOLD=on
 # A face turned away and back, on a new passing id, recognised at its first look, not up to 2 s later (#4486), and

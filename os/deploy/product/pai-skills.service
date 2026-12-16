@@ -78,7 +78,7 @@ Environment=PAI_UPLOAD_TO_AGENT=on
 # systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS
 # ("Protocol error", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the
 # name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything
-# leaves the old name, which fails closed: the eyes no longer answer that name, so the read stops at
+# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at
 # "not the owner".
 SetCredential=owner:\n
 LoadCredential=owner:/etc/pai/person/name
