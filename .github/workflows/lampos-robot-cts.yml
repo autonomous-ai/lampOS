@@ -3,6 +3,7 @@ name: lampOS robot compliance
 # A robot-only PR does not trigger the lampOS workspace build.
 on:
   push:
+    branches: [main]
     paths:
       - 'robots/**'
       - 'os/crates/robot-file/**'
