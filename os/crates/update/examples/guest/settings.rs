@@ -131,6 +131,27 @@ pub fn restore(root: &Path, build: &Manifest, original: &[u8]) -> Result<(), Str
 }
 
 #[test]
+fn restore_replays_both_durable_boot_rule_moves_after_a_process_cut() {
+    use std::os::unix::fs::MetadataExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    put(root, BACK, b"stock").unwrap();
+    put(root, NEW, b"candidate").unwrap();
+    let inode = |path: &str| fs::metadata(root.join(&path[1..])).unwrap().ino();
+    let original = inode(BACK);
+    let candidate = inode(NEW);
+    for _ in 0..3 {
+        move_rules(root, NEW, WITHDRAWN, b"candidate").unwrap();
+        move_rules(root, BACK, OLD, b"stock").unwrap();
+        assert_eq!(inode(OLD), original);
+        assert_eq!(inode(WITHDRAWN), candidate);
+        for absent in [BACK, NEW] {
+            assert!(regular(&root.join(&absent[1..])).unwrap().is_none());
+        }
+    }
+}
+
+#[test]
 fn boot_rules_reverse_without_overwriting_an_edit() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

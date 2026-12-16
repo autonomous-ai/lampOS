@@ -204,10 +204,13 @@ fn verify(guest: &Guest, compare: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn restore(guest: &mut Guest) -> Result<(), String> {
+fn restore(guest: &mut Guest, interrupt: bool) -> Result<(), String> {
     let old = baseline(guest)?;
     let root = Path::new("/");
     let current = guest.records.peek_state();
+    if interrupt && current.installed.as_ref() != Some(&old.candidate) {
+        return Err("cut requires a committed candidate".into());
+    }
     if current.installed.as_ref() != Some(&old.candidate) && current != old.state {
         return Err("a different update has taken over".into());
     }
@@ -222,6 +225,12 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
     let graph = baseline_graph(root, &old)?.with_store_dropin(old.store_dropin);
     graph.restore_verified(&mut guest.manager, || {
         settings::restore(root, &guest.build, &old.rules)?;
+        // The withdrawal journal and both rule renames are durable. Leave
+        // the candidate receipt and the fence intact for a fresh process.
+        if interrupt {
+            eprintln!("guest restore interrupted after boot rules, before state");
+            std::process::exit(86);
+        }
         guest
             .records
             .save_state(&old.state)
@@ -258,8 +267,11 @@ fn main() -> Result<(), String> {
         Some("capture") => health::delta::capture(),
         Some("compare") => verify(&Guest::open()?, true),
         Some("verify") => verify(&Guest::open()?, false),
-        Some("restore") => restore(&mut Guest::open()?),
-        _ => Err("expected preflight, capture, keep, compare, verify or restore".into()),
+        Some("restore") => restore(&mut Guest::open()?, false),
+        Some("restore-cut") => restore(&mut Guest::open()?, true),
+        _ => {
+            Err("expected preflight, capture, keep, compare, verify, restore-cut or restore".into())
+        }
     }
 }
 
