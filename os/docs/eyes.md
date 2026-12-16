@@ -1866,9 +1866,10 @@ this room" until someone asks to be recognised.
 - **Who may ask.** Each request on the socket is taken only from the part
   that asks it on a product lamp, as the kernel names the connector
   (`SO_PEERCRED` and its pid's cgroup, `pai_ipc::caller`;
-  `src/who_callers.rs`), never from anything the line says. The socket stays
-  a direct service, with this caller check (the PM's ruling, Queue
-  c7688637392).
+  `src/who_callers.rs`), never from anything the line says. The socket was
+  a direct service with this caller check (the PM's ruling, Queue
+  c7688637392) until #10152 moved every caller to the bus, where the same
+  check holds each call.
 
   | Request | Who may ask | Why |
   |---|---|---|
@@ -2144,13 +2145,14 @@ no longer pass it.
 ### Who is asked on the bus (#10152)
 
 The product owner's rule is strict: every private socket between programs
-moves onto the bus. The eyes answer every ask of the who socket on the
-bus's private service `eyes/who` too (`pai_msgs/EyesWho`,
+moves onto the bus. The eyes answer every ask that was a who socket line
+on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `pai_msgs::known::WHO_SERVICE`; [bus.md](bus.md), "Private calls"), with
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
-the answer is the reply's, as on the socket. The socket stays until its
-last caller has moved ([bus.md](bus.md), "Moving from sockets"); then it
-goes.
+the answer is the reply's. **The who socket is gone**
+(`/run/pai-eyes/who.sock` in `paths.tsv`, `moved`): every caller asks
+on the bus, the product's units pass no `--who-socket`, and an older
+unit's is taken once and ignored, with one journal line.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender

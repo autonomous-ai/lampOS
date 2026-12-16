@@ -1,10 +1,10 @@
-//! Who may ask what on the eyes' who socket (`--who-socket`,
-//! `/run/pai-eyes/who.sock` on a product lamp; docs/eyes.md, "Who may
-//! ask"). The socket stays a direct service, with a caller check (the PM's
-//! ruling, Queue c7688637392): every legacy request ([`Ask`]) is taken only
-//! from the part that asks it on a product lamp, as the kernel names the
-//! connector ([`pai_ipc::caller`]: `SO_PEERCRED` and its pid's cgroup),
-//! never from anything the line says.
+//! Who may ask what of the eyes on the bus's `eyes/who` and `eyes/known`
+//! (#10152; their who socket, a direct service with this same check by the
+//! PM's ruling, Queue c7688637392, is gone; docs/eyes.md, "Who may ask"):
+//! every request ([`Ask`]) is taken only from the part that asks it on a
+//! product lamp, as the kernel names the caller of each call
+//! ([`pai_ipc::caller`]: its credentials and its pid's cgroup), never from
+//! anything the body says.
 //!
 //! - **The voice**, `pai-voice.service` run as root: its remembering
 //!   (plain, or one face), its forget, the names, who is

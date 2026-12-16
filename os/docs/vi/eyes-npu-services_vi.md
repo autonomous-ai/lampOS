@@ -1,5 +1,6 @@
 # Dịch vụ camera và suy luận
 
+Socket who của mắt đã bỏ: bên gọi hỏi `eyes/who` và `eyes/known` (#10152).
 Bảng ghi dịch vụ, tên kiểu dưới `pai_msgs/`, đơn vị và người dùng do
 nhân hệ điều hành xác nhận, cùng nội dung JSON của yêu cầu.
 

@@ -91,12 +91,6 @@ Environment=PAI_SKILLS_OWNER_FILE=%d/owner
 # build and the binary from the channel's newest, and an older pai-skills ignores the line where it
 # would exit 2 on the flag (#2157).
 Environment=PAI_SKILLS_DAILY_FILE=/var/lib/pai-skills-state/daily.json
-# The eyes' who socket, subscribed to for who is known at the lamp ({"known_subscribe":true}: the name and its
-# id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)
-# and a hello is asked for its person:
-# the eyes take it from this unit as pai alone (#10152, docs/eyes.md "Who may ask"). An Environment=
-# line, as an older pai-skills ignores it.
-Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # The developer folder: skills a paired computer pushed over pai-control
 # (#3869, docs/skills.md "Skills pushed from a computer"), loaded after the
 # skills folder and held to the protocol's grants. Read only here; the

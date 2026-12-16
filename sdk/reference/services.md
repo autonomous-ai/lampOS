@@ -304,7 +304,7 @@ pai.call("think/slow", {"task": "Check tomorrow's weather"})
 
 ## `robot/socket`
 
-One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.
+One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` is a call on the bus, #10152), named exactly; any other path is refused before anything connects.
 
 | Request field | Type | Meaning |
 |---|---|---|

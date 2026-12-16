@@ -1,5 +1,6 @@
 # Camera and inference services
 
+The eyes' who socket is gone: its callers ask `eyes/who` and `eyes/known` (#10152).
 Each row gives the service, the type stem under `pai_msgs/`, the kernel
 unit and user allowed to call, and the JSON body inside a service request.
 

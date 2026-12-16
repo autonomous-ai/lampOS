@@ -99,6 +99,18 @@ the eyes don't take photos; and an older pai-cloud writes into a folder that
 is no longer made (its write fails) and is told the photo could not be
 handed on.
 
+The eyes' who socket is gone (#10152): every caller asks the eyes on the
+bus. `pai-eyes` (the product's) drops `--who-socket`, which a newer
+binary takes once and ignores; lamp-4ace's drops it with `--recogniser` and
+`--people`, since its pinned eyes take the three together (it remembers no
+face until that binary is replaced). The voice's units keep
+`PAI_EYES_WHO_SOCKET` set, now to `eyes/who` (set: the voice is given
+eyes, as `PAI_EYES_PERMIT_SOCKET` names its topic); pai-cloud's and
+pai-skills' lines for it go, as nothing reads them. An older voice on a
+newer unit finds no socket at `eyes/who` and knows nobody; an older
+pai-eyes on a newer unit refuses to start without `--who-socket` if it
+has the recogniser: one build apart, as above.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
