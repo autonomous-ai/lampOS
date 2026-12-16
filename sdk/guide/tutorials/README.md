@@ -1,7 +1,13 @@
 # Tutorials
 
-The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
-[Set up](../../README.md#1-set-up) first.
+Start with [the simulator](../README.md#use-the-simulator) or
+[connect a real robot](../README.md#connect-a-real-robot).
+Run your first program with the [CLI](../README.md#cli),
+[Python](../README.md#python) or [JavaScript](../README.md#javascript).
+
+The lessons use a desk lamp. Skip any that need parts your robot lacks.
+For Physical Skills, use a real lamp or the
+[full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker).
 
 ## Part 1: CLI
 

@@ -2,12 +2,13 @@
 
 ## Background
 
-`pai.connect()` connects your program to the robot's bridge.
-`ROBOT` names it, real or simulated.
+This program opens a connection, counts the topics and services the bridge
+offers and closes the connection without moving the robot.
 
 ## Before you start
 
-[Set up](../../README.md#1-set-up). Keep that terminal's environment and `ROBOT`.
+[Set up the simulator or a real robot](../README.md#set-up-your-robot).
+Keep that terminal open. Run `pai doctor` to confirm which robot will answer.
 
 ## Your first program
 
