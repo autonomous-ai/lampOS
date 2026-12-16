@@ -223,7 +223,12 @@ fn launcher_preserves_legacy_callers_and_prefers_present_product_settings() {
     fs::create_dir_all(&src).unwrap();
     fs::write(
         src.join("check.py"),
-        "import os\nprint(os.environ['PAI_APP_NAME'], os.environ['LAMP_' + 'APP_NAME'])\n",
+        concat!(
+            "import os\n",
+            "for prefix in ('PAI_', 'LAMP_'):\n",
+            "    assert os.environ[prefix + 'APP_SOCKET'] == '/run/pai-apps/apps.sock'\n",
+            "print(os.environ['PAI_APP_NAME'], os.environ['LAMP_' + 'APP_NAME'])\n",
+        ),
     )
     .unwrap();
     let mut cmd = Command::new("python3");
@@ -231,6 +236,8 @@ fn launcher_preserves_legacy_callers_and_prefers_present_product_settings() {
         .arg(launcher)
         .env_clear()
         .env("ENTRY", "check")
+        .env("PAI_APP_SOCKET", "/stale.sock")
+        .env(concat!("LAMP_", "APP_SOCKET"), "/other.sock")
         .env(concat!("LAMP_", "APPS_ROOT"), &root)
         .env(concat!("LAMP_", "APP_NAME"), "x");
     let check = |cmd: &mut Command| {

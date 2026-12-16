@@ -62,7 +62,6 @@ TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/pai-apps
 # Older installed helpers use the old variable or the fixed path directly.
 BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps
-Environment=PAI_APP_SOCKET=/run/pai-apps/apps.sock LAMP_APP_SOCKET=/run/pai-apps/apps.sock
 # Names are looked up at public resolvers by address (never the router's or this lamp's stub, which IPAddressDeny drops): the helper's own file.
 BindReadOnlyPaths=/opt/pai/apps/.resolv.conf:/etc/resolv.conf
 TimeoutStopSec=10

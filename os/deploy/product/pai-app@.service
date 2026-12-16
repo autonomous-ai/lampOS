@@ -56,5 +56,4 @@ TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/pai-apps
 # Older installed helpers use the old variable or the fixed path directly.
 BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps
-Environment=PAI_APP_SOCKET=/run/pai-apps/apps.sock LAMP_APP_SOCKET=/run/pai-apps/apps.sock
 TimeoutStopSec=10

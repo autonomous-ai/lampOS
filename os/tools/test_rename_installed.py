@@ -31,7 +31,7 @@ class Rewrite(unittest.TestCase):
             path = f"os/deploy/product/{unit}.service"
             source = (tool["ROOT"] / path).read_text()
             self.assertIn("BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps", source)
-            self.assertIn(" LAMP_APP_SOCKET=/run/pai-apps/apps.sock", source)
+            self.assertNotIn("apps.sock", source)
             self.assertEqual(replay.rewrite(path, source), source)
         for launcher in ("gateway", "skill_run"):
             path = f"os/crates/tasks/src/{launcher}.rs"
