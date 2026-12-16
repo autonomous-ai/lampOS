@@ -128,7 +128,7 @@ no length it sets nothing and asks only "For how long?", and `set_reminder`'s
 the same with "What time?" (`schedule::asking_how_long`), and that a question
 about what it is for is asked only as "What's the timer for?" or "What should
 I remind you about?"; the voice's second
-route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
+route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
 
 Labels contain 1–300 UTF-8 bytes, nonblank, with no control characters.
 Durations are 1–31,536,000 seconds. Time is exactly `00:00` through `23:59`.
