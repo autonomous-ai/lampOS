@@ -1,0 +1,198 @@
+"""Offline tests. No updater, debugger or VM is launched here."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import guest_move_gdb as probe
+import guest_move_matrix as host
+import guest_move_ops as ops
+
+PIN = "a" * 64
+NONCE = "b" * 32
+ID = PIN, dict(sequence=21233), dict(sequence=21642)
+CASE = "21233-back-store-0-source-sync-after"
+
+
+def sample():
+    link = dict(path=list(b"bin/a"), original=list(b"/var/lib/lampos-hermes/pkg"),
+                relative=list(b"../pkg"))
+    items = [dict(old="var/lib/lampos-" + name, new="var/lib/pai-" + name)
+             for name in ("memory", "eyes", "hermes")]
+    return dict(phase="Moving", items=items, sequence=21642, version=2,
+                moves=dict(links=dict(entries=[link])), graph=None)
+
+
+class Tests(unittest.TestCase):
+    def test_all_script_seeds_and_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for direction in ops.DECISIONS:
+                names = ops.rows(direction, sample())
+                self.assertEqual(len(names), 2 * (13 + len(ops.DECISIONS[direction])))
+                self.assertEqual(len(names), len(set(names)))
+                for name in names:
+                    host.parse("21233-" + name)
+            for stage in ("cut", "recover"):
+                folder = Path(tmp) / stage
+                host.seed(folder, stage, dict(case=CASE, nonce=NONCE, envelope_sha256=PIN))
+                subprocess.run(["sh", "-n", folder / "check.sh"], check=True)
+        for name in (CASE + "'", CASE.replace("store", "link"), CASE.replace("back", "lost")):
+            with self.assertRaises(ValueError):
+                host.parse(name)
+
+    def test_each_call_and_edge_in_both_directions(self):
+        for back in (False, True):
+            direction = "back" if back else "forward"
+            data = sample()
+            events = list(ops.operations(data, back))
+            for target in events:
+                for edge in ("before", "after"):
+                    case = f"{direction}-{target.name}-{edge}"
+                    with self.subTest(case=case), patch.object(ops, "locations") as loc:
+                        obs = ops.Observer(direction, case, ID)
+                        obs.queue = events.copy()
+                        obs.items = data["items"]
+                        hits = []
+                        for event in events:
+                            fds = {"renameat2": (8, 9), "renameat": (8, 8),
+                                   "symlinkat": (8,), "fsync": (9,) if "destination" in event.name else (8,)}
+                            if obs.begin(event.call, event.paths, fds[event.call]):
+                                hits.append((event, "before"))
+                            if obs.end(0):
+                                hits.append((event, "after"))
+                        self.assertEqual(hits, [(target, edge)])
+                        loc.assert_called_once()
+
+    def test_inode_and_sole_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            item = sample()["items"][0]
+            old, new = root / item["old"], root / item["new"]
+            old.mkdir(parents=True)
+            item["original"] = [old.stat().st_dev, old.stat().st_ino]
+            ops.locations(root, [item], set(), False)
+            old.rename(new)
+            ops.locations(root, [item], {0}, False)
+            ops.locations(root, [item], set(), True)
+            old.symlink_to("dangling")
+            with self.assertRaises(ValueError):
+                ops.locations(root, [item], set(), True)
+            old.unlink()
+            item["original"][1] += 1
+            with self.assertRaises(ValueError):
+                ops.locations(root, [item], set(), True)
+
+    def test_reject_wrong_descriptor_order_or_failure(self):
+        for mode in ("descriptor", "order", "failure"):
+            obs = ops.Observer("forward", "forward-store-0-destination-sync-after", ID)
+            obs.queue = list(ops.operations(sample(), False))
+            with self.assertRaises(ValueError):
+                op = obs.queue[3 if mode == "order" else 0]
+                obs.begin(op.call, op.paths, (3, 4))
+                obs.end(-1 if mode == "failure" else 0)
+                obs.begin("fsync", obs.queue[0].paths, (3,))
+
+    def test_journal_prefix_and_three_verified_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged = root / ops.STAGED.relative_to("/")
+            staged.parent.mkdir(parents=True)
+            data = sample()
+            obs = ops.Observer("forward", "forward-accounts-after", ID, root)
+            for step in ("moving", "verified", "pinned", "accounts"):
+                if step != "moving":
+                    data["phase"] = "Verified"
+                if step == "pinned":
+                    data["graph"] = "1" * 64
+                if step == "accounts":
+                    data["accounts"] = "2" * 64
+                staged.write_text(json.dumps(data))
+                self.assertFalse(obs.begin("renameat", (ops.STAGED, ops.DATA), (1, 1)))
+                staged.rename(root / ops.DATA.relative_to("/"))
+                with patch.object(ops, "locations"):
+                    self.assertEqual(obs.end(0), step == "accounts")
+                if step == "moving":
+                    self.assertTrue(obs.queue)
+                    with self.assertRaises(ValueError):
+                        obs.begin("renameat", (ops.STAGED, ops.DATA), (1, 1))
+                    obs.queue.clear()
+
+    def test_layout_pin_changes_on_reordering_not_inode_numbers(self):
+        data = sample()
+        digest = ops.shape(data)
+        data["items"][0]["original"] = [1, 100]
+        self.assertEqual(ops.shape(data), digest)
+        data["items"].reverse()
+        self.assertNotEqual(ops.shape(data), digest)
+        data["items"].reverse()
+        data["moves"]["links"]["entries"].clear()
+        self.assertNotEqual(ops.shape(data), digest)
+
+    def test_stopped_entry_and_exit_emit_once_without_continuing(self):
+        for edge in ("before", "after"):
+            gdb = Mock()
+            gdb.selected_inferior.return_value.pid = 0
+            def execute(command, **kwargs):
+                if command.startswith("run "):
+                    gdb.selected_inferior.return_value.pid = 42
+                    return "Thread 1 hit Catchpoint 1 (call to syscall fsync)"
+                if command == "continue":
+                    return "Catchpoint 1 (returned from syscall fsync)"
+            gdb.execute.side_effect = execute
+            gdb.parse_and_eval.side_effect = lambda reg: 82 if reg == "$x8" else 0
+            observer = ops.Observer("forward", f"forward-store-0-source-sync-{edge}", ID)
+            observer.queue = [ops.Op("store-0-source-sync", "fsync", (Path("/var/lib"),))]
+            observer.pair = (0, 1)
+            with patch.dict("sys.modules", {"gdb": gdb}), patch.object(
+                    probe, "request", return_value=(["migrate"], observer, {})), patch.object(
+                    probe.os, "readlink", return_value="/var/lib"), patch.object(
+                    probe.cuts, "event") as event, patch.object(probe.time, "sleep"):
+                with self.assertRaisesRegex(ValueError, "host power cut missed"):
+                    probe.run()
+                event.assert_called_once_with("boundary", syscall="fsync", shape=None, edge=edge)
+                self.assertEqual(sum(c.args[0] == "continue" for c in gdb.execute.call_args_list),
+                                 int(edge == "after"))
+
+    def test_people_must_survive(self):
+        with patch.object(probe, "snapshot", return_value={"synthetic": 1}), patch.object(
+                host.entry, "read", return_value={"synthetic": 2}), patch.object(
+                host.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                host.verify_people(False)
+            run.return_value.stdout = b"wrong"
+            with self.assertRaises(ValueError):
+                host.verify_people(True)
+            run.return_value.stdout = b"PASS memories 0/2 faces 0/1\n"
+            host.verify_people(True)
+            self.assertEqual(len(run.call_args.kwargs["input"].splitlines()), 5)
+
+    def test_fd_paths(self):
+        regs = {0: 5, 2: 6}
+        words = {1: "old", 3: "new"}
+        paths, fds = probe.decode("renameat2", regs.get, words.get, lambda n: Path("/tmp") / str(n))
+        self.assertEqual((paths, fds), ((Path("/tmp/5/old"), Path("/tmp/6/new")), (5, 6)))
+
+    def test_require_real_reboot_same_disk_and_fixture(self):
+        evidence = [[dict(boot=NONCE, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
+                     dict(stage="cut", disk=PIN, offline=True, fresh=True, power_cut=True)],
+                    [dict(boot="c"*32, ok=True, people=True, baseline=21233,
+                          product=dict(legacy="active", candidate="inactive", pending=False)),
+                     dict(stage="recover", disk=PIN, offline=True)]]
+        seen = set()
+        host.check(CASE, evidence, seen)
+        with self.assertRaises(ValueError):
+            host.check(CASE, evidence, seen)
+        for row, index, key, value in ((0, 0, "edge", "before"), (0, 0, "syscall", "renameat"),
+                                       (0, 1, "power_cut", False), (1, 0, "boot", NONCE),
+                                       (1, 1, "disk", "d"*64), (1, 0, "people", False)):
+            altered = deepcopy(evidence)
+            altered[row][index][key] = value
+            with self.assertRaises(ValueError):
+                host.check(CASE, altered, set())
+
+
+if __name__ == "__main__":
+    unittest.main()

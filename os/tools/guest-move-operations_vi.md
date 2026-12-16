@@ -1,0 +1,59 @@
+# Điểm ngắt khi di chuyển trên máy ảo dùng một lần
+
+Dùng cùng #11241. Giữ các phép thử nhật ký, khôi phục, kiểm kê, thử lại
+và sức khỏe dịch vụ. Bộ này xác nhận lệnh gọi hệ thống và dữ liệu từng
+người khi khôi phục. Nó không tự xác nhận toàn bộ quá trình di chuyển.
+Chỉ dùng máy ảo ARM64 lamp-f3a7 cách ly với mạng loopback và dữ liệu giả
+sau S1 trên bản di chuyển đã ký. Tách riêng 21233 và 21434. Không dùng
+đĩa khách hàng. GDB có Python chỉ khởi chạy lệnh cập nhật chuẩn trong bản
+sao, không gắn vào tiến trình đang chạy hay sửa chương trình đã ký.
+
+Dùng bộ điều khiển máy ảo của guest_matrix.py với hai bước cut và recover
+và biên nhận PAI-CUT. Bộ điều khiển phải nhận tên dòng mới và chọn đúng
+ảnh đĩa. Chỉ tính máy ảo chạy trực tiếp. Thử một dòng trước khi chạy cả
+bộ. Hết giờ, thiếu lệnh gọi, tiến trình chết, dừng sai chỗ, thiếu hỗ trợ
+GDB hay giả lập đều không được tính. Chỉ chia sẻ kế hoạch và biên nhận.
+
+## Chuẩn bị
+
+1. Làm theo os/tools/guest-moves_vi.md ở quiet/guest-moves 63f8fd4d1b.
+   Đặt ví dụ đã biên dịch tại /opt/pai-bench/guest-people, lưu proof.key
+   và các tệp JSON trong /opt/pai-bench/people (0700) trên đĩa bản sao.
+   Dừng các dịch vụ ghi khi chụp. Cần Hermes với liên kết tuyệt đối nội
+   bộ và OpenClaw. Giữ nguyên kiểm tra máy ảo và mã băm bản đã ký.
+2. Tạo hai người và chụp before.json. Riêng 21233, chạy một lần
+   `python3 -B guest_move_gdb.py` trước khi chuyển để kiểm tra hai tác
+   nhân và lưu mã băm. Giữ ảnh đĩa sạch đã tắt cho chiều đi. Không lưu
+   dấu trong /run vì mỗi check.sh tự tạo dấu mới.
+3. Trên bản sao khác, kiểm tra điều kiện, chạy migrate, xác nhận dịch vụ,
+   chụp live.json, quên người đầu, chụp forgot.json, thêm ký ức cho người
+   còn lại rồi chụp written.json. Chạy `python3 -B guest_move_gdb.py`
+   để lấy plan.json. Giữ ảnh đã tắt cho chiều về. Mỗi dòng dùng một bản
+   sao mới. Không có liên kết cần đổi thì phần đó vẫn chưa được kiểm tra.
+
+## Chạy và đọc kết quả
+
+Trong os/tools trên máy chủ, đặt PIN là mã băm đầy đủ của phong bì đã ký,
+DRIVER là đường dẫn tuyệt đối tới bộ điều khiển máy ảo. Thử trước với
+`--only 21233-forward-store-0-rename-before` cho 21233. Mỗi lần dùng thư
+mục kết quả mới.
+
+```sh
+python3 -B guest_move_matrix.py run plan.json "$PIN" "$DRIVER" results
+```
+
+Kế hoạch gắn với số bản, mã băm và thứ tự kho cùng liên kết trong nhật ký.
+Kiểm tra trước và sau renameat2 với NOREPLACE, fsync thư mục đích và nguồn
+theo từng bộ mô tả tệp, symlinkat, fsync tạm, renameat thay liên kết và
+fsync cuối. Liên kết luôn đổi dưới tên cũ. Điểm sau đổi tên nhật ký vẫn
+ở trước lúc đồng bộ thư mục. Kiểm tra cả ba lần ghi Verified. Giữ các
+dòng nhật ký đã đồng bộ và nhánh hủy Reversing của #11241.
+
+Cắt điện máy ảo trong vòng 90 giây khi tiến trình đang dừng, rồi khởi động
+lại đúng đĩa để tự khôi phục. Không thay bằng dừng tiến trình. Cần mã khởi
+động mới, bản cũ, chỉ đích cũ hoạt động và không còn việc chờ. Chiều đi
+phải khớp before.json. Chiều về phải xác minh đủ năm lần chụp của Quiet,
+giữ việc quên người đầu và ghi mới của người còn lại. Đối chiếu requested.json
+với cả hai biên nhận mỗi dòng. Thiếu biên nhận, đổi thứ tự kho hay sai bản
+thì không tính. Giữ dòng lỗi và kế hoạch gốc. Kiểm kê ngoại tuyến và thử
+lại riêng trước khi kết luận.
