@@ -1693,8 +1693,10 @@ sau:
    nói rõ như trên) và dùng gì ("đèn của nó và việc nó có đang nói hay
    không"), và được dặn nói một câu ngắn bằng ngôn ngữ của cuộc trò chuyện, đủ mọi
    phần, không bỏ sót (kỹ năng làm gì, khi nào, dùng hay đọc gì: P2 của
-   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng và tên dịch vụ,
-   không thêm gì
+   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng, tên dịch vụ và
+   các từ được trích để khởi động kỹ năng, đủ từng từ (#10680: trên lamp-74ff,
+   15/12, mô hình chỉ nói lại "party" của người dùng thay vì cụm được giữ
+   "party time"), không thêm gì
    (`made_skill::in_their_language`; chủ đèn, 10/11, "đồng bộ luôn": không
    còn "Say exactly" bằng tiếng Anh với người nói tiếng Việt), không hỏi gì
    về việc bật:
