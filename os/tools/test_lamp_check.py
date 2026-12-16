@@ -73,7 +73,11 @@ class Runtime(unittest.TestCase):
             side_effect=[
                 "lamp-voice.service enabled\n",
                 "lamp-name.service loaded active running\n",
-                "disk.service loaded failed\n",
+                (
+                    "disk.service loaded failed\n"
+                    "lamp-body.service loaded failed\n"
+                    "pai-body.service loaded failed\n"
+                ),
             ],
         ) as command:
             self.assertEqual(
@@ -81,7 +85,7 @@ class Runtime(unittest.TestCase):
                 {
                     "enabled": ["lamp-voice.service"],
                     "active": ["lamp-name.service"],
-                    "failed": 1,
+                    "failed": 2,
                 },
             )
             for call in command.call_args_list:
@@ -268,7 +272,8 @@ def run(cmd, **kwargs):
         if cmd[1] == 'show':
             text = str((now - 500)*1000)
         elif cmd[-1] == '--state=failed':
-            text = ''
+            # Simulate the two office lamp failures in both phases.
+            text = 'run-rpc_pipefs.mount loaded failed failed' + chr(10) + 'smartmontools.service loaded failed failed'
         else:
             text = 'lampos.target' if phase == 'before' else 'pai.target'
             text += chr(10) + prefix + '-app@private-example.service'
