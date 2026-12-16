@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 from contextlib import closing
 
@@ -56,7 +57,8 @@ def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
     code, out, _ = run_cli(capsys, "hello", at)
     assert code == 0
     assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
-    assert f"export ROBOT={at}" in out
+    assignment = f"$env:ROBOT = '{at}'" if sys.platform == "win32" else f"export ROBOT={at}"
+    assert assignment in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
 
