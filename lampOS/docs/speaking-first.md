@@ -540,6 +540,17 @@ open until then:
   `say::tests::through_the_socket_a_note_that_may_end_unsaid_is_let_go`,
   `speak_up::tests::a_face_left_since_an_ask_only_once_gone_a_second`. No
   test runs the whole loop with it.
+- `{"outcome":"unsaid","why":"the brain chose to stay quiet"}` (#10683): a
+  skill's `note` nobody asked for is written as a moment
+  (`say::moment_turn`), and the second route offers the model
+  `stay_quiet` on that turn alone (every other turn leaves it out,
+  `second_provider::withheld`). The model's call of it, never its words,
+  ends the turn after its round; with none of its words out the route
+  tells the coordinator (`ProviderOutput::StayedQuiet`) and the say,
+  already begun, is answered `unsaid` in place of `dropped`. The journal
+  says `the model called stay_quiet: the moment ends here, unsaid`. Tests:
+  `second_provider::tests::a_moment_the_model_leaves_unsaid_ends_unsaid`,
+  `coordinator::tests::say::a_moment_the_model_left_unsaid_by_its_call_is_unsaid`.
 
 **The asker's cancel**: while it waits for the outcome, the asker may
 write `{"cancel":true}` on the same connection (`say::CANCEL_LINE`). Still

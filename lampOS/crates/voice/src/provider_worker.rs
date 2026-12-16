@@ -1308,6 +1308,13 @@ pub enum ProviderOutput {
     MakeWaiting {
         request: u64,
     },
+    /// A moment's turn `request` (`say::moment_turn`, #10683) ended with the
+    /// model's `stay_quiet` call and none of its words out: its say is
+    /// answered `unsaid` (`say::STAYED_QUIET`). Sent just before the turn's
+    /// end, by the second route only.
+    StayedQuiet {
+        request: u64,
+    },
     /// With the make's one run path (always on, #7418):
     /// how many voice makes run now in the worker, `count`, sent as it
     /// changes. A make counts from its work's start until the work
@@ -1721,6 +1728,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
+        | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };
         request.is_none_or(|request| request > retired_through)
