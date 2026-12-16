@@ -1,4 +1,4 @@
-name: Physical AI virtual lamp bundles
+name: PhysicalAI virtual lamp bundles
 
 # Build and test both platforms before publication. Only a manual main run
 # with an explicit draft tag can upload. The release owner publishes later.
@@ -56,7 +56,7 @@ concurrency:
 
 jobs:
   bundle:
-    name: Physical AI virtual lamp bundle — ${{ matrix.platform }}
+    name: PhysicalAI virtual lamp bundle — ${{ matrix.platform }}
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +143,7 @@ jobs:
 
   # The only job that may write: it runs no code of the checkout, it moves the built files.
   attach:
-    name: Physical AI virtual lamp bundle — on the kit's release
+    name: PhysicalAI virtual lamp bundle — on the kit's release
     needs: bundle
     if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
