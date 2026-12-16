@@ -26,7 +26,7 @@ audio order, turn cancellation, stage timings and monitor privacy checks are
 shared with local chat. Tool events, a missing Done or an unsplit piece over
 64 KiB fail the turn. The voice never retries the agent's work.
 
-Run `cargo test --locked -p pai-voice --lib agent_reply` from `lampOS` for
+Run `cargo test --locked -p pai-voice --lib agent_reply` from `os/` for
 the host tests. They exercise the service boundary with a scripted adapter.
 
 Due reminders on this route go directly to speech after the standard

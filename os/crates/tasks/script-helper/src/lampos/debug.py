@@ -137,7 +137,7 @@ _TAG_KEY = os.urandom(16)
 
 def on() -> bool:
     """Read at each frame, so setting LAMPOS_LOG in a running program takes effect."""
-    return os.environ.get("LAMPOS_LOG", "").strip().lower() == "debug"
+    return os.environ.get("PAI_LOG", os.environ.get("LAMPOS_LOG", "")).strip().lower() == "debug"
 
 
 def _decided(key: str) -> bool:

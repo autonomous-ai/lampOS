@@ -1,8 +1,8 @@
 # Pose (#4135): "get lower", "sit down", "back to normal". Started by its
 # tool alone: no trigger and no [ask], since a person asked. Each call asks
 # the body's stand once on `body/stand_asked`, a percent of the lamp's own
-# stand, kept until the next ask or power-up. lamp-skills publishes it only
-# with the asked stand, as lamp-body reads it only with that switch.
+# stand, kept until the next ask or power-up. pai-skills publishes it only
+# with the asked stand, as pai-body reads it only with that switch.
 needs = ["voice", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
 kind = "core"

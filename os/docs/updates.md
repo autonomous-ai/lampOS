@@ -896,6 +896,8 @@ workflow change.
 
 ## On the lamp
 
+A change to `/etc/asound.conf` restarts the voice service belonging to the installed target. The same identity is used to skip a restart if the file was left unchanged. Body retry messages name the actual unit on either generation. Before switching, the updater runs the matching skills executable in each build folder (`lamp-skills` or `pai-skills`). A missing candidate executable blocks the switch.
+
 The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks. Systemd may report both setup names in either order only when the old name links directly to the new one. The updater also checks drop-ins under both names and prefixes.
 
 ### One round
@@ -3010,10 +3012,11 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `/run` (for the tmpfiles) and `/usr/local/libexec`, the update key
   read-only, no network.
 - **Head pins follow their readers (#2948).** The product unit `pai-controls.service`
-  reads `/etc/pai/controls/controls-pins.json`. The updater’s compatibility
-  check in `head_touch.rs` still names `lamp-controls.service`, `lamp-voice.service`,
-  `lamp-expression.service` and `lamp-body.service`. The following rules
-  describe that older layout. When the signed settings carry
+  reads `/etc/pai/controls/controls-pins.json`. The updater selects the matching
+  layout in `head_touch.rs` from the Controls unit. For `pai-controls.service`
+  it checks `pai-voice.service`, `pai-expression.service` and `pai-body.service`
+  with `PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` and `PAI_BUS_ROOT` (default
+  `/run/pai-bus`). The following example uses the older `lamp-controls.service` layout. When the signed settings carry
   `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
   path, build-owned pins keep
   `legacy_head: true` with old Voice and Expression units. Only the complete
@@ -4483,6 +4486,8 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped
 writers and a private staging parent. A copy must have independent files and
@@ -4581,6 +4586,8 @@ A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
+
+Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
 
 The original `lamp-update-apply.service` keeps its shipped permissions.
 After cutover, `pai-settings-stage.service` runs the same fixed executable

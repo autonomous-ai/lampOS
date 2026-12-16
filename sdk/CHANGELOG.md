@@ -32,6 +32,8 @@ The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types
 For one release, existing names and the new names reach the same stream or service.
 MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
 
+The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
+
 ## 0.1.113rc3 · release candidate 3
 
 - `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.

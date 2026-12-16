@@ -454,7 +454,7 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     }
     assert!(
         ns_text(&codex_install::ENGINE, Shown::default())
-            .contains("\nLAMP_HERMES_TOKEN=$T\nexport PAI_HERMES_TOKEN\nunset T\n")
+            .contains("\nPAI_HERMES_TOKEN=$T\nexport PAI_HERMES_TOKEN\nunset T\n")
     );
     let claude = ns_text(&claude_install::ENGINE, Shown::default());
     for word in [

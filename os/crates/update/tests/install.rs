@@ -470,7 +470,7 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
             .lines()
             .filter(|line| !line.starts_with('#'))
             .collect::<Vec<_>>(),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
 
     // Users, the tmpfiles, enabled; never started, and setup's marker never written.
@@ -7771,7 +7771,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
     // A wrong /etc/timezone, a zone the lamp's zone data lacks, never
     // replaces a good file: schedule would not start on it (the reviewer).
@@ -7781,7 +7781,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
     assert!(
         lamp.said.iter().any(|line| line.contains(
@@ -7796,7 +7796,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=America/New_York", "LAMP_UTC_OFFSET_MINUTES=0"]
+        ["PAI_ZONE=America/New_York", "PAI_UTC_OFFSET_MINUTES=0"]
     );
     assert!(
         lamp.said
@@ -7807,19 +7807,23 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     );
     // Once it names the saved zone, the file is the lamp's: kept as it is.
     let kept = "# by hand\nLAMP_ZONE=America/New_York\nLAMP_UTC_OFFSET_MINUTES=-240\n";
-    fs::write(lamp.on("/etc/pai/zone.env"), kept).unwrap();
-    lamp.said.clear();
-    lamp.install().unwrap();
-    assert_eq!(
-        fs::read_to_string(lamp.on("/etc/pai/zone.env")).unwrap(),
-        kept
-    );
-    assert!(
-        !lamp
-            .said
-            .iter()
-            .any(|line| line.contains("follows the zone"))
-    );
+    let renamed = kept.replace("LAMP_", "PAI_");
+    let mixed = format!("{renamed}LAMP_ZONE=UTC\n");
+    for kept in [kept, renamed.as_str(), mixed.as_str()] {
+        fs::write(lamp.on("/etc/pai/zone.env"), kept).unwrap();
+        lamp.said.clear();
+        lamp.install().unwrap();
+        assert_eq!(
+            fs::read_to_string(lamp.on("/etc/pai/zone.env")).unwrap(),
+            kept
+        );
+        assert!(
+            !lamp
+                .said
+                .iter()
+                .any(|line| line.contains("follows the zone"))
+        );
+    }
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice
@@ -10558,6 +10562,96 @@ fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, Str
         &mut lamp.host,
         &mut |_| {},
     )
+}
+
+#[test]
+fn direct_install_checks_the_store_before_writes_and_ignores_the_backup_afterwards() {
+    let mut lamp = Lamp::new(188, &[]);
+    let old = lamp.on("/etc/lampOS/skills");
+    let new = lamp.on("/etc/pai/skills");
+    fs::create_dir_all(&old).unwrap();
+    let run = |lamp: &mut Lamp| {
+        install::install_with_robot(
+            &lamp.config,
+            None,
+            &mut lamp.channel,
+            &mut lamp.host,
+            &mut |_| {},
+        )
+    };
+    for settings in [
+        "LAMP_SKILLS_STORE=off",
+        "PAI_SKILLS_STORE=off",
+        "LAMP_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+    ] {
+        fs::write(old.join("store.env"), settings).unwrap();
+        assert!(run(&mut lamp).unwrap_err().contains("Store"));
+        assert!(!new.join("store.env").exists());
+        assert!(!lamp.on("/etc/systemd/system/pai.target").exists());
+        assert!(!lamp.on("/etc/pai/robot.toml").exists());
+    }
+    fs::write(old.join("store.env"), "LAMP_SKILLS_STORE=on").unwrap();
+    fs::write(
+        old.join("store-key.pub"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    )
+    .unwrap();
+    run(&mut lamp).unwrap();
+    assert_eq!(
+        pai_skills::package::store_keys(
+            &lamp.on("/var/lib/pai/skills"),
+            &new.join("store-key.pub")
+        )
+        .unwrap(),
+        vec![[0; 32]]
+    );
+    fs::write(old.join("store.env"), "LAMP_SKILLS_STORE=off").unwrap();
+    fs::write(old.join("store-key.pub"), "invalid backup").unwrap();
+    run(&mut lamp).unwrap();
+    assert_eq!(
+        pai_skills::package::store_key(&new.join("store-key.pub")).unwrap(),
+        [0; 32]
+    );
+}
+
+#[test]
+fn the_first_install_keeps_legacy_robot_identity_and_sysstat_consent() {
+    let mut lamp = Lamp::new(188, &[]);
+    let old = lamp.on("/etc/lampOS");
+    fs::create_dir_all(&old).unwrap();
+    let facts = SMALL_ROBOT.split("[light]").next().unwrap();
+    fs::write(old.join("robot.toml"), facts).unwrap();
+    assert!(lamp.install().unwrap_err().contains("ROBOT.md"));
+    fs::write(old.join("ROBOT.md"), SMALL_WORDS).unwrap();
+    fs::write(old.join("sysstat-on"), "").unwrap();
+    let daily = lamp.on("/var/log/sysstat/sa18");
+    fs::create_dir_all(daily.parent().unwrap()).unwrap();
+    fs::write(&daily, "kept").unwrap();
+    lamp.install().unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on("/etc/pai/robot.toml")).unwrap(),
+        facts
+    );
+    assert_eq!(
+        fs::read_to_string(lamp.on("/etc/pai/ROBOT.md")).unwrap(),
+        SMALL_WORDS
+    );
+    let parts = lamp.on("/etc/pai/parts");
+    assert!(parts.join("voice").is_file());
+    assert_eq!(fs::read_dir(parts).unwrap().count(), 1);
+    assert!(lamp.on(install::SYSSTAT_ON_PATH).is_file());
+    for rule in install::SYSSTAT_DROPINS {
+        assert!(
+            fs::read_to_string(lamp.on(rule))
+                .unwrap()
+                .contains("ConditionPathExists=/etc/pai/sysstat-on")
+        );
+    }
+    assert!(daily.is_file());
+    assert!(sysstat_removal(&lamp).is_empty());
+    fs::remove_file(lamp.on(install::SYSSTAT_ON_PATH)).unwrap();
+    lamp.install().unwrap();
+    assert!(!lamp.on(install::SYSSTAT_ON_PATH).exists());
 }
 
 #[test]

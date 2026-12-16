@@ -1,18 +1,18 @@
 #!/bin/zsh
 # #2839's lamp check: a spoken sign-in's code is told once, and once more only when asked for again.
-# With a stand-in Harness (lamp-tasks-harness-fixture's `code_flow`, its code held by `code_hold_until` until this
+# With a stand-in Harness (pai-tasks-harness-fixture's `code_flow`, its code held by `code_hold_until` until this
 # script lets the question come), so nothing signs in for real. The stand-in is put in as ask-again.sh's is, through
-# stand-in.sh's /run drop-ins, put back when this ends (and by a reboot). Counts lamp-tasks' journal lines
+# stand-in.sh's /run drop-ins, put back when this ends (and by a reboot). Counts pai-tasks' journal lines
 # `code handed to a start` and `code claimed` (#4112): one telling each, never the digits.
 # PLAYS SOUND IN THE ROOM. About 2 minutes. Needs `sudo -n` on the lamp and the lamp's voice quiet for 45 s.
-# argv: LABEL FIXTURE, FIXTURE being an ARM64 lamp-tasks-harness-fixture from the same build as the lamp's parts.
+# argv: LABEL FIXTURE, FIXTURE being an ARM64 pai-tasks-harness-fixture from the same build as the lamp's parts.
 # TASKS=PATH (optional), as for ask-again.sh.
 # Prints PASS or FAIL for: the code told, told once (still one 20 s later), told again when asked (two),
 # still two 20 s later, and the question after the release.
 cd "${0:A:h}" || exit 9
 . ./settings.sh
 L=${1:?LABEL}
-FIXTURE=${2:?FIXTURE: an ARM64 lamp-tasks-harness-fixture}
+FIXTURE=${2:?FIXTURE: an ARM64 pai-tasks-harness-fixture}
 [[ -f $FIXTURE ]] || { echo "no file at $FIXTURE" >&2; exit 2; }
 [[ -z ${TASKS:-} || -f $TASKS ]] || { echo "no file at TASKS=$TASKS" >&2; exit 2; }
 RATE=${LAMP_SAY_RATE:-185}
@@ -28,8 +28,8 @@ line() {  # VOICE TEXT: say it from this Mac's speaker, made once and kept
   print "$(date +%H:%M:%S) PLAY $1: $2" | tee -a "$OUT"
   afplay "$f"
 }
-journal() {  # the voice's and lamp-tasks' lines since this run began
-  ./lamp_ssh "sudo -n journalctl -u lamp-voice -u lamp-tasks --since @$START --no-pager -o short-iso" </dev/null
+journal() {  # the voice's and pai-tasks' lines since this run began
+  ./lamp_ssh "sudo -n journalctl -u pai-voice -u pai-tasks --since @$START --no-pager -o short-iso" </dev/null
 }
 told() {  # how many times the voice has been handed the code since this run began
   journal | grep -cE -- "$TOLD"
@@ -51,9 +51,9 @@ print -r -- "{\"login\":{\"code_flow\":true,\"code_hold_until\":\"$REMOTE/releas
   ./lamp_ssh "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
 SETUP_ENV="PLAYED_REMOTE=$REMOTE"
 if [[ -n ${TASKS:-} ]]; then
-  print "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
-  ./lamp_ssh "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9
-  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/lamp-tasks"
+  print "pai-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
+  ./lamp_ssh "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
+  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/pai-tasks"
 fi
 
 put_back() {

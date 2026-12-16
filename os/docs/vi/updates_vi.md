@@ -76,6 +76,10 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
+Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Vì cả hai dịch vụ Store mặc định bật, quá trình đổi tên dừng nếu gặp `LAMP_SKILLS_STORE=off`, khai báo mâu thuẫn hoặc tệp cài đặt không nhận diện được. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
+
+Khi `/etc/asound.conf` thay đổi, trình cập nhật khởi động lại dịch vụ giọng nói theo target đã cài. Nếu tệp không đổi, trình cập nhật dùng cùng tên dịch vụ để bỏ qua lần khởi động lại. Thông báo thử khởi động lại phần thân dùng tên thực tế trên cả hai phiên bản. Trước khi chuyển, trình cập nhật chạy đúng chương trình kiểm tra kỹ năng trong từng thư mục bản dựng (`lamp-skills` hoặc `pai-skills`). Nếu thiếu chương trình của bản mới, quá trình chuyển sẽ dừng.
+
 Trình cập nhật theo dõi dịch vụ `lamp-` và `pai-` theo cùng tên bộ phận. Trước khi kiểm tra giọng nói hoặc khởi động dịch vụ mới bật, trình cập nhật xác định target đã cài. Để tiếp tục phục vụ điện thoại sau khi thiết lập xong, tệp đánh dấu, tệp dịch vụ và thuộc tính systemd đã nạp phải khớp với phiên bản đã cài. Nếu có cấu hình ghi đè lạ, dịch vụ vẫn phải khởi động lại và qua kiểm tra sức khỏe như thường lệ. Systemd có thể báo cả hai tên dịch vụ thiết lập theo thứ tự bất kỳ chỉ khi tên cũ liên kết trực tiếp tới tên mới. Trình cập nhật cũng kiểm tra cấu hình bổ sung theo cả hai tên và tiền tố.
 
 Các hàm sao chép và kiểm tra ngoại tuyến trong `crates/update/src/migration`
@@ -188,6 +192,8 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
+
 Dịch vụ `lamp-update-apply.service` giữ nguyên quyền đã phát hành. Sau
 khi chuyển, `pai-settings-stage.service` chạy cùng chương trình và giao
 thức nhưng được ghi `/var/lib/pai` thay cho `/var/lib/lampOS`. Cả hai
@@ -198,7 +204,15 @@ với đích đã cài và từ chối khi việc chuyển đổi chưa hoàn t�
 Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
 `/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
-`LAMP_HERMES_GATEWAY` từ cấu hình riêng.
+`LAMP_HERMES_GATEWAY` và `LAMP_SKILL_DEFAULT_AGENT` từ cấu hình riêng.
+Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
+`PAI_SKILL_DEFAULT_AGENT`.
+
+Với `pai-controls.service`, trình cập nhật kiểm tra
+`/etc/pai/controls/controls-pins.json` cùng `pai-voice.service`,
+`pai-expression.service` và `pai-body.service`. Các biến tương ứng là
+`PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` và `PAI_BUS_ROOT` (mặc định
+`/run/pai-bus`). Với `lamp-controls.service`, trình cập nhật dùng bộ tên cũ.
 
 Trước khi ghi, trình cài đối chiếu cấu hình chân của Controls với cả bốn
 dịch vụ đọc tín hiệu. Khi cập nhật, tên Controls xác định nhóm dịch vụ,

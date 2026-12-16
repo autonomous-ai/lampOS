@@ -1730,7 +1730,9 @@ fn command(config: &AppsConfig, name: &str, entry: &str) -> Command {
 fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
     command(&shared.config.apps, name, entry)
         .env("ROBOT", shared.lamp_address())
+        // Existing deployed programs may still read the previous name.
         .env("PAI_APP", name)
+        .env("LAMP_APP", name)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

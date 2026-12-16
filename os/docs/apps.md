@@ -337,7 +337,7 @@ helper takes it once, by its own cgroup. Ops on pai-control's admin socket:
 
 ### The app socket
 
-Both app templates set `PAI_APP_SOCKET` and `LAMP_APP_SOCKET` to
+The Python launcher for both app templates sets `PAI_APP_SOCKET` and `LAMP_APP_SOCKET` to
 `/run/pai-apps/apps.sock`. Inside the app's private `/run`, the same folder
 is bound read-only at `/run/pai-apps` and `/run/lampos-apps` so older helpers
 with a fixed path still reach the same socket. The cgroup check is unchanged.

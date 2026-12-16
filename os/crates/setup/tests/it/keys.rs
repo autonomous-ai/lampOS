@@ -449,7 +449,7 @@ fn the_helpers_units_are_as_the_helper_reads_them() {
         keys::FOLDER
     )));
     assert!(unit.contains("User=root\n"));
-    assert!(unit.contains("ConfigurationDirectory=lampOS/voice/own\n"));
+    assert!(unit.contains("ConfigurationDirectory=pai/voice/own\n"));
     assert!(unit.contains("ConfigurationDirectoryMode=0700\n"));
     assert!(unit.contains("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n"));
     assert!(!unit.contains("PrivateNetwork=yes"));
@@ -994,7 +994,7 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
         }
     }
     naming.sort();
-    assert_eq!(naming, ["pai-voice.service", "own-keys-voice.conf"]);
+    assert_eq!(naming, ["own-keys-voice.conf", "pai-voice.service"]);
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));

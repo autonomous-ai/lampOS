@@ -101,7 +101,7 @@ impl Camera {
         } else {
             ("v4l2", "/dev/video0")
         };
-        let device = std::env::var("PAI_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
+        let device = pai_env::var("PAI_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
         let (format, device, rate) = input_of(format, &device);
         let mut child = match ffmpeg_command(format, &device, rate, &self.sight).spawn() {
             Ok(child) => child,

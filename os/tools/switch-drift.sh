@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Which of a lamp's voice switches differ from the product's, or from another
-# lamp's. Read-only on every lamp: it reads the running lamp-voice's
+# lamp's. Read-only on every lamp: it reads the running pai-voice's
 # environment and the updater's record of the build, and changes nothing.
 #
 #   switch-drift.sh LAMP [--against product|LAMP2]

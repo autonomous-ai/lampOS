@@ -2055,6 +2055,19 @@ pub struct Install {
 }
 
 impl Install {
+    fn first_layout_install(&self) -> Result<bool, String> {
+        match self.on("/etc/systemd/system/pai.target").symlink_metadata() {
+            Ok(m) if m.is_file() => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                if !crate::setup_lifecycle::plain(&self.root, Path::new("etc/lampOS")) {
+                    return Err("unsafe legacy configuration directory".into());
+                }
+                Ok(true)
+            }
+            _ => Err("cannot verify installed product target".into()),
+        }
+    }
+
     fn on(&self, path: &str) -> PathBuf {
         on(&self.root, path)
     }
@@ -2111,6 +2124,7 @@ pub fn install_with_robot(
         made,
         own,
         profile,
+        store_key,
     } = before_units(config, source, channel, host, say)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
 
@@ -2140,6 +2154,32 @@ pub fn install_with_robot(
         say(&line);
     }
 
+    if let Some(bytes) = store_key {
+        put(
+            &config.root,
+            "/etc/pai/skills/store-key.pub",
+            &bytes,
+            0o644,
+            &mut changed,
+        )?;
+    }
+    // The region job can replace both sysstat rules and remove daily files
+    // immediately after installation. Carry the old opt-in before either.
+    if config.first_layout_install()? {
+        let legacy = config.on("/etc/lampOS/sysstat-on");
+        let new = config.on(SYSSTAT_ON_PATH);
+        if legacy.is_symlink() || new.is_symlink() {
+            return Err("linked sysstat opt-in".into());
+        }
+        if legacy.try_exists().map_err(|e| e.to_string())? {
+            if !legacy.is_file() {
+                return Err("invalid legacy sysstat opt-in".into());
+            }
+            if !new.try_exists().map_err(|e| e.to_string())? {
+                put(&config.root, SYSSTAT_ON_PATH, b"", 0o644, &mut changed)?;
+            }
+        }
+    }
     profile
         .place(config, &mut changed)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
@@ -2312,9 +2352,13 @@ pub fn install_with_robot(
     let saved = saved_zone(config);
     let written = fs::read_to_string(config.on(ZONE_PATH)).ok();
     let written_zone = written.as_deref().and_then(|text| {
-        text.lines()
-            .find_map(|line| line.strip_prefix("LAMP_ZONE="))
-            .map(str::trim)
+        // Match pai-env: prefer the new spelling even if both are present.
+        ["PAI_ZONE=", "LAMP_ZONE="].into_iter().find_map(|key| {
+            text.lines()
+                .rev()
+                .find_map(|line| line.strip_prefix(key))
+                .map(str::trim)
+        })
     });
     let differs = written.is_some()
         && saved
@@ -2343,7 +2387,7 @@ pub fn install_with_robot(
         let text = format!(
             "# The lamp's zone, for schedule and skills (docs/install.md).\n\
              # Written by lamp-update install from the system's zone; setup writes it again.\n\
-             LAMP_ZONE={zone}\nLAMP_UTC_OFFSET_MINUTES={offset}\n"
+             PAI_ZONE={zone}\nPAI_UTC_OFFSET_MINUTES={offset}\n"
         );
         put(
             &config.root,
@@ -2474,10 +2518,28 @@ pub fn not_the_builds_updater(
     ))
 }
 
+fn legacy_store_key(config: &Install) -> Result<Option<Vec<u8>>, String> {
+    let why = "cannot safely carry the factory Store public key";
+    let old = config.on("/etc/lampOS/skills/store-key.pub");
+    let new = config.on("/etc/pai/skills/store-key.pub");
+    let bytes = match crate::regular_file::read(&old, 4096) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(why.into()),
+    };
+    manifest::read_public_key(std::str::from_utf8(&bytes).map_err(|_| why)?).map_err(|_| why)?;
+    match crate::regular_file::read(&new, 4096) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(bytes)),
+        Ok(current) if current == bytes => Ok(None),
+        _ => Err(why.into()),
+    }
+}
+
 /// What install has when it comes to the units: the build, the records
 /// and their lock, held to the end, the state, and what it changed.
 struct Early {
     profile: profile::Profile,
+    store_key: Option<Vec<u8>>,
     manifest: Manifest,
     records: Records,
     lock: crate::records::Lock,
@@ -2505,6 +2567,12 @@ fn before_units(
     let lock = records
         .lock()
         .map_err(|error| format!("another lamp-update is running: {error}"))?;
+    let store_key = if config.first_layout_install()? {
+        crate::migration::inventory::check_store(&config.root, false)?;
+        legacy_store_key(config)?
+    } else {
+        None
+    };
     let profile = profile::Profile::load(config, source)?;
     // The base units below replace the installed ones, but local drop-ins
     // survive. Refuse an unknown or conflicting head reader before any
@@ -2638,6 +2706,7 @@ fn before_units(
 
     Ok(Early {
         profile,
+        store_key,
         manifest,
         records,
         lock,

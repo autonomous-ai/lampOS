@@ -18,7 +18,7 @@ takes: `lamp-skill.json` first, then every file as `NAME/path`, sorted,
 byte for byte as the SDK's `lamp skill push` packs a skill. It is unsigned: the Store
 signs it at approval (`lamp-skill.sig`).
 
-The checks are lamp-skills' `app_package` reader's (crates/skills/src/
+The checks are pai-skills' `app_package` reader's (crates/skills/src/
 app_package.rs), less the signature, and each companion skill is checked
 as the SDK's `lamp skill check` checks a folder. The Store runs the same reader and
 says its own reason for anything this misses.
@@ -67,7 +67,7 @@ MOST_SETTINGS = 16
 MOST_ASSETS = 20
 ASSET_RATE = 24_000
 ASSET_MOST_FRAMES = 240_000
-# lamp-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -30 dBFS RMS.
+# pai-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -30 dBFS RMS.
 ASSET_PEAK_DBFS = -12.0
 ASSET_LOUDEST_DBFS = -30.0
 ASSET_WINDOW = 240
@@ -211,7 +211,7 @@ def _language_ok(key: str) -> bool:
 
 
 def _help_errors(help_: object) -> list[str]:
-    """`help` as the robot and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    """`help` as the robot and the Store take it (`pai_msgs::app_help::help_ok`, the Store's own words): English is
     required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
     link. Empty is no help."""
     if not isinstance(help_, dict):
@@ -350,7 +350,7 @@ def path_errors(path: str) -> str | None:
 
 
 def asset_error(data: bytes) -> str | None:
-    """A WAV as lamp-voice's `decode_sound_with_limit` takes it."""
+    """A WAV as pai-voice's `decode_sound_with_limit` takes it."""
     try:
         with wave.open(io.BytesIO(data), "rb") as clip:
             shape = (clip.getsampwidth(), clip.getnchannels(), clip.getframerate())
@@ -484,7 +484,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
 
 
 def read_tar(data: bytes, report: Report) -> tuple[dict[str, Any] | None, dict[str, bytes]]:
-    """A package's tar read as lamp-skills reads it: plain files only, the
+    """A package's tar read as pai-skills reads it: plain files only, the
     manifest and signature beside one folder, no gzip, nothing twice."""
     if len(data) > MOST_PACKAGE_BYTES:
         report.errors.append(f"more than {MOST_PACKAGE_BYTES} bytes: too big for an app")

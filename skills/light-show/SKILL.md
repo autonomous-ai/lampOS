@@ -22,7 +22,7 @@ cannot keep time with a song: "music" is a show to play beside one. Talk to
 the lamp while it plays and the show stops, so that it can listen; asked
 again while it plays, it says it is still playing.
 
-With the ring's light requests (`LAMP_LIGHT_REQUESTS=on`) the show is the
+With the ring's light requests (`PAI_LIGHT_REQUESTS=on`) the show is the
 ring's skill light over yours, which is never touched, and its breaths
 move; without them, each colour is set through the actions part, steady,
 and your light is set back as it was at the end.

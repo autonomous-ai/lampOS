@@ -226,7 +226,7 @@ const BLOCK_WAIT: Duration = Duration::from_millis(50);
 /// `PAI_SIM_SPEAKER=silent`: nothing of the lamp is heard on this computer. Spoken lines and clips take the time of a lamp's with no
 /// engine, a stream's blocks are counted, the page is sent none, and the real voice plays onto the bus (main.rs).
 pub fn silent() -> bool {
-    std::env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value == "silent")
+    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value == "silent")
 }
 
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
@@ -1594,16 +1594,24 @@ mod tests {
                 .unwrap();
         }
         // The players are found on PATH only: with this one, none of the computer's own can start.
-        let started = |speaker: &str| {
+        let started = |speaker: Option<&str>, previous: Option<&str>| {
             let _ = std::fs::remove_file(&spawned);
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            let old = "LAMP_SIM_SPEAKER";
+            command.env_remove(old).env_remove("PAI_SIM_SPEAKER");
+            if let Some(value) = previous {
+                command.env(old, value);
+            }
+            if let Some(value) = speaker {
+                command.env("PAI_SIM_SPEAKER", value);
+            }
+            let status = command
                 .args([
                     "--exact",
                     "voice::tests::a_line_a_clip_and_a_stream",
                     "--ignored",
                 ])
                 .env("PATH", &dir)
-                .env("PAI_SIM_SPEAKER", speaker)
                 .env(PLAYERS_ASKED, "1")
                 .stdout(std::process::Stdio::null())
                 .status()
@@ -1611,9 +1619,11 @@ mod tests {
             assert!(status.success());
             std::fs::read_to_string(&spawned).unwrap_or_default()
         };
-        assert_eq!(started("silent"), "", "a player started on a silent lamp");
+        assert_eq!(started(Some("silent"), None), "");
+        assert_eq!(started(None, Some("silent")), "");
+        assert_eq!(started(Some("silent"), Some("host")), "");
         // Without it the same three start players, so the line above can fail.
-        let heard = started("");
+        let heard = started(Some(""), Some("silent"));
         assert!(
             heard.contains("say\n") && heard.matches("paplay\n").count() >= 2,
             "{heard}"

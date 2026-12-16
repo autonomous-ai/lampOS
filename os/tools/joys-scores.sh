@@ -5,17 +5,17 @@
 # sway's bars, and the glances or sways each skill would have asked for. Run on
 # the lamp as root, with someone at the Mac to play the tracks:
 #
-#   sudo EARS_MODEL=/opt/lampOS/ears/models/yamnet.onnx os/tools/joys-scores.sh laugh|music [--with-privacy-controls|--no-slide]
+#   sudo EARS_MODEL=/opt/pai/ears/models/yamnet.onnx os/tools/joys-scores.sh laugh|music [--with-privacy-controls|--no-slide]
 #
 # Nothing moves: the skill is never installed. The bus is recorded
 # (`ears/classes`, `voice/state`, `humans/faces/tracked`) while the sound
 # plays, and the recording is then replayed to the skill offline
-# (`lamp-skills test`) at noon, outside its quiet hours, to count what it would
-# have asked. lamp-ears runs with EARS_MODEL for the
-# run only, in a drop-in under /run, removed on any exit and lamp-ears
+# (`pai-skills test`) at noon, outside its quiet hours, to count what it would
+# have asked. pai-ears runs with EARS_MODEL for the
+# run only, in a drop-in under /run, removed on any exit and pai-ears
 # restarted.
 #
-# The scorer runs only on the privacy route, `LAMP_PRIVACY_CONTROLS=on`, which
+# The scorer runs only on the privacy route, `PAI_PRIVACY_CONTROLS=on`, which
 # Controls, Voice and Ears take together (privacy-switch.md): Ears alone on it
 # gets no lease from the voice and scores nothing. Without the flag it needs
 # the route on the lamp already, and changes no privacy setting. With
@@ -25,18 +25,18 @@
 # but whether a lamp runs on it is the first builder's call (switches.md).
 #
 # A lamp with no slide (lamp-4ace) takes `--no-slide` instead: the route
-# `LAMP_PRIVACY_CONTROLS=no-slide` in the same three drop-ins, on which Ears
+# `PAI_PRIVACY_CONTROLS=no-slide` in the same three drop-ins, on which Ears
 # scores only with the person's stored yes to room sounds (privacy-switch.md).
 # The tool never writes that yes: on `no-slide`, with the flag or already on
 # the lamp, it runs only when the person's own yes is in ROOM_SOUNDS, given in
 # setup, and otherwise touches nothing (a no leaves no file, as "never asked"
-# does; the reviewer's P2 on #2113). A yes lamp-ears can't read scores
+# does; the reviewer's P2 on #2113). A yes pai-ears can't read scores
 # nothing, and the 20 s check below says so.
 #
 # The model: `yamnet.onnx` with `yamnet.data` beside it, our own conversion
 # of Google's YAMNet (#6232, tools/yamnet-convert.sh), pinned by size and
 # SHA-256 in `crates/ears/src/classes.rs` and placed by the update at
-# /opt/lampOS/ears/models/ (deploy/product/models.json). A wrong file publishes
+# /opt/pai/ears/models/ (deploy/product/models.json). A wrong file publishes
 # `invalid_model`, and this script stops after 20 s with nothing measured.
 #
 # The recording (scores, face boxes and the voice's state; no sound, no
@@ -48,15 +48,15 @@
 # The sound is the person's to choose, free to use, its source noted beside
 # the numbers posted: a laugh track and a music track, each at least 2 min.
 #
-# The lamp's build must have `ears/classes` (#1923) and a lamp-skills that
+# The lamp's build must have `ears/classes` (#1923) and a pai-skills that
 # reads a dotted field (`scores.laughter`, #1920), with the skill's folder:
 # all three are on #1712's branch, none yet on main.
 #
 # Environment: EARS_MODEL (required), SKILL_DIR (../../skills/laugh-glance or
-# ../../skills/music-sway beside this), BUS (lamp-bus, from PATH), SKILLS
-# (lamp-skills, from PATH), BUS_ROOT (/run/lampos-bus), UNIT_DIR
+# ../../skills/music-sway beside this), BUS (pai-bus, from PATH), SKILLS
+# (pai-skills, from PATH), BUS_ROOT (/run/pai-bus), UNIT_DIR
 # (/run/systemd/system), ROOM_SOUNDS
-# (/var/lib/lampOS/consent/room-sounds.json), QUIET_S (120), TRACK_S (120), OVER_S (30),
+# (/var/lib/pai/consent/room-sounds.json), QUIET_S (120), TRACK_S (120), OVER_S (30),
 # KEEP_DIR (none: nothing kept),
 # SYSTEMCTL (systemctl); and for the tests, NOW_FILE (a file holding the wall
 # clock in ms) and SLEEP (sleep). Its own work is always a new folder from
@@ -79,11 +79,11 @@ case $ROW in
 esac
 HERE=$(cd "$(dirname "$0")" && pwd)
 SKILL_DIR=${SKILL_DIR:-$HERE/../../skills/$NAME}
-BUS=${BUS:-lamp-bus}
-SKILLS=${SKILLS:-lamp-skills}
-BUS_ROOT=${BUS_ROOT:-/run/lampos-bus}
+BUS=${BUS:-pai-bus}
+SKILLS=${SKILLS:-pai-skills}
+BUS_ROOT=${BUS_ROOT:-/run/pai-bus}
 UNIT_DIR=${UNIT_DIR:-/run/systemd/system}
-ROOM_SOUNDS=${ROOM_SOUNDS:-/var/lib/lampOS/consent/room-sounds.json}
+ROOM_SOUNDS=${ROOM_SOUNDS:-/var/lib/pai/consent/room-sounds.json}
 QUIET_S=${QUIET_S:-120} TRACK_S=${TRACK_S:-120} OVER_S=${OVER_S:-30}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 SLEEP=${SLEEP:-sleep}
@@ -95,23 +95,23 @@ now_ms() { if [[ -n ${NOW_FILE:-} ]]; then cat "$NOW_FILE"; else echo $(($(date 
 # against what the skill asks (#2383 moved Laugh glance's from 0.5 to 0.3).
 BAR=$(sed -nE 's/^above *= *([0-9.]+).*/\1/p' "$SKILL_DIR/skill.toml" | head -1)
 [[ -n $BAR ]] || { echo "$SKILL_DIR/skill.toml has no trigger bar (above)" >&2; exit 2; }
-command -v "$SKILLS" >/dev/null || { echo "SKILLS must name lamp-skills" >&2; exit 2; }
-# The replay reads the skill's fields as this lamp-skills does: one that
+command -v "$SKILLS" >/dev/null || { echo "SKILLS must name pai-skills" >&2; exit 2; }
+# The replay reads the skill's fields as this pai-skills does: one that
 # can't pass the skill's own recorded cases (a dotted field before #1920)
 # would count nothing and seem to answer (the reviewer on #2039).
 own=$("$SKILLS" test "$SKILL_DIR" 2>&1) && grep -q ' cases pass' <<<"$own" ||
   { echo "$SKILLS does not pass $NAME's own cases, so its replay would count nothing: $own" >&2; exit 2; }
-"$SYSTEMCTL" is-active -q lamp-ears.service || { echo "lamp-ears is not active; nothing done" >&2; exit 3; }
+"$SYSTEMCTL" is-active -q pai-ears.service || { echo "pai-ears is not active; nothing done" >&2; exit 3; }
 # The units restarted for the run, in this order: Ears alone, or the three
 # that take the privacy route together.
-UNITS=lamp-ears
+UNITS=pai-ears
 SET_ROUTE=$ROUTE
 if [[ -n $ROUTE ]]; then
-  UNITS="lamp-controls lamp-voice lamp-ears"
+  UNITS="pai-controls pai-voice pai-ears"
 else
-  ROUTE=$("$SYSTEMCTL" show -p Environment --value lamp-ears.service | tr ' ' '\n' | grep -oE '^LAMP_PRIVACY_CONTROLS=(on|no-slide)$' | tail -1 | cut -d= -f2 || true)
+  ROUTE=$("$SYSTEMCTL" show -p Environment --value pai-ears.service | tr ' ' '\n' | grep -oE '^PAI_PRIVACY_CONTROLS=(on|no-slide)$' | tail -1 | cut -d= -f2 || true)
   [[ -n $ROUTE ]] || {
-    echo "lamp-ears runs without LAMP_PRIVACY_CONTROLS=on or no-slide, which ears/classes needs (with Controls and Voice); nothing done. --with-privacy-controls (a lamp with a slide) or --no-slide turns the route on in all three for the run" >&2
+    echo "pai-ears runs without PAI_PRIVACY_CONTROLS=on or no-slide, which ears/classes needs (with Controls and Voice); nothing done. --with-privacy-controls (a lamp with a slide) or --no-slide turns the route on in all three for the run" >&2
     exit 3
   }
 fi
@@ -142,8 +142,8 @@ for unit in $UNITS; do
   DROPINS="$DROPINS $dropin"
   {
     echo '[Service]'
-    [[ -n $SET_ROUTE ]] && echo "Environment=LAMP_PRIVACY_CONTROLS=$SET_ROUTE"
-    [[ $unit == lamp-ears ]] && printf 'Environment=LAMP_EARS_CLASSES_MODEL=%s\n' "$EARS_MODEL"
+    [[ -n $SET_ROUTE ]] && echo "Environment=PAI_PRIVACY_CONTROLS=$SET_ROUTE"
+    [[ $unit == pai-ears ]] && printf 'Environment=PAI_EARS_CLASSES_MODEL=%s\n' "$EARS_MODEL"
     true
   } >"$dropin"
 done
@@ -151,13 +151,13 @@ done
 for unit in $UNITS; do "$SYSTEMCTL" restart "$unit.service"; done
 scored=0
 for _ in $(seq 20); do
-  if LAMP_BUS_ROOT=$BUS_ROOT "$BUS" latest ears/classes 2>/dev/null | grep -q '"scored"'; then scored=1; break; fi
+  if PAI_BUS_ROOT=$BUS_ROOT "$BUS" latest ears/classes 2>/dev/null | grep -q '"scored"'; then scored=1; break; fi
   "$SLEEP" 1
 done
-[[ $scored == 1 ]] || { echo "lamp-ears says no scores on ears/classes in 20 s (the model, or privacy$([[ $ROUTE == no-slide ]] && echo ", or a yes in $ROOM_SOUNDS lamp-ears can't read")); nothing measured" >&2; exit 4; }
+[[ $scored == 1 ]] || { echo "pai-ears says no scores on ears/classes in 20 s (the model, or privacy$([[ $ROUTE == no-slide ]] && echo ", or a yes in $ROOM_SOUNDS pai-ears can't read")); nothing measured" >&2; exit 4; }
 
 TOTAL=$((QUIET_S + TRACK_S + OVER_S))
-LAMP_BUS_ROOT=$BUS_ROOT "$BUS" record "$OUT/rec" ears/classes voice/state humans/faces/tracked --seconds $((TOTAL + 2)) >/dev/null 2>&1 &
+PAI_BUS_ROOT=$BUS_ROOT "$BUS" record "$OUT/rec" ears/classes voice/state humans/faces/tracked --seconds $((TOTAL + 2)) >/dev/null 2>&1 &
 RECORDER=$!
 "$SLEEP" 1
 echo "joys-scores $ROW: $QUIET_S s empty room, $TRACK_S s $TRACK, $OVER_S s a line over it"

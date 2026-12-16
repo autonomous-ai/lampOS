@@ -90,6 +90,28 @@ class InventoryTests(unittest.TestCase):
         self.assertNotIn(retired.name, {p.name for p in self.out.iterdir()})
         self.check_sums(self.out)
 
+    def test_package_check_uses_the_fresh_export_even_with_retired_cache_entries(self):
+        repo = Path(__file__).resolve().parents[2]
+        workflow = (repo / ".github/workflows/lampos-arm64.yml").read_text()
+        command = "bash tools/package-binaries.sh deploy/package-binaries.json arm64-out"
+        self.assertLess(workflow.index("--out os/arm64-out"), workflow.index(command))
+        self.assertLess(workflow.index(command), workflow.index("id: unit_smoke"))
+        retired = self.root / "target/release/lamp-retired"
+        retired.write_text("old executable")
+        retired.chmod(0o755)
+        self.export()
+        listing = self.root / "package-binaries.json"
+        check = ["bash", str(repo / "os/tools/package-binaries.sh"), str(listing)]
+        listing.write_text(json.dumps({"core": ["lamp-update", "lamp-current"]}))
+        stale = subprocess.run([*check, retired.parent], capture_output=True, text=True)
+        self.assertEqual(stale.returncode, 1)
+        self.assertIn("lamp-retired is built but in no list", stale.stderr)
+        subprocess.run([*check, self.out], check=True, capture_output=True)
+        listing.write_text(json.dumps({"core": ["lamp-update"]}))
+        missing = subprocess.run([*check, self.out], capture_output=True, text=True)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("lamp-current is built but in no list", missing.stderr)
+
     def test_cargo_fresh_current_target_is_an_accepted_cache_hit(self):
         for value in self.messages:
             value["fresh"] = True

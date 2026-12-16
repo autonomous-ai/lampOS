@@ -326,6 +326,9 @@ struct FakeSystemd {
 /// What [`FakeSystemd::at_call`] runs at each reload and restart.
 type AtCall = Box<dyn FnMut(&str) -> bool>;
 
+const PRODUCT_APPLY: &str = "pai-settings-stage.service";
+const PRODUCT_SDK: &str = "pai-sdk-refresh.service";
+
 impl FakeSystemd {
     fn cut_at(&mut self, call: &str) {
         if self.at_call.as_mut().is_some_and(|at| at(call)) {
@@ -469,7 +472,7 @@ impl Systemd for FakeSystemd {
     fn restart(&mut self, unit: &str) -> Result<(), String> {
         self.calls.borrow_mut().push(format!("restart {unit}"));
         self.cut_at(&format!("restart {unit}"));
-        if unit == apply::UNIT {
+        if matches!(unit, apply::UNIT | PRODUCT_APPLY) {
             return self.applier.as_mut().map_or(Ok(()), |applier| applier());
         }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
@@ -557,6 +560,24 @@ impl Systemd for FakeSystemd {
         self.calls.borrow_mut().push(format!("stop {unit}"));
         self.units.remove(unit);
         Ok(())
+    }
+
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Ok(format!(
+            "Id={PRODUCT_APPLY}\nLoadState=loaded\nFragmentPath=/etc/systemd/system/{PRODUCT_APPLY}\nDropInPaths=\nUnitFileState=static\n"
+        ))
+    }
+
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        self.writer_unit_properties()
+            .map(|text| text.replace(pai_update::writer_unit::UNIT, PRODUCT_SDK))
+    }
+
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        self.calls.borrow_mut().push(format!("start {PRODUCT_SDK}"));
+        self.writer
+            .as_mut()
+            .ok_or("this systemd cannot start the SDK unit")?()
     }
 
     fn writer_unit_properties(&mut self) -> Result<String, String> {
@@ -4303,6 +4324,48 @@ fn parts_files(lamp: &Lamp) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// A level-16 product may take the updater, never its first renamed
+/// product. Even a full signed grant cannot substitute for migration.
+#[test]
+fn a_level_16_climb_cannot_open_the_first_product_switch() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    lamp.config.updater = 16;
+    let old = lamp.own_build();
+    let parts = parts_files(&lamp);
+    let installed = lamp.state()["installed"].clone();
+    assert!(!installed.is_null());
+    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert_eq!(build.min_updater, Some(17));
+    let new = sha("lamp-update 2");
+    assert_eq!(
+        lamp.round(),
+        Outcome::Climbs {
+            sequence: 2,
+            needed: 17,
+            from: old,
+            to: new.clone()
+        },
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(parts_files(&lamp), parts);
+    lamp.config.updater = 17;
+    assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
+    for _ in 0..2 {
+        assert_eq!(
+            lamp.round(),
+            Outcome::Refused("first product rename requires the migration job".into()),
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(lamp.state()["installed"], installed);
+        assert_eq!(parts_files(&lamp), parts);
+        assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
+    }
+}
+
 /// #1680, the first builder's rule: an updater too old for a build takes
 /// the newer lamp-update it carries and nothing else; that one confirms
 /// itself, reads the same build again and takes the rest.
@@ -5682,11 +5745,11 @@ fn a_product_lamp_without_a_tmpfiles_record_takes_the_builds_tmpfiles() {
     let (mut lamp, tmpfiles) = lamp_with_settings();
     let at = lamp.root.join(TMPFILES_CONF.trim_start_matches('/'));
     fs::create_dir_all(at.parent().unwrap()).unwrap();
-    fs::write(&at, pai_update::install::TMPFILES).unwrap();
+    fs::write(&at, include_str!("fixtures/21233/lampos.conf.fixture")).unwrap();
     assert!(lamp.state()["settings"].get(TMPFILES_CONF).is_none());
     let new = format!(
         "{}d /run/lampos-new 0755 root root -\n",
-        pai_update::install::TMPFILES
+        include_str!("fixtures/21233/lampos.conf.fixture")
     );
     publish_settings(&mut lamp, 2, vec![Setting::new(TMPFILES_CONF, &new)]);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);

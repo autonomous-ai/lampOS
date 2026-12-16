@@ -1,7 +1,7 @@
-# From 10:00, the error from 60 s and held; lamp/health's last message at
+# From 10:00, the error from 60 s and held; robot/health's last message at
 # 200 s, good for 15 s; voice/state every 10 s from 200.5 s. It droops and
 # breathes pale at 90 s; the light is given back at 220.5 s, the first
-# message after the health ran out at 215 s (lamp-health stopped: the lamp
+# message after the health ran out at 215 s (pai-health stopped: the lamp
 # is not known to be unwell any more).
 clock = "10:00"
 

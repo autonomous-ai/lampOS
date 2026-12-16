@@ -3,7 +3,7 @@
 **How they were made.** Not on a lamp. Each case is the model's call of
 the tool, as `[[call_tool]]` in `expect.toml`.
 
-**Run** with `lamp-skills test skills/pose`.
+**Run** with `pai-skills test skills/pose`.
 
 | Case | What it holds |
 |---|---|

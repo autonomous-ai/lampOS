@@ -3,12 +3,12 @@
 # stand-in Harness, sourced by calendar.sh and email.sh with KIND (the run's name), ASK (the line played), PLAN (the
 # fixture's plan, its `show` the made-up answer) and WORDS (two words of that answer the lamp must say). The ask is
 # handed over to the computer's agent, the stand-in answers, and the lamp tells it back. Nothing reaches a real
-# Harness or account: lamp-tasks gets lamp-tasks-harness-fixture as its Harness (stand-in.sh) and a targets file for
+# Harness or account: pai-tasks gets pai-tasks-harness-fixture as its Harness (stand-in.sh) and a targets file for
 # the run, one alias, the voice's own, on the fixture's machine. Each prompt names the computer's agent.
 # The /run drop-ins are removed at the end of the test or by a reboot. Hand-overs fail while it runs.
 # PLAYS SOUND IN THE ROOM. About 4 minutes. Needs `sudo -n` on the lamp and the lamp's voice quiet for 45 s.
-# argv: LABEL FIXTURE, FIXTURE being an ARM64 lamp-tasks-harness-fixture (from a lampOS ARM64 run's artifact).
-# TASKS=PATH (optional): an ARM64 lamp-tasks from the same build, for a lamp whose own is older (as ask-again.sh).
+# argv: LABEL FIXTURE, FIXTURE being an ARM64 pai-tasks-harness-fixture (from a lampOS ARM64 run's artifact).
+# TASKS=PATH (optional): an ARM64 pai-tasks from the same build, for a lamp whose own is older (as ask-again.sh).
 # Prints PASS or FAIL for each step: asked to confirm (the lamp's own question before a hand-over, answered "Yes,
 # please." once its answer has played; passed too when it offers at once), offered (start_agent_task), handed over
 # (the stand-in's `new`), the answer read (its `show`), told (the news), and heard whole: not cut short, and both
@@ -17,7 +17,7 @@
 cd "${0:A:h}" || exit 9
 . ./settings.sh
 L=${1:?LABEL}
-FIXTURE=${2:?FIXTURE: an ARM64 lamp-tasks-harness-fixture}
+FIXTURE=${2:?FIXTURE: an ARM64 pai-tasks-harness-fixture}
 [[ -f $FIXTURE ]] || { echo "no file at $FIXTURE" >&2; exit 2; }
 [[ -z ${TASKS:-} || -f $TASKS ]] || { echo "no file at TASKS=$TASKS" >&2; exit 2; }
 RATE=${LAMP_SAY_RATE:-185}
@@ -33,8 +33,8 @@ line() {  # VOICE TEXT: say it from this Mac's speaker, made once and kept
   print "$(date +%H:%M:%S) PLAY $1: $2" | tee -a "$OUT"
   afplay "$f"
 }
-journal() {  # the voice's and lamp-tasks' lines since this run began
-  ./lamp_ssh "sudo -n journalctl -u lamp-voice -u lamp-tasks --since @$START --no-pager -o short-iso" </dev/null
+journal() {  # the voice's and pai-tasks' lines since this run began
+  ./lamp_ssh "sudo -n journalctl -u pai-voice -u pai-tasks --since @$START --no-pager -o short-iso" </dev/null
 }
 called() {  # how many times the stand-in was called with OPERATION so far: one number
   local n
@@ -52,7 +52,7 @@ wait_for() {  # PATTERN SECONDS: wait until the journal has a line matching PATT
 }
 answered() {  # how many of the lamp's answers have played to their end in this session: one number
   local n
-  n=$(./lamp_ssh 'sudo -n sh -c '"'"'d=/var/lib/lampOS/voice/sessions; s=$(ls -t $d | head -n 1); cat $d/$s/metadata/events-*.jsonl | grep "\"kind\":\"turn_finished\"" | grep -c "\"outcome\":\"audio_written" || true'"'" </dev/null 2>/dev/null)
+  n=$(./lamp_ssh 'sudo -n sh -c '"'"'d=/var/lib/pai/voice/sessions; s=$(ls -t $d | head -n 1); cat $d/$s/metadata/events-*.jsonl | grep "\"kind\":\"turn_finished\"" | grep -c "\"outcome\":\"audio_written" || true'"'" </dev/null 2>/dev/null)
   print -r -- "${n:-0}"
 }
 wait_answered() {  # COUNT SECONDS: wait until more than COUNT of the lamp's answers have played to their end
@@ -77,9 +77,9 @@ print "$KIND $L  $(date -u +%Y-%m-%dT%H:%M:%SZ)  fixture $(shasum -a 256 "$FIXTU
 print -r -- "$PLAN" | ./lamp_ssh "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
 SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_TARGET=auto"
 if [[ -n ${TASKS:-} ]]; then
-  print "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
-  ./lamp_ssh "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9
-  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/lamp-tasks"
+  print "pai-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
+  ./lamp_ssh "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
+  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/pai-tasks"
 fi
 
 # The stand-in in (stand-in.sh, on the lamp as root), and put back whatever happens. A setup that fails says which
@@ -128,7 +128,7 @@ told=$(wait_for 'telling news from the work handed over' 120)
 check "told" "$told"
 # Heard whole: not cut short, and the lamp's own words have both made-up items.
 sleep 25
-words=$(./lamp_ssh 'sudo -n sh -c '"'"'d=/var/lib/lampOS/voice/sessions; s=$(ls -t $d | head -n 1); grep -h "\"kind\":\"transcript\"" $d/$s/metadata/events-*.jsonl'"'" </dev/null)
+words=$(./lamp_ssh 'sudo -n sh -c '"'"'d=/var/lib/pai/voice/sessions; s=$(ls -t $d | head -n 1); grep -h "\"kind\":\"transcript\"" $d/$s/metadata/events-*.jsonl'"'" </dev/null)
 cut=$(journal | grep -E 'news \(.*\) was cut short' | tail -1)
 said=""
 [[ -n $told && -z $cut ]] && print -r -- "$words" | grep -qi -- "${WORDS[1]}" && print -r -- "$words" | grep -qi -- "${WORDS[2]}" \

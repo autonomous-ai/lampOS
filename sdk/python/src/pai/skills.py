@@ -118,7 +118,7 @@ def list_skills(*, timeout: float | None = 30.0, lamp: client.Lamp | None = None
 
 def remove_skill(name: str, *, timeout: float | None = 30.0, lamp: client.Lamp | None = None) -> str:
     """Take a skill pushed from the kit off the robot, and return the robot's words on it: "removed
-    pep-talk: a running lamp-skills lets it go within 2 s". Only a skill the kit pushed: never a
+    pep-talk: a running pai-skills lets it go within 2 s". Only a skill the kit pushed: never a
     core skill, one from the Store or one made on the robot. ValueError for a name that is no
     skill's, before anything is sent; ServiceError says why the robot refused. It needs the kit on
     the robot."""

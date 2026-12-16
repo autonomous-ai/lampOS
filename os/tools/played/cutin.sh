@@ -12,7 +12,7 @@
 #   and 25 s into a fresh story, then "Lamp, stop. That's enough." For each: the actual offset (from the story's first
 #   accepted write), onset to yield, yield to commit or resume, and for a commit, end of words to the first answer
 #   audio. Each episode is its own story, so no fruitless yield of one carries into the next.
-# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's LAMP_
+# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's PAI_ and LAMP_
 #   environment, and the session's duplex_policy); per-block hearing in the bounded window from the yield's onset run
 #   to its decision (0 still, 1 clear, 2 under, 3 own, 4 over, 5 unknown, - unjudged, . not in the journal), with its
 #   frame sequences; stop-word results (stop_words, stop_heard); discontinuities (capture_gap, playback_gap,
