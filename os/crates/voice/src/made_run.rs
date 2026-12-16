@@ -336,7 +336,7 @@ pub fn cancel_run(
 ) -> Option<std::thread::JoinHandle<Option<(String, u64)>>> {
     let socket = folder.join(crate::tools::CALL_SOCKET);
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-run-stop".into())
+        .name("pai-voice-run-stop".into())
         .spawn(move || {
             eprintln!("lamp-voice: {why}: the run of {skill} under way is asked to stop (#8475)");
             let answer = crate::tools::exchange(

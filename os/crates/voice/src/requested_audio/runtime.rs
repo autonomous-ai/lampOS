@@ -462,7 +462,7 @@ impl Service {
         let monitor = {
             let (speaker, running) = (speaker.clone(), running.clone());
             thread::Builder::new()
-                .name("lamp-speaker-state".into())
+                .name("pai-speaker-state".into())
                 .spawn(move || {
                     let _alive = Alive(&running.monitor);
                     while !running.stop.load(Ordering::Acquire) {
@@ -488,7 +488,7 @@ impl Service {
         let worker = {
             let (running, busy) = (running.clone(), busy.clone());
             thread::Builder::new()
-                .name("lamp-requested-audio".into())
+                .name("pai-requested-audio".into())
                 .spawn(move || {
                     let _alive = Alive(&running.worker);
                     work(receive, &socket, &running, &busy, &RealWorkerTime);

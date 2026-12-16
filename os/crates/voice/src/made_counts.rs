@@ -126,7 +126,7 @@ pub fn refused(directory: &Path, maker: Maker) {
     let directory = directory.to_path_buf();
     *place = Some(directory.clone());
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-made-counts".into())
+        .name("pai-voice-made-counts".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(FLUSH_EVERY);

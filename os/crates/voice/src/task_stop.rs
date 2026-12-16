@@ -806,7 +806,7 @@ fn stop_aside(
     let (reached, connecting) = std::sync::mpsc::channel();
     let (sent, answered) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-task-stop".into())
+        .name("pai-voice-task-stop".into())
         .spawn(move || {
             let Ok(connected) = connect_stop(&socket) else {
                 let _ = reached.send(false);
@@ -1786,7 +1786,7 @@ mod tests {
             {"task":7,"agent":"claude","target":"office","state":"working"},
             {"task":5,"agent":"codex","target":"office","state":"idle"}]});
         let asks = vec![
-            (9, "Write one lamp skill (lampOS lamp-skills): a timer"),
+            (9, "Write one lamp skill (pai lamp-skills): a timer"),
             (7, "Fix the parser"),
             (5, "Write a short poem about tea"),
         ];

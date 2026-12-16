@@ -84,7 +84,7 @@ pub fn start_terms() {
     }
     let terms = TERMS.get_or_init(|| Mutex::new(Vec::new()));
     let started = std::thread::Builder::new()
-        .name("lamp-voice-owner-place".into())
+        .name("pai-voice-owner-place".into())
         .spawn(move || {
             loop {
                 let read = kept_now().map(|place| terms_of(&place)).unwrap_or_default();

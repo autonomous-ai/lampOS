@@ -350,11 +350,11 @@ impl Step {
 /// for lamp-ears; no (`skipped`) or silence (`failed`) keeps only the step's
 /// outcome, so it is asked once and stays off.
 pub const ROOM_SOUNDS: &str = "room_sounds";
-/// Outside the voice's 0700 folder, so that lamp-ears (`lampos`) can read
+/// Outside the voice's 0700 folder, so that lamp-ears (`pai`) can read
 /// it: `deploy/product/lampos.conf` makes the folder 0750 root:lampos.
 pub const ROOM_SOUNDS_PATH: &str = "/var/lib/lampOS/consent/room-sounds.json";
 /// The group, by name in `/etc/group`, that may read [`ROOM_SOUNDS_PATH`].
-pub const ROOM_SOUNDS_GROUP: &str = "lampos";
+pub const ROOM_SOUNDS_GROUP: &str = "pai";
 /// The only value of `LAMP_PRIVACY_CONTROLS` that offers the step.
 pub const NO_SLIDE: &str = "no-slide";
 /// Retained for saved progress, consent storage and redo. New walks skip this step.

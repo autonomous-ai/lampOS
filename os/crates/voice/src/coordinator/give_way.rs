@@ -51,7 +51,7 @@ pub(super) fn giving_way(status: &UpdateStatus) -> Option<u64> {
 }
 
 /// Auto update's unasked lines, `on` exactly; off unless set (#8769).
-pub const SAY_SWITCH: &str = "LAMP_UPDATE_AUTO_SAY";
+pub const SAY_SWITCH: &str = "PAI_UPDATE_AUTO_SAY";
 
 /// A done line not said by then is dropped: it is about the update just
 /// over, never one long ago.

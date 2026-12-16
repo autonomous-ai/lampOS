@@ -6520,7 +6520,7 @@ fn judge_text(
     // ends by itself; its answer is dropped.
     let (sent, answered) = std::sync::mpsc::sync_channel(1);
     let answer = std::thread::Builder::new()
-        .name("lamp-voice-make-judge".into())
+        .name("pai-voice-make-judge".into())
         .spawn(move || {
             let _ = sent.send(judge_once(chat, system, question, within));
         });
@@ -6682,7 +6682,7 @@ fn ask_on(
     brief: String,
 ) -> Result<String, String> {
     std::thread::Builder::new()
-        .name("lamp-voice-make-skill".into())
+        .name("pai-voice-make-skill".into())
         .spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

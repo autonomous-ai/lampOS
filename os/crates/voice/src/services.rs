@@ -1116,7 +1116,7 @@ pub fn run_declined(request: u64, words: &str) -> Option<String> {
         let call = json!({"op": "call", "name": WRITE,
             "args": {"service": kept.service, "send_id": kept.send_id, "said": "no"}});
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-run-no".into())
+            .name("pai-voice-run-no".into())
             .spawn(move || {
                 let told = crate::tools::exchange(
                     &Path::new(FOLDER).join(crate::tools::CALL_SOCKET),

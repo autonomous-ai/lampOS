@@ -50,7 +50,7 @@ impl Hearings {
         let kept = Arc::new(Mutex::new(VecDeque::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let reader = std::thread::Builder::new()
-            .name("lamp-voice-wordless-heard".to_owned())
+            .name("pai-voice-wordless-heard".to_owned())
             .spawn({
                 let kept = Arc::clone(&kept);
                 let stop = Arc::clone(&stop);

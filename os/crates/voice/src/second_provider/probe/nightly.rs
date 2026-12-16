@@ -156,7 +156,7 @@ struct OwnMemory {
 }
 impl OwnMemory {
     fn start(binary: &Path) -> io::Result<(Self, PathBuf)> {
-        let dir = std::env::temp_dir().join(format!("lamp-nightly-probe-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pai-nightly-probe-{}", std::process::id()));
         private_folder(&dir)?;
         let socket = dir.join("memory.sock");
         let mut command = std::process::Command::new(binary);
@@ -587,7 +587,7 @@ mod tests {
             .err()
             .expect("a missing program is not started");
         let _ = std::fs::remove_dir_all(
-            std::env::temp_dir().join(format!("lamp-nightly-probe-{}", std::process::id())),
+            std::env::temp_dir().join(format!("pai-nightly-probe-{}", std::process::id())),
         );
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
         assert!(

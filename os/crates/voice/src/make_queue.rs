@@ -678,7 +678,7 @@ pub fn told_after_restart(say: fn(String), ready: fn() -> bool) {
         left.len()
     );
     let told = std::thread::Builder::new()
-        .name("lamp-voice-make-queue-told".into())
+        .name("pai-voice-make-queue-told".into())
         .spawn(move || {
             let began = Instant::now();
             if ready_within(ready, SAY_READY_WITHIN, SAY_READY_EVERY) {
@@ -726,7 +726,7 @@ pub fn start(run: fn(Entry), say: fn(String)) {
         "lamp-voice: a make asked while another is made waits its turn (at most {MOST_WAITING})"
     );
     let started = std::thread::Builder::new()
-        .name("lamp-voice-make-queue".into())
+        .name("pai-voice-make-queue".into())
         .spawn(move || {
             let mut was_quiet: Option<bool> = None;
             loop {
@@ -747,7 +747,7 @@ pub fn start(run: fn(Entry), say: fn(String)) {
                 if !stepped.dropped.is_empty() {
                     let line = dropped_line(&stepped.dropped);
                     let told = std::thread::Builder::new()
-                        .name("lamp-voice-make-queue-told".into())
+                        .name("pai-voice-make-queue-told".into())
                         .spawn(move || say(line));
                     if told.is_err() {
                         eprintln!("lamp-voice: the makes dropped couldn't be told: no thread");

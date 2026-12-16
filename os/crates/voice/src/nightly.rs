@@ -1245,7 +1245,7 @@ fn start(
     }
     night.bounds.quiet_for = quiet;
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-nightly".into())
+        .name("pai-voice-nightly".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) if any_quiet => eprintln!(

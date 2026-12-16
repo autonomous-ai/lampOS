@@ -166,7 +166,7 @@ impl Teller {
         }
         let teller = Arc::clone(self);
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-sent-told".into())
+            .name("pai-voice-sent-told".into())
             .spawn(move || {
                 let sent = crate::services::skill_writes_sent(&teller.folder);
                 let mut asked = teller.asked.lock().unwrap_or_else(|p| p.into_inner());

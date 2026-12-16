@@ -1030,7 +1030,7 @@ impl Sender {
     ) -> std::io::Result<()> {
         let shared = Arc::clone(&self.shared);
         std::thread::Builder::new()
-            .name("lamp-voice-history".into())
+            .name("pai-voice-history".into())
             .spawn(move || send_all(&shared, post, ask, marks, waits))
             .map(|_| ())
     }

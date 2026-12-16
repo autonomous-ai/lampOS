@@ -8072,7 +8072,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         *held = note(first.as_deref().unwrap_or_default());
     }
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-memory".into())
+        .name("pai-voice-memory".into())
         .spawn(move || writer(&socket, &work));
     if spawned.is_err() {
         eprintln!("lamp-voice provider: no thread for the memory; nothing is journalled");
@@ -8093,7 +8093,7 @@ const START_READ: Duration = Duration::from_millis(1_500);
 /// has said a fact first, for at most a minute.
 pub fn tell_rules_at_start(socket: PathBuf) {
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-rules-start".into())
+        .name("pai-voice-rules-start".into())
         .spawn(move || {
             for _ in 0..START_TRIES {
                 if crate::rules::said() {
@@ -15320,7 +15320,7 @@ impl DaysClient {
         let early = words || follows;
         let moving = Arc::clone(&context);
         std::thread::Builder::new()
-            .name("lamp-voice-memory-days".into())
+            .name("pai-voice-memory-days".into())
             .spawn(move || {
                 let early = early.then(|| Early {
                     words,
@@ -18506,7 +18506,7 @@ impl DaysClient {
             let parts = parts.clone();
             // A failed spawn drops `receive`: every send below is then lost.
             let _ = std::thread::Builder::new()
-                .name("lamp-voice-exchange-wait".to_owned())
+                .name("pai-voice-exchange-wait".to_owned())
                 .spawn(move || {
                     for exchange in receive {
                         match context_for_exchange(&parts.context, Some(EXCHANGE_WAIT)) {
@@ -20045,7 +20045,7 @@ fn observe(
         let (jobs, work) = sync_channel(OBSERVE_QUEUE);
         let path = socket.to_owned();
         if let Err(error) = std::thread::Builder::new()
-            .name("lamp-voice-memory-observe".into())
+            .name("pai-voice-memory-observe".into())
             .spawn(move || observe_jobs(&path, &work))
         {
             eprintln!("lamp-voice provider: no observation thread: {error}");

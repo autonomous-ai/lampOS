@@ -36,7 +36,7 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
                         Request::builder()
                             .on_chip("/dev/gpiochip1")
                             .with_line(9)
-                            .with_consumer("lampOS-privacy")
+                            .with_consumer("pai-privacy")
                             .as_input()
                             .with_bias(Bias::PullUp)
                             .request()?,

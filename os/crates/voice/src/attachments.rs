@@ -274,7 +274,7 @@ pub fn start(bus_root: &Path) {
     let root = bus_root.to_owned();
     STARTED.call_once(move || {
         let started = std::thread::Builder::new()
-            .name("lamp-voice-attachments".into())
+            .name("pai-voice-attachments".into())
             .spawn(move || listen(&root));
         if started.is_err() {
             eprintln!(

@@ -3735,7 +3735,7 @@ pub fn start(place: &Place) {
     let target = place.target.clone();
     read_staff(&socket, &target, FIRST_READ);
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-staff".into())
+        .name("pai-voice-staff".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(READ_AGAIN);
@@ -5218,7 +5218,7 @@ fn cancel_aside(place: &Place, request: u64) -> impl FnOnce(u64) + use<> {
     let directory = place.directory.clone();
     move |id| {
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-task-no".into())
+            .name("pai-voice-task-no".into())
             .spawn(move || {
                 cancel_declined(&directory, request, id, DEADLINE);
             });

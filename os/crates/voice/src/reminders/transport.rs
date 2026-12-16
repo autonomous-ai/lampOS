@@ -29,7 +29,7 @@ use std::{
 pub const MAX_PACKET_BYTES: usize = 4096;
 const POLL_PACKETS: usize = 4;
 const SOCKET_BUFFER_BYTES: usize = 32 * 1024;
-const CLAIM_PACKET: &[u8] = b"\0lamp-schedule-consumer-claim-v1";
+const CLAIM_PACKET: &[u8] = b"\0pai-schedule-consumer-claim-v1";
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -352,10 +352,7 @@ fn claim_root() -> PathBuf {
     PathBuf::from("/private/tmp")
 }
 fn claim_path() -> PathBuf {
-    claim_root().join(format!(
-        "lampos-schedule-consumer-{}.lock",
-        geteuid().as_raw()
-    ))
+    claim_root().join(format!("pai-schedule-consumer-{}.lock", geteuid().as_raw()))
 }
 /// Whether `folder` is this process's alone: a folder (never a link), owned
 /// by its user, writable by no group or other. A claim in a folder another

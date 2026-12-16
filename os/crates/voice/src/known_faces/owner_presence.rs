@@ -140,7 +140,7 @@ fn exchange(
 ) -> Option<Vec<u8>> {
     // The production identity check is identical to required-face maintenance.
     let uid = authenticate
-        .then(|| pai_ipc::caller::uid_named("lampos"))
+        .then(|| pai_ipc::caller::uid_named("pai"))
         .flatten();
     RUNTIME.with(|runtime| {
         runtime.as_ref()?.block_on(async {

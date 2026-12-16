@@ -159,7 +159,7 @@ pub const LEFT_OUT: &str = "left out:";
 pub const INDEX: &str = "made.json";
 
 /// The brief's first words: a task that begins with them is a skill to make.
-pub const BRIEF_HEAD: &str = "Write one lamp skill (lampOS lamp-skills)";
+pub const BRIEF_HEAD: &str = "Write one lamp skill (pai lamp-skills)";
 /// What comes before the person's request in the brief.
 const REQUEST_MARK: &str = "Request: ";
 

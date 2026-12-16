@@ -391,7 +391,7 @@ fn judge_here(question: &str) -> Option<String> {
     let (sent, answered) = std::sync::mpsc::sync_channel(1);
     let question = question.to_owned();
     std::thread::Builder::new()
-        .name("lamp-voice-core-offer".into())
+        .name("pai-voice-core-offer".into())
         .spawn(move || {
             let _ = sent.send(judge_once(&question));
         })

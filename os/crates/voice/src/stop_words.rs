@@ -1685,7 +1685,7 @@ impl RelayEars {
         let live = Arc::new(Live::new());
         let shared = Arc::clone(&live);
         std::thread::Builder::new()
-            .name(format!("lamp-voice-{}", name.replace(' ', "-")))
+            .name(format!("pai-voice-{}", name.replace(' ', "-")))
             .spawn(move || {
                 match tokio::runtime::Builder::new_current_thread()
                     .enable_all()

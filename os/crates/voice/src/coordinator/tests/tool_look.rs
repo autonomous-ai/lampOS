@@ -7,7 +7,7 @@ use super::*;
 
 /// A still as its keeper writes it (`look_topic::tagged`).
 fn still_of(id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
+    let text = format!("pai-look {id}");
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xfe, 0, text.len() as u8 + 2];
     jpeg.extend_from_slice(text.as_bytes());
     jpeg.extend_from_slice(&[0xff, 0xdb, 0, 2, 0xff, 0xd9]);

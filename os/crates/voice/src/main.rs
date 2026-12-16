@@ -117,13 +117,13 @@ fn run() -> Result<()> {
     }
     // The voice runs only as a command on its list, and a worker only in a
     // role on it: the lists the records guard knows too
-    // (lamp-voice-processes, #1071).
+    // (pai-voice-processes, #1071).
     if let Some(command) = args.first()
         && pai_voice_processes::Command::parse(command).is_none()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("command `{command}` is not on the voice's list (lamp-voice-processes)"),
+            format!("command `{command}` is not on the voice's list (pai-voice-processes)"),
         )
         .into());
     }
@@ -133,7 +133,7 @@ fn run() -> Result<()> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("worker role `{role}` is not on the voice's list (lamp-voice-processes)"),
+            format!("worker role `{role}` is not on the voice's list (pai-voice-processes)"),
         )
         .into());
     }

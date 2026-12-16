@@ -833,7 +833,7 @@ pub fn publish(facts: &pai_msgs::Rules) {
         let (wake, woken) = sync_channel::<()>(1);
         let root = root.clone();
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-rules-bus".into())
+            .name("pai-voice-rules-bus".into())
             .spawn(move || publisher(&root, &woken));
         if spawned.is_err() {
             eprintln!("lamp-voice provider: no thread for the rules' bus; they are not published");

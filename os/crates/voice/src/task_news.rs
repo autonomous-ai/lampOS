@@ -826,7 +826,7 @@ impl ForTexts {
             let socket = directory.join("request.sock");
             let (file, read, stopping) = (told_file.clone(), read.clone(), stopping.clone());
             std::thread::Builder::new()
-                .name("lamp-voice-text-news".into())
+                .name("pai-voice-text-news".into())
                 .spawn(move || {
                     while !stopping.load(Ordering::Relaxed) {
                         if let Some(now) = clock() {
@@ -882,7 +882,7 @@ impl ForTexts {
         }
         let (directory, keys) = (self.directory.clone(), keys.to_vec());
         let _ = std::thread::Builder::new()
-            .name("lamp-voice-text-news-told".into())
+            .name("pai-voice-text-news-told".into())
             .spawn(move || {
                 for key in keys {
                     let _ = send_told(&directory, &key);
@@ -966,7 +966,7 @@ impl TaskNews {
                     // Without the watcher news is still read every
                     // `READ_EVERY` (the first builder on #1156).
                     if let Err(error) = std::thread::Builder::new()
-                        .name("lamp-voice-task-settled".into())
+                        .name("pai-voice-task-settled".into())
                         .spawn(move || wake_on_settled(statuses, &wake, &stopping))
                     {
                         eprintln!(
@@ -1008,7 +1008,7 @@ impl TaskNews {
                         still: progress.still,
                     };
                     std::thread::Builder::new()
-                        .name("lamp-voice-progress-news".into())
+                        .name("pai-voice-progress-news".into())
                         .spawn(move || reader.run(decisions, statuses))
                         .ok()?;
                 }
@@ -1025,13 +1025,13 @@ impl TaskNews {
             let (directory, stopping) = (directory.clone(), stopping.clone());
             let asked = sign_in.heard.clone();
             std::thread::Builder::new()
-                .name("lamp-voice-task-heard".into())
+                .name("pai-voice-task-heard".into())
                 .spawn(move || send_heard(&directory, &to_send, &stopping, &asked))
                 .ok()?;
         }
         let shared = told_already.clone();
         std::thread::Builder::new()
-            .name("lamp-voice-task-news".into())
+            .name("pai-voice-task-news".into())
             .spawn(move || {
                 read_forever(
                     &directory,

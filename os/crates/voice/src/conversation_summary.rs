@@ -312,7 +312,7 @@ impl Queue {
         let (jobs, work) = sync_channel(QUEUE);
         let summarizer = Arc::new(summarizer);
         match std::thread::Builder::new()
-            .name("lamp-voice-summary".into())
+            .name("pai-voice-summary".into())
             .spawn(move || run(&work, summarizer.as_ref().as_ref(), summaries, thread))
         {
             Ok(_) => Some(Self { jobs, summaries }),

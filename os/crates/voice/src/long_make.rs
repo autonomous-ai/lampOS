@@ -1221,7 +1221,7 @@ pub fn heard_here(told: String) {
         return;
     };
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-long-make".into())
+        .name("pai-voice-long-make".into())
         .spawn(move || {
             heard(&keeping, &told, crate::app_make::now_unix_ms(), |made| {
                 if made.uses.code {
