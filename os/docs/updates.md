@@ -4522,6 +4522,15 @@ before starting the product. A condition does not stop a running service.
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
+After startup a restore can lose later writes or revive deleted records.
+The offline restore refuses to replace changed stores. It reports which
+fixed roots were created, changed, missing or could not be verified.
+Dynamic app stores share one label. No app identifiers, record names or
+contents are logged. Even after an interrupted withdrawal, a new store
+blocks retry. Keep both copies and the writer fence in place. A fresh
+comparison and verified reconciliation are required before recovery.
+Matching person counts alone never authorize rollback.
+
 On a fresh disposable committed clone before writers start, run
 `guest-forward restore-cut`. Require exit 86 after both boot rule renames,
 the fence still armed and the candidate still recorded. Run
