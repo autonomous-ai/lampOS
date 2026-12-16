@@ -168,6 +168,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     text: crate::say::quoted_turn(line),
                     look: false,
                     quoted: true,
+                    news: false,
                     look_of: None,
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
@@ -179,6 +180,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     text: line.to_owned(),
                     look: true,
                     quoted: false,
+                    news: false,
                     look_of: None,
                 }),
             }

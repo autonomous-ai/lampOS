@@ -2590,3 +2590,37 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
     assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
     assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }
+
+/// #10162: a task's news committed as a written turn
+/// ([`crate::task_news::BASIS`]) is queued marked as news, so the second
+/// route gives its first round `WRITTEN_NEWS_BEGIN_WITHIN` with no switch; a
+/// turn on any other basis, a skill's say here, is queued unmarked.
+#[test]
+fn only_a_tasks_news_turn_is_queued_marked_as_news() {
+    for (basis, marked) in [(crate::task_news::BASIS, true), ("skill_says", false)] {
+        let mut owner = resting_owner();
+        let mut trace = SessionState::default();
+        let mut reply = None;
+        let mut queue = VecDeque::new();
+        commit_written_turn(
+            &mut owner,
+            &mut reply,
+            &mut queue,
+            "(Nobody has spoken. News from work you handed over.)",
+            false,
+            basis,
+            1,
+            PlayoutStart::default(),
+            &mut trace,
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                queue.front(),
+                Some(ProviderInput::Written { news, .. }) if *news == marked
+            ),
+            "{basis}: {queue:?}"
+        );
+    }
+}
