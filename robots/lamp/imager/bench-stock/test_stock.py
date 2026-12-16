@@ -3,9 +3,10 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from observe import seed, skills
-from prepare import REPO, sha
+from prepare import PINS, REPO, STABLE, prepare, sha
 
 
 class Stock(unittest.TestCase):
@@ -13,6 +14,32 @@ class Stock(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+
+    def test_stage_only_verified_inputs(self):
+        release = self.root / "release"
+        release.mkdir()
+        out = self.root / "out"
+        (release / "lampos-manifest.json").write_bytes(b"{}")
+        (release / "lamp-update").write_bytes(b"wrong")
+        (release / "lamp-product-skills").write_bytes(b"wrong")
+        (release / "unlisted").write_bytes(b"ignore")
+        with self.assertRaisesRegex(ValueError, "envelope"):
+            prepare(21233, release, out)
+        manifest = dict(sequence=21233, commit="a" * 40, files=[
+            dict(name="lamp-update", sha256=sha(b"cli"), size=3),
+            dict(name="lamp-product-skills", sha256=sha(b"skills"), size=6),
+        ])
+        with patch.dict(PINS, {21233: sha(b"{}")}), patch.dict(STABLE, verified=lambda *_: manifest):
+            with self.assertRaisesRegex(ValueError, "updater"):
+                prepare(21233, release, out)
+            (release / "lamp-update").write_bytes(b"cli")
+            with self.assertRaisesRegex(ValueError, "skills"):
+                prepare(21233, release, out)
+            (release / "lamp-product-skills").write_bytes(b"skills")
+            prepare(21233, release, out)
+            self.assertFalse((out / "unlisted").exists())
+            with self.assertRaises(FileExistsError):
+                prepare(21233, release, out)
 
     def test_seed_and_refuse_repeat(self):
         schema = (REPO / "os/crates/memory/src/days.sql").read_text()
