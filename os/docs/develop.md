@@ -272,7 +272,7 @@ The default session is read-only.
 
 ### Teach a coding agent to program the lamp
 
-The [Physical AI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+The [PhysicalAI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
 uses the developer kit (`import pai` and `ROBOT`). It teaches a coding agent
 to read topics, call services and verify actions on a virtual lamp.
 From the repository root, with the kit installed, run the example.
