@@ -2579,6 +2579,16 @@ impl Says {
         Self::words_for_test(skill, Words::Note(note.into()), priority)
     }
 
+    /// For a test of the voice's loop: every say waiting here marked
+    /// `moment`, as pai-skills' own trigger run asks it (#10683).
+    #[cfg(test)]
+    pub(crate) fn marked_for_test(mut self) -> Self {
+        for waiting in &mut self.waiting {
+            waiting.request.moment = true;
+        }
+        self
+    }
+
     /// For a test of the voice's loop: another skill's say with a `note` at
     /// `priority`, waiting as [`Self::note_for_test`]'s does, after those
     /// here, and where its answer goes.
