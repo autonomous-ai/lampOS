@@ -55,7 +55,6 @@ Environment=PAI_OTHER_LANGUAGE=sorry
 Environment=PAI_START_OFFLINE=on
 Environment=PAI_HEAD_TOUCH=on
 Environment=PAI_NAME_IN_PASSING=ignored
-Environment=PAI_SELFTEST_SPEAKER=on
 # Since 2026-10-14: in a busy room every answer needs a sign it was meant for the lamp (docs/attention.md).
 Environment=PAI_ATTENTION=busy-near
 # Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
@@ -81,8 +80,6 @@ Environment=PAI_CUT_IN_TOLD=on
 Environment=PAI_TIME_PLACES=on
 Environment=PAI_ROOM_FILE=/run/pai-voice/room.json
 Environment=PAI_SPOKEN_TO=on
-# Each stall of 50 ms or more in the voice's loops, with what held it, in /run/pai-voice (#1179, eighth; first builder 17 Oct 07:3x, for #1178's midnight).
-Environment=PAI_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
 Environment=PAI_NAMES=checked

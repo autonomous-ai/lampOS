@@ -4472,7 +4472,7 @@ mod tests {
             ))
         };
         // What the child has that the command did not give it: the shell's
-        // own, and the stall and code-lock switches this test process may have.
+        // own, and the stall directory and code-lock switch this test process may have.
         let stalls: Vec<String> = crate::stalls::passed_on()
             .into_iter()
             .map(|(name, value)| format!("{name}={}", value.to_string_lossy()))

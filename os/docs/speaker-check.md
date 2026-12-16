@@ -5,8 +5,7 @@ Part of the self-test ([#812](https://github.com/autonomous-ai/physical-ai/issue
 the lamp's own last speaking turn: whether it heard the lamp speak, and how
 much of that the echo canceller removed. **Nothing is played for it**: a
 person near the lamp hears nothing, sees nothing, and no turn is opened.
-Off unless `PAI_SELFTEST_SPEAKER=on` is in the voice's unit (with the bus,
-`PAI_BUS_ROOT`).
+The voice offers this check whenever it can open the bus (`PAI_BUS_ROOT`).
 
 ## Asking
 

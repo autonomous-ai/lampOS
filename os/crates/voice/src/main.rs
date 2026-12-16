@@ -198,7 +198,7 @@ fn run() -> Result<()> {
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             })?;
         },
-        // The stalls `PAI_STALLS=on` recorded (#1178), longest first with
+        // The stalls recorded (#1178), longest first with
         // what held each: `pai-voice stalls [DIR] [--minutes N]`, the
         // voice's run folder and the last 15 minutes unless given. Reads only.
         [command, rest @ ..] if command == "stalls" && rest.len() <= 3 => {
