@@ -410,6 +410,19 @@ impl Job {
                 false,
                 manager,
             )?;
+            let before = self
+                .before
+                .as_ref()
+                .ok_or("missing legacy health baseline")?;
+            let originals = self.baseline.originals(root)?;
+            let mut check = host::health::ReturnCheck::default();
+            health(
+                || {
+                    starts::legacy_only(manager)?;
+                    check.verify(before, &originals)
+                },
+                Duration::from_secs(120),
+            )?;
         }
         finish(records, "migration-reversed.json")
     }

@@ -4877,6 +4877,15 @@ without replacement and checks the returned data and per-person proofs.
 Deleted stores and their public aliases stay absent. Replay requires the
 recorded inode on exactly one side and a matching seal.
 
+After replay, normal reversal waits up to two minutes for the legacy
+target alone, previously live units and wanted completions, and all
+previously healthy diagnostics. A completed job may skip a consumed
+condition. A failed or queued job and a held Body cannot prove readiness.
+The old Health publisher measures time from process start. The updater
+therefore waits for a different publisher or a higher sequence after
+replay. Without confirmation it keeps recovery visible instead of
+writing a reversed receipt.
+
 Only a v1 journal uses staged copies for changed data. Recovery parks the
 retained roots, publishes the copies under the old names and checks both
 inventories. Interrupted copies restart from the pinned source.
