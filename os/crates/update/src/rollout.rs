@@ -69,7 +69,19 @@ pub struct Admission {
     pub expires: u64,
 }
 
+/// The updater and its recovery chain are never in the product namespace.
+/// Check the stem before suffix validation so templates cannot bypass this.
+pub(crate) fn reserved(name: &str) -> bool {
+    let stem = name.split(['.', '@']).next().unwrap_or_default();
+    stem == "pai-update" || stem.starts_with("pai-update-")
+}
+
 pub fn check_policy(build: &Manifest) -> Result<(), &'static str> {
+    if build.files.iter().any(|f| reserved(&f.name))
+        || build.units.iter().any(|u| reserved(&u.unit))
+    {
+        return Err("reserved updater identity in the product namespace");
+    }
     let renamed = build.files.iter().any(|f| f.name.starts_with("pai-"))
         || build.units.iter().any(|u| u.unit.starts_with("pai-"));
     if !renamed && build.rollout_bps.is_none() {
@@ -347,6 +359,31 @@ mod tests {
         };
         let github = release("origin.test");
         let cdn = release("cdn.test");
+        let (valid, _) = manifest::open_as(&github, &public, LEVEL).unwrap();
+        for name in [
+            "pai-update",
+            "pai-update-back",
+            "pai-update-apply",
+            "pai-update-writer",
+        ] {
+            let mut bad = valid.clone();
+            let mut fake = bad.files[0].clone();
+            fake.name = name.into();
+            bad.files.push(fake);
+            assert!(manifest::seal(&serde_json::to_vec(&bad).unwrap(), &key).is_err());
+            assert!(!manifest::is_binary_name(name));
+            for suffix in [".service", ".timer", ".socket", "@.service", ".path"] {
+                let mut bad = valid.clone();
+                bad.units.push(manifest::Unit {
+                    lamp: manifest::PRODUCT_LAMP.into(),
+                    unit: format!("{name}{suffix}"),
+                    sha256: manifest::sha256_hex(b"a"),
+                    size: 1,
+                });
+                let err = manifest::parse(&serde_json::to_vec(&bad).unwrap()).unwrap_err();
+                assert!(err.0.contains("reserved updater"));
+            }
+        }
         for level in 5..LEVEL {
             let manifest::Opened::TooOld(old) =
                 manifest::open_or_too_old(&github, &public, level).unwrap()

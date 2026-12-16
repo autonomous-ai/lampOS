@@ -1103,6 +1103,9 @@ pub fn is_token(text: &str) -> bool {
 
 /// A legacy or renamed program. Never a path.
 pub fn is_binary_name(text: &str) -> bool {
+    if crate::rollout::reserved(text) {
+        return false;
+    }
     text.strip_prefix("lamp-")
         .or_else(|| text.strip_prefix("pai-"))
         .is_some_and(|rest| !rest.is_empty() && is_token(&format!("x{rest}")))
