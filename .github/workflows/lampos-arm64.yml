@@ -169,6 +169,10 @@ on:
         type: choice
         options: ['3', '1']
         default: '3'
+      rename_gate_pass:
+        description: 'Level 17+ promotion only. URL of the approved rename PASS comment on #10966'
+        type: string
+        default: ''
       promote_sequence:
         description: 'Promote an already published lamp-voice sequence to the stable feed; no product rebuild or signing (leave empty for a build)'
         type: string
@@ -1029,6 +1033,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}
           PROMOTE_FULL: ${{ inputs.full }}
+          RENAME_GATE_PASS: ${{ inputs.rename_gate_pass }}
+          LAMPOS_RENAME_GATE_PASS: ${{ vars.LAMPOS_RENAME_GATE_PASS }}
           LAMPOS_STABLE_PROMOTION: ${{ vars.LAMPOS_STABLE_PROMOTION }}
           LAMPOS_UPDATE_PUBLIC_KEY: ${{ vars.LAMPOS_UPDATE_PUBLIC_KEY }}
         run: |
