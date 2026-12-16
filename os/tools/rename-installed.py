@@ -205,6 +205,9 @@ class Replay:
             text = text.replace('"usr/local/lib/lampos"', '"usr/local/lib/pai"')
 
         def replace(m):
+            # The privacy guard must continue to catch both spellings.
+            if path == "os/crates/msgs/tests/lamp_did_stays_home.rs" and m[0].startswith("lamp/"):
+                return m[0]
             # A persisted exit is keyed by the unit at the time of the crash.
             if (path == "os/crates/cloud/src/reports.rs" and m[0].endswith(".service")
                     and re.match(r"@\d+\.json", text[m.end():m.end()+32])):

@@ -984,8 +984,9 @@ fn a_topic_that_cannot_be_published_is_said_once_and_the_rest_goes_on() {
         None,
         |rig| {
             // A file where the directory of `robot/health` would be.
-            fs::remove_dir_all(rig.root.join("lamp")).unwrap();
-            fs::write(rig.root.join("lamp"), b"in the way").unwrap();
+            let blocked = rig.root.join("robot");
+            fs::remove_dir_all(&blocked).unwrap();
+            fs::write(blocked, b"in the way").unwrap();
         },
     );
     // The board's numbers and its report are published all the same.
@@ -998,7 +999,7 @@ fn a_topic_that_cannot_be_published_is_said_once_and_the_rest_goes_on() {
     assert_eq!(own.name, "board");
     // The way is cleared. Within a turn or two the health is published,
     // and the test, whose own socket went with the file, listens again.
-    fs::remove_file(rig.root.join("lamp")).unwrap();
+    fs::remove_file(rig.root.join("robot")).unwrap();
     rig.health = rig
         .bus
         .subscribe_typed(Health::TOPIC, "test", Health::TYPE)
