@@ -5,7 +5,13 @@ use crate::{hermes_gateway, install, judge, openclaw_install, regular_file, unit
 use pai_bus::Bus;
 use pai_msgs::{Health, Level};
 use pai_robot_file::{PARTS_DIR, Part, RobotFile};
-use std::{collections::BTreeMap, fs, path::Path, process::Command, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+    process::Command,
+    time::Duration,
+};
 
 const PROPERTIES: &str = "--property=Id,LoadState,FragmentPath,NeedDaemonReload,DropInPaths,ActiveState,SubState,Result,MainPID,NRestarts,ConditionResult,StatusText,ExecMainStartTimestampMonotonic,ExecMainStatus";
 
@@ -26,14 +32,21 @@ fn legacy(list: &str) -> bool {
     list.lines()
         .filter_map(|line| line.split_whitespace().next())
         .any(|id| {
-            (id.starts_with("lamp-") || id.starts_with("lampos-") || id == "lampos.target")
-                && !matches!(
+            if id == "lampos-parts.slice" {
+                return false;
+            }
+            let template = id
+                .split_once('@')
+                .map(|(prefix, _)| format!("{prefix}@.service"));
+            include_str!("../original-units.txt")
+                .lines()
+                .filter_map(|l| l.split_ascii_whitespace().next())
+                .any(|name| name == id || template.as_deref() == Some(name))
+                || matches!(
                     id,
-                    "lamp-update.service"
-                        | "lamp-update-apply.service"
-                        | "lamp-update-back.service"
-                        | "lamp-update-back.timer"
-                        | "lampos-parts.slice"
+                    "lamp-openclaw-gateway.service"
+                        | "lamp-hermes-gateway.service"
+                        | "lamp-skill-start-dir.service"
                 )
         })
 }
@@ -61,31 +74,6 @@ fn lamp() -> Result<(), String> {
     Ok(())
 }
 
-// Pairing, local speech and developer access are optional. Required setup
-// files, hardware and programs must never be excused as condition skips.
-fn optional(text: &str) -> Result<bool, &'static str> {
-    for path in text
-        .lines()
-        .filter_map(|l| l.strip_prefix("ConditionPathExists="))
-    {
-        match path {
-            "!/var/lib/pai-setup/done" => return Ok(true),
-            "/etc/pai/setup/backend.json"
-            | "/etc/pai/voice/credential"
-            | "/etc/pai/voice/own/phonon.voice"
-            | "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous"
-                if !Path::new(path)
-                    .try_exists()
-                    .map_err(|_| "condition unreadable")? =>
-            {
-                return Ok(true);
-            }
-            _ => {}
-        }
-    }
-    Ok(false)
-}
-
 fn field<'a>(row: &'a str, key: &str) -> Option<&'a str> {
     let mut values = row
         .lines()
@@ -95,7 +83,7 @@ fn field<'a>(row: &'a str, key: &str) -> Option<&'a str> {
     values.next().is_none().then_some(first)
 }
 
-fn decision(row: &str, text: &str, skip: bool) -> Result<u32, &'static str> {
+fn decision(row: &str, text: &str) -> Result<u32, &'static str> {
     let state = world::parse_show(row).pop().ok_or("missing state")?;
     let name = state.unit.as_str();
     if field(row, "Id") != Some(name) {
@@ -131,9 +119,6 @@ fn decision(row: &str, text: &str, skip: bool) -> Result<u32, &'static str> {
     }
     if field(row, "NRestarts") != Some("0") {
         return Err("restart count not zero");
-    }
-    if skip && state.skipped_by_condition() && sub == "dead" {
-        return Ok(0);
     }
     if state.condition != "yes" {
         return Err("unexpected condition skip");
@@ -238,7 +223,7 @@ fn loaded(
     Ok(())
 }
 
-fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
+fn check(name: &str, text: &str, row: &str, required: bool) -> Result<(), &'static str> {
     loaded(name, text, row, genuine)?;
     if name == "pai-bridge.service" {
         let flag = Path::new(pai_msgs::kit::FLAG);
@@ -257,7 +242,10 @@ fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
             };
         }
     }
-    let pid = decision(row, text, optional(text)?)?;
+    if !required {
+        return Ok(());
+    }
+    let pid = decision(row, text)?;
     if pid != 0 {
         let program = unit::linked_program(text, Path::new("/")).ok_or("missing product link")?;
         let expected = Path::new(&program.folder()).join(&program.binary);
@@ -268,50 +256,159 @@ fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn diagnostics(report: &Health, text: &str) -> Result<(), String> {
-    report.check().map_err(|_| "invalid health report")?;
-    let command = text
-        .lines()
-        .find_map(|line| line.strip_prefix("ExecStart="))
-        .ok_or("missing health command")?;
-    let mut expected = command
-        .split_ascii_whitespace()
-        .zip(command.split_ascii_whitespace().skip(1))
-        .filter_map(|(flag, name)| (flag == "--expect").then_some(name))
-        .peekable();
-    if expected.peek().is_none() {
-        return Err("health unit has no expected parts".into());
-    }
-    for name in expected {
-        let mut items = report.items.iter().filter(|i| i.name == name);
-        if !items
-            .next()
-            .is_some_and(|i| i.level == Level::Ok && i.age_ms <= 5000)
-            || items.next().is_some()
-        {
-            return Err(format!("missing or unhealthy diagnostic: {name}"));
-        }
-    }
-    if report.level != Level::Ok || report.quiet_ms != 0 || !report.missing.is_empty() {
-        return Err("health not OK".into());
-    }
-    Ok(())
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Before {
+    pub live: BTreeSet<String>,
+    completed: BTreeSet<String>,
+    parts: BTreeSet<String>,
 }
 
-fn health(text: &str) -> Result<(), String> {
-    let bus = Bus::new("/run/pai-bus").map_err(|_| "bus unavailable")?;
-    let message = bus
-        .latest(Health::TOPIC)
-        .ok()
-        .flatten()
-        .filter(|m| {
-            !m.expired
-                && m.header.source == "health"
-                && m.header.type_name.as_deref() == Some(Health::TYPE)
-                && m.header.expires_ms == Health::declaration().lifespan_ms
-        })
-        .ok_or("no fresh robot/health")?;
-    diagnostics(&message.parse().map_err(|_| "invalid robot/health")?, text)
+fn diagnostics(report: &Health) -> Result<BTreeSet<String>, String> {
+    report.check().map_err(|_| "invalid health report")?;
+    let mut names = BTreeSet::new();
+    let mut ok = BTreeSet::new();
+    for name in report
+        .missing
+        .iter()
+        .chain(report.items.iter().map(|i| &i.name))
+    {
+        if name.is_empty() || !names.insert(name) {
+            return Err("ambiguous health part".into());
+        }
+    }
+    for item in &report.items {
+        // Selftest reports the age of the last run, never a heartbeat.
+        // The containing health message must still be fresh on both sides.
+        if item.level == Level::Ok && (item.name == "selftest" || item.age_ms <= 5000) {
+            ok.insert(item.name.clone());
+        }
+    }
+    Ok(ok)
+}
+
+fn health(after: Option<u64>) -> Result<BTreeSet<String>, String> {
+    let bus = Bus::new(if after.is_some() {
+        "/run/pai-bus"
+    } else {
+        "/run/lampos-bus"
+    })
+    .map_err(|_| "bus unavailable")?;
+    let message = if after.is_some() {
+        bus.latest(Health::TOPIC)
+    } else {
+        bus.previous_health()
+    }
+    .ok()
+    .flatten()
+    .filter(|m| {
+        !m.expired
+            && after
+                .is_none_or(|cut| m.header.at_us > cut && m.header.at_us <= pai_bus::monotonic_us())
+            && m.header.source == "health"
+            && m.header.type_name.as_deref() == Some(Health::TYPE)
+            && m.header.expires_ms == Health::declaration().lifespan_ms
+    })
+    .ok_or("no fresh product health")?;
+    diagnostics(&message.parse().map_err(|_| "invalid product health")?)
+}
+
+fn candidate(old: &str) -> String {
+    old.replacen("lampos-", "pai-", 1)
+        .replacen("lamp-", "pai-", 1)
+}
+
+impl Before {
+    fn required(&self, name: &str) -> bool {
+        matches!(name, "pai.target" | "pai-health.service")
+            || self
+                .live
+                .iter()
+                .chain(&self.completed)
+                .any(|old| candidate(old) == name)
+    }
+
+    fn compare(&self, now: &BTreeSet<String>) -> Result<(), String> {
+        if self.parts.is_subset(now) {
+            Ok(())
+        } else {
+            Err("previously healthy diagnostic missing or degraded".into())
+        }
+    }
+}
+
+// Capture intent and health from the same systemd sample. Only keep names,
+// never diagnostic messages or process status text, in the private receipt.
+pub fn capture(
+    baseline: &Baseline,
+    originals: &super::Units,
+) -> Result<(BTreeSet<String>, Before), String> {
+    let names = baseline.independent();
+    let mut args = vec!["show", "--all", PROPERTIES];
+    args.extend(names.iter().map(String::as_str));
+    let shown = query(&args)?;
+    let (wanted, mut before) = snapshot(baseline, originals, &shown)?;
+    before.parts = health(None)?;
+    Ok((wanted, before))
+}
+
+fn snapshot(
+    baseline: &Baseline,
+    originals: &super::Units,
+    shown: &str,
+) -> Result<(BTreeSet<String>, Before), String> {
+    let mut left = baseline.independent();
+    let mut wanted = baseline.enabled_units();
+    let mut before = Before::default();
+    for row in shown.trim().split("\n\n") {
+        let old = field(row, "Id").ok_or("missing product identity")?;
+        if !left.remove(old) || field(row, "LoadState") != Some("loaded") {
+            return Err(format!("unknown, duplicate or unloaded unit: {old}"));
+        }
+        let state = world::parse_show(row)
+            .pop()
+            .ok_or("missing product state")?;
+        match state.active.as_str() {
+            "active" | "reloading" | "activating" => {
+                wanted.insert(old.to_owned());
+            }
+            "inactive" | "failed" | "deactivating" => (),
+            _ => return Err(format!("unknown activation state: {old}")),
+        }
+        let text = originals.get(old).ok_or("missing original unit")?;
+        if state.running() && state.held().is_none() && !state.failed_start() {
+            before.live.insert(old.to_owned());
+        } else if state.ended_cleanly()
+            && decision(&row.replacen(old, &candidate(old), 1), text).is_ok()
+        {
+            before.completed.insert(old.to_owned());
+        }
+    }
+    if !left.is_empty() || !before.live.contains("lamp-health.service") {
+        return Err("incomplete product observation".into());
+    }
+    loop {
+        let mut next = BTreeSet::new();
+        for name in wanted.iter().map(String::as_str).chain(["lampos.target"]) {
+            for edge in originals
+                .get(name)
+                .ok_or("missing wanted unit")?
+                .lines()
+                .filter_map(|line| line.strip_prefix("Wants="))
+                .flat_map(str::split_ascii_whitespace)
+            {
+                if originals.contains_key(edge) && !wanted.contains(edge) {
+                    next.insert(edge.to_owned());
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        wanted.extend(next);
+    }
+    before.completed.retain(|name| wanted.contains(name));
+    Ok((wanted, before))
 }
 
 // A skipped gateway never appears in list-units --state=failed. Select
@@ -381,23 +478,43 @@ fn gateway(
 ) -> Result<(), &'static str> {
     let row = row.ok_or("selected gateway absent")?;
     loaded(name, text, row, matches)?;
-    if decision(row, text, false)? <= 1 || !probe(name) {
+    if decision(row, text)? <= 1 || !probe(name) {
         return Err("selected gateway not ready");
     }
     Ok(())
+}
+
+fn observed(variants: &[Variant]) -> BTreeMap<&'static str, &'static str> {
+    install::PRODUCT
+        .iter()
+        .copied()
+        .filter(|(name, _)| {
+            *name == "pai.target"
+                || (name.starts_with("pai-")
+                    && !name.ends_with(".slice")
+                    && !name.contains('@')
+                    && !matches!(*name, "pai-selftest.service" | "pai-records.service"))
+        })
+        .chain(variants.iter().filter(|v| **v == Variant::Start).map(|v| {
+            let (_, name, text) = v.unit();
+            (name, text)
+        }))
+        .collect()
 }
 
 /// One observation after the selected units have started. The caller
 /// owns the startup deadline, repeated samples and recovery decision.
 pub fn verify(
     baseline: &Baseline,
-    running: &std::collections::BTreeSet<String>,
+    running: &BTreeSet<String>,
+    before: &Before,
+    cut: u64,
 ) -> Result<(), String> {
     lamp()?;
     let list = query(&[
         "list-units",
         "--no-legend",
-        "--state=active,activating,reloading,deactivating,failed",
+        "--state=active,activating,reloading,deactivating",
     ])?;
     if !list
         .lines()
@@ -408,25 +525,8 @@ pub fn verify(
     if legacy(&list) {
         return Err("legacy product unit still present in live graph".into());
     }
-    // Socket templates and timer jobs do not run continuously. Check
-    // their activation units, and reject any failed triggered instance.
     let mut issues = Vec::new();
-    if list.lines().any(|l| {
-        l.trim_start().starts_with("pai-") && l.split_whitespace().nth(2) == Some("failed")
-    }) {
-        issues.push("failed product units in live graph".to_owned());
-    }
-    let units: BTreeMap<_, _> = install::PRODUCT
-        .iter()
-        .copied()
-        .filter(|(name, _)| {
-            *name == "pai.target"
-                || (name.starts_with("pai-")
-                    && !name.ends_with(".slice")
-                    && !name.contains('@')
-                    && !matches!(*name, "pai-selftest.service" | "pai-records.service"))
-        })
-        .collect();
+    let units = observed(&baseline.variants);
     if !units.contains_key("pai.target") {
         return Err("missing product target".into());
     }
@@ -472,8 +572,12 @@ pub fn verify(
         }
     }
     for (&name, &text) in &gateways {
-        gateway(name, text, rows.get(name).copied(), genuine, ready)
-            .map_err(|why| format!("{name}: {why}"))?;
+        if before.required(name) {
+            gateway(name, text, rows.get(name).copied(), genuine, ready)
+        } else {
+            loaded(name, text, rows.get(name).ok_or("gateway absent")?, genuine)
+        }
+        .map_err(|why| format!("{name}: {why}"))?;
     }
     for (&name, &text) in &units {
         if let Err(reason) = rows.get(name).ok_or("not loaded").and_then(|row| {
@@ -485,16 +589,12 @@ pub fn verify(
                 .then_some(())
                 .ok_or("dormant member changed state");
             }
-            check(name, text, row)
+            check(name, text, row, before.required(name))
         }) {
             issues.push(format!("{name}: {reason}"));
         }
     }
-    if let Err(reason) = health(
-        units
-            .get("pai-health.service")
-            .ok_or("missing health unit")?,
-    ) {
+    if let Err(reason) = health(Some(cut)).and_then(|now| before.compare(&now)) {
         issues.push(reason);
     }
     if issues.is_empty() {
@@ -567,7 +667,11 @@ mod tests {
             "pai-body.service loaded active running\nlamp-update.service loaded active running\nlamp-update-back.timer loaded active waiting"
         ));
         assert!(legacy("  lamp-body.service loaded active running"));
-        assert!(legacy("lamp-update-fake.service loaded active running"));
+        assert!(!legacy("lamp-update-fake.service loaded active running"));
+        assert!(!legacy(
+            "lamp-resize-once.service loaded failed failed\nsmartmontools.service loaded failed failed\nrpc_pipefs.mount loaded failed failed"
+        ));
+        assert!(legacy("lamp-app@weather.service loaded active running"));
         assert!(legacy("lampos.target loaded active active"));
         assert!(legacy("lampos-setup-done.path loaded active waiting"));
         assert!(!legacy("lampos-parts.slice loaded active active"));
@@ -575,7 +679,7 @@ mod tests {
 
     #[test]
     fn repeated_properties_or_unreviewed_overrides_do_not_prove_health() {
-        assert!(decision(&format!("{RUN}\nId=pai-body.service"), "", false).is_err());
+        assert!(decision(&format!("{RUN}\nId=pai-body.service"), "").is_err());
         assert!(!known_override("pai-body.service", pai_msgs::kit::FLAG));
         assert!(!known_override(
             "pai-control.service",
@@ -588,15 +692,24 @@ mod tests {
     }
 
     #[test]
-    fn setup_requirements_are_not_optional_after_migration() {
-        for path in [
-            "/etc/pai/setup/serve.json",
-            "/etc/pai/setup/reset-plan.json",
-            "/var/lib/pai-setup/done",
-        ] {
-            assert!(!optional(&format!("ConditionPathExists={path}")).unwrap());
-        }
-        assert!(optional("ConditionPathExists=!/var/lib/pai-setup/done").unwrap());
+    fn repeated_checks_include_the_generated_start_directory() {
+        let (old, name, text) = Variant::Start.unit();
+        assert_eq!(observed(&[Variant::Start])[name], text);
+        assert!(!observed(&[]).contains_key(name));
+        let before = Before {
+            live: BTreeSet::from([old.into()]),
+            ..Before::default()
+        };
+        assert!(before.required(name));
+        let dead = format!(
+            "{}\nExecMainStartTimestampMonotonic=32",
+            DEAD.replace("pai-waking.service", name)
+        );
+        let live = dead
+            .replace("=inactive", "=active")
+            .replace("=dead", "=exited");
+        assert_eq!(decision(&live, text), Ok(0));
+        assert!(decision(&dead, text).is_err());
     }
 
     #[test]
@@ -620,7 +733,7 @@ mod tests {
             "{RUN}\nLoadState=loaded\nFragmentPath=/run/systemd/system/pai-body.service\nNeedDaemonReload=no\nDropInPaths="
         );
         assert_eq!(
-            check("pai-body.service", "", &row),
+            check("pai-body.service", "", &row, true),
             Err("missing, changed or stale unit")
         );
     }
@@ -628,62 +741,151 @@ mod tests {
     #[test]
     fn the_target_and_activation_units_must_be_live() {
         let target = "Id=pai.target\nActiveState=active\nSubState=active\nConditionResult=yes";
-        assert_eq!(decision(target, "", false), Ok(0));
-        assert!(decision(&target.replace("=active", "=inactive"), "", false).is_err());
+        assert_eq!(decision(target, ""), Ok(0));
+        assert!(decision(&target.replace("=active", "=inactive"), "").is_err());
         let socket = "Id=pai-eyes-camera.socket\nActiveState=active\nSubState=listening\nConditionResult=yes\nResult=success";
-        assert_eq!(decision(socket, "", false), Ok(0));
-        assert!(decision(&socket.replace("listening", "dead"), "", false).is_err());
+        assert_eq!(decision(socket, ""), Ok(0));
+        assert!(decision(&socket.replace("listening", "dead"), "").is_err());
     }
 
     #[test]
     fn no_credit_for_restart_hold_or_an_absent_device() {
-        assert_eq!(decision(RUN, "", false), Ok(32));
-        assert!(decision(&RUN.replace("NRestarts=0", "NRestarts=1"), "", false).is_err());
-        assert!(decision(&RUN.replace("MainPID=32", "MainPID=0"), "", false).is_err());
-        assert!(
-            decision(
-                &format!("{RUN}\nStatusText={}private", judge::HELD),
-                "",
-                false
-            )
-            .is_err()
-        );
+        assert_eq!(decision(RUN, ""), Ok(32));
+        assert!(decision(&RUN.replace("NRestarts=0", "NRestarts=1"), "").is_err());
+        assert!(decision(&RUN.replace("MainPID=32", "MainPID=0"), "").is_err());
+        assert!(decision(&format!("{RUN}\nStatusText={}private", judge::HELD), "").is_err());
         let skipped = DEAD.replace("waking", "body").replace("=yes", "=no");
-        assert!(decision(&skipped, "", false).is_err());
-        assert_eq!(decision(&skipped.replace("body", "cloud"), "", true), Ok(0));
-        assert!(decision(&DEAD.replace("waking", "cloud"), "", true).is_err());
+        assert!(decision(&skipped, "").is_err());
+        assert!(decision(&skipped.replace("body", "cloud"), "").is_err());
+        assert!(decision(&DEAD.replace("waking", "cloud"), "").is_err());
     }
 
     #[test]
     fn a_clean_exit_needs_evidence_that_the_program_ran() {
-        assert!(decision(DEAD, "", false).is_err());
+        assert!(decision(DEAD, "").is_err());
         let ran = format!("{DEAD}\nExecMainStartTimestampMonotonic=456");
-        assert_eq!(decision(&ran, "", false), Ok(0));
-        assert!(decision(&ran.replace("waking", "voice"), "", false).is_err());
-        assert!(decision(&ran.replace("Status=0", "Status=2"), "", false).is_err());
+        assert_eq!(decision(&ran, ""), Ok(0));
+        assert!(decision(&ran.replace("waking", "voice"), "").is_err());
+        assert!(decision(&ran.replace("Status=0", "Status=2"), "").is_err());
     }
 
     #[test]
-    fn even_an_ok_report_must_have_every_expected_part() {
-        let command = "ExecStart=health --expect body --expect voice";
-        let mut report = Health {
-            level: Level::Ok,
-            message: String::new(),
-            items: Vec::new(),
-            missing: Vec::new(),
-            quiet_ms: 0,
-        };
-        for name in ["body", "voice"] {
-            assert!(diagnostics(&report, command).is_err());
-            report.items.push(HealthItem {
-                name: name.into(),
+    fn intent_survives_failure_and_restart_without_promoting_them_to_healthy() {
+        let (root, state, _) = super::super::tests::fixture();
+        let mut baseline = super::super::capture(root.path(), &state).unwrap();
+        let mut originals = baseline.originals(root.path()).unwrap();
+        baseline.variants.push(Variant::OpenClaw);
+        originals.insert(Variant::OpenClaw.unit().0.into(), String::new());
+        for part in ["air-clock", "body", "control", "health"] {
+            baseline
+                .enabled
+                .push(format!("lampos.target.wants/lamp-{part}.service"));
+        }
+        let rows = baseline
+            .independent()
+            .iter()
+            .map(|name| {
+                let (active, sub) = match name.as_str() {
+                    "lamp-health.service" | "lamp-voice.service" => ("active", "running"),
+                    "lamp-air-clock.service" => ("failed", "failed"),
+                    "lamp-body.service" => ("activating", "auto-restart"),
+                    _ => ("inactive", "dead"),
+                };
+                format!("Id={name}\nLoadState=loaded\nActiveState={active}\nSubState={sub}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let (intent, before) = snapshot(&baseline, &originals, &rows).unwrap();
+        for part in [
+            "air-clock",
+            "body",
+            "control",
+            "apps-folders",
+            "voice",
+            "waking",
+        ] {
+            assert!(intent.contains(&format!("lamp-{part}.service")));
+        }
+        assert!(!intent.contains(Variant::OpenClaw.unit().0));
+        assert!(before.required("pai-voice.service"));
+        assert!(!before.required("pai-air-clock.service"));
+        assert!(!before.required("pai-body.service"));
+        assert!(
+            snapshot(
+                &baseline,
+                &originals,
+                &rows.replace("Id=lamp-body.service", "Id=lamp-health.service")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn selftest_age_is_since_the_run_and_does_not_expire_the_result() {
+        for age_ms in [4000, 60000] {
+            let mut report = Health {
                 level: Level::Ok,
                 message: String::new(),
-                age_ms: 1,
-            });
+                missing: vec![],
+                quiet_ms: 0,
+                items: vec![HealthItem {
+                    name: "selftest".into(),
+                    level: Level::Ok,
+                    message: String::new(),
+                    age_ms,
+                }],
+            };
+            let before = Before {
+                parts: diagnostics(&report).unwrap(),
+                ..Before::default()
+            };
+            report.items[0].age_ms = 65000;
+            assert!(before.compare(&diagnostics(&report).unwrap()).is_ok());
+            report.level = Level::Error;
+            report.items[0].level = Level::Error;
+            assert!(before.compare(&diagnostics(&report).unwrap()).is_err());
+            report.level = Level::Ok;
+            report.items.clear();
+            assert!(before.compare(&diagnostics(&report).unwrap()).is_err());
         }
-        assert!(diagnostics(&report, command).is_ok());
-        report.items[0].age_ms = 6000;
-        assert!(diagnostics(&report, command).is_err());
+    }
+
+    #[test]
+    fn only_previously_ok_parts_must_stay_fresh_and_ok() {
+        let mut report = Health {
+            level: Level::Warn,
+            message: String::new(),
+            missing: vec!["eyes".into()],
+            quiet_ms: 0,
+            items: vec![
+                HealthItem {
+                    name: "air".into(),
+                    level: Level::Warn,
+                    message: String::new(),
+                    age_ms: 1,
+                },
+                HealthItem {
+                    name: "voice".into(),
+                    level: Level::Ok,
+                    message: String::new(),
+                    age_ms: 1,
+                },
+            ],
+        };
+        let before = Before {
+            parts: diagnostics(&report).unwrap(),
+            ..Before::default()
+        };
+        assert_eq!(before.parts, BTreeSet::from(["voice".into()]));
+        assert!(before.compare(&diagnostics(&report).unwrap()).is_ok());
+        report.items[1].age_ms = 6000;
+        assert!(before.compare(&diagnostics(&report).unwrap()).is_err());
+        report.items[1].age_ms = 1;
+        report.items[1].level = Level::Warn;
+        assert!(before.compare(&diagnostics(&report).unwrap()).is_err());
+        report.items.pop();
+        assert!(before.compare(&diagnostics(&report).unwrap()).is_err());
+        report.items.push(report.items[0].clone());
+        assert!(diagnostics(&report).is_err());
     }
 }

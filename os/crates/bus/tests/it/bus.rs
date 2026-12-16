@@ -231,6 +231,22 @@ fn one_publisher_reaches_two_subscribers_with_every_message_in_order_json_and_by
 }
 
 #[test]
+fn previous_health_reads_only_the_physical_legacy_report() {
+    let root = Root::new();
+    let bus = root.bus();
+    for (topic, seq) in [("lamp/health", 1), ("robot/health", 2)] {
+        let folder = root.0.join(topic);
+        fs::create_dir_all(&folder).unwrap();
+        let raw = by_hand(topic, seq, unix_ms(), r#","type":"lamp_msgs/Health""#);
+        fs::write(folder.join("latest"), raw).unwrap();
+    }
+    let old = bus.previous_health().unwrap().unwrap();
+    assert_eq!(old.header.seq, 1);
+    assert_eq!(old.header.type_name.as_deref(), Some("pai_msgs/Health"));
+    assert_eq!(bus.latest("robot/health").unwrap().unwrap().header.seq, 2);
+}
+
+#[test]
 fn a_late_subscriber_reads_the_current_value_of_a_latest_topic_and_nothing_of_an_event_topic() {
     let root = Root::new();
     let bus = root.bus().rescan_every(Duration::ZERO);

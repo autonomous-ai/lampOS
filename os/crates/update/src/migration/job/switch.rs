@@ -54,6 +54,8 @@ struct Job {
     #[serde(default)]
     parents: host::Parents,
     running: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    before: Option<host::health::Before>,
 }
 
 fn record(records: &Records, name: &str) -> PathBuf {
@@ -156,9 +158,11 @@ impl Job {
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
         starts::admit(manager)?;
-        if self.running != starts::capture(&self.baseline.independent(), manager)? {
+        let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
+        if self.running != intent {
             return Err("activation changed while staging".into());
         }
+        self.before = Some(before);
         super::reserve::prepare(root, records.folder())?;
         self.parents.create(root)?;
         self.save(records, Phase::Graph)?;
@@ -180,6 +184,7 @@ impl Job {
         self.save(records, Phase::Switch)?;
         // First prove the moved stores. Overlay the signed product
         // files and persist their receipts before opening either writer.
+        let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
             super::skills::install(root, &steps, &bundle, &next)?;
             self.skill_scratch_owned = false;
@@ -189,15 +194,17 @@ impl Job {
                 .map_err(|_| "cannot save product state".to_owned())
         })?;
         super::mounts::verify(true)?;
-        starts::start(
+        let before = self.before.as_ref().ok_or("missing health baseline")?;
+        starts::replay(
             root,
             &self.baseline.independent(),
             &self.running,
+            Some(&before.live),
             true,
             manager,
         )?;
         health(
-            || host::health::verify(&self.baseline, &self.running),
+            || host::health::verify(&self.baseline, &self.running, before, cut),
             Duration::from_secs(120),
         )?;
         finish(records, KEPT)
@@ -288,7 +295,14 @@ impl Job {
             for name in &self.held_units {
                 running.remove(name);
             }
-            let result = starts::start(root, &units, &running, false, manager);
+            let result = starts::replay(
+                root,
+                &units,
+                &running,
+                self.before.as_ref().map(|b| &b.live),
+                false,
+                manager,
+            );
             if self.isolating {
                 result?;
                 let stopped: Vec<_> = self
@@ -369,10 +383,11 @@ impl Job {
         }
         if self.phase != Phase::Programs {
             super::mounts::verify(false)?;
-            starts::start(
+            starts::replay(
                 root,
                 &self.baseline.independent(),
                 &self.running,
+                self.before.as_ref().map(|b| &b.live),
                 false,
                 manager,
             )?;
@@ -414,10 +429,11 @@ pub fn migrate(
     let (old, build, bytes) = review(config, pin, channel, manager, &records)?;
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
-    let running = starts::capture(&baseline.independent(), manager)?;
+    let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
+        before: Some(before),
         old,
         baseline,
         failure: None,
@@ -615,6 +631,7 @@ mod tests {
             phase: Phase::Programs,
             parents: host::Parents::capture(&root).unwrap(),
             release: "offline test".into(),
+            before: None,
             running: Default::default(),
             old: old.clone(),
             baseline,
@@ -672,6 +689,7 @@ mod tests {
             automatic_retry: true,
             isolating: false,
             isolated: None,
+            before: None,
             running: ["lamp-memory.service".to_owned()].into_iter().collect(),
             parents: host::Parents::capture(&root).unwrap(),
             old: state.clone(),
@@ -728,6 +746,7 @@ mod tests {
             phase: Phase::Graph,
             parents: host::Parents::capture(&root).unwrap(),
             release: "offline test".into(),
+            before: None,
             running: Default::default(),
             baseline: host::capture(&root, &old).unwrap(),
             old,
