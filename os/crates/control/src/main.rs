@@ -1,7 +1,7 @@
-//! `lamp-control`: the lamp's local programming door (docs/control.md, #3504).
+//! `pai-control`: the lamp's local programming door (docs/control.md, #3504).
 //!
 //! ```text
-//! lamp-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
+//! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
 //!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
@@ -9,33 +9,33 @@
 //!                    [--microphone on|off] [--speaker on|off]
 //!                    [--run-socket PATH] [--run-socket-user USER]
 //!                    [--services-socket PATH]
-//! lamp-control code --grants body,light,speak [--admin-socket PATH]
-//! lamp-control grants CLIENT --grants body,light [--admin-socket PATH]
-//! lamp-control revoke CLIENT [--admin-socket PATH]
-//! lamp-control clients [--admin-socket PATH]
+//! pai-control code --grants body,light,speak [--admin-socket PATH]
+//! pai-control grants CLIENT --grants body,light [--admin-socket PATH]
+//! pai-control revoke CLIENT [--admin-socket PATH]
+//! pai-control clients [--admin-socket PATH]
 //! ```
 //!
 //! The network listener requires the shared Connect SDK opt-in.
 //! The service keeps its certificate and paired computers in
-//! `--state-dir` (`/var/lib/lampos-control`), listens on `--listen`
+//! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
-//! (`/run/lampos-control/admin.sock`, 0600). Actions go to the body's
+//! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
 //! `--mood-socket`, the voice's `--say-socket`, the speaker's volume to
-//! lamp-actions' `--actions-socket` (`/run/lampos-actions/call.sock`) and the
+//! pai-actions' `--actions-socket` (`/run/pai-actions/call.sock`) and the
 //! ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
-//! its file, `--camera-image-folder` (`/run/lampos-eyes-image`; `off` for no
+//! its file, `--camera-image-folder` (`/run/pai-eyes-image`; `off` for no
 //! camera), only with `--bus-root`, which says when the lamp is private, and
 //! only where this process can see that folder (docs/control.md, "The
 //! camera"): a snapshot reads the newest one, a stream each one while it
 //! runs. The `microphone` grant's sound is
 //! the ears' `mic1/audio` on that bus, which they publish only with
-//! `LAMP_BUS_AUDIO=on`, and only with `--microphone on` (or
-//! `LAMP_CONTROL_MICROPHONE=on`; off unless given) (docs/control.md, "The
+//! `PAI_BUS_AUDIO=on`, and only with `--microphone on` (or
+//! `PAI_CONTROL_MICROPHONE=on`; off unless given) (docs/control.md, "The
 //! microphone"). Connections come only from the
-//! lamp's own network unless `--remote on` (or `LAMP_CONTROL_REMOTE=on`)
+//! lamp's own network unless `--remote on` (or `PAI_CONTROL_REMOTE=on`)
 //! lets any address in, a VPN's 100.64/10 included; never to the camera or
 //! the microphone, which stay on the lamp's own network (docs/control.md,
 //! "The wire").
@@ -46,22 +46,22 @@ use pai_control::{cert, pairing::Clients, parts, server, session};
 use pai_msgs::LightRequest;
 use std::sync::{Arc, Mutex};
 
-const STATE_DIR: &str = "/var/lib/lampos-control";
+const STATE_DIR: &str = "/var/lib/pai-control";
 const LISTEN: &str = "0.0.0.0:7731";
-const ADMIN: &str = "/run/lampos-control/admin.sock";
+const ADMIN: &str = "/run/pai-control/admin.sock";
 /// `--remote on` from the environment, when the flag isn't given.
-const REMOTE_ENVIRONMENT: &str = "LAMP_CONTROL_REMOTE";
+const REMOTE_ENVIRONMENT: &str = "PAI_CONTROL_REMOTE";
 /// The owner's switch for `microphone.stream`, off unless `on`.
-const MICROPHONE_ENVIRONMENT: &str = "LAMP_CONTROL_MICROPHONE";
+const MICROPHONE_ENVIRONMENT: &str = "PAI_CONTROL_MICROPHONE";
 /// The owner's switch for `speaker.stream`, off unless `on`.
-const SPEAKER_ENVIRONMENT: &str = "LAMP_CONTROL_SPEAKER";
+const SPEAKER_ENVIRONMENT: &str = "PAI_CONTROL_SPEAKER";
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let code = match run(&arguments) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("lamp-control: {error}");
+            eprintln!("pai-control: {error}");
             2
         }
     };
@@ -132,7 +132,7 @@ fn ask(admin: &PathBuf, asked: &serde_json::Value) -> Result<(), String> {
 /// never whole (#5299, the App Only E2E).
 fn started_line(door: &str, paired: usize, identity: &cert::Identity) -> String {
     format!(
-        "lamp-control: on, {door}, {paired} paired, certificate pin starts {}",
+        "pai-control: on, {door}, {paired} paired, certificate pin starts {}",
         identity.pin_for_log()
     )
 }
@@ -184,17 +184,17 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Ok(local_time) => Some(Arc::new(local_time)),
         Err(error) => {
             eprintln!(
-                "lamp-control: {error}; a skill run's say and sound (while the owner has quiet hours set) and a computer's (with quiet hours set) are refused as quiet"
+                "pai-control: {error}; a skill run's say and sound (while the owner has quiet hours set) and a computer's (with quiet hours set) are refused as quiet"
             );
             None
         }
     };
     match pai_local_time::quiet_window() {
         Some(window) => eprintln!(
-            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
+            "pai-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
         ),
         None => eprintln!(
-            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
+            "pai-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
         ),
     }
     // The build the app shows, from lamp-update's state as the unit hands it in
@@ -202,9 +202,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let lamp_build = std::env::var_os("CREDENTIALS_DIRECTORY")
         .and_then(|folder| pai_control::build::read(Path::new(&folder)));
     match &lamp_build {
-        Some(build) => eprintln!("lamp-control: the build said in hello: {build}"),
+        Some(build) => eprintln!("pai-control: the build said in hello: {build}"),
         None => {
-            eprintln!("lamp-control: no build to say in hello (lamp-update's state not handed in)")
+            eprintln!("pai-control: no build to say in hello (lamp-update's state not handed in)")
         }
     }
     let mut door = session::Door::new(
@@ -216,7 +216,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     )
     .with_quiet_hours(session::Quiet::new(local_time))
     .with_language_file(
-        std::env::var_os("LAMP_LANGUAGE_FILE")
+        pai_env::var_os("PAI_LANGUAGE_FILE")
             .map_or_else(|| PathBuf::from(pai_control::language::PATH), PathBuf::from),
     )
     .with_build(lamp_build);
@@ -227,7 +227,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         door = door.with_push_folder(state.clone());
     }
     // App push (docs/apps.md, "An app from your own computer"): on with the
-    // apps' helper's socket, the packages staged where lamp-cloud stages a
+    // apps' helper's socket, the packages staged where pai-cloud stages a
     // Store one (`--apps-staging`, for a test).
     let apps_manage = option(arguments, "--apps-manage-socket").map(PathBuf::from);
     if apps_manage.is_some() {
@@ -242,7 +242,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     let body = option(arguments, "--mood-socket").map(PathBuf::from);
     let say = option(arguments, "--say-socket").map(PathBuf::from);
-    // `agent.task`'s way to lamp-tasks: its sockets' folder (docs/control.md, "A task for the lamp's agent").
+    // `agent.task`'s way to pai-tasks: its sockets' folder (docs/control.md, "A task for the lamp's agent").
     let tasks_dir = PathBuf::from(
         option(arguments, "--tasks-dir")
             .unwrap_or_else(|| pai_control::agent_tasks::TASKS_DIR.to_owned()),
@@ -255,17 +255,17 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     // A computer's own notes: always kept, in the state folder's `notes`.
     door = door.with_notes_folder(state.join(pai_control::notes::NOTES_FOLDER));
-    // A skill run's linked services (#6432), sent on to lamp-services'
+    // A skill run's linked services (#6432), sent on to pai-services'
     // tools socket (`--services-socket`).
     let services = option(arguments, "--services-socket")
         .unwrap_or_else(|| pai_control::services::SOCKET.to_owned());
-    eprintln!("lamp-control: a skill run's linked services go to {services}");
+    eprintln!("pai-control: a skill run's linked services go to {services}");
     door = door.with_skill_services(PathBuf::from(services));
-    // `pose` (#7415), sent on to lamp-npu's socket (`--npu-socket`).
+    // `pose` (#7415), sent on to pai-npu's socket (`--npu-socket`).
     let npu = PathBuf::from(
         option(arguments, "--npu-socket").unwrap_or_else(|| pai_control::npu::SOCKET.to_owned()),
     );
-    eprintln!("lamp-control: poses go to {}", npu.display());
+    eprintln!("pai-control: poses go to {}", npu.display());
     let actions = option(arguments, "--actions-socket").map(PathBuf::from);
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
@@ -291,7 +291,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let watching = watch.clone();
     // The camera from `camera/image` (#10152), only where the bus can say
     // the lamp is private and this process can see the eyes' folder for its
-    // file (the unit hides it otherwise; lamp-sim names its own).
+    // file (the unit hides it otherwise; pai-sim names its own).
     let camera_folder = match option(arguments, "--camera-image-folder").as_deref() {
         Some("off") => None,
         Some(path) => Some(PathBuf::from(path)),
@@ -306,7 +306,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .and_then(|(bus, folder)| pai_control::camera_topic::Topic::at(bus, &folder));
     if let Some(folder) = camera_folder.filter(|_| bus.is_some()) {
         eprintln!(
-            "lamp-control: {}",
+            "pai-control: {}",
             match &camera {
                 Some(topic) => format!(
                     "the camera is {} (the file {}): a snapshot reads its newest frame, a stream subscribes only while it runs",
@@ -331,7 +331,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             Ok(publisher) => Some(Arc::new(Mutex::new(publisher))),
             Err(error) => {
                 eprintln!(
-                    "lamp-control: no camera or microphone, since the ring's mark can't be asked: {error}"
+                    "pai-control: no camera or microphone, since the ring's mark can't be asked: {error}"
                 );
                 None
             }
@@ -344,7 +344,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 if let Ok(mut publisher) = publisher.lock()
                     && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), mark)
                 {
-                    eprintln!("lamp-control: the ring's mark was not asked: {error}");
+                    eprintln!("pai-control: the ring's mark was not asked: {error}");
                 }
             })
         })
@@ -357,7 +357,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             Ok(drawn) => Some(drawn),
             Err(error) => {
                 eprintln!(
-                    "lamp-control: no camera or microphone, since the ring's word on its mark can't be read: {error}"
+                    "pai-control: no camera or microphone, since the ring's word on its mark can't be read: {error}"
                 );
                 None
             }
@@ -366,7 +366,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     let camera = camera.zip(marked(pai_msgs::MarkKind::Camera).zip(drawn.clone()));
     // The microphone: the ears' `mic1/audio`, subscribed only while a
-    // stream is on; shared only where they publish it (`LAMP_BUS_AUDIO=on`).
+    // stream is on; shared only where they publish it (`PAI_BUS_AUDIO=on`).
     let hearing = bus
         .clone()
         .zip(marked(pai_msgs::MarkKind::Microphone).zip(drawn.clone()))
@@ -375,7 +375,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // send them.
     let sink: pai_control::camera::Sink = Arc::default();
     let sink_for_lamp = sink.clone();
-    // The body's own lease, with `--lease-socket` only (lamp-body
+    // The body's own lease, with `--lease-socket` only (pai-body
     // --lease-socket): a computer's `look` on it, and the follower set by a
     // `look` at `hand`, told to the body with each hold.
     let lease_socket = option(arguments, "--lease-socket").map(PathBuf::from);
@@ -403,7 +403,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                                 if let Err(error) =
                                     publisher.publish_json(pai_ipc::monotonic_us(), &word)
                                 {
-                                    eprintln!("lamp-control: whether a hand is wanted was not told: {error}");
+                                    eprintln!("pai-control: whether a hand is wanted was not told: {error}");
                                 }
                             },
                             Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -411,17 +411,17 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                         );
                     });
                 if let Err(error) = spawned {
-                    eprintln!("lamp-control: no hand is asked of the eyes: {error}");
+                    eprintln!("pai-control: no hand is asked of the eyes: {error}");
                 }
             }
-            Err(error) => eprintln!("lamp-control: no hand is asked of the eyes: {error}"),
+            Err(error) => eprintln!("pai-control: no hand is asked of the eyes: {error}"),
         }
     }
     let sink_for_ears = sink.clone();
     // The microphone stream is off unless the owner switches it on: no unit
     // sets it (docs/control.md, "The microphone").
     let microphone = match option(arguments, "--microphone")
-        .or_else(|| std::env::var(MICROPHONE_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(MICROPHONE_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -429,7 +429,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--microphone is on or off".to_owned()),
     };
     eprintln!(
-        "lamp-control: {}",
+        "pai-control: {}",
         if microphone {
             "the microphone stream is on (--microphone on), where the ears share their sound"
         } else {
@@ -440,7 +440,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // voice's say socket, the bus (`speaker/audio`) and the ring's mark: no
     // unit sets it (docs/control.md, "The speaker").
     let speaker_switch = match option(arguments, "--speaker")
-        .or_else(|| std::env::var(SPEAKER_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(SPEAKER_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -448,7 +448,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--speaker is on or off".to_owned()),
     };
     eprintln!(
-        "lamp-control: {}",
+        "pai-control: {}",
         if speaker_switch {
             "the speaker stream is on (--speaker on), played through the voice"
         } else {
@@ -471,7 +471,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-control: no speaker stream, since speaker/audio can't be published: {error}"
+                    "pai-control: no speaker stream, since speaker/audio can't be published: {error}"
                 );
                 None
             }
@@ -496,9 +496,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         (Some(bus), Some(_)) => match bus.subscribe(pai_msgs::BodyGesture::TOPIC, "control") {
             Ok(subscriber) => Some(subscriber),
             Err(error) => {
-                eprintln!(
-                    "lamp-control: no motion done, since body/gesture can't be read: {error}"
-                );
+                eprintln!("pai-control: no motion done, since body/gesture can't be read: {error}");
                 None
             }
         },
@@ -548,18 +546,18 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     if let Some(apps_manage) = apps_manage {
         shared.set_apps_manage_socket(apps_manage);
-        // What the apps' helper was owed when lamp-control last stopped.
+        // What the apps' helper was owed when pai-control last stopped.
         shared.tell_owed_app_changes();
     }
     // The owner's yeses to skills' tasks (#6305), in its own state folder,
-    // which lamp-skills can't write (`pai_control::task_yes`).
+    // which pai-skills can't write (`pai_control::task_yes`).
     shared.set_task_yes_folder(state.clone());
     let _ = sink.set(shared.binary());
     if let Some(speaker) = speaker_for_door {
         shared.set_speaker(speaker);
     }
     let remote = match option(arguments, "--remote")
-        .or_else(|| std::env::var(REMOTE_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(REMOTE_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -570,7 +568,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     shared.set_listening(door_on);
     shared.set_features(features);
     eprintln!(
-        "lamp-control: {}",
+        "pai-control: {}",
         if remote {
             "computers beyond the lamp's own network may connect (--remote on); never to the camera or the microphone"
         } else {
@@ -579,9 +577,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     );
     let tls = server::acceptor(&identity).map_err(|e| format!("tls: {e}"))?;
     // The local agent's socket: only when the owner turned a user on (the
-    // flag, or LAMP_CONTROL_LOCAL_AGENT; the flag wins; `off` is off).
+    // flag, or PAI_CONTROL_LOCAL_AGENT; the flag wins; `off` is off).
     let local_agent = option(arguments, "--local-agent")
-        .or_else(|| std::env::var("LAMP_CONTROL_LOCAL_AGENT").ok())
+        .or_else(|| pai_env::var("PAI_CONTROL_LOCAL_AGENT").ok())
         .filter(|user| !user.is_empty() && user != "off");
     let agent_socket = PathBuf::from(
         option(arguments, "--agent-socket")
@@ -590,11 +588,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let agent_group =
         option(arguments, "--agent-group").unwrap_or_else(|| pai_control::agent::GROUP.to_owned());
     // The run socket (one-run tokens for a skill's run): only when a user is
-    // named (the flag, or LAMP_CONTROL_RUN_SOCKET_USER; the flag wins; `off`
+    // named (the flag, or PAI_CONTROL_RUN_SOCKET_USER; the flag wins; `off`
     // is off). A token is minted only from the owner's yes kept here
     // (`task_yes::KeptYes`, #6304).
     let run_user = option(arguments, "--run-socket-user")
-        .or_else(|| std::env::var("LAMP_CONTROL_RUN_SOCKET_USER").ok())
+        .or_else(|| pai_env::var("PAI_CONTROL_RUN_SOCKET_USER").ok())
         .filter(|user| !user.is_empty() && user != "off");
     let run_socket = PathBuf::from(
         option(arguments, "--run-socket").unwrap_or_else(|| pai_control::runs::SOCKET.to_owned()),
@@ -638,50 +636,50 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             match start_agent(&user, &agent_socket, &agent_group, &shared) {
                 Ok((listener, uid, client)) => {
                     eprintln!(
-                        "lamp-control: the local agent {user} (uid {uid}) may use {}: no pairing, the grants the owner left it",
+                        "pai-control: the local agent {user} (uid {uid}) may use {}: no pairing, the grants the owner left it",
                         agent_socket.display()
                     );
                     tokio::spawn(server::serve_agent(listener, uid, user, client, shared.clone()));
                 }
                 // Off, and said why: never a socket for a user that could not be named.
-                Err(why) => eprintln!("lamp-control: the local agent {user}: off: {why}"),
+                Err(why) => eprintln!("pai-control: the local agent {user}: off: {why}"),
             }
         }
         if let Some(user) = run_user {
             match start_run_socket(&user, &run_socket) {
                 Ok((listener, uid)) => {
                     eprintln!(
-                        "lamp-control: skill runs (uid {uid}, {user}) may use {} with a one-run token",
+                        "pai-control: skill runs (uid {uid}, {user}) may use {} with a one-run token",
                         run_socket.display()
                     );
                     // The owner's yes, kept in the state folder, for the
-                    // skill's folder as lamp-control hashes it at each mint.
+                    // skill's folder as pai-control hashes it at each mint.
                     shared.set_skill_yes(Arc::new(pai_control::task_yes::KeptYes {
                         state: state.clone(),
                         skills: PathBuf::from(pai_control::task_yes::SKILLS),
                     }));
                     tokio::spawn(server::serve_run(listener, uid, user, shared.clone()));
                 }
-                Err(why) => eprintln!("lamp-control: the run socket for {user}: off: {why}"),
+                Err(why) => eprintln!("pai-control: the run socket for {user}: off: {why}"),
             }
         }
         // The installed apps' socket: one socket, the
         // peer known by its cgroup (docs/apps.md, "The app socket").
         let path = PathBuf::from(
             option(arguments, "--app-socket")
-                .or_else(|| std::env::var(pai_control::app_socket::ENVIRONMENT).ok())
+                .or_else(|| pai_env::var(pai_control::app_socket::ENVIRONMENT).ok())
                 .unwrap_or_else(|| pai_control::app_socket::SOCKET.to_owned()),
         );
         match pai_control::app_socket::bind(&path) {
             Ok(listener) => {
-                eprintln!("lamp-control: installed apps may use {}", path.display());
+                eprintln!("pai-control: installed apps may use {}", path.display());
                 tokio::spawn(server::serve_app(
                     listener,
                     PathBuf::from(pai_control::app_yes::APPS_DIR),
                     shared.clone(),
                 ));
             }
-            Err(error) => eprintln!("lamp-control: the app socket {}: off: {error}", path.display()),
+            Err(error) => eprintln!("pai-control: the app socket {}: off: {error}", path.display()),
         }
         // The running apps' spoken triggers to the voice and a turn an app
         // took back (piece 3b-2b), with a bus.
@@ -702,7 +700,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .map_err(|e| format!("bus topics: {e}"))?;
         }
         // The body's own lease, so the lamp's own life stands back while a
-        // computer holds `body` (lamp-body --lease-socket).
+        // computer holds `body` (pai-body --lease-socket).
         if let Some(path) = lease_socket {
             tokio::spawn(pai_control::body_lease::hold(
                 path,
@@ -737,7 +735,7 @@ fn start_run_socket(
         return Err("not a user name".to_owned());
     }
     // The virtual lamp's container runs as whatever uid its launcher gave
-    // it, often in no `/etc/passwd`: `same-user` there is lamp-control's own.
+    // it, often in no `/etc/passwd`: `same-user` there is pai-control's own.
     let uid = if user == "same-user" && std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
         rustix::process::geteuid().as_raw()
     } else {
@@ -800,7 +798,7 @@ fn drawn_on(bus: &pai_bus::Bus, clock_id: String) -> std::io::Result<pai_control
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!("lamp-control: the ring's word on its mark is lost: {error}");
+                    eprintln!("pai-control: the ring's word on its mark is lost: {error}");
                     return;
                 }
             }
@@ -828,7 +826,7 @@ mod tests {
         let line = started_line("0.0.0.0:7731", 2, &identity);
         assert_eq!(
             line,
-            "lamp-control: on, 0.0.0.0:7731, 2 paired, certificate pin starts 01234567"
+            "pai-control: on, 0.0.0.0:7731, 2 paired, certificate pin starts 01234567"
         );
         assert!(!line.contains(&pin[..9]));
     }

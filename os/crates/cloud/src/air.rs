@@ -1,18 +1,18 @@
 //! The app's air readout (`environment.status`, #9608) on this lamp's air
 //! sensor. V1 answers it with HAL's environment snapshot
 //! (`hal/drivers/environment/group.py`, `docs/mqtt.md` "environment.status");
-//! this lamp has `lamp-air`'s newest `air/state` and its line in
-//! `lamp/health`, and tells them in V1's shape, so the app shows the same
+//! this lamp has `pai-air`'s newest `air/state` and its line in
+//! `robot/health`, and tells them in V1's shape, so the app shows the same
 //! figures with no change of its own.
 use pai_msgs::{AirState, HealthItem, Level};
 use serde_json::{Map, Value, json};
 
 /// `air/state` comes every 5 s; a reading not said again this long is no
-/// longer now (`lamp-control`'s `READING_STALE_US`). V1's 5 s would call
+/// longer now (`pai-control`'s `READING_STALE_US`). V1's 5 s would call
 /// every other reading stale on a 5 s cadence.
 pub const FRESH_MS: u64 = 15_000;
 
-/// What `lamp-air` says on `diagnostics` with no sensor on the lamp
+/// What `pai-air` says on `diagnostics` with no sensor on the lamp
 /// (`crates/air/src/watch.rs` `NOT_FITTED`), at `ok`.
 const NOT_FITTED: &str = "not fitted";
 
@@ -38,7 +38,7 @@ const METRICS: [&str; 9] = [
 ];
 
 /// Each of [`METRICS`] as `air` reads it (`None`: not known), the
-/// sensor's f32 told to a tenth as `lamp-control` tells it (never
+/// sensor's f32 told to a tenth as `pai-control` tells it (never
 /// 12.300000190734863). SEN63C has no VOC or NOx: null on V1 too.
 fn values(air: &AirState) -> [Option<f64>; 9] {
     let tenth = |value: Option<f32>| value.map(|value| (f64::from(value) * 10.0).round() / 10.0);
@@ -62,8 +62,8 @@ fn measured(metric: &str) -> bool {
 
 /// The snapshot for the app: `reading` is the newest `air/state` with
 /// when it was taken (ms since 1970) and how old it is now (ms), if one
-/// was read; `health` is `lamp/health`'s `air` item, if it has one. A lamp
-/// whose `lamp-air` says no sensor is fitted answers [`NO_SENSOR`].
+/// was read; `health` is `robot/health`'s `air` item, if it has one. A lamp
+/// whose `pai-air` says no sensor is fitted answers [`NO_SENSOR`].
 pub fn status(
     reading: Option<(&AirState, u64, u64)>,
     health: Option<&HealthItem>,

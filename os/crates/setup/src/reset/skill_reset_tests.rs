@@ -122,6 +122,9 @@ impl Effects for Removal<'_> {
     fn remove_installed_apps(&mut self) -> io::Result<usize> {
         Ok(0)
     }
+    fn retire_rename(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn forget_agents(&mut self) -> io::Result<usize> {
         Ok(0)
     }

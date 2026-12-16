@@ -39,7 +39,7 @@ pub struct ReleaseConfig {
     pub metadata_url: Url,
     pub targets_url: Url,
     pub state_dir: PathBuf,
-    /// Parent of the binary SHA-256 directories, normally /opt/lampOS/releases.
+    /// Parent of the binary SHA-256 directories, for example `/opt/pai/releases`.
     pub release_dir: PathBuf,
     pub compatibility: Compatibility,
     pub limits: ReleaseLimits,

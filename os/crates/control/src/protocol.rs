@@ -71,7 +71,7 @@ pub const APP_PACKAGE_MAX: usize = 4 << 20;
 /// The most parts one `app.push` is sent in: 4 MiB in parts of 36 KiB.
 pub const APP_PARTS_MAX: u32 = 128;
 
-/// The longest `pose` JPEG, in bytes: 150 KiB, the same bound as lamp-npu's
+/// The longest `pose` JPEG, in bytes: 150 KiB, the same bound as pai-npu's
 /// `service::MOST_JPEG_BYTES`, so a 640x480 camera frame at high quality fits.
 pub const POSE_JPEG_MAX_BYTES: usize = 150 * 1024;
 /// The longest `pose` JPEG, in base64 characters ([`POSE_JPEG_MAX_BYTES`]
@@ -91,8 +91,8 @@ pub enum Part {
 /// The linked services a skill's run may be granted, by the code the person
 /// sees (`pai_services::catalog::SERVICES`, the second code of a service
 /// folded to its first, [`SERVICE_CODES_FOLDED`]): their grants are
-/// `<code>-read` and `<code>-write` (#6432). One list, which lamp-tasks'
-/// grant check follows; a test holds it to lamp-services' catalog.
+/// `<code>-read` and `<code>-write` (#6432). One list, which pai-tasks'
+/// grant check follows; a test holds it to pai-services' catalog.
 pub const SERVICE_CODES: [&str; 14] = [
     "gmail",
     "google_calendar",
@@ -268,7 +268,7 @@ pub enum Grant {
     /// the app, it stands for the owner's spoken yes a task needs otherwise
     /// (docs/control.md, "A task for the lamp's agent").
     Agent,
-    /// One linked service, read or a write prepared, through lamp-services
+    /// One linked service, read or a write prepared, through pai-services
     /// (`service.read`, `service.write`): only in a skill run's token, from
     /// the owner's yes, used by a skill's run
     /// (docs/control.md, "A skill run's linked services"). Never in
@@ -754,7 +754,7 @@ pub enum Op {
     /// Ends the client's own actions now. Needs no lease.
     #[serde(rename = "stop")]
     Stop {},
-    /// One part of a skill package, `lamp-skills pack`'s shape, sent in
+    /// One part of a skill package, `pai-skills pack`'s shape, sent in
     /// order from 0; the last part's answer comes once it is installed.
     #[serde(rename = "skill.push")]
     SkillPush {
@@ -820,7 +820,7 @@ pub enum Op {
         size: Option<String>,
     },
     /// One person's pose in a JPEG of the client's own (a camera frame it
-    /// was given), from the lamp's NPU service (`lamp-npu`, docs/npu.md):
+    /// was given), from the lamp's NPU service (`pai-npu`, docs/npu.md):
     /// 17 COCO keypoints in the picture's pixels and a score. Needs
     /// `camera`.
     #[serde(rename = "pose")]
@@ -832,7 +832,7 @@ pub enum Op {
     #[serde(rename = "microphone.stream")]
     MicrophoneStream { on: bool },
     /// A skill's run only: one read of a linked service through
-    /// lamp-services' `service_read`, its `args` as that function takes
+    /// pai-services' `service_read`, its `args` as that function takes
     /// them, `service` beside them (docs/control.md, "A skill run's linked
     /// services"). Needs `<service>-read`.
     #[serde(rename = "service.read")]
@@ -842,7 +842,7 @@ pub enum Op {
         args: Map<String, Value>,
     },
     /// A skill's run only: one write to a linked service, **prepared** by
-    /// lamp-services' `service_write` and held for the person's spoken yes,
+    /// pai-services' `service_write` and held for the person's spoken yes,
     /// never sent by the run (no `send_id`, no `said`). Needs
     /// `<service>-write`.
     #[serde(rename = "service.write")]
@@ -1382,7 +1382,7 @@ impl Op {
 /// Words the lamp says, a `say`'s `text` or a turn's `prompt`: some letter
 /// or digit, at most what the voice takes ([`SAY_MAX_BYTES`]), and no
 /// control character, a newline or tab included, as the voice refuses them
-/// (lamp-voice's say.rs).
+/// (pai-voice's say.rs).
 fn words(field: &str, text: &str) -> Result<(), String> {
     if !text.chars().any(char::is_alphanumeric) || text.chars().any(char::is_control) {
         return Err(format!("{field}: words, no control characters"));
@@ -2167,8 +2167,8 @@ mod tests {
     }
 
     /// #6432: a service's grants are `<code>-read` and `<code>-write`, for
-    /// the codes lamp-services' catalog has, each pair of codes for one
-    /// service folded to one; every name passes lamp-tasks' check (`a-z`,
+    /// the codes pai-services' catalog has, each pair of codes for one
+    /// service folded to one; every name passes pai-tasks' check (`a-z`,
     /// `0-9`, `-`, `_`, at most 64).
     #[test]
     fn service_grants_are_the_catalogs_codes_read_and_write() {

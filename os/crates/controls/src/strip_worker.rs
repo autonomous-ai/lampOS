@@ -59,10 +59,10 @@ impl DeviceClaim {
     }
 }
 
-/// The folder the device claim is kept in: lamp-controls' own runtime folder
-/// (`RuntimeDirectory=lampos-controls`, lampos's, 0700, kept across a stop so
+/// The folder the device claim is kept in: pai-controls' own runtime folder
+/// (`RuntimeDirectory=pai-controls`, lampos's, 0700, kept across a stop so
 /// `calibrate-touch` finds it), which systemd names in `RUNTIME_DIRECTORY`;
-/// else `/run/lampos-controls`. Never the world-writable `/run/lock`, where any
+/// else `/run/pai-controls`. Never the world-writable `/run/lock`, where any
 /// local user could make the name first and keep the strip from starting.
 pub fn claim_root(set: Option<std::ffi::OsString>) -> std::path::PathBuf {
     set.and_then(|set| {
@@ -70,7 +70,7 @@ pub fn claim_root(set: Option<std::ffi::OsString>) -> std::path::PathBuf {
             .next()
             .filter(|first| first.is_absolute())
     })
-    .unwrap_or_else(|| std::path::PathBuf::from("/run/lampos-controls"))
+    .unwrap_or_else(|| std::path::PathBuf::from("/run/pai-controls"))
 }
 
 /// Whether `folder` is fit to keep the claim for the user `euid`: a folder
@@ -81,7 +81,7 @@ pub fn folder_is_ours(folder: &Path, euid: u32) -> io::Result<()> {
     let meta = fs::symlink_metadata(folder)?;
     if !meta.file_type().is_dir() || meta.mode() & 0o022 != 0 || (meta.uid() != euid && euid != 0) {
         return Err(io::Error::other(
-            "MPR121 claim folder is not lamp-controls' alone",
+            "MPR121 claim folder is not pai-controls' alone",
         ));
     }
     Ok(())
@@ -180,7 +180,7 @@ impl Worker {
             return Err(io::Error::other("MPR121 profile exceeds 16 KiB"));
         }
         let own = std::env::current_exe()
-            .map_err(|error| spawn_failed(Path::new("lamp-controls' own binary"), error))?;
+            .map_err(|error| spawn_failed(Path::new("pai-controls' own binary"), error))?;
         let mut command = Command::new(own);
         command.arg("mpr-worker").arg("--profile-json").arg(profile);
         Self::spawn(command, root, clock, session, pai_ipc::monotonic_us())

@@ -182,8 +182,8 @@ pub fn now_s() -> u64 {
 }
 
 /// Says the state on `account/state` when it changes and every few seconds,
-/// as `lamp-cloud`'s other topics, by [`crate::lamp::SOURCE`] (a publisher's
-/// name is `[a-z][a-z0-9_]*`: "lamp-cloud", its name before, was refused,
+/// as `pai-cloud`'s other topics, by [`crate::lamp::SOURCE`] (a publisher's
+/// name is `[a-z][a-z0-9_]*`: "pai-cloud", its name before, was refused,
 /// so the state was never said). Without a bus, or a topic it can publish,
 /// it only waits.
 pub async fn tell(mut since: watch::Receiver<Option<u64>>, bus: Option<pai_bus::Bus>) {

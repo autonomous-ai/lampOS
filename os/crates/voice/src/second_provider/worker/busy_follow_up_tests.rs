@@ -6,9 +6,9 @@
 //! reply to a question the lamp left unanswered" (`AFTER_QUESTION`), the
 //! question being the owner's own r45.
 //!
-//! Each scene is played with `LAMP_BUSY_FOLLOW_UP_RENEWS` off, as the
-//! product runs today, and on; both with `LAMP_SPOKEN_TO` and
-//! `LAMP_WINDOW_FROM_START`, as the product sets them, and the eyes'
+//! Each scene is played with `PAI_BUSY_FOLLOW_UP_RENEWS` off, as the
+//! product runs today, and on; both with `PAI_SPOKEN_TO` and
+//! `PAI_WINDOW_FROM_START`, as the product sets them, and the eyes'
 //! speaking faces read.
 use super::*;
 
@@ -74,13 +74,13 @@ fn play(renews: bool, steps: &[Step]) -> Vec<Judged> {
     play_with(renews, false, steps)
 }
 
-/// [`play`], with `LAMP_DECLINE_SILENT` when `decline_silent`: a decline
+/// [`play`], with `PAI_DECLINE_SILENT` when `decline_silent`: a decline
 /// then rolls back what letting its line out began.
 fn play_with(renews: bool, decline_silent: bool, steps: &[Step]) -> Vec<Judged> {
     play_all(renews, decline_silent, false, steps)
 }
 
-/// [`play_with`], with `LAMP_BUSY_NO_FACE_RENEWS` when `no_face`. A line
+/// [`play_with`], with `PAI_BUSY_NO_FACE_RENEWS` when `no_face`. A line
 /// whose face is `""` has no face seen speaking it.
 fn play_all(renews: bool, decline_silent: bool, no_face: bool, steps: &[Step]) -> Vec<Judged> {
     let _one = crate::provider_worker::tests::one_thread();
@@ -174,7 +174,7 @@ fn play_all(renews: bool, decline_silent: bool, no_face: bool, steps: &[Step]) -
         let held = heeding.heed(request, window, heard, None);
         let note = heeding.conversation_note_for(request);
         // Let out, the model declines it: nothing is said. With
-        // `LAMP_DECLINE_SILENT` the call itself is taken as answered (its
+        // `PAI_DECLINE_SILENT` the call itself is taken as answered (its
         // words aside), since its decline would roll the call back.
         if held.is_none() && !(decline_silent && request == 1) {
             heeding.lamp_did(crate::second_provider::Did::Declined(request));
@@ -251,7 +251,7 @@ fn busy_follow_up_is_told_it_is_the_callers() {
 
 /// Sixth's second bug on #7332: the busy room's 15 s were measured to the
 /// line's judging, though the conversation's check measures to its start
-/// (`LAMP_WINDOW_FROM_START`). A follow-up begun 12 s after the call and
+/// (`PAI_WINDOW_FROM_START`). A follow-up begun 12 s after the call and
 /// spoken for 5 s is judged 17 s after it: off, held; on, let out.
 #[test]
 fn busy_window_is_measured_to_the_line_start() {
@@ -309,7 +309,7 @@ fn own_held_question_is_no_reply_to_another() {
     );
 }
 
-/// Sixth's P2 1 on #7349: with `LAMP_DECLINE_SILENT` too, the follow-up's
+/// Sixth's P2 1 on #7349: with `PAI_DECLINE_SILENT` too, the follow-up's
 /// decline rolls back to the call before it, but keeps the caller's
 /// renewal, so lamp-74ff's r45 and r46 are still let out; with it alone
 /// they are held as before.
@@ -367,9 +367,9 @@ fn the_renewed_call_carries_only_the_caller() {
 /// lamp-74ff on 17 Nov (13706), r47 to r53: the owner calls the lamp, then
 /// follows up three times with no face seen speaking, the model declining
 /// each, and speaks again 22 s and 35 s after the call. With
-/// `LAMP_BUSY_FOLLOW_UP_RENEWS` alone, as on the lamp, the no-face
+/// `PAI_BUSY_FOLLOW_UP_RENEWS` alone, as on the lamp, the no-face
 /// follow-ups renew nothing and the late lines are held; with
-/// `LAMP_BUSY_NO_FACE_RENEWS` too, each follow-up renews the call and all
+/// `PAI_BUSY_NO_FACE_RENEWS` too, each follow-up renews the call and all
 /// are let out. A colleague's face seen speaking a late line still renews
 /// nothing and is held.
 #[test]

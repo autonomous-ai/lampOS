@@ -4,7 +4,7 @@
 //!
 //! Why: a call said close to the lamp and speech from across a room differ
 //! in how much of their sound is above 2 kHz, which a room swallows first.
-//! On lamp-dbda's recording of 8 Dec, of the 22 played calls lamp-name
+//! On lamp-dbda's recording of 8 Dec, of the 22 played calls pai-name
 //! heard at 0.9 or over that the voice took no line for, 18 measured -5 dB
 //! or brighter, and of 15 hearings of the name in far speech none did (the
 //! first builder on #9697). Whether a bar on this could let a quiet call in
@@ -30,7 +30,7 @@
 //!   floor, never under zero; `bright_db` is the high band's over the low
 //!   band's, in dB.
 //!
-//! Only with `LAMP_NAME_WORDS=on` ([`ENVIRONMENT`]), read once: unset,
+//! Only with `PAI_NAME_WORDS=on` ([`ENVIRONMENT`]), read once: unset,
 //! nothing is worked out, kept or read from the bus.
 
 use std::collections::VecDeque;
@@ -42,7 +42,7 @@ const SUBSCRIBER: &str = "voice_name_bright";
 
 /// Sure by its score: a call with no measure asked.
 pub const QUIET_SURE: f32 = 0.999;
-/// lamp-name's own bar: under it the quiet path opens nothing.
+/// pai-name's own bar: under it the quiet path opens nothing.
 pub const QUIET_SCORE: f32 = 0.9;
 /// At that bar, the sound is to measure this bright or brighter.
 pub const QUIET_BRIGHT_DB: f64 = -5.0;
@@ -57,7 +57,7 @@ pub enum Quiet {
 /// Why the quiet path left a hearing in no line closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closed {
-    /// Under lamp-name's bar.
+    /// Under pai-name's bar.
     UnderTheBar,
     /// Measured, and duller than [`QUIET_BRIGHT_DB`].
     Dull,
@@ -75,7 +75,7 @@ pub enum Closed {
 }
 
 /// The offline quiet classifier's bar names for [`QuietBars::from`].
-pub const QUIET_BARS_ENVIRONMENT: &str = "LAMP_NAME_QUIET_BARS";
+pub const QUIET_BARS_ENVIRONMENT: &str = "PAI_NAME_QUIET_BARS";
 
 /// The quiet path's bars. A tier with a bar off opens nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -424,7 +424,7 @@ pub fn line_ruled(
         Some(Err(Closed::ShortWindow)) => " quiet=closed_short_window",
     };
     format!(
-        "lamp-voice: a hearing of the name in no line: score {score:.2} {measured} window_ms {window_ms}{late}{ruled} (path=no_line)"
+        "pai-voice: a hearing of the name in no line: score {score:.2} {measured} window_ms {window_ms}{late}{ruled} (path=no_line)"
     )
 }
 
@@ -531,7 +531,7 @@ impl Shadow {
         }
     }
 
-    /// A step of lamp-name's (`name/step`) for the sound at `at_us`.
+    /// A step of pai-name's (`name/step`) for the sound at `at_us`.
     pub fn step(&mut self, at_us: u64, score: f32) {
         if score < SCORE_LEAST || self.fenced_us.is_some_and(|fenced| at_us <= fenced) {
             return;
@@ -683,7 +683,7 @@ pub enum Mode {
 /// force (`quiet=` and numbers).
 pub fn quiet_said(bars: &QuietBars) -> String {
     format!(
-        "lamp-voice: a hearing of the name in no line is a call when its score is at the sure bar or over, or at the bright bar or over with its own whole window measured at the brightness bar or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it: quiet={} (quiet calls, {QUIET_BARS_ENVIRONMENT})",
+        "pai-voice: a hearing of the name in no line is a call when its score is at the sure bar or over, or at the bright bar or over with its own whole window measured at the brightness bar or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it: quiet={} (quiet calls, {QUIET_BARS_ENVIRONMENT})",
         bars.told().replace(' ', ",")
     )
 }
@@ -884,11 +884,11 @@ mod tests {
         };
         assert_eq!(
             line(0.934, measured, FRAMES, None),
-            "lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)"
+            "pai-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)"
         );
         assert_eq!(
             line(0.5, Bright::NotMeasurable { active: 4 }, 120, Some(350)),
-            "lamp-voice: a hearing of the name in no line: score 0.50 not measurable active 4 window_ms 1222 late_ms 350 (path=no_line)"
+            "pai-voice: a hearing of the name in no line: score 0.50 not measurable active 4 window_ms 1222 late_ms 350 (path=no_line)"
         );
         let said = line(0.934, measured, FRAMES, None);
         assert!(
@@ -962,7 +962,7 @@ mod tests {
             let said = &said[0];
             assert!(
                 said.starts_with(
-                    "lamp-voice: a hearing of the name in no line: score 0.93 bright_db "
+                    "pai-voice: a hearing of the name in no line: score 0.93 bright_db "
                 ) && said.ends_with(" window_ms 2992 (path=no_line)"),
                 "{said}"
             );
@@ -1123,7 +1123,7 @@ mod tests {
         // The line says the tier or why not, and no more than numbers.
         assert_eq!(
             line_ruled(0.93, measured(7.84), FRAMES, None, Some(Ok(Quiet::Bright))),
-            "lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -40.0 active 60 window_ms 2992 quiet=call_bright (path=no_line)"
+            "pai-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -40.0 active 60 window_ms 2992 quiet=call_bright (path=no_line)"
         );
         assert_eq!(
             line_ruled(
@@ -1133,7 +1133,7 @@ mod tests {
                 None,
                 Some(Err(Closed::NotMeasurable))
             ),
-            "lamp-voice: a hearing of the name in no line: score 0.93 not measurable active 3 window_ms 2992 quiet=closed_not_measurable (path=no_line)"
+            "pai-voice: a hearing of the name in no line: score 0.93 not measurable active 3 window_ms 2992 quiet=closed_not_measurable (path=no_line)"
         );
         // With the path off the line is #9739's own, to the letter.
         assert_eq!(
@@ -1444,8 +1444,8 @@ mod tests {
         assert!(said.len() == 1 && !said[0].contains("quiet="), "{said:?}");
     }
 
-    /// `LAMP_NAME_QUIET` is `on` exactly and does nothing without
-    /// `LAMP_NAME_WORDS=on`.
+    /// `PAI_NAME_QUIET` is `on` exactly and does nothing without
+    /// `PAI_NAME_WORDS=on`.
     /// The bus takes a subscriber's name only as `[a-z][a-z0-9_]{0,31}`; with
     /// a hyphen (`voice-name-bright` on build 18572, #9697) the bright reader
     /// was refused and a hearing of the name in no line went unmeasured.
@@ -1477,7 +1477,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_NAME_QUIET_BARS`: three bars, each a number or `off`; unset or
+    /// `PAI_NAME_QUIET_BARS`: three bars, each a number or `off`; unset or
     /// empty the path's own; a value that does not parse is refused whole.
     #[test]
     fn the_quiet_paths_bars_are_the_default_ones_unless_three_are_given() {
@@ -1634,7 +1634,7 @@ mod tests {
             // Numbers and fixed names only.
             assert!(
                 said[0].starts_with(
-                    "lamp-voice: a hearing of the name in no line: score 0.85 bright_db "
+                    "pai-voice: a hearing of the name in no line: score 0.85 bright_db "
                 ),
                 "{}",
                 said[0]

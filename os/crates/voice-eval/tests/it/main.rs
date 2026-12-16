@@ -1,4 +1,4 @@
-//! `lamp-voice-eval`'s integration tests, one module a file, built as one binary
+//! `pai-voice-eval`'s integration tests, one module a file, built as one binary
 //! so the crate is linked once for them, not once a file (#1806).
 mod acceptance_boundaries;
 mod answer_gaps;

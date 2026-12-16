@@ -13,9 +13,8 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-**Program or app?** A program uses `import pai`: try it on either lamp; `pai deploy` is real-only.
-An app uses the [SDK](../../os/crates/tasks/script-helper/README.md#install) (`lampos`): on a lamp `import pai` fails,
-though `pai app check` passes it.
+**Program or app?** A program uses `import pai`. Try `pai deploy` on your robot or with `pai sim`.
+A Store app runs in a separate environment. It uses [`lampos`](../../os/crates/tasks/script-helper/README.md#install) and needs the app socket.
 
 ## Your app's folder
 
@@ -37,7 +36,7 @@ from lampos import Lamp
 
 async def main():
     async with await Lamp.connect_app() as lamp:
-        await pai.gesture("greeting")
+        await lamp.gesture("greeting")
         print("greeted")
 
 
@@ -56,9 +55,10 @@ from lampos.testing import FakeLamp
 
 async def main():
     async with FakeLamp(app=True, app_name="my-app", app_grants=("body",)) as fake:
-        env = dict(os.environ, LAMP_APP_SOCKET=fake.app_path)
+        env = dict(os.environ, PAI_APP_SOCKET=fake.app_path)
         app = await asyncio.create_subprocess_exec(sys.executable, "my-app/src/my_app.py", env=env)
-        await app.wait()
+        if await app.wait():
+            raise SystemExit("The app failed")
         print(fake.asked("gesture"))
 
 

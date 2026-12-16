@@ -1,12 +1,12 @@
 //! One sentence about Harness in the walk's closing (#5488): said once, in
 //! the owner's language, and never when Harness is already signed in.
 //!
-//! Whether Harness is signed in is lamp-tasks' to say: its `status` answer
+//! Whether Harness is signed in is pai-tasks' to say: its `status` answer
 //! carries `signed_in` (`yes`, `offline` or `no`, as its journal's "Harness
 //! signed in: …" line) once `serve --set-up-later` has read it. The walk
-//! asks that on the tasks part's own request socket (`LAMP_TASKS_DIR`), off
+//! asks that on the tasks part's own request socket (`PAI_TASKS_DIR`), off
 //! the voice's loop, and says the sentence only on a plain `no`: with no tasks
-//! part, no answer, or an older lamp-tasks that does not say, it is skipped
+//! part, no answer, or an older pai-tasks that does not say, it is skipped
 //! rather than claim something untrue. Not knowing is not kept: the next
 //! closing reads again, and the read ends once the sentence is decided.
 use serde::{Deserialize, Serialize};
@@ -50,7 +50,7 @@ pub enum Kept {
     Said,
     /// Skipped: Harness was signed in.
     SignedIn,
-    /// Skipped: this voice has no tasks part (`LAMP_TASKS_DIR`).
+    /// Skipped: this voice has no tasks part (`PAI_TASKS_DIR`).
     NoTasks,
     /// Not decided: the tasks part did not say whether Harness is signed
     /// in. Never kept since the #5488 review (a file from the build before
@@ -86,7 +86,7 @@ pub(crate) fn decide(linked: Option<Linked>) -> Kept {
     }
 }
 
-/// Harness's sign-in in lamp-tasks' `status` answer.
+/// Harness's sign-in in pai-tasks' `status` answer.
 pub(crate) fn linked_of(answer: Option<&Value>) -> Linked {
     let Some(answer) = answer.filter(|answer| answer.get("ok") == Some(&json!(true))) else {
         return Linked::Unknown;
@@ -138,7 +138,7 @@ pub(crate) fn start(socket: PathBuf, spawn: Spawn) -> Option<Read> {
             drop(read);
             if last != Some(linked) {
                 eprintln!(
-                    "lamp-voice: onboarding: Harness signed in, as the tasks part says: {linked:?}"
+                    "pai-voice: onboarding: Harness signed in, as the tasks part says: {linked:?}"
                 );
                 last = Some(linked);
             }
@@ -152,7 +152,7 @@ pub(crate) fn start(socket: PathBuf, spawn: Spawn) -> Option<Read> {
         Ok(()) => Some(read),
         Err(error) => {
             eprintln!(
-                "lamp-voice: onboarding: Harness's sign-in not read: {error}; started again at the next closing"
+                "pai-voice: onboarding: Harness's sign-in not read: {error}; started again at the next closing"
             );
             None
         }
@@ -170,7 +170,7 @@ mod tests {
         assert_eq!(linked_of(Some(&answer(json!("yes")))), Linked::Yes);
         assert_eq!(linked_of(Some(&answer(json!("offline")))), Linked::Yes);
         assert_eq!(linked_of(Some(&answer(json!("maybe")))), Linked::Unknown);
-        // An older lamp-tasks, or one that has not read it yet, says nothing.
+        // An older pai-tasks, or one that has not read it yet, says nothing.
         assert_eq!(linked_of(Some(&json!({"ok":true}))), Linked::Unknown);
         assert_eq!(
             linked_of(Some(&json!({"ok":false,"signed_in":"no"}))),

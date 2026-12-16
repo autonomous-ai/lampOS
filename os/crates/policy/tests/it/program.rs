@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-policy");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-policy");
 const WAIT: Duration = Duration::from_secs(5);
 /// A key no service has issued.
 const KEY: &str = "sk-or-test-7d1e0c9a4b3f2685";
@@ -190,7 +190,7 @@ fn start_with(places: &Places, endpoint: &str, more: &[&str]) -> Running {
         .arg(&places.root)
         .args(more)
         // Whatever the test was started with, the option decides.
-        .env_remove("LAMP_BUS_ROOT")
+        .env_remove("PAI_BUS_ROOT")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -379,38 +379,38 @@ fn the_program_judges_what_the_voice_hears_and_prints_nothing_of_it() {
     assert!(gone, "the service was still answering");
 
     let output = running.end(&[
-        "lamp-policy: the decision model is not answering (",
-        "lamp-policy: a message on voice/heard is not of its type",
+        "pai-policy: the decision model is not answering (",
+        "pai-policy: a message on voice/heard is not of its type",
     ]);
     assert!(output.stdout.is_empty());
     let printed = String::from_utf8(output.stderr).unwrap();
     let lines: Vec<&str> = printed.lines().collect();
     assert!(
-        lines.iter().all(|line| line.starts_with("lamp-policy: ")),
+        lines.iter().all(|line| line.starts_with("pai-policy: ")),
         "{printed}"
     );
     assert!(
         lines[0].starts_with(&format!(
-            "lamp-policy: started endpoint={endpoint} model=typesafe/jev-1.13 deadline_ms=2000 pause_ms=300 log_dir="
+            "pai-policy: started endpoint={endpoint} model=typesafe/jev-1.13 deadline_ms=2000 pause_ms=300 log_dir="
         )),
         "{printed}"
     );
     assert!(lines[0].ends_with(&format!("bus_root={} shadow=true", places.root.display())));
     assert!(
         lines.iter().any(|line| line.starts_with(
-            "lamp-policy: decision 1 about=attention choice=stay_quiet probability=0.267 by=model took_ms="
+            "pai-policy: decision 1 about=attention choice=stay_quiet probability=0.267 by=model took_ms="
         )),
         "{printed}"
     );
     assert!(
         lines
             .iter()
-            .any(|line| line.starts_with("lamp-policy: the decision model is not answering (")),
+            .any(|line| line.starts_with("pai-policy: the decision model is not answering (")),
         "{printed}"
     );
     assert!(
         lines.contains(
-            &"lamp-policy: a message on voice/heard is not of its type: such messages are passed over"
+            &"pai-policy: a message on voice/heard is not of its type: such messages are passed over"
         ),
         "{printed}"
     );
@@ -452,17 +452,16 @@ fn bad_arguments_print_the_usage_and_end_with_status_2() {
         let output = run(arguments);
         assert_eq!(output.status.code(), Some(2), "{arguments:?}");
         let printed = String::from_utf8(output.stderr).unwrap();
-        assert!(printed.starts_with("lamp-policy: "), "{printed}");
+        assert!(printed.starts_with("pai-policy: "), "{printed}");
         assert!(
-            printed
-                .contains("\nusage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR")
+            printed.contains("\nusage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR")
         );
         assert!(output.stdout.is_empty());
     }
     let help = run(&["--help"]);
     assert_eq!(help.status.code(), Some(0));
     let printed = String::from_utf8(help.stdout).unwrap();
-    assert!(printed.starts_with("usage: lamp-policy "), "{printed}");
+    assert!(printed.starts_with("usage: pai-policy "), "{printed}");
     assert!(printed.contains("--deadline-ms") && printed.contains("played tests"));
 }
 
@@ -497,7 +496,7 @@ fn a_log_directory_others_can_enter_or_a_missing_key_ends_it_before_it_listens()
     let output = run(&places.kept.join("no-key"), &places.kept.join("decisions"));
     assert_eq!(output.status.code(), Some(1));
     let printed = String::from_utf8(output.stderr).unwrap();
-    assert!(printed.starts_with("lamp-policy: key file "), "{printed}");
+    assert!(printed.starts_with("pai-policy: key file "), "{printed}");
     // A key file that holds something else is refused without showing it.
     fs::write(&key, format!("Bearer {KEY}\n")).unwrap();
     let output = run(&key, &places.kept.join("decisions"));
@@ -558,11 +557,11 @@ fn with_act_attention_the_attention_decision_is_published_for_real() {
     );
     let lines = log(&places.kept.join("decisions"), 1);
     assert_eq!(lines[0]["shadow"], false);
-    let output = running.end(&["lamp-policy: started", "lamp-policy: decision"]);
+    let output = running.end(&["pai-policy: started", "pai-policy: decision"]);
     let printed = String::from_utf8_lossy(&output.stderr);
     let started = printed
         .lines()
-        .find(|line| line.starts_with("lamp-policy: started"))
+        .find(|line| line.starts_with("pai-policy: started"))
         .unwrap();
     assert!(started.contains(" shadow=false"), "{started}");
     assert!(started.contains(" act=attention"), "{started}");

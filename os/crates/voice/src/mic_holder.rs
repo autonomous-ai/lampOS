@@ -139,7 +139,7 @@ mod tests {
         symlink("card2", root.join("asound/device_micro2")).unwrap();
         for (pid, comm, node) in [
             (80598, "pulseaudio\n", "/dev/snd/pcmC2D0c"),
-            (4242, "lamp-voice\n", "/dev/snd/pcmC3D0p"),
+            (4242, "pai-voice\n", "/dev/snd/pcmC3D0p"),
         ] {
             let fd = root.join(format!("{pid}/fd"));
             fs::create_dir_all(&fd).unwrap();

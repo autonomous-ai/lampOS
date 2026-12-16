@@ -1,4 +1,4 @@
-//! `faces`: the eyes' face detector on the NPU (#8964), for lamp-eyes alone.
+//! `faces`: the eyes' face detector on the NPU (#8964), for pai-eyes alone.
 //!
 //! YuNet (2023mar) converted for the A733's NPU at the eyes' fixed input,
 //! 320x256, B, G, R in planes, as `pai_eyes::picture` makes it, int16
@@ -8,7 +8,7 @@
 //! here by its size and SHA-256 and checked at each load. In the product
 //! it comes from the Store as `pose`'s does ([`Origin::Store`]: the same
 //! host, signature and keys, kept in `<state>/models/faces/`), fetched
-//! while `LAMP_EYES_NPU` ([`SWITCH`]) asks for it and none is kept; for
+//! while `PAI_EYES_NPU` ([`SWITCH`]) asks for it and none is kept; for
 //! development, a file given by path (`--faces-model`). No crop: the eyes'
 //! own planes go in as they are.
 //!
@@ -57,7 +57,7 @@
 //! own pinned file and heat budget (`Config::print_each`); the same peer
 //! check, privacy rule, framing and thread as `faces`.
 //!
-//! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
+//! Only `pai-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
 //! apps' `pose`; refused while the lamp is private, read at the ask and
@@ -102,7 +102,7 @@ pub const LAYOUT: &str = "bgr_planar";
 /// YuNet's twelve outputs.
 pub const OUTPUTS: usize = 12;
 /// The one unit that may ask, run as `lampos`.
-pub const EYES_UNIT: &str = "lamp-eyes.service";
+pub const EYES_UNIT: &str = "pai-eyes.service";
 /// The longest ask line read.
 pub const MOST_LINE_BYTES: u64 = 1024;
 /// How long one asker has for its whole ask, line and frame.
@@ -190,14 +190,14 @@ pub const PRINT_HEAD: &str = "sface";
 pub const ASD_VISUAL_HEAD: &str = "light-asd-visual";
 pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
 
-/// The eyes' switch, read here too (the same line in lamp-npu.service and
-/// lamp-eyes.service): with `shadow` or `on` the Store's `faces` model is
+/// The eyes' switch, read here too (the same line in pai-npu.service and
+/// pai-eyes.service): with `shadow` or `on` the Store's `faces` model is
 /// fetched and served, with `,mesh` after either the `mesh` model too,
 /// with `,print` (or `,print=shadow`) the `print` model, and with `,asd`
 /// Light-ASD's two encoders (#9157).
-pub const SWITCH: &str = "LAMP_EYES_NPU";
+pub const SWITCH: &str = "PAI_EYES_NPU";
 
-/// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
+/// What [`SWITCH`] asks of pai-npu, read as pai-eyes reads it
 /// (`pai_eyes::npu::Switch`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
@@ -590,7 +590,7 @@ impl Default for Config {
     }
 }
 
-/// The settings `lamp-npu serve` takes for `faces`.
+/// The settings `pai-npu serve` takes for `faces`.
 ///
 /// - No `--faces-socket`: no second socket, nothing of this runs.
 /// - The product: `--faces-socket` alone. `faces` runs only while
@@ -1063,14 +1063,14 @@ impl Faces {
             });
             match loaded {
                 Ok(loaded) => {
-                    eprintln!("[lamp-npu] {op} model {} loaded", model.display());
+                    eprintln!("[pai-npu] {op} model {} loaded", model.display());
                     *slot.failed.lock().expect("failed") = None;
                     *net = Some(loaded);
                 }
                 Err(error) => {
                     let why = error.to_string();
                     eprintln!(
-                        "[lamp-npu] the {op} model did not load, again in {} s: {why}",
+                        "[pai-npu] the {op} model did not load, again in {} s: {why}",
                         self.config.retry.as_secs()
                     );
                     *slot.failed.lock().expect("failed") =
@@ -1128,13 +1128,13 @@ impl Faces {
             Ok(Some(kept)) if is_pinned(&kept.manifest, &slot.pin) => return Ok(kept.path),
             Ok(Some(kept)) => {
                 eprintln!(
-                    "[lamp-npu] the kept {op} model {} is not the one this build pins: removed",
+                    "[pai-npu] the kept {op} model {} is not the one this build pins: removed",
                     kept.manifest.id
                 );
                 from.store.remove(op);
             }
             Ok(None) => {}
-            Err(why) => eprintln!("[lamp-npu] {op}: {why}"),
+            Err(why) => eprintln!("[pai-npu] {op}: {why}"),
         }
         *fetching = Fetching::Running;
         drop(fetching);
@@ -1148,7 +1148,7 @@ impl Faces {
                 Ok(()) => Fetching::Idle,
                 Err(why) => {
                     eprintln!(
-                        "[lamp-npu] the {op} model's fetch failed, again in {} s: {why}",
+                        "[pai-npu] the {op} model's fetch failed, again in {} s: {why}",
                         wait.as_secs()
                     );
                     Fetching::Waiting {
@@ -1174,14 +1174,14 @@ impl Faces {
             Some(MESH_OP) => self.mesh.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
-                    "mesh: not served here (no --faces-mesh-model, or no ,mesh in LAMP_EYES_NPU)",
+                    "mesh: not served here (no --faces-mesh-model, or no ,mesh in PAI_EYES_NPU)",
                     None,
                 )
             })?,
             Some(PRINT_OP) => self.print.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
-                    "print: not served here (no --faces-print-model, or no ,print in LAMP_EYES_NPU)",
+                    "print: not served here (no --faces-print-model, or no ,print in PAI_EYES_NPU)",
                     None,
                 )
             })?,
@@ -1190,7 +1190,7 @@ impl Faces {
                     Refused::new(
                         "bad_request",
                         format!(
-                            "{op}: not served here (no --faces-asd-visual-model, or no ,asd in LAMP_EYES_NPU)"
+                            "{op}: not served here (no --faces-asd-visual-model, or no ,asd in PAI_EYES_NPU)"
                         ),
                         None,
                     )
@@ -1442,7 +1442,7 @@ fn fetch_pinned(from: &FromStore, op: &str, pin: &(u64, String)) -> Result<(), S
         .fetch_file(channel.as_mut(), &from.source, op, &from.board, &offered)?;
     let kept = from.store.keep(op, &offered, &file)?;
     eprintln!(
-        "[lamp-npu] {op} model {} ({}) fetched from the Store and kept",
+        "[pai-npu] {op} model {} ({}) fetched from the Store and kept",
         kept.manifest.id, kept.manifest.licence
     );
     Ok(())
@@ -1508,7 +1508,7 @@ pub fn encode(tensors: &[Tensor]) -> (Vec<Value>, Vec<u8>) {
 /// Whether a connection's peer may ask, from the kernel's naming of it.
 pub type May = Arc<dyn Fn(&UnixStream) -> bool + Send + Sync>;
 
-/// Only `lamp-eyes.service` run as `uid`, as the kernel names the
+/// Only `pai-eyes.service` run as `uid`, as the kernel names the
 /// connector by `SO_PEERCRED` and its cgroup; none named (off Linux) is
 /// never it.
 pub fn eyes_only(uid: Option<u32>) -> May {
@@ -1562,7 +1562,7 @@ pub fn serve_within(
             // the journal.
             if refused == 1 || refused.is_multiple_of(100) {
                 eprintln!(
-                    "[lamp-npu] faces: {refused} connection(s) refused: only {EYES_UNIT} may ask"
+                    "[pai-npu] faces: {refused} connection(s) refused: only {EYES_UNIT} may ask"
                 );
             }
             let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -1651,14 +1651,14 @@ fn one(
                     )),
                 ),
                 // Its thread has stopped (it panicked): nothing will run
-                // Light-ASD again until lamp-npu restarts, so its asks are
+                // Light-ASD again until pai-npu restarts, so its asks are
                 // `unavailable`, never a `busy` that says they wait.
                 Err(TrySendError::Disconnected(pending)) => {
                     let stopped = faces.counts.asd_stopped.fetch_add(1, Ordering::Relaxed) + 1;
                     // The first, then each hundredth.
                     if stopped == 1 || stopped.is_multiple_of(100) {
                         eprintln!(
-                            "[lamp-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
+                            "[pai-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
                         );
                     }
                     answer(

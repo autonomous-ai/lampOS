@@ -112,7 +112,7 @@ fn nothing_handed_over_says_so() {
     assert!(html.contains("Nothing is being worked on."), "{html}");
     assert!(!html.contains("class=\"card task"), "{html}");
     let html = page::tasks(None, NOW);
-    assert!(html.contains("No word from lamp-tasks"), "{html}");
+    assert!(html.contains("No word from pai-tasks"), "{html}");
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn a_skills_task_shows_on_the_tasks_card_with_its_engine_and_state() {
     let runs = timeline.skill_runs();
     assert_eq!(runs.len(), 2, "{runs:?}");
     let html = page::tasks_with(None, &runs, NOW);
-    assert!(html.contains("No word from lamp-tasks"), "{html}");
+    assert!(html.contains("No word from pai-tasks"), "{html}");
     assert!(
         html.contains("<span class=\"badge badge-red\">failed</span>"),
         "{html}"
@@ -230,7 +230,7 @@ fn a_skills_task_shows_on_the_tasks_card_with_its_engine_and_state() {
     assert!(!html.contains("<script>"), "{html}");
 }
 
-/// #7873 (c): a skill's answer held at its gate (lamp-skills "waits for
+/// #7873 (c): a skill's answer held at its gate (pai-skills "waits for
 /// its gate: not alone") shows "held for its gate: <why>", then told or
 /// dropped; a read's answer, with no run, the same on a card of its own.
 #[test]

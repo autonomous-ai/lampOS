@@ -155,7 +155,7 @@ fn a_full_stderr_sink_cannot_hold_status_or_sigterm_shutdown() {
     let config = config(root.path());
     let (stderr, _unread_peer, filled) = filled_stderr();
     let mut child = ChildGuard(
-        Command::new(env!("CARGO_BIN_EXE_lamp-schedule"))
+        Command::new(env!("CARGO_BIN_EXE_pai-schedule"))
             .args([
                 "serve",
                 "--enable",

@@ -1,7 +1,7 @@
 //! What the lamp knows of the room now, told to the voice's second route
 //! (#9152 step 2).
 //!
-//! `lamp-world` (#9154) merges the senses into one `world/state` snapshot.
+//! `pai-world` (#9154) merges the senses into one `world/state` snapshot.
 //! Each second-route turn's system message carries one
 //! short "What I know now" line made from it, after the other facts
 //! (`worker::facts`): how many people are here and whether they are known,
@@ -12,27 +12,27 @@
 //! from what the lamp senses instead of guessed.
 //!
 //! Read from the bus's kept latest value as the turn's message is made: one
-//! small file read, never a wait. `lamp-world` declares the snapshot good
+//! small file read, never a wait. `pai-world` declares the snapshot good
 //! for 3 s and says it once a second (`WorldState::declaration`, #9161). One
 //! the bus calls expired (past its lifetime, or stamped in another boot or
 //! ahead of now), one kept with no lifetime by another producer and said
 //! more than [`FRESH_FOR_MS`] ago, or none at all says nothing, so the
 //! message is byte for byte as before. The line is bounded ([`MOST_WORDS`]) and carries counts and
 //! states only: never a name (the known person's name keeps its own gated
-//! line, `LAMP_SECOND_FACE_NAME`), a face id, a picture or anyone's words.
+//! line, `PAI_SECOND_FACE_NAME`), a face id, a picture or anyone's words.
 //!
 //! The snapshot is read leniently ([`WorldView::from_json`]): a field
-//! `lamp-world` doesn't send, or sends as another kind, is simply not told.
+//! `pai-world` doesn't send, or sends as another kind, is simply not told.
 use serde_json::Value;
 
-/// The topic `lamp-world` keeps the snapshot on (#9154).
+/// The topic `pai-world` keeps the snapshot on (#9154).
 pub const TOPIC: &str = "world/state";
 
 /// The most words the line may have.
 pub const MOST_WORDS: usize = 120;
 
 /// How long a snapshot kept with no lifetime is told after it was said: the
-/// 3 s `lamp-world` declares for its own (#9161).
+/// 3 s `pai-world` declares for its own (#9161).
 pub const FRESH_FOR_MS: u64 = 3_000;
 
 /// The fields of `world/state` this line reads, each optional: counts,
@@ -375,7 +375,7 @@ mod tests {
         }
     }
 
-    /// `lamp-world`'s own snapshot, every field as `pai_msgs::WorldState`
+    /// `pai-world`'s own snapshot, every field as `pai_msgs::WorldState`
     /// (#9154) sends it: told as the one person at the desk.
     #[test]
     fn lamp_worlds_snapshot_is_read_as_it_sends_it() {

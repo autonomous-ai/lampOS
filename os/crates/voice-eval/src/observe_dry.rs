@@ -1,5 +1,5 @@
-//! `lamp-voice-eval observe-dry` (#1693 (4)): the memory's observation pass
-//! (`LAMP_MEMORY_OBSERVE`) run over a copy of a lamp's Days store, before it
+//! `pai-voice-eval observe-dry` (#1693 (4)): the memory's observation pass
+//! (`PAI_MEMORY_OBSERVE`) run over a copy of a lamp's Days store, before it
 //! is turned on, to measure it against the first builder's bar: under one in
 //! ten kept wrongly, and none a person would find intrusive.
 //!
@@ -31,7 +31,7 @@ use std::{
 };
 
 pub const USAGE: &str =
-    "lamp-voice-eval observe-dry (--store FILE | --conversations FILE) --out NEW_DIR
+    "pai-voice-eval observe-dry (--store FILE | --conversations FILE) --out NEW_DIR
       --key-file FILE [--base URL] [--model NAME] [--gap-seconds N] [--limit N]";
 
 /// The voice's own idle between conversations (`remember::CONVERSATION_IDLE`).
@@ -363,7 +363,7 @@ impl Score {
     fn add(&mut self, expect: &MadeUp, kept: &[&str]) {
         match &expect.keep {
             Some(word) => {
-                // A whole word, as lamp-skills' `if_heard` matches: "mum" is
+                // A whole word, as pai-skills' `if_heard` matches: "mum" is
                 // not in "minimum" (the peer read's P3 on #2021).
                 let carries = |text: &&&str| {
                     text.split(|c: char| !c.is_alphanumeric())

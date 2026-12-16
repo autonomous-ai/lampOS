@@ -42,12 +42,12 @@ pub(crate) const HAND_STOP: &str = "hand_stop";
 pub(crate) const HEAD_STOP: &str = "head_stop";
 pub(crate) const CAPTURE_GAP: &str = "capture_gap";
 /// A stop phrase said over the lamp's voice and heard while it speaks
-/// (`LAMP_STOP_WORDS=heard-always`, #828): the hand's stop, by voice.
+/// (`PAI_STOP_WORDS=heard-always`, #828): the hand's stop, by voice.
 pub(crate) const SPOKEN_STOP: &str = "spoken_stop";
 /// A push on the body while a skill's search goes on (`body/hand`, #2904):
 /// the search's turn in hand is cut as a spoken stop cuts it.
 pub(crate) const BODY_PUSHED: &str = "body_pushed";
-/// A computer ended the turn it opened through lamp-control
+/// A computer ended the turn it opened through pai-control
 /// (`crate::control_turn`, `turn: "end"`): cut as the button's stop cuts.
 pub(crate) const CONTROL_ENDED: &str = "control_ended";
 /// The shutdown's last words or a sleep asked aloud cut the lamp's reply for

@@ -199,7 +199,7 @@ fn expression_does_not_subscribe_to_remarks() {
 fn a_remark_is_not_an_expression_input() {
     let mut item = message(
         "voice/remarked",
-        "lamp_msgs/VoiceRemarked",
+        "pai_msgs/VoiceRemarked",
         serde_json::json!({"request":7}),
     );
     item.header.kind = Kind::Event;
@@ -232,7 +232,7 @@ fn message(topic: &str, kind: &str, payload: serde_json::Value) -> Message {
 fn older_topics_are_aged_by_wall_time_not_private_publisher_time() {
     let item = message(
         "voice/state",
-        "lamp_msgs/VoiceState",
+        "pai_msgs/VoiceState",
         serde_json::json!({"state":"listening"}),
     );
     let input = runtime::input_from_message(&item, 500_000, 1_020, "test", 8).unwrap();
@@ -1142,7 +1142,7 @@ mod sleep_name {
 
     #[test]
     fn an_expired_sleeping_name_is_journaled_once_by_the_service() {
-        const CHILD: &str = "LAMP_EXPRESSION_SLEEP_NAME_JOURNAL_CHILD";
+        const CHILD: &str = "PAI_EXPRESSION_SLEEP_NAME_JOURNAL_CHILD";
         if std::env::var_os(CHILD).is_some() {
             let mut lamp = SleepingService::new();
             lamp.sleep_after_absence();
@@ -1188,14 +1188,12 @@ mod sleep_name {
         assert!(status.success(), "journal fixture failed: {lines}");
         assert_eq!(
             lines.lines().collect::<Vec<_>>(),
-            [
-                "lamp-expression: ignored sleeping name (1): no validated person speech within +/-2 s"
-            ]
+            ["pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"]
         );
     }
 }
 
-/// The keeper's end of `lamp/pause`.
+/// The keeper's end of `robot/pause`.
 fn keeper(bus: &Bus) -> pai_bus::Publisher {
     bus.publisher_declared(
         pai_msgs::Pause::TOPIC,
@@ -1233,7 +1231,7 @@ fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed(
 
 #[test]
 fn without_a_pause_said_expression_asks_exactly_as_before() {
-    // Nothing kept on `lamp/pause`, and a kept "not paused": the same
+    // Nothing kept on `robot/pause`, and a kept "not paused": the same
     // requests, but for the lease each new session names.
     let asked = |said: Option<bool>| {
         let root = Root::new();
@@ -1401,7 +1399,7 @@ fn the_liveliness_taken_is_said_and_nothing_with_mood_off() {
     }
     assert_eq!(
         runtime::liveliness_line(&mut said, Some(-0.31), 1).as_deref(),
-        Some("lamp-expression: Mood's liveliness -0.31")
+        Some("pai-expression: Mood's liveliness -0.31")
     );
     assert_eq!(
         runtime::liveliness_line(&mut said, Some(-0.3), 120_000_000),

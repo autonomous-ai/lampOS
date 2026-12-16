@@ -1,0 +1,37 @@
+# lampOS mood: the lamp's one inner state, awake, energy and warmth, said on the bus as
+# mood/state for every behaviour to read (lampOS/docs/mood.md, #1670). It reads metadata only:
+# no words, no faces kept, no actuator, microphone or speaker of its own.
+[Unit]
+Description=lampOS mood (pai-mood)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-voice.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+# The eyes supply expression metadata on humans/seems. Mood owns the shared breath.
+# The lamp's own zone, followed as it changes, for the time of day it dozes by.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/mood/current/pai-mood serve --zone system --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-mood
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

@@ -32,7 +32,7 @@ use std::{
 /// #8671). The order covers one direction only: an orangepi-ramlog sync of
 /// the RAM disk into the copy, run between the two, copies no old line of
 /// the RAM disk into the copy. The other direction is not covered
-/// (Reviewer-four's P3 on #8671): `lamp-ramlog-postrotate`, after
+/// (Reviewer-four's P3 on #8671): `pai-ramlog-postrotate`, after
 /// logrotate, writes each copy file back over its RAM twin, so one run
 /// after the RAM disk is emptied and before the copy is can put the copy's
 /// old lines back in the RAM disk. Nothing here holds it off.
@@ -79,7 +79,7 @@ pub struct LogsForgotten {
 /// each failure said on stderr; how many entries were emptied. Only a
 /// relative `root` is an error.
 pub fn forget_logs(root: &Path) -> io::Result<usize> {
-    forget_logs_saying(root, &mut |line| eprintln!("lamp-setup: {line}")).map(|done| done.emptied)
+    forget_logs_saying(root, &mut |line| eprintln!("pai-setup: {line}")).map(|done| done.emptied)
 }
 
 /// [`forget_logs`], each failure given to `say` as `reset: a log could
@@ -97,10 +97,10 @@ pub fn forget_logs_saying(root: &Path, say: &mut dyn FnMut(&str)) -> io::Result<
 }
 
 /// What [`forget_logs`] would do under `root`, one step an entry, changing
-/// nothing (`lamp-setup forget-logs --dry-run`): paths only, never a line.
+/// nothing (`pai-setup forget-logs --dry-run`): paths only, never a line.
 /// A folder that can't be read is said on stderr and passed over.
 pub fn plan_logs(root: &Path) -> io::Result<Vec<LogStep>> {
-    let mut say = |line: &str| eprintln!("lamp-setup: {line}");
+    let mut say = |line: &str| eprintln!("pai-setup: {line}");
     let mut walk = Walk {
         act: false,
         steps: Vec::new(),

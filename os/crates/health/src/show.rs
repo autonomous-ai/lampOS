@@ -1,7 +1,7 @@
-//! How the lamp is, for a person: what `lamp-health` prints, and the
+//! How the lamp is, for a person: what `pai-health` prints, and the
 //! status it ends with.
 //!
-//! It asks nobody. It reads the two values the bus keeps, `lamp/health`
+//! It asks nobody. It reads the two values the bus keeps, `robot/health`
 //! and `board/state`, and shows what is in them. A value that has outlived
 //! its time (fifteen seconds) is the same as none: whoever wrote it has
 //! stopped. So what is shown is a picture of a moment, a few seconds old
@@ -28,11 +28,11 @@ pub const STATUS_STALE: u8 = 3;
 pub const STATUS_USAGE: u8 = 64;
 
 /// What is said when the bus keeps no health.
-pub const NOBODY: &str = "Nobody is reporting the lamp's health: lamp-health serve is not running, or the bus is somewhere else.";
+pub const NOBODY: &str = "Nobody is reporting the lamp's health: pai-health serve is not running, or the bus is somewhere else.";
 /// What is said when this user may not read the bus: the health may well
 /// be there (on lamp-75c9 on 17 Oct, `orangepi` was told nobody reported
-/// it, while `lamp-health serve` ran).
-pub const DENIED: &str = "Can't read the lamp's health as this user: run `sudo lamp-health show`.";
+/// it, while `pai-health serve` ran).
+pub const DENIED: &str = "Can't read the lamp's health as this user: run `sudo pai-health show`.";
 
 /// The name a person knows each part by, beside the program's (the first
 /// builder on #705, 17 Oct 15:08). A part not here is shown as it names
@@ -248,7 +248,7 @@ pub fn text(look: &Look, root: &Path) -> String {
             let _ = writeln!(out, "Looked in {}.", root.display());
         }
         Some(Kept { value: health, .. }) => {
-            // Worst first, as `lamp-health` sent them, and within a level by
+            // Worst first, as `pai-health` sent them, and within a level by
             // the name shown, so the owner finds a part where it should be.
             let mut items: Vec<&pai_msgs::HealthItem> = health.items.iter().collect();
             items.sort_by(|a, b| {
@@ -474,7 +474,7 @@ mod tests {
         }
     }
 
-    const ROOT: &str = "/run/lampos-bus";
+    const ROOT: &str = "/run/pai-bus";
 
     #[test]
     fn a_lamp_with_troubles_is_shown_worst_first_with_the_board_below() {
@@ -585,7 +585,7 @@ mod tests {
         let look = seen(None, None);
         assert_eq!(
             text(&look, Path::new("/tmp/elsewhere")),
-            "Nobody is reporting the lamp's health: lamp-health serve is not running, \
+            "Nobody is reporting the lamp's health: pai-health serve is not running, \
              or the bus is somewhere else.\nLooked in /tmp/elsewhere."
         );
         assert_eq!(status(&look), STATUS_STALE);
@@ -597,7 +597,7 @@ mod tests {
         assert!(shown.starts_with(NOBODY), "{shown}");
         assert!(
             shown.ends_with(
-                "Looked in /run/lampos-bus.\n\ncomputer  hottest 66 °C  \
+                "Looked in /run/pai-bus.\n\ncomputer  hottest 66 °C  \
                  memory 44% used  disk 13% free  up 2 d 10 h"
             ),
             "{shown}"
@@ -606,7 +606,7 @@ mod tests {
     }
 
     /// On lamp-75c9 on 17 Oct, run as `orangepi`, it said nobody reported
-    /// the lamp's health while `lamp-health serve` ran: the user could not
+    /// the lamp's health while `pai-health serve` ran: the user could not
     /// read the bus. It says so, and how to read it.
     #[test]
     fn a_user_who_may_not_read_the_bus_is_told_to_use_sudo_not_that_nobody_reports() {
@@ -782,10 +782,7 @@ mod tests {
             ],
             &[],
         );
-        let shown = text(
-            &seen(Some(muted), Some(board())),
-            Path::new("/run/lampos-bus"),
-        );
+        let shown = text(&seen(Some(muted), Some(board())), Path::new("/run/pai-bus"));
         let mut lines = shown.lines();
         assert_eq!(
             lines.next(),
@@ -799,10 +796,7 @@ mod tests {
         );
         // Another part's message is not taken for it.
         let other = health(Level::Ok, "", vec![item(Level::Ok, "air", off, 300)], &[]);
-        let shown = text(
-            &seen(Some(other), Some(board())),
-            Path::new("/run/lampos-bus"),
-        );
+        let shown = text(&seen(Some(other), Some(board())), Path::new("/run/pai-bus"));
         assert_eq!(shown.lines().next(), Some("The lamp is well."));
     }
 

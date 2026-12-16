@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from urllib.parse import urlencode
 
@@ -54,5 +55,21 @@ def retire(pr):
                     raise
 
 
+def on_signal(signal):
+    # A merged PR can have no link in workflow_run.pull_requests. The title
+    # is only a lookup hint. Never trust an artifact or PR-supplied code.
+    match = re.fullmatch(r"Closed PR ([1-9][0-9]*)", signal["display_title"])
+    if (not match or signal["event"] != "pull_request"
+            or signal["path"] != ".github/workflows/closed-pr-signal.yml"):
+        return
+    pr = json.loads(api(f"pulls/{match[1]}"))
+    head = pr["head"]
+    if (pr["state"] == "closed" and head["repo"] and signal["head_repository"]
+            and head["repo"]["id"] == signal["head_repository"]["id"]
+            and head["ref"] == signal["head_branch"] and head["sha"] == signal["head_sha"]
+            and not head["ref"].startswith("first/train-")):
+        retire(pr)
+
+
 if __name__ == "__main__":
-    retire(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"])
+    on_signal(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["workflow_run"])

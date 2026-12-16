@@ -1,20 +1,20 @@
 #!/bin/zsh
 # #2702's lamp check: a sign-in's question cut short is asked again, then heard whole, and the yes after it is taken.
-# With a stand-in Harness (lamp-tasks-harness-fixture's `code_flow`: a code, the question at once, the answer read,
-# success), so nothing signs in for real: lamp-tasks gets --sign-in-by-code and the stand-in as its Harness, and the
-# voice LAMP_TASKS_SIGN_IN=on, all through /run drop-ins put back when this ends (and by a reboot). The lamp's own
+# With a stand-in Harness (pai-tasks-harness-fixture's `code_flow`: a code, the question at once, the answer read,
+# success), so nothing signs in for real: pai-tasks gets --sign-in-by-code and the stand-in as its Harness, and the
+# voice PAI_TASKS_SIGN_IN=on, all through /run drop-ins put back when this ends (and by a reboot). The lamp's own
 # Harness, its HOME and its sign-in are not touched; hand-overs fail while it runs.
 # PLAYS SOUND IN THE ROOM. About 3 minutes. Needs `sudo -n` on the lamp and the lamp's voice quiet for 45 s.
-# argv: LABEL FIXTURE, FIXTURE being an ARM64 lamp-tasks-harness-fixture (from a lampOS ARM64 run's artifact).
-# TASKS=PATH (optional): an ARM64 lamp-tasks from the same build, used for this run only, for a lamp whose own
-# lamp-tasks is older than #2702 (no --sign-in-by-code: the setup says so and nothing is played).
+# argv: LABEL FIXTURE, FIXTURE being an ARM64 pai-tasks-harness-fixture (from a lampOS ARM64 run's artifact).
+# TASKS=PATH (optional): an ARM64 pai-tasks from the same build, used for this run only, for a lamp whose own
+# pai-tasks is older than #2702 (no --sign-in-by-code: the setup says so and nothing is played).
 # Prints each step and PASS or FAIL: the question told, talk over its first second cutting it short, "offered again"
 # about 30 s after it was taken (ASK_AGAIN_AFTER), the question told again and heard whole ("question told in
 # request N"), and the yes then taken ("answered yes", "signed in").
 cd "${0:A:h}" || exit 9
 . ./settings.sh
 L=${1:?LABEL}
-FIXTURE=${2:?FIXTURE: an ARM64 lamp-tasks-harness-fixture}
+FIXTURE=${2:?FIXTURE: an ARM64 pai-tasks-harness-fixture}
 [[ -f $FIXTURE ]] || { echo "no file at $FIXTURE" >&2; exit 2; }
 [[ -z ${TASKS:-} || -f $TASKS ]] || { echo "no file at TASKS=$TASKS" >&2; exit 2; }
 RATE=${LAMP_SAY_RATE:-185}
@@ -29,8 +29,8 @@ line() {  # VOICE TEXT: say it from this Mac's speaker, made once and kept
   print "$(date +%H:%M:%S) PLAY $1: $2" | tee -a "$OUT"
   afplay "$f"
 }
-journal() {  # the voice's and lamp-tasks' lines since this run began
-  ./lamp_ssh "sudo -n journalctl -u lamp-voice -u lamp-tasks --since @$START --no-pager -o short-iso" </dev/null
+journal() {  # the voice's and pai-tasks' lines since this run began
+  ./lamp_ssh "sudo -n journalctl -u pai-voice -u pai-tasks --since @$START --no-pager -o short-iso" </dev/null
 }
 wait_for() {  # PATTERN SECONDS: wait until the journal has a line matching PATTERN; print it
   local until=$(( $(date +%s) + $2 )) hit
@@ -46,9 +46,9 @@ print "ask-again $L  $(date -u +%Y-%m-%dT%H:%M:%SZ)  fixture $(shasum -a 256 "$F
 ./lamp_ssh "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
 SETUP_ENV="PLAYED_REMOTE=$REMOTE"
 if [[ -n ${TASKS:-} ]]; then
-  print "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
-  ./lamp_ssh "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9
-  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/lamp-tasks"
+  print "pai-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
+  ./lamp_ssh "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
+  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/pai-tasks"
 fi
 
 # The stand-in in (stand-in.sh, on the lamp as root), and put back whatever happens. A setup that fails says

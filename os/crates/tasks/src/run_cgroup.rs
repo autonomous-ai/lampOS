@@ -1,7 +1,7 @@
 //! Each run's own cgroup (#8180): a skill's run step
 //! (`crate::skill_run::DirectRunner`) and a make's tried run
 //! (`crate::make_try::FenceLaunch`) each run in a sub-cgroup of their own,
-//! `run-<id>`, under lamp-tasks.service's delegated cgroup
+//! `run-<id>`, under pai-tasks.service's delegated cgroup
 //! (`Delegate=memory cpu pids` on the unit), with a real total for the
 //! whole run: [`RUN_MEMORY_MAX_MB`] of memory ([`RUN_MEMORY_HIGH_MB`] its
 //! throttle point), no swap, [`RUN_CPU_MAX`] (one core) and
@@ -10,7 +10,7 @@
 //!
 //! Without it the only total was `prlimit --nproc=64` times each process's
 //! `ulimit -v` of 768 MiB, far past the unit's own `MemoryHigh=2100M`: one
-//! run could hold the whole lamp-tasks cgroup in reclaim, `serve` and
+//! run could hold the whole pai-tasks cgroup in reclaim, `serve` and
 //! Harness's `wait` and `watch`es with it.
 //!
 //! - **At `serve`'s start** ([`set_up`]): its own cgroup read from
@@ -33,7 +33,7 @@ use std::sync::OnceLock;
 
 /// The most memory one run's processes hold together (`memory.max`), in
 /// MiB: past it the kernel's OOM killer ends the run's processes, never
-/// another of lamp-tasks'. Sized from lamp-tasks.service's measures
+/// another of pai-tasks'. Sized from pai-tasks.service's measures
 /// (lamp-9adf, 12 Nov, `crate::skill_task::MEMORY_HIGH_MB`): 632 MiB at
 /// rest, 1120 MiB at a Hermes task's peak; 1120 + 512 = 1632 MiB, under
 /// the unit's `MemoryHigh=2100M` with 468 MiB to spare, so one run can't
@@ -61,14 +61,14 @@ pub const SERVE_LEAF: &str = "serve";
 /// What is written to the unit's `cgroup.subtree_control`: the three the
 /// unit delegates (`Delegate=memory cpu pids`).
 pub const CONTROLLERS: &str = "+memory +cpu +pids";
-/// lamp-tasks.service's line that hands [`CONTROLLERS`] to it.
+/// pai-tasks.service's line that hands [`CONTROLLERS`] to it.
 pub const DELEGATE: &str = "Delegate=memory cpu pids";
 /// The container-only switch: `off` exactly means runs have no own cgroup
 /// and go on with the fence's per-process caps and its timeout alone. A
 /// virtual lamp in a container cannot make one (its `/sys/fs/cgroup` is
 /// read-only, #virtual-lamp), and has no Delegate=; the product's unit never
 /// sets it (it is in no file of `deploy/`).
-pub const OFF_SWITCH: &str = "LAMP_TASKS_RUN_CGROUP";
+pub const OFF_SWITCH: &str = "PAI_TASKS_RUN_CGROUP";
 /// Whether a value of [`OFF_SWITCH`] turns the cgroup off.
 pub fn cgroup_off(value: Option<&str>) -> bool {
     value == Some("off")
@@ -78,7 +78,7 @@ pub const RUN_PREFIX: &str = "run-";
 /// Where cgroup v2 is mounted.
 pub const MOUNT: &str = "/sys/fs/cgroup";
 /// What a run refused for want of its own cgroup is told (journaled by
-/// lamp-skills, and its fixed line said for a run started by words).
+/// pai-skills, and its fixed line said for a run started by words).
 pub const NO_CGROUP: &str =
     "the run's own memory and CPU bounds could not be set, so it was not run";
 
@@ -138,10 +138,10 @@ pub enum RunCgroups {
 
 static SET_UP: OnceLock<RunCgroups> = OnceLock::new();
 
-/// Made once at `lamp-tasks serve`'s start (see the module), said in one
+/// Made once at `pai-tasks serve`'s start (see the module), said in one
 /// journal line either way. Called again, it keeps the first.
 pub fn set_up() {
-    let found = if cgroup_off(std::env::var(OFF_SWITCH).ok().as_deref()) {
+    let found = if cgroup_off(pai_env::var(OFF_SWITCH).ok().as_deref()) {
         RunCgroups::Off
     } else if cfg!(target_os = "linux") {
         match std::fs::read_to_string("/proc/self/cgroup") {
@@ -153,7 +153,7 @@ pub fn set_up() {
                     match set_up_at(&root) {
                         Ok(()) => RunCgroups::Own(root),
                         Err(why) => RunCgroups::Missing(format!(
-                            "{why} (lamp-tasks.service needs Delegate=memory cpu pids)"
+                            "{why} (pai-tasks.service needs Delegate=memory cpu pids)"
                         )),
                     }
                 }
@@ -164,17 +164,17 @@ pub fn set_up() {
     };
     match &found {
         RunCgroups::Own(root) => eprintln!(
-            "[lamp-tasks] each run gets its own cgroup under {}: memory.max {RUN_MEMORY_MAX_MB}M, cpu.max {RUN_CPU_MAX}, pids.max {RUN_PIDS_MAX}",
+            "[pai-tasks] each run gets its own cgroup under {}: memory.max {RUN_MEMORY_MAX_MB}M, cpu.max {RUN_CPU_MAX}, pids.max {RUN_PIDS_MAX}",
             root.display()
         ),
         RunCgroups::Off => eprintln!(
-            "[lamp-tasks] runs have no own cgroup: {OFF_SWITCH}=off (a virtual lamp's container); every run step and make's try runs with the fence's per-process caps (address space, CPU seconds, process count), its time limit and its output cap, with no memory, CPU or task total for the whole run"
+            "[pai-tasks] runs have no own cgroup: {OFF_SWITCH}=off (a virtual lamp's container); every run step and make's try runs with the fence's per-process caps (address space, CPU seconds, process count), its time limit and its output cap, with no memory, CPU or task total for the whole run"
         ),
         RunCgroups::Missing(why) if cfg!(target_os = "linux") => eprintln!(
-            "[lamp-tasks] runs have no own cgroup: {why}; every run step and make's try is refused"
+            "[pai-tasks] runs have no own cgroup: {why}; every run step and make's try is refused"
         ),
         RunCgroups::Missing(why) => eprintln!(
-            "[lamp-tasks] runs have no own cgroup: {why}; they run with the fence's per-process caps alone"
+            "[pai-tasks] runs have no own cgroup: {why}; they run with the fence's per-process caps alone"
         ),
         _ => {}
     }
@@ -221,7 +221,7 @@ impl RunCgroups {
     fn now(&self) -> RunCgroups {
         match self {
             RunCgroups::Lamp => SET_UP.get().cloned().unwrap_or_else(|| {
-                RunCgroups::Missing("lamp-tasks serve did not set them up".into())
+                RunCgroups::Missing("pai-tasks serve did not set them up".into())
             }),
             other => other.clone(),
         }
@@ -236,7 +236,7 @@ impl RunCgroups {
     /// [`RunCgroups::for_run`] as on Linux (`linux`) or not.
     pub fn for_run_on(&self, id: &str, linux: bool) -> Result<Option<RunCgroup>, String> {
         let refused = |why: String| {
-            eprintln!("[lamp-tasks] run {id}: refused, no own cgroup: {why}");
+            eprintln!("[pai-tasks] run {id}: refused, no own cgroup: {why}");
             Err(NO_CGROUP.to_owned())
         };
         let (root, fake) = match self.now() {
@@ -365,12 +365,12 @@ fn remove(dir: &Path) {
                 std::thread::sleep(std::time::Duration::from_millis(25));
             }
             Err(error) => {
-                eprintln!("[lamp-tasks] {} not removed: {error}", dir.display());
+                eprintln!("[pai-tasks] {} not removed: {error}", dir.display());
                 return;
             }
         }
     }
-    eprintln!("[lamp-tasks] {} not removed: still busy", dir.display());
+    eprintln!("[pai-tasks] {} not removed: still busy", dir.display());
 }
 
 #[cfg(test)]

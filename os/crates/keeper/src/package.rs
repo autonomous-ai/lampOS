@@ -73,7 +73,7 @@ impl Release {
 }
 
 /// The old runtime's units whose running makes a part refuse to start:
-/// exactly the list `lamp-voice` checks (`refuse_legacy_owners`).
+/// exactly the list `pai-voice` checks (`refuse_legacy_owners`).
 pub const LEGACY: [&str; 4] = [
     "hal.service",
     "os-server.service",
@@ -97,14 +97,14 @@ pub fn clear_legacy(systemd: &mut impl Systemd) -> Vec<String> {
         // Masked first: stopping one may start another (hal's stop starts
         // led-shutdown), and a masked unit is not started.
         if let Err(why) = systemd.mask(unit) {
-            eprintln!("lamp-keeper: masking {unit}: {why}");
+            eprintln!("pai-keeper: masking {unit}: {why}");
         }
         match systemd.command("stop", unit) {
             Ok(()) => {
-                eprintln!("lamp-keeper: stopped the old runtime's {unit}");
+                eprintln!("pai-keeper: stopped the old runtime's {unit}");
                 stopped.push(unit.to_owned());
             }
-            Err(why) => eprintln!("lamp-keeper: stopping {unit}: {why}"),
+            Err(why) => eprintln!("pai-keeper: stopping {unit}: {why}"),
         }
     }
     stopped
@@ -159,18 +159,18 @@ pub fn binding(service: &str) -> String {
 
 /// The part that sets a lamp up for a home (#806): what runs instead of the
 /// lamp until the setup marker exists.
-pub const SETUP: &str = "lamp-setup.service";
+pub const SETUP: &str = "pai-setup.service";
 
 /// Where the updater's keeper keeps a link to itself, so that others (the
-/// setup's reset) can run `lamp-keeper stop lamp` by one path whatever the
+/// setup's reset) can run `pai-keeper stop lamp` by one path whatever the
 /// version.
-pub const COMMAND_LINK: &str = "/usr/local/bin/lamp-keeper";
+pub const COMMAND_LINK: &str = "/usr/local/bin/pai-keeper";
 
 /// Bring the lamp up from a release: link its units, tie the lamp to the
 /// keeper's unit, reload, make each part wanted by the lamp, start the
 /// lamp. The lamp itself is not enabled: at power-up it is the keeper's unit
 /// that starts, and the lamp with it. `drop_in_dir` is
-/// `/etc/systemd/system/lampos.target.d` on a lamp.
+/// `/etc/systemd/system/pai.target.d` on a lamp.
 ///
 /// With a setup marker (`--setup-marker`) that does not exist yet, the
 /// lamp is not started: only [`SETUP`] is, and [`start_when_set_up`] starts
@@ -340,20 +340,20 @@ mod tests {
 
     #[test]
     fn the_lamp_is_brought_up_from_the_units_the_release_carries_and_tied_to_the_keeper() {
-        let (dir, release) = release(&["lamp-voice.service", "lamp-body.service", "lampos.target"]);
-        let drop_ins = dir.0.join("lampos.target.d");
+        let (dir, release) = release(&["pai-voice.service", "pai-body.service", "pai.target"]);
+        let drop_ins = dir.0.join("pai.target.d");
         let mut systemd = Fake::default();
         assert!(bring_up(&mut systemd, &release, "lamp-os", &drop_ins, None).unwrap());
         assert_eq!(
             *systemd.said.borrow(),
             [
-                "link lamp-body.service",
-                "link lamp-voice.service",
-                "link lampos.target",
+                "link pai-body.service",
+                "link pai-voice.service",
+                "link pai.target",
                 "daemon-reload",
-                "enable lamp-body.service",
-                "enable lamp-voice.service",
-                "start lampos.target"
+                "enable pai-body.service",
+                "enable pai-voice.service",
+                "start pai.target"
             ]
         );
         assert_eq!(
@@ -365,11 +365,11 @@ mod tests {
 
     #[test]
     fn with_its_marker_present_the_setup_check_changes_nothing() {
-        let units = ["lamp-voice.service", "lampos.target"];
+        let units = ["pai-voice.service", "pai.target"];
         let said = |marker: Option<&Path>| {
             let (dir, release) = release(&units);
             let mut systemd = Fake::default();
-            let drop_ins = dir.0.join("lampos.target.d");
+            let drop_ins = dir.0.join("pai.target.d");
             assert!(bring_up(&mut systemd, &release, "lamp-os", &drop_ins, marker).unwrap());
             systemd.said.into_inner()
         };
@@ -381,21 +381,21 @@ mod tests {
 
     #[test]
     fn without_its_marker_only_setup_starts_and_the_lamp_once_the_marker_appears() {
-        let (dir, release) = release(&["lamp-voice.service", "lampos.target"]);
+        let (dir, release) = release(&["pai-voice.service", "pai.target"]);
         let marker = dir.0.join("done");
         let mut systemd = Fake::default();
-        let drop_ins = dir.0.join("lampos.target.d");
+        let drop_ins = dir.0.join("pai.target.d");
         assert!(!bring_up(&mut systemd, &release, "lamp-os", &drop_ins, Some(&marker)).unwrap());
         assert_eq!(
             systemd.said.borrow().last().unwrap(),
-            "start lamp-setup.service"
+            "start pai-setup.service"
         );
         assert!(
             !systemd
                 .said
                 .borrow()
                 .iter()
-                .any(|said| said == "start lampos.target")
+                .any(|said| said == "start pai.target")
         );
         // Not yet set up: nothing more.
         assert!(!start_when_set_up(&mut systemd, &marker).unwrap());
@@ -405,7 +405,7 @@ mod tests {
             .said
             .borrow()
             .iter()
-            .filter(|said| *said == "start lampos.target")
+            .filter(|said| *said == "start pai.target")
             .count();
         assert_eq!(starts, 1);
     }
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn the_command_link_points_at_the_running_release_and_is_replaced_whole() {
         let (dir, old) = release(&[]);
-        let link = dir.0.join("lamp-keeper");
+        let link = dir.0.join("pai-keeper");
         link_command(&old, &link).unwrap();
         assert_eq!(fs::read_link(&link).unwrap(), old.root.join("bin/service"));
         let (_newer_dir, newer) = release(&[]);
@@ -436,14 +436,13 @@ mod tests {
 
     #[test]
     fn the_lamp_is_ready_when_every_part_it_carries_runs() {
-        let (_dir, release) =
-            release(&["lamp-voice.service", "lamp-body.service", "lampos.target"]);
+        let (_dir, release) = release(&["pai-voice.service", "pai-body.service", "pai.target"]);
         let mut systemd = Fake {
-            running: vec!["lamp-voice.service"],
+            running: vec!["pai-voice.service"],
             ..Fake::default()
         };
-        assert_eq!(waiting_for(&mut systemd, &release), ["lamp-body.service"]);
-        systemd.running.push("lamp-body.service");
+        assert_eq!(waiting_for(&mut systemd, &release), ["pai-body.service"]);
+        systemd.running.push("pai-body.service");
         assert!(waiting_for(&mut systemd, &release).is_empty());
     }
 
@@ -471,7 +470,7 @@ mod tests {
     #[test]
     fn only_the_old_units_that_run_are_masked_and_stopped() {
         let mut systemd = Fake {
-            running: vec!["led-shutdown.service", "lamp-voice.service"],
+            running: vec!["led-shutdown.service", "pai-voice.service"],
             ..Fake::default()
         };
         assert_eq!(clear_legacy(&mut systemd), ["led-shutdown.service"]);
@@ -490,12 +489,12 @@ mod tests {
         let (dir, release) = release(&[]);
         let units = dir.0.join("units");
         fs::write(
-            units.join("lamp-body.service"),
+            units.join("pai-body.service"),
             "[Service]\nUser=orangepi\nGroup=orangepi\n",
         )
         .unwrap();
         fs::write(
-            units.join("lamp-actions.service"),
+            units.join("pai-actions.service"),
             "[Service]\nUser=root\nGroup=root\n",
         )
         .unwrap();

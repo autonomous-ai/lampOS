@@ -355,7 +355,7 @@ impl Adapter {
                 },
             });
             return Ok(
-                json!({"arm":arm.name(),"implementation_revision":option_env!("LAMP_MEMORY_TIERS_REVISION").unwrap_or("unversioned"),"capabilities":OPS}),
+                json!({"arm":arm.name(),"implementation_revision":option_env!("PAI_MEMORY_TIERS_REVISION").unwrap_or("unversioned"),"capabilities":OPS}),
             );
         }
         let context = self

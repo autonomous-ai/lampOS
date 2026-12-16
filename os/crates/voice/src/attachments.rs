@@ -1,7 +1,7 @@
 //! A photo the owner sent from the app, carried to the spoken turn
-//! (`LAMP_ATTACHMENTS=on`, off by default; #7659 slice 1, with the first
-//! builder's rulings of 18 Nov 10:24). `lamp-cloud` keeps it in
-//! `/run/lampos-attachments` and says where on `attachments/arrived`
+//! (`PAI_ATTACHMENTS=on`, off by default; #7659 slice 1, with the first
+//! builder's rulings of 18 Nov 10:24). `pai-cloud` keeps it in
+//! `/run/pai-attachments` and says where on `attachments/arrived`
 //! (`pai_msgs::AttachRef`, a path, never its bytes); [`start`] listens.
 //!
 //! - **Who it reaches** (ruling (a)): the owner's next line within 120 s
@@ -27,7 +27,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Only the exact value `on`, in the second route's worker.
-pub const ENVIRONMENT: &str = "LAMP_ATTACHMENTS";
+pub const ENVIRONMENT: &str = "PAI_ATTACHMENTS";
 /// How long after the conversation's last line an attachment is let go.
 pub const KEPT_AFTER: Duration = Duration::from_secs(30 * 60);
 /// What the model is told beside the person's words when their line
@@ -37,7 +37,7 @@ pub const NOTE: &str = "\n\n(With these words the person sent this photo from th
 const TICK: Duration = Duration::from_secs(1);
 /// The subscriber's name.
 const SOURCE: &str = "voice";
-/// The only publisher taken: `lamp-cloud`.
+/// The only publisher taken: `pai-cloud`.
 const CLOUD: &str = "cloud";
 /// A privacy lease not renewed this long is closed: it lasts 50 ms and is
 /// renewed every 10 ms.
@@ -45,7 +45,7 @@ const LEASE_SILENT_MS: u64 = 2_000;
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// An attachment told, as the listener took it.
@@ -77,7 +77,7 @@ static BUS: Mutex<Option<pai_bus::Bus>> = Mutex::new(None);
 #[cfg(test)]
 thread_local! {
     /// A test's photo from the app, carried by the next spoken line on this
-    /// thread, whoever it is (`second_provider`'s `LAMP_LOOK_FIGURES_SEEN`
+    /// thread, whoever it is (`second_provider`'s `PAI_LOOK_FIGURES_SEEN`
     /// tests).
     pub(crate) static TEST_PHOTO: std::cell::RefCell<Option<Vec<u8>>> =
         const { std::cell::RefCell::new(None) };
@@ -209,7 +209,7 @@ pub(crate) fn carried(
     let jpeg = take_photo(&mut inbox, line, Instant::now())?;
     if let Some(arrived) = &inbox.arrived {
         eprintln!(
-            "lamp-voice: attachment {}: a photo of {} bytes goes with request {request}, once (LAMP_ATTACHMENTS)",
+            "pai-voice: attachment {}: a photo of {} bytes goes with request {request}, once (PAI_ATTACHMENTS)",
             arrived.attach.id,
             jpeg.len()
         );
@@ -218,7 +218,7 @@ pub(crate) fn carried(
 }
 
 /// `attach` arrived at `now`: the newest, in place of any before it (whose
-/// file `lamp-cloud` removed already, and is removed here too).
+/// file `pai-cloud` removed already, and is removed here too).
 pub(crate) fn arrive(inbox: &mut Inbox, attach: AttachRef, now: Instant) {
     let open_at_arrival = inbox
         .last_line
@@ -259,7 +259,7 @@ pub(crate) fn expire(inbox: &mut Inbox, now: Instant) -> Option<String> {
 /// A forget or `forget_everything` ran: what the app sent goes with it.
 pub fn forget() {
     if let Some(id) = let_go(&mut inbox()) {
-        eprintln!("lamp-voice: attachment {id} let go: a forget (LAMP_ATTACHMENTS)");
+        eprintln!("pai-voice: attachment {id} let go: a forget (PAI_ATTACHMENTS)");
     }
 }
 
@@ -274,11 +274,11 @@ pub fn start(bus_root: &Path) {
     let root = bus_root.to_owned();
     STARTED.call_once(move || {
         let started = std::thread::Builder::new()
-            .name("lamp-voice-attachments".into())
+            .name("pai-voice-attachments".into())
             .spawn(move || listen(&root));
         if started.is_err() {
             eprintln!(
-                "lamp-voice: attachments from the app can't be listened for (LAMP_ATTACHMENTS)"
+                "pai-voice: attachments from the app can't be listened for (PAI_ATTACHMENTS)"
             );
         }
     });
@@ -286,14 +286,14 @@ pub fn start(bus_root: &Path) {
 
 fn listen(root: &Path) {
     let Ok(bus) = pai_bus::Bus::new(root) else {
-        eprintln!("lamp-voice: no bus, so no attachment from the app is taken (LAMP_ATTACHMENTS)");
+        eprintln!("pai-voice: no bus, so no attachment from the app is taken (PAI_ATTACHMENTS)");
         return;
     };
     if let Ok(mut kept) = BUS.lock() {
         *kept = Some(bus.clone());
     }
     eprintln!(
-        "lamp-voice: a photo from the app goes with the owner's next line within 120 s, once; nothing is said as it arrives (LAMP_ATTACHMENTS)"
+        "pai-voice: a photo from the app goes with the owner's next line within 120 s, once; nothing is said as it arrives (PAI_ATTACHMENTS)"
     );
     let mut arrivals = None;
     loop {
@@ -314,13 +314,13 @@ fn listen(root: &Path) {
             match taken(&message) {
                 Some(attach) => {
                     eprintln!(
-                        "lamp-voice: attachment {}: a {} of {} bytes arrived from the app (LAMP_ATTACHMENTS)",
+                        "pai-voice: attachment {}: a {} of {} bytes arrived from the app (PAI_ATTACHMENTS)",
                         attach.id, attach.kind, attach.bytes
                     );
                     arrive(&mut inbox(), attach, now);
                 }
                 None => eprintln!(
-                    "lamp-voice: an attachments/arrived message not taken: not lamp-cloud's, or not in its folder (LAMP_ATTACHMENTS)"
+                    "pai-voice: an attachments/arrived message not taken: not pai-cloud's, or not in its folder (PAI_ATTACHMENTS)"
                 ),
             }
         }
@@ -328,18 +328,18 @@ fn listen(root: &Path) {
             && let Some(id) = let_go(&mut inbox())
         {
             eprintln!(
-                "lamp-voice: attachment {id} let go: the microphone's privacy lease closed (LAMP_ATTACHMENTS)"
+                "pai-voice: attachment {id} let go: the microphone's privacy lease closed (PAI_ATTACHMENTS)"
             );
         }
         if let Some(id) = expire(&mut inbox(), now) {
             eprintln!(
-                "lamp-voice: attachment {id} let go: 30 min after the conversation (LAMP_ATTACHMENTS)"
+                "pai-voice: attachment {id} let go: 30 min after the conversation (PAI_ATTACHMENTS)"
             );
         }
     }
 }
 
-/// The attachment `message` tells, only from `lamp-cloud` and only in its
+/// The attachment `message` tells, only from `pai-cloud` and only in its
 /// folder (`AttachRef::DIR`): a file the voice, as root, reads and removes.
 pub(crate) fn taken(message: &pai_bus::Message) -> Option<AttachRef> {
     if message.header.source != CLOUD {

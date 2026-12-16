@@ -1,0 +1,111 @@
+# lampOS tasks: work handed to agents through Harness, and what came back (lampOS/docs/tasks.md).
+# The product unit (lampOS/docs/install.md). Harness is the Harness team's own program, installed
+# on the lamp by its own installer; where it lives on a home lamp is not decided (install.md,
+# "What was not shown"). Its home is the tasks part's state folder, not a person's.
+[Unit]
+Description=lampOS tasks (pai-tasks serve)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+# Started without Harness too (#6685 PR 3, the first builder's ask): with no program at --harness,
+# --set-up-later runs the part with hand-overs off, each refused as no_harness and said in light
+# words (docs/tasks.md), so a skill's run can still go to the lamp's own agent. Harness installed
+# later is used once lamp-update's install restarts the part. (Before, #811 skipped the part here.)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Environment=HOME=/var/lib/pai-tasks
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Work naming no machine goes to the lamp's own Hermes once Harness says it is installed (#5978,
+# docs/tasks.md); lamp-update installs it in a quiet window. It needs --engines-from-machines above: that
+# look is how the lamp's own machine is seen to have Hermes.
+# A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): each run's keys asked of
+# pai-services, written to a 0400 file in its fresh folder, read once and deleted before Hermes starts.
+Environment=PAI_SKILL_SECRETS=on
+# The lamp's agent's connectors (#6648, docs/services.md "The lamp's agent's connectors"): Hermes's config.yaml
+# gets mcp_servers.pai-services at start, reaching a linked service only by a skill run's one-run token and grants;
+# a write waits for the owner's spoken yes. The same line in pai-skills, lamp-skills-manage@, pai-voice and
+# pai-control. On in the product (owner, 13 Nov).
+Environment=PAI_AGENT_SERVICES=on
+# The one run path (#6685, docs/tasks.md "The lamp's default agent, by the one run path"): a skill's run goes to the
+# lamp's default agent when its wrapper is lamp-update's one run path for it, else it is refused in words; set alike in
+# lamp-update (its unit and /etc/lampOS/update.env). On in the product (13 Nov).
+Environment=PAI_SKILL_DEFAULT_AGENT=on
+# The same for the lamp's own OpenClaw (#6226; no memory floor, every lamp has 6 GB): with both installed the
+# lamp's target is Hermes, the default again (#6498, the lead's decision); the app's engine choice picks
+# OpenClaw, and either falls back to the other when it is not installed. Its Gateway runs always under
+# lamp-update's unit; pai-tasks only waits for it to answer before a launch.
+# V1's tool grants for the lamp's OpenClaw (#7245; platform runtimes/openclaw/service_setup.go lines 136, 237-250):
+# pai-tasks merges tools.profile=full, tools.exec {host gateway, mode full} (V1's security full + ask off), tools.elevated
+# and agents.defaults elevatedDefault=full, sandbox.mode=off into openclaw.json at every start, inside openclaw-ns, and a
+# gateway make gets the guide's pai-skills pack check (owner: "whatever V1 gave, we give"; 18 Nov: the lamp is one
+# user's, OpenClaw unrestricted on it).
+# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md "An agent's steps"): each tool call, its result's first
+# 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),
+# nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus
+# copy has none).
+# --reply-named (#5535) types the work into the session the person names (pai-voice.service's PAI_TASKS_REPLY_NAMED),
+# never a new one.
+# A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`
+# and reopened with `harness resume`, then the work is typed in, never a new session.
+# #7245: an agent make's own pai-skills pack check takes a skill started by its words (docs/switches.md).
+Environment=PAI_MADE_SKILL_ASKS=on
+RuntimeDirectory=pai-tasks
+RuntimeDirectoryMode=0700
+StateDirectory=pai-tasks
+StateDirectoryMode=0700
+# pai-control's state folder hidden (#6305): it keeps the owner's yes to a skill's task, which a part
+# running as lampos with no ProtectSystem=strict could otherwise write by hand. "-": the folder is
+# made at pai-control's first start, and a part started before it is not refused.
+InaccessiblePaths=-/var/lib/pai-control
+# pai-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
+InaccessiblePaths=-/run/pai-apps
+# --progress puts how each task goes on the bus (tasks/status), which the voice's news reads (#1156);
+# Monitored tasks follow Harness events. --push-wait covers tasks without a live event stream.
+# On lamp-75c9 (Ten, 2026-10-16): 8.3 to 10.2 s against 39 to 41 s without, about 1 point more of
+# the lamp's CPU, and one ~130 MB Node `harness wait` held while a task is watched.
+# --set-up-later starts the part with no targets.json yet (hand-overs off, said why), rather than
+# failing at every start after `lamp-update harness-on` (lamp-c0a4, 3 Nov); --targets-from-machines
+# claude then writes targets.json from the person's machines once Harness is signed in (#1676).
+# --sign-in-by-code lets the person sign Harness in by its 8-digit code, by voice (PAI_TASKS_SIGN_IN in
+# pai-voice.service, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in both,
+# #5198, docs/tasks.md). The socket is lampos's, so any unit run as lampos can connect to it; pai-tasks
+# reads each caller from the kernel (SO_PEERCRED and its cgroup) and closes any that is not
+# pai-cloud.service run as lampos (#5379).
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/tasks/current/pai-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/pai-tasks/app.sock --dir /var/lib/pai-tasks/store --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-tasks
+NoNewPrivileges=yes
+# Caps (#6306; crates/tasks/src/skill_task.rs: MEMORY_HIGH, CPU_QUOTA, TASKS_MAX; docs/tasks.md). A skill's run on the
+# lamp's Hermes is started by this part, so it stays in this cgroup beside Harness's `wait` and up to four `watch`es.
+# Sized for a skill task beside a spoken one: rest + 2 x delta x 1.5, rounded up. Measures: lamp-9adf, 12 Nov,
+# pai-tasks.service cgroup (#6059), a real Hermes task: MemoryCurrent 632 MiB at rest, 1120 peak; TasksCurrent 91 at
+# rest, 126 peak (peaks sampled every 2 s, so a floor); CPU about 1.2 cores (an average over the run, an upper bound).
+# CPUQuota: 2 x 120% x 1.5 = 360%, leaving over 4 of the A733's 8 cores to the voice. MemoryHigh: past it the part is
+# throttled, never killed (no MemoryMax); with no swap on the lamp, every process here (serve included) stalls in reclaim
+# until the cgroup is back under it (inferred, not measured). TasksMax: past it a fork fails.
+MemoryHigh=2100M
+CPUQuota=360%
+TasksMax=512
+# Each run's own cgroup (#8180; crates/tasks/src/run_cgroup.rs, docs/tasks.md): the three controllers handed to lampos,
+# so serve moves itself into a leaf "serve" and makes "run-<id>" for each skill run step and make's tried run, with
+# memory.max 512M (memory.high 448M), memory.swap.max 0, cpu.max one core and pids.max 72: a real total for one run,
+# where the caps above are the whole part's. 1120 MiB (a Hermes task's peak) + 512 stays under MemoryHigh. Without it
+# (no delegation) every run step and try is refused on Linux, never run without its total.
+Delegate=memory cpu pids
+
+[Install]
+WantedBy=pai.target

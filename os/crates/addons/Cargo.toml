@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
@@ -19,5 +20,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-addons"
+name = "pai-addons"
 path = "src/main.rs"

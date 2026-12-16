@@ -1,5 +1,5 @@
 //! The virtual lamp's own reach map: the V1 lamp's map (lamp-4ace's CAD and masses, the same one lamp-75c9's per-lamp file
-//! carries) with this body's `unit` and `frame`, written into the run's folder at each start of lamp-body, so that its holds
+//! carries) with this body's `unit` and `frame`, written into the run's folder at each start of pai-body, so that its holds
 //! and looks are held where a real V1 lamp's would be and the app's reach is taken as on a real lamp.
 //! A per-lamp file is the same map with the lamp's counts minus `frame.offset` as the map's (tools/reach README, `query.py
 //! --export --unit --folded --head-home`); this module does what that export does for the virtual lamp's counts.
@@ -9,10 +9,10 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
-/// The unit lamp-sim starts lamp-body as (`--unit-id`): the only lamp the file names.
-pub const UNIT: &str = "lamp-sim";
+/// The unit pai-sim starts pai-body as (`--unit-id`): the only lamp the file names.
+pub const UNIT: &str = "pai-sim";
 
-/// The file's name in the run's folder, given to lamp-body as `LAMP_BODY_REACH_MAP_FILE`.
+/// The file's name in the run's folder, given to pai-body as `PAI_BODY_REACH_MAP_FILE`.
 pub const FILE: &str = "reach-map.json";
 
 /// The map, version 2 (its `turn` tables too), as the try-it page ships it.
@@ -40,13 +40,13 @@ pub fn map_for(counts: &Counts) -> String {
         "offset": pose([lamp[0] - MAP_FRAME[0], lamp[1] - MAP_FRAME[1], lamp[2] - MAP_FRAME[2]]),
     });
     map["label"] = serde_json::json!(format!(
-        "{} | per-lamp file for {UNIT} (frame only; CAD and masses are lamp-4ace/V1), written by lamp-sim",
+        "{} | per-lamp file for {UNIT} (frame only; CAD and masses are lamp-4ace/V1), written by pai-sim",
         map["label"].as_str().unwrap_or("V1")
     ));
     map.to_string()
 }
 
-/// Writes [`map_for`] to `dir`/[`FILE`], replacing one there: this user's, read only for everyone else (lamp-body takes only
+/// Writes [`map_for`] to `dir`/[`FILE`], replacing one there: this user's, read only for everyone else (pai-body takes only
 /// a map no one else can write, `reach_map::read_trusted`).
 pub fn write_map(dir: &Path, counts: &Counts) -> std::io::Result<PathBuf> {
     let path = dir.join(FILE);
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(fc4b["axes"], shipped["axes"]);
     }
 
-    /// Written as lamp-body will take it: a regular file, this user's, no one else may write it; and a second start replaces
+    /// Written as pai-body will take it: a regular file, this user's, no one else may write it; and a second start replaces
     /// the first.
     #[test]
     fn the_file_is_this_users_and_read_only_for_others() {

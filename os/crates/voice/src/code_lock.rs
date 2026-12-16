@@ -124,18 +124,18 @@ pub fn line(
         Ok(outcome) => outcome,
         Err(error) => {
             return format!(
-                "lamp-voice {role}: its code is not locked in memory: /proc/self/maps unread: {error}; {limit}; it runs on as before"
+                "pai-voice {role}: its code is not locked in memory: /proc/self/maps unread: {error}; {limit}; it runs on as before"
             );
         }
     };
     let mib = outcome.locked_bytes as f64 / (1024.0 * 1024.0);
     match &outcome.failed {
         None => format!(
-            "lamp-voice {role}: its code is locked in memory: {} mappings, {} bytes ({mib:.1} MiB); {available}",
+            "pai-voice {role}: its code is locked in memory: {} mappings, {} bytes ({mib:.1} MiB); {available}",
             outcome.mappings, outcome.locked_bytes
         ),
         Some((path, kind, error)) => format!(
-            "lamp-voice {role}: its code is not all locked in memory: {} of {} mappings, {} bytes ({mib:.1} MiB); the first failure, {path}: {error} ({kind:?}); {limit}; {available}; it runs on as before",
+            "pai-voice {role}: its code is not all locked in memory: {} of {} mappings, {} bytes ({mib:.1} MiB); the first failure, {path}: {error} ({kind:?}); {limit}; {available}; it runs on as before",
             outcome.locked, outcome.mappings, outcome.locked_bytes
         ),
     }
@@ -162,7 +162,7 @@ pub fn on_its_thread(
     let mut said = Vec::new();
     if let Err(error) = lower() {
         said.push(format!(
-            "lamp-voice {role}: the code lock's thread did not take the ordinary policy: {error}; it locks at the policy it has"
+            "pai-voice {role}: the code lock's thread did not take the ordinary policy: {error}; it locks at the policy it has"
         ));
     }
     if let Some(outcome) = run(Some("on"), maps, lock) {
@@ -213,9 +213,9 @@ mod tests {
     use super::*;
 
     const MAPS: &str = "\
-aaaab0000000-aaaab1e00000 r-xp 00000000 b3:02 131090                     /opt/lampOS/voice/releases/10579/lamp-voice
-aaaab1e10000-aaaab1f80000 r--p 01e00000 b3:02 131090                     /opt/lampOS/voice/releases/10579/lamp-voice
-aaaab1f80000-aaaab1f90000 rw-p 01f70000 b3:02 131090                     /opt/lampOS/voice/releases/10579/lamp-voice
+aaaab0000000-aaaab1e00000 r-xp 00000000 b3:02 131090                     /opt/pai/voice/releases/10579/pai-voice
+aaaab1e10000-aaaab1f80000 r--p 01e00000 b3:02 131090                     /opt/pai/voice/releases/10579/pai-voice
+aaaab1f80000-aaaab1f90000 rw-p 01f70000 b3:02 131090                     /opt/pai/voice/releases/10579/pai-voice
 aaaab2000000-aaaab2100000 rw-p 00000000 00:00 0                          [heap]
 ffff80000000-ffff80021000 rw-p 00000000 00:00 0
 ffff8a000000-ffff8a188000 r-xp 00000000 b3:02 2053                       /usr/lib/aarch64-linux-gnu/libc.so.6
@@ -228,7 +228,7 @@ ffff8a600000-ffff8a700000 rwxp 00000000 b3:02 99                         /opt/ji
 ffffc0000000-ffffc0021000 rw-p 00000000 00:00 0                          [stack]
 ffffc1000000-ffffc1001000 r-xp 00000000 00:00 0                          [vdso]
 not a mapping line
-ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/lampOS/voice/releases/10578/lamp-voice (deleted)
+ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/pai/voice/releases/10578/pai-voice (deleted)
 ";
 
     fn mapping(start: usize, end: usize, path: &str) -> Mapping {
@@ -247,7 +247,7 @@ ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/la
                 mapping(
                     0xaaaab0000000,
                     0xaaaab1e00000,
-                    "/opt/lampOS/voice/releases/10579/lamp-voice"
+                    "/opt/pai/voice/releases/10579/pai-voice"
                 ),
                 mapping(
                     0xffff8a000000,
@@ -268,7 +268,7 @@ ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/la
                 mapping(
                     0xffff8a800000,
                     0xffff8a900000,
-                    "/opt/lampOS/voice/releases/10578/lamp-voice (deleted)"
+                    "/opt/pai/voice/releases/10578/pai-voice (deleted)"
                 ),
             ]
         );
@@ -305,7 +305,7 @@ ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/la
             Some(512_000),
         );
         assert_eq!(said.lines().count(), 1, "{said}");
-        assert!(said.contains("lamp-voice capture"), "{said}");
+        assert!(said.contains("pai-voice capture"), "{said}");
         assert!(said.contains("4 of 5"), "{said}");
         assert!(said.contains("libasound.so.2.0.0"), "{said}");
         assert!(said.contains("RLIMIT_MEMLOCK 8388608/8388608"), "{said}");
@@ -416,7 +416,7 @@ ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/la
         );
         assert_eq!(locks, 5);
         assert_eq!(said.len(), 2, "{said:?}");
-        assert!(said[0].contains("lamp-voice ring"), "{said:?}");
+        assert!(said[0].contains("pai-voice ring"), "{said:?}");
         assert!(said[0].contains("ordinary policy"), "{said:?}");
         assert!(said[0].contains("locks at the policy it has"), "{said:?}");
         assert!(said[1].contains("its code is locked"), "{said:?}");

@@ -1,9 +1,9 @@
 # The startle (#2822): one glance at a sudden sound, a bang or something
 # dropped, then let go. Its move lives here, word for word what Expression's
 # catalogue had ("glance at a sound"); Expression reads `[startle]` once when
-# it starts (`lamp-expression serve`, from /var/lib/lampOS/skills/startle/)
+# it starts (`pai-expression serve`, from /var/lib/pai/skills/startle/)
 # and plays it as its reflex, within its own tick, because a startle answers
-# within 200 ms or not at all. lamp-skills only checks this file: the skill
+# within 200 ms or not at all. pai-skills only checks this file: the skill
 # has no trigger, no tool and no steps of its own.
 needs = ["ears", "body"]
 kind = "core"

@@ -1,10 +1,10 @@
 # Guard mode's tests
 
 **How they were made.** Not on a lamp: guard mode has not run on one. Each
-case's `.jsonl` files were written by a script in the format `lamp-bus
+case's `.jsonl` files were written by a script in the format `pai-bus
 record` writes, as Light out's were: `room/presence` once a second, each good
 for 3 s, someone until 20 s after the last face or voice, as the eyes say it
-with `LAMP_PRESENCE=on`; `humans/faces/tracked` once a second, half a second
+with `PAI_PRESENCE=on`; `humans/faces/tracked` once a second, half a second
 off, a face 0.2 of the picture's height while someone is near; the person's
 ask on `voice/heard` at 2 s; the ring's word that the mark shows,
 `light/reached`, at 4.35 s, in every case where the mark is asked for but
@@ -13,7 +13,7 @@ voice's lease, once a second; and in the two #2562 cases `ears/classes`
 around 660 s, a door scored 0.91 at 660 s with the lamp's own voice clear.
 The three cases named "real" hold real recordings' scores on `ears/classes`
 instead: ESC-50 clips (CC BY-NC), scored on a Mac by the pinned YAMNet
-through lamp-ears' own frontend and model, one patch each 0.5 s, numbers
+through pai-ears' own frontend and model, one patch each 0.5 s, numbers
 only and no audio kept; a file scores higher than a room would through a
 speaker and a microphone. What the eyes know of the face at the lamp is
 not on the bus (it is the eyes' known file, which the program reads), so a
@@ -24,8 +24,8 @@ known. Each `expect.toml` sets the local time of the first message
 head to an arrival `body.gaze` and "I'm off guard" aloud `say`. A replay
 takes arrivals by sound as the program does.
 
-**Run** with `lamp-skills test skills/guard-mode` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/guard-mode` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result |
 |---|---|---|

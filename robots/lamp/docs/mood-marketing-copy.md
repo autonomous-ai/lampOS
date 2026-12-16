@@ -1,5 +1,7 @@
 # Mood Skill — brief cho Marketing chỉnh copy
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../robot.toml) và [hướng dẫn cài đặt](../../../os/docs/install.md).
+
 > File này tóm tắt **Mood skill** + chuỗi skill kéo theo (user-emotion-detection → mood → music-suggestion) để marketing chỉnh lời nói của Lamp khi phát hiện cảm xúc người dùng.
 >
 > **Khác với wellbeing:** Mood skill **bản thân là skill im lặng** — chỉ log dữ liệu, không nói. Phần user-facing copy nằm ở **music-suggestion** (gợi ý nhạc theo mood).

@@ -4,7 +4,7 @@
 //! beside it, then the helper asked to install, list or remove.
 //!
 //! The door holds the grant, the parts, the sizes and the rates; the
-//! helper (root's, in lamp-skills) holds the rest: it reads the package's
+//! helper (root's, in pai-skills) holds the rest: it reads the package's
 //! bytes once and hashes them again, loads it with every check a load
 //! makes, holds it to the grants in `push.json`, keeps the list and the
 //! cap of 16, and refuses another computer's name.
@@ -120,7 +120,7 @@ impl Pushes {
             keep_package(folder, &bytes, &sha256, part.name, about).map_err(|error| {
                 // Nothing to install: another push may begin.
                 self.installing = None;
-                eprintln!("lamp-control: skill.push: keeping the package: {error}");
+                eprintln!("pai-control: skill.push: keeping the package: {error}");
                 Error::new(ErrorCode::Refused, "the lamp could not keep the package")
             })?;
         }
@@ -246,7 +246,7 @@ impl Pushes {
                 // push writes over it.
                 match std::fs::remove_file(push.join(kept)) {
                     Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        eprintln!("lamp-control: skill.push: removing {kept}: {error}");
+                        eprintln!("pai-control: skill.push: removing {kept}: {error}");
                     }
                     _ => {}
                 }
@@ -325,7 +325,7 @@ pub enum AskKind {
     List,
     Remove,
     /// `app.push`, `app.list` and `app.remove`: asked of the apps' helper
-    /// (`lamp-apps-manage`), not the skills'.
+    /// (`pai-apps-manage`), not the skills'.
     AppInstall,
     AppList,
     AppRemove,
@@ -338,11 +338,11 @@ impl AskKind {
     }
 }
 
-/// The apps' helper's socket (`lamp-apps-manage.socket`).
-pub const APPS_MANAGE_SOCKET: &str = "/run/lampos-apps-manage/manage.sock";
+/// The apps' helper's socket (`pai-apps-manage.socket`).
+pub const APPS_MANAGE_SOCKET: &str = "/run/pai-apps-manage/manage.sock";
 /// The folder a pushed app's package is staged in for the apps' helper,
-/// lampos's (`lamp-apps-folders.service`), as lamp-cloud stages a Store one.
-pub const APPS_STAGING: &str = "/var/lib/lampos-apps-staging";
+/// lampos's (`pai-apps-folders.service`), as pai-cloud stages a Store one.
+pub const APPS_STAGING: &str = "/var/lib/pai-apps-staging";
 
 /// The staged file of a pushed app's package of `sha256` in `staging`.
 pub fn app_staged(staging: &Path, sha256: &str) -> std::path::PathBuf {
@@ -479,7 +479,7 @@ impl Ask {
                 _ => refused("the lamp's skill helper answered something else".to_owned()),
             },
             Err(why) => {
-                eprintln!("lamp-control: the manage helper: {why}");
+                eprintln!("pai-control: the manage helper: {why}");
                 refused("the lamp's skill helper did not answer".to_owned())
             }
         }
@@ -496,7 +496,7 @@ impl Ask {
         let answer = match helper {
             Ok(answer) => answer,
             Err(why) => {
-                eprintln!("lamp-control: the apps' helper: {why}");
+                eprintln!("pai-control: the apps' helper: {why}");
                 return refused("the lamp's apps helper did not answer".to_owned());
             }
         };

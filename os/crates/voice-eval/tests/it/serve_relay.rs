@@ -12,7 +12,7 @@ use pai_voice_eval::physical::{
 };
 use std::{fs, time::Duration};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lamp-voice-eval");
+const BIN: &str = env!("CARGO_BIN_EXE_pai-voice-eval");
 
 fn options(dir: &common::Private, seconds: u16, fake: &[&str]) -> SessionOptions {
     options_with(dir, seconds, fake, &[])

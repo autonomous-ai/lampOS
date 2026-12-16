@@ -115,7 +115,7 @@ pub(super) fn checked_note(
 /// Whether a due item's `text` is said as it stands, with no note for the
 /// model: alone (nothing joined), not again, and on time, which [`note`]
 /// says as due now (its lateness known, and under [`ON_TIME_MS`] when late).
-/// `LAMP_REMINDER_SAID_FIXED` (#9784) says only such a one as a fixed line.
+/// `PAI_REMINDER_SAID_FIXED` (#9784) says only such a one as a fixed line.
 pub(super) fn plain(also: &[String], late: bool, late_by_ms: Option<u64>, again: bool) -> bool {
     also.is_empty() && !again && late_by_ms.is_some_and(|ms| !late || ms < ON_TIME_MS)
 }

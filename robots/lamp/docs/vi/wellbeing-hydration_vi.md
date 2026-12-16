@@ -1,5 +1,7 @@
 # Chăm Sóc Sức Khỏe Chủ Động (Wellbeing — Hydration + Break)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 > Lamp chủ động nhắc uống nước và nghỉ ngơi. Thiết kế là **event-driven**: mỗi lần nhắc được quyết định khi có event `motion.activity`, dựa trên activity log của từng người. **Không có cron job** và không có timer nhắc nhở.
 >
 > Bản tiếng Anh: [../wellbeing-hydration.md](../wellbeing-hydration.md)

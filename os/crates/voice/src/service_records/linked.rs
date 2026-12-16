@@ -20,12 +20,12 @@
 //! - **Forgets win.** A forget's changes still waiting go before the
 //!   forget is sent ([`unsent`], [`unsent_about`], called by the connector
 //!   records' own), and the memory refuses a deed from before a forget.
-//! - **Off.** With `LAMP_SERVICE_RECORDS` off nothing is kept
+//! - **Off.** With `PAI_SERVICE_RECORDS` off nothing is kept
 //!   ([`Put::Off`]). Each writer comes with its own switch: Harness task
-//!   rows (`LAMP_SERVICE_RECORDS_TASKS`, [`super::task_rows`]); reminder
-//!   rows (`LAMP_SERVICE_RECORDS_REMINDERS`, [`super::reminder_rows`]); a
-//!   paired computer's daily notes count (`LAMP_SERVICE_RECORDS_SDK`,
-//!   [`super::sdk_counts`]); agent rows (`LAMP_SERVICE_RECORDS_AGENT`,
+//!   rows (`PAI_SERVICE_RECORDS_TASKS`, [`super::task_rows`]); reminder
+//!   rows (`PAI_SERVICE_RECORDS_REMINDERS`, [`super::reminder_rows`]); a
+//!   paired computer's daily notes count (`PAI_SERVICE_RECORDS_SDK`,
+//!   [`super::sdk_counts`]); agent rows (`PAI_SERVICE_RECORDS_AGENT`,
 //!   [`super::agent_rows`]).
 use super::{Status, tidy};
 use serde_json::{Value, json};
@@ -120,7 +120,7 @@ pub enum Put {
     NoPerson,
     /// A key, service or `source_ref` the memory would refuse: nothing kept.
     Bad,
-    /// `LAMP_SERVICE_RECORDS` is off: nothing kept.
+    /// `PAI_SERVICE_RECORDS` is off: nothing kept.
     Off,
 }
 
@@ -130,7 +130,7 @@ pub struct Outbox {
     waiting: VecDeque<Linked>,
     /// The latest change of each linked record put or listed lately,
     /// oldest first, at most [`RECENT_MOST`]: what the records note tells
-    /// (`told`, `LAMP_SERVICE_RECORDS_LINKED_TOLD`, slice 8). RAM only;
+    /// (`told`, `PAI_SERVICE_RECORDS_LINKED_TOLD`, slice 8). RAM only;
     /// a forget takes from it as from `waiting`.
     recent: VecDeque<Linked>,
     /// Whether the memory did not answer the last write.
@@ -243,7 +243,7 @@ pub fn put(mut change: Linked) -> Put {
     change.summary = tidy(&change.summary, SUMMARY_BYTES);
     change.changed_ms = change.changed_ms.max(change.asked_ms);
     eprintln!(
-        "lamp-voice: linked record {}: {} {} {} {} (LAMP_SERVICE_RECORDS)",
+        "pai-voice: linked record {}: {} {} {} {} (PAI_SERVICE_RECORDS)",
         change.key,
         change.kind.wire(),
         change.service,
@@ -275,7 +275,7 @@ pub fn put(mut change: Linked) -> Put {
         Some(gone) => {
             let count = kept::count_drop();
             eprintln!(
-                "lamp-voice: linked record {} ({}) was not saved: {LINKED_MOST} wait already; linked_dropped={count} (LAMP_SERVICE_RECORDS)",
+                "pai-voice: linked record {} ({}) was not saved: {LINKED_MOST} wait already; linked_dropped={count} (PAI_SERVICE_RECORDS)",
                 gone.key,
                 gone.kind.wire()
             );
@@ -432,7 +432,7 @@ pub fn save_next(send: impl FnOnce(&Value) -> Option<Value>) -> super::Saved {
         let Some(answer) = answer else {
             if !outbox.down {
                 eprintln!(
-                    "lamp-voice: the memory did not take a linked record: {} wait, tried again (LAMP_SERVICE_RECORDS)",
+                    "pai-voice: the memory did not take a linked record: {} wait, tried again (PAI_SERVICE_RECORDS)",
                     outbox.waiting.len()
                 );
             }
@@ -447,7 +447,7 @@ pub fn save_next(send: impl FnOnce(&Value) -> Option<Value>) -> super::Saved {
         }
         if answer["ok"] != true {
             eprintln!(
-                "lamp-voice: linked record {} was refused by the memory: {} (LAMP_SERVICE_RECORDS)",
+                "pai-voice: linked record {} was refused by the memory: {} (PAI_SERVICE_RECORDS)",
                 change.key,
                 answer["error"].as_str().unwrap_or("no reason")
             );
@@ -495,7 +495,7 @@ fn start_saver() {
             });
         if spawned.is_err() {
             eprintln!(
-                "lamp-voice: the linked records writer did not start; linked records are not saved (LAMP_SERVICE_RECORDS)"
+                "pai-voice: the linked records writer did not start; linked records are not saved (PAI_SERVICE_RECORDS)"
             );
         }
     });
@@ -520,7 +520,7 @@ mod tests {
             service: "harness".into(),
             action: "task".into(),
             status: Status::Done,
-            source_ref: json!({"service":"lamp-tasks","id":"7","session":"run-1"}),
+            source_ref: json!({"service":"pai-tasks","id":"7","session":"run-1"}),
             summary: "Booked the dentist for Tuesday".into(),
             deed_ms: 1_000,
             asked_ms: 1_000,
@@ -607,12 +607,12 @@ mod tests {
         bad_key.key = "k".repeat(65);
         assert_eq!(put(bad_key), Put::Bad);
         for source_ref in [
-            json!("lamp-tasks"),
-            json!({"service":"lamp-tasks"}),
+            json!("pai-tasks"),
+            json!({"service":"pai-tasks"}),
             json!({"service":"","id":"7"}),
-            json!({"service":"lamp-tasks","id":"7","text":"the mail"}),
-            json!({"service":"lamp-tasks","id":"7\n"}),
-            json!({"service":"lamp-tasks","id":"x".repeat(600)}),
+            json!({"service":"pai-tasks","id":"7","text":"the mail"}),
+            json!({"service":"pai-tasks","id":"7\n"}),
+            json!({"service":"pai-tasks","id":"x".repeat(600)}),
         ] {
             let mut bad = change(OWNER, "t-tasks-1");
             bad.source_ref = source_ref.clone();

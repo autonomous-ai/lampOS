@@ -19,7 +19,7 @@
 //!   when it closes.
 //! - **Forget everything clears them** ([`forget_with_everything`]).
 //!
-//! The writer is lamp-control's `apps.context` (`docs/apps.md`): the door
+//! The writer is pai-control's `apps.context` (`docs/apps.md`): the door
 //! checks the app's grant, its words, the privacy switch and the rate, and
 //! tells each line, or its clear, on `apps/context`
 //! ([`pai_msgs::app_fact::AppContext`]); [`start`] reads it here and calls
@@ -34,7 +34,7 @@
 //! a model that heard the question. The same rules hold for it: RAM only,
 //! the owner's turn only, nothing while private, cleared with the app's
 //! line, by a forget about it or of everything, and never kept by a
-//! "remember that". lamp-control names the app on the say (`app`,
+//! "remember that". pai-control names the app on the say (`app`,
 //! `app_name`), from the app socket's cgroup, never from the app's words.
 //! The say plays in the coordinator and the model runs in the second-route
 //! worker, another process (#8422, Second's finding on #6000): the
@@ -43,7 +43,7 @@
 //! [`start_telling`] reads it and keeps it ([`said`]) under its own privacy
 //! reading. A say cut short is never published.
 //!
-//! Off unless the service's environment says `LAMP_APP_MEMORY=on`. With it
+//! Off unless the service's environment says `PAI_APP_MEMORY=on`. With it
 //! off nothing is told, kept or refused here, and nothing reads the bus.
 use pai_msgs::app_fact::{AppContext, AppSaid, ContextLines, Refused, Source};
 use std::path::Path;
@@ -138,7 +138,7 @@ pub(crate) fn set_out_for_test(root: Option<std::path::PathBuf>) {
 }
 
 /// The bus [`played`] publishes on: the one the worker is given
-/// (`bus_out::worker_arguments_from_environment`), none with `LAMP_BUS` off.
+/// (`bus_out::worker_arguments_from_environment`), none with `PAI_BUS` off.
 #[cfg(not(test))]
 fn out_root() -> Option<std::path::PathBuf> {
     crate::bus_out::worker_arguments_from_environment()
@@ -184,7 +184,7 @@ pub fn played(source: &Source, name: &str, words: &str) {
         }) {
             Ok(publisher) => Some((root, publisher)),
             Err(error) => {
-                eprintln!("lamp-voice: an app's spoken line is not told: {error}");
+                eprintln!("pai-voice: an app's spoken line is not told: {error}");
                 None
             }
         };
@@ -192,11 +192,11 @@ pub fn played(source: &Source, name: &str, words: &str) {
     if let Some((_, publisher)) = out.as_mut() {
         match publisher.publish_json(pai_ipc::monotonic_us(), &line) {
             Ok(_) => eprintln!(
-                "lamp-voice: app {}: a spoken line told to the worker",
+                "pai-voice: app {}: a spoken line told to the worker",
                 line.app
             ),
             Err(error) => eprintln!(
-                "lamp-voice: app {}: a spoken line is not told: {error}",
+                "pai-voice: app {}: a spoken line is not told: {error}",
                 line.app
             ),
         }
@@ -304,7 +304,7 @@ pub fn apply(line: &AppContext, now: u64, private: bool) -> Result<(), Refused> 
 /// hands each well-formed line to `told`. A part that can't start is said.
 pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
     let Ok(bus) = pai_bus::Bus::new(root) else {
-        eprintln!("lamp-voice: no app's context line is told: the bus can't be reached");
+        eprintln!("pai-voice: no app's context line is told: the bus can't be reached");
         return;
     };
     // `voice`, as `apps/remember`'s: one stable name a topic, so a restart
@@ -312,7 +312,7 @@ pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
     let mut lines = match bus.subscribe(AppContext::TOPIC, "voice") {
         Ok(lines) => lines,
         Err(error) => {
-            eprintln!("lamp-voice: no app's context line is told: {error}");
+            eprintln!("pai-voice: no app's context line is told: {error}");
             return;
         }
     };
@@ -328,14 +328,14 @@ pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("lamp-voice: apps/context can't be read: {error}");
+                        eprintln!("pai-voice: apps/context can't be read: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
             }
         });
     if let Err(error) = spawned {
-        eprintln!("lamp-voice: no app's context line is told: {error}");
+        eprintln!("pai-voice: no app's context line is told: {error}");
     }
 }
 
@@ -344,13 +344,13 @@ pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
 /// `false`: it didn't start (said), and may be tried again.
 pub fn start_said(root: &Path, told: impl Fn(&AppSaid) + Send + 'static) -> bool {
     let Ok(bus) = pai_bus::Bus::new(root) else {
-        eprintln!("lamp-voice: no app's spoken line is told yet: the bus can't be reached");
+        eprintln!("pai-voice: no app's spoken line is told yet: the bus can't be reached");
         return false;
     };
     let mut lines = match bus.subscribe(AppSaid::TOPIC, "voice") {
         Ok(lines) => lines,
         Err(error) => {
-            eprintln!("lamp-voice: no app's spoken line is told yet: {error}");
+            eprintln!("pai-voice: no app's spoken line is told yet: {error}");
             return false;
         }
     };
@@ -366,7 +366,7 @@ pub fn start_said(root: &Path, told: impl Fn(&AppSaid) + Send + 'static) -> bool
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("lamp-voice: apps/said can't be read: {error}");
+                        eprintln!("pai-voice: apps/said can't be read: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
@@ -375,7 +375,7 @@ pub fn start_said(root: &Path, told: impl Fn(&AppSaid) + Send + 'static) -> bool
     match spawned {
         Ok(_) => true,
         Err(error) => {
-            eprintln!("lamp-voice: no app's spoken line is told yet: {error}");
+            eprintln!("pai-voice: no app's spoken line is told yet: {error}");
             false
         }
     }
@@ -425,7 +425,7 @@ fn try_said(root: &Path) -> bool {
             #[cfg(test)]
             SAID_HEARD.fetch_add(1, Ordering::SeqCst);
             let done = if kept { "kept" } else { "not kept" };
-            eprintln!("lamp-voice: app {}: a spoken line {done}", line.app);
+            eprintln!("pai-voice: app {}: a spoken line {done}", line.app);
         })
     })
 }
@@ -473,7 +473,7 @@ pub fn start_telling(root: &Path) {
                 (false, Ok(())) => format!("told for {} ms", line.for_ms),
                 (false, Err(why)) => format!("not told ({})", why.code()),
             };
-            eprintln!("lamp-voice: app {}: a context line {done}", line.app);
+            eprintln!("pai-voice: app {}: a context line {done}", line.app);
         });
     });
 }
@@ -577,7 +577,7 @@ fn owners() -> Vec<String> {
 }
 
 /// [`notes`] on the owner's turn only, as `services::owner_hears` judges
-/// it: in the private room (`LAMP_PRIVATE_ROOM`) always, since whoever
+/// it: in the private room (`PAI_PRIVATE_ROOM`) always, since whoever
 /// speaks there is the owner, with a face in view or not (the first
 /// builder's 11:14 on #8072, the Reviewer-lead's P2 on #8315); outside it,
 /// only when `person`, the turn's known person in view (its scope's, none
@@ -620,7 +620,7 @@ pub const NOT_KEPT: &str = "Nothing was kept: those words came from an app's liv
 
 /// The journal's line for it: no words of it.
 pub const NOT_KEPT_LINE: &str =
-    "lamp-voice: a remember carried an app's live context line and was not kept (LAMP_APP_MEMORY)";
+    "pai-voice: a remember carried an app's live context line and was not kept (PAI_APP_MEMORY)";
 
 /// In place of running `call`: a `remember` whose `text` carries a live
 /// line's words is refused, so a "remember that" keeps only the person's
@@ -662,7 +662,7 @@ fn folded(text: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_APP_MEMORY` is off: the product leaves it unset
+    /// Unset, `PAI_APP_MEMORY` is off: the product leaves it unset
     /// until the merged all-on memory corpus shows a gain
     /// with 0 privacy leaks (the lead, 5 Dec).
     #[test]
@@ -999,17 +999,17 @@ mod tests {
 
     /// The child's mode for the two-process tests below: this process is
     /// the second-route worker.
-    const WORKER: &str = "LAMP_APP_SAID_TEST_WORKER";
+    const WORKER: &str = "PAI_APP_SAID_TEST_WORKER";
     /// The bus root the parent made for its worker.
-    const WORKER_BUS: &str = "LAMP_APP_SAID_TEST_BUS";
+    const WORKER_BUS: &str = "PAI_APP_SAID_TEST_BUS";
 
     /// As the parent (the coordinator): starts this test again in a child
-    /// process as the worker (`mode`), with `LAMP_APP_MEMORY=on` and a bus
+    /// process as the worker (`mode`), with `PAI_APP_MEMORY=on` and a bus
     /// of its own, and plays Gym Coach's exact line whole, again each 100 ms
     /// as a lamp would play its next say, until the child ends (it
     /// subscribes in its own time). The child's output. As the child: `None`.
     fn as_parent(name: &str, mode: &str) -> Option<String> {
-        if std::env::var(WORKER).is_ok() {
+        if pai_env::var(WORKER).is_ok() {
             return None;
         }
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -1068,7 +1068,7 @@ mod tests {
         ISOLATED_WORKER.set(()).unwrap();
         assert!(on());
         set_private(private);
-        let root = std::path::PathBuf::from(std::env::var(WORKER_BUS).unwrap());
+        let root = std::path::PathBuf::from(pai_env::var(WORKER_BUS).unwrap());
         start_telling(&root);
         let begun = std::time::Instant::now();
         while SAID_HEARD.load(Ordering::SeqCst) == 0 {

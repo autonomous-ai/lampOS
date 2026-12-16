@@ -438,7 +438,7 @@ struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
     /// Rung with no link from the generic line, its own words never told
-    /// (`LAMP_OFFLINE_RINGS`, #8708): said in its words once the link is
+    /// (`PAI_OFFLINE_RINGS`, #8708): said in its words once the link is
     /// back, then cleared. Absent while false, so a ledger with none is
     /// written as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -956,7 +956,7 @@ impl<P: Persistence> DeliveryLedger<P> {
     }
     /// The attempt `prepared` was rung with no link from the generic line,
     /// "You have a reminder.", and its own words were never told
-    /// (`LAMP_OFFLINE_RINGS`, #8708): the item is marked "rung, not told",
+    /// (`PAI_OFFLINE_RINGS`, #8708): the item is marked "rung, not told",
     /// kept across a restart, until its words are said and it is completed
     /// ([`Self::complete`] clears it).
     pub fn mark_rung_untold(&mut self, prepared: &PreparedToken) -> Result<(), Error> {

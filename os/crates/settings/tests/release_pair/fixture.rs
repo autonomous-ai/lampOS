@@ -114,7 +114,7 @@ impl Case {
     }
     fn artifact(&mut self, release: u64) {
         let original = if release == 0 {
-            PathBuf::from(env!("CARGO_BIN_EXE_lamp-settings"))
+            PathBuf::from(env!("CARGO_BIN_EXE_pai-settings"))
         } else {
             PathBuf::from(
                 std::env::var_os(format!("LAMP_COMPAT_SETTINGS_{release}"))

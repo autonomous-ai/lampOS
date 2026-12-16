@@ -1,5 +1,5 @@
 //! A skill made by voice (#1685, `pai_voice::made_skill`), checked by the
-//! real `lamp-skills pack`, the checker an install uses (#1698): what passes
+//! real `pai-skills pack`, the checker an install uses (#1698): what passes
 //! is packed and kept in a 0700 folder with its SHA-256, at most five;
 //! what does more than it declares, or more than a made skill may, is not.
 use pai_skills::package::{self, asked as asked_helper, install_made, install_made_at};
@@ -47,7 +47,7 @@ fn answer(toml: &str, name: &str) -> String {
 fn keeping(dir: &Path) -> Keeping {
     Keeping {
         directory: dir.join("made"),
-        program: env!("CARGO_BIN_EXE_lamp-skills").into(),
+        program: env!("CARGO_BIN_EXE_pai-skills").into(),
         manage: dir.join("manage.sock"),
         installed: dir.join("skills"),
     }
@@ -213,7 +213,7 @@ fn a_made_skill_that_does_more_than_it_declares_or_may_is_not_kept() {
         "{}",
         made.description
     );
-    // A step lamp-skills' own check takes only in a skill a person asks for
+    // A step pai-skills' own check takes only in a skill a person asks for
     // by its function, a look or a stand, is still refused by that check,
     // with its lines for a repair.
     for step in ["look = true", "stand = 60"] {
@@ -402,7 +402,7 @@ fn a_made_skill_past_the_cap_or_not_made_here_does_not_go_on() {
     }
 }
 
-/// A made skill started by its own words alone (`LAMP_MADE_SKILL_ASKS`,
+/// A made skill started by its own words alone (`PAI_MADE_SKILL_ASKS`,
 /// #8451): no trigger, `asks` and a light step.
 fn asked_toml(asks: &str) -> String {
     format!(
@@ -411,7 +411,7 @@ fn asked_toml(asks: &str) -> String {
 }
 
 /// `toml` as the made skill `name`, its card `made: here`, packed by the
-/// real `lamp-skills pack` into the voice's made folder, entered in its
+/// real `pai-skills pack` into the voice's made folder, entered in its
 /// index and marked to go on, as
 /// [`a_made_skill_past_the_cap_or_not_made_here_does_not_go_on`] keeps
 /// one: its SHA-256, for the helper's `install_made`.
@@ -801,7 +801,7 @@ fn a_made_skill_goes_on_only_within_its_mark() {
 }
 
 /// A skill added from a file (`pai_voice::upload_skill`): a bare SKILL.md
-/// becomes a written skill the real `lamp-skills pack` takes, trigger-less
+/// becomes a written skill the real `pai-skills pack` takes, trigger-less
 /// and asked for by its function alone; the helper puts it on only once
 /// the voice marked it to go on, held to the added cap, and never in another skill's place,
 /// a made one's neither.
@@ -880,7 +880,7 @@ fn the_voice_holds_an_upload_for_the_helpers_own_lock_wait() {
 }
 
 /// A made skill with a start said to the lamp (#6526,
-/// `LAMP_MADE_SKILL_SAID`): the real checker packs it, the helper puts it
+/// `PAI_MADE_SKILL_SAID`): the real checker packs it, the helper puts it
 /// on once marked, and it loads as a function for the model with no
 /// trigger, described by its `when` line first, whose run keeps its colour
 /// as the person's light. With the switch off in the helper, it is never
@@ -951,8 +951,8 @@ fn made_body(trigger: &str, step: &str) -> String {
     )
 }
 
-/// The made skill's topics hold lamp-skills' own: the faces and getting up
-/// (`PRESENCE_TOPICS`) and the local clock lamp-skills makes, which the
+/// The made skill's topics hold pai-skills' own: the faces and getting up
+/// (`PRESENCE_TOPICS`) and the local clock pai-skills makes, which the
 /// voice can't name and writes out (#6070, the Reviewer-lead's P3).
 #[test]
 fn a_made_skills_clock_and_presence_are_lamp_skills_own() {
@@ -965,8 +965,8 @@ fn a_made_skills_clock_and_presence_are_lamp_skills_own() {
 }
 
 /// A face, a getting up and a time each day, each made by voice, paced and
-/// passed by the real `lamp-skills pack` and kept (#6070, the
-/// Reviewer-lead's P3): said as lamp-skills will run them.
+/// passed by the real `pai-skills pack` and kept (#6070, the
+/// Reviewer-lead's P3): said as pai-skills will run them.
 #[test]
 fn a_face_a_getting_up_and_a_clock_made_skill_are_packed_and_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -1108,7 +1108,7 @@ fn a_made_evening_dim_runs_at_ten_past_ten() {
 /// step" failed all three repairs, its dim written as a `relative` with
 /// `until`, and once with no `clock/local` in its topics. A `relative`
 /// with only its `for`, on a 22:00 clock with its topic left out, is given
-/// its topic, said plainly and passed by the real `lamp-skills pack`; one
+/// its topic, said plainly and passed by the real `pai-skills pack`; one
 /// with `until` is refused before the check with a plain hint.
 #[test]
 fn a_made_dim_a_step_at_ten_is_granted_its_clock_and_packed() {
@@ -1171,9 +1171,9 @@ fn a_made_dim_a_step_at_ten_is_granted_its_clock_and_packed() {
 /// lamp-74ff, 11 Nov 09:48-09:50: "nod when I stand up", asked from the
 /// app, failed all three repairs twice: the lamp's model wrote `speak =
 /// true` with nothing said, a `for` on its `room/stood_up` trigger and a
-/// `for` beside its nod; on lamp-0c89, 11 Nov 10:35, a `when` lamp-skills
+/// `for` beside its nod; on lamp-0c89, 11 Nov 10:35, a `when` pai-skills
 /// doesn't know on the trigger. All are taken out before the check, and
-/// the real `lamp-skills pack` keeps it, said as a nod when someone gets
+/// the real `pai-skills pack` keeps it, said as a nod when someone gets
 /// up.
 #[test]
 fn a_made_nod_when_i_stand_up_is_tidied_and_packed() {
@@ -1185,7 +1185,7 @@ fn a_made_nod_when_i_stand_up_is_tidied_and_packed() {
         "body = { gesture = \"nod\", for = \"2s\" }",
     )
     .replace("body = true\n", "body = true\nspeak = true\n");
-    // As lamp-74ff's model wrote it, lamp-skills refuses it.
+    // As lamp-74ff's model wrote it, pai-skills refuses it.
     assert!(toml.contains("speak = true") && toml.contains("for = \"2s\""));
     let made = keep_asked(
         &answer(&toml, "stand-nod"),
@@ -1246,7 +1246,7 @@ fn a_made_nod_when_i_stand_up_is_tidied_and_packed() {
 /// was written as a pulse and an `out` step with a `for`, the blink's gap,
 /// and every repair was refused ("out takes no colour, dim, level, for,
 /// pattern or no_brighter"). The gap is taken out before the check, the
-/// real `lamp-skills pack` keeps the pulse, and the blinking is told as
+/// real `pai-skills pack` keeps the pulse, and the blinking is told as
 /// left out.
 #[test]
 fn a_made_blinks_gap_is_taken_out_and_packed() {
@@ -1280,10 +1280,10 @@ fn a_made_blinks_gap_is_taken_out_and_packed() {
 }
 
 /// lamp-9adf, 11 Nov 17:0x: "when someone sits down, look at them and say
-/// hi" failed all three repairs, `lamp-skills` refusing "a look at a face
+/// hi" failed all three repairs, `pai-skills` refusing "a look at a face
 /// reads humans/faces/tracked, and humans/faces/tracked is not in
 /// [permissions] topics". The topic its look reads is put in its topics
-/// before the check, and the real `lamp-skills pack` keeps it, said as a
+/// before the check, and the real `pai-skills pack` keeps it, said as a
 /// turn to the face and a hi; its body grant is the model's own, never
 /// added.
 #[test]
@@ -1323,7 +1323,7 @@ fn a_made_look_and_hi_when_someone_sits_down_is_granted_its_faces_and_packed() {
 
 /// A product lamp, 11 Nov, typed in the app: three repairs on a hum the
 /// lamp's model wrote as a step of its own beside its say. The lone hum is
-/// taken out before the check, and the real `lamp-skills pack` keeps it,
+/// taken out before the check, and the real `pai-skills pack` keeps it,
 /// said as its line when someone gets up.
 #[test]
 fn a_made_hum_beside_its_say_is_tidied_and_packed() {
@@ -1397,7 +1397,7 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
         at_s
     };
     // Made by voice: paced, packed, kept, marked and put on, then loaded as
-    // lamp-skills loads what is on.
+    // pai-skills loads what is on.
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -1504,7 +1504,7 @@ impl Drop for LooseHere {
     }
 }
 
-/// #6059 (1), against the real `lamp-skills pack`: off, a key the check
+/// #6059 (1), against the real `pai-skills pack`: off, a key the check
 /// refuses fails the make for a repair; loosened, it is left out before
 /// any repair, the rest packed and kept, and the say-back tells it.
 #[test]
@@ -1667,7 +1667,7 @@ fn folders_to(dir: &Path, mode: u32) {
 
 /// #8505, row-8469 on lamp-06c1, 24 Nov 16:41: a skill made by voice is
 /// put on by root's manage helper, its folders root's and 0755, inside a
-/// skills folder `lampos` could write. `lamp-skills remove` run as
+/// skills folder `lampos` could write. `pai-skills remove` run as
 /// `lampos` renamed it to `.removed-*`, then couldn't delete its files
 /// (EACCES), and the folder stayed. Made here as the helper makes it
 /// (`install_made`, through its one line), then its folders 0555, which is
@@ -1756,7 +1756,7 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
     fs::write(skills.join(".removed-y-7"), "a file").unwrap();
     fs::create_dir(skills.join(".removed-notes")).unwrap();
     let ask = |line: &[u8]| {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args(["asked", "--dir"])
             .arg(&skills)
             .arg("--state-dir")
@@ -1783,7 +1783,7 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
     assert_eq!(
         lines,
         [format!(
-            "lamp-skills: asked: deleted 2 folders an unfinished install or remove left in {}: .install-pebble-hello-7, .removed-pebble-chime-4242",
+            "pai-skills: asked: deleted 2 folders an unfinished install or remove left in {}: .install-pebble-hello-7, .removed-pebble-chime-4242",
             skills.display()
         )],
         "{journal}"
@@ -1806,7 +1806,7 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
 /// #9052 (lamp-9adf, 30 Nov): the onboarding walk's own example, "remind
 /// me to drink water every 30 minutes", drafted as a repeating reminder
 /// with no `repeat_reminder` in its `[permissions] actions`. The real
-/// `lamp-skills pack` refuses that step, and loosened it was left out, the
+/// `pai-skills pack` refuses that step, and loosened it was left out, the
 /// reminder gone. The voice grants the call its own step makes
 /// (`pai_voice::made_skill::action_granted`) before the check: packed and
 /// kept with its reminder whole, loosened or not; a call no made skill may

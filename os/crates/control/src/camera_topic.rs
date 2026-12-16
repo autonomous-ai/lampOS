@@ -16,9 +16,9 @@
 //! checks for a look's picture (`pai_voice::look_topic`, #10242).
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
-//! product, `lamp-eyes --full-look`), and a stream sends each frame as the
+//! product, `pai-eyes --full-look`), and a stream sends each frame as the
 //! camera made it, whatever `size` it asked for: nothing here decodes or
-//! encodes a picture. Halving each frame to 640x480 in lamp-control was
+//! encodes a picture. Halving each frame to 640x480 in pai-control was
 //! tried and cost 41.5% of a core on lamp-6baf at 24 frames a second,
 //! against 7.0% passed through (#10547's lamp check, 15 Dec); a smaller
 //! picture is for the camera's own mode to make (lamp-vision-evals
@@ -42,14 +42,14 @@ use pai_msgs::ImageRef;
 
 /// The eyes' folder for `camera/image`'s file on the product
 /// (`pai_eyes::camera_image::PATH`'s), made by the product's tmpfiles
-/// (`lampos.conf`), `lampos`'s, 0700, and hidden from every unit that does
+/// (`pai.conf`), `lampos`'s, 0700, and hidden from every unit that does
 /// not read the camera.
-pub const FOLDER: &str = "/run/lampos-eyes-image";
+pub const FOLDER: &str = "/run/pai-eyes-image";
 /// The one file in it a `camera/image` message may name for a stream.
 pub const FILE: &str = "camera.jpg";
 /// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
-/// lamp-control's name as a subscriber of `camera/image`, while a stream
+/// pai-control's name as a subscriber of `camera/image`, while a stream
 /// runs.
 pub const SUBSCRIBER: &str = "control";
 /// A frame captured longer ago than this when it is handled is stale.
@@ -78,7 +78,7 @@ impl Topic {
     /// The stream's source on `bus`, reading `folder`'s [`FILE`]: none
     /// when `folder` is not a folder this process can see, as on a lamp
     /// whose unit hides it (`InaccessiblePaths=`) or a computer with no
-    /// eyes: lamp-control then has no camera (#10152; it took the eyes'
+    /// eyes: pai-control then has no camera (#10152; it took the eyes'
     /// sight file before that file went).
     pub fn at(bus: Bus, folder: &Path) -> Option<Self> {
         let folder = folder.to_str().filter(|_| folder.is_absolute())?;

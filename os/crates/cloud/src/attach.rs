@@ -1,17 +1,17 @@
 //! A photo or a text the owner sends from the app to the spoken turn
-//! (`LAMP_ATTACHMENTS=on`, off by default; #7659 slice 1, the lamp side of
+//! (`PAI_ATTACHMENTS=on`, off by default; #7659 slice 1, the lamp side of
 //! Seventh's contract with the first builder's rulings of 18 Nov 10:24).
 //!
 //! The app uploads it to the backend, which sends the kind `attach.<id>`
 //! ([`KIND_PREFIX`]; `id` the first 16 lowercase hex of its SHA-256) with
-//! nothing inline, as `skills.upload` (`crate::upload`). `lamp-cloud`
+//! nothing inline, as `skills.upload` (`crate::upload`). `pai-cloud`
 //! answers `starting` at once, then fetches
 //! `GET <base>/devices/get-message?kind=attach.<id>` with its own key, whose
 //! `data` is `{id, kind, mime, size, sha256, sent_at_ms, content_base64,
 //! request_id?}`. It checks ([`decoded`]) the kind (`photo` or `text`), the
 //! mime, the size (a JPEG of at most 184 KiB, a UTF-8 text of at most
 //! 64 KiB), the SHA-256 and the id, writes it to
-//! `/run/lampos-attachments/<id>` (0600, in a 0700 folder; tmpfs, so a
+//! `/run/pai-attachments/<id>` (0600, in a 0700 folder; tmpfs, so a
 //! reboot empties it; only the newest is kept), and puts an
 //! `attachments/arrived` event on the bus (`pai_msgs::AttachRef`, a path,
 //! never the bytes). Then the kind's second reply, `success` or `failure`,
@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use crate::settings::Outcome;
 
 /// `on` takes the kind and names [`CAN`] in `can`.
-pub const ENVIRONMENT: &str = "LAMP_ATTACHMENTS";
+pub const ENVIRONMENT: &str = "PAI_ATTACHMENTS";
 /// The word `system.info`'s `can` names while the switch is on.
 pub const CAN: &str = "attach";
 /// The kind the backend sends: this, then the id.
@@ -55,7 +55,7 @@ pub const BUSY: &str = "another attachment is still being fetched";
 
 /// Whether the switch is on.
 pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// The id of a kind `attach.<id>`: 16 lowercase hex.
@@ -141,10 +141,7 @@ impl Attachments {
                 let began = Instant::now();
                 let result = attachments.run(&id);
                 attachments.busy.store(false, Ordering::Release);
-                eprintln!(
-                    "lamp-cloud: {}",
-                    journal_line(&id, &result, began.elapsed())
-                );
+                eprintln!("pai-cloud: {}", journal_line(&id, &result, began.elapsed()));
                 attachments.keep(Outcome {
                     kind,
                     result: result.map(|attach| {

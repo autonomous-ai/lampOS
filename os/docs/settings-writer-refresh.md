@@ -1,5 +1,7 @@
 # Refreshing the fixed settings writer over the air
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Design and record/admission foundation for
 [#3689](https://github.com/autonomous-ai/physical-ai/issues/3689), 27 October 2026.
 **The foundation is unwired; the privileged refresh remains a plan.**
@@ -159,7 +161,7 @@ Journal all candidate-owned possible output identities before allowing
 their write so a cut after an effect but before its receipt is recoverable.
 
 The guard accepts a finite compiled set of supported operation/path
-semantics. Do not broaden this into arbitrary `/etc/lampOS/**` writes.
+semantics. Do not broaden this into arbitrary `/etc/pai/**` writes.
 Trust files, credentials, person/name data, setup answers, reset authority
 and per-device calibration keep their existing independent policies.
 The first new settings folder must have a real consumer, explicit

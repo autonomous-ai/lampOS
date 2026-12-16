@@ -1,4 +1,4 @@
-//! `lamp-audio process-wav`: a WAV through the mic2 capture chain (#5540).
+//! `pai-audio process-wav`: a WAV through the mic2 capture chain (#5540).
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -56,7 +56,7 @@ fn rms_dbfs(samples: &[i16]) -> f64 {
 }
 
 fn run(args: &[&Path], flags: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lamp-audio"))
+    Command::new(env!("CARGO_BIN_EXE_pai-audio"))
         .arg("process-wav")
         .args(args)
         .args(flags)

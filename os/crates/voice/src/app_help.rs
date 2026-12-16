@@ -2,7 +2,7 @@
 //! App Only's proposal, issue comment 7032712984, and the first
 //! builder's yes, 7032733514).
 //!
-//! lamp-control tells the help of every installed app with one, started or
+//! pai-control tells the help of every installed app with one, started or
 //! not, on `apps/help` (each manifest's `help`, English required, at most
 //! 300 bytes a language, tidied). With a bus, the model is
 //! offered one read-only function, [`APP_HELP`] `(app)`, while at least one

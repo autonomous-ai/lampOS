@@ -1,8 +1,8 @@
-# The world state (`lamp-world`, `world/state`)
+# The world state (`pai-world`, `world/state`)
 
 Step 2 of the core loop (#9152, #9154): the lamp's senses, merged into one
 snapshot of the moment that the other parts read, instead of each part
-putting the room together on its own. lamp-world decides nothing and moves
+putting the room together on its own. pai-world decides nothing and moves
 nothing. The product unit starts it after setup.
 Its paired room and task check on lamp-dbda is scheduled for 14 December
 2026, 10:30–12:00 GMT+7 (#10173).
@@ -13,7 +13,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  room/presence, room/state
  name/heard ───────────┤
  voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
- voice/mute, voice/privacy ─► lamp-world ──► world/state  (on change, and once a second)
+ voice/mute, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
  voice/arrival ────────┤                         └─► the voice's "what I know now" (its own switch)
@@ -37,13 +37,13 @@ second, each value good for 3 s.
 | `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
 | `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (within 10 s of the voice's hello), `other` | `voice/line`, `schedule/due`, `voice/arrival` |
 | `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
-| `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as lamp-voice runs it under `LAMP_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
+| `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
 | `muted` | The voice's own mute, apart from the slide, as said within its 3 s; not said, not muted | `voice/mute` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
-| `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since lamp-world began | |
+| `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |
 
 ## When a sense stops
 
@@ -73,22 +73,22 @@ words through every input and checks none reaches the snapshot
 
 ## Running it
 
-The product unit `deploy/product/lamp-world.service` runs
-`lamp-world --zone system --bus-root /run/lampos-bus` as `lampos`, in
-`lampos-parts.slice` at `Nice=10`, after setup's marker, with no writable
+The product unit `deploy/product/pai-world.service` runs
+`pai-world --zone system --bus-root /run/pai-bus` as `pai`, in
+`pai-parts.slice` at `Nice=10`, after setup's marker, with no writable
 path but the bus. To stop publication, stop or mask the unit.
 
 It publishes as `lamp_world` and reads every topic as `world`, names the
 bus takes (`[a-z][a-z0-9_]{0,31}`; a test holds every name it uses to that
 rule, #9161). It says how it is on `diagnostics` once a second, as the part
-`world` (lamp-health takes a part silent for 5 s as stale): messages
+`world` (pai-health takes a part silent for 5 s as stale): messages
 received, ones it could not read, reads that failed, slide readings the
 voice's own check refused (`refused`), and slide readings read after their
 lease ran out (`late`), all since it started. It is at `warn` when a message
 could not be read, a read failed or a slide reading was refused since the
 report before. Of the slide's readings waiting at one look, only the newest
 is taken: each is whole. On SIGTERM or SIGINT (systemd's stop) it says that
-it stops on purpose (`state` = `stopping`), so that lamp-health forgets it
+it stops on purpose (`state` = `stopping`), so that pai-health forgets it
 rather than counting it as failed, and exits with success.
 
-Check it on a lamp with `lamp-bus tap world/state`.
+Check it on a lamp with `pai-bus tap world/state`.

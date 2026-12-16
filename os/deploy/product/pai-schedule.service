@@ -1,0 +1,43 @@
+# lampOS schedule: durable reminders and timers (lampOS/docs/schedule.md).
+# The product unit (lampOS/docs/install.md).
+[Unit]
+Description=lampOS schedule (pai-schedule)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+# No battery clock: until chrony sets it (30 to 70 s after boot) the wall clock is its last
+# saved time. --kernel-clock trusts it only once the kernel says it is set; until then nothing
+# calendar-timed is made or falls due (#811). The ordering below alone waits for nothing.
+After=local-fs.target time-sync.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+StateDirectory=pai-schedule
+StateDirectoryMode=0700
+RuntimeDirectory=pai-schedule
+RuntimeDirectoryMode=0700
+Nice=5
+# PAI_ZONE: the lamp's zone name, written by the install and by setup.
+EnvironmentFile=/etc/pai/zone.env
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/schedule/current/pai-schedule serve --enable --dir /var/lib/pai-schedule/store --socket /run/pai-schedule/call.sock --zone environment --bus-root /run/pai-bus --kernel-clock
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-schedule
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

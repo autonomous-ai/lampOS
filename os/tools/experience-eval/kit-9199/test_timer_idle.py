@@ -20,6 +20,7 @@ class TimerIdle(unittest.TestCase):
         manager.write_text(f'#!{sys.executable}\nimport json,pathlib,sys\n'
             f'v=json.loads(pathlib.Path({str(self.state)!r}).read_text())\n'
             'op=sys.argv[1]\nassert op in ("list-units","list-jobs","show")\n'
+            'if op=="show" and sys.argv[-2:]==["Job","--value"]: print("0"); sys.exit(0)\n'
             'print(v[{"list-units":"units","list-jobs":"jobs","show":"properties"}[op]])\n'
             'sys.exit(v["rc"])\n')
         manager.chmod(0o700)
@@ -28,9 +29,13 @@ class TimerIdle(unittest.TestCase):
         source=source.replace('/sys/fs/cgroup',str(self.root/'cgroup'))
         self.script.write_text(source)
 
-    def invoke(self):
+    def invoke(self, *names):
         self.state.write_text(json.dumps(self.values))
-        return subprocess.run(['sh',str(self.script),GEN],capture_output=True,text=True,timeout=5)
+        return subprocess.run(['sh',str(self.script),GEN,*names],capture_output=True,text=True,timeout=5)
+
+    def test_both_service_generations_but_no_unrelated_units(self):
+        self.assertEqual(self.invoke('pai-voice', 'lamp-body').returncode, 0)
+        self.assertNotEqual(self.invoke('other-voice').returncode, 0)
 
     def test_no_units_or_jobs_is_numeric_success(self):
         result=self.invoke()

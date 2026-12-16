@@ -10,22 +10,20 @@ audible speech, completion of a delegated task or correctness of its result.
 The first builder owns the dashboard bridge and its Executive → Actions view,
 [separately from this source change](https://github.com/autonomous-ai/physical-ai/issues/9145#issuecomment-7282279040).
 
-## Boundaries and switch
+## Socket paths and reporting
 
-`LAMP_ACTIONS_DONE=on` enables reporting. Every other value, including unset
-and `ON`, leaves it off. No product unit is changed. The server creates one
-reporter outside its command loop and shares it with its existing client
-workers. Off creates no publisher, worker or queue and does no extra peer
-lookup.
+Command servers do not enable reporting through an environment setting.
+`Reporter::from_environment` returns a reporter without a queue. Tests and
+embedded callers can create a reporter explicitly with `Reporter::new`.
 
 | Server | Boundary | What ends the measurement |
 |---|---|---|
-| `actions` | `lampos-actions/call.sock` | Final response write attempt |
-| `body_mood` | `lampos-body/mood.sock` | Datagram intake decision, including arbitration |
-| `body_gaze` | `lampos-body/gaze.sock` | Datagram intake decision, including caller check |
-| `tasks` | `lampos-tasks/request.sock` | Final response write attempt, not delegated work completion |
-| `say` | `lampos-say/say.sock` | Terminal response attempt; a `begun` notice is not another receipt |
-| `control` | `lampos-control/control.sock` | Terminal WebSocket response attempt, including deferred replies |
+| `actions` | `/run/pai-actions/call.sock` | Final response write attempt |
+| `body_mood` | `/run/pai-body/mood.sock` | Datagram intake decision, including arbitration |
+| `body_gaze` | `/run/pai-body/gaze.sock` | Datagram intake decision, including caller check |
+| `tasks` | `/run/pai-tasks/request.sock` | Final response write attempt, not delegated work completion |
+| `say` | `/run/pai-say/say.sock` | Terminal response attempt; a `begun` notice is not another receipt |
+| `control` | `/run/pai-control/control.sock` | Terminal WebSocket response attempt, including deferred replies |
 
 Body datagrams have no direct reply. An accepted mood, gesture, move or gaze
 can still be superseded or inhibited later by the existing motion guards.
@@ -38,7 +36,7 @@ are not counted as socket calls.
 ## Public contract
 
 [`ActionDone`](../crates/msgs/src/action_done.rs) declares `actions/done` as
-`lamp_msgs/ActionDone`, version 1, JSON, `Kind::Event`. It has no retained value,
+`pai_msgs/ActionDone`, version 1, JSON, `Kind::Event`. It has no retained value,
 no promised frequency and at most 512 payload bytes. `action_done_topics()`
 and `declaration_of()` find it; the original first-topic inventory is unchanged.
 
@@ -75,7 +73,7 @@ protocol that has no ID or has arbitrary string IDs. Completion order can
 differ from ID order across concurrent calls. Keep `(source, boot, request_id)`
 together; it is not a global action ID.
 
-`lamp-voice-eval export` counts omitted `actions/done` messages by that fixed
+`pai-voice-eval export` counts omitted `actions/done` messages by that fixed
 topic in `left-out.json`. It exports none of their payload fields and creates
 no receipt replay, even if a recording includes extra fields.
 
@@ -127,6 +125,8 @@ builder measures board CPU and reads the actual event stream before approval.
 
 ## Holder's one-hour check and CPU record
 
+> This procedure describes the earlier test build with a reporting switch.
+
 This procedure qualifies the v1 receipt shape on its pinned artifact. It does
 not qualify the v2 observation/coverage extension described below.
 
@@ -153,19 +153,19 @@ Once the approved candidate is running, use a new private evidence directory:
 umask 077
 evidence=$(mktemp -d /tmp/actions-done-9145.XXXXXX) || exit 2
 command -v pidstat > /dev/null || { printf 'cpu_unmeasured=pidstat_missing\n' > "$evidence/status.txt"; exit 2; }
-systemctl show -p Id -p MainPID lamp-actions lamp-body lamp-tasks lamp-voice lamp-control > "$evidence/pids-before.txt"
+systemctl show -p Id -p MainPID pai-actions pai-body pai-tasks pai-voice pai-control > "$evidence/pids-before.txt"
 pids=$(sed -n 's/^MainPID=//p' "$evidence/pids-before.txt" | awk '$1 > 0' | paste -sd, -)
 test "$(printf '%s\n' "$pids" | awk -F, '{print NF}')" = 5 || { printf 'coverage_incomplete=service_missing\n' > "$evidence/status.txt"; exit 2; }
-lamp-bus info actions/done > "$evidence/topic-before.txt"
-lamp-bus drops actions/done > "$evidence/drops-before.txt"
+pai-bus info actions/done > "$evidence/topic-before.txt"
+pai-bus drops actions/done > "$evidence/drops-before.txt"
 pidstat -u -t -p "$pids" 1 3600 > "$evidence/cpu.txt" &
 cpu_job=$!
 /path/to/reviewed/action_receipts --seconds 3600 > "$evidence/audit.json"
 audit_status=$?
 wait "$cpu_job"
 cpu_status=$?
-lamp-bus drops actions/done > "$evidence/drops-after.txt"
-systemctl show -p Id -p MainPID lamp-actions lamp-body lamp-tasks lamp-voice lamp-control > "$evidence/pids-after.txt"
+pai-bus drops actions/done > "$evidence/drops-after.txt"
+systemctl show -p Id -p MainPID pai-actions pai-body pai-tasks pai-voice pai-control > "$evidence/pids-after.txt"
 printf 'audit_exit=%s cpu_exit=%s\n' "$audit_status" "$cpu_status" > "$evidence/status.txt"
 sha256sum "$evidence"/*.txt "$evidence/audit.json" > "$evidence/SHA256SUMS"
 printf 'Evidence: %s\n' "$evidence"
@@ -216,7 +216,7 @@ receipts keep their exact shape and meaning. A second, explicitly tagged
 record on `actions/done` reports an observation made by the component that
 owns the effect. It does not invent a socket call for a physical input,
 automatic volume cap or startup restoration. The topic declaration remains
-`lamp_msgs/ActionDone` v1 so old/new publishers can coexist. The `record`/`v2`
+`pai_msgs/ActionDone` v1 so old/new publishers can coexist. The `record`/`v2`
 shape is read by `ActionDoneV2`; the original `ActionDone` reader refuses this
 new shape safely, while new readers still accept old command receipts.
 The 512-byte payload bound and no-latch Event semantics stay unchanged.
@@ -301,7 +301,7 @@ Board cost remains unmeasured.
 
 ### Closing coverage without inventing exposure
 
-`actions/coverage` is optional `lamp_msgs/ActionCoverage` v1, JSON Event,
+`actions/coverage` is optional `pai_msgs/ActionCoverage` v1, JSON Event,
 no latch, at most **768 bytes**. Its payload `version=2` describes this
 observation contract. Each owner reporter has one **64-entry** queue and one
 worker for observation and coverage publication; no bus/filesystem I/O is
@@ -362,6 +362,6 @@ refuses v2 observation records; it cannot qualify this extension. Tests'
 #9184 consumer owns the counts-only integration and interval qualification.
 
 Both `actions/done` and `actions/coverage` are counted as omitted topics by
-`lamp-voice-eval export`; no payload, observation ID, coverage identity,
+`pai-voice-eval export`; no payload, observation ID, coverage identity,
 extra field or replay artifact is exported. Generic raw bus recording is a
 separate local opt-in and retains raw packets.

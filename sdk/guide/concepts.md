@@ -30,14 +30,14 @@ the request. It does not prove the body accepted or played it. A say is said onl
 ```text
   TOPICS: one program tells, any program listens; nobody answers
 
-     lamp-eyes ──▶ room/presence ──┬──▶ lamp-body, lamp-skills
+     pai-eyes ──▶ room/presence ──┬──▶ pai-body, pai-skills
                                    └──▶ your program: pai.listen("room/presence")
      your program ──▶ my/score ──▶ nobody, until a program reads my/score
 
   SERVICES: you ask, one program does it and answers; read what the answer proves
 
      pai.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
-     pai.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
+     pai.call("voice/say", {"text": "Hi"})     ──▶ pai-voice ──▶ {"outcome": "spoken"}: said
 ```
 
 ## Kept values are not event history
@@ -63,7 +63,7 @@ stays. Python gives payloads with no age, and a listener's `.dropped` counts onl
 Treat no fresh presence as unknown, never as nobody.
 
 ```text
-  lamp-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
+  pai-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
      {"someone": true}   {"someone": true}   ╳ the eyes stop looking: nothing more is said
                                              │ ten minutes go by
                                              ▼
@@ -189,7 +189,7 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
-  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  lamp-skills runs it,
+  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  pai-skills runs it,
   pep-talk/skill.toml   how it starts, its steps                      laptop closed or not
 
   A Physical Skill moves, lights up and speaks in the room. It starts when
@@ -211,7 +211,7 @@ Use `urllib.request` for web APIs.
   heartbeat.py ── pai deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
                                                          python3, with ROBOT set to this lamp
   pep-talk/    ── pai skill check pep-talk ────────────▶  the lamp checks it; nothing installed
-               ── pai skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
+               ── pai skill push pep-talk ─────────────▶  pai-skills has it within 2 s
 ```
 
 ## Laptop program or lamp app?

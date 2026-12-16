@@ -27,13 +27,13 @@ lamp".
 
 Which agent and text model it runs now are not in the notes: the voice
 reads them from the lamp's own settings at answer time (the lamp's default
-agent from lamp-tasks, the text model the voice started with, the relay's or
+agent from pai-tasks, the text model the voice started with, the relay's or
 a person's own key's) and tells them beside the agent section, so the answer
 is true for that lamp, never one fixed name.
 
 If the notes don't cover the question, it says it can't do that yet, or
 doesn't know, rather than guessing a button or a screen.
 
-The notes are written from `lampOS/docs/` and kept true to them: each
+The notes are written from `os/docs/` and kept true to them: each
 switch they name is checked against `docs/switches.md`, and each skill
-against `lampOS/skills/` (`crates/skills/tests/it/faq.rs`).
+against `skills/` (`crates/skills/tests/it/faq.rs`).

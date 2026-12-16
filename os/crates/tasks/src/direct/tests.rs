@@ -92,7 +92,7 @@ pub(crate) struct FakeState {
 #[derive(Clone, Default)]
 pub(crate) struct Fake(Arc<Mutex<FakeState>>);
 
-/// lamp-tasks' engine for the fake's.
+/// pai-tasks' engine for the fake's.
 fn kind(engine: Engine) -> EngineKind {
     engine_kind(engine)
 }
@@ -499,7 +499,7 @@ fn launch(engine: EngineKind, words: &str) -> Launch {
         prompt: words.into(),
         target: Target {
             machine_id: MACHINE.into(),
-            project: "/var/lib/lampos-tasks/work".into(),
+            project: "/var/lib/pai-tasks/work".into(),
             engine,
         },
         session: None,
@@ -1724,7 +1724,7 @@ fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
     );
 }
 
-/// The rebase of #8996 onto lamp-voice's pump: `hand_over` claims the turn
+/// The rebase of #8996 onto pai-voice's pump: `hand_over` claims the turn
 /// (`sending`), then finds the session full and leaves it queued while the
 /// rotation's reset runs on its own thread. Not being sent there, it is
 /// safely queued again: a stop meanwhile drops it at once, `stopped`, and
@@ -2259,10 +2259,10 @@ fn a_running_tool_is_stuck_only_at_six_times_the_base_limit() {
     assert!(quiet_past(base, &progress, at + Duration::from_secs(1800)));
 }
 
-/// `LAMP_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
+/// `PAI_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
 #[test]
 fn the_stuck_limit_override_is_read() {
-    assert_eq!(STUCK_SWITCH, "LAMP_TASKS_DIRECT_STUCK_S");
+    assert_eq!(STUCK_SWITCH, "PAI_TASKS_DIRECT_STUCK_S");
     assert_eq!(stuck_after_of(Some("60")), Some(Duration::from_secs(60)));
     assert_eq!(stuck_after_of(Some(" 10 ")), Some(Duration::from_secs(10)));
     for bad in [
@@ -2702,7 +2702,7 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
 
 /// #9210: with no switch, the default's gateway down or still starting
 /// (here never ready: a crash and its restart, a try again from the app,
-/// or lamp-tasks' own start) reads `switching` with since when, never
+/// or pai-tasks' own start) reads `switching` with since when, never
 /// `ready`, until it answers; then `ready` with no time. lamp-ee17, 1 Dec:
 /// `ready` was said while a restarted gateway still booted, and a task in
 /// between was held 199 s.
@@ -3322,7 +3322,7 @@ fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
     );
 }
 
-/// A virtual lamp's own gateway (lamp-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
+/// A virtual lamp's own gateway (pai-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
 #[test]
 fn a_desk_gateway_is_loopback_only() {
     assert_eq!(
@@ -3453,35 +3453,35 @@ fn a_person_stops_a_running_codex_or_claude_task() {
 /// namespace, so never one that takes runs.
 pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
 # lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
-# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
+# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, pai-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
-T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
+T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "codex: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it with OpenClaw on" >&2
   exit 1
 }
-export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"
+export PAI_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/pai-codex/home PATH="/var/lib/pai-openclaw/node/bin:$PATH"
 unset T OPENAI_API_KEY
-exec /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
+exec /var/lib/pai-openclaw/node/bin/node /var/lib/pai-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
 "#;
 
 /// lamp-update's namespaced wrapper for `engine`, as [`fenced`] reads it.
 pub(crate) fn fenced_wrapper(engine: EngineKind) -> String {
     let name = engine.argument();
     format!(
-        "#!/bin/sh\n{}T=$(cat /var/lib/lampos-cloud/hermes-token)\n{FENCED_UNSET}{}",
+        "#!/bin/sh\n{}T=$(cat /var/lib/pai-cloud/hermes-token)\n{FENCED_UNSET}{}",
         FENCED_MARK.replace("@E@", name),
         FENCED_EXEC.replace("@E@", name)
     )
 }
 
 /// A namespace script showing the skill-start folder.
-pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n";
+pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/pai-skill-start\n";
 
 /// Puts `wrapper` and `script` for `engine` under `root`, as on a lamp.
 pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
     let name = engine.argument();
     let bin = root.join("usr/local/bin");
-    let lib = root.join("usr/local/lib/lampos");
+    let lib = root.join("usr/local/lib/pai");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::write(bin.join(name), wrapper).unwrap();
@@ -3577,7 +3577,7 @@ fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
 /// only when the launcher claimed the start and the fence said the script
 /// started, else [`crate::gateway::NEVER_STARTED`]. Their words tell them
 /// to wait for the launcher in the foreground; the launcher the Claude
-/// Code allow-list names is lamp-tasks' own.
+/// Code allow-list names is pai-tasks' own.
 #[test]
 fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
     assert_eq!(

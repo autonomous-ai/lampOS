@@ -253,7 +253,7 @@ impl ReferenceAssembly {
             state.counts.late_starts = state.counts.late_starts.saturating_add(1);
         }
         eprintln!(
-            "lamp-voice: reference: the speaker's clock start was taken {} ms late and is used: \
+            "pai-voice: reference: the speaker's clock start was taken {} ms late and is used: \
              the capture-clocked count does not read it",
             late_us / 1_000
         );

@@ -2223,6 +2223,7 @@ dependencies = [
  "jpeg-encoder",
  "libc",
  "pai-bus",
+ "pai-env",
  "pai-msgs",
  "pai-robot-file",
  "rustix",
@@ -2925,6 +2926,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "pai-schedule",
@@ -2941,6 +2943,7 @@ name = "pai-addons"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "serde_json",
@@ -2952,6 +2955,7 @@ dependencies = [
 name = "pai-agent-gateway"
 version = "0.1.0"
 dependencies = [
+ "pai-env",
  "rustix",
  "serde",
  "serde_json",
@@ -2977,6 +2981,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
+ "pai-env",
  "pai-skills",
  "pai-update",
  "ring",
@@ -3009,6 +3014,7 @@ version = "0.1.0"
 dependencies = [
  "nix 0.29.0",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-keeper",
  "pai-lean",
@@ -3025,6 +3031,7 @@ name = "pai-bus"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "pai-env",
  "rustix",
  "serde",
  "serde_json",
@@ -3064,6 +3071,7 @@ dependencies = [
  "pai-actions",
  "pai-apps",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-keeper",
  "pai-local-time",
@@ -3100,6 +3108,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-msgs",
@@ -3127,6 +3136,7 @@ dependencies = [
  "gpiocdev",
  "i2cdev",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "rustix",
@@ -3143,6 +3153,7 @@ dependencies = [
  "alsa",
  "hound",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "rustfft",
@@ -3150,6 +3161,10 @@ dependencies = [
  "sha2",
  "tract-onnx",
 ]
+
+[[package]]
+name = "pai-env"
+version = "0.1.0"
 
 [[package]]
 name = "pai-environment"
@@ -3186,6 +3201,7 @@ dependencies = [
  "ort",
  "pai-bus",
  "pai-camera",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-msgs",
@@ -3207,6 +3223,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "log",
+ "pai-env",
  "rustls",
  "serde",
  "serde_json",
@@ -3245,6 +3262,7 @@ name = "pai-keeper"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-msgs",
  "pai-update",
  "serde",
@@ -3277,6 +3295,7 @@ name = "pai-memory"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-gemini",
  "pai-ipc",
  "pai-local-time",
@@ -3351,6 +3370,7 @@ name = "pai-msgs"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-turn-owner",
  "rustix",
  "serde",
@@ -3387,6 +3407,7 @@ dependencies = [
  "jpeg-encoder",
  "libloading 0.9.0",
  "pai-bus",
+ "pai-env",
  "pai-eyes",
  "pai-ipc",
  "pai-msgs",
@@ -3427,6 +3448,7 @@ dependencies = [
  "futures-util",
  "libc",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-keeper",
  "pai-msgs",
@@ -3439,6 +3461,7 @@ dependencies = [
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
+ "pai-env",
  "pai-msgs",
  "pai-update",
  "ptts",
@@ -3517,6 +3540,7 @@ dependencies = [
  "jiff",
  "jiff-tzdb",
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-msgs",
@@ -3538,6 +3562,7 @@ dependencies = [
  "jpeg-encoder",
  "pai-bus",
  "pai-camera",
+ "pai-env",
  "pai-msgs",
  "rand_core 0.6.4",
  "reqwest",
@@ -3578,6 +3603,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "jiff",
+ "pai-env",
  "pai-local-time",
  "pdf-extract",
  "reqwest",
@@ -3618,6 +3644,7 @@ dependencies = [
  "axum",
  "pai-bus",
  "pai-checked-replace",
+ "pai-env",
  "pai-ipc",
  "pai-keeper",
  "pai-local-time",
@@ -3648,6 +3675,7 @@ dependencies = [
  "objc2-avf-audio",
  "objc2-foundation",
  "pai-bus",
+ "pai-env",
  "pai-eyes",
  "pai-ipc",
  "pai-msgs",
@@ -3672,6 +3700,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-env",
  "pai-expression",
  "pai-ipc",
  "pai-local-time",
@@ -3755,6 +3784,7 @@ dependencies = [
  "pai-agent-gateway",
  "pai-bus",
  "pai-checked-replace",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
@@ -3824,6 +3854,7 @@ dependencies = [
  "pai-skills",
  "pai-voice",
  "ring",
+ "rusqlite",
  "rustix",
  "rustls",
  "serde",
@@ -3860,6 +3891,7 @@ dependencies = [
  "pai-camera",
  "pai-controls",
  "pai-ears",
+ "pai-env",
  "pai-expression",
  "pai-eyes",
  "pai-gemini",
@@ -3944,6 +3976,7 @@ name = "pai-world"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-local-time",
  "pai-msgs",
  "serde_json",

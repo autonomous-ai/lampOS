@@ -1,5 +1,5 @@
 //! The policy as a process:
-//! `lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR ...`.
+//! `pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR ...`.
 //!
 //! It runs until it is killed. The standard library cannot catch a signal
 //! and this crate takes in nothing that can, so SIGTERM ends it where it
@@ -31,7 +31,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon]";
+const USAGE: &str = "usage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon]";
 const HELP: &str = "The lamp's policy, in shadow mode: judges whether each thing the voice hears was said to\n\
 the lamp, publishes the decision on the bus (policy/decisions) and writes it down. Nothing\n\
 acts on it. See docs/policy.md.\n\
@@ -46,7 +46,7 @@ acts on it. See docs/policy.md.\n\
   --hedge-after-ms  a question not answered in this many ms (1 to 60000) is asked again on a second\n\
                  connection, and the first answer is taken; each second asking is in the journal. Off\n\
                  unless set\n\
-  --bus-root     the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)\n\
+  --bus-root     the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --progress     also judge, in shadow, whether progress of the work handed over (tasks/status)\n\
                  is worth telling now, with a second connection to the same model. Off unless set\n\
   --utc-offset-minutes  the lamp's local time east of UTC, for the hour of the day the progress\n\
@@ -86,7 +86,7 @@ acts on it. See docs/policy.md.\n\
                  unless set\n\
   --rule-decides KIND[;KIND...]\n\
                  decide the attention questions of these kinds by the rule at once, without\n\
-                 asking the model (#705): kinds as lamp-policy-replay --agreement prints them\n\
+                 asking the model (#705): kinds as pai-policy-replay --agreement prints them\n\
                  (room conversation speaking name, e.g. 'busy false false >=0.99'), named only\n\
                  once the record shows the model agreeing with the rule on them. The line says\n\
                  certain; those questions' model answers are no longer logged for fitting. Off\n\
@@ -265,7 +265,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
                     .map(pai_policy::replay::Kind::parse)
                     .collect();
                 let kinds = kinds.filter(|kinds| !kinds.is_empty()).ok_or(
-                    "--rule-decides is kinds as lamp-policy-replay --agreement prints them, separated by ';' (busy false false >=0.99)",
+                    "--rule-decides is kinds as pai-policy-replay --agreement prints them, separated by ';' (busy false false >=0.99)",
                 )?;
                 // With the lamp speaking the rule always answers, and a
                 // night's record can't show talk over the lamp's reply that
@@ -368,7 +368,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
 /// One line to the journal. A journal that has gone away is no reason for
 /// the policy to stop.
 fn log(line: &str) {
-    let _ = writeln!(io::stderr(), "lamp-policy: {line}");
+    let _ = writeln!(io::stderr(), "pai-policy: {line}");
 }
 
 /// What the start line says of the questions beside attention: as it was
@@ -534,20 +534,20 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-policy: {why}\n{USAGE}");
+            eprintln!("pai-policy: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
     // Before anything else is made: a directory others can enter is the
     // caller's mistake, like a wrong option.
     if let Err(error) = private_dir(&arguments.log_dir) {
-        eprintln!("lamp-policy: {error}");
+        eprintln!("pai-policy: {error}");
         return ExitCode::from(2);
     }
     match run(&arguments) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-policy: {error}");
+            eprintln!("pai-policy: {error}");
             ExitCode::FAILURE
         }
     }
@@ -563,18 +563,18 @@ mod tests {
 
     #[test]
     fn the_options_are_read_and_the_rest_have_their_defaults() {
-        let all = of("--key-file /etc/lampos/decisions.key --log-dir /var/lib/lampos/decisions --endpoint http://127.0.0.1:8080/decisions --model typesafe/jev-2 --deadline-ms 1500 --bus-root /run/lampos-bus")
+        let all = of("--key-file /etc/pai/decisions.key --log-dir /var/lib/pai-policy --endpoint http://127.0.0.1:8080/decisions --model typesafe/jev-2 --deadline-ms 1500 --bus-root /run/pai-bus")
             .unwrap()
             .unwrap();
         assert_eq!(
             all,
             Arguments {
-                key_file: "/etc/lampos/decisions.key".into(),
-                log_dir: "/var/lib/lampos/decisions".into(),
+                key_file: "/etc/pai/decisions.key".into(),
+                log_dir: "/var/lib/pai-policy".into(),
                 endpoint: "http://127.0.0.1:8080/decisions".into(),
                 model: "typesafe/jev-2".into(),
                 deadline: Duration::from_millis(1_500),
-                bus: Some("/run/lampos-bus".into()),
+                bus: Some("/run/pai-bus".into()),
                 progress: false,
                 utc_offset_minutes: None,
                 zone: None,
@@ -729,8 +729,8 @@ mod tests {
         // first: without --rules a setup "no hello" held nothing and the
         // hello still came (#813's keep_rule, hello.rs).
         for unit in [
-            include_str!("../../../deploy/product/lamp-policy.service"),
-            include_str!("../../../deploy/units/lamp-policy.service"),
+            include_str!("../../../deploy/product/pai-policy.service"),
+            include_str!("../../../deploy/units/pai-policy.service"),
         ] {
             let exec = unit
                 .lines()

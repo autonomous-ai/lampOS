@@ -14,7 +14,7 @@ const QUIET = new Set(['get', 'subscribe', 'unsubscribe', 'hello', 'pair', 'leas
 //   `handed to the skill helper`        taken, the answer comes later (listen.set, turn.end, service.write ...)
 //   `handed to the body, closing`
 //   and later, as its own line without the fields:  `lamp-control: c_ID (name): op: answered ok` / `answered refused: CODE`
-const LINE = /^lamp-control: (c_[0-9a-f]+)(?: \(([^)]*)\))?: ([a-z][a-z.]*)(?: \((.*?)\))?: (.+)$/;
+const LINE = /^(?:pai|lamp)-control: (c_[0-9a-f]+)(?: \(([^)]*)\))?: ([a-z][a-z.]*)(?: \((.*?)\))?: (.+)$/;
 
 /** The tail of a line as `{ phase, ok, why }`, or null when it is none of the lamp's answers. */
 function outcomeOf(tail) {

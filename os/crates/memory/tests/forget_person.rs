@@ -457,7 +457,7 @@ fn the_narrow_socket_takes_forget_person_only_and_refuses_the_rest_untouched() {
     assert!(!scratch.path("m.sock").exists());
 }
 
-/// lamp-control's removal of an installed app (#7415 C166): the narrow socket
+/// pai-control's removal of an installed app (#7415 C166): the narrow socket
 /// takes `forget_app_facts` for its `app:` source, and only that app's facts
 /// go; the person's own and another app's stay.
 #[test]
@@ -500,7 +500,7 @@ fn forget_calls_report_only_numbers_once_per_answer() {
     fs::create_dir_all(&root).unwrap();
     let mut calls = pai_bus::Bus::new(&root)
         .unwrap()
-        .subscribe_typed("memory/forget_calls", "t", "lamp_msgs/ServiceCall")
+        .subscribe_typed("memory/forget_calls", "t", "pai_msgs/ServiceCall")
         .unwrap();
     let lamp = Lamp::start(&scratch, Days::open(scratch.options(), NOON).unwrap());
     let _ = lamp.ask(json!({"op":"unknown"}));

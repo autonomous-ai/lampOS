@@ -8,7 +8,7 @@ use std::{
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("serve") {
-        return Err("usage: lamp-mood serve [--zone IANA|system] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N]".into());
+        return Err("usage: pai-mood serve [--zone IANA|system] [--bus-root ABS] [--clock-id TEST_ID] [--run-for-ms N]".into());
     }
     let mut config = Config::default();
     let mut seen = std::collections::BTreeSet::new();

@@ -871,7 +871,7 @@ fn kept_session(dir: &std::path::Path) -> OneSession {
 }
 
 /// The pane's id from its `new` is kept, and the next start (a new
-/// lamp-tasks, the same file) adopts it by that id when it is live,
+/// pai-tasks, the same file) adopts it by that id when it is live,
 /// with no `new`; never by name.
 #[test]
 fn the_pane_is_adopted_by_its_kept_id() {
@@ -902,7 +902,7 @@ fn the_pane_is_adopted_by_its_kept_id() {
     assert_eq!(fake.count("new"), 1);
 }
 
-/// lamp-tasks' own pane for `gateway::panes_read`: open in memory, or
+/// pai-tasks' own pane for `gateway::panes_read`: open in memory, or
 /// only kept on disk (a restart after an engine switch, its removal not
 /// done yet, as on lamp-ee17), so the Gateway's pane read can leave it out.
 #[test]
@@ -912,7 +912,7 @@ fn the_own_pane_is_known_open_or_only_kept_on_disk() {
     let (one, fake) = (kept_session(dir.path()), Fake::default());
     one.open_if_due(&fake, &place());
     assert_eq!(one.own_agent(), Some(agent_of(1)));
-    // A new lamp-tasks with the default moved: nothing open in memory,
+    // A new pai-tasks with the default moved: nothing open in memory,
     // the kept record still names it.
     let again = kept_session(dir.path());
     assert_eq!(again.agent(), None);
@@ -1239,7 +1239,7 @@ fn an_openclaw_pane_is_never_rotated_by_count() {
 }
 
 /// The open's first-turn wait ends with the run's own end, and with
-/// lamp-tasks' stop.
+/// pai-tasks' stop.
 #[test]
 fn the_opens_first_turn_wait_is_bounded_by_the_run_and_the_stop() {
     let fake = Fake::default();
@@ -1562,7 +1562,7 @@ fn a_closed_turns_pane_has_its_conversation_deleted() {
     );
 }
 
-/// The Reviewer-lead's #3: after a lamp-tasks restart (no pane in
+/// The Reviewer-lead's #3: after a pai-tasks restart (no pane in
 /// memory), an engine switch still removes the pane kept on disk: closed,
 /// its conversation deleted, its id file gone.
 #[test]
@@ -1596,7 +1596,7 @@ fn an_engine_switch_after_a_restart_removes_the_kept_pane() {
 }
 
 /// Twelve's B3: a pane kept while the lamp is signed out at a start (a
-/// sign-out while lamp-tasks was down) is removed: closed, its
+/// sign-out while pai-tasks was down) is removed: closed, its
 /// conversation deleted, its id file gone.
 #[test]
 fn a_start_signed_out_removes_the_kept_pane() {
@@ -1802,7 +1802,7 @@ fn a_pane_opened_signed_out_is_kept_at_a_start_signed_out() {
 
 /// The Reviewer-lead's P1 on #7258: a pane opened signed out, then used
 /// while an account is signed in, is kept as signed in; a start signed
-/// out (a sign-out while lamp-tasks was down) removes it: closed, its
+/// out (a sign-out while pai-tasks was down) removes it: closed, its
 /// conversation deleted, its id file gone, never adopted.
 #[test]
 fn a_pane_opened_signed_out_and_used_signed_in_is_removed_at_a_start_signed_out() {
@@ -1996,7 +1996,7 @@ fn another_refused_reply_still_fails_the_task_with_no_second_session() {
 
 /// After a reply refused `reply_off` the pane, now unused, is closed
 /// `--now` at the keep-open thread's next look (as at a sign-out), and no
-/// other is opened by the keep-open loop until lamp-tasks starts again.
+/// other is opened by the keep-open loop until pai-tasks starts again.
 #[test]
 fn a_reply_off_closes_the_pane_and_the_keep_open_loop_opens_no_other() {
     let (one, fake) = (session(), Fake::default());
@@ -2080,7 +2080,7 @@ fn an_uncertain_or_busy_reply_never_stops_replies() {
     assert_eq!(fake.count("close"), 0);
 }
 
-/// The kept session (openharness#4393): a lamp-tasks with the switch on,
+/// The kept session (openharness#4393): a pai-tasks with the switch on,
 /// its state and token files in `dir`, and a Harness that keeps program
 /// sessions.
 fn kept_on(dir: &std::path::Path) -> (OneSession, Fake) {
@@ -2182,7 +2182,7 @@ fn the_kept_session_busy_or_not_running_is_waited_or_ensured_again() {
 }
 
 /// Seen on lamp-c0a4 (openharness#4393): a kept session opened signed
-/// out, adopted by a lamp-tasks started again before its first sign-in
+/// out, adopted by a pai-tasks started again before its first sign-in
 /// read, then its engine killed. The adopt keeps the record's signed out,
 /// so the pane let go is not removed as one opened signed in: never
 /// closed, ensured again as the same session with its conversation.
@@ -2646,7 +2646,7 @@ fn a_spoken_task_whose_kept_session_never_starts_ends_at_the_bound() {
 
 /// #7895, Fifth's read of the same jam (#7814): OpenClaw's gateway did not
 /// know the kept session, so each resume's `sessions.resolve` said `No
-/// session found: agent:main:harness-cf840d2c-…`, whatever the cause. lamp-tasks sees
+/// session found: agent:main:harness-cf840d2c-…`, whatever the cause. pai-tasks sees
 /// only Harness's side of it, as the journal shows: `harness ensure`
 /// answers `resumed` and `starting` (`harness other: … state=starting
 /// id=cf840d2c`), and the next reply `exit=4 … error=NOT_RUNNING`. Every
@@ -2900,7 +2900,7 @@ fn a_healthy_kept_session_stays_kept_with_no_fresh_start() {
 
 /// #7906, the owner's rule: no resume of a dead id. A kept record whose
 /// OpenClaw conversation the Gateway no longer holds (deleted under
-/// lamp-tasks) is forgotten before `ensure`, which is `--fresh`: Harness
+/// pai-tasks) is forgotten before `ensure`, which is `--fresh`: Harness
 /// would resume it with no Gateway check.
 #[test]
 fn a_kept_session_the_gateway_no_longer_holds_is_never_ensured_as_it_was() {
@@ -3623,7 +3623,7 @@ fn tool_result_rows_do_not_count_toward_the_message_bounds() {
 }
 
 /// #7906 sign 3: a kept session whose conversation OpenClaw's Gateway no
-/// longer holds (deleted under lamp-tasks) is closed `--now` and let go
+/// longer holds (deleted under pai-tasks) is closed `--now` and let go
 /// before any task is handed to it, and the task goes into the session
 /// ensured again; one the Gateway still holds is typed into as before.
 #[test]
@@ -3980,7 +3980,7 @@ fn before_ensure_a_kept_record_the_gateway_no_longer_holds_is_gone() {
         one.kept_gone_before_ensure(&fake),
         Some(KeptGone::GatewaySession)
     );
-    // A lamp-tasks started again reads the same record.
+    // A pai-tasks started again reads the same record.
     let again = kept_session(dir.path()).with_kept_session(dir.path().join(TOKEN_FILE));
     assert_eq!(
         again.kept_gone_before_ensure(&fake),
@@ -4901,7 +4901,7 @@ fn a_short_refusal_with_a_final_assistant_reply_last_is_deaf() {
     assert_eq!(fake.count("close-kept"), 1, "{:?}", fake.calls());
 }
 
-/// #8001: `show` idle while lamp-tasks holds another turn on the pane:
+/// #8001: `show` idle while pai-tasks holds another turn on the pane:
 /// never D, the rest of the 60 s tried and the words typed once.
 #[test]
 fn a_short_refusal_while_another_turn_holds_the_pane_is_not_deaf() {
@@ -5594,7 +5594,7 @@ fn an_open_whose_every_first_words_fail_ends_refused_with_its_backoff() {
 /// #8062 (g): a hand-over over 1,000 characters (OpenClaw draws it as
 /// `[paste #1 +N lines]`, which Harness 0.6.74 matches itself,
 /// `openclawBoxHolds`) is taken once and its turn found by its header:
-/// lamp-tasks reads Harness's `taken` and `inputId` and `show`'s ask (the
+/// pai-tasks reads Harness's `taken` and `inputId` and `show`'s ask (the
 /// engine's own record), never the screen.
 #[test]
 fn a_long_hand_over_is_taken_once_and_answered() {

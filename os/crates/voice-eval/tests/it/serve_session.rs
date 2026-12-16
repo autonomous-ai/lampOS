@@ -1,6 +1,6 @@
 //! The serve-session runner end to end without hardware: the runner starts
 //! the real `lamp-session` relay in serve mode, which starts the fake
-//! `lamp-voice serve` (cues through lamp-voice's own `CueSink`, serve-shaped
+//! `pai-voice serve` (cues through pai-voice's own `CueSink`, serve-shaped
 //! rolling metadata, SIGTERM stop). Every stimulus is prepared before its
 //! trigger and started by one original expiring grant at the fake prepared
 //! player's first "copy", a fake room datagram. Explicit clock; no audio.
@@ -23,7 +23,7 @@ use pai_voice_eval::{
 use serde_json::Value;
 use std::{fs, sync::Mutex};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lamp-voice-eval");
+const BIN: &str = env!("CARGO_BIN_EXE_pai-voice-eval");
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 #[derive(Default)]

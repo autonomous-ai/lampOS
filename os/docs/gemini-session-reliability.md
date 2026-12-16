@@ -115,7 +115,7 @@ neither that nor any further output for `Timeouts::barrier` (2 s):
 | `BarrierPolicy` | Result |
 |---|---|
 | `Require` (library default; the worker's with `silent_response: fail` or unset) | `BarrierTimeout`; the connection fails |
-| `AssumeAfterQuiet` (`silent_response: assume_over`, which `LAMP_PROVIDER_PATIENCE=on` fills in; the product sets it) | The response is treated as over; `Event::BarrierAssumed` names both requests; the next request is committed |
+| `AssumeAfterQuiet` (`silent_response: assume_over`, which `PAI_PROVIDER_PATIENCE=on` fills in; the product sets it) | The response is treated as over; `Event::BarrierAssumed` names both requests; the next request is committed |
 
 The bound restarts on every event of the earlier response, so a slow but
 active response is waited for. If it produces output again after an assumption
@@ -127,7 +127,7 @@ forever.
 Integration kept `Require` until #1394: the live endpoint has not been
 probed for cancellation ordering, and silence cannot qualify a late answer's
 owner. The provider file's `silent_response: assume_over` selects the
-assumption policy, and `LAMP_PROVIDER_PATIENCE=on` (on in the product unit)
+assumption policy, and `PAI_PROVIDER_PATIENCE=on` (on in the product unit)
 fills it in where the file leaves it unset: on lamp-cb94 every
 `BarrierTimeout` had cost the line behind it (#705). The coordinator records
 each assumption as `provider_ownership_assumed`; the answer that follows is
@@ -266,7 +266,7 @@ answer. Not yet shown: calls made from speech, what the model says after
 an answer, and what a declared function costs an ordinary answer's first
 audio.
 
-`LAMP_GEMINI_SHAPES` set to anything makes each session say on stderr what
+`PAI_GEMINI_SHAPES` set to anything makes each session say on stderr what
 every server message looked like (`wire::shape`: field names and a few
 schema enumerations, never audio, text or a handle; a run of one shape is
 said once). It is how the completion after a call was found.
@@ -842,7 +842,7 @@ outside the repository, fresh target directory:
 | Formatting | pass |
 | Strict Clippy, workspace, all targets | pass |
 | Workspace tests, serial | 755 passed, 0 failed, 3 ignored |
-| Release build of `lamp-voice` and `lamp-voice-eval` | pass |
+| Release build of `lamp-voice` and `pai-voice-eval` | pass |
 | Prolonged conversations (ignored by default) | pass: 4 seeds x 400 turns, tallies unchanged |
 | 60 s and 180 s real-time answers (ignored by default) | pass, run in the working tree on the same source |
 
@@ -865,7 +865,7 @@ All on merge commit `a09b305bc`:
 | Gate | Result |
 |---|---|
 | Strict Clippy, workspace, all targets, ARM64 target | pass |
-| Release build of `lamp-voice` and `lamp-voice-eval` | pass: `lamp-voice` is ELF 64-bit ARM aarch64, dynamically linked |
+| Release build of `lamp-voice` and `pai-voice-eval` | pass: `lamp-voice` is ELF 64-bit ARM aarch64, dynamically linked |
 | `lamp-gemini` tests, debug and release builds | 99 passed, 0 failed, each |
 | Provider worker tests, release build | 36 passed, 0 failed |
 | 60 s real-time answer, release build | pass: playback ended at 70.02 s after a 10.00 s hold; backlog peaked at 30.00 s |
@@ -1036,7 +1036,7 @@ read-only source-only export. **Not the device.**
 | Gate | Result |
 |---|---|
 | Strict Clippy, workspace, all targets, ARM64 target | pass |
-| Release build of `lamp-voice`, `lamp-voice-eval` and the `service_probe` example | pass; ARM aarch64 ELF |
+| Release build of `lamp-voice`, `pai-voice-eval` and the `service_probe` example | pass; ARM aarch64 ELF |
 | `lamp-gemini` tests, release build | 136 passed, 0 failed, 2 ignored |
 | Provider worker tests, release build | 44 passed, 0 failed, 2 ignored |
 | Prolonged adversarial conversations, release build | pass; every tally identical to the host run through both interfaces |
@@ -1510,7 +1510,7 @@ Integration, in three places and no others:
 3. `main.rs`: the provider worker takes that flag off the front of its
    flags and calls `provider_worker::run_with_continuation`.
 
-To try it: `lamp-voice serve CONFIG OUTPUT --provider-continuation
+To try it: `pai-voice serve CONFIG OUTPUT --provider-continuation
 kept-start`, with whatever else the session already uses. A reply
 fixture (`directed-fixture`) refuses `kept-start`: it has no Gemini
 session to apply it to, and its worker takes exactly its WAV and digest.

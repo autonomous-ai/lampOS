@@ -1,7 +1,7 @@
-//! The owner's yes to an app's install, update or remove, and what lamp-cloud
+//! The owner's yes to an app's install, update or remove, and what pai-cloud
 //! reads and writes of an installed app (#7415 piece 3a, `docs/apps.md`).
 //! - **The yes** is kept in memory only, never on disk: a restart of
-//!   lamp-control loses it and the person says yes again. It is
+//!   pai-control loses it and the person says yes again. It is
 //!   [`MOST`] waiting at most; each lives [`LIVES`] on the monotonic clock
 //!   and is used once; a new yes for the same op and name replaces the old.
 //!   It is the seven values, matched exactly (the grants sorted and
@@ -9,19 +9,19 @@
 //!   "version", "sha256", "grants", "net", "logs"}`, with who gave it kept beside it
 //!   (`voice` or `app`), set from the writer's cgroup, never from the
 //!   request.
-//! - **Written** (`app_yes_record`) by lamp-cloud alone (the owner's tap in
+//! - **Written** (`app_yes_record`) by pai-cloud alone (the owner's tap in
 //!   the app, on the lamp's own account channel; the voice's cgroup is
 //!   refused: no spoken yes to an app exists); taken
 //!   (`app_yes_take`) by the apps helper alone, once. Every answer is
 //!   `{"ok":true}` or `{"refused":"<why>"}`.
-//! - **Read and written for lamp-cloud** (its cgroup alone): `app_state`
+//! - **Read and written for pai-cloud** (its cgroup alone): `app_state`
 //!   (an app's settings values, its latest panel and whether its socket is up)
 //!   and `app_settings_set` (values checked against the installed manifest's
 //!   settings before any is kept).
 //! - The peer is known by its cgroup (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`),
 //!   as the voice is ([`crate::task_yes::peer_is_voice`]): the voice's unit,
-//!   lamp-cloud's, or the apps helper's, a unit of `lamp-apps-manage@` (an
-//!   instance per CONNECTION, not per app) in `lampos-parts.slice` and
+//!   pai-cloud's, or the apps helper's, a unit of `pai-apps-manage@` (an
+//!   instance per CONNECTION, not per app) in `pai-parts.slice` and
 //!   nothing below it.
 use pai_skills::app_package::{AppManifest, GRANTS, Setting, SettingKind, app_name_ok};
 use serde_json::{Map, Value, json};
@@ -33,26 +33,26 @@ pub const RECORD: &str = "app_yes_record";
 pub const TAKE: &str = "app_yes_take";
 pub const STATE: &str = "app_state";
 pub const SETTINGS_SET: &str = "app_settings_set";
-/// The apps helper's, on a remove: what lamp-control kept of the app goes.
+/// The apps helper's, on a remove: what pai-control kept of the app goes.
 pub const FORGET: &str = "app_forget";
 
 /// The most yeses waiting, and how long one lives.
 pub const MOST: usize = 8;
 pub const LIVES: Duration = Duration::from_secs(600);
 
-/// `lamp-cloud`'s unit, where the system's manager puts it.
-pub const LAMP_CLOUD: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
+/// `pai-cloud`'s unit, where the system's manager puts it.
+pub const PAI_CLOUD: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 /// The slice the apps helper's per-connection unit is in.
-pub const HELPER_SLICE: &str = "/lampos.slice/lampos-parts.slice/";
+pub const HELPER_SLICE: &str = "/pai.slice/pai-parts.slice/";
 /// The helper's unit name begins and ends so (its instance is a connection's).
-pub const HELPER_PREFIX: &str = "lamp-apps-manage@";
+pub const HELPER_PREFIX: &str = "pai-apps-manage@";
 /// The apps' boot start, in the same slice: it finishes what a cut install or
-/// remove left (`lamp-apps-manage start-all`), so a cut remove's `app_forget`
+/// remove left (`pai-apps-manage start-all`), so a cut remove's `app_forget`
 /// comes from it too (Thirteen's P2a on #7813).
-pub const RESUME_UNIT: &str = "lamp-apps-start.service";
+pub const RESUME_UNIT: &str = "pai-apps-start.service";
 
 /// Where the installed apps are: `<dir>/<name>/current/lamp-skill.json`.
-pub const APPS_DIR: &str = "/opt/lampOS/apps";
+pub const APPS_DIR: &str = "/opt/pai/apps";
 /// In `--state-dir`: the owner's settings for each app.
 pub const SETTINGS_FILE: &str = "app-settings.json";
 
@@ -85,7 +85,7 @@ pub enum Peer {
     Voice,
     Cloud,
     Helper,
-    /// The boot start (`lamp-apps-start.service`): `app_forget` only.
+    /// The boot start (`pai-apps-start.service`): `app_forget` only.
     Resume,
     Other,
 }
@@ -101,7 +101,7 @@ fn paths(cgroup: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Whether `path` is the helper's unit: [`HELPER_SLICE`], then exactly one
-/// more component, `lamp-apps-manage@<instance>.service`, the instance only
+/// more component, `pai-apps-manage@<instance>.service`, the instance only
 /// `[0-9a-z-]`, and nothing after it.
 pub fn is_helper_path(path: &str) -> bool {
     let Some(unit) = path.strip_prefix(HELPER_SLICE) else {
@@ -121,7 +121,7 @@ pub fn is_helper_path(path: &str) -> bool {
 }
 
 /// Whether `path` is the boot start's unit: [`HELPER_SLICE`], then exactly
-/// `lamp-apps-start.service` and nothing after it.
+/// `pai-apps-start.service` and nothing after it.
 pub fn is_resume_path(path: &str) -> bool {
     path.strip_prefix(HELPER_SLICE) == Some(RESUME_UNIT)
 }
@@ -130,7 +130,7 @@ pub fn is_resume_path(path: &str) -> bool {
 pub fn peer_of_cgroup(cgroup: &str) -> Peer {
     if crate::task_yes::from_voice(cgroup) {
         Peer::Voice
-    } else if paths(cgroup).any(|path| path == LAMP_CLOUD) {
+    } else if paths(cgroup).any(|path| path == PAI_CLOUD) {
         Peer::Cloud
     } else if paths(cgroup).any(is_helper_path) {
         Peer::Helper
@@ -297,7 +297,7 @@ pub struct Panel {
     pub at: Instant,
 }
 
-/// What lamp-control holds of the apps in memory: panels and whether their
+/// What pai-control holds of the apps in memory: panels and whether their
 /// sockets are up. The app socket (piece 3b) writes it.
 #[derive(Debug, Default)]
 pub struct Live {
@@ -660,7 +660,7 @@ impl Live {
     ///
     /// The revision is kept across runs, so a panel's `rev` never starts again
     /// at 1 after a reconnect (Heron's P3 on #7793); only a remove forgets it.
-    /// It is in memory only: a restart of lamp-control starts it again at 1.
+    /// It is in memory only: a restart of pai-control starts it again at 1.
     pub fn forget_run(&mut self, name: &str) {
         self.panels.remove(name);
         self.offered.retain(|(app, _), _| app != name);
@@ -855,16 +855,16 @@ pub fn answer(
     Some(match op {
         RECORD => {
             // The owner's tap is the yes (the product rule of 18 Nov): only
-            // lamp-cloud, on the owner's own channel, records it. The voice
+            // pai-cloud, on the owner's own channel, records it. The voice
             // wrote one before and nothing ever called it, so it is closed.
             let by = match peer {
                 Peer::Cloud => "app",
-                _ => return Some(refused("only lamp-cloud records the owner's yes to an app")),
+                _ => return Some(refused("only pai-cloud records the owner's yes to an app")),
             };
             match key_of(value) {
                 Ok(key) => {
                     eprintln!(
-                        "lamp-control: the owner's yes to {} {} {} kept (by {by}, {} grant(s))",
+                        "pai-control: the owner's yes to {} {} {} kept (by {by}, {} grant(s))",
                         key.op,
                         key.name,
                         key.version,
@@ -884,14 +884,14 @@ pub fn answer(
                 Ok(key) => match yeses.take(&key, now) {
                     Ok(by) => {
                         eprintln!(
-                            "lamp-control: the yes to {} {} {} taken (given by {by})",
+                            "pai-control: the yes to {} {} {} taken (given by {by})",
                             key.op, key.name, key.version
                         );
                         json!({"ok": true})
                     }
                     Err(why) => {
                         eprintln!(
-                            "lamp-control: a take for {} {} refused: {why}",
+                            "pai-control: a take for {} {} refused: {why}",
                             key.op, key.name
                         );
                         refused(why)
@@ -990,7 +990,7 @@ fn settings_set(place: &Place<'_>, value: &Value) -> Value {
     }
     changed.sort();
     eprintln!(
-        "lamp-control: {name}'s settings changed ({} key(s))",
+        "pai-control: {name}'s settings changed ({} key(s))",
         changed.len()
     );
     json!({"ok": true, "changed": changed})

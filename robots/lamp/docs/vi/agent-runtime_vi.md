@@ -1,7 +1,9 @@
 # Agent runtime của Lamp
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Lamp mặc định dùng **Hermes**, khai báo bằng `gateway.default: hermes` trong
-[`ROBOT.md`](../../ROBOT.md).
+[`ROBOT.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/robots/lamp/ROBOT.md).
 
 Thứ tự ưu tiên chọn runtime:
 

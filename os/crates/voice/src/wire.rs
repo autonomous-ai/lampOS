@@ -39,13 +39,13 @@ pub enum Control {
     ProviderOutputCapacity {
         through: u64,
     },
-    /// A ring is due soon with `LAMP_OFFLINE_RINGS=on` (#8632): the second
+    /// A ring is due soon with `PAI_OFFLINE_RINGS=on` (#8632): the second
     /// route, as the lamp's only voice, runs its link's check once
     /// (`second_provider::link::Watch::ask`). Every other provider takes
     /// nothing from it. Never sent with the switch off.
     CheckLink,
     /// The Stuffy air skill's own line about the air was said whole at
-    /// `at_us` (`LAMP_AIR_FACTS=on` with `LAMP_SKILL_SAY_WAITS=on`, #8773): a
+    /// `at_us` (`PAI_AIR_FACTS=on` with `PAI_SKILL_SAY_WAITS=on`, #8773): a
     /// provider worker counts the air's note as told then
     /// (`air_told::AirTold::told`), so the model is not told for three hours
     /// that it may suggest a window. Sent to the provider workers alone;
@@ -458,14 +458,14 @@ pub struct MicrophoneFrame {
     /// The same block as the microphone recorded it, before the canceller,
     /// only from a capture worker asked for it (`--raw-blocks`): for the
     /// stop words' speech-to-text, which the canceller leaves nothing of a
-    /// word said over the lamp (#1047, `LAMP_STOP_WORDS_SOURCE=raw`).
+    /// word said over the lamp (#1047, `PAI_STOP_WORDS_SOURCE=raw`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<Vec<i16>>,
     /// The canceller's linear output for this block, before its
     /// residual-echo suppressor, only from a capture worker asked for it
     /// (`--linear-blocks`) and only when the canceller ran for the block:
     /// for the stop words' speech-to-text, which the raw block gives mostly
-    /// the lamp's own voice (#828, `LAMP_STOP_WORDS_SOURCE=linear`).
+    /// the lamp's own voice (#828, `PAI_STOP_WORDS_SOURCE=linear`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<Vec<i16>>,
 }

@@ -26,7 +26,7 @@ fn later() -> String {
         .replace("at 10 pm", "at 10:30 pm")
 }
 
-/// A folder of the test's own, with a stand-in for `lamp-skills pack`
+/// A folder of the test's own, with a stand-in for `pai-skills pack`
 /// whose package holds the `skill.toml` it packs, so a changed skill is
 /// another package.
 fn keeping(name: &str) -> (PathBuf, Keeping) {
@@ -220,7 +220,7 @@ fn a_change_keeps_off_and_put_it_back_restores_the_old_version() {
         "Changed evening dim. It stays off. Say 'put it back' to undo.",
         "{told}"
     );
-    // Neither turned on nor off: the install keeps lamp-skills' `off`.
+    // Neither turned on nor off: the install keeps pai-skills' `off`.
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(asked[0]["install_made"].is_string(), "{asked:?}");
     let entry = made_skill::entries(&keeping.directory)[0].clone();
@@ -492,7 +492,7 @@ fn a_guests_change_names_no_skill() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Twelve's P2 2 on #8008: with `LAMP_MAKE_NO_ASKS` on, a change never
+/// Twelve's P2 2 on #8008: with `PAI_MAKE_NO_ASKS` on, a change never
 /// turns off another skill, even a near twin doing the same thing (the
 /// row's `-2` beside the one changed): only the changed one is put on.
 #[test]
@@ -583,7 +583,7 @@ fn two_changes_then_forget_everything_leave_no_old_package() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// Twelve's P3 on #8008: with `LAMP_MAKE_NO_ASKS` off, a change that
+/// Twelve's P3 on #8008: with `PAI_MAKE_NO_ASKS` off, a change that
 /// clashes keeps its clash's question and the made one waiting for it.
 #[test]
 fn a_change_that_clashes_keeps_its_question() {

@@ -1,5 +1,5 @@
 //! Calendar events a read found, kept for the next request
-//! (`LAMP_SERVICE_READ_IDS_KEPT`, tracker row C132, the owner's option 2 of
+//! (`PAI_SERVICE_READ_IDS_KEPT`, tracker row C132, the owner's option 2 of
 //! 12 Nov).
 //!
 //! Moving or cancelling an event made in an earlier conversation could never
@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// Only the exact value `on`, on the second route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_READ_IDS_KEPT";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_READ_IDS_KEPT";
 
 /// How long a read's events are kept: five minutes. The yes to "Shall I
 /// cancel it?" comes in seconds, and a side question or a second look
@@ -117,7 +117,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -261,7 +261,7 @@ pub fn read_answered(owner: Option<&str>, args: &Value, told: &Value, now: Insta
         });
     });
     eprintln!(
-        "lamp-voice: a calendar read's {count} event id(s) kept for its asker ({ENVIRONMENT})"
+        "pai-voice: a calendar read's {count} event id(s) kept for its asker ({ENVIRONMENT})"
     );
 }
 

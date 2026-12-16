@@ -132,6 +132,8 @@ pub struct Context {
     pub run: u64,
     pub attempt: u64,
     pub key: [u8; 32],
+    pub rename_gate_pass: String,
+    pub approved_pass: String,
 }
 impl Context {
     pub fn environment(sequence: &str, env: &BTreeMap<String, String>) -> Result<Self> {
@@ -169,6 +171,11 @@ impl Context {
         };
         Ok(Self {
             sequence: positive(sequence)?,
+            rename_gate_pass: env.get("RENAME_GATE_PASS").cloned().unwrap_or_default(),
+            approved_pass: env
+                .get("LAMPOS_RENAME_GATE_PASS")
+                .cloned()
+                .unwrap_or_default(),
             run: positive(value("GITHUB_RUN_ID")?)?,
             attempt: positive(value("GITHUB_RUN_ATTEMPT")?)?,
             key: manifest::read_public_key(value("LAMPOS_UPDATE_PUBLIC_KEY")?).map_err(|e| e.0)?,
@@ -346,6 +353,28 @@ fn candidate(remote: &mut impl Remote, context: &Context) -> Result<Candidate> {
         value.sequence == context.sequence && value.commit == release.target_commitish,
         "source signed identity differs",
     )?;
+    // Level 16 can replace its own updater before the product switch refuses.
+    // Bind the protected approval to the verified payload before any stable write.
+    if value.min_updater.unwrap_or_default() >= 17 {
+        let pass = &context.rename_gate_pass;
+        let comment = pass.strip_prefix(
+            "https://github.com/autonomous-ai/physical-ai/issues/10966#issuecomment-",
+        );
+        require(
+            comment.is_some_and(|id| positive(id).is_ok()),
+            "level 17+ requires rename_gate_pass naming the PASS comment on #10966",
+        )?;
+        let expected = format!(
+            "PASS {pass} {} {} {}",
+            value.sequence,
+            value.commit,
+            manifest::sha256_hex(&payload)
+        );
+        require(
+            context.approved_pass == expected,
+            "rename PASS does not match the approved signed manifest",
+        )?;
+    }
     let raw = inventory
         .get("manifest.json")
         .ok_or("source plain manifest is absent")?;

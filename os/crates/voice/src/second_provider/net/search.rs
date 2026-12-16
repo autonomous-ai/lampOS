@@ -1,5 +1,5 @@
 //! A web search the second route's model may call, as functions of its own
-//! beside the lamp's, behind `LAMP_SECOND_SEARCH` (off unless set):
+//! beside the lamp's, behind `PAI_SECOND_SEARCH` (off unless set):
 //!
 //! - `deepseek`: DeepSeek's Search & Fetch API (`POST <base>/v1/tools/search`
 //!   and `/v1/tools/fetch`, the key as a bearer token; read from DeepSeek's
@@ -13,7 +13,7 @@
 //!   shape with the key in `x-api-key`; ready for Exa, whose key the lamp
 //!   does not have.
 //!
-//! OpenRouter's web plugin (`LAMP_SECOND_SEARCH=openrouter`) is not here: it
+//! OpenRouter's web plugin (`PAI_SECOND_SEARCH=openrouter`) is not here: it
 //! rides on OpenRouter's chat request (`Chat::openrouter`). DeepSeek's runs
 //! on every product lamp (lamp-4ace from 19 Oct, lamp-29e7 on 30 Oct);
 //! OpenRouter's and Exa's were never run against their services.
@@ -205,12 +205,12 @@ impl Search {
                 // sound, nothing said).
                 if told.get("note").cloned() == note {
                     eprintln!(
-                        "lamp-voice second: web_search answered in {} ms",
+                        "pai-voice second: web_search answered in {} ms",
                         searched.as_millis()
                     );
                 } else {
                     eprintln!(
-                        "lamp-voice second: web_search answered in {} ms; our page's price read in {} ms ({})",
+                        "pai-voice second: web_search answered in {} ms; our page's price read in {} ms ({})",
                         searched.as_millis(),
                         read_began.elapsed().as_millis(),
                         if told.get("price").is_some() {
@@ -1185,7 +1185,7 @@ mod tests {
         serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap()
     }
 
-    /// `LAMP_SECOND_SEARCH=deepseek`: DeepSeek's search asked for three
+    /// `PAI_SECOND_SEARCH=deepseek`: DeepSeek's search asked for three
     /// results with the key as a bearer token, and its page fetch.
     #[tokio::test]
     async fn deepseek_searches_and_fetches_with_its_request_shapes() {
@@ -1283,7 +1283,7 @@ mod tests {
         assert!(began.elapsed() < bound + Duration::from_millis(100));
     }
 
-    /// `LAMP_SECOND_SEARCH=exa`: Exa's request shape, its own fields from
+    /// `PAI_SECOND_SEARCH=exa`: Exa's request shape, its own fields from
     /// `search_extra`, the key in its header.
     #[tokio::test]
     async fn exa_is_asked_in_its_shape() {

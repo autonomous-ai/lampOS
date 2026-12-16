@@ -676,7 +676,7 @@ struct Setup {
     seconds: u64,
     script: Script,
     service: Service,
-    /// `LAMP_CUT_KEEPS_NAME=on` (#782).
+    /// `PAI_CUT_KEEPS_NAME=on` (#782).
     cut_keeps_name: bool,
     /// follows on (#829).
     follows_on: bool,
@@ -1351,7 +1351,7 @@ fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
         ("gemini", "second", None, "snake_case is valid.", false),
     ] {
         let previous =
-            second::TEST_ENVIRONMENT.replace(Some(vec![("LAMP_SECOND_CHAT", chat.into())]));
+            second::TEST_ENVIRONMENT.replace(Some(vec![("PAI_SECOND_CHAT", chat.into())]));
         let look = TEST_FULL_LOOK.replace(Some("unused-agent-still".into()));
         let session = Setup::lamp(
             early,
@@ -1958,7 +1958,7 @@ fn name_window_question_then_over_the_answer(block: u64) -> f32 {
     }
 }
 
-/// With `LAMP_CUT_KEEPS_NAME=on` and no end sent early, as lamp-4ace runs
+/// With `PAI_CUT_KEEPS_NAME=on` and no end sent early, as lamp-4ace runs
 /// (the follow-up to #809): the question goes on with the name the window
 /// cut it from, and "stop" over the answer that is played is cutting in,
 /// and does not. Without the switch no admission says it goes on.

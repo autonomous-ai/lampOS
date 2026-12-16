@@ -2,7 +2,7 @@
 //! grant, docs/control.md, "The microphone").
 //!
 //! The door never opens the microphone. The ears own it, and with
-//! `LAMP_BUS_AUDIO=on` they publish what it hears on `mic1/audio`
+//! `PAI_BUS_AUDIO=on` they publish what it hears on `mic1/audio`
 //! (`pai_msgs::Audio`: mono 16 kHz S16LE, one 320-sample block every
 //! 20 ms). The door subscribes to that topic only while a stream is on, on
 //! one thread for every stream, and lets the subscription go when the last
@@ -39,13 +39,12 @@ pub const TOPIC: &str = "mic1/audio";
 pub const SAMPLE_RATE: u32 = 16_000;
 pub const BLOCK_MS: u64 = 20;
 /// A stream with no block this long ends, saying so: the ears don't share
-/// their sound here (`LAMP_BUS_AUDIO` off), or they stopped.
+/// their sound here (`PAI_BUS_AUDIO` off), or they stopped.
 pub const QUIET_AFTER: Duration = Duration::from_secs(2);
 /// Why a stream ended, or was refused, with no sound to give.
 pub const NOT_SHARED: &str = "the lamp's microphone isn't shared here";
 /// Why a stream is refused on a lamp whose owner hasn't switched it on.
-pub const SWITCHED_OFF: &str =
-    "the microphone stream is off on this lamp (LAMP_CONTROL_MICROPHONE)";
+pub const SWITCHED_OFF: &str = "the microphone stream is off on this lamp (PAI_CONTROL_MICROPHONE)";
 /// Why a stream is refused, or ends, with more than one person in view: the
 /// door can't tell the owner from anyone else, so a second person is
 /// someone else.

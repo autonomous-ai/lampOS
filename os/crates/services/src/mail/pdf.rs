@@ -2,7 +2,7 @@
 //! (`pdf-extract` on `lopdf`) panics freely, can recurse without bound on
 //! a form that draws itself, and inflates every stream it reads; so the
 //! parse never runs in the service's own process. [`read`] hands the bytes
-//! to a child of the same binary (`lamp-services --pdf-text`, [`child`])
+//! to a child of the same binary (`pai-services --pdf-text`, [`child`])
 //! over its standard input, one at a time (another's turn waited on at
 //! most 2 s too), and kills it at [`PARSE_WITHIN`] (2 s) from its start: a
 //! panic, a stack overflow, a loop or a failed allocation ends the child,
@@ -16,7 +16,7 @@
 //! exits before it reads anything. An allocation past it fails in the
 //! child, which aborts, and the read is named "can't read this PDF". The
 //! unit's system-call filter takes `setrlimit` and `prlimit64` back from
-//! `~@resources` for this (`deploy/product/lamp-services.service`); with
+//! `~@resources` for this (`deploy/product/pai-services.service`); with
 //! no capability a limit is only ever lowered. Elsewhere (a developer's
 //! Mac) there is no such limit.
 //!
@@ -76,7 +76,7 @@ static ONE: Mutex<()> = Mutex::new(());
 /// process of this binary; [`PDF_TOO_LARGE`] or [`PDF_CANT_READ`] when it
 /// isn't read.
 pub async fn read(bytes: Vec<u8>) -> Result<String, &'static str> {
-    // A unit test's binary is no `lamp-services`: the parse in place,
+    // A unit test's binary is no `pai-services`: the parse in place,
     // panics caught. The child itself is tested from `tests/pdf_child.rs`.
     #[cfg(test)]
     {
@@ -90,7 +90,7 @@ pub async fn read(bytes: Vec<u8>) -> Result<String, &'static str> {
 }
 
 /// [`read`] with the child's program named: the service's own binary in
-/// the product, the built `lamp-services` in a test.
+/// the product, the built `pai-services` in a test.
 pub async fn read_with(program: PathBuf, bytes: Vec<u8>) -> Result<String, &'static str> {
     refused(&bytes)?;
     tokio::task::spawn_blocking(move || run_child(&program, &bytes))
@@ -227,7 +227,7 @@ pub fn cap_memory() -> std::io::Result<()> {
     Ok(())
 }
 
-/// `lamp-services --pdf-text`: a PDF on standard input, its text on
+/// `pai-services --pdf-text`: a PDF on standard input, its text on
 /// standard output; nothing on error output, and a failure only in the
 /// exit code. Never in the service's own process.
 pub fn child() -> ExitCode {
@@ -618,7 +618,7 @@ pub(crate) mod tests {
             .enable_all()
             .build()
             .unwrap()
-            .block_on(read_with("/nonexistent/lamp-services".into(), big));
+            .block_on(read_with("/nonexistent/pai-services".into(), big));
         assert_eq!(read, Err(PDF_TOO_LARGE));
     }
 

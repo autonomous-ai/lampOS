@@ -1,4 +1,4 @@
-//! `LAMP_MEMORY_DONT_KNOW_RECALLS` on the second route (task C57): a reply
+//! `PAI_MEMORY_DONT_KNOW_RECALLS` on the second route (task C57): a reply
 //! that opens with a don't-know on a line about the person, while their own
 //! kept things fit its words, is never said; the model is asked once more
 //! with them. A don't-know with nothing found, any other reply, a line not
@@ -303,7 +303,7 @@ fn an_answer_from_a_kept_thing_searches_nothing() {
     }
 }
 
-/// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` (#9390): the hits find nothing for
+/// `PAI_MEMORY_DONT_KNOW_RECALL_TOOL` (#9390): the hits find nothing for
 /// the line, and the recall tool's recall for the person finds the fact:
 /// the don't-know is not said, the round is asked again with it. Recall
 /// empty: the held words go on. Off: recall is never run.

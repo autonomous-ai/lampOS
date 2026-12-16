@@ -1,6 +1,6 @@
 //! The sticky identity plan (`docs/face-recognition-sticky-identity-plan.md`):
-//! what a line from a name the eyes hold (`LAMP_FACE_STICKY`), or one held
-//! with nobody in view (`LAMP_FACE_NO_FACE_HOLD`), may run.
+//! what a line from a name the eyes hold (`PAI_FACE_STICKY`), or one held
+//! with nobody in view (`PAI_FACE_NO_FACE_HOLD`), may run.
 use super::*;
 use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
 
@@ -81,7 +81,7 @@ fn observation(name: &str) -> crate::known_faces::FaceObservation {
     observation
 }
 
-/// The plan's T1 (`LAMP_FACE_NO_FACE_HOLD`, the owner's call on #7933,
+/// The plan's T1 (`PAI_FACE_NO_FACE_HOLD`, the owner's call on #7933,
 /// 20 Nov 01:55, overruling #7814's held-only condition): the person matched
 /// and answered, then nobody in view for 25 s: a line reads, keeps and is
 /// journalled as theirs, but every forget, correction and rule is refused
@@ -138,7 +138,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
 
 /// T9 (Friday's P2 on #7933): a carried line read as its person's (their
 /// own face the one face in view through it,
-/// `LAMP_CONVERSATION_CARRIED_MEMORY`) is journalled in their record, and
+/// `PAI_CONVERSATION_CARRIED_MEMORY`) is journalled in their record, and
 /// the journal says so with counts only. A held line is kept out.
 #[test]
 fn a_carried_line_read_as_theirs_is_journalled() {
@@ -146,7 +146,7 @@ fn a_carried_line_read_as_theirs_is_journalled() {
     let line = worker::carried_journalled_line(7, 3);
     assert_eq!(
         line,
-        "lamp-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far)"
+        "pai-voice second: request 7: a carried line read as its person's is journalled in their record (3 so far)"
     );
     let carried = RequestScope::new(key(7_814_001), ScopeSnapshot::room());
     let lease = carried.lease();

@@ -1,5 +1,5 @@
 //! What each stage of the capture worker's pass costs its thread, with
-//! `LAMP_CAPTURE_STAGES=on` (off unless set, passed to capture only): one
+//! `PAI_CAPTURE_STAGES=on` (off unless set, passed to capture only): one
 //! journal line a minute.
 //!
 //! On lamp-4ace on 2026-10-18 `worker capture` took 18 % of a core with
@@ -25,11 +25,11 @@
 //! Off, a read is one branch and nothing is printed.
 use std::time::{Duration, Instant};
 
-pub const ENVIRONMENT: &str = "LAMP_CAPTURE_STAGES";
+pub const ENVIRONMENT: &str = "PAI_CAPTURE_STAGES";
 
 /// Whether this worker times its stages, read once.
 pub fn on() -> bool {
-    std::env::var_os(ENVIRONMENT).as_deref() == Some(std::ffi::OsStr::new("on"))
+    pai_env::var_os(ENVIRONMENT).as_deref() == Some(std::ffi::OsStr::new("on"))
 }
 
 /// How often the line is said.
@@ -75,7 +75,7 @@ impl Sums {
     }
 }
 
-/// One loop's sums, on with `LAMP_CAPTURE_STAGES=on`.
+/// One loop's sums, on with `PAI_CAPTURE_STAGES=on`.
 pub struct StageCost {
     on: bool,
     since: Instant,
@@ -181,7 +181,7 @@ pub fn line(sums: &Sums, over: Duration, cpu: Option<usize>) -> String {
     let total: u64 = sums.stages.iter().map(|(ns, _)| ns).sum();
     let wall = over.as_nanos().max(1) as f64;
     let mut out = format!(
-        "lamp-voice: capture: thread CPU {:.1} % on CPU {} over the last {} s, {} passes, {} blocks:",
+        "pai-voice: capture: thread CPU {:.1} % on CPU {} over the last {} s, {} passes, {} blocks:",
         total as f64 * 100.0 / wall,
         cpu.map_or_else(|| "-".to_owned(), |cpu| cpu.to_string()),
         over.as_secs(),
@@ -197,7 +197,7 @@ pub fn line(sums: &Sums, over: Duration, cpu: Option<usize>) -> String {
         ));
     }
     out.pop();
-    out.push_str(" (LAMP_CAPTURE_STAGES=on)");
+    out.push_str(" (PAI_CAPTURE_STAGES=on)");
     out
 }
 
@@ -253,7 +253,7 @@ mod tests {
         let line = line(&sums, Duration::from_secs(60), Some(6));
         assert!(
             line.starts_with(
-                "lamp-voice: capture: thread CPU 6.5 % on CPU 6 over the last 60 s, 30000 passes, 6000 blocks: read 0 ms (0.0 µs each of 0),"
+                "pai-voice: capture: thread CPU 6.5 % on CPU 6 over the last 60 s, 30000 passes, 6000 blocks: read 0 ms (0.0 µs each of 0),"
             ),
             "{line}"
         );
@@ -264,7 +264,7 @@ mod tests {
             "{line}"
         );
         assert!(
-            line.ends_with(" wait 0 ms (0.0 µs each of 0) (LAMP_CAPTURE_STAGES=on)"),
+            line.ends_with(" wait 0 ms (0.0 µs each of 0) (PAI_CAPTURE_STAGES=on)"),
             "{line}"
         );
     }

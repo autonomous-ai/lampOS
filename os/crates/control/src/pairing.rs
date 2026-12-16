@@ -52,7 +52,7 @@ pub const TRY_EVERY_US: u64 = 1_000_000;
 /// owner's decision). What held a count of 16 was checked: the store is one
 /// JSON file read whole (no size cap), the paired-by side file's cap
 /// ([`crate::paired_by::FILE_MOST_BYTES`]) holds 128 marks in about a fifth
-/// of it, and the app's computer list (`control.clients`, read by lamp-cloud
+/// of it, and the app's computer list (`control.clients`, read by pai-cloud
 /// up to 256 KiB) stays under half of that with 128 computers of the longest
 /// names (`server::tests::the_computers_list_of_128_fits_what_the_app_reads`).
 pub const CLIENTS_MAX: usize = 128;
@@ -221,7 +221,7 @@ pub struct Client {
     pub key: String,
     pub grants: BTreeSet<Grant>,
     /// Grants the file names that this build doesn't know: a newer
-    /// lamp-control's, kept here before an update went back. Never granted,
+    /// pai-control's, kept here before an update went back. Never granted,
     /// and written back as they were, so going forward again keeps them.
     pub unknown_grants: BTreeSet<String>,
     /// Seconds since the epoch, by the lamp's wall clock.
@@ -238,8 +238,8 @@ impl Client {
 }
 
 /// [`Client`] as `clients.json` holds it: one `grants` list of names, known
-/// to this build or not. A grant a newer lamp-control added (`air`, say) is
-/// read as not granted rather than stopping lamp-control at its start: an
+/// to this build or not. A grant a newer pai-control added (`air`, say) is
+/// read as not granted rather than stopping pai-control at its start: an
 /// update gone back must still open the door (harness-reviewer's try on
 /// lamp-a0ae, 30 Oct: an older build exited 2 on `unknown variant "air"`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -297,7 +297,7 @@ impl From<Client> for StoredClient {
 }
 
 /// Every paired computer, kept as one JSON file the lamp's root owns
-/// (`/var/lib/lampos-control/clients.json`, 0600).
+/// (`/var/lib/pai-control/clients.json`, 0600).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clients {
@@ -414,7 +414,7 @@ impl Clients {
     }
 
     /// Replaces the grants of the computer `id` with exactly `grants` (the whole list: a grant this build does not
-    /// know, kept from a newer lamp-control's file, is cleared too, so it cannot come back with an update the owner
+    /// know, kept from a newer pai-control's file, is cleared too, so it cannot come back with an update the owner
     /// never said yes to): the grants and the unknown ones it had, or `None` when no such computer.
     pub fn set_grants(
         &mut self,
@@ -540,7 +540,7 @@ mod tests {
         assert!(clients.hello(&id, &nonce, "").is_none());
     }
 
-    /// A grant this build doesn't know (a newer lamp-control's) is read as
+    /// A grant this build doesn't know (a newer pai-control's) is read as
     /// not granted, never stops the load, and is written back as it was.
     #[test]
     fn a_stored_grant_this_build_does_not_know_is_kept_and_not_granted() {

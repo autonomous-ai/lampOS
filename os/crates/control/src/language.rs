@@ -1,16 +1,16 @@
 //! The owner's language, said to a program in the welcome's and the hello's
 //! `lamp` (`language`), so a program's own lines can follow it. One code from
-//! the file the setup writes (the product's `/etc/lampOS/setup/language`):
+//! the file the setup writes (the product's `/etc/pai/setup/language`):
 //! `en`, `vi`, `ja`, `zh`, `ko`, `fr` (#8381), `da` (#9703) or `es` (#10520). A missing or empty file, an unreadable one
 //! or a value this build does not know is `en`, as the voice reads it
-//! (`lamp-voice`'s `language.rs`): a program never has to handle an absence.
+//! (`pai-voice`'s `language.rs`): a program never has to handle an absence.
 //!
 //! Read at each welcome and hello (a file of one short line), so a language
 //! the owner changes shows on the next connection, with no restart.
 use std::{fs, io::Read, path::Path};
 
 /// The product's file.
-pub const PATH: &str = "/etc/lampOS/setup/language";
+pub const PATH: &str = "/etc/pai/setup/language";
 
 /// The longest file taken: a code and a newline, with room to spare.
 const FILE_MOST: u64 = 64;

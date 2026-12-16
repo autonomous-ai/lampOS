@@ -1,6 +1,6 @@
 //! Opt-in end-of-turn confirmation for the directed session.
 //!
-//! The model runs only in the separate `lamp-turn-end` process. The
+//! The model runs only in the separate `pai-turn-end` process. The
 //! coordinator holds a non-blocking client: loading, a missing model, failure,
 //! recovery and shutdown are observed states, and every pause without a usable
 //! verdict ends on the unchanged silence window. Nothing here waits for the
@@ -70,7 +70,7 @@ pub const UNSURE_MS: u16 = 1200;
 /// threads take its core back at once, while a verdict still runs ahead of
 /// every ordinary process. The fast worker's threads also do not spin while
 /// they wait for work: at the voice's priority a spinning thread held its
-/// core from everything ordinary there, `lamp-name` among them.
+/// core from everything ordinary there, `pai-name` among them.
 pub const WORKER_PRIORITY: u8 = 10;
 
 /// `policy` with the product's floor, short lines, unfinished bar and

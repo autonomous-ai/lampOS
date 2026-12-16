@@ -1,7 +1,7 @@
 //! Whether a hand held on the head put the lamp to sleep (#1362): the
 //! voice's mute with the reason `sleep` (`voice/mute`, #711), which the
 //! voice says when it changes and every second while it lasts. Read only
-//! with `LAMP_HEAD_TOUCH=on`, from the topic's kept value at most every
+//! with `PAI_HEAD_TOUCH=on`, from the topic's kept value at most every
 //! quarter of a second, and at once when asked ([`SleepIn::look_now`]), so
 //! the fold begins within a quarter of a second of the voice saying so.
 //! A value that has outlived its three seconds is not asleep: a voice that
@@ -14,7 +14,7 @@ use pai_msgs::{MuteReason, VoiceMute};
 use std::time::{Duration, Instant};
 
 /// The switch, the voice's and Expression's own (#711).
-pub const SWITCH: &str = "LAMP_HEAD_TOUCH";
+pub const SWITCH: &str = "PAI_HEAD_TOUCH";
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 /// The topic's one publisher: the voice's controls (`hand_controls.rs`).
 const PUBLISHER: &str = "voice";
@@ -25,7 +25,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
+    enabled(pai_env::var(SWITCH).ok().as_deref())
 }
 
 /// What a fresh value says.

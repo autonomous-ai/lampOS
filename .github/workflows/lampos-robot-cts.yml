@@ -3,6 +3,7 @@ name: lampOS robot compliance
 # A robot-only PR does not trigger the lampOS workspace build.
 on:
   push:
+    branches: [main]
     paths:
       - 'robots/**'
       - 'os/crates/robot-file/**'
@@ -36,4 +37,4 @@ jobs:
         working-directory: os
         run: |
           cargo test --locked -p pai-robot-file
-          cargo test --locked -p pai-selftest --test robots --bin lamp-selftest
+          cargo test --locked -p pai-selftest --test robots --bin pai-selftest

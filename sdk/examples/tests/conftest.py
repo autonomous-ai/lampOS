@@ -8,7 +8,7 @@ import pai
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[1]
-PYTHON_SOURCE = Path(os.environ.get("LAMP_PYTHON_SOURCE", EXAMPLES.parent / "python"))
+PYTHON_SOURCE = Path(os.environ.get("PAI_PYTHON_SOURCE", EXAMPLES.parent / "python"))
 sys.path.insert(0, str(PYTHON_SOURCE / "tests"))
 from fake_bridge import FakeBridge
 

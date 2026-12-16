@@ -16,7 +16,7 @@ Leave the simulator running. In OpenClaw’s configuration, replace the example 
   "mcp": {
     "servers": {
       "lamp": {
-        "command": "/home/you/lampos-venv/bin/lamp-mcp",
+        "command": "/home/you/lampos-venv/bin/pai-mcp",
         "args": ["--robot", "127.0.0.1:8765"]
       }
     }
@@ -26,7 +26,7 @@ Leave the simulator running. In OpenClaw’s configuration, replace the example 
 
 Run `openclaw mcp probe` and check that the lamp server starts. Ask OpenClaw to read the lamp state. To test the ring, append `"--allow-actions"` to the argument list, reload the gateway and ask for a short green light. This also permits motion, speech, volume changes and skill removal. Leave it off for read-only sessions.
 
-The bridge uses the address above without pairing. A paired lamp on port 7731 is a different protocol. See [lamp-mcp](../../sdk/mcp/README.md) for the access flags and tool limits.
+The bridge uses the address above without pairing. A paired lamp on port 7731 is a different protocol. See [pai-mcp](../../sdk/mcp/README.md) for the access flags and tool limits.
 
 ## 5. Let OpenClaw write lamp programs too (optional)
 

@@ -1,0 +1,20 @@
+# lampOS Wi-Fi changed after setup (#1959, lampOS/docs/setup.md, "The Wi-Fi changed after setup"):
+# the socket pai-cloud asks root's Wi-Fi helper on. Its own, beside pai-setup-change.socket,
+# since this helper needs the network and the radio. One change at a time. Nothing reaches it
+# unless pai-cloud has PAI_SETTINGS_CHANGE=on and PAI_SETTINGS_WIFI=on.
+[Unit]
+Description=lampOS Wi-Fi changed after setup: the socket pai-cloud asks on
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+
+[Socket]
+ListenStream=/run/pai-setup-wifi/wifi.sock
+SocketUser=root
+SocketGroup=pai
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=pai.target

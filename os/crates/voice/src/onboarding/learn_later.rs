@@ -1,5 +1,5 @@
 //! A lamp set up with nobody known gets a way back (#7876,
-//! `LAMP_FACE_LEARN_LATER`, `on` only): on lamp-e82d the owner's face was
+//! `PAI_FACE_LEARN_LATER`, `on` only): on lamp-e82d the owner's face was
 //! never kept at setup, so every later conversation kept nothing. With the
 //! eyes knowing nobody, one face in view seen saying a greeting, and the
 //! lamp's answer to it over, the walk asks once, in its own words, "What
@@ -14,7 +14,7 @@
 //!   ask for good ([`declined`]). Both reach the walk by its mailbox. On a
 //!   name, the model calls
 //!   `remember_my_face`, and the speaker-bound route
-//!   (`known_faces::run_speaker`, `LAMP_REMEMBER_SPEAKER`) proves the face in
+//!   (`known_faces::run_speaker`, `PAI_REMEMBER_SPEAKER`) proves the face in
 //!   view said its own name, unchanged. Kept (the eyes' `remembered` only),
 //!   the model says "I'll know you next time. Say 'forget my face' to undo."
 //!   (`known_faces::KEPT_NO_ASK`); the eyes refusing, nothing is said of it.
@@ -31,7 +31,7 @@
 //!   on a first line that is more than a greeting (a task, a question), or
 //!   past the conversation's first exchange.
 //!
-//! Effective only with `LAMP_FACE_NO_ASK` and `LAMP_REMEMBER_SPEAKER` on
+//! Effective only with `PAI_FACE_NO_ASK` and `PAI_REMEMBER_SPEAKER` on
 //! too ([`switched`]); the three go on together. Off, nothing here runs.
 use pai_gemini::{Tool, ToolCall};
 use serde::{Deserialize, Serialize};
@@ -139,10 +139,10 @@ pub fn declined(_call: &ToolCall, onboarding: Option<&Path>) -> (Value, bool) {
     if let Some(file) = onboarding
         && let Err(error) = super::post(file, &json!({"learn_later": "declined"}))
     {
-        eprintln!("lamp-voice: onboarding: a decline of the name ask not noted: {error}");
+        eprintln!("pai-voice: onboarding: a decline of the name ask not noted: {error}");
     }
     eprintln!(
-        "lamp-voice: the person declined \"What should I call you?\": never asked again (LAMP_FACE_LEARN_LATER)"
+        "pai-voice: the person declined \"What should I call you?\": never asked again (PAI_FACE_LEARN_LATER)"
     );
     (
         json!({"ok": true, "note": "Say only that that's fine, in a few words. Ask nothing."}),
@@ -157,7 +157,7 @@ pub fn remembered(onboarding: Option<&Path>) {
         && let Some(file) = onboarding
         && let Err(error) = super::post(file, &json!({"learn_later": "answered"}))
     {
-        eprintln!("lamp-voice: onboarding: the name ask's answer not noted: {error}");
+        eprintln!("pai-voice: onboarding: the name ask's answer not noted: {error}");
     }
 }
 

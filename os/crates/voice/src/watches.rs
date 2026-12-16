@@ -7,12 +7,12 @@
 //!   (`tools.rs`'s `Route::Watch`), so the watches AND the watcher thread live
 //!   there: the thread is started at the worker's start ([`resume`]) or by
 //!   the first `watch` ([`ensure_started`]) and tells through the say
-//!   service's socket ([`say`]) as lamp-tasks' skills do, never through the
+//!   service's socket ([`say`]) as pai-tasks' skills do, never through the
 //!   coordinator's own queue (Heron's P1 on #7782). The worker lives for one
 //!   cycle: a mute or a hand's sleep ends it and the next cycle starts a new
 //!   one (Heron's P2 on #7782), so the list is kept in [`FILE`] and read by
 //!   each new worker.
-//! - **The file:** `/run/lampos-voice/watches.json`, 0600, on tmpfs (gone at
+//! - **The file:** `/run/pai-voice/watches.json`, 0600, on tmpfs (gone at
 //!   a reboot): facts only (kind, level or time, when it ends), no names, no
 //!   words said, no face ids. Written whole beside itself and moved over it
 //!   on every take, stop and fire. One that cannot be read is no watches and
@@ -38,7 +38,7 @@
 //! - **Nothing is said while the lamp may not speak.** `pause` and the
 //!   quiet are the say service's own gates; the Policy's are not asked there
 //!   (`docs/skills.md`), so the watcher asks for itself ([`may_speak`]): not
-//!   in the private room (`LAMP_PRIVATE_ROOM`), not while Expression says the
+//!   in the private room (`PAI_PRIVATE_ROOM`), not while Expression says the
 //!   lamp is asleep. While it may not: a LEVEL fact (air, sitting, a time)
 //!   keeps watching and is told when the lamp may; an EDGE fact (someone
 //!   came, left, turned) is over and unsaid, since telling it later would be
@@ -73,7 +73,7 @@ const SUBSCRIBER: &str = "voice_watch";
 /// The longest a read waits before the clock is looked at.
 const READ_WITHIN: Duration = Duration::from_millis(200);
 /// How long a face must be gone to be "away", and in view to be "arrived":
-/// as the developer door counts them (`lamp-control`'s `watch.rs`).
+/// as the developer door counts them (`pai-control`'s `watch.rs`).
 pub const ABSENT_FOR_US: u64 = 3_000_000;
 pub const LEFT_AFTER_US: u64 = 5_000_000;
 /// The CO₂ levels a watch may name, in ppm.
@@ -353,8 +353,8 @@ pub static WATCHES: Mutex<Watches> = Mutex::new(Watches {
 });
 
 /// Where the watches are kept: on the voice's own runtime folder
-/// (`RuntimeDirectory=lampos-voice`, 0700), tmpfs.
-pub const FILE: &str = "/run/lampos-voice/watches.json";
+/// (`RuntimeDirectory=pai-voice`, 0700), tmpfs.
+pub const FILE: &str = "/run/pai-voice/watches.json";
 
 /// A test's own file: a test never writes under `/run`.
 #[cfg(test)]
@@ -384,7 +384,7 @@ fn save() {
         Err(poisoned) => poisoned.into_inner().to_json(),
     };
     if let Err(error) = write_whole(&path, &kept) {
-        eprintln!("lamp-voice: watches not kept: {error}");
+        eprintln!("pai-voice: watches not kept: {error}");
     }
 }
 
@@ -411,7 +411,7 @@ fn load(path: &std::path::Path, now_us: u64) -> Vec<Watch> {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(error) => {
-            eprintln!("lamp-voice: watches file not read, none taken up: {error}");
+            eprintln!("pai-voice: watches file not read, none taken up: {error}");
             return Vec::new();
         }
     };
@@ -421,7 +421,7 @@ fn load(path: &std::path::Path, now_us: u64) -> Vec<Watch> {
     {
         Some(list) => list,
         None => {
-            eprintln!("lamp-voice: watches file is not the shape it is kept in, none taken up");
+            eprintln!("pai-voice: watches file is not the shape it is kept in, none taken up");
             Vec::new()
         }
     }
@@ -449,11 +449,11 @@ pub fn forget_all() {
         && let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        eprintln!("lamp-voice: watches file not removed: {error}");
+        eprintln!("pai-voice: watches file not removed: {error}");
     }
 }
 
-/// The worker's start with `LAMP_WATCH` on: the watches of the cycle before
+/// The worker's start with `PAI_WATCH` on: the watches of the cycle before
 /// are taken up and the watcher runs, so one taken before a mute or a sleep
 /// is still told after it.
 pub fn resume() {
@@ -668,12 +668,12 @@ pub fn ensure_started() -> bool {
             // The cycle before's watches, before the thread reads any.
             let kept = restore(pai_ipc::monotonic_us());
             if kept > 0 {
-                eprintln!("lamp-voice: {kept} watches taken up from the cycle before");
+                eprintln!("pai-voice: {kept} watches taken up from the cycle before");
             }
             start_on(&bus, socket())
         });
         if let Err(error) = &started {
-            eprintln!("lamp-voice: watches are off: {error}");
+            eprintln!("pai-voice: watches are off: {error}");
         }
         started.is_ok()
     })
@@ -686,7 +686,7 @@ pub fn start_on(bus: &Bus, say_socket: PathBuf) -> std::io::Result<thread::JoinH
     let activity = bus.subscribe_typed(RoomActivity::TOPIC, SUBSCRIBER, RoomActivity::TYPE)?;
     let again = Bus::from_environment().ok();
     thread::Builder::new()
-        .name("lamp-voice-watch".into())
+        .name("pai-voice-watch".into())
         .spawn(move || run_watcher(faces, air, activity, again, say_socket))
 }
 
@@ -784,10 +784,10 @@ fn say(path: &std::path::Path, note: &str) {
     let line = note_line(note);
     let path = path.to_path_buf();
     let _ = thread::Builder::new()
-        .name("lamp-voice-watch-say".into())
+        .name("pai-voice-watch-say".into())
         .spawn(move || {
             let outcome = say_at(&path, &line);
-            eprintln!("lamp-voice: a watch: {outcome}");
+            eprintln!("pai-voice: a watch: {outcome}");
         });
 }
 

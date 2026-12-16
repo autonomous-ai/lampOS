@@ -1,4 +1,4 @@
-//! `lamp-voice probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire]`:
+//! `pai-voice probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire]`:
 //! the second route's candidate services timed from where it runs, for the
 //! A/B against Gemini Live (the owner, 19 Oct). Each run asks every
 //! candidate in turn:
@@ -8,7 +8,7 @@
 //!   OpenRouter, DeepSeek V4.1 Flash's 17 October snapshot and Gemini 3.6
 //!   Flash (and `openrouter_model` if it is another), each thinking least;
 //!   and on DeepSeek's own API each model its `/models` lists, thinking off
-//!   and on; and with `deepseek_base_url` (or `LAMP_SECOND_DEEPSEEK_BASE_URL`),
+//!   and on; and with `deepseek_base_url` (or `PAI_SECOND_DEEPSEEK_BASE_URL`),
 //!   DeepSeek through the relay with the relay's credential, thinking off
 //!   (#1934). The character of `provider.json` and one fixed question; with
 //!   `--look`, once more with that JPEG as the question's picture (an image
@@ -23,7 +23,7 @@
 //! OpenRouter's and DeepSeek's keys are the unit's credentials
 //! (`openrouter.key`, `deepseek.key` in `CREDENTIALS_DIRECTORY`): run it as
 //! `systemd-run --pty -p LoadCredential=openrouter.key:… -p
-//! LoadCredential=deepseek.key:… lamp-voice probe-cascade …`. A candidate
+//! LoadCredential=deepseek.key:… pai-voice probe-cascade …`. A candidate
 //! without its key is left out, saying so.
 //!
 //! It prints milliseconds and counts only: never the words asked, heard or
@@ -37,7 +37,7 @@
 //! relay reaches the address the voice would: near where the routes name one and the voice
 //! may route that service (`worker::relay_routable`), else its normal
 //! address; an address the unit's environment gives
-//! (`LAMP_SECOND_*_BASE_URL`) is pinned and never routed. Each such arm's
+//! (`PAI_SECOND_*_BASE_URL`) is pinned and never routed. Each such arm's
 //! run line ends `relay=near`, `relay=normal` or `relay=pinned` and the
 //! host it reached, never a path or a key ([`Relay`]).
 //!
@@ -89,7 +89,7 @@ pub const SEARCH_QUESTION: &str = "What's the weather in Ho Chi Minh City today?
 pub const SEARCH_QUERY: &str = "Ho Chi Minh City weather today";
 /// The sentence every voice says: a short first clause, as the route asks.
 pub const SENTENCE: &str = "Sure, I can help with that.";
-/// The biggest picture a look sends (`LAMP_LOOK_FULL`'s bound).
+/// The biggest picture a look sends (`PAI_LOOK_FULL`'s bound).
 const MOST_JPEG: u64 = 184 * 1024;
 /// The most of DeepSeek's models probed.
 const MOST_MODELS: usize = 8;
@@ -310,7 +310,7 @@ pub enum Relay {
     Near(String),
     /// The service's normal address: `second.json`'s.
     Normal(String),
-    /// The address the unit's environment gave (`LAMP_SECOND_*_BASE_URL`):
+    /// The address the unit's environment gave (`PAI_SECOND_*_BASE_URL`):
     /// never routed.
     Pinned(String),
 }
@@ -377,7 +377,7 @@ pub async fn relay_routes(config: &SecondConfig, on: bool) -> Routes {
 /// environment over the file, for `--wire`, whose requests are made by hand.
 pub async fn relay_routes_at(second_config: &Path) -> io::Result<Routes> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     Ok(relay_routes(&config, true).await)
 }
 
@@ -393,7 +393,7 @@ fn relay_for(normal: &str, pinned: bool, routable: bool, near: Option<&String>) 
 }
 
 /// DeepSeek through the relay (`deepseek_base_url`), as the route's
-/// `LAMP_SECOND_CHAT=deepseek` reaches it; `None` without one.
+/// `PAI_SECOND_CHAT=deepseek` reaches it; `None` without one.
 pub fn deepseek_relay(config: &SecondConfig, routes: &Routes) -> Option<Relay> {
     let base = config.hosted.deepseek_base_url.as_deref()?;
     let route = RouteFlags {
@@ -422,7 +422,7 @@ pub fn speech_relay(config: &SecondConfig, routes: &Routes) -> Relay {
 }
 
 /// The route's own Gemini's relay (`gemini_base_url`) with `key`, as
-/// `LAMP_SECOND_CHAT=gemini` or `LAMP_SECOND_SPEECH=gemini` reaches it.
+/// `PAI_SECOND_CHAT=gemini` or `PAI_SECOND_SPEECH=gemini` reaches it.
 pub fn gemini_relay(config: &SecondConfig, routes: &Routes, key: &Key) -> Relay {
     let route = RouteFlags {
         chat: Some(ChatRoute::Gemini),
@@ -459,7 +459,7 @@ fn deepseek_relay_arm(
     )))
 }
 
-/// The probe, as `lamp-voice probe-cascade` runs it.
+/// The probe, as `pai-voice probe-cascade` runs it.
 pub async fn run(
     provider_config: &Path,
     second_config: &Path,
@@ -469,9 +469,9 @@ pub async fn run(
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     // The unit's environment over the file, as the worker reads it: a
-    // drop-in's LAMP_SECOND_DEEPSEEK_BASE_URL is then probed too (#1934).
+    // drop-in's PAI_SECOND_DEEPSEEK_BASE_URL is then probed too (#1934).
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     // The relay's near addresses, as the voice unit's environment asks.
     let routes = relay_routes(&config, true).await;
     let picture = look
@@ -486,7 +486,7 @@ pub async fn run(
         })
         .transpose()?;
     let none: net::Declare = Arc::new(Vec::new);
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let left_out = |what: &str, error: &io::Error| {
         println!("{what}: left out: {error}");
     };

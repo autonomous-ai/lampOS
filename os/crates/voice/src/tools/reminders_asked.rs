@@ -1,5 +1,5 @@
 //! A line that is only a plain question about the person's reminders calls
-//! `list_reminders` (always on; it was `LAMP_REMINDERS_ASKED`, on in the
+//! `list_reminders` (always on; it was `PAI_REMINDERS_ASKED`, on in the
 //! product). On lamp-52e6 on 9 Nov (build
 //! 10972, the product unit, played lines), "Lamp, what reminders do I
 //! have?" was answered in words with no call in 2 of 8 asks, with nothing
@@ -20,7 +20,7 @@ use crate::second_provider::net::{Force, Forced, Message};
 /// The removed switch's name, kept only as the journal's tag and for the
 /// second route's and `process.rs`'s code that still names it; it is
 /// read nowhere.
-pub const ENVIRONMENT: &str = "LAMP_REMINDERS_ASKED";
+pub const ENVIRONMENT: &str = "PAI_REMINDERS_ASKED";
 
 /// Always on: the switch was removed, as the product's unit had it on.
 pub fn on() -> bool {
@@ -200,7 +200,7 @@ pub(crate) fn declined_line(request: u64, messages: &[Message]) -> Option<String
         _ => "two_asks",
     };
     Some(format!(
-        "lamp-voice second: request {request}: round 1: not forced to {LIST}: read={reading} refused={refused} words={} asks={} outside={} first_outside_at={} ({ENVIRONMENT})",
+        "pai-voice second: request {request}: round 1: not forced to {LIST}: read={reading} refused={refused} words={} asks={} outside={} first_outside_at={} ({ENVIRONMENT})",
         read.words,
         read.asks,
         read.outside,
@@ -434,7 +434,7 @@ mod tests {
                 line(said).as_deref(),
                 Some(
                     format!(
-                        "lamp-voice second: request 7: round 1: not forced to list_reminders: {why} (LAMP_REMINDERS_ASKED)"
+                        "pai-voice second: request 7: round 1: not forced to list_reminders: {why} (PAI_REMINDERS_ASKED)"
                     )
                     .as_str()
                 ),

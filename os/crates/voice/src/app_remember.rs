@@ -1,24 +1,24 @@
 //! The writer of an installed app's facts (#7415, C166, `docs/apps.md`,
-//! "What an app tells Lamp's memory"). lamp-control checks an app's
+//! "What an app tells Lamp's memory"). pai-control checks an app's
 //! `apps.remember` (its grant, its words, the lamp not private, the rate,
-//! `LAMP_APP_REMEMBER`) and tells it here on `apps/remember`; the voice keeps
+//! `PAI_APP_REMEMBER`) and tells it here on `apps/remember`; the voice keeps
 //! it for the lamp's known person, never another and never the room, and
 //! says how it went on `apps/remembered`. The owner may go by two memory ids
 //! (a typed "Minh Nguyen" whose face was kept as "Minh", 30 Oct): the face's
 //! is tried first, as the person's own memory is keyed by it, then each other
 //! in turn while memory answers `not_known` ([`owners_face_first`], [`keep`]).
-//! A removed app's facts are lamp-control's to forget, on memory's forget
+//! A removed app's facts are pai-control's to forget, on memory's forget
 //! socket.
 //!
-//! No switch of its own: nothing is told here unless lamp-control's
-//! `LAMP_APP_REMEMBER` is on. The journal says the app and how it went,
+//! No switch of its own: nothing is told here unless pai-control's
+//! `PAI_APP_REMEMBER` is on. The journal says the app and how it went,
 //! never a word of the fact.
 use pai_msgs::app_fact::{self, AppRemember, AppRemembered};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// How long memory may take with one fact: inside lamp-control's 2.5 s wait.
+/// How long memory may take with one fact: inside pai-control's 2.5 s wait.
 const MEMORY_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// Memory's request that keeps `fact` for `person`.
@@ -109,7 +109,7 @@ pub fn keep(
 /// ([`owners_face_first`]). A part that can't start is said.
 pub fn start(root: &Path, memory: PathBuf, owners: fn() -> Vec<String>) {
     let Ok(bus) = pai_bus::Bus::new(root) else {
-        eprintln!("lamp-voice: no app's fact is kept: the bus can't be reached");
+        eprintln!("pai-voice: no app's fact is kept: the bus can't be reached");
         return;
     };
     let facts = bus.subscribe(AppRemember::TOPIC, "voice");
@@ -129,32 +129,32 @@ pub fn start(root: &Path, memory: PathBuf, owners: fn() -> Vec<String>) {
                                     crate::tools::exchange(&memory, line, MEMORY_WITHIN)
                                 });
                                 eprintln!(
-                                    "lamp-voice: app {}: a fact for the known person: {}",
+                                    "pai-voice: app {}: a fact for the known person: {}",
                                     went.app, went.outcome
                                 );
                                 if let Err(error) =
                                     said.publish_json(pai_ipc::monotonic_us(), &went)
                                 {
                                     eprintln!(
-                                        "lamp-voice: app {}: how its fact went was not told: {error}",
+                                        "pai-voice: app {}: how its fact went was not told: {error}",
                                         went.app
                                     );
                                 }
                             }
                             Ok(None) => {}
                             Err(error) => {
-                                eprintln!("lamp-voice: apps/remember can't be read: {error}");
+                                eprintln!("pai-voice: apps/remember can't be read: {error}");
                                 std::thread::sleep(Duration::from_secs(1));
                             }
                         }
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-voice: no app's fact is kept: {error}");
+                eprintln!("pai-voice: no app's fact is kept: {error}");
             }
         }
         (Err(error), _) | (_, Err(error)) => {
-            eprintln!("lamp-voice: no app's fact is kept: {error}");
+            eprintln!("pai-voice: no app's fact is kept: {error}");
         }
     }
 }

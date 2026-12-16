@@ -191,4 +191,16 @@ said=$(HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PAT
   bash -s -- --mujoco < "$tools/native-sim.sh" 2>&1) || fail "--mujoco with no world ended the start" "$said"
 case $said in *"--mujoco is OFF"*) ;; *) fail "--mujoco off not said" "$said" ;; esac
 case $(ran "$said") in *--mujoco*) fail "a bare --mujoco reached lamp-sim" "$said" ;; esac
+# Signed-out rehearsal: drafts return 404, RCs sort numerically, then the final wins.
+mv "$work/made/$name/lamp-sim" "$work/made/$name/pai-sim"
+printf '#!/bin/sh\necho "new $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/pai-sim"
+printf '0.1.113rc9\n0.1.113rc10\n0.1.113\n0.1.114rc1\n' > "$work/fake/tags"
+printf '0.1.113rc9\n0.1.113rc10\n' > "$work/fake/released"
+said=$(fetch good) || fail "public candidate" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113rc10" ] || fail "candidate order" "$said"
+echo 0.1.113 >> "$work/fake/released"
+said=$(fetch good) || fail "public final" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113" ] || fail "final order" "$said"
+said=$(fetch good --from=physical-ai-sdk-0.1.113rc9) || fail "explicit candidate" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113rc9" ] || fail "explicit tag" "$said"
 echo "native-sim-test: ok"

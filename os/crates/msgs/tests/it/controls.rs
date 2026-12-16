@@ -359,7 +359,7 @@ fn base_feedback_needs_ready_observed_contact_and_matching_hold_tier() {
     value.check().unwrap();
 }
 
-/// `LAMP_PRIVACY_CONTROLS=no-slide`: Controls says no slide is wired. The
+/// `PAI_PRIVACY_CONTROLS=no-slide`: Controls says no slide is wired. The
 /// marker is left out when false, so other states keep their bytes, and it
 /// never comes with slide evidence.
 #[test]

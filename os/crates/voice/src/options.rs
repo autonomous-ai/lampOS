@@ -94,7 +94,7 @@ impl FromStr for Microphone {
 /// Where the capture worker gets the microphone's sound. `Board`, the default and
 /// every product unit's, is the ALSA device of the chosen [`Microphone`]. `Bus` is
 /// `--microphone-device bus:mic1`, for a developer's computer: the sound a
-/// `lamp-sim --microphone` publishes on the bus topic `mic1/audio` (one open of the
+/// `pai-sim --microphone` publishes on the bus topic `mic1/audio` (one open of the
 /// host's microphone, the same on Linux and a Mac). Nothing but `bus:mic1` is accepted.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MicrophoneDevice {
@@ -191,7 +191,7 @@ fn refuse_bus_microphone_with_bus_audio(
     if device == MicrophoneDevice::Bus && audio_on {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "--microphone-device bus:mic1 reads mic1/audio, which LAMP_BUS_AUDIO=on would publish too: leave LAMP_BUS_AUDIO off",
+            "--microphone-device bus:mic1 reads mic1/audio, which PAI_BUS_AUDIO=on would publish too: leave PAI_BUS_AUDIO off",
         ));
     }
     Ok(())
@@ -252,7 +252,7 @@ impl FromStr for ReferenceClock {
 
 /// Endpoint experiment. `smart-turn` confirms the baseline detector's pauses
 /// (V1-baseline or duplex, which share it) with the
-/// separate `lamp-turn-end` process and its pinned model, both
+/// separate `pai-turn-end` process and its pinned model, both
 /// installed beside this executable, and keeps the silence window as the
 /// fallback for every pause without a usable verdict. It is never a default.
 ///
@@ -459,7 +459,7 @@ pub struct DirectedOptions {
     /// waits for the rest before it ends (`--call-wait-ms`), in 10 ms
     /// blocks (#782). None, the default: it ends as any other. Longer than
     /// the end-of-speech wait, 3 s at most; it needs the bus, where the
-    /// lamp's name is heard (`LAMP_BUS=on` and `lamp-name`).
+    /// lamp's name is heard (`PAI_BUS=on` and `pai-name`).
     pub call_wait_blocks: Option<u16>,
     /// Optional diagnostic reference for room and sent-audio statistics.
     /// Retained for existing service command lines. Never gates speech.
@@ -487,7 +487,7 @@ impl DirectedOptions {
     /// its exact previous device and arguments; no extra process or I/O.
     /// The capture worker's argv. `stop_words`: what each frame also
     /// carries for the stop words, unless it is the canceller's output
-    /// (`LAMP_STOP_WORDS_SOURCE`, #1047 and #828).
+    /// (`PAI_STOP_WORDS_SOURCE`, #1047 and #828).
     pub fn capture_arguments(
         self,
         diagnostic_directory: Option<PathBuf>,
@@ -847,7 +847,7 @@ impl SessionOptions {
         let directed = DirectedOptions::parse(&remaining)?;
         refuse_bus_microphone_with_bus_audio(
             directed.microphone_device,
-            std::env::var(crate::bus_out::AUDIO_ENVIRONMENT)
+            pai_env::var(crate::bus_out::AUDIO_ENVIRONMENT)
                 .ok()
                 .as_deref()
                 == Some("on"),
@@ -881,7 +881,7 @@ pub struct AudioWorkerOptions {
     pub reference_recovery: ReferenceRecovery,
     pub echo_reference: EchoReference,
     /// Capture only: what each frame also carries for the stop words
-    /// (`LAMP_STOP_WORDS_SOURCE`). The block as the microphone recorded it,
+    /// (`PAI_STOP_WORDS_SOURCE`). The block as the microphone recorded it,
     /// before the canceller (`--raw-blocks`, #1047), or the canceller's
     /// linear output (`--linear-blocks`, #828). With the canceller's
     /// output, nothing more and no flag.
@@ -1036,7 +1036,7 @@ mod hand_option_tests {
             "--controls-mute",
             "/private/voice/mute.json",
             "--controls-bus-root",
-            "/run/lampos-bus",
+            "/run/pai-bus",
         ])
         .unwrap();
         both.validate_serve().unwrap();
@@ -2290,7 +2290,7 @@ mod early_end_tests {
         DirectedOptions::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    /// What lamp-4ace's unit passes today (`deploy/lamp-4ace/lamp-voice.service`),
+    /// What lamp-4ace's unit passes today (`deploy/lamp-4ace/pai-voice.service`),
     /// less the provider configuration and the output directory.
     const LAMP: [&str; 18] = [
         "--noise-suppression",

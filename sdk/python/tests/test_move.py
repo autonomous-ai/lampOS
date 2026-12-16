@@ -501,7 +501,12 @@ def test_a_folder_apps_moves_are_named_after_its_folder_or_its_app(monkeypatch, 
     monkeypatch.setenv("LAMP_APP", "curtain-call")  # deployed: the app's own name on the robot
     assert pai.client.program_move_name() == "curtain-call"
     assert pai.deployed() == "curtain-call"
+    monkeypatch.setenv("PAI_APP", "new-app")
+    assert pai.deployed() == pai.client.program_move_name() == "new-app"
+    monkeypatch.setenv("PAI_APP", "")
+    assert pai.deployed() is None and pai.client.program_move_name() == "peek"
     monkeypatch.delenv("LAMP_APP")
+    monkeypatch.delenv("PAI_APP")
     assert pai.deployed() is None
 
 

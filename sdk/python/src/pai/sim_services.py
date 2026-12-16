@@ -35,14 +35,14 @@ SKILL_NAME_SAID = "name is the skill's: 1 to 64 lowercase letters, digits and hy
 SKILL_MOST_FILES = 512
 SKILL_MOST_BYTES = 1024 * 1024
 
-SOCKETS = {  # what lamp/socket reaches (services.rs Sockets::streams), each the service it carries
-    "/run/lampos-say/say.sock": "voice/say",
-    "/run/lampos-actions/call.sock": "actions/call",
-    "/run/lampos-skills/call.sock": "skills/call",
-    "/run/lampos-schedule/call.sock": "schedule/call",
-    "/run/lampos-eyes/who.sock": "eyes/who",
-    "/run/lampos-tasks/request.sock": "tasks/call",
-    "/run/lampos-tasks/think.sock": "think/fast",
+SOCKETS = {  # what robot/socket reaches (services.rs Sockets::streams), each the service it carries
+    "/run/pai-say/say.sock": "voice/say",
+    "/run/pai-actions/call.sock": "actions/call",
+    "/run/pai-skills/call.sock": "skills/call",
+    "/run/pai-schedule/call.sock": "schedule/call",
+    "/run/pai-eyes/who.sock": "eyes/who",
+    "/run/pai-tasks/request.sock": "tasks/call",
+    "/run/pai-tasks/think.sock": "think/fast",
 }
 
 DANCE = {
@@ -135,7 +135,7 @@ class SimServices:
             ("schedule/call", self._schedule),
             ("eyes/who", self._who),
             ("tasks/call", self._tasks),
-            ("lamp/socket", self._socket),
+            ("robot/socket", self._socket),
             ("skills/check", self._check),
             ("skills/push", self._push),
             ("skills/list", self._list),
@@ -187,8 +187,10 @@ class SimServices:
         path = request.get("path")
         if not isinstance(path, str) or not path.startswith("/"):
             raise RuntimeError("path is the socket's absolute path")
+        if path.startswith("/run/lampos-"):
+            path = "/run/pai-" + path.removeprefix("/run/lampos-")
         if path not in SOCKETS:
-            raise RuntimeError(f"{path}: lamp/socket reaches only the kit's sockets: {', '.join(SOCKETS)}")
+            raise RuntimeError(f"{path}: robot/socket reaches only the kit's sockets: {', '.join(SOCKETS)}")
         if "line" not in request:
             raise RuntimeError("line is what to send: JSON, or a string sent as it is")
         line = request["line"]
@@ -236,4 +238,4 @@ class SimServices:
         with self._lock:
             if self._pushed.pop(name, None) is None:
                 return {"ok": False, "error": f"no skill {name} was pushed from the developer kit"}
-        return {"ok": True, "said": f"removed {name}: a running lamp-skills lets it go within 2 s"}
+        return {"ok": True, "said": f"removed {name}: a running pai-skills lets it go within 2 s"}

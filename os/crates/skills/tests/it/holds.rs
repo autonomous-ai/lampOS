@@ -1,4 +1,4 @@
-//! A long held trigger kept across a short restart of lamp-skills
+//! A long held trigger kept across a short restart of pai-skills
 //! (`src/holds.rs`, `docs/skills.md`, "A hold kept across a restart"): each
 //! update restarts the program, and a 50-minute sitting began again at
 //! every one. A restart is a new [`Engine`] reading what the old one kept on
@@ -521,7 +521,7 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
     let stale = r#"{"tools":[{"name":"old_wave","description":"Gone in the update."}]}"#;
     fs::write(tools.join("tools.json"), stale).unwrap();
     let _running = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args([
                 "--dir".as_ref(),
                 skills.as_os_str(),

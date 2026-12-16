@@ -57,6 +57,27 @@ let e = get(E).as_deref() == Some("on");
 ''', PAGE: "| LAMP_E | x | x | x | x | x | x | x | setting |\n"},
                      "LAMP_A", "LAMP_B", "LAMP_C", "LAMP_D_PATH", "LAMP_E")
 
+    def test_rename_only_and_genuine_additions(self):
+        self.compare({SRC + "main.rs": 'let a = flag("PAI_OLD");'})
+        self.compare({SRC + "main.rs": 'flag("PAI_OLD"); flag("PAI_NEW"); flag("LAMP_OTHER");'},
+                     "PAI_NEW", "LAMP_OTHER")
+
+    def test_updater_names_are_not_migrated(self):
+        self.commit({SRC + "main.rs": 'flag("LAMP_UPDATE_AUTO"); flag("LAMP_UPDATE_AUTO_SAY");'})
+        self.compare({SRC + "main.rs": 'flag("PAI_UPDATE_AUTO"); flag("PAI_UPDATE_AUTO_SAY");'},
+                     "PAI_UPDATE_AUTO")
+
+    def test_both_installed_prefixes(self):
+        self.compare({SRC + "more.rs": 'let a = flag("PAI_ONE");',
+                      SRC + "run.sh": 'test "$PAI_TWO" = on',
+                      "os/deploy/product/pai-voice.service": "Environment=PAI_THREE=off LAMP_FOUR=true"},
+                     "PAI_ONE", "PAI_TWO", "PAI_THREE", "LAMP_FOUR")
+
+    def test_renamed_setting_is_a_value_until_read_as_a_switch(self):
+        self.compare({PAGE: "| PAI_REGION | country | x | x | x | x | x | x | setting |\n",
+                      SRC + "more.rs": 'let region = var("PAI_REGION");'})
+        self.compare({SRC + "more.rs": 'let region = on("PAI_REGION");'}, "PAI_REGION")
+
     def test_shell(self):
         self.compare({SRC + "launch.sh": 'if [ "$LAMP_MODE" = on ]; then run "$LAMP_LOG_DIR"; fi'},
                      "LAMP_MODE")

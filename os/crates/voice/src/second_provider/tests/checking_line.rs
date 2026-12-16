@@ -1,4 +1,4 @@
-//! `LAMP_SECOND_CHECKING_LINE` (#4684): a round with no words of its own
+//! `PAI_SECOND_CHECKING_LINE` (#4684): a round with no words of its own
 //! that begins a search is begun with the lamp's own "Let me check.", and
 //! the next round is told it was said; never beside the model's own words,
 //! for a call that isn't a search, or with the switch off.

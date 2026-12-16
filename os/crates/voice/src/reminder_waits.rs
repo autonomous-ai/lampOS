@@ -1,20 +1,20 @@
-//! `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a due
+//! `PAI_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a due
 //! reminder whose skill the Policy holds waits for the Policy's say, not for
 //! the voice's own [`crate::say::SKILL_WAITS_US`].
 //!
-//! On lamp-dbda's A/B that night (build 17042, `lamp-policy --gate
-//! --gate-by-rule`, `LAMP_SKILLS_ASK=policy`), a timer came due during room
+//! On lamp-dbda's A/B that night (build 17042, `pai-policy --gate
+//! --gate-by-rule`, `PAI_SKILLS_ASK=policy`), a timer came due during room
 //! talk:
 //! 1. The reminders skill asked the Policy, and the Policy answered `wait`:
 //!    someone was talking.
-//! 2. lamp-skills dropped the run, so nothing asked the voice for the
+//! 2. pai-skills dropped the run, so nothing asked the voice for the
 //!    reminder.
 //! 3. After 10 s the voice said it itself, over the talk. It was cut, and
 //!    said again later: 12.8 s from due to spoken, against 2.7 s without
 //!    the gate.
 //!
 //! With the switch:
-//! - lamp-skills asks the Policy again about a reminder it holds.
+//! - pai-skills asks the Policy again about a reminder it holds.
 //! - The Policy holds a reminder only while the voice listens, thinks or
 //!   speaks, or within 3 s after it stopped or a line was heard
 //!   (`pai_policy::moment::REMINDER_QUIET`).
@@ -47,8 +47,8 @@ pub fn on() -> bool {
 pub const POLICY_WAITS_AT_MOST_US: u64 = 120_000_000;
 
 /// How long the Policy's `wait` holds a reminder after it was given.
-/// lamp-skills asks again every 2 s while the Policy holds it
-/// (`lamp-skills`' `ASK_AGAIN`), so a hold not renewed in this long means
+/// pai-skills asks again every 2 s while the Policy holds it
+/// (`pai-skills`' `ASK_AGAIN`), so a hold not renewed in this long means
 /// the Policy or the skill is gone. Then the voice's own 10 s stand.
 pub const HOLD_LIVES_US: u64 = 6_000_000;
 
@@ -175,7 +175,7 @@ impl Watch {
             Ok(watch) => Some(watch),
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: a reminder cannot wait for the Policy, so its own 10 s stand: {error}"
+                    "pai-voice: a reminder cannot wait for the Policy, so its own 10 s stand: {error}"
                 );
                 None
             }
@@ -233,7 +233,7 @@ impl Watch {
 /// clock at `now`, judged as the bus judges a stamp ([`Header::stamp_clock`]):
 /// - its `at_us`, when its `clock` says that is this boot's CLOCK_MONOTONIC;
 /// - else by its wall clock's age (`at_unix_ms`), which the parts share. The
-///   Policy's `at_us` is its time since it started, and lamp-skills' is 1,
+///   Policy's `at_us` is its time since it started, and pai-skills' is 1,
 ///   so neither is read as this clock.
 ///
 /// Never later than `now`; `None` for another boot's stamp, or one older than
@@ -362,7 +362,7 @@ mod tests {
             away_min: None,
             there_s: None,
         };
-        // lamp-skills stamps 1, as it does on the lamp.
+        // pai-skills stamps 1, as it does on the lamp.
         asks.publish_json(1, &ask).unwrap();
         let wait = Decision {
             about: "moment".into(),

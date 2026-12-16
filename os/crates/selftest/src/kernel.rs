@@ -476,7 +476,7 @@ mod tests {
             "2,9,1,-;EXT4-fs error (device sda1): ext4_find_entry:1455: inode #2: comm ls: reading directory lblock 0",
             "2,10,2,-;EXT4-fs (sda1): Remounting filesystem read-only",
             "3,11,3,-;blk_update_request: I/O error, dev sda, sector 2048 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0",
-            "3,12,4,-;INFO: task lamp-voice:812 blocked for more than 120 seconds.",
+            "3,12,4,-;INFO: task pai-voice:812 blocked for more than 120 seconds.",
         ]);
         assert_eq!(heard.blocked_other, 1);
         let result = storage(&Ok(heard));

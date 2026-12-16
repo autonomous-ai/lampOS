@@ -113,7 +113,7 @@ voice_turn_taking() {
     token=${token#\"}; token=${token%\"}
     # An arbitrary environment expansion could inject more options at launch.
     # The product session path is the only reviewed substitution here.
-    [[ $token != *'$'* || $token == '/var/lib/lampOS/voice/sessions/${INVOCATION_ID}' ]] || return 1
+    [[ $token != *'$'* || $token == '/var/lib/pai/voice/sessions/${INVOCATION_ID}' ]] || return 1
     args[i]=$token
   done
   [[ ${args[0]} == "$expected" && ${args[1]:-} == serve \
@@ -138,12 +138,12 @@ voice_turn_taking() {
   [[ $seen == 1 ]] || return 1
   printf '%s\n' "$policy"
 }
-UNITS=(lamp-eyes.service lamp-cloud.service lamp-voice.service)
-ROOTS=(/var/lib/lampos-setup /var/lib/lampos-eyes /var/lib/lampOS/voice/onboarding /etc/lampOS/person /etc/lampOS/setup /var/lib/lampos-cloud/onboarding-done /var/lib/lampos-cloud/onboarding-step)
+UNITS=(pai-eyes.service pai-cloud.service pai-voice.service)
+ROOTS=(/var/lib/pai-setup /var/lib/pai-eyes /var/lib/pai/voice/onboarding /etc/pai/person /etc/pai/setup /var/lib/pai-cloud/onboarding-done /var/lib/pai-cloud/onboarding-step)
 binary_path() {
-  case $1 in lamp-voice.service) printf /opt/lampOS/voice/current/lamp-voice ;;
-    lamp-eyes.service) printf /opt/lampOS/eyes/current/lamp-eyes ;;
-    lamp-cloud.service) printf /opt/lampOS/cloud/current/lamp-cloud ;; esac
+  case $1 in pai-voice.service) printf /opt/pai/voice/current/pai-voice ;;
+    pai-eyes.service) printf /opt/pai/eyes/current/pai-eyes ;;
+    pai-cloud.service) printf /opt/pai/cloud/current/pai-cloud ;; esac
 }
 legacy_inactive() {
   local state load
@@ -169,7 +169,7 @@ stop_unit() {
 }
 start_unit() {
   local unit=$1 expected=$2 n state pid observed
-  [[ $unit != lamp-cloud.service ]] || legacy_inactive
+  [[ $unit != pai-cloud.service ]] || legacy_inactive
   sys --no-block start "$unit"
   for ((n=0; n<30; n++)); do
     state=$(show "$unit" ActiveState)
@@ -179,13 +179,13 @@ start_unit() {
       observed=$(sha "$(device "/proc/$pid/exe")")
       [[ $observed == "$expected" ]] || fail "running binary SHA mismatch: $unit"
       if [[ $ACTION == apply ]]; then
-        if [[ $unit == lamp-cloud.service ]]; then
-          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_CLOUD=on' >/dev/null \
+        if [[ $unit == pai-cloud.service ]]; then
+          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'PAI_CLOUD=on' >/dev/null \
             || fail 'cloud gate absent in running Cloud'
-          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'STATE_DIRECTORY=/var/lib/lampos-cloud' >/dev/null \
+          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'STATE_DIRECTORY=/var/lib/pai-cloud' >/dev/null \
             || fail 'unexpected running Cloud state directory'
         else
-          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'LAMP_ONBOARDING_WALK_V2=on' >/dev/null \
+          tr '\0' '\n' <"$(device "/proc/$pid/environ")" | grep -x 'PAI_ONBOARDING_WALK_V2=on' >/dev/null \
             || fail "walk gate absent in running $unit"
         fi
       fi
@@ -222,7 +222,7 @@ keep_journal() {
   local file
   file=$(mktemp "$STATE/posttrial/journal-$(date -u +%Y%m%dT%H%M%SZ)-$$.XXXXXX")
   if ! "$JOURNALCTL" --no-pager -o short-iso-precise --since "@$(cat "$STATE/start-unix-s")" \
-    -u lamp-voice.service -u lamp-eyes.service -u lamp-cloud.service >"$file" 2>"$file.stderr"; then
+    -u pai-voice.service -u pai-eyes.service -u pai-cloud.service >"$file" 2>"$file.stderr"; then
     printf 'journal unavailable; partial output retained\n' >"$file.unavailable"
   fi
 }
@@ -271,7 +271,7 @@ if [[ $ACTION == apply ]]; then
   cp "$0" "$STATE/kit.sh"; chmod 500 "$STATE/kit.sh"
   sha "$STATE/kit.sh" >"$STATE/kit.sha256"
   printf '%s\n' "${ROOTS[@]}" >"$STATE/state-roots.txt"
-  for file in BUILD_HEAD SHA256SUMS lamp-voice lamp-eyes lamp-cloud; do
+  for file in BUILD_HEAD SHA256SUMS pai-voice pai-eyes pai-cloud; do
     [[ -f $BUNDLE/$file && ! -L $BUNDLE/$file ]] || fail "bundle file missing or linked: $file"
     [[ $(stat_value uid "$BUNDLE/$file") == "$(id -u)" ]] || fail 'bundle files must belong to the operator root'
     mode=$(stat_value mode "$BUNDLE/$file")
@@ -284,10 +284,10 @@ if [[ $ACTION == apply ]]; then
   while read -r digest file extra; do
     [[ $digest =~ ^[a-f0-9]{64}$ && -z ${extra:-} ]] || fail 'invalid supplied SHA256SUMS'
     case $file in
-      lamp-voice) [[ $voice_seen == 0 ]] || fail 'duplicate binary pin'; voice_seen=1 ;;
-      lamp-eyes) [[ $eyes_seen == 0 ]] || fail 'duplicate binary pin'; eyes_seen=1 ;;
-      lamp-cloud) [[ $cloud_seen == 0 ]] || fail 'duplicate binary pin'; cloud_seen=1 ;;
-      *) fail 'SHA256SUMS must pin only lamp-voice, lamp-eyes and lamp-cloud' ;;
+      pai-voice) [[ $voice_seen == 0 ]] || fail 'duplicate binary pin'; voice_seen=1 ;;
+      pai-eyes) [[ $eyes_seen == 0 ]] || fail 'duplicate binary pin'; eyes_seen=1 ;;
+      pai-cloud) [[ $cloud_seen == 0 ]] || fail 'duplicate binary pin'; cloud_seen=1 ;;
+      *) fail 'SHA256SUMS must pin only pai-voice, pai-eyes and pai-cloud' ;;
     esac
     [[ $(sha "$STATE/bundle/$file") == "$digest" ]] || fail "bundle SHA mismatch: $file"
     chmod 555 "$STATE/bundle/$file"
@@ -325,10 +325,10 @@ if [[ $ACTION == apply ]]; then
     if [[ -n $post ]]; then
       # ExecStopPost omits +. Verify the full loaded flag set as well as the
       # exact product directive; disk text alone cannot prove loaded privileges.
-      [[ $post_lines == 'ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n' \
-        && $post == "{ path=/opt/lampOS/cloud/current/lamp-cloud ; argv[]=/opt/lampOS/cloud/current/lamp-cloud exit-note $unit ; ignore_errors=yes ;"*' }' \
+      [[ $post_lines == 'ExecStopPost=-+/opt/pai/cloud/current/pai-cloud exit-note %n' \
+        && $post == "{ path=/opt/pai/cloud/current/pai-cloud ; argv[]=/opt/pai/cloud/current/pai-cloud exit-note $unit ; ignore_errors=yes ;"*' }' \
         && $post != *'}'*'{'* ]] || fail "unreviewed ExecStopPost: $unit"
-      expected_ex='v a(sasasttttuii) 1 "/opt/lampOS/cloud/current/lamp-cloud" 3 "/opt/lampOS/cloud/current/lamp-cloud" "exit-note" '"\"$unit\""' 2 "ignore-failure" "privileged"'
+      expected_ex='v a(sasasttttuii) 1 "/opt/pai/cloud/current/pai-cloud" 3 "/opt/pai/cloud/current/pai-cloud" "exit-note" '"\"$unit\""' 2 "ignore-failure" "privileged"'
       [[ $post_ex == "$expected_ex "* ]] || fail "unreviewed ExecStopPost: $unit"
       post_status=${post_ex#"$expected_ex "}
       # Only four timestamps, PID, exit code and status may follow the one
@@ -341,15 +341,15 @@ if [[ $ACTION == apply ]]; then
     fi
     pre=$(show "$unit" ExecStartPre)
     if [[ -n $pre ]]; then
-      [[ $unit == lamp-cloud.service \
+      [[ $unit == pai-cloud.service \
         && $pre == '{ path=/usr/bin/systemctl ; argv[]=/usr/bin/systemctl stop os-server.service ; ignore_errors=yes ;'* \
         && $pre != *'}'*'{'* ]] || fail "unreviewed ExecStartPre: $unit"
     fi
     env=$(show "$unit" Environment)
     printf '%s\n' "$env" >"$STATE/catalog/$unit.environment"
-    [[ $env != *LAMP_ONBOARDING_WALK_V2=* || " $env " == *' LAMP_ONBOARDING_WALK_V2=off '* ]] \
+    [[ $env != *PAI_ONBOARDING_WALK_V2=* || " $env " == *' PAI_ONBOARDING_WALK_V2=off '* ]] \
       || fail 'walk gate must be absent or explicitly off before trial'
-    if [[ $unit == lamp-voice.service ]]; then
+    if [[ $unit == pai-voice.service ]]; then
       # Proved person controls need retained playback history. VadOnly cannot
       # supply it; a trial with absent or ambiguous policy would strand setup.
       exec_property "$unit" ExecStartEx >"$STATE/catalog/$unit.exec-start-ex" \
@@ -358,21 +358,21 @@ if [[ $ACTION == apply ]]; then
       policy=$(voice_turn_taking "$(cat "$STATE/catalog/$unit.exec-start-ex")" "$expected" "$exec_start" "$start_lines") \
         || fail 'Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline'
       printf '%s\n' "$policy" >"$STATE/catalog/$unit.turn-taking"
-      [[ " $env " == *' LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json '* \
-        && " $env " == *' LAMP_ONBOARDING=on '* ]] || fail 'unreviewed Voice state/gates'
+      [[ " $env " == *' PAI_ONBOARDING_FILE=/var/lib/pai/voice/onboarding/progress.json '* \
+        && " $env " == *' PAI_ONBOARDING=on '* ]] || fail 'unreviewed Voice state/gates'
       [[ -z $(show "$unit" EnvironmentFiles) ]] || fail 'Voice EnvironmentFile needs separate review'
-    elif [[ $unit == lamp-eyes.service ]]; then
-      [[ " $exec_start " == *' --people /var/lib/lampos-eyes/people.json '* \
-        && " $exec_start " == *' --known-file /run/lampos-eyes/known '* \
-        && " $exec_start " == *' --who-socket /run/lampos-eyes/who.sock '* ]] || fail 'unreviewed Eyes state paths'
+    elif [[ $unit == pai-eyes.service ]]; then
+      [[ " $exec_start " == *' --people /var/lib/pai-eyes/people.json '* \
+        && " $exec_start " == *' --known-file /run/pai-eyes/known '* \
+        && " $exec_start " == *' --who-socket /run/pai-eyes/who.sock '* ]] || fail 'unreviewed Eyes state paths'
       files=$(show "$unit" EnvironmentFiles)
-      [[ -z $files || $files == '/run/lampos-seen/eyes-visits.env (ignore_errors=yes)' ]] \
+      [[ -z $files || $files == '/run/pai-seen/eyes-visits.env (ignore_errors=yes)' ]] \
         || fail 'Eyes EnvironmentFile needs separate review'
     else
-      [[ " $env " == *' LAMP_CLOUD=on '* \
-        && $(show "$unit" StateDirectory) == lampos-cloud ]] || fail 'unreviewed Cloud state/gates'
+      [[ " $env " == *' PAI_CLOUD=on '* \
+        && $(show "$unit" StateDirectory) == pai-cloud ]] || fail 'unreviewed Cloud state/gates'
       files=$(show "$unit" EnvironmentFiles)
-      [[ -z $files || $files == '/etc/lampOS/skills/store.env (ignore_errors=yes)' ]] \
+      [[ -z $files || $files == '/etc/pai/skills/store.env (ignore_errors=yes)' ]] \
         || fail 'Cloud EnvironmentFile needs separate review'
     fi
     sha "$(device "$expected")" >"$STATE/catalog/$unit.sha"
@@ -389,7 +389,7 @@ if [[ $ACTION == apply ]]; then
   done
   # Cloud's existing product pre-hook must never stop a running legacy service.
   legacy_inactive
-  [[ -f $(device /var/lib/lampos-setup/done) ]] || fail 'existing completed product setup required'
+  [[ -f $(device /var/lib/pai-setup/done) ]] || fail 'existing completed product setup required'
   total=0
   for path in "${ROOTS[@]}"; do
     live=$(device "$path"); no_links "$live"
@@ -397,7 +397,7 @@ if [[ $ACTION == apply ]]; then
       || fail 'state and restore destinations must share a filesystem'
     if [[ -e $live ]]; then
       case $path in
-        /var/lib/lampos-cloud/onboarding-done|/var/lib/lampos-cloud/onboarding-step)
+        /var/lib/pai-cloud/onboarding-done|/var/lib/pai-cloud/onboarding-step)
           [[ -f $live ]] || fail 'expected Cloud onboarding state file' ;;
         *) [[ -d $live ]] || fail 'expected state directory' ;;
       esac
@@ -410,9 +410,9 @@ if [[ $ACTION == apply ]]; then
   mark PREPARED
   # Quiesce all three writers before the authoritative copies. No gate, binding or
   # restart is attempted unless every complete baseline copy is retained.
-  stop_unit lamp-voice.service
-  stop_unit lamp-cloud.service
-  stop_unit lamp-eyes.service
+  stop_unit pai-voice.service
+  stop_unit pai-cloud.service
+  stop_unit pai-eyes.service
   for ((i=0; i<${#ROOTS[@]}; i++)); do
     live=$(device "${ROOTS[$i]}")
     no_links "$live"
@@ -431,7 +431,7 @@ if [[ $ACTION == apply ]]; then
     binary=${unit%.service}
     {
       printf '[Service]\n'
-      [[ $unit == lamp-cloud.service ]] || printf 'Environment=LAMP_ONBOARDING_WALK_V2=on\n'
+      [[ $unit == pai-cloud.service ]] || printf 'Environment=PAI_ONBOARDING_WALK_V2=on\n'
       printf 'BindReadOnlyPaths=%s:%s\n' "$STATE/bundle/$binary" "$(binary_path "$unit")"
     } >"$STATE/dropins/$unit.conf"
     drop=$(own_dropin "$unit"); mkdir -p "${drop%/*}"
@@ -456,9 +456,9 @@ else
   mkdir -p "$STATE/restore-attempts"
   ATTEMPT=$(mktemp -d "$STATE/restore-attempts/attempt.XXXXXX")
   keep_journal
-  stop_unit lamp-voice.service
-  stop_unit lamp-cloud.service
-  stop_unit lamp-eyes.service
+  stop_unit pai-voice.service
+  stop_unit pai-cloud.service
+  stop_unit pai-eyes.service
   keep_journal
   if [[ ! -f $STATE/restore-state-complete && -f $STATE/BACKUP_COMPLETE ]]; then
     (cd "$STATE/before"; sha256sum -c "$STATE/before.SHA256SUMS" >"$ATTEMPT/before-verified.log")

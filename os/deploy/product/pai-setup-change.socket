@@ -1,0 +1,22 @@
+# lampOS changes after setup (#1959, lampOS/docs/setup.md, "Changed after setup"): the socket
+# pai-cloud asks root's helper on, for the person's name, the lamp's name in the app and the time
+# zone, without a reset. pai-cloud stays lampos and read-only; the helper checks every request
+# itself. pai-cloud asks only with PAI_SETTINGS_CHANGE=on. Two other peers, by cgroup: pai-skills
+# for the turn-off alone, and pai-voice for the language or the voice asked out loud alone (not gated by
+# PAI_SETTINGS_CHANGE).
+[Unit]
+Description=lampOS changes after setup: the socket pai-cloud asks on
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+
+[Socket]
+ListenStream=/run/pai-setup-change/change.sock
+SocketUser=root
+SocketGroup=pai
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=pai.target

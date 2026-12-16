@@ -37,7 +37,7 @@ const BUDGET: Duration = Duration::from_millis(1500);
 /// Set in the process a test runs itself again in ([`alone`]): the
 /// directory its parent made for it, removed by the parent even when the
 /// child had to be killed.
-const ALONE: &str = "LAMP_MEMORY_TEST_ALONE";
+const ALONE: &str = "PAI_MEMORY_TEST_ALONE";
 /// How long a test's own process may take before it is killed.
 const ALONE_FOR: Duration = Duration::from_secs(90);
 static NEXT: AtomicU64 = AtomicU64::new(0);

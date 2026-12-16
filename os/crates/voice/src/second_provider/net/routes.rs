@@ -145,7 +145,7 @@ pub fn fallback_why(error: &Error) -> Option<String> {
 
 /// The journal's line for a near service gone back to its own address.
 pub fn fell_back(service: &str, why: &str) {
-    eprintln!("lamp-voice second: route=fallback service={service} why={why}");
+    eprintln!("pai-voice second: route=fallback service={service} why={why}");
 }
 
 /// Where the relay is asked, from the route's `llm_base_url`.
@@ -244,7 +244,7 @@ pub async fn task(url: String, authorization: String, kept: Arc<Kept>) {
                 for service in &refused {
                     if !refused_before.contains(service) {
                         eprintln!(
-                            "lamp-voice second: the relay's {service} route is not an address to use; {service} stays at its own"
+                            "pai-voice second: the relay's {service} route is not an address to use; {service} stays at its own"
                         );
                     }
                 }
@@ -252,7 +252,7 @@ pub async fn task(url: String, authorization: String, kept: Arc<Kept>) {
                 ttl = holds;
                 kept.keep(routes.clone());
                 if std::mem::replace(&mut failing, false) || told.as_ref() != Some(&routes) {
-                    eprintln!("lamp-voice second: {}", routes.told());
+                    eprintln!("pai-voice second: {}", routes.told());
                     told = Some(routes);
                 }
                 ttl
@@ -261,7 +261,7 @@ pub async fn task(url: String, authorization: String, kept: Arc<Kept>) {
                 let next = after_a_failure(ttl);
                 if !std::mem::replace(&mut failing, true) {
                     eprintln!(
-                        "lamp-voice second: the relay's routes were not read ({why}); those kept stay, asked again in {} s",
+                        "pai-voice second: the relay's routes were not read ({why}); those kept stay, asked again in {} s",
                         next.as_secs()
                     );
                 }

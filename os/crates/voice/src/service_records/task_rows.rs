@@ -1,6 +1,6 @@
-//! Harness task rows (`LAMP_SERVICE_RECORDS_TASKS`, the linked-service
+//! Harness task rows (`PAI_SERVICE_RECORDS_TASKS`, the linked-service
 //! memory plan, slice 3): work the voice handed over to an agent through
-//! `lamp-tasks`, on a person's spoken yes, is kept in that person's Days
+//! `pai-tasks`, on a person's spoken yes, is kept in that person's Days
 //! memory as one linked record, its outcome and a one-line summary, through
 //! the linked outbox ([`super::linked`]).
 //!
@@ -10,14 +10,14 @@
 //!   way to a row: a task the voice did not hand over itself, or one named
 //!   on the bus by anyone, is never written ([`Look::NotOurs`]).
 //! - **What.** Key `t-<store>-<task>`, service `harness`, action `task`,
-//!   `source_kind` `task`, `source_ref` `{service:"lamp-tasks", id:
+//!   `source_kind` `task`, `source_ref` `{service:"pai-tasks", id:
 //!   "<store>:<task>"}`. The summary is the work as it was asked, the field
 //!   the tasks part already holds, one line of at most 160 bytes; never the
-//!   agent's answer, which stays in `lamp-tasks` (`get_observation`).
+//!   agent's answer, which stays in `pai-tasks` (`get_observation`).
 //! - **When.** `prepared` at the hand-over; then, from the task's newest
 //!   observation, `done` (idle), `failed` (failed, or never sent) or
 //!   `cancelled` (stopped); a start that timed out and was checked
-//!   (lamp-tasks' `start_check`, #8170) is followed as any once found,
+//!   (pai-tasks' `start_check`, #8170) is followed as any once found,
 //!   `failed` once found never begun, and `no_result` when not sure it
 //!   began, never `failed` while it is checked. A question back
 //!   (`needs-input`) or work going on writes nothing. Each change is
@@ -32,8 +32,8 @@
 //! - **Forgets.** A forget of the person's everything, or about a thing
 //!   whose summary it matches, lets the task go here too, before it is sent
 //!   ([`forgot`], [`forgot_about`], called by the linked outbox's own).
-//! - **Off.** Unless `LAMP_SERVICE_RECORDS_TASKS=on` beside
-//!   `LAMP_SERVICE_RECORDS=on`, on the second route: nothing is kept or
+//! - **Off.** Unless `PAI_SERVICE_RECORDS_TASKS=on` beside
+//!   `PAI_SERVICE_RECORDS=on`, on the second route: nothing is kept or
 //!   followed, and no `get_task` is asked.
 use super::{
     Status,
@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 
 /// Only the exact value `on`, beside [`super::ENVIRONMENT`], on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_TASKS";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_TASKS";
 /// The most tasks followed at once.
 pub const FOLLOWED_MOST: usize = 16;
 /// How long a task is followed after its hand-over: as long as its news
@@ -61,7 +61,7 @@ const ASK_DEADLINE: std::time::Duration = std::time::Duration::from_millis(1_500
 pub const SERVICE: &str = "harness";
 pub const ACTION: &str = "task";
 /// The service the pointer names.
-pub const SOURCE_SERVICE: &str = "lamp-tasks";
+pub const SOURCE_SERVICE: &str = "pai-tasks";
 
 /// One task handed over and followed.
 #[derive(Clone, Debug)]
@@ -112,7 +112,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -183,7 +183,7 @@ pub fn handed_over(
     }
     let Some(person) = person.filter(|person| pai_msgs::known::is_person_id(person)) else {
         eprintln!(
-            "lamp-voice: task {id} handed over with no known person's yes: no linked record (LAMP_SERVICE_RECORDS_TASKS)"
+            "pai-voice: task {id} handed over with no known person's yes: no linked record (PAI_SERVICE_RECORDS_TASKS)"
         );
         return Handed::NoPerson;
     };
@@ -216,7 +216,7 @@ pub fn handed_over(
     Handed::Kept
 }
 
-/// What a task's newest outcome is, from `lamp-tasks`' `get_task` answer:
+/// What a task's newest outcome is, from `pai-tasks`' `get_task` answer:
 /// a mark of it (the observation's id plus one, or 0 for a hand-over never
 /// sent) and its status. None while work goes on, at a question back, or
 /// with an unsure hand-over.
@@ -256,7 +256,7 @@ pub enum Look {
     NotOurs,
 }
 
-/// `answer`, `lamp-tasks`' `get_task` for task `id` of `store`, read at
+/// `answer`, `pai-tasks`' `get_task` for task `id` of `store`, read at
 /// `now_ms`: a new outcome of a task followed is queued once.
 pub fn seen(store: &str, id: u64, answer: &Value, now_ms: u64) -> Look {
     if !on() {
@@ -362,7 +362,7 @@ fn start_follower() {
             });
         if spawned.is_err() {
             eprintln!(
-                "lamp-voice: the task rows follower did not start; task outcomes are not saved (LAMP_SERVICE_RECORDS_TASKS)"
+                "pai-voice: the task rows follower did not start; task outcomes are not saved (PAI_SERVICE_RECORDS_TASKS)"
             );
         }
     });
@@ -402,7 +402,7 @@ mod tests {
     fn hand(person: &str, id: u64, asked: &str) -> Handed {
         handed_over(
             Some(person),
-            Path::new("/run/lamp-tasks/request.sock"),
+            Path::new("/run/pai-tasks/request.sock"),
             STORE,
             id,
             asked,
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(row.deed_ms, 1_000);
         let line = row.line();
         assert_eq!(line["source_kind"], "task");
-        assert_eq!(line["source_ref"]["service"], "lamp-tasks");
+        assert_eq!(line["source_ref"]["service"], "pai-tasks");
         assert_eq!(line["source_ref"]["id"], format!("{STORE}:7"));
         assert_eq!(followed(), [(format!("t-{STORE}-7"), OWNER.to_owned())]);
     }
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn no_known_person_keeps_nothing() {
         both_on();
-        let socket = Path::new("/run/lamp-tasks/request.sock");
+        let socket = Path::new("/run/pai-tasks/request.sock");
         assert_eq!(
             handed_over(None, socket, STORE, 7, "Book it", 1_000),
             Handed::NoPerson
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn a_bad_store_keeps_nothing() {
         both_on();
-        let socket = Path::new("/run/lamp-tasks/request.sock");
+        let socket = Path::new("/run/pai-tasks/request.sock");
         for store in ["", "s-1", "a b", &"s".repeat(70)] {
             assert_eq!(
                 handed_over(Some(OWNER), socket, store, 7, "Book it", 1_000),
@@ -644,7 +644,7 @@ mod tests {
         hand(OWNER, 7, "Book the dentist");
         look(
             |socket, id| {
-                assert_eq!(socket, Path::new("/run/lamp-tasks/request.sock"));
+                assert_eq!(socket, Path::new("/run/pai-tasks/request.sock"));
                 assert_eq!(id, 7);
                 Some(task_answer("accepted", &[(1, "idle")]))
             },

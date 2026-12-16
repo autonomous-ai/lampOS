@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 const CLOCK: &str = "test-boot";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -34,7 +34,7 @@ impl Root {
     fn command(&self) -> Command {
         let mut command = Command::new(PROGRAM);
         // Even a broken dispatch must stay inside this test's temporary root.
-        command.env("LAMP_BUS_ROOT", self.0.join("bus"));
+        command.env("PAI_BUS_ROOT", self.0.join("bus"));
         command
     }
 

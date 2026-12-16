@@ -133,7 +133,7 @@ pub struct Config {
     pub socket: PathBuf,
     pub bus_root: PathBuf,
     pub zone: String,
-    /// The lamp's UTC offset east when setup ran (`LAMP_UTC_OFFSET_MINUTES`
+    /// The lamp's UTC offset east when setup ran (`PAI_UTC_OFFSET_MINUTES`
     /// in `zone.env`): the fallback when `zone` is not one this build knows
     /// (#1680).
     pub utc_offset_minutes: Option<i32>,
@@ -147,7 +147,7 @@ pub struct Config {
     /// [`REQUEST_DEADLINE`] on a lamp, after which it is answered
     /// `uncertain`. A host test against this service on a loaded machine
     /// passes more, since one durable commit can take past 1100 ms there
-    /// (lamp-voice's push runs on 29 Oct).
+    /// (pai-voice's push runs on 29 Oct).
     pub request_deadline: Duration,
 }
 
@@ -496,11 +496,11 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
 }
 
 const SERVICE: &str = "schedule/call";
-const TYPE: &str = "lamp_msgs/ScheduleCall";
+const TYPE: &str = "pai_msgs/ScheduleCall";
 const CALLERS: &[Writer] = &[
-    Writer::new("lamp-actions.service", "lampos"),
-    Writer::new("lamp-voice.service", "root"),
-    Writer::new("lamp-cloud.service", "lampos"),
+    Writer::new("pai-actions.service", "pai"),
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-cloud.service", "pai"),
 ];
 
 // A request can expire while queued behind a commit. Give the store the
@@ -907,7 +907,7 @@ mod tests {
                 let caller = Caller {
                     pid: std::process::id(),
                     uid: 0,
-                    unit: Some("lamp-voice.service".into()),
+                    unit: Some("pai-voice.service".into()),
                 };
                 let server =
                     Server::bind_private_for_test(bus, SERVICE, TYPE, "schedule", CALLERS, caller)?;

@@ -4,7 +4,7 @@
 //! picture, no box, no raw label and nobody's identity. Only this sitting:
 //! the timers begin again on `room/stood_up`, so no history is kept.
 //!
-//! Their producer is `lamp-seen` (bus name `lamp_seen`), coming with
+//! Their producer is `pai-seen` (bus name `lamp_seen`), coming with
 //! #6543's phases 2 and 3; until then nothing publishes them.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
@@ -50,7 +50,7 @@ pub struct HumanDoing {
 }
 
 impl HumanDoing {
-    pub const TYPE: &str = "lamp_msgs/HumanDoing";
+    pub const TYPE: &str = "pai_msgs/HumanDoing";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/doing";
     /// Said every 30 s while someone sits at the desk.
@@ -100,11 +100,11 @@ pub enum DeskWork {
 /// tiredness, a drink, eating and celebrating were newly seen. A topic of its
 /// own, apart from `humans/doing`, so a skill given drinking, eating and
 /// breaks does not receive these: one reads them only by naming
-/// `humans/doing_more`, which the owner agrees to as a use of its own. Said by `lamp-seen` only with
-/// `LAMP_SEEN_MORE_DOINGS=on`.
+/// `humans/doing_more`, which the owner agrees to as a use of its own. Said by `pai-seen` only with
+/// `PAI_SEEN_MORE_DOINGS=on`.
 ///
 /// Every field is always present (but `desk_s`, `celebrate_seen` and the
-/// yawn and stretch fields, which an older `lamp-seen` leaves out), and each timer counts from the desk
+/// yawn and stretch fields, which an older `pai-seen` leaves out), and each timer counts from the desk
 /// arrival until its kind is seen, as `HumanDoing`'s do. None of these ever
 /// sets `HumanDoing::last` or says `humans/doing_seen`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,20 +129,20 @@ pub struct HumanDoingMore {
     /// This sitting's desk-work time, in seconds: the time between two
     /// bursts in a row that both saw desk work, each gap counted up to the
     /// burst period (60 s), so a missed burst never counts a long gap. 0
-    /// before any; a number only. Absent (an older `lamp-seen`) reads as 0.
+    /// before any; a number only. Absent (an older `pai-seen`) reads as 0.
     #[serde(default)]
     pub desk_s: u32,
     /// How many times celebrating (celebrating, clapping, applauding) was
     /// newly seen this sitting, counted as `tired_seen` is (#7401: each one
     /// seen is one count, for the seen reactions). 0 before any; absent (an
-    /// older `lamp-seen`) reads as 0.
+    /// older `pai-seen`) reads as 0.
     #[serde(default)]
     pub celebrate_seen: u32,
     /// How many times a yawn was newly seen this sitting, apart from a
     /// stretch (#8123: a yawn was told as a stretch), counted as
     /// `tired_seen` is; a yawn while stretching, in one burst, counts only
     /// as the surer of the two. 0 before any; absent (an older
-    /// `lamp-seen`) reads as 0.
+    /// `pai-seen`) reads as 0.
     #[serde(default)]
     pub yawn_seen: u32,
     /// Seconds since a yawn was seen, or since the desk arrival; absent
@@ -159,7 +159,7 @@ pub struct HumanDoingMore {
 }
 
 impl HumanDoingMore {
-    pub const TYPE: &str = "lamp_msgs/HumanDoingMore";
+    pub const TYPE: &str = "pai_msgs/HumanDoingMore";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/doing_more";
     /// Said every 30 s while someone sits at the desk, with `humans/doing`.
@@ -184,11 +184,11 @@ pub struct DoingSeen {
 }
 
 impl DoingSeen {
-    pub const TYPE: &str = "lamp_msgs/DoingSeen";
+    pub const TYPE: &str = "pai_msgs/DoingSeen";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/doing_seen";
     /// A sighting means nothing this long after it: a reader that keeps the
-    /// newest value (lamp-skills) lets it go, as `room/stood_up`.
+    /// newest value (pai-skills) lets it go, as `room/stood_up`.
     pub const LASTS: Duration = Duration::from_secs(5);
 
     pub fn declaration() -> Declaration {
@@ -232,12 +232,12 @@ pub enum PostureRegion {
 /// sitting just begun, a privacy or sleep wipe), so the topic runs out and a
 /// skill holding on it with `unknown = "holds_stale"` runs as it did. A
 /// `bad_share` of 0 is said only over at least 2 samples, never for fewer.
-/// lamp-seen's window is its newest two samples, a check every 30 s, so it
+/// pai-seen's window is its newest two samples, a check every 30 s, so it
 /// says `window_s` 60, a full minute (the owner, #8377).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HumanPosture {
     /// The time the window stands for, in whole seconds, at most an hour:
-    /// lamp-seen's is its oldest kept sample's age plus 30 s, at most 60.
+    /// pai-seen's is its oldest kept sample's age plus 30 s, at most 60.
     pub window_s: u32,
     /// The share of the window's samples read as bad, 0 to 1.
     pub bad_share: f32,
@@ -245,7 +245,7 @@ pub struct HumanPosture {
 }
 
 impl HumanPosture {
-    pub const TYPE: &str = "lamp_msgs/HumanPosture";
+    pub const TYPE: &str = "pai_msgs/HumanPosture";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/posture";
     /// Said every 30 s while someone sits at the desk and the window holds
@@ -255,7 +255,7 @@ impl HumanPosture {
     pub const LASTS: Duration = Duration::from_secs(90);
     /// The longest window said.
     pub const LONGEST_WINDOW_S: u32 = 3600;
-    /// The window lamp-seen says when it is full: its newest two samples,
+    /// The window pai-seen says when it is full: its newest two samples,
     /// checked 30 s apart, a minute (the owner, #8377). The posture
     /// pilot's brief names this length (`pai_skills::core_agent`).
     pub const SAID_WINDOW_S: u32 = 60;
@@ -418,7 +418,7 @@ mod tests {
             serde_json::from_str::<HumanDoingMore>(&text.replace(r#""desk_s":1200,"#, "")).unwrap(),
             HumanDoingMore { desk_s: 0, ..more }
         );
-        // So did `celebrate_seen`: absent, 0; and an older `lamp-seen`'s
+        // So did `celebrate_seen`: absent, 0; and an older `pai-seen`'s
         // `celebrate_s_ago` is passed over.
         assert_eq!(
             serde_json::from_str::<HumanDoingMore>(

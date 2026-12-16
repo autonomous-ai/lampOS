@@ -3,7 +3,7 @@
 //! round ends the ring shows one short look, a swell when the lamp kept the
 //! new build and a dip when it did not.
 //!
-//! Only with `LAMP_RING_UPDATE=on`, handed to the ring worker alone. As the
+//! Only with `PAI_RING_UPDATE=on`, handed to the ring worker alone. As the
 //! night's asleep face ([`crate::ring_night`]), it shapes the resting frame
 //! only, so whatever already decides the ring decides it too: a turn's
 //! faces paint over it, the privacy switch and a mute blank it, and the
@@ -40,13 +40,13 @@ use std::{
 };
 
 /// The switch: the ring shows an update only with `on`.
-pub const ENVIRONMENT: &str = "LAMP_RING_UPDATE";
+pub const ENVIRONMENT: &str = "PAI_RING_UPDATE";
 /// Where the last round's end whose look was drawn (or dropped) is kept.
-pub const KEEP_PATH: &str = "/var/lib/lampOS/voice/update-cue";
+pub const KEEP_PATH: &str = "/var/lib/pai/voice/update-cue";
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// lamp-update says its status at each phase and every minute; four looks
@@ -339,7 +339,7 @@ pub fn scaled(pixels: &[Rgb; PIXEL_COUNT], share: f32, ceiling: u8) -> [Rgb; PIX
 
 /// The end kept in `path`, if one can be read.
 /// Whether it is the lamp's quiet hours now (`pai_local_time::quiet_hours`,
-/// the one definition lamp-control and lamp-skills keep); a local time that
+/// the one definition pai-control and pai-skills keep); a local time that
 /// can't be read is not.
 fn quiet_hours_now() -> bool {
     crate::local_time::system()
@@ -429,7 +429,7 @@ impl RingUpdate {
                     if let Some(asked) = asked {
                         if let Err(error) = write_kept(&path, asked) {
                             eprintln!(
-                                "lamp-voice ring: update look: the round's end was not kept, drawn all the same: {error}"
+                                "pai-voice ring: update look: the round's end was not kept, drawn all the same: {error}"
                             );
                         }
                         if let Ok(mut keep) = reading.keep.lock() {
@@ -475,7 +475,7 @@ impl RingUpdate {
             keep.0 = Some(asked);
         }
         if let Some(line) = step.line {
-            eprintln!("lamp-voice ring: {line}");
+            eprintln!("pai-voice ring: {line}");
         }
         step.look
     }

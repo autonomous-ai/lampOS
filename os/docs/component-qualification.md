@@ -75,8 +75,8 @@ of complete V2 memory usage. Complete-process/cgroup profiling remains pending.
 Commands for the frozen binaries:
 
 ```sh
-lamp-audio bench-aec 6000
-lamp-ipc-probe --samples 1000
+pai-audio bench-aec 6000
+pai-ipc-probe --samples 1000
 ```
 
 ## V1 comparison preparation
@@ -105,7 +105,7 @@ by this checkpoint.
 
 ## Cold-start measurement added after this checkpoint
 
-The current `lamp-audio bench-aec` and `bench-aec-fixture` reporters also expose
+The current `pai-audio bench-aec` and `bench-aec-fixture` reporters also expose
 `cold_start_echo` and `cold_start_near_end_with_silent_render`. Each has five
 non-overlapping windows: 0–250 ms, 250–500 ms, 500–1,000 ms, 1–2 seconds and
 2–5 seconds. They account for every early frame that the existing steady-state
@@ -143,7 +143,7 @@ excluded. Evidence is in `artifacts/cold-dsp-6bcd4402/`.
 | 2–5 seconds | 54.98 dB | 0.231 |
 
 Native `cargo test --locked -p pai-audio` passed 56 tests. Workspace strict
-clippy, formatting and the release `lamp-audio` build passed; the source-only
+clippy, formatting and the release `pai-audio` build passed; the source-only
 Mac copy passed 35 applicable tests, strict package clippy and formatting.
 The native `bench-aec 6000` run reported steady processing p50 **0.167 ms**,
 p95 **0.197 ms**, and zero blocks above 10 ms. This is one component run; it

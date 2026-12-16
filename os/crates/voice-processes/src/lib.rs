@@ -1,6 +1,6 @@
 //! The voice's processes, named in one place (#1071).
 //!
-//! `lamp-voice` starts itself with one of [`Command`]'s words, and a worker
+//! `pai-voice` starts itself with one of [`Command`]'s words, and a worker
 //! with one of [`WorkerRole`]'s. The records guard reads the same lists to
 //! know a live voice process when it sees one. Before this, the guard kept
 //! its own copy: a role the voice added (`second`, and before it
@@ -13,7 +13,7 @@
 /// The first word after the voice's executable, for every process that runs
 /// as the voice: its service, its directed sessions and checks, what the
 /// service starts beside itself, and the read-only reports run by hand on a
-/// lamp. `lamp-voice` refuses any other first word, so a command added to
+/// lamp. `pai-voice` refuses any other first word, so a command added to
 /// the voice and not here fails before it can run beside the service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
@@ -28,22 +28,22 @@ pub enum Command {
     SttCheck,
     Marked,
     TurnTimes,
-    /// The stall lines of tonight (`lamp-voice stalls`, #1178): read only.
+    /// The stall lines of tonight (`pai-voice stalls`, #1178): read only.
     Stalls,
     /// The second route's candidate services timed from the lamp
-    /// (`lamp-voice probe-cascade`): times only, run by hand.
+    /// (`pai-voice probe-cascade`): times only, run by hand.
     ProbeCascade,
     /// How much of a chat request DeepSeek's prompt cache holds
-    /// (`lamp-voice probe-cache`, #1712): counts only, run by hand.
+    /// (`pai-voice probe-cache`, #1712): counts only, run by hand.
     ProbeCache,
     /// Which function DeepSeek calls for each light-and-volume follow-up
-    /// line (`lamp-voice probe-tools`, #1712): counts only, run by hand.
+    /// line (`pai-voice probe-tools`, #1712): counts only, run by hand.
     ProbeTools,
     /// Which function DeepSeek calls first for a question about a reminder
-    /// (`lamp-voice probe-reminders`, #4527): counts only, run by hand.
+    /// (`pai-voice probe-reminders`, #4527): counts only, run by hand.
     ProbeReminders,
     /// What the second route's chat says to a cut-in told its note
-    /// (`lamp-voice probe-cut-in`, #3997): counts only, run by hand.
+    /// (`pai-voice probe-cut-in`, #3997): counts only, run by hand.
     ProbeCutIn,
 }
 
@@ -151,7 +151,7 @@ impl WorkerRole {
             // parts but below the voice's own threads.
             WorkerRole::Ring => Scheduling::Realtime(RING_REALTIME_PRIORITY),
             // The network, pictures and leases: nothing for which a busy
-            // real-time thread should take the CPU from `lamp-controls`
+            // real-time thread should take the CPU from `pai-controls`
             // (its privacy leases) or the eyes.
             WorkerRole::Provider
             | WorkerRole::Second
@@ -182,7 +182,7 @@ const _: () = assert!(RING_REALTIME_PRIORITY < VOICE_REALTIME_PRIORITY);
 /// Programs the voice starts that are not itself, by file name: they run in
 /// the voice's service too: the end-of-turn worker and the same-voice
 /// child the provider worker starts (`same_voice::EXECUTABLE`).
-pub const HELPERS: [&str; 2] = ["lamp-turn-end", "lamp-same-voice"];
+pub const HELPERS: [&str; 2] = ["pai-turn-end", "pai-same-voice"];
 
 #[cfg(test)]
 mod tests {

@@ -5,7 +5,7 @@
 //! created. A child started between the two keeps a copy until it exits, and
 //! a child forked while a peer closes keeps one until its exec. Either way the
 //! peer is not closed: `reference_link`'s send to a closed capture was
-//! accepted in 16 of 20 runs beside `process`, which starts `lamp-voice`
+//! accepted in 16 of 20 runs beside `process`, which starts `pai-voice`
 //! workers, and in 0 of 20 alone. The worker fixture's Stop already waits
 //! this out (`send_stop_until_peer_gone`, #1569). Linux makes a socket close-on-exec as it is
 //! created, and nextest runs each test in its own process.

@@ -183,6 +183,8 @@ fn check_expected(expected: &ExpectedOrdinary<'_>) -> Result<(), Refused> {
     ] {
         require(known_artifact(artifact, most))?;
     }
+    let renamed = manifest::captured_layout(expected.product.records.iter().map(|r| r.path))
+        .ok_or(Refused)?;
     for record in expected.product.records {
         require(
             record.path.len() < 512
@@ -190,7 +192,7 @@ fn check_expected(expected: &ExpectedOrdinary<'_>) -> Result<(), Refused> {
                     .path
                     .strip_prefix('/')
                     .is_some_and(|path| path.split('/').count() <= MOST_COMPONENTS)
-                && manifest::is_setting_path(record.path)
+                && manifest::setting_path(record.path, renamed)
                 && record
                     .recorded
                     .is_none_or(|value| hex(value, 64) || value == install::SET_ASIDE)
@@ -236,9 +238,14 @@ fn supported(manifest: &Manifest, writer: &Artifact) -> Result<(), Refused> {
             && manifest.reset_plan.is_none()
             && !manifest.settings.is_empty()
             && manifest.settings.iter().all(|setting| {
-                setting.path != install::TMPFILES_PATH
+                !matches!(
+                    setting.path.as_str(),
+                    install::TMPFILES_PATH
+                        | crate::apply::OLD_TMPFILES
+                        | manifest::RESET_PLAN
+                        | crate::apply::OLD_RESET
+                ) && !setting.path.starts_with("/var/lib/pai/skills/")
                     && !setting.path.starts_with("/var/lib/lampOS/skills/")
-                    && setting.path != manifest::RESET_PLAN
             }),
     )
 }

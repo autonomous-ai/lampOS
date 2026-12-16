@@ -36,7 +36,7 @@ impl Drop for Root {
 // filters. The explicit exact fixture name ensures that this test runs.
 #[test]
 fn worker_fixture() {
-    let Ok(mode) = std::env::var("LAMP_CONTROLS_WORKER_FIXTURE") else {
+    let Ok(mode) = std::env::var("PAI_CONTROLS_WORKER_FIXTURE") else {
         return;
     };
     let args: Vec<_> = std::env::args().collect();
@@ -48,7 +48,7 @@ fn worker_fixture() {
     let _claim = if mode == "claim" {
         Some(
             DeviceClaim::at(std::path::Path::new(
-                &std::env::var("LAMP_CONTROLS_CLAIM_FIXTURE").unwrap(),
+                &std::env::var("PAI_CONTROLS_CLAIM_FIXTURE").unwrap(),
             ))
             .unwrap(),
         )
@@ -106,7 +106,7 @@ fn spawn(root: &Root, mode: &str) -> Worker {
         .arg("worker_fixture")
         .arg("--nocapture")
         .arg("--")
-        .env("LAMP_CONTROLS_WORKER_FIXTURE", mode);
+        .env("PAI_CONTROLS_WORKER_FIXTURE", mode);
     Worker::spawn(
         command,
         &root.0,
@@ -288,8 +288,8 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
         .arg("worker_fixture")
         .arg("--nocapture")
         .arg("--")
-        .env("LAMP_CONTROLS_WORKER_FIXTURE", "claim")
-        .env("LAMP_CONTROLS_CLAIM_FIXTURE", &path);
+        .env("PAI_CONTROLS_WORKER_FIXTURE", "claim")
+        .env("PAI_CONTROLS_CLAIM_FIXTURE", &path);
     let mut worker = Worker::spawn(
         command,
         &root.0,
@@ -311,15 +311,15 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
     assert!(DeviceClaim::at(&path).is_ok());
 }
 
-/// The claim's folder is lamp-controls' own runtime folder, never
+/// The claim's folder is pai-controls' own runtime folder, never
 /// `/run/lock`: from `RUNTIME_DIRECTORY` (its first absolute entry), else
-/// `/run/lampos-controls`.
+/// `/run/pai-controls`.
 #[test]
 fn the_device_claim_is_kept_in_the_services_own_folder() {
     use pai_controls::strip_worker::claim_root;
-    let own = std::path::PathBuf::from("/run/lampos-controls");
+    let own = std::path::PathBuf::from("/run/pai-controls");
     assert_eq!(claim_root(None), own);
-    assert_eq!(claim_root(Some("/run/lampos-controls:/run/x".into())), own);
+    assert_eq!(claim_root(Some("/run/pai-controls:/run/x".into())), own);
     assert_eq!(claim_root(Some("relative".into())), own);
 }
 

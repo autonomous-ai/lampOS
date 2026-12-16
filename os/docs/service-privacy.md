@@ -1,6 +1,6 @@
 # Supervised physical mute in serve
 
-With `LAMP_PRIVACY_CONTROLS` unset, `serve` begins with only the GPIO privacy worker. It sends denied microphone and
+With `PAI_PRIVACY_CONTROLS` unset, `serve` begins with only the GPIO privacy worker. It sends denied microphone and
 camera snapshots to maintain that worker's existing parent heartbeat. No capture,
 speaker, camera, ring or provider worker is created during this wait. Missing,
 malformed, out-of-order, future or stale switch observations are faults, not user
@@ -8,12 +8,12 @@ mute. The existing 50 ms freshness limit and 60 ms stable-unmute requirement are
 unchanged. Fresh muted readings may continue indefinitely without creating a
 conversation readiness cue.
 
-With `LAMP_PRIVACY_CONTROLS=on`, the selected privacy worker instead consumes
+With `PAI_PRIVACY_CONTROLS=on`, the selected privacy worker instead consumes
 the installed Controls privacy observations and publishes the typed Voice-only
 `voice/privacy` lease. This is an explicit experiment; unset retains the current
 direct-GPIO path. Permission still starts denied, and neither a Controls
 observation nor an indication can grant it independently of Voice. With
-`LAMP_PRIVACY_CONTROLS=no-slide` the same worker (told by `--no-slide`) takes
+`PAI_PRIVACY_CONTROLS=no-slide` the same worker (told by `--no-slide`) takes
 each fresh Controls publication saying the lamp has no slide as an open
 observation, so the software mute alone closes the microphones; `serve`
 refuses to start without `--controls-mute`, and the wait never starts the
@@ -64,7 +64,7 @@ receipts. A missing receipt, failed exit or forced termination blocks reopening;
 contained presentation failure alone is not permission to skip cleanup. Lost
 freshness, unknown status, mandatory worker/provider faults and invalid messages
 remain service errors on the direct GPIO route. On the Controls route
-(`LAMP_PRIVACY_CONTROLS=on`, [privacy-switch.md](privacy-switch.md)) a switch
+(`PAI_PRIVACY_CONTROLS=on`, [privacy-switch.md](privacy-switch.md)) a switch
 that cannot be read (no source, a fault, stale or broken evidence, its worker
 ended) is closed instead: the cycle ends as a fresh mute does, with the same
 verified cleanup, and the wait reads the switch again each second with a fresh
@@ -169,7 +169,7 @@ software latch is restored before any worker, including the metadata writer.
 A restored software mute on the default direct-GPIO path waits with no
 GPIO/audio/provider workers until a fresh explicit local hold has been durably
 accepted as clear. A mute whose reason is `sleep` (a hand held on the head,
-`LAMP_HEAD_TOUCH=on`, #711) is also cleared by a fresh head tap, through the
+`PAI_HEAD_TOUCH=on`, #711) is also cleared by a fresh head tap, through the
 same durable clear; a mute without that reason never is
 ([controls.md](controls.md)). The selected Controls privacy path keeps its
 observation worker during that wait and can show a verified physical mute; it still creates
@@ -193,9 +193,9 @@ asked for (SIGTERM or SIGINT, as for an update or a restart) whose cleanup
 reported a fault (#960): the latch is then written as it was, muted only if
 it was muted. Crash/fault recovery consequently requires another explicit
 hold even if no mute was acknowledged before the fault; a requested stop does
-not. With `LAMP_RESTORED_MUTE=on` the voice also knows when its mute was
+not. With `PAI_RESTORED_MUTE=on` the voice also knows when its mute was
 restored by that guard rather than chosen (trace `mute_restored_after_fault`),
-and with `LAMP_HEAD_TOUCH=on` as well a fresh head tap clears such a mute, as
+and with `PAI_HEAD_TOUCH=on` as well a fresh head tap clears such a mute, as
 it wakes sleep; since #9036 a tap, a short press, the app's `mic.set` or a replug clears a person's own mute too, and only the privacy switch stays. See [controls](controls.md#voice-and-physical-privacy) for the switches,
 durability protocol, clear fences and physical acceptance procedure.
 
@@ -207,18 +207,18 @@ the new runtime's ordinary readiness checks again.
 
 **Which service hears a line.** By default each admitted line's audio goes
 to Gemini Live (through the company relay on the lamps); with
-`LAMP_VOICE_SECOND_CONFIG` the second route hears a line only when it takes
-one over ([second-voice.md](second-voice.md)). With `LAMP_VOICE_ROUTE=second`
+`PAI_VOICE_SECOND_CONFIG` the second route hears a line only when it takes
+one over ([second-voice.md](second-voice.md)). With `PAI_VOICE_ROUTE=second`
 it hears every one: on every turn, each admitted line's audio goes to speech
 to text (the relay's `/ws/audio/transcriptions`, or Deepgram directly with
 `deepgram_credential_file`), its words to the text model (the relay's chat,
-or with `LAMP_SECOND_CHAT` Google's Gemini API, OpenRouter, and the provider
+or with `PAI_SECOND_CHAT` Google's Gemini API, OpenRouter, and the provider
 it routes to, or DeepSeek's own API, whose data is processed in China), a
 look's picture with them unless the model takes none, and the answer's text
 to speech (ElevenLabs or OpenAI's voice, or Google's with
-`LAMP_SECOND_SPEECH=gemini`); with `LAMP_SECOND_SEARCH` the model's queries
+`PAI_SECOND_SPEECH=gemini`); with `PAI_SECOND_SEARCH` the model's queries
 go to DeepSeek's search, OpenRouter's (Exa), or the service `search_url`
-names, and a page it asks to read to DeepSeek's fetch. With `LAMP_MEMORY_OBSERVE=on`
+names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_OBSERVE=on`
 (#1693 (2), off unless set), at the end of each conversation its exchanges'
 text (what was heard and said, up to 32 KiB, with their ids and earlier
 observations; no audio or picture) go once more to the same DeepSeek model,
@@ -299,13 +299,13 @@ are selected host fixture results, not a full-suite, Linux, device or original
 failure-clearance result. This result paragraph was added after execution and
 is not a compiled or runtime input to these cases.
 
-## The weather's DNS-over-HTTPS lookup (`LAMP_WEATHER_DOH`)
+## The weather's DNS-over-HTTPS lookup (`PAI_WEATHER_DOH`)
 
 The weather (always on the second route) can ask one more service besides
 Open-Meteo: Google's public DNS-over-HTTPS resolver, `https://8.8.8.8/resolve`
 (Google Public DNS, `dns.google`), reached by its address over TLS with the
 lamp's verified roots (`net::public::ELSEWHERE`, #7593, #7700). It runs only
-with `LAMP_WEATHER_DOH=on` exactly; unset or any other value is off, and no
+with `PAI_WEATHER_DOH=on` exactly; unset or any other value is off, and no
 product unit sets it, so a product lamp never asks it. Even with the switch on,
 it is asked only when an Open-Meteo request's connection has not opened: once
 1.5 s have passed from its first try with none open (`ELSEWHERE_AFTER`), or
@@ -320,7 +320,7 @@ so an address it gives can't stand in for another service.
 
 ## Faces kept with nothing asked
 
-A face kept with nothing asked (`LAMP_FACE_NO_ASK=on`, off unless set) is biometric: at the lamp it is kept only with
+A face kept with nothing asked (`PAI_FACE_NO_ASK=on`, off unless set) is biometric: at the lamp it is kept only with
 the speaker's own "I'm X" proof, the face the eyes saw saying that line ([eyes.md](eyes.md), "A new face with nothing
 asked"); from the app's photo, only a photo of one face, never added to someone already kept ("A face from a photo").
 A face the lamp already knows that gives another name ("Call me Jay.") is no new face: it still goes to the eyes'

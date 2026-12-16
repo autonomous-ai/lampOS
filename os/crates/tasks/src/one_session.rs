@@ -1,6 +1,6 @@
 //! The one session (#7246, phase 1, the lead's final design):
 //! the lamp's default agent keeps ONE Harness pane, opened as soon as
-//! lamp-tasks can (the Harness set up, the lamp's own machine known, its
+//! pai-tasks can (the Harness set up, the lamp's own machine known, its
 //! default engine known), and everything goes into it as a message with
 //! `harness reply` ([`crate::harness::Cli::reply_to`]): every skill run
 //! for a gateway default agent (OpenClaw; its run's pass and token for
@@ -14,7 +14,7 @@
 //!   busy pane answers `NOT_IDLE`, and overlapping inputs are refused. So
 //!   work that arrives while another holds the queue waits in a bounded FIFO
 //!   ([`QUEUE_MOST`] waiting, [`QUEUE_WAIT`] each), spoken tasks ahead of
-//!   skill runs; full, it is refused [`BUSY`], which lamp-skills already
+//!   skill runs; full, it is refused [`BUSY`], which pai-skills already
 //!   retries (#7239). One input, then `harness wait`, then `show`, then the
 //!   next: each task's answer is its own turn's.
 //! - **A header line per turn** ([`header`]), "New task <id>: ...", so the
@@ -54,7 +54,7 @@
 //!   which would mix two tasks' answers.
 //! - **Adopted by its id.** The pane's agent id from its `harness new` is
 //!   kept in a state file ([`OneSession::with_state_file`]). At the next
-//!   open (a lamp-tasks restart, a reboot: Harness's own restore keeps the
+//!   open (a pai-tasks restart, a reboot: Harness's own restore keeps the
 //!   same id) it is looked up with `show`: live, it is reused; stopped or
 //!   gone, `harness resume <id>` once, then a fresh `new`. Never by name:
 //!   a `new` with a name already there makes a second pane, and the agent
@@ -69,7 +69,7 @@
 //!   most [`STARTING_RESUMES_MOST`] times; then it fails [`NOT_STARTED`]
 //!   (#7895).
 //! - **Gone or stuck: replaced, never resumed for ever (#7906).** A kept
-//!   session lamp-tasks closed itself (its token kept, its record gone) is
+//!   session pai-tasks closed itself (its token kept, its record gone) is
 //!   ensured `--fresh` next, since `ensure` finds it by name and token. A
 //!   session still `starting` 120 s from an open or a refused hand-over
 //!   (sign 1), or a plain shell or gone (sign 2), goes through
@@ -83,7 +83,7 @@
 //!   look as the same close, so a cancelled or stuck turn's keeps its token.
 //! - **No reply, no pane for tasks.** Harness takes a reply only with the
 //!   person's `programs-reply` setting on, off by default. A reply refused
-//!   `REPLY_OFF` sends that task, and every later one until lamp-tasks
+//!   `REPLY_OFF` sends that task, and every later one until pai-tasks
 //!   starts again, the per-task way, as with the switch off: its own
 //!   `harness new` with its words as `--task`, which needs no reply
 //!   ([`OneSession::takes_reply`]), journaled once. Any other refusal is
@@ -104,7 +104,7 @@
 //! wrapper reads the run's token file once at its own start).
 //!
 //! **Opened as the person** (`--harness-as-person`, as the product's
-//! lamp-tasks runs): Harness closes an idle pane after 30 min only when an
+//! pai-tasks runs): Harness closes an idle pane after 30 min only when an
 //! agent started it, so a pane opened as an agent would not stand. With
 //! Harness called as an agent, no pane is opened and every task goes the
 //! per-run way ([`lamp_place`]).
@@ -122,7 +122,7 @@ use crate::harness::{
     REPLY_KEPT_HELD, SessionSize, Target, Took, TurnRecord, Typed,
 };
 
-/// The kept session's token file, in lamp-tasks' state folder: 0600, this
+/// The kept session's token file, in pai-tasks' state folder: 0600, this
 /// user's, 32 random bytes as hex, kept across restarts. Only its path is
 /// passed to Harness, never its text, and never in any environment.
 pub const TOKEN_FILE: &str = "kept-session.token";
@@ -157,7 +157,7 @@ fn engine_named(name: &str) -> Option<EngineKind> {
         .find(|engine| engine.argument() == name)
 }
 
-/// The pane's folder in lamp-tasks' Harness project (beside each run's
+/// The pane's folder in pai-tasks' Harness project (beside each run's
 /// `skill-<run-id>`), the folder its `harness new` is started in.
 pub const FOLDER: &str = "one-session";
 /// The pane's name in Harness for `engine`, `lamp-one-<engine>`: for a
@@ -166,8 +166,8 @@ pub const FOLDER: &str = "one-session";
 pub fn name_for(engine: EngineKind) -> String {
     format!("lamp-one-{}", engine.argument())
 }
-/// The file, in lamp-tasks' state folder, keeping the pane's agent id,
-/// machine and engine, so the next lamp-tasks start adopts it.
+/// The file, in pai-tasks' state folder, keeping the pane's agent id,
+/// machine and engine, so the next pai-tasks start adopts it.
 pub const STATE_FILE: &str = "one-session.json";
 /// The pane's first words: `harness new` needs a task, and OpenClaw waits
 /// for its first prompt before it is ready.
@@ -175,7 +175,7 @@ pub const OPEN_PROMPT: &str = "You are the lamp's standing agent session. Tasks 
 /// The most runs waiting for the pane at once; one more is [`BUSY`].
 pub const QUEUE_MOST: usize = 4;
 /// How long one run waits for the pane before it is [`BUSY`]: as long as
-/// lamp-skills' own queue holds a `busy` run (#7239).
+/// pai-skills' own queue holds a `busy` run (#7239).
 pub const QUEUE_WAIT: Duration = Duration::from_secs(15 * 60);
 /// How many times one spoken task's words may find the kept session not
 /// running (`NOT_RUNNING`, or a `TIMEOUT` with nothing taken), each time
@@ -312,7 +312,7 @@ pub const TURN_STALL: Duration = Duration::from_secs(180);
 /// message, a long tool-call write (a make's SKILL.md), a slow model, long
 /// thinking or 429 retries show no move for minutes. Only this long
 /// unmoved is stuck. A last row of the assistant's (a tool call still
-/// running, a long exec) is never cut here: lamp-tasks can't see the
+/// running, a long exec) is never cut here: pai-tasks can't see the
 /// exec's process, so it is left to the run's deadline.
 pub const TOOL_RESULT_STALL: Duration = Duration::from_secs(600);
 /// The session statuses that say its run ended badly ([`DEAD_WORKING`]);
@@ -523,8 +523,8 @@ pub const NOT_READY_FIRST: Duration = Duration::from_secs(60);
 pub const KEPT_IDLE_MAX: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// The longest wait between two looks with no agent ready.
 pub const NOT_READY_MOST: Duration = Duration::from_secs(600);
-/// What a run refused with a full queue is told, answered as lamp-tasks'
-/// `busy` (so lamp-skills' retry, #7239, still applies).
+/// What a run refused with a full queue is told, answered as pai-tasks'
+/// `busy` (so pai-skills' retry, #7239, still applies).
 pub const BUSY: &str =
     "the lamp's agent session is busy and its queue is full; one task runs at a time";
 
@@ -950,11 +950,11 @@ pub struct OneSession {
     /// [`KEPT_IDLE_MAX`], shorter in tests.
     kept_idle_max: Duration,
     /// A spoken task's wait for the pane on the tasks-harness worker, and
-    /// lamp-tasks' stop ([`OneSession::with_spoken_bound`]).
+    /// pai-tasks' stop ([`OneSession::with_spoken_bound`]).
     spoken_bound: Option<(Duration, Arc<AtomicBool>)>,
     /// Harness refused a reply with `REPLY_OFF` (the person's
     /// `programs-reply` setting off, as on a fresh lamp): every task from
-    /// then on goes the per-task way, until lamp-tasks starts again
+    /// then on goes the per-task way, until pai-tasks starts again
     /// ([`OneSession::takes_reply`]).
     no_reply: AtomicBool,
     /// [`KEPT_SWITCH`] on: the kept session's token file ([`TOKEN_FILE`]).
@@ -986,7 +986,7 @@ pub type Replaced = Box<dyn Fn(&str) + Send + Sync>;
 pub enum Refused {
     /// The queue is full, or the run waited [`QUEUE_WAIT`]: [`BUSY`].
     Busy,
-    /// The run's deadline or lamp-tasks' stop came while it waited.
+    /// The run's deadline or pai-tasks' stop came while it waited.
     Ended,
 }
 
@@ -1025,7 +1025,7 @@ pub fn forget_lamp(why: &str) {
 /// ([`crate::skill_task::harness_sign_in_read`]): the lamp's pane removed
 /// at the next look, closed `--now`, its OpenClaw session and kept id
 /// deleted. A factory reset needs nothing here: it wipes the store folder
-/// (the kept id), `harnesses/lamp-tasks`, `.harness/cli/data` and
+/// (the kept id), `harnesses/pai-tasks`, `.harness/cli/data` and
 /// OpenClaw's state (`crates/setup/fixtures/reset-plan-product.json:16-22`,
 /// `crates/setup/src/reset.rs:734`).
 pub fn signed_out() {
@@ -1051,7 +1051,7 @@ pub fn forgotten() {
 /// read, on the keep-open thread only: one read of about 10 s on a warm
 /// lamp (18.4 s on lamp-ee17, 30 Nov) plus a margin; a read past it is
 /// cut here, within `gateway::SERVING_READ_WITHIN`'s 45 s.
-pub const LAMP_PLACE_GATEWAY_WITHIN: Duration = Duration::from_secs(25);
+pub const PAI_PLACE_GATEWAY_WITHIN: Duration = Duration::from_secs(25);
 
 /// With the kept session in use (`one` has [`KEPT_SWITCH`] on and Harness
 /// keeps program sessions), the gateway's approvals read is skipped:
@@ -1087,7 +1087,7 @@ pub fn lamp_place(
     // hand-over's way. A 1 s bound could never see a read through.
     if !kept && let Some(mut gateway) = (harness.gateway)() {
         gateway
-            .before_launch_until(Instant::now() + LAMP_PLACE_GATEWAY_WITHIN, &|| false)
+            .before_launch_until(Instant::now() + PAI_PLACE_GATEWAY_WITHIN, &|| false)
             .map_err(|why| format!("OpenClaw's gateway is not ready: {why}"))?;
     }
     let folder = project.join(FOLDER);
@@ -1202,7 +1202,7 @@ pub fn spoken_launch(
             // the agent took these words would be the last task's answer.
             // So `Joined` only once the words were taken.
             // `Joined` only once its words were seen taken; else (the
-            // bound, lamp-tasks' stop) uncertain, never typed again.
+            // bound, pai-tasks' stop) uncertain, never typed again.
             // Bounded on the worker (Heron's P2), but from the send, not
             // the launch's start: on the lamp the send alone (a `show`
             // and the `reply`) takes 5-7 s, which spent the 5 s spoken
@@ -1315,7 +1315,7 @@ fn short(agent: &str) -> &str {
 
 impl OneSession {
     /// The lamp's: the production bounds, its pane kept in
-    /// [`STATE_FILE`] in lamp-tasks' state folder `dir`.
+    /// [`STATE_FILE`] in pai-tasks' state folder `dir`.
     pub fn lamp(dir: &std::path::Path) -> Self {
         Self::new(QUEUE_WAIT, TURN_LOOK, OPEN_IDLE_WITHIN)
             .with_state_file(dir.join(STATE_FILE))
@@ -1565,7 +1565,7 @@ impl OneSession {
 
     /// Harness says the kept session is not ours (`NAME_TAKEN`,
     /// `NOT_YOURS`): the pane the old way until Harness's daemon starts
-    /// again, and the kept record forgotten (lamp-tasks can't touch it).
+    /// again, and the kept record forgotten (pai-tasks can't touch it).
     fn not_ours(&self, code: &str) {
         self.lock().programs = Some(false);
         if self.kept_is_program()
@@ -1578,7 +1578,7 @@ impl OneSession {
 
     /// Whether the pane may be typed into: false once Harness refused a
     /// reply with `REPLY_OFF` (the person's `programs-reply` setting off),
-    /// until lamp-tasks starts again. Then every task goes the per-task
+    /// until pai-tasks starts again. Then every task goes the per-task
     /// way, as with the switch off, and no pane is opened. Signed in or
     /// out alike (#6407).
     pub fn takes_reply(&self) -> bool {
@@ -1851,7 +1851,7 @@ impl OneSession {
 
     /// A turn typed into the kept pane `agent` while signed in: a record
     /// that still says opened signed out is rewritten signed in, so a
-    /// sign-out while lamp-tasks is down removes it at the next start (the
+    /// sign-out while pai-tasks is down removes it at the next start (the
     /// lead's sign-out rule: a signed-in account's conversation goes at
     /// sign-out). Signed out, or already signed in: nothing written.
     fn used(&self, agent: &str, place: &Place) {
@@ -1942,7 +1942,7 @@ impl OneSession {
         }
     }
 
-    /// A pane lamp-tasks closed itself: its kept id forgotten, so no later
+    /// A pane pai-tasks closed itself: its kept id forgotten, so no later
     /// open adopts or resumes it; with `delete`, its OpenClaw session
     /// deleted from OpenClaw's own store too (Harness's close keeps it).
     fn closed_by_us(&self, agent: &str, engine: EngineKind, delete: bool) {
@@ -1979,7 +1979,7 @@ impl OneSession {
         let _ = self.wait_taken_while(harness, machine, agent, id, &|| false);
     }
 
-    /// [`OneSession::wait_taken`], ended by `ended` (lamp-tasks' stop):
+    /// [`OneSession::wait_taken`], ended by `ended` (pai-tasks' stop):
     /// whether the pane was seen with this task's words taken.
     pub fn wait_taken_while(
         &self,
@@ -2078,8 +2078,8 @@ impl OneSession {
         self.lock().pane.as_ref().map(|pane| pane.agent.clone())
     }
 
-    /// lamp-tasks' own pane's agent id, open in memory or kept on disk (a
-    /// lamp-tasks restart, or a removal not done yet, as after an engine
+    /// pai-tasks' own pane's agent id, open in memory or kept on disk (a
+    /// pai-tasks restart, or a removal not done yet, as after an engine
     /// switch): the pane `gateway::panes_read` leaves out of OpenClaw's use
     /// while idle.
     pub fn own_agent(&self) -> Option<String> {
@@ -2234,7 +2234,7 @@ impl OneSession {
                 .as_ref()
                 .is_some_and(|pane| !pane.fresh_at(place));
             // Harness took no reply (`reply_off`): no pane opened again
-            // until lamp-tasks starts again.
+            // until pai-tasks starts again.
             if !self.takes_reply()
                 || (inner.pane.is_some() && !stale)
                 || inner.holder.is_some()
@@ -2477,7 +2477,7 @@ impl OneSession {
     /// holds. Signal D, idle but deaf (lamp-c0a4, 20 Nov: a SIGSTOP of the
     /// TUI undone by SIGCONT within 50 ms leaves it alive, `/proc` state
     /// `S`, yet refusing every reply): `show` reads it `idle`, no other
-    /// turn of lamp-tasks holds the pane (the turn `id` alone), the pane
+    /// turn of pai-tasks holds the pane (the turn `id` alone), the pane
     /// is past its start window (`open_idle_within` since its open, as the
     /// idle look), and the Gateway record is readable, whatever its last
     /// row (an idle session after a finished turn ends with the
@@ -2555,7 +2555,7 @@ impl OneSession {
                 || inner.closing_for.is_some()
                 || inner.restart_due.is_some()
             {
-                return Some("lamp-tasks holds another turn on it".into());
+                return Some("pai-tasks holds another turn on it".into());
             }
             // No pane, or another agent's: never D (fails closed).
             let Some(opened) = inner
@@ -2623,11 +2623,11 @@ impl OneSession {
                 .zip(known_key(key))
                 .is_some_and(|(was, now)| was != now)
         } else {
-            // None in memory (a lamp-tasks restart): the pane kept on disk
+            // None in memory (a pai-tasks restart): the pane kept on disk
             // for another machine or engine than the lamp's now, once
             // both are known, is removed too.
             // ...or opened signed in and the lamp signed out now (a
-            // sign-out while lamp-tasks was down). One opened signed out
+            // sign-out while pai-tasks was down). One opened signed out
             // and still signed out (the ship lamp, #6407) is adopted.
             self.kept_elsewhere(key)
                 || (signed_out && self.kept().is_some() && self.kept_signed_in())
@@ -2822,7 +2822,7 @@ impl OneSession {
         }
         let began = Instant::now();
         let kept = self.kept();
-        // The pane kept by its id (a lamp-tasks restart, or a reboot that
+        // The pane kept by its id (a pai-tasks restart, or a reboot that
         // Harness's restore brought it back from under the same id): live,
         // adopted; stopped or gone, resumed once; else a fresh `new`.
         if let Some((agent, machine, engine)) = kept.clone()
@@ -2928,7 +2928,7 @@ impl OneSession {
         };
         let agent = match outcome {
             LaunchOutcome::Created { agent_id } => {
-                // Kept at once: a lamp-tasks stopped meanwhile adopts it.
+                // Kept at once: a pai-tasks stopped meanwhile adopts it.
                 self.keep(&agent_id, place);
                 agent_id
             }
@@ -2955,7 +2955,7 @@ impl OneSession {
         };
         // Its first turn ended, so the first run finds it idle; past the
         // bound it is kept anyway.
-        // Bounded by the caller's run (its deadline) and lamp-tasks' stop.
+        // Bounded by the caller's run (its deadline) and pai-tasks' stop.
         let cancel = AtomicBool::new(false);
         let until = until.min(Instant::now() + self.open_idle_within);
         while Instant::now() < until && !ended() {
@@ -3007,7 +3007,7 @@ impl OneSession {
         settles: u8,
     ) -> Result<String, String> {
         let began = Instant::now();
-        // #7906: a token with no kept record means lamp-tasks closed that
+        // #7906: a token with no kept record means pai-tasks closed that
         // kept session itself (a deadline, a cancel, an unanswered turn, a
         // stuck sign) and deleted its OpenClaw conversation. `ensure` finds
         // a session by its name and token, not by the forgotten id, so
@@ -3147,7 +3147,7 @@ impl OneSession {
             );
         }
         // Kept at once: the record says the kept session, so a sign-out
-        // while lamp-tasks is down still removes it.
+        // while pai-tasks is down still removes it.
         self.keep(&agent, place);
         if ensured.result == "new" {
             // openharness#4484: a `new` with any `whyCode`
@@ -3682,7 +3682,7 @@ impl OneSession {
         matches!(&self.lock().unstarted, Some((was, count)) if was == id && *count > STARTING_RESUMES_MOST)
     }
 
-    /// `harness close` of the kept session `name`, every close lamp-tasks
+    /// `harness close` of the kept session `name`, every close pai-tasks
     /// makes of it (#7906). A close Harness refuses because the session's
     /// saved conversation can't be read
     /// ([`crate::harness::CLOSE_CONVERSATION_GONE`]: its Gateway key was
@@ -4024,7 +4024,7 @@ impl Turn<'_> {
                         return Sent::Typed(turns);
                     }
                     // Busy, or its engine not ready yet: the task stays in
-                    // lamp-tasks' own queue, tried again until its end, or
+                    // pai-tasks' own queue, tried again until its end, or
                     // until what it waits on stops moving (#7906 sign 4).
                     Took::NotIdle | Took::EngineNotReady => {
                         // #7906 sign 5, before the run's end is looked at:
@@ -4338,7 +4338,7 @@ impl Turn<'_> {
     /// The turn's end: `harness wait` on the pane, then `show`; a pane
     /// idle on another ask (this task's words not taken yet) is waited on
     /// again, so each task keeps only its own turn's answer. `cancel` set
-    /// (the deadline, lamp-tasks' stop) closes the pane `--now`, since
+    /// (the deadline, pai-tasks' stop) closes the pane `--now`, since
     /// Harness has no interrupt verb, and the next open makes a new one.
     /// `before_close` runs before any close (the run's token ended first,
     /// V2's order on #6510).

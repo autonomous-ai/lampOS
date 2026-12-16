@@ -1,7 +1,7 @@
 //! The timeline's turns kept across a restart (#9211), as V1's Flow
 //! Monitor kept 7 days: in monitor mode only, one line in
-//! `$STATE_DIRECTORY/turns.jsonl` (the unit's `StateDirectory=lampos-peek`,
-//! `/var/lib/lampos-peek`, 0700; the file 0600) for each turn once it is
+//! `$STATE_DIRECTORY/turns.jsonl` (the unit's `StateDirectory=pai-peek`,
+//! `/var/lib/pai-peek`, 0700; the file 0600) for each turn once it is
 //! over, the same [`Entry`] the page shows, with its task's agent; words
 //! only of a turn the lamp answered or began itself ([`as_kept`], the first
 //! builder's third condition). Kept [`KEEP_MS`] (7 days) and at most
@@ -127,7 +127,7 @@ pub fn forget(path: &Path) {
         if let Err(error) = fs::remove_file(&path)
             && error.kind() != io::ErrorKind::NotFound
         {
-            eprintln!("lamp-peek: the kept turns could not be removed: {error}");
+            eprintln!("pai-peek: the kept turns could not be removed: {error}");
         }
     }
 }
@@ -277,7 +277,7 @@ impl History {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
             Err(error) => {
-                eprintln!("lamp-peek: the kept turns can't be read: {error}");
+                eprintln!("pai-peek: the kept turns can't be read: {error}");
                 return Vec::new();
             }
         };
@@ -286,7 +286,7 @@ impl History {
             let line = match line {
                 Ok(line) => line,
                 Err(error) => {
-                    eprintln!("lamp-peek: the kept turns can't be read: {error}");
+                    eprintln!("pai-peek: the kept turns can't be read: {error}");
                     break;
                 }
             };
@@ -308,7 +308,7 @@ impl History {
         self.oldest = first;
         *self.counted() = counts;
         if let Err(error) = self.tidy(now) {
-            eprintln!("lamp-peek: the kept turns could not be pruned: {error}");
+            eprintln!("pai-peek: the kept turns could not be pruned: {error}");
         }
         newest.into()
     }
@@ -507,7 +507,7 @@ pub fn spawn(mut history: History) -> io::Result<(SyncSender<Entry>, JoinHandle<
                     Ok(()) => failing = false,
                     Err(error) if !failing => {
                         failing = true;
-                        eprintln!("lamp-peek: the kept turns could not be written: {error}");
+                        eprintln!("pai-peek: the kept turns could not be written: {error}");
                     }
                     Err(_) => {}
                 }

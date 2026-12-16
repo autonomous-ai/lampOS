@@ -58,13 +58,13 @@ pub fn session(path: &Path) -> Outcome<SessionConfig> {
 }
 
 /// The probe's instruction: one short sentence for every question, or the
-/// text of `LAMP_PROBE_INSTRUCTION_FILE` (a regular file of at most 64 KiB),
+/// text of `PAI_PROBE_INSTRUCTION_FILE` (a regular file of at most 64 KiB),
 /// so that a probe can ask as a skill would, for example Desk tutor's note
 /// on top of the lamp's character. It is read by every probe that opens a
 /// session (`service_probe` in each mode, `early_end_probe`), and each says
 /// so on stderr with the file's size, never its text.
 fn instruction() -> Outcome<String> {
-    let Some(path) = std::env::var_os("LAMP_PROBE_INSTRUCTION_FILE") else {
+    let Some(path) = std::env::var_os("PAI_PROBE_INSTRUCTION_FILE") else {
         return Ok(
             "You are a voice assistant. Answer every question in one short sentence.".into(),
         );
@@ -79,7 +79,7 @@ fn instruction() -> Outcome<String> {
         return Err("the probe's instruction file is empty".into());
     }
     eprintln!(
-        "probe: instruction from LAMP_PROBE_INSTRUCTION_FILE, {} bytes, in place of the one sentence",
+        "probe: instruction from PAI_PROBE_INSTRUCTION_FILE, {} bytes, in place of the one sentence",
         text.len()
     );
     Ok(text)

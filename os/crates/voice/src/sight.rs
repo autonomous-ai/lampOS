@@ -6,7 +6,7 @@
 //! side of it.
 //!
 //! The picture once offered from the eyes' sight file as someone began to
-//! speak, at most every thirty seconds (`LAMP_EYES_SIGHT_FILE`, the worker's
+//! speak, at most every thirty seconds (`PAI_EYES_SIGHT_FILE`, the worker's
 //! `--eyes-sight`), set by no unit, is gone (#10152).
 use std::{
     io,
@@ -86,7 +86,7 @@ pub fn look_arguments() -> Vec<String> {
     ]
 }
 
-/// `LAMP_LOOK_OUTLASTS_WORDLESS=on` (off unless set): a look the lamp said it
+/// `PAI_LOOK_OUTLASTS_WORDLESS=on` (off unless set): a look the lamp said it
 /// would take is parked, not dropped, when a newer line begins before it
 /// goes. If that line's turn, and any begun after it, ends with nothing
 /// played, the look goes on, its still asked again; one that plays an
@@ -94,20 +94,20 @@ pub fn look_arguments() -> Vec<String> {
 /// busy office) 13 of 36 looks said "Let me look." and were then dropped
 /// ("another turn began first") by room sound that came to no words, and
 /// nothing more was said.
-pub const LOOK_OUTLASTS_WORDLESS_ENVIRONMENT: &str = "LAMP_LOOK_OUTLASTS_WORDLESS";
+pub const LOOK_OUTLASTS_WORDLESS_ENVIRONMENT: &str = "PAI_LOOK_OUTLASTS_WORDLESS";
 
 /// Whether [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] is on in this process.
 pub fn look_outlasts_wordless_on() -> bool {
-    std::env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// How long a parked look waits for the lines that parked it to end
-/// (`LAMP_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
+/// (`PAI_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
 pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
 
-/// `LAMP_LOOK_CARRIES_STILL=on` (off unless set; only with
-/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, a full look, and `LAMP_LOOK_TOLD`
-/// or `LAMP_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's
+/// `PAI_LOOK_CARRIES_STILL=on` (off unless set; only with
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, a full look, and `PAI_LOOK_TOLD`
+/// or `PAI_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's
 /// ask to park): when a spoken line with words takes the turn while a look
 /// is parked, the still taken for that look may go with the line's own
 /// turn, with a note naming the line (`second_provider::CARRY_NOTE`), so the
@@ -123,14 +123,14 @@ pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
 /// against 0 of 12, none confidently wrong, and "never mind…" and "Stop,
 /// forget it." were each heeded 3 times of 4 (`look-run-20261207`,
 /// `replay-p1-*`).
-pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "LAMP_LOOK_CARRIES_STILL";
+pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "PAI_LOOK_CARRIES_STILL";
 
 /// Whether [`LOOK_CARRIES_STILL_ENVIRONMENT`] is on in this process.
 pub fn look_carries_still_on() -> bool {
-    std::env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS=on` (off unless set; only with
+/// `PAI_LOOK_ANSWER_OUTLASTS=on` (off unless set; only with
 /// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on): a look whose still has gone
 /// with the lamp's own turn to answer it, cut by a newer line before any of
 /// that answer played, is parked as a look that line began before, not
@@ -143,15 +143,15 @@ pub fn look_carries_still_on() -> bool {
 /// look.", its picture went with the next turn, and a 13.6 s line of room
 /// sound with no words began as that turn's chat was asked: the turn was
 /// ended with no line in the journal, and nothing more was said.
-pub const LOOK_ANSWER_OUTLASTS_ENVIRONMENT: &str = "LAMP_LOOK_ANSWER_OUTLASTS";
+pub const LOOK_ANSWER_OUTLASTS_ENVIRONMENT: &str = "PAI_LOOK_ANSWER_OUTLASTS";
 
 /// Whether [`LOOK_ANSWER_OUTLASTS_ENVIRONMENT`] is on in this process.
 pub fn look_answer_outlasts_on() -> bool {
-    std::env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// How long after a newer line first cut a look's answer it may be cut and
-/// parked again (`LAMP_LOOK_ANSWER_OUTLASTS`): past it, the look is dropped,
+/// parked again (`PAI_LOOK_ANSWER_OUTLASTS`): past it, the look is dropped,
 /// so lines of room sound one after another never keep it owed for long.
 pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
 
@@ -166,13 +166,13 @@ pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
 /// The id of the ask a still was taken for, from the JPEG comment its keeper
 /// puts right after the start of the image (`look_topic::tagged`, as the
 /// eyes once marked their still): `FF D8 FF FE`, the length,
-/// `lamp-look ID`.
+/// `pai-look ID`.
 pub fn still_id(jpeg: &[u8]) -> Option<u64> {
     let [0xff, 0xd8, 0xff, 0xfe, high, low, ..] = *jpeg else {
         return None;
     };
     let text = jpeg.get(6..4 + usize::from(u16::from_be_bytes([high, low])))?;
-    std::str::from_utf8(text.strip_prefix(b"lamp-look ")?)
+    std::str::from_utf8(text.strip_prefix(b"pai-look ")?)
         .ok()?
         .parse()
         .ok()
@@ -198,13 +198,13 @@ pub fn file_still_id(path: &Path) -> Option<u64> {
 }
 
 /// What [`file_still_id`] reads: the start of the image, the comment's
-/// marker and length and `lamp-look ` with the largest id, with room.
+/// marker and length and `pai-look ` with the largest id, with room.
 const STILL_ID_BYTES: usize = 128;
 
 /// A still as its keeper writes it for the ask `id`, for tests.
 #[cfg(test)]
 pub(crate) fn still_of(id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
+    let text = format!("pai-look {id}");
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xfe, 0, text.len() as u8 + 2];
     jpeg.extend_from_slice(text.as_bytes());
     jpeg.extend_from_slice(&[0xff, 0xdb, 0, 2, 0xff, 0xd9]);
@@ -270,7 +270,7 @@ impl Look {
 
     /// `turn`'s look, asked already, is to ask its still again (a still
     /// taken long before the look goes would be too old for it,
-    /// `LAMP_LOOK_SAYS_AT_ONCE`): the next [`Self::ask`] for it asks afresh.
+    /// `PAI_LOOK_SAYS_AT_ONCE`): the next [`Self::ask`] for it asks afresh.
     /// False, and nothing changed, when the last ask was not `turn`'s.
     pub fn ask_afresh(&mut self, turn: u64) -> bool {
         if self.asked.is_some_and(|(of, _)| of == turn) {
@@ -282,7 +282,7 @@ impl Look {
     }
 
     /// The id the still for `turn`'s look was asked with, if it was the
-    /// last asked: what `LAMP_LOOK_CARRIES_STILL` tells the second route
+    /// last asked: what `PAI_LOOK_CARRIES_STILL` tells the second route
     /// with a line's start (`ProviderInput::LookHeld`), so only that still
     /// goes with it.
     pub fn asked_for(&self, turn: u64) -> Option<u64> {
@@ -465,6 +465,60 @@ mod tests {
         assert!(take_look(&flags(&[LOOK_FLAG])).is_err());
         assert!(take_look(&flags(&[LOOK_FLAG, "look.jpg"])).is_err());
         assert!(take_look(&flags(&[LOOK_FLAG, "/run/../etc/passwd"])).is_err());
+    }
+
+    /// An old drop-in or its mechanically renamed equivalent must neither
+    /// grant a look nor select the file read by the coordinator or worker.
+    #[test]
+    fn retired_full_look_files_cannot_enable_or_redirect_a_look() {
+        const CHILD: &str = "TEST_RETIRED_LOOK_FILE";
+        if let Ok(mode) = std::env::var(CHILD) {
+            let flags = arguments_from_environment();
+            if mode == "with-eyes" {
+                assert_eq!(
+                    flags,
+                    [LOOK_FLAG, crate::look_topic::STILL_FILE, LOOK_FULL_FLAG]
+                );
+            } else {
+                assert!(flags.is_empty(), "{flags:?}");
+            }
+            assert_eq!(
+                Look::from_environment().full,
+                Some(PathBuf::from(crate::look_topic::STILL_FILE))
+            );
+            println!("checked {mode}");
+            return;
+        }
+        // Isolate each setting from parallel tests and the developer's env.
+        for prefixes in [&["LAMP"][..], &["PAI"], &["LAMP", "PAI"]] {
+            for mode in ["without-eyes", "with-eyes"] {
+                let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+                child
+                    .args([
+                        "--exact",
+                        "sight::tests::retired_full_look_files_cannot_enable_or_redirect_a_look",
+                        "--nocapture",
+                    ])
+                    .env_clear()
+                    .env(CHILD, mode);
+                for prefix in prefixes {
+                    child.env(
+                        format!("{prefix}_EYES_FULL_LOOK_FILE"),
+                        format!("/tmp/{prefix}.jpg"),
+                    );
+                }
+                if mode == "with-eyes" {
+                    child.env(crate::body_link::EYES_ENVIRONMENT, "voice/camera_permit");
+                }
+                let output = child.output().unwrap();
+                assert!(
+                    output.status.success()
+                        && String::from_utf8_lossy(&output.stdout)
+                            .contains(&format!("checked {mode}")),
+                    "{prefixes:?} {mode}: {output:?}"
+                );
+            }
+        }
     }
 
     /// A look's worker flags (#10152): it reads the voice's own still as a

@@ -1,7 +1,7 @@
 //! What the second route's speech to text listens for beside the lamp's own
 //! name (`keyterm`, #753, the hearing half of #1712's quality plan): the
-//! unit's own words first (`LAMP_SECOND_KEY_TERMS`, the places people ask
-//! about and words like "desk lamp"), then, with `LAMP_SECOND_KNOWN_NAMES=on`,
+//! unit's own words first (`PAI_SECOND_KEY_TERMS`, the places people ask
+//! about and words like "desk lamp"), then, with `PAI_SECOND_KNOWN_NAMES=on`,
 //! the names the lamp knows: the one typed at setup, and the agents it hands
 //! work to ("Claude Code", "Codex", "OpenCode", "Devin", when it has a tasks part).
 //! Never the known faces' names: the list of everyone the lamp remembers would
@@ -58,10 +58,10 @@ async fn with_catalog(
 /// What a stream listens for after the lamp's name: the unit's words
 /// (`fixed`), then the words of a skill's make with [`SKILL_ENVIRONMENT`]
 /// on ([`SKILL_TERMS`]), then the owner's place's names from the app, with
-/// `LAMP_OWNER_PLACE=on` (`crate::owner_place::terms`, #4333), then the
+/// `PAI_OWNER_PLACE=on` (`crate::owner_place::terms`, #4333), then the
 /// names the lamp knows ([`known`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
-    // Not with `LAMP_SECOND_LINE_KEY_TERMS=plain` (#9658/#9695).
+    // Not with `PAI_SECOND_LINE_KEY_TERMS=plain` (#9658/#9695).
     listening_with(fixed, skill_terms_on())
 }
 
@@ -94,7 +94,7 @@ fn listening_with(fixed: &[String], skill: bool) -> Vec<String> {
 /// "Make me a skew every real morning" and "Plan. Acne rescue s 9AM" among
 /// them, and the model then read the mail now and set a daily reminder of
 /// the words; typed in the app, the same ask made the skill.
-pub const SKILL_ENVIRONMENT: &str = "LAMP_SKILL_KEYTERM";
+pub const SKILL_ENVIRONMENT: &str = "PAI_SKILL_KEYTERM";
 
 /// The words listened for with [`SKILL_ENVIRONMENT`]: few, as Deepgram
 /// advises, and plain ([`gather`] keeps each once, within [`MOST`]).
@@ -102,7 +102,7 @@ pub const SKILL_TERMS: [&str; 3] = ["skill", "make a skill", "new skill"];
 
 /// Whether [`SKILL_ENVIRONMENT`] is on in this process.
 pub fn skill_terms_on() -> bool {
-    on(std::env::var(SKILL_ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(SKILL_ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether the switch is on: `on`, and nothing else.

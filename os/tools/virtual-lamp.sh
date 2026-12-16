@@ -4,18 +4,18 @@
 #   tools/virtual-lamp.sh [--body sim|mujoco] [--camera] [--microphone] [--no-speaker] [--no-open] [--twin-port N]
 #
 # What it does:
-#   1. Takes the lamp's parts (lamp-sim, lamp-body, lamp-control, lamp-skills) from the cache, `~/.cache/lampos-virtual/bin/<key>`, where the key
+#   1. Takes the lamp's parts (pai-sim, pai-body, pai-control, pai-skills) from the cache, `~/.cache/lampos-virtual/bin/<key>`, where the key
 #      is a digest of the workspace, bundled skills, developer kit and models: unchanged code is never built twice.
 #   2. If they are not there, builds them ONCE, in a checkout of its own (`~/.cache/lampos-virtual/src`), so changing the branch of your
-#      own checkout while it builds cannot break it. The first build takes about 25 minutes on 4 jobs (lamp-control pulls in the voice
+#      own checkout while it builds cannot break it. The first build takes about 25 minutes on 4 jobs (pai-control pulls in the voice
 #      crate); later starts take seconds. Rust comes from rustup (https://rustup.rs): the pinned toolchain installs itself.
 #   3. Runs `node tools/sim-control/examples/twin/try.js` on them: one URL, printed once; Ctrl-C stops and cleans up.
 #
-# A prebuilt folder skips the build: `LAMPOS_VIRTUAL_BIN=DIR tools/virtual-lamp.sh` (DIR holds lamp-sim, lamp-body, lamp-control, lamp-skills built
+# A prebuilt folder skips the build: `LAMPOS_VIRTUAL_BIN=DIR tools/virtual-lamp.sh` (DIR holds pai-sim, pai-body, pai-control, pai-skills built
 # for this machine). Every other argument goes to try.js (see the top of tools/sim-control/examples/twin/try.js).
 # `tools/virtual-lamp.sh pair [--name NAME] [--grants a,b]` prints a fresh pairing code for a program of yours (one line: the command a real lamp takes),
 # for the lamp that is running; the start prints one too. They are shown in this terminal only, never written to a file or a log.
-# Linux only for now: the real lamp-body runs only there.
+# Linux only for now: the real pai-body runs only there.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 
@@ -24,9 +24,9 @@ if [ "${1:-}" = pair ]; then shift; command -v node >/dev/null 2>&1 || { echo "v
 cache="${LAMPOS_VIRTUAL_CACHE:-$HOME/.cache/lampos-virtual}"
 need() { command -v "$1" >/dev/null 2>&1 || { echo "virtual-lamp: $1 is needed: $2" >&2; exit 2; }; }
 need node "install Node.js 20 or newer (https://nodejs.org)"
-[ "$(uname -s)" = Linux ] || { echo "virtual-lamp: Linux only for now (the real lamp-body runs only there)" >&2; exit 2; }
+[ "$(uname -s)" = Linux ] || { echo "virtual-lamp: Linux only for now (the real pai-body runs only there)" >&2; exit 2; }
 
-have_all() { for part in lamp-sim lamp-body lamp-control lamp-skills; do [ -x "$1/$part" ] || return 1; done; }
+have_all() { for part in pai-sim pai-body pai-control pai-skills; do [ -x "$1/$part" ] || return 1; done; }
 bin="${LAMPOS_VIRTUAL_BIN:-}"
 if [ -z "$bin" ]; then
   need cargo "install Rust with rustup (https://rustup.rs), then open a new terminal"
@@ -62,14 +62,14 @@ if [ -z "$bin" ]; then
       root="$src"; [ -d "$src/os" ] && root="$src/os"
       (cd "$root" && CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_DEBUG=0 cargo build -q --release -p pai-sim -p pai-body -p pai-control -p pai-skills)
       mkdir -p "$bin"
-      for part in lamp-sim lamp-body lamp-control lamp-skills; do cp "$cache/target/release/$part" "$bin/$part.new" && mv "$bin/$part.new" "$bin/$part"; done
+      for part in pai-sim pai-body pai-control pai-skills; do cp "$cache/target/release/$part" "$bin/$part.new" && mv "$bin/$part.new" "$bin/$part"; done
       # The build folder is the big part (gigabytes); the four binaries are all that is kept.
       rm -rf "$cache/target"
     fi
     flock -u 9
   fi
 fi
-for part in lamp-sim lamp-body lamp-control lamp-skills; do [ -x "$bin/$part" ] || { echo "virtual-lamp: $bin/$part is missing" >&2; exit 2; }; done
+for part in pai-sim pai-body pai-control pai-skills; do [ -x "$bin/$part" ] || { echo "virtual-lamp: $bin/$part is missing" >&2; exit 2; }; done
 
 # The model the page will draw: an explicit --glb PATH (or --glb=PATH) if given, else the repository's own. Only that one is checked.
 glb="$here/../robots/lamp/hardware/cad/glb/lamp.glb"; explicit=""
@@ -86,7 +86,7 @@ if [ ! -s "$glb" ] || head -c 40 "$glb" | grep -q "git-lfs"; then
   exit 2
 fi
 # --body mujoco: the lamp's body is MuJoCo (tools/mujoco). A python with its packages and the lamp model built from the CAD are made ONCE and cached
-# (`$cache/mujoco-venv-<requirements hash>`, `$cache/mujoco-model/<hash of lamp.glb, lamp.model.json, build_assets.py>`); try.js then starts the body, then lamp-sim.
+# (`$cache/mujoco-venv-<requirements hash>`, `$cache/mujoco-model/<hash of lamp.glb, lamp.model.json, build_assets.py>`); try.js then starts the body, then pai-sim.
 # LAMPOS_VIRTUAL_MUJOCO_PY / LAMPOS_VIRTUAL_MUJOCO_XML name a python and a built lamp.xml you already have (nothing is installed or built then).
 extra=()
 body=sim
@@ -123,4 +123,4 @@ case "$body" in sim) ;; mujoco)
 *) echo "virtual-lamp: --body is sim or mujoco" >&2; exit 2 ;;
 esac
 echo "virtual-lamp: starting (camera and microphone stay off unless you gave --camera / --microphone)"
-exec node "$here/tools/sim-control/examples/twin/try.js" --lamp-sim "$bin/lamp-sim" --bin-dir "$bin" ${extra[@]+"${extra[@]}"} "$@"
+exec node "$here/tools/sim-control/examples/twin/try.js" --lamp-sim "$bin/pai-sim" --bin-dir "$bin" ${extra[@]+"${extra[@]}"} "$@"

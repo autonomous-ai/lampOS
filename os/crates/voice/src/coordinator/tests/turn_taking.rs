@@ -270,7 +270,7 @@ impl Harness {
         self.commit_told(accepted, cut_in, false, false)
     }
     /// Committed with how much of the reply it cuts was played
-    /// (`LAMP_SAID_AS_HEARD`).
+    /// (`PAI_SAID_AS_HEARD`).
     fn commit_heard(
         &mut self,
         accepted: Accepted,
@@ -376,7 +376,7 @@ fn v1_baseline_first_write_race_waits_then_discards_original_overlapping_input()
     assert!(!h.admission.owns_stream());
 }
 
-/// `LAMP_SAID_AS_HEARD`: a reply counts the samples it hands the speaker,
+/// `PAI_SAID_AS_HEARD`: a reply counts the samples it hands the speaker,
 /// not its last chunk's padding. A line that cuts it is told how much was
 /// played, on its Start and in its record. With no reply in hand, the next
 /// line on a Stop's session is told what the Stop cut, once. Off, nothing.
@@ -1213,7 +1213,7 @@ fn valid_control_receipts_and_short_read_gap_never_forward_masked_preroll() {
     assert_eq!(fresh_samples, vec![11, 12, 13, 14, 15, 16]);
 }
 
-/// `LAMP_OWN_LINE_KEEPS` (#2220): while a line the lamp started on its own
+/// `PAI_OWN_LINE_KEEPS` (#2220): while a line the lamp started on its own
 /// (a skill's say, news it tells, its hello to someone arriving or a line of
 /// the setup walk) hasn't sounded, a new sound waits. The lamp's name heard
 /// as it began takes the turn; otherwise it's let go once the line sounds,
@@ -1457,7 +1457,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
             WhileOwnLineWaits::LetGo("busy_room"),
         ),
         (
-            "with LAMP_OWN_LINE_KEEPS too",
+            "with PAI_OWN_LINE_KEEPS too",
             OwnLineWait { on: true, ..busy },
             WhileOwnLineWaits::LetGo("busy_room"),
         ),
@@ -1549,7 +1549,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
         while_own_line_waits(busy, h.reply.as_ref(), &candidate, past),
         WhileOwnLineWaits::LetGo("busy_room")
     );
-    // Not yet sounding: only `LAMP_OWN_LINE_KEEPS` waits, as before.
+    // Not yet sounding: only `PAI_OWN_LINE_KEEPS` waits, as before.
     h.reply.as_mut().unwrap().had_audio = false;
     assert_eq!(
         while_own_line_waits(busy, h.reply.as_ref(), &candidate, trigger),
@@ -1577,7 +1577,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
 }
 
 /// lamp-52e6 on 22 Oct (the lamp's own line over talk): "Lamp, wait." said
-/// over a skill's say in a busy room. `lamp-name` says a name once it is
+/// over a skill's say in a busy room. `pai-name` says a name once it is
 /// over (there 482 ms after it began), and the talk had been let go as
 /// `busy_room` on its first blocks: the say went on `spoken`. Now talk with
 /// no name yet stays pending (`ForName`), the line playing on, until
@@ -1637,7 +1637,7 @@ fn a_name_said_late_in_talk_over_the_lamps_own_line_in_a_busy_room_still_stops_i
         judge(stopped, first_read + 600_000),
         WhileOwnLineWaits::AsBefore
     );
-    // With `LAMP_OWN_LINE_KEEPS` too.
+    // With `PAI_OWN_LINE_KEEPS` too.
     assert_eq!(
         judge(OwnLineWait { on: true, ..busy }, trigger),
         WhileOwnLineWaits::ForName
@@ -1669,7 +1669,7 @@ fn a_name_said_late_in_talk_over_the_lamps_own_line_in_a_busy_room_still_stops_i
     );
 }
 
-/// #2602 (lamp-06c1, 22:21:49 on 21 Oct, `LAMP_OWN_LINE_KEEPS=on`): a
+/// #2602 (lamp-06c1, 22:21:49 on 21 Oct, `PAI_OWN_LINE_KEEPS=on`): a
 /// sound let go at its deadline while the lamp's own hello waited stays
 /// that sound while it goes on. The played room talk was let go at +2.144 s,
 /// the hello's first audio came at +2.291 s, and the same talk rose again as
@@ -1803,7 +1803,7 @@ fn a_sound_let_go_at_its_deadline_stays_that_sound_past_the_own_lines_first_audi
 }
 
 /// #2602 (El on lamp-06c1, 08:17–09:08 on 22 Oct, build 5378 with #2705,
-/// `LAMP_OWN_LINE_KEEPS=on`): room noise still cut 3 of 3 hellos. In two, the
+/// `PAI_OWN_LINE_KEEPS=on`): room noise still cut 3 of 3 hellos. In two, the
 /// waiting sound was let go as `sounded` at the hello's first audio, and the
 /// same played talk came back as a new candidate 56 ms and 67 ms after
 /// `provider_first_audio`, ending the hello as a cut-in. However the wait

@@ -1,4 +1,4 @@
-//! CSI capture for lamp-eyes. One child and pipe per permitted capture.
+//! CSI capture for pai-eyes. One child and pipe per permitted capture.
 //! The child has no preview, files or network sink. A lost stream fails
 //! back to the owner's normal close and permission-checked reopen.
 use crate::{

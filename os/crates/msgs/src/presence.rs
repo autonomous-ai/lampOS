@@ -41,7 +41,7 @@ pub enum SeenBy {
 }
 
 impl RoomPresence {
-    pub const TYPE: &str = "lamp_msgs/RoomPresence";
+    pub const TYPE: &str = "pai_msgs/RoomPresence";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "room/presence";
     /// Said this often while the eyes look, and at once when `someone`

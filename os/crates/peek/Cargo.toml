@@ -5,12 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# The owner's monitor page stays closed unless the app sets LAMP_PEEK=monitor.
+# The owner's monitor page stays closed unless the app sets PAI_PEEK=monitor.
 [[bin]]
-name = "lamp-peek"
+name = "pai-peek"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 # The words socket's gate in monitor mode (#9211): who the kernel names.
 pai-ipc = { path = "../ipc" }

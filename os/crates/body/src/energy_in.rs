@@ -3,7 +3,7 @@
 //! topic's kept value at most once a second. A level outside 1 to 5 or a
 //! message that does not read is not taken; a publisher gone keeps the last
 //! level taken, not 1. Nothing said yet: level 1.
-//! The message is `pai_msgs::Energy`, said by `lamp-cloud`.
+//! The message is `pai_msgs::Energy`, said by `pai-cloud`.
 
 use pai_bus::{Bus, Message};
 use pai_msgs::Energy;

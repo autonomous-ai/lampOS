@@ -4,12 +4,12 @@ Status: the first builder accepted this topic and model direction on
 [19 October at 09:02](https://github.com/autonomous-ai/physical-ai/issues/1669#issuecomment-6258073073).
 Third reviewed the typed contract on 19 October. A publisher now exists in
 Ears (in the product since 9 Nov, #5748), and runs only with
-`LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher of the room sound classes"
+`PAI_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher of the room sound classes"
 below). Third's privacy read of its two-second retention found no P1 or P2
 (19 October); its scores still need the empty-room and busy-room
 measurement. The product's
-`lamp-ears.service` sets
-`LAMP_EARS_CLASSES_MODEL=/opt/lampOS/ears/models/yamnet.onnx`, where
+`pai-ears.service` sets
+`PAI_EARS_CLASSES_MODEL=/opt/pai/ears/models/yamnet.onnx`, where
 `models.json` places our own conversion's two files (#6232, below); a lamp
 without them publishes `invalid_model`. Without the privacy route Ears publishes levels and sudden changes,
 not music or laughter.
@@ -53,7 +53,7 @@ The proposed message carries:
 - Whether the lamp's voice or its 500 ms tail touched the window, and whether
   that evidence was fresh. Unknown own-voice state is not evidence of silence.
 
-The typed contract is `pai_msgs::SoundClasses` (`TYPE=lamp_msgs/SoundClasses`,
+The typed contract is `pai_msgs::SoundClasses` (`TYPE=pai_msgs/SoundClasses`,
 version 1). Its JSON is either:
 
 ```json
@@ -73,7 +73,7 @@ results. Neither checks privacy authority, clock identity or current capture
 epoch: those remain required at the publisher/consumer boundary. Unknown JSON
 fields are refused, so an unavailable message cannot hide stale scores.
 `door` and `footsteps` were added to version 1 (#2562): a message without
-them, from an older `lamp-ears`, reads both as 0, no door and no footsteps. The
+them, from an older `pai-ears`, reads both as 0, no door and no footsteps. The
 only publisher is Ears behind its switch, below.
 
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
@@ -103,7 +103,7 @@ Proposed separate bounded retention for classification:
    deadline. Publication rechecks current authority and the cancellation fence;
    a muted/stale/replaced result is discarded. A later lease is not a new
    timestamp or provenance for the old input.
-4. The compatibility capture loop without `LAMP_PRIVACY_CONTROLS=on` does not
+4. The compatibility capture loop without `PAI_PRIVACY_CONTROLS=on` does not
    enable classification. Its missing capture boundary is not silently repaired
    by trusting voice/speaking metadata.
 
@@ -181,7 +181,7 @@ upbeat track whose 60 s held under the bar too often. Each skill keeps one
 case made of that run's own scores.
 
 The first of them, the music sway (`skills/music-sway`, #2834), is on in
-the product since #5770. `lamp-ears` scores the classes in the
+the product since #5770. `pai-ears` scores the classes in the
 product since 9 Nov (#5748), with YAMNet's two files from our own
 conversion (below) in `models.json`. Music sway reads
 `scores.music` and does nothing without this topic. It never sways to the
@@ -298,7 +298,7 @@ Python half is `tools/yamnet-convert.py`, run with `python -I`):
   6.1e-4 (on silence, whose logits are far below zero; 8.4e-5 on the rest),
   the largest score difference 2.4e-6; the script fails over 1e-3. Keras
   tops music at Music (0.984) and the vowels at Speech (0.981).
-- **In lamp-ears' own code** (tract-onnx 0.23.8): the five scores it
+- **In pai-ears' own code** (tract-onnx 0.23.8): the five scores it
   publishes on those patches are within 4.6e-6 of Keras's (Qualcomm's
   export: 4.3e-6). `score_wav` over the five clips (35 windows) prints the
   same scores to its two decimals with either model, and the same verdicts;
@@ -309,8 +309,8 @@ Python half is `tools/yamnet-convert.py`, run with `python -I`):
 
 ## The publisher of the room sound classes
 
-`lamp-ears` with
-`LAMP_PRIVACY_CONTROLS=on` publishes `ears/classes`
+`pai-ears` with
+`PAI_PRIVACY_CONTROLS=on` publishes `ears/classes`
 (`crates/ears/src/classes.rs`), and with `no-slide` only when the person's
 yes to room sounds is stored (`room_sounds_yes`, read at the start and
 every 2 s while it runs, so a forget stops it;
@@ -318,12 +318,12 @@ every 2 s while it runs, so a forget stops it;
 controls off, or `no-slide` without the yes, one journal line says no
 classifier runs, and none does: no queue, thread or model.
 
-**Model.** `LAMP_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
+**Model.** `PAI_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and
 SHA256 (graph 29,489 bytes `c7e50179…657d`, weights 14,917,924 bytes
 `26771b49…c6bd`; `model_id` `yamnet-h5-lampos-2026-11-11`, our conversion
-above). The product's `lamp-ears.service` names
-`/opt/lampOS/ears/models/yamnet.onnx`, where `models.json` places both. They are read once,
+above). The product's `pai-ears.service` names
+`/opt/pai/ears/models/yamnet.onnx`, where `models.json` places both. They are read once,
 checked, and parsed from the checked bytes in memory, so a file swapped
 after the check is never loaded. A missing, relative or mismatched model
 publishes `invalid_model` every 500 ms and retains no audio. Loading and
@@ -378,7 +378,7 @@ buffers are zero-filled once the patch is scored, best effort as the
 samples are; the model's own copy of its input is the inference library's
 and is not.
 
-On the privacy route, lamp-ears says once, after 10 s with no permission
+On the privacy route, pai-ears says once, after 10 s with no permission
 from Voice (since its start or the last one), that the microphone stays
 closed until one comes: muted, or Controls has no privacy source, as on a
 lamp with no privacy slide in its pins (lamp-4ace on 20 October, 04:13).
@@ -426,5 +426,5 @@ bounds and values, the handoff cost and a full queue, unauthorized blocks,
 streamed windows against the offline features, gap, mute, epoch, fence and
 age purges, the worker's scores then `privacy` with the pump's recheck, and
 pins refused before parsing. The model-backed test runs only with
-`LAMP_EARS_CLASSES_TEST_MODEL` set to a present `yamnet.onnx`, and is
+`PAI_EARS_CLASSES_TEST_MODEL` set to a present `yamnet.onnx`, and is
 skipped otherwise.

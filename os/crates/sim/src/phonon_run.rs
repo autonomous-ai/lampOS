@@ -1,13 +1,13 @@
-//! Phonon in the native virtual lamp: `lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim and the
+//! Phonon in the native virtual lamp: `pai-sim run DIR --kit` starts the `pai-phonon` beside pai-sim and the
 //! stand-in voice speaks through it (phonon_say.rs), on this computer's speaker or the browser page's (`--page-audio`). The container does the same in its
 //! entrypoint (tools/virtual-lamp/entrypoint.sh) and never passes `--kit`.
 //!
 //! As the unit holds it on a lamp: one tensor thread, a ceiling of 600 MB (MemoryMax), and at most five starts (StartLimitBurst), after which
 //! the stand-in speaks as before. The model (about 65 MB, every file checked against its pinned
-//! SHA-256 by lamp-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. A fetch that fails
+//! SHA-256 by pai-phonon itself) is fetched on the first start and kept in `~/.lampsim/phonon` for every later run. A fetch that fails
 //! leaves the stand-in voice, and one line says so.
 //!
-//! `LAMP_SIM_SPEAKER=silent`: Phonon is not started, fetched or asked, so none of its sound reaches this computer's speaker or a page.
+//! `PAI_SIM_SPEAKER=silent`: Phonon is not started, fetched or asked, so none of its sound reaches this computer's speaker or a page.
 use std::{
     fs,
     io::{self, Write},
@@ -22,22 +22,22 @@ use std::{
     time::Duration,
 };
 
-const PROGRAM: &str = "lamp-phonon";
+const PROGRAM: &str = "pai-phonon";
 /// The voice's name, the container's own.
-const VOICE: &str = "LAMP_PHONON_VOICE";
+const VOICE: &str = "PAI_PHONON_VOICE";
 const STARTS: u32 = 5;
 const AGAIN: Duration = Duration::from_secs(5);
 /// `watched` (main.rs) with the unit's MemoryMax of 600 MB (in KiB, as `ps` says it on Linux and macOS).
 const WATCH: &str = "\"$@\" & F=$!; \
     while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do \
       R=$(ps -o rss= -p $F 2>/dev/null); \
-      if [ $((${R:-0})) -gt 614400 ]; then echo 'lamp-phonon: above its 600 MB ceiling, ended' >&2; kill -KILL $F; fi; \
+      if [ $((${R:-0})) -gt 614400 ]; then echo 'pai-phonon: above its 600 MB ceiling, ended' >&2; kill -KILL $F; fi; \
       sleep 2; \
     done; kill $F 2>/dev/null; wait $F 2>/dev/null";
 
 static STARTED: OnceLock<(PathBuf, &'static str)> = OnceLock::new();
 
-/// The socket and voice of the `lamp-phonon` this lamp-sim started, for the stand-in voice.
+/// The socket and voice of the `pai-phonon` this pai-sim started, for the stand-in voice.
 pub(crate) fn started() -> Option<(PathBuf, &'static str)> {
     STARTED.get().cloned()
 }
@@ -65,7 +65,7 @@ fn private(folder: &Path) -> io::Result<()> {
         .create(folder)
 }
 
-/// Starts `lamp-phonon` and keeps it started, if it is beside lamp-sim and its sound can be heard. `page`: the page is the speaker.
+/// Starts `pai-phonon` and keeps it started, if it is beside pai-sim and its sound can be heard. `page`: the page is the speaker.
 /// True when the stand-in voice will speak through it.
 pub fn start(bin: &Path, dir: &Path, page: bool) -> io::Result<bool> {
     start_with(bin, dir, page, crate::voice::silent())
@@ -77,12 +77,12 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
     }
     let program = bin.join(PROGRAM);
     if !program.is_file() {
-        // A build from source with no lamp-phonon is as it was.
+        // A build from source with no pai-phonon is as it was.
         return Ok(false);
     }
     if !page && !player() {
         eprintln!(
-            "lamp-sim: the lamp's own voice (Phonon) needs paplay, aplay or ffplay to be heard here (macOS: brew install ffmpeg): the stand-in voice speaks as before"
+            "pai-sim: the lamp's own voice (Phonon) needs paplay, aplay or ffplay to be heard here (macOS: brew install ffmpeg): the stand-in voice speaks as before"
         );
         return Ok(false);
     }
@@ -101,7 +101,7 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
     let log = dir.join("phonon.log");
     if !kept(&state) {
         eprintln!(
-            "lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into {}; the stand-in voice speaks until it serves",
+            "pai-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into {}; the stand-in voice speaks until it serves",
             state.display()
         );
     }
@@ -146,8 +146,8 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
                 .arg("--state")
                 .arg(state)
                 .env("OWNER", std::process::id().to_string())
-                .env("LAMP_PHONON_THREADS", "1")
-                .env("LAMP_PHONON_PIN", "all")
+                .env("PAI_PHONON_THREADS", "1")
+                .env("PAI_PHONON_PIN", "all")
                 .env("CREDENTIALS_DIRECTORY", socket.with_file_name("cred"))
                 .stdin(Stdio::null())
                 .stdout(out.try_clone()?)
@@ -157,13 +157,13 @@ fn keep(program: &Path, socket: &Path, state: &Path, log: &Path, again: Duration
             Ok(())
         };
         if let Err(error) = run() {
-            eprintln!("lamp-sim: {PROGRAM} did not start: {error}");
+            eprintln!("pai-sim: {PROGRAM} did not start: {error}");
         }
         let _ = fs::remove_file(socket);
         thread::sleep(again);
     }
     eprintln!(
-        "lamp-sim: the lamp's own voice (Phonon) ended five times in a row (no network for its model? log: {}): the stand-in voice speaks as before",
+        "pai-sim: the lamp's own voice (Phonon) ended five times in a row (no network for its model? log: {}): the stand-in voice speaks as before",
         log.display()
     );
 }
@@ -179,7 +179,7 @@ mod tests {
         dir
     }
 
-    /// An executable `lamp-phonon` holding `text`, written by a process of its own: were it written here, a child another test forks
+    /// An executable `pai-phonon` holding `text`, written by a process of its own: were it written here, a child another test forks
     /// meanwhile would hold the file open for writing, and running it would fail with "Text file busy".
     fn script(dir: &Path, text: &str) -> PathBuf {
         let program = dir.join(PROGRAM);
@@ -224,7 +224,7 @@ mod tests {
         let dir = folder("five");
         let program = script(
             &dir,
-            "#!/bin/sh\necho \"$* $LAMP_PHONON_THREADS $LAMP_PHONON_PIN $(cat \"$CREDENTIALS_DIRECTORY/own_phonon.voice\")\"\n",
+            "#!/bin/sh\necho \"$* $PAI_PHONON_THREADS $PAI_PHONON_PIN $(cat \"$CREDENTIALS_DIRECTORY/own_phonon.voice\")\"\n",
         );
         let state = dir.join("state");
         let socket = prepare(&dir, &state, "Freya").unwrap();

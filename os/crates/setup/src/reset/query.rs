@@ -357,6 +357,9 @@ mod tests {
             fn remove_installed_apps(&mut self) -> io::Result<usize> {
                 panic!("no wipe after a stop that failed");
             }
+            fn retire_rename(&mut self) -> io::Result<()> {
+                panic!("no retirement after a failed stop")
+            }
             fn forget_agents(&mut self) -> io::Result<usize> {
                 panic!("no wipe after a stop that failed");
             }
@@ -376,11 +379,7 @@ mod tests {
             marker,
             journal: root.0.join("journal"),
             wipe: vec![data.clone()],
-            stop: vec![
-                "/bin/systemctl".into(),
-                "stop".into(),
-                "lampos.target".into(),
-            ],
+            stop: vec!["/bin/systemctl".into(), "stop".into(), "pai.target".into()],
             reboot: vec!["/bin/systemctl".into(), "reboot".into()],
             detach: vec![],
         };

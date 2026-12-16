@@ -1,5 +1,5 @@
-//! The lamp's health as a program: `lamp-health serve` puts every part's
-//! report together and publishes how the lamp is, and `lamp-health` shows
+//! The lamp's health as a program: `pai-health serve` puts every part's
+//! report together and publishes how the lamp is, and `pai-health` shows
 //! it to a person.
 //!
 //! `serve` runs until it is killed. The standard library cannot catch a
@@ -27,12 +27,12 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: lamp-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...\n       lamp-health [show] [--bus-root ABSOLUTE_DIR] [--json]\n       lamp-health --help";
+const USAGE: &str = "usage: pai-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...\n       pai-health [show] [--bus-root ABSOLUTE_DIR] [--json]\n       pai-health --help";
 const HELP: &str = "How the lamp is. See docs/health.md.
 
 serve: listens to every part's report on the bus (diagnostics), reads the board, and
-publishes how the whole lamp is (lamp/health) and the board's numbers (board/state).
-  --bus-root  the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)
+publishes how the whole lamp is (robot/health) and the board's numbers (board/state).
+  --bus-root  the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)
   --expect    a part that should be reporting; may be given more than once. One that
               never reports is listed as missing. Installed part markers narrow this list
   --needs     NAME=PATH: the part NAME runs only where the file PATH is, so while it is
@@ -61,7 +61,7 @@ struct ServeArguments {
     expected: Vec<String>,
     stale_after: Duration,
     places: Places,
-    /// Publish `lamp/online` too.
+    /// Publish `robot/online` too.
     online: bool,
     /// While the voice's link is down, ask the internet itself (#830);
     /// only with `--online on`.
@@ -207,7 +207,7 @@ fn parse_serve(mut arguments: impl Iterator<Item = String>) -> Result<Command, S
             return Err(format!("{option} was given twice"));
         }
     }
-    // The probe is for `lamp/online` and nothing else.
+    // The probe is for `robot/online` and nothing else.
     if reach_probe == Some(true) && online != Some(true) {
         return Err("--reach-probe on needs --online on".into());
     }
@@ -280,7 +280,7 @@ fn bus(root: Option<&PathBuf>) -> io::Result<Bus> {
 /// One line to the journal. A journal that has gone away is no reason to
 /// stop.
 fn log(line: &str) {
-    let _ = writeln!(io::stderr(), "lamp-health: {line}");
+    let _ = writeln!(io::stderr(), "pai-health: {line}");
 }
 
 /// Match the product units at startup. Older lamps have no robot file.
@@ -308,7 +308,7 @@ fn expected_here(expected: &[String], config: &Path) -> io::Result<Vec<String>> 
 }
 
 fn serve(arguments: &ServeArguments) -> io::Result<()> {
-    let expected = expected_here(&arguments.expected, Path::new("/etc/lampOS"))
+    let expected = expected_here(&arguments.expected, Path::new("/etc/pai"))
         .map_err(|error| io::Error::new(error.kind(), format!("installed parts: {error}")))?;
     let bus = bus(arguments.bus.as_ref())?;
     let places = &arguments.places;
@@ -349,16 +349,16 @@ fn serve(arguments: &ServeArguments) -> io::Result<()> {
 fn show(arguments: &ShowArguments) -> ExitCode {
     let bus = match bus(arguments.bus.as_ref()) {
         Ok(bus) => bus,
-        // Only a `LAMP_BUS_ROOT` that is no absolute path: the caller's
+        // Only a `PAI_BUS_ROOT` that is no absolute path: the caller's
         // mistake, like a wrong option.
         Err(error) => {
-            eprintln!("lamp-health: {error}\n{USAGE}");
+            eprintln!("pai-health: {error}\n{USAGE}");
             return ExitCode::from(show::STATUS_USAGE);
         }
     };
     let look = show::look(&bus);
     for trouble in &look.troubles {
-        eprintln!("lamp-health: {trouble}");
+        eprintln!("pai-health: {trouble}");
     }
     let printed = if arguments.json {
         show::json(&look)
@@ -382,13 +382,13 @@ fn main() -> ExitCode {
         Ok(Command::Serve(arguments)) => match serve(&arguments) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("lamp-health: {error}");
+                eprintln!("pai-health: {error}");
                 ExitCode::FAILURE
             }
         },
         Ok(Command::Show(arguments)) => show(&arguments),
         Err(Refused { why, status }) => {
-            eprintln!("lamp-health: {why}\n{USAGE}");
+            eprintln!("pai-health: {why}\n{USAGE}");
             ExitCode::from(status)
         }
     }
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn installed_parts_narrow_the_product_expectations() {
         use std::fs;
-        let command = include_str!("../../../deploy/product/lamp-health.service")
+        let command = include_str!("../../../deploy/product/pai-health.service")
             .lines()
             .find(|line| line.starts_with("ExecStart="))
             .unwrap();
@@ -455,11 +455,11 @@ mod tests {
     fn serve_reads_its_options_and_the_rest_have_their_defaults() {
         assert_eq!(
             serving(
-                "serve --bus-root /run/lampos-bus --expect voice --stale-ms 8000 --proc /p \
+                "serve --bus-root /run/pai-bus --expect voice --stale-ms 8000 --proc /p \
                  --judge-zone cpu --expect body --sys /s --run /r --disk /var --judge-zone skin --clock kernel --online on --reach-probe on --needs tasks=/usr/local/bin/harness"
             ),
             ServeArguments {
-                bus: Some("/run/lampos-bus".into()),
+                bus: Some("/run/pai-bus".into()),
                 expected: vec!["voice".into(), "body".into()],
                 stale_after: Duration::from_millis(8_000),
                 places: Places {
@@ -588,12 +588,12 @@ mod tests {
         );
         let both = || {
             Ok(Command::Show(ShowArguments {
-                bus: Some("/run/lampos-bus".into()),
+                bus: Some("/run/pai-bus".into()),
                 json: true,
             }))
         };
-        assert_eq!(of("show --json --bus-root /run/lampos-bus"), both());
-        assert_eq!(of("--bus-root /run/lampos-bus --json"), both());
+        assert_eq!(of("show --json --bus-root /run/pai-bus"), both());
+        assert_eq!(of("--bus-root /run/pai-bus --json"), both());
         for help in ["--help", "-h", "show --help", "--json -h"] {
             assert_eq!(of(help), Ok(Command::Help), "{help:?}");
         }

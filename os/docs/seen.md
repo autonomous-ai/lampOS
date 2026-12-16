@@ -1,9 +1,11 @@
-# What the lamp sees for its skills (`lamp-seen`, #6543)
+# What the lamp sees for its skills (`pai-seen`, #6543)
+
+> The updater `lamp-update` keeps its original program name, paths and settings.
 
 V1's proactive skills could see what was happening: a drink, a meal, a
 break, a slump. The current lamp only counts time at the desk, so
 `sip-of-water` can nudge just after a drink and `meal-check` just after a
-meal. `lamp-seen` brings back two of V1's cloud senses, **activity** (eat,
+meal. `pai-seen` brings back two of V1's cloud senses, **activity** (eat,
 drink, a break) and **posture** (pose, then RULA), from the same perception
 service and wire, so the server needs no change.
 
@@ -21,7 +23,7 @@ sent before the owner's yes. Phase 1 and 1b make no server call. Phase 2
 account (`--account`, `--key`); without them, **no frame leaves the
 lamp**.
 Phase 3, posture, sends a frame every 30 s only with its own sub-switch
-`LAMP_SEEN_POSTURE` on too, also off unless set, and off in the product
+`PAI_SEEN_POSTURE` on too, also off unless set, and off in the product
 units since 30 Nov (the product owner's call, 30 Nov: "take it off until we
 solve it")
 ([Phase 3: posture](#phase-3-posture)).
@@ -39,7 +41,7 @@ lamp also says once when the opt-in is turned off.
    c7210153642, 27 Nov: "Just one ask and the lamp can turn on and off,
    not mouth or owner check"). Only a line spoken at the lamp counts
    (`heard`); one nobody spoke (a skill's, a written turn's) is refused
-   (`seen_yes::NOT_SPOKEN`). `LAMP_NOTICING_BY_DEFAULT=on` (#7767,
+   (`seen_yes::NOT_SPOKEN`). `PAI_NOTICING_BY_DEFAULT=on` (#7767,
    switches.md; off unless set, on in the product's units) turns a missing
    `seen-activity.json` into a yes nobody gave (`"by":"default"`, no
    time), by `pai_msgs::consent::allowed`'s one rule, shared with face
@@ -57,7 +59,7 @@ lamp also says once when the opt-in is turned off.
    (`consent.set`'s `face_expressions`, a later slice), so the app's desk
    off and on leave them as they are. The stop's answer counts face reads
    too: with only faces on it says it stopped, in its own line
-   (`seen_yes::STOPPED_FACES`, since lamp-seen says back only seen
+   (`seen_yes::STOPPED_FACES`, since pai-seen says back only seen
    activity's change). `look_at_my_desk` ("start looking again") keeps
    anyone's spoken ask with no offer and no "turn it on in the app",
    turning a no in either file back to a yes, and says it is on already
@@ -139,7 +141,7 @@ lamp also says once when the opt-in is turned off.
    stop's own two small writes. The
    model judges the phrase from the two descriptions, and no function is
    added. A forget removes only a kept yes and keeps a no, so it never
-   turns noticing on, and lamp-seen's forget latch holds only an explicit
+   turns noticing on, and pai-seen's forget latch holds only an explicit
    yes, never the default's: the default is only a missing file
    (`consent::Kept::by_default`), never a file's text, `"by":"default"`
    or not. The voice's start and setup's walk leave a kept no in place too
@@ -163,7 +165,7 @@ lamp also says once when the opt-in is turned off.
 
 ## What phase 1 and 1b do
 
-`crates/seen`, the binary `lamp-seen serve`:
+`crates/seen`, the binary `pai-seen serve`:
 
 - **The "no frames" gate** (`gate.rs`). This pure function asks for no
   frame unless every rule holds. Anything not known counts as closed. It
@@ -172,7 +174,7 @@ lamp also says once when the opt-in is turned off.
   | Rule | Read from | Closed when |
   |---|---|---|
   | The opt-in | the opt-in file (below) | no kept yes, or a forget came after it |
-  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `LAMP_NOTICING_BY_DEFAULT` needs no line (#7767) |
+  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
@@ -183,12 +185,12 @@ lamp also says once when the opt-in is turned off.
   `humans/faces/tracked` is also needed.
 
   Whose face it is, and how many, is not asked: there is no stranger
-  check ([No stranger check](#no-stranger-check)), and `lamp-seen` does not
+  check ([No stranger check](#no-stranger-check)), and `pai-seen` does not
   read `humans/familiar`.
 
 - **Where the frames come from** (#10152, "everything over topics"). In the
   product, from `camera/image` (`image_topic.rs`, `--camera-image
-  /run/lampos-eyes-image`): a request is served by the file the newest good
+  /run/pai-eyes-image`): a request is served by the file the newest good
   `camera/image` message names (its own 2 s `expires_ms`), captured no
   earlier than the request allows (500 ms at most). The file is read only
   in that folder, never through a link, a regular file only, at most
@@ -204,9 +206,9 @@ lamp also says once when the opt-in is turned off.
   boot) is a close. Everything held goes, sending stops, and the next frame
   comes under a new lineage. A newer frame put over the file with its own
   message is the camera going on, not a close. The eyes' private frame
-  link that served lamp-seen before #10152 is gone, with `lamp-seen`'s
+  link that served pai-seen before #10152 is gone, with `pai-seen`'s
   `--frames-socket`, `--own-boot`, `--controller-boot` and
-  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)).
+  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-pai-seen-removed)).
 - **The frames** (`frames.rs`). These keep the camera's rules, as
   `camera/image` gives them:
   - one request at a time, only while the gate is open in that same step;
@@ -245,7 +247,7 @@ lamp also says once when the opt-in is turned off.
     which is after the ask and before its first draw, and holds it 0.6 s,
     so the dot is lit through that whole window, however late the first
     draw. The ring's word must also be within 1 s of now
-    (`mark::SHOWN_WITHIN_US`, as lamp-control's
+    (`mark::SHOWN_WITHIN_US`, as pai-control's
     `camera::MARK_SHOWN_WITHIN`). Any other frame is dropped and wiped.
     The capture time, the ask and the ring's word are all on the boot's
     `CLOCK_MONOTONIC`, and the ring's word counts only for this boot's
@@ -267,21 +269,21 @@ lamp also says once when the opt-in is turned off.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
   expressions are ([cloud.md](cloud.md), #5500, #5884), in
-  `/var/lib/lampOS/consent/seen-activity.json` (the folder is
+  `/var/lib/pai/consent/seen-activity.json` (the folder is
   `--opt-in-folder`), present only while the yes stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
   as `pai_msgs::consent::bytes` writes it.
   - **The read rule.** It is a yes only when `seen_activity` is exactly
     `"yes"`. Missing, unreadable, over 4096 bytes, not JSON or anything
     else is no. It is read with `pai_msgs::consent::read`, the rule
-    lamp-ears keeps for `room-sounds.json`.
-  - **Read again every 2 s** (`opt_in::READ_EVERY`), as lamp-ears asks its
+    pai-ears keeps for `room-sounds.json`.
+  - **Read again every 2 s** (`opt_in::READ_EVERY`), as pai-ears asks its
     yes again. Once the file is gone, the gate closes at the next read.
-  - **`lamp-seen` never writes the consent folder.** The voice writes the
-    file (0640 `root:lampos`, whole, through a temp file and a rename), as
+  - **`pai-seen` never writes the consent folder.** The voice writes the
+    file (0640 `root:pai`, whole, through a temp file and a rename), as
     onboarding's storage worker writes `room-sounds.json`; the app's yes
     takes root's helper, as room sounds' does. Any forget and a redo of
-    setup remove it. `lamp-seen` only reads it, in the `lampos` group.
+    setup remove it. `pai-seen` only reads it, in the `pai` group.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
   seventh line with the lead's addition, 1b). When the opt-in turns on, and
   again when it turns off, the lamp says one line, word for word, through
@@ -289,7 +291,7 @@ lamp also says once when the opt-in is turned off.
   ([speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939)),
   the way other parts have the lamp say something: `{"skill":"seen",
   "text":…, "priority":6, "expires_in_ms":120000}` on `--say-socket`
-  (`LAMP_SAY_SOCKET`, `/run/lampos-say/say.sock` if unset), on a thread of
+  (`PAI_SAY_SOCKET`, `/run/pai-say/say.sock` if unset), on a thread of
   its own so the gate and the frames never wait. The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or
@@ -297,12 +299,12 @@ lamp also says once when the opt-in is turned off.
   >
   > Off: Okay, I've stopped looking at the desk.
   >
-  > On, with posture (`LAMP_SEEN_POSTURE` on): I'll look now and then to
+  > On, with posture (`PAI_SEEN_POSTURE` on): I'll look now and then to
   > see if you're eating, drinking or slouching, and now and then how
   > you're sitting, so I can remind you to sit back. I keep none of the
   > pictures.
 
-  > On, with `LAMP_SEEN_MORE_DOINGS` on: I'll look now and then to see if
+  > On, with `PAI_SEEN_MORE_DOINGS` on: I'll look now and then to see if
   > you're eating, drinking, taking a break or slouching, if you yawn or
   > stretch, what you're working on at the desk, and if you're
   > celebrating. I keep none of the pictures.
@@ -318,8 +320,8 @@ lamp also says once when the opt-in is turned off.
   and await the PM's wording too.
 
   - Once the voice has begun a line (`{"event":"begun"}`) it counts as
-    said, and what it said is kept in `lamp-seen`'s own state folder
-    (`--state-folder`, `/var/lib/lampos-seen` by default), in
+    said, and what it said is kept in `pai-seen`'s own state folder
+    (`--state-folder`, `/var/lib/pai-seen` by default), in
     `said-back.json`: `{"said":"on","for_at_unix_s":N}` for the yes it
     was for, with `"posture":true` when the line said named posture and
     `"more":true` when it named tiredness, desk work and celebrating, or
@@ -336,7 +338,7 @@ lamp also says once when the opt-in is turned off.
     off, so the person hears that the lamp stopped looking, as when the
     yes is taken back in the app.
   - **No line for the default, and no second off for a spoken stop**
-    (#7767). With `LAMP_NOTICING_BY_DEFAULT` on, the default's yes (no
+    (#7767). With `PAI_NOTICING_BY_DEFAULT` on, the default's yes (no
     file, nobody's yes, `Kept::by_default`) is owed no on line, and the
     gate, posture's gate and the more doings take it as said: the first
     builder's 18 Nov 18:38 ruling dropped the told line and any gating of
@@ -359,8 +361,8 @@ lamp also says once when the opt-in is turned off.
   - **No frame before the on line.** The gate stays closed
     (`not_said_yet`) until the on line for the kept yes has begun. A lamp
     with no say service never opens the gate: this fails closed by
-    design. The product unit runs as `lampos`, the say socket's group
-    (the voice's `LAMP_SAY_GROUP=lampos`), so it may reach it.
+    design. The product unit runs as `pai`, the say socket's group
+    (the voice's `PAI_SAY_GROUP=pai`), so it may reach it.
   - **No posture frame before the posture line.** With posture sending,
     the on line owed is the posture line. A yes whose plain line was said
     before posture was switched on is owed the posture line once, and
@@ -370,7 +372,7 @@ lamp also says once when the opt-in is turned off.
     line.
 - **Forget everything** (`memory/forgot`). Any forget turns the opt-in off
   in the running process at once. The voice removes the kept yes;
-  `lamp-seen` doesn't. Until the file is read gone, or replaced by a yes
+  `pai-seen` doesn't. Until the file is read gone, or replaced by a yes
   given after the forget (a later `at_unix_s`), a yes is refused, however
   slow the removal is. A yes with no time can't be shown to be later, so
   it stays off until then.
@@ -405,7 +407,7 @@ lamp also says once when the opt-in is turned off.
   `pose_2d`, `pose_3d` and `ergo`. It also has V1's label groups (drink,
   eat, break and the rest).
 - **Health.** Once a second it says on `diagnostics` (part `seen`, so on
-  `lamp/health`) whether the gate is open or why not, its frame counts
+  `robot/health`) whether the gate is open or why not, its frame counts
   (`requested`, `handed`, `grant_changed`, `lost`), and its marks: asked,
   not drawn in time, blinks that ended with no frame inside them, and
   frames dropped with no mark drawn for them or captured outside the
@@ -514,7 +516,7 @@ that one too, aborts a burst under way.
   any burst that failed (no public key, no connection, the upgrade refused,
   such as a 5xx, a refused key exchange, a server error, no answer in
   time), the next burst waits 60 s, doubling each time to 10 min, with
-  ±20 % jitter. Meanwhile `diagnostics` says `warn` (so `lamp/health`
+  ±20 % jitter. Meanwhile `diagnostics` says `warn` (so `robot/health`
   does), with the last failure, until a burst is answered.
 - **The gate closes mid-burst** (or the camera is lost, the lineage changes,
   the process stops: `Sink::stopped`): the burst is aborted at once,
@@ -546,7 +548,7 @@ that one too, aborts a burst under way.
   same place with one face in view (another id starts afresh); past
   them it ends (below, "A short closing keeps the sitting"). Its timers count from the desk arrival
   until something is seen, and from the last sighting after.
-- **Published**, on the topics `lamp_msgs` declares (`doing.rs`):
+- **Published**, on the topics `pai_msgs` declares (`doing.rs`):
   - `humans/doing` (`HumanDoing`): `drank_s_ago`, `ate_s_ago`,
     `break_s_ago` (always present), `last` and `confidence`, every 30 s
     while a sitting lasts (not while it is kept through a short
@@ -561,7 +563,7 @@ that one too, aborts a burst under way.
     timer runs on the clock as it would without this part;
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;
-  - with `LAMP_SEEN_MORE_DOINGS=on` only, `humans/doing_more`
+  - with `PAI_SEEN_MORE_DOINGS=on` only, `humans/doing_more`
     (`HumanDoingMore`), with `humans/doing` and as often: `tired_s_ago`
     and `tired_seen` (V1's `tired` group, a yawn, and a stretch of an arm
     or a leg, which still counts as a break on `humans/doing` too),
@@ -573,7 +575,7 @@ that one too, aborts a burst under way.
     count; tiredness counted only from the two together, an unsure yawn
     and an unsure stretch in a run, raises `tired_seen` and neither;
     `tired_s_ago` and `tired_seen` stay the two together; each read as 0
-    when absent, from an older `lamp-seen`),
+    when absent, from an older `pai-seen`),
     `desk_work_s_ago` with a coarse `desk_work` (V1's `sedentary` group:
     "using computer" and "playing controller" are `computer`, "texting"
     `phone`, "reading", "reading book" and "reading newspaper" `reading`,
@@ -609,7 +611,7 @@ that one too, aborts a burst under way.
     The four seen reactions hear it under the same yes: the owner's
     desk-noticing yes covers them (the owner's call, 23 Nov on #7668,
     "make the desk-noticing yes toggle covers these 4 too"), so
-    lamp-skills gives `seen-drink`, `seen-eat`, `seen-tired` and
+    pai-skills gives `seen-drink`, `seen-eat`, `seen-tired` and
     `seen-celebrate` the topic while `seen-activity.json` holds the yes,
     read by `pai_msgs::consent::allowed`'s rule as here, with no
     `seen_more` line of their own (`pai_skills::SEEN_PRODUCT`,
@@ -620,7 +622,7 @@ that one too, aborts a burst under way.
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
 
 The crates are the ones the other lampOS clients use, pinned as
-`lamp-gemini` and `lamp-voice` pin them: `tokio-tungstenite` 0.30.0,
+`pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
 `rustls` 0.23 with the ring provider and the webpki roots, `reqwest` 0.13
 with no provider of its own, so no OpenSSL; the lock gains no package
 ([reuse-decisions.md](reuse-decisions.md)).
@@ -633,10 +635,10 @@ doesn't wait for a silent server, busy bursts and the retreat, a refused
 upgrade, a server error and no server, the copies wiped, and the frame
 sizes taken.
 
-### A break is a stand-up (`LAMP_SEEN_BREAK_IS_STANDING`)
+### A break is a stand-up (`PAI_SEEN_BREAK_IS_STANDING`)
 
 A stretch says someone is tired and needs a break, not that they took one
-(the owner, #6543 step 2). With `LAMP_SEEN_BREAK_IS_STANDING=on` exactly
+(the owner, #6543 step 2). With `PAI_SEEN_BREAK_IS_STANDING=on` exactly
 (off unless set, on in the product unit; `sitting::BREAK_IS_STANDING`,
 read once at the start), a
 break is a stand-up:
@@ -674,18 +676,18 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 - Without `--account` and `--key`, no server call and no socket to it: no
   frame, label or key leaves the lamp. `humans/doing` still goes out, from
   the clock.
-- Posture is phase 3's, below: without `LAMP_SEEN_POSTURE=on` it sends
+- Posture is phase 3's, below: without `PAI_SEEN_POSTURE=on` it sends
   nothing and `humans/posture` is not published.
-- With no camera (no `--camera-image`), `lamp-seen` runs the gate and says it on
+- With no camera (no `--camera-image`), `pai-seen` runs the gate and says it on
   `diagnostics`, and asks for no frame. In the product it reads
   `camera/image` ([The product unit](#the-product-unit)).
-- `lamp-seen` no longer reads `humans/familiar` (no stranger check). The
+- `pai-seen` no longer reads `humans/familiar` (no stranger check). The
   product unit still gives the eyes `--visits` with the switch on, as it
   did ([The product unit](#the-product-unit)).
 
 ## Phase 3: posture
 
-`src/pose.rs` and `src/pose/`. Off unless `LAMP_SEEN_POSTURE=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
+`src/pose.rs` and `src/pose/`. Off unless `PAI_SEEN_POSTURE=on`, with the camera (`--camera-image`, `camera/image`) and activity's account
 (`--account`, `--key`, `--public-key-file`, read and checked by
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.
@@ -754,7 +756,7 @@ either's). One frame and one blink can serve both.
   ±20 % jitter. A failure is no connection, a refused or 5xx handshake or
   key fetch, a refused key exchange, no answer within 15 s, or the server's
   own error. While a pause has come and no frame has been answered since,
-  `diagnostics` says `warn` for part `seen`, so `lamp/health` shows it. An
+  `diagnostics` says `warn` for part `seen`, so `robot/health` shows it. An
   answer clears it all.
 - **The window** (`pose/window.rs`), V1's rules (`pose.py` `_aggregate`):
   - a sample is bad when `risk_level` is 2 or more, or any region's
@@ -794,7 +796,7 @@ either's). One frame and one blink can serve both.
   view, the face lost, a reading gone stale) holds it unsaid for at most
   120 s (below, "A short closing keeps the sitting"); it goes on
   if the gate opens again within them, and is forgotten after.
-- **Said on `humans/posture`** (`lamp_msgs/HumanPosture` v1:
+- **Said on `humans/posture`** (`pai_msgs/HumanPosture` v1:
   `{window_s, bad_share, region}`) every 30 s while posture's gate is
   open and the window holds its two samples: as soon as the sitting's
   second sample lands (30 s into the sitting), then every 30 s. Closed,
@@ -816,7 +818,7 @@ either's). One frame and one blink can serve both.
   and cancelled, the window's samples, the frames skipped as not the
   camera's own JPEG (`pose_wrong_frame`), and the last failure's kind.
 
-**Frame size.** Every frame is sent at 320×240, whatever size `lamp-eyes`'
+**Frame size.** Every frame is sent at 320×240, whatever size `pai-eyes`'
 `camera/image` serves (`--full-look` included, scaled down as
 activity's are); V1 sent 640×480. The pose model needs no more: the server
 resizes the whole frame to RTMPose's own input
@@ -842,7 +844,7 @@ the side, the eyes read the owner as a stranger three times (11:38:32,
 at once (`gate stranger`), one ended the held sitting as another person
 alone in the seat, and a drink seen was lost.
 
-So `lamp-seen` has no stranger rule anywhere, with or without a switch:
+So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
 - **The gate** (`gate.rs`) asks only the opt-in, its said-back line, the
   privacy, someone at the desk with a face in view, and that the lamp is
@@ -859,7 +861,7 @@ So `lamp-seen` has no stranger rule anywhere, with or without a switch:
   chair may have emptied (a pose answer with no close person since the
   face was lost): two ids from the eyes and the shoulders compared, never
   who anyone is.
-- **`humans/familiar`** is not read by `lamp-seen`.
+- **`humans/familiar`** is not read by `pai-seen`.
 
 What this agrees to: once the owner has opted in and been told, pictures
 go whenever someone is at the desk with a face in view, whoever they are,
@@ -891,7 +893,7 @@ the owner onto someone who takes the seat:
 - **The bounds:** `room/stood_up` or a forget wipes both at once; nobody
   at the desk for 120 s wipes both (`keep::KEEP_US`); posture's window
   is its newest two samples, so it holds only the one sitting now within
-  a minute. Held without a face (`LAMP_SEEN_HOLDS_SITTING`), the
+  a minute. Held without a face (`PAI_SEEN_HOLDS_SITTING`), the
   sitting ends when, after the face was lost and an answer with no close
   person, a face comes into view under another passing id than the one it
   was open on (`hold::End::OtherFace`, which wipes both and starts the
@@ -978,12 +980,12 @@ No new switch: it is in memory only and sends nothing.
 ## The held sitting
 
 The owner's rule (#6543, c6908160252), behind its own switch,
-`LAMP_SEEN_HOLDS_SITTING` (`on` exactly, off unless set, on in the product
+`PAI_SEEN_HOLDS_SITTING` (`on` exactly, off unless set, on in the product
 unit; [switches.md](switches.md)). **In the product it does nothing
 since 30 Nov (#9079):** it needs posture's answers, and
-`LAMP_SEEN_POSTURE` is off there, so a sitting ends when the face is lost
+`PAI_SEEN_POSTURE` is off there, so a sitting ends when the face is lost
 past the 120 s keep, as without it (the owner's option (a) on the
-Reviewer-lead's HOLD on #9079). lamp-seen says so at start; the hold
+Reviewer-lead's HOLD on #9079). pai-seen says so at start; the hold
 comes back when posture is on again (#9080). In run 3 the face left
 view while the owner slumped, so posture was said once in seven and a half
 minutes. Held, the sitting goes on without the face while the pose
@@ -1046,10 +1048,10 @@ model sees a close person (`hold.rs`):
   showing a face, and a second person nearby (the owner's call); it ends
   at the 10-minute re-check at the latest, and at once when another face
   shows after an answer with no close person.
-- **Without posture** (`LAMP_SEEN_POSTURE` off) no pose answer ever comes,
+- **Without posture** (`PAI_SEEN_POSTURE` off) no pose answer ever comes,
   so a hold ends as soon as the face is lost, with no 45 s wait: nothing
-  changes. This is the product since 30 Nov (#9079); lamp-seen logs
-  `LAMP_SEEN_HOLDS_SITTING=on does nothing without LAMP_SEEN_POSTURE=on:
+  changes. This is the product since 30 Nov (#9079); pai-seen logs
+  `PAI_SEEN_HOLDS_SITTING=on does nothing without PAI_SEEN_POSTURE=on:
   the sitting ends when the face is lost past the 120 s keep` at start.
 - **The journal:** `held sitting began: the gate open on a face`;
   `held sitting goes on (close person, shoulders 23% of width)` when it
@@ -1066,9 +1068,9 @@ dropped, and nothing else changes.
 
 ## The board's heat
 
-Always on (#7879, slice 3; lamp-health says the level, health.md "The
-board's heat"). `lamp-seen` reads the kept `board/heat` at most once a second
-(`heat.rs`, `HeatIn`), as lamp-body reads `room/presence`: a non-blocking
+Always on (#7879, slice 3; pai-health says the level, health.md "The
+board's heat"). `pai-seen` reads the kept `board/heat` at most once a second
+(`heat.rs`, `HeatIn`), as pai-body reads `room/presence`: a non-blocking
 read of the kept value, with no subscriber name. A value past its 15 s, from
 the future or not valid is ok: full speed.
 
@@ -1079,7 +1081,7 @@ the future or not valid is ok: full speed.
 | hot | 240 s | one a minute (never paused) |
 
 - **A held sitting keeps posture at 30 s** (`Pace::holding`, Heron's HOLD
-  on #7927): while a hold is open (`LAMP_SEEN_HOLDS_SITTING`, "Held
+  on #7927): while a hold is open (`PAI_SEEN_HOLDS_SITTING`, "Held
   sitting"), posture frames come every 30 s at any level, since a hold ends
   with no close answer after 45 s (`hold::FIRST_ANSWER_US`) and ends on
   someone else after two far answers in a row (`hold::FAR_IN_ROW`). Bursts
@@ -1092,9 +1094,9 @@ the future or not valid is ok: full speed.
   (`SPACING_US`, the server's clip), a burst under way (it finishes), the
   opt-in read every 2 s, and the gate closing on a stop, a forget, the
   privacy or sleep (`Sink::stopped`). So no yes or stop is ever missed.
-- **The journal:** one line per pace change, for example `lamp-seen: board
-  hot: bursts every 240 s, posture one a minute` and `lamp-seen: board ok:
-  bursts every 60 s`. lamp-health's hysteresis keeps these to one change in
+- **The journal:** one line per pace change, for example `pai-seen: board
+  hot: bursts every 240 s, posture one a minute` and `pai-seen: board ok:
+  bursts every 60 s`. pai-health's hysteresis keeps these to one change in
   10 to 60 s at most (hot after 10 s, or at once when the board is held back).
 - **Tests:** `heat::tests` (each level's pace, the line, a
   stale, future or invalid value read as ok, a held sitting's posture at
@@ -1105,7 +1107,7 @@ the future or not valid is ok: full speed.
 
 ## The journal
 
-With activity on, `lamp-seen`'s journal says each burst and each posture
+With activity on, `pai-seen`'s journal says each burst and each posture
 sample, and what the server answered: diagnostics only, never a picture, an
 id or a name. A burst a minute and a sample each 30 s keep it to a few
 lines a minute.
@@ -1115,16 +1117,16 @@ score, risk, bad or good flag, region or bad share. The journal is kept on
 the lamp across reboots, and a forget or the opt-in going off does not
 clear it, so a line naming what was seen would be a timed record of what
 the person did (the Reviewer-lead's P2 on #7251). The diagnostics switch
-`LAMP_SEEN_JOURNAL_LABELS=on` (exactly `on`; in no unit) adds them, as the
+`PAI_SEEN_JOURNAL_LABELS=on` (exactly `on`; in no unit) adds them, as the
 "with labels" lines below show, and `serve` says once at start that it is
 on.
 
-`lamp-skills` keeps the same rule for the skills that read
+`pai-skills` keeps the same rule for the skills that read
 `humans/doing_more` (the privacy read on #8375): a seen reaction's name
-says what was seen, so with the switch off in lamp-skills' environment
+says what was seen, so with the switch off in pai-skills' environment
 (read once at its start) its journal lines say `a seen reaction` in place
 of the skill, and `a reading` in place of a kind's reading, for example
-`lamp-skills: a seen reaction Triggered: humans/doing_more has held for 0
+`pai-skills: a seen reaction Triggered: humans/doing_more has held for 0
 s` rather than `seen-drink Triggered: …` ([skills.md](skills.md), "Journal
 names"). On, they name it.
 
@@ -1155,73 +1157,76 @@ read on these sockets.
 
 ## The product unit
 
-`deploy/product/lamp-seen.service`, installed and enabled on every lamp by
+`deploy/product/pai-seen.service`, installed and enabled on every lamp by
 `lamp-update install` and carried by each build (`install::PRODUCT`; the
 binary is in `optional` in `deploy/package-binaries.json`, beside the
 other parts with a unit). It sets
-`LAMP_SEEN_HOLDS_SITTING` and `LAMP_SEEN_BREAK_IS_STANDING` on (#6543's
-switch-on); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
+`PAI_SEEN_HOLDS_SITTING` and `PAI_SEEN_BREAK_IS_STANDING` on (#6543's
+switch-on); `PAI_SEEN_POSTURE` is in no product unit since 30 Nov (the
 product owner's call, 30 Nov: "take it off until we solve it"), so no frame goes to the pose model, `humans/posture`
 is not said, and the held sitting does nothing (no pose answer shows a
-close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
+close person; it comes back with posture, #9080); `PAI_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
 the boss: the four seen reactions made the lamp chatty, with false
-eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit.
+eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_JOURNAL_LABELS` is in no unit.
 
-- **Under the keeper.** In `lampos.target` (`PartOf=`, `WantedBy=`),
+- **Under the keeper.** In `pai.target` (`PartOf=`, `WantedBy=`),
   `Restart=on-failure` after 5 s, at most 5 starts in 10 min, as every
   part ([keeper.md](keeper.md)). An update round restarts it with the
   other running parts it changes; the round that first adds it starts it
   only after the watch, once the switch is kept (`start_added` in
   `round.rs`), not with the restart. The eyes may restart before it in
-  that round, with no `/run/lampos-seen` yet: no folder reads as no file,
+  that round, with no `/run/pai-seen` yet: no folder reads as no file,
   so they start without a link. So `humans/doing` does not run out for
   long when it stops.
-- **As `lampos`**, in `lampos-parts.slice`, `Nice=10`. That one user covers
-  the three it reaches: the bus (group `lampos`), the voice's say socket
-  (`LAMP_SAY_GROUP=lampos`) and `camera/image`'s folder
-  (`/run/lampos-eyes-image`), the eyes' own user's with no group access,
+- **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
+  the three it reaches: the bus (group `pai`), the voice's say socket
+  (`PAI_SAY_GROUP=pai`) and `camera/image`'s folder
+  (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose
   take a look reads `camera/image` too (#10242). Least privilege:
   `ProtectSystem=strict` with only the bus writable besides its own two
   folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
-  the eyes' files kept as the same user (`/run/lampos-eyes`,
-  `/var/lib/lampos-eyes`, `/run/lampos-eyes-kept`, `/run/lampos-photos`)
-  and lamp-control's state made inaccessible.
-- **Its own state**: `/var/lib/lampos-seen` (0700, its
+  the eyes' files kept as the same user (`/run/pai-eyes`,
+  `/var/lib/pai-eyes`, `/run/pai-eyes-kept`, `/run/pai-photos`)
+  and pai-control's state made inaccessible.
+- **Its own state**: `/var/lib/pai-seen` (0700, its
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,
   `said-back.json`, passed as `--state-folder` (also its default), and
-  `/run/lampos-seen` (0700, kept across its own stop until the lamp
-  restarts). **The consent folder is only read**, as a member of `lampos`
-  (`root:lampos` 0750, the file 0640): `ProtectSystem=strict` leaves it
-  read-only, so `lamp-seen` never writes it (Fourteen's ruling). The reset
+  `/run/pai-seen` (0700, kept across its own stop until the lamp
+  restarts). **The consent folder is only read**, as a member of `pai`
+  (`root:pai` 0750, the file 0640): `ProtectSystem=strict` leaves it
+  read-only, so `pai-seen` never writes it (Fourteen's ruling). The reset
   plan removes the yes, `seen-activity.json`, beside the other two.
-- **The account**: setup's `/etc/lampOS/setup/backend.json` and the
-  voice's `/etc/lampOS/voice/credential`, as `lamp-cloud` reads them,
+- **The account**: setup's `/etc/pai/setup/backend.json` and the
+  voice's `/etc/pai/voice/credential`, as `pai-cloud` reads them,
   handed in by `LoadCredential=` and passed as paths (`--account
   %d/account --key %d/key`): the key is read inside the process, never on
   a command line. A lamp without them starts all the same, and sends
   nothing.
 - **No frame link** since #10152: the unit reads `camera/image` (above)
-  and its `ExecStartPre=` is `lamp-seen visits --folder /run/lampos-seen`
+  and its `ExecStartPre=` is `pai-seen visits --folder /run/pai-seen`
   (`visits::keep`), which keeps the eyes' visits file below. The eyes'
-  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)),
-  and so are `lamp-seen frame-link`, its boots file
-  (`/run/lampos-seen/frame-link.env`) and `serve --frame-link-file`: a
-  unit from before #10393 no longer starts `lamp-seen`, and an update
+  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-pai-seen-removed)),
+  and so are `pai-seen frame-link`, its boots file
+  (`/run/pai-seen/frame-link.env`) and `serve --frame-link-file`: a
+  unit from before #10393 no longer starts `pai-seen`, and an update
   always writes the build's own units with its binaries. A boots file an
   older unit left stays, read by nothing, until the lamp restarts.
   Turning the switch on, or off, takes effect for the eyes' visits only at
   their next start (the lamp's restart, or the target's).
-- **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as
-  `/run/lampos-seen/eyes-visits.env` (the one file the eyes' unit loads,
-  `EnvironmentFile=-`, and removed with the switch off), starts the eyes
-  with `--visits` (they
-  already run with `LAMP_BUS=on`), so `humans/familiar` says the level of
+- **The eyes' visits.** `PAI_EYES_VISITS=--visits on`, kept as
+  `/run/pai-seen/eyes-visits.env` (the one file the eyes' unit loads,
+  `EnvironmentFile=-`, and removed with the switch off). With
+  `--visits environment` the eyes read `PAI_EYES_VISITS` first. For one
+  release they accept the previous name only if the new key is absent.
+  An empty value disables visits. Only the exact pair `--visits on`
+  enables them (the eyes
+  already run with `PAI_BUS=on`), so `humans/familiar` says the level of
   the one at the lamp, with no name, face or picture. It was for the gate's
   stranger check (the first builder's yes on #6543), which is gone; the
-  line is kept as it was, and `lamp-seen` no longer reads the level. Off,
+  line is kept as it was, and `pai-seen` no longer reads the level. Off,
   the eyes run without it, as before.
-- **Not in `lamp/health`'s expected parts**: off, it says nothing on
+- **Not in `robot/health`'s expected parts**: off, it says nothing on
   `diagnostics`, so expecting it would mark every lamp stale. It goes in
   with the switch.
 
@@ -1229,14 +1234,14 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN
 
 | Item | What | When |
 |---|---|---|
-| Giving the yes | Built in #6912 (onboarding.md "Seen activity"): the voice's offer naming the server (only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product, where a yes comes from the app or anyone's one spoken ask), counted only when played whole and uncut, then a spoken yes in the very next turn wrote `seen-activity.json` (since the owner's call on #7767, c7210153642, anyone's one spoken ask writes it, with no offer before it); the key in `pai_msgs::consent::FILES` and `lamp-cloud`'s `consent.set`; removal on every forget and "stop looking" (Fourteen's design on #6543; the PM's wording). Owed: the backend's written retention confirmation behind "deleted once they're checked" | before the switch goes on, with #6912's reads and that confirmation |
-| Posture's on line wording | The posture line (`said_back::POSTURE_ON_LINE`, above) is gated in code but awaits the PM's wording | before `LAMP_SEEN_POSTURE` is on anywhere |
-| The more doings' on line wording | `said_back::MORE_ON_LINE` and `POSTURE_MORE_ON_LINE` (above) are gated in code but await the PM's wording | before `LAMP_SEEN_MORE_DOINGS` is on anywhere |
+| Giving the yes | Built in #6912 (onboarding.md "Seen activity"): the voice's offer naming the server (only with `PAI_SEEN_VOICE_OFFER=on`, off in the product, where a yes comes from the app or anyone's one spoken ask), counted only when played whole and uncut, then a spoken yes in the very next turn wrote `seen-activity.json` (since the owner's call on #7767, c7210153642, anyone's one spoken ask writes it, with no offer before it); the key in `pai_msgs::consent::FILES` and `pai-cloud`'s `consent.set`; removal on every forget and "stop looking" (Fourteen's design on #6543; the PM's wording). Owed: the backend's written retention confirmation behind "deleted once they're checked" | before the switch goes on, with #6912's reads and that confirmation |
+| Posture's on line wording | The posture line (`said_back::POSTURE_ON_LINE`, above) is gated in code but awaits the PM's wording | before `PAI_SEEN_POSTURE` is on anywhere |
+| The more doings' on line wording | `said_back::MORE_ON_LINE` and `POSTURE_MORE_ON_LINE` (above) are gated in code but await the PM's wording | before `PAI_SEEN_MORE_DOINGS` is on anywhere |
 | Posture at 320×240 | A slump read on `humans/posture` from frames sent at 320×240 (every frame is, above) against V1's 640×480, to see whether the 3D lifter's scale changes RULA (above) | with the lamp rows |
 | The frame size | Every frame is sent at 320×240, scaled down from the eyes' link at any larger size (`--full-look` included). Measure the labels at 320×240 on a lamp against V1's 640×480 before the switch goes on | before the switch goes on |
-| `humans/doing` when lamp-seen stops | A topic that has run out holds a skill's `[[while]]` closed until lamp-skills restarts (`unknown = "holds"` covers only a topic never said). lamp-seen now runs under the keeper (above); the skills change (`unknown = "holds_stale"`) is still owed before a skill reads it | before a skill reads it |
+| `humans/doing` when pai-seen stops | A topic that has run out holds a skill's `[[while]]` closed until pai-skills restarts (`unknown = "holds"` covers only a topic never said). pai-seen now runs under the keeper (above); the skills change (`unknown = "holds_stale"`) is still owed before a skill reads it | before a skill reads it |
 | Skills | They read the labels with the existing `[[while]]` on a topic's field (for example `topic = "humans/doing"`, `field = "drank_s_ago"`); no new skill key | after the `humans/doing` row above |
-| `lamp/health`'s expected parts | `--expect seen` in `lamp-health.service` once the switch is on in the product (off, it says nothing) | with the switch |
+| `robot/health`'s expected parts | `--expect seen` in `pai-health.service` once the switch is on in the product (off, it says nothing) | with the switch |
 
 V1 faults not ported: activity's per-face mode sent double events (one
 burst here, for the one face), its heartbeat waited with no

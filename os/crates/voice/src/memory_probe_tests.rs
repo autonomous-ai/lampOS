@@ -25,7 +25,7 @@ use std::{
 const ANA: &str = "p-0123456789abcdef";
 const BUDGET: Duration = Duration::from_millis(1_500);
 /// Set in the process a test runs itself again in.
-const CHILD: &str = "LAMP_MEMORY_PROBE_CHILD";
+const CHILD: &str = "PAI_MEMORY_PROBE_CHILD";
 
 /// 31 October 2026, 23:50 in New York (EDT, UTC-4).
 const OCT31_2350: u64 = 1_793_505_000_000;

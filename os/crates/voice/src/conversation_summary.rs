@@ -1,5 +1,5 @@
 //! A conversation's running summary, on the second route
-//! (`LAMP_CONVERSATION_SUMMARY`, #1693's long-conversation plan, step 3).
+//! (`PAI_CONVERSATION_SUMMARY`, #1693's long-conversation plan, step 3).
 //!
 //! A turn is told only the thread's last few exchanges of its scope
 //! (`thread.rs`: [`crate::thread::REMEMBERED_FOR`], and so many a scope).
@@ -32,7 +32,7 @@
 //! found only by a recall. A conversation too short to have a note keeps
 //! none: its exchanges are there to be recalled themselves.
 //!
-//! With `LAMP_HISTORY_AFTER_NOTE` too (#6218), the exchanges a stored note
+//! With `PAI_HISTORY_AFTER_NOTE` too (#6218), the exchanges a stored note
 //! holds are told in it alone, not again as the thread's lines and the
 //! chat's history: each note has a lineage ([`Note::lineage`]), the same
 //! for every note made from the one before it, and only a job whose note
@@ -55,11 +55,11 @@ use std::{
 };
 
 /// Only the exact value `on` turns it on.
-pub const ENVIRONMENT: &str = "LAMP_CONVERSATION_SUMMARY";
+pub const ENVIRONMENT: &str = "PAI_CONVERSATION_SUMMARY";
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A scope's newest exchanges that stay word for word beside the note.
@@ -110,7 +110,7 @@ struct Note {
     /// The same for a note and every note made from it as the previous
     /// one; new for a note begun from nothing, unique across scopes. The
     /// exchanges a kept job folded into it carry it
-    /// (`LAMP_HISTORY_AFTER_NOTE`, [`crate::thread::Thread::folded`]).
+    /// (`PAI_HISTORY_AFTER_NOTE`, [`crate::thread::Thread::folded`]).
     lineage: u64,
     /// New at each note kept, whatever its scope or lineage, and only ever
     /// larger: a note of a lineage holds the exchanges folded into its own
@@ -312,12 +312,12 @@ impl Queue {
         let (jobs, work) = sync_channel(QUEUE);
         let summarizer = Arc::new(summarizer);
         match std::thread::Builder::new()
-            .name("lamp-voice-summary".into())
+            .name("pai-voice-summary".into())
             .spawn(move || run(&work, summarizer.as_ref().as_ref(), summaries, thread))
         {
             Ok(_) => Some(Self { jobs, summaries }),
             Err(error) => {
-                eprintln!("lamp-voice second: no conversation summary thread: {error}");
+                eprintln!("pai-voice second: no conversation summary thread: {error}");
                 None
             }
         }
@@ -341,7 +341,7 @@ impl Queue {
         fold: impl Fn(Option<&str>, Vec<u64>),
     ) {
         for job in jobs_due(self.summaries, thread, now, || {}) {
-            // With `LAMP_MEMORY_OBSERVE_FOLDS`, the same exchanges go once
+            // With `PAI_MEMORY_OBSERVE_FOLDS`, the same exchanges go once
             // to the observation pass, on the memory writer's thread
             // (#9399), only once the summary's thread took them: a batch
             // given back is handed on when it is taken (#10111). A held one
@@ -358,7 +358,7 @@ impl Queue {
                         thread.not_given(job.whose.as_deref(), &job.exchanges);
                     }
                     eprintln!(
-                        "lamp-voice second: conversation summary busy; a note was not updated"
+                        "pai-voice second: conversation summary busy; a note was not updated"
                     );
                 }
             }
@@ -374,7 +374,7 @@ impl Queue {
         if self.jobs.try_send(Work::End(ended, forgets)).is_err() {
             DROPPED.fetch_add(1, Ordering::AcqRel);
             TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
-            eprintln!("lamp-voice second: conversation summary busy; a talk note was not kept");
+            eprintln!("pai-voice second: conversation summary busy; a talk note was not kept");
         }
     }
 }
@@ -487,7 +487,7 @@ pub(crate) fn put_back(notes: &[(Option<String>, String)], forgets: u64) -> bool
     }
     let at = now();
     // Each a lineage of its own: no exchange of this thread is held by
-    // them (`LAMP_HISTORY_AFTER_NOTE`).
+    // them (`PAI_HISTORY_AFTER_NOTE`).
     summaries.notes.clear();
     for (scope, text) in notes {
         summaries.keep(scope.clone(), text.clone(), at);
@@ -540,13 +540,13 @@ fn memory_forgotten_from(
     summaries: &Mutex<Summaries>,
     thread: &Mutex<crate::thread::Thread>,
 ) -> usize {
-    // A role went with its person's everything (`LAMP_MEMORY_ROLE`).
+    // A role went with its person's everything (`PAI_MEMORY_ROLE`).
     for person in forgotten {
         crate::remember::role::forgot(person.as_deref());
-        // And the service records the voice holds (`LAMP_SERVICE_RECORDS`).
+        // And the service records the voice holds (`PAI_SERVICE_RECORDS`).
         crate::service_records::forgot(person.as_deref());
         // And the mail contacts planned for a waiting write
-        // (`LAMP_SERVICE_CONTACTS`).
+        // (`PAI_SERVICE_CONTACTS`).
         crate::service_contacts::forgot(person.as_deref());
     }
     let forgets = forgotten
@@ -563,7 +563,7 @@ fn memory_forgotten_from(
             Err(poisoned) => poisoned.into_inner().forget(),
         }
         eprintln!(
-            "lamp-voice second: memory forgot {forgets}: the conversation's thread and running notes are dropped"
+            "pai-voice second: memory forgot {forgets}: the conversation's thread and running notes are dropped"
         );
     }
     forgets
@@ -581,13 +581,13 @@ pub fn memory_forgot_waiting(forgot: &mut crate::bus_out::ForgotIn, now_us: u64)
 
 /// Apply an already-drained batch without touching the thread or running notes.
 pub(crate) fn memory_forgotten_waiting(forgotten: &[Option<String>]) -> usize {
-    // The service records the voice holds of each (`LAMP_SERVICE_RECORDS`),
+    // The service records the voice holds of each (`PAI_SERVICE_RECORDS`),
     // as [`memory_forgot_from`] drops them with the summary on: an app's
     // forget of a person reaches them here too (Jarvis's P3 on #6073), so
-    // what the records tell (`LAMP_SERVICE_RECORDS_TOLD`) never keeps them.
-    // A role goes with its person's everything (`LAMP_MEMORY_ROLE`), and so
+    // what the records tell (`PAI_SERVICE_RECORDS_TOLD`) never keeps them.
+    // A role goes with its person's everything (`PAI_MEMORY_ROLE`), and so
     // do the mail contacts planned for their waiting write
-    // (`LAMP_SERVICE_CONTACTS`), as with the summary on.
+    // (`PAI_SERVICE_CONTACTS`), as with the summary on.
     for person in forgotten {
         crate::remember::role::forgot(person.as_deref());
         crate::service_records::forgot(person.as_deref());
@@ -627,7 +627,7 @@ pub fn told_from(
 
 /// [`told`], with the lineage and version of the note told
 /// ([`Note::lineage`], [`Note::version`]): none when no note is told, so no
-/// exchange is left out for it (`LAMP_HISTORY_AFTER_NOTE`,
+/// exchange is left out for it (`PAI_HISTORY_AFTER_NOTE`,
 /// [`crate::thread::Thread::recall_after_note`]). Read before the thread's
 /// lock is taken, never inside it: a forget takes the thread's lock and then
 /// the notes'; the version, not the lock, keeps a batch folded meanwhile told.
@@ -689,7 +689,7 @@ pub fn conversation_dropped(whose: Option<&str>) {
     let (note, rest) = dropped_from(whose, &SUMMARIES, &crate::thread::THREAD, now(), || {});
     TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
     eprintln!(
-        "lamp-voice second: talk note: a conversation whose tidy-up was skipped keeps none (note={note} exchanges={rest})"
+        "pai-voice second: talk note: a conversation whose tidy-up was skipped keeps none (note={note} exchanges={rest})"
     );
 }
 
@@ -774,7 +774,7 @@ fn end(
     summaries: &Mutex<Summaries>,
     thread: &Mutex<crate::thread::Thread>,
 ) {
-    const FORGOTTEN: &str = "lamp-voice second: talk note: a forget came first; nothing kept";
+    const FORGOTTEN: &str = "pai-voice second: talk note: a forget came first; nothing kept";
     let Ended {
         whose,
         until,
@@ -798,7 +798,7 @@ fn end(
     let Some(previous) = previous else {
         let none = TALK_NO_NOTE.fetch_add(1, Ordering::AcqRel) + 1;
         eprintln!(
-            "lamp-voice second: talk note: none kept, its scope had no note at the conversation's end (no_note={none})"
+            "pai-voice second: talk note: none kept, its scope had no note at the conversation's end (no_note={none})"
         );
         return;
     };
@@ -814,14 +814,14 @@ fn end(
             Some(_) => {
                 EMPTY.fetch_add(1, Ordering::AcqRel);
                 eprintln!(
-                    "lamp-voice second: talk note: the model gave an empty note; the note so far is kept"
+                    "pai-voice second: talk note: the model gave an empty note; the note so far is kept"
                 );
                 previous
             }
             None => {
                 FAILED.fetch_add(1, Ordering::AcqRel);
                 eprintln!(
-                    "lamp-voice second: talk note: the model gave nothing; the note so far is kept"
+                    "pai-voice second: talk note: the model gave nothing; the note so far is kept"
                 );
                 previous
             }
@@ -842,13 +842,13 @@ fn end(
     if still() && keep(&text) {
         TALK_KEPT.fetch_add(1, Ordering::AcqRel);
         eprintln!(
-            "lamp-voice second: talk note: kept, {} bytes, {} exchanges folded in at the end",
+            "pai-voice second: talk note: kept, {} bytes, {} exchanges folded in at the end",
             text.len(),
             rest.len()
         );
     } else {
         TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
-        eprintln!("lamp-voice second: talk note: not kept (refused, or a forget came first)");
+        eprintln!("pai-voice second: talk note: not kept (refused, or a forget came first)");
     }
 }
 
@@ -881,8 +881,8 @@ fn summarize(
     folded: impl FnOnce(Option<&str>, &Exchanges, crate::thread::NoteVersion),
 ) {
     const FORGOTTEN: &str =
-        "lamp-voice second: conversation summary: a forget came first; nothing kept";
-    const DROPPED_TALK: &str = "lamp-voice second: conversation summary: its talk's tidy-up was skipped and it was dropped; nothing kept";
+        "pai-voice second: conversation summary: a forget came first; nothing kept";
+    const DROPPED_TALK: &str = "pai-voice second: conversation summary: its talk's tidy-up was skipped and it was dropped; nothing kept";
     let previous = {
         let Ok(mut summaries) = summaries.lock() else {
             return;
@@ -921,21 +921,21 @@ fn summarize(
         None => {
             FAILED.fetch_add(1, Ordering::AcqRel);
             eprintln!(
-                "lamp-voice second: conversation summary: the model gave nothing in {asked_ms} ms ({} failed so far); the previous note stays",
+                "pai-voice second: conversation summary: the model gave nothing in {asked_ms} ms ({} failed so far); the previous note stays",
                 FAILED.load(Ordering::Acquire)
             );
         }
         Some(text) if text.is_empty() => {
             EMPTY.fetch_add(1, Ordering::AcqRel);
             eprintln!(
-                "lamp-voice second: conversation summary: the model gave an empty note in {asked_ms} ms ({} empty so far); the previous note stays",
+                "pai-voice second: conversation summary: the model gave an empty note in {asked_ms} ms ({} empty so far); the previous note stays",
                 EMPTY.load(Ordering::Acquire)
             );
         }
         Some(text) => {
             let text = bounded(&text);
             eprintln!(
-                "lamp-voice second: conversation summary: {} exchanges folded in, {} bytes, in {asked_ms} ms",
+                "pai-voice second: conversation summary: {} exchanges folded in, {} bytes, in {asked_ms} ms",
                 job.exchanges.len(),
                 text.len()
             );

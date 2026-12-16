@@ -1215,7 +1215,7 @@ fn late_startup_black_write_is_reported_once_on_stderr() {
     let _spawning = crate::spawns::spawning();
     // The report is on stderr, so the scenario runs in a child copy of this
     // test binary and the parent reads what it printed.
-    const CHILD: &str = "LAMP_RING_LATE_STARTUP_CHILD";
+    const CHILD: &str = "PAI_RING_LATE_STARTUP_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let mut rig = Rig::start_with(&[], true);
         rig.ready();
@@ -1233,7 +1233,7 @@ fn late_startup_black_write_is_reported_once_on_stderr() {
         return;
     }
     // Its name as the test binary lists it: under this module's path in
-    // the one binary of `lamp-voice`'s tests (#1806), bare at a crate root.
+    // the one binary of `pai-voice`'s tests (#1806), bare at a crate root.
     let name = "late_startup_black_write_is_reported_once_on_stderr";
     let name = match module_path!().split_once("::") {
         Some((_, module)) => format!("{module}::{name}"),
@@ -1247,12 +1247,12 @@ fn late_startup_black_write_is_reported_once_on_stderr() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "child failed: {stderr}");
     assert_eq!(
-        stderr.matches("lamp-voice ring: SPI write ").count(),
+        stderr.matches("pai-voice ring: SPI write ").count(),
         1,
         "stderr: {stderr}"
     );
     assert!(
-        stderr.contains("lamp-voice ring: SPI write 13180 us, over 10000 us, late for 13 ms"),
+        stderr.contains("pai-voice ring: SPI write 13180 us, over 10000 us, late for 13 ms"),
         "stderr: {stderr}"
     );
 }
@@ -2195,7 +2195,7 @@ fn a_flood_of_head_requests_never_holds_back_revocation_or_expiry() {
     );
 }
 
-/// #1620: lamp-52e6 (`LAMP_RING_EYE=on`) failed a service stop on "no
+/// #1620: lamp-52e6 (`PAI_RING_EYE=on`) failed a service stop on "no
 /// verified black-write receipt"; lamp-4ace (`strong`) stopped cleanly. The
 /// eye only draws the face: with no eye, the eye and the strong eye alike, a
 /// ring resting under a listening authority, then given the stop's last

@@ -1,4 +1,4 @@
-//! A resident speech synthesizer for `lamp-sim speech` on macOS (sim-3-P4
+//! A resident speech synthesizer for `pai-sim speech` on macOS (sim-3-P4
 //! step 1b; the first builder on #6811, 13 Nov 21:28, option (c)): Apple's
 //! `AVSpeechSynthesizer`, kept for the service's life, writing each line to
 //! buffers (`writeUtterance:toBufferCallback:`) that are made into 24 kHz
@@ -10,7 +10,7 @@
 //! thread's own run loop got none in 60 s), so [`serve_on_main_thread`] owns the
 //! main thread: the HTTP side runs elsewhere and hands lines over a channel.
 //!
-//! The only `unsafe` in lamp-sim is here: every AVFAudio binding is an
+//! The only `unsafe` in pai-sim is here: every AVFAudio binding is an
 //! `unsafe fn`. Each block says why its call is sound.
 #![allow(unsafe_code)]
 

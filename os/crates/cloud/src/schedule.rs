@@ -1,7 +1,7 @@
 //! The lamp's timers and reminders for the app's Lamp 2 page (#2195, Mobile
 //! on #1396).
 //!
-//! lamp-schedule keeps them (`/run/lampos-schedule/call.sock`, the parts'
+//! pai-schedule keeps them (`/run/pai-schedule/call.sock`, the parts'
 //! own user only). `schedule.list` reads them a page at a time, and
 //! `schedule.cancel` cancels one, through the same client the voice's
 //! `list_reminders` and `cancel_reminder` go through
@@ -15,14 +15,14 @@ use serde_json::{Value, json};
 use std::ffi::OsStr;
 use std::path::Path;
 
-/// Where lamp-schedule is asked, as for lamp-actions; its own default when
+/// Where pai-schedule is asked, as for pai-actions; its own default when
 /// unset.
-pub const SOCKET_ENVIRONMENT: &str = "LAMP_SCHEDULE_SOCKET";
+pub const SOCKET_ENVIRONMENT: &str = "PAI_SCHEDULE_SOCKET";
 
-/// The client on [`SOCKET_ENVIRONMENT`]'s socket, lamp-schedule's default
+/// The client on [`SOCKET_ENVIRONMENT`]'s socket, pai-schedule's default
 /// when unset; none for a path that can't be used, said once.
 pub fn from_environment() -> Option<Adapter> {
-    let socket = std::env::var_os(SOCKET_ENVIRONMENT);
+    let socket = pai_env::var_os(SOCKET_ENVIRONMENT);
     client(socket.as_deref().map(Path::new))
 }
 
@@ -30,7 +30,7 @@ fn client(socket: Option<&Path>) -> Option<Adapter> {
     match Adapter::configured(Some(OsStr::new("on")), socket) {
         Ok(adapter) => adapter,
         Err(error) => {
-            eprintln!("lamp-cloud: the schedule's socket can't be used: {error}");
+            eprintln!("pai-cloud: the schedule's socket can't be used: {error}");
             None
         }
     }
@@ -81,7 +81,7 @@ fn answered(reply: Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
-    /// The product's lamp-cloud unit names no socket (#10651).
+    /// The product's pai-cloud unit names no socket (#10651).
     #[test]
     fn with_no_socket_named_the_client_is_on_lamp_schedules_default() {
         let adapter = super::client(None).expect("a client");

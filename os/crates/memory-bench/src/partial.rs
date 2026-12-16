@@ -86,7 +86,7 @@ pub struct Partial {
 /// The setup that sends the Tiers-ideas switches (P4b).
 pub const NEXT: &str = "lampos_today_partial_next";
 /// The partial arm's `search`. With `next` it also sends `newer_first`
-/// and `strength` (`LAMP_MEMORY_STRENGTH`);
+/// and `strength` (`PAI_MEMORY_STRENGTH`);
 /// without it, the bytes are today's. A Days without those fields refuses
 /// them (`deny_unknown_fields`), so the setup never runs as today's.
 pub fn search_request(owner: &str, query: &str, max_bytes: usize, next: bool) -> Value {
@@ -98,7 +98,7 @@ pub fn search_request(owner: &str, query: &str, max_bytes: usize, next: bool) ->
     request
 }
 /// The partial arm's `session_open`. With `next` it also sends `strength`
-/// and `profile` (`LAMP_MEMORY_PROFILE`); without it, today's bytes.
+/// and `profile` (`PAI_MEMORY_PROFILE`); without it, today's bytes.
 pub fn session_open_request(owner: &str, session: &str, max_bytes: usize, next: bool) -> Value {
     let mut request =
         json!({"op":"session_open","person":owner,"session":session,"max_bytes":max_bytes});

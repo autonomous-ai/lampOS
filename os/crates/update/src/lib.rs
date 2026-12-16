@@ -44,17 +44,21 @@ pub mod image;
 pub mod install;
 pub mod judge;
 pub mod manifest;
+pub mod migration;
 pub mod models;
 pub mod openclaw_install;
 pub mod own;
 pub mod preinstall;
+pub mod private_stores;
 pub mod product_skills;
 pub mod publish;
 pub mod quiet;
 pub mod records;
 pub mod reset_hold;
+pub mod rollout;
 pub mod round;
 pub mod sdk_tree;
+mod sdk_unit;
 mod setup_lifecycle;
 pub mod status;
 pub mod switches;
@@ -73,3 +77,9 @@ pub mod writer_swap;
 pub mod writer_unit;
 
 pub use round::{Config, Outcome, World, round};
+
+/// The installed updater and its recovery unit keep their original bus
+/// contract across a product rename, including during the updater-only climb.
+pub const UPDATE_BUS_VARIABLE: &str = "LAMP_BUS_ROOT";
+/// The updater must reach the old product before the switch and after put-back.
+pub const UPDATE_BUS_ROOT: &str = "/run/lampos-bus";

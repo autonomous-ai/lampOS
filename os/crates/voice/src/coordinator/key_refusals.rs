@@ -35,7 +35,7 @@ impl KeyRefusals {
                 self.in_a_row = self.in_a_row.saturating_add(1);
                 self.first_at_us.get_or_insert(now_us);
                 eprintln!(
-                    "lamp-voice: request {request}: a voice service refused this lamp's key ({} in a row)",
+                    "pai-voice: request {request}: a voice service refused this lamp's key ({} in a row)",
                     self.in_a_row
                 );
             }

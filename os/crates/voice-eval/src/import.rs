@@ -1,4 +1,4 @@
-//! Score an existing lamp-voice trace (for example a retained physical trial)
+//! Score an existing pai-voice trace (for example a retained physical trial)
 //! against a declared scenario. Traces carry no stimulus times, so turns are
 //! attributed to steps by explicit declaration and labeled as such.
 use crate::{

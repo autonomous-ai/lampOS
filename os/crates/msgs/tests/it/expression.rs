@@ -41,7 +41,7 @@ fn optional_expression_topics_have_own_types_and_do_not_replace_light_setting() 
     for (topic, declaration) in &topics {
         assert_eq!(declaration_of(topic).as_ref(), Some(declaration));
         assert_eq!(declaration.version, 1);
-        assert!(declaration.type_name.starts_with("lamp_msgs/"));
+        assert!(declaration.type_name.starts_with("pai_msgs/"));
     }
     assert_eq!(VoiceTiming::declaration().kind, Kind::Latest);
     assert_eq!(VoicePlayout::declaration().kind, Kind::Event);

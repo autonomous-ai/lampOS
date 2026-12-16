@@ -7,8 +7,8 @@ use std::{
     path::Path,
 };
 
-pub const FLAG: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
-pub const ON: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
+pub const FLAG: &str = "/etc/systemd/system/pai-control.service.d/developer.conf";
+pub const ON: &str = "[Service]\nEnvironment=PAI_CONTROL=on\n";
 
 /// The live gate. Missing, unreadable or untrusted flags are always Off.
 pub fn on() -> bool {

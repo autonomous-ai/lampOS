@@ -1,8 +1,8 @@
-//! The name the lamp's person typed at setup (`/etc/lampOS/person/name`,
-//! written by `lamp-setup`, docs/setup.md), given to the model so the lamp
+//! The name the lamp's person typed at setup (`/etc/pai/person/name`,
+//! written by `pai-setup`, docs/setup.md), given to the model so the lamp
 //! knows who it is talking to (the first builder on #806, 17 Oct, 14:44).
 //!
-//! With `LAMP_PERSON_NAME` set to that file's absolute path, the name goes
+//! With `PAI_PERSON_NAME` set to that file's absolute path, the name goes
 //! into the model's instruction on every voice route
 //! ([`crate::config::ProviderConfig::instruction`]), so a skill's "by name if
 //! you know it" (Welcome back) can use it. A face the lamp knows still wins:
@@ -10,7 +10,7 @@
 //! ([`at_the_lamp`]). No file, before setup or after a reset,
 //! is no name. Off unless set.
 //!
-//! With `LAMP_PERSON_NAME_OWNER_ONLY=on` too ([`OWNER_ONLY_ENVIRONMENT`],
+//! With `PAI_PERSON_NAME_OWNER_ONLY=on` too ([`OWNER_ONLY_ENVIRONMENT`],
 //! #2602), the name is out of the instruction and told with a line only
 //! when it is the owner's ([`may_tell`]): the owner's own known face alone
 //! in view. Nobody in view, an unknown face, another known face or two
@@ -19,12 +19,12 @@
 use std::{fs, io::Read, path::Path};
 
 /// The absolute path of the name file, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_PERSON_NAME";
+pub const ENVIRONMENT: &str = "PAI_PERSON_NAME";
 
 /// Only the exact value `on`: the typed name is told only to its owner's
 /// line ([`may_tell`]), never in the instruction. Off, as before: in the
 /// instruction, whoever is at the lamp.
-pub const OWNER_ONLY_ENVIRONMENT: &str = "LAMP_PERSON_NAME_OWNER_ONLY";
+pub const OWNER_ONLY_ENVIRONMENT: &str = "PAI_PERSON_NAME_OWNER_ONLY";
 
 /// A name longer than this, in characters, is not taken: setup's own limit
 /// (`crates/setup/src/serve.rs`), so a name setup took is a name used.
@@ -81,22 +81,22 @@ fn breaks_or_turns(c: char) -> bool {
         || ('\u{2066}'..='\u{2069}').contains(&c)
 }
 
-/// The path `LAMP_PERSON_NAME` names, as it is set; unset is none.
+/// The path `PAI_PERSON_NAME` names, as it is set; unset is none.
 fn path_from_environment() -> Option<std::path::PathBuf> {
     #[cfg(test)]
     if let Some(path) = FILE_FOR_TEST.with(|cell| cell.borrow().clone()) {
         return Some(path);
     }
-    std::env::var_os(ENVIRONMENT).map(std::path::PathBuf::from)
+    pai_env::var_os(ENVIRONMENT).map(std::path::PathBuf::from)
 }
 
-/// The name, from the file `LAMP_PERSON_NAME` names. Unset, relative, missing
+/// The name, from the file `PAI_PERSON_NAME` names. Unset, relative, missing
 /// or unfit is none; unfit is said, never the name itself.
 pub fn from_environment() -> Option<String> {
     let path = path_from_environment()?;
     let path = path.as_path();
     if !path.is_absolute() {
-        eprintln!("lamp-voice: {ENVIRONMENT} must be an absolute path; no name is used");
+        eprintln!("pai-voice: {ENVIRONMENT} must be an absolute path; no name is used");
         return None;
     }
     match read(path) {
@@ -105,7 +105,7 @@ pub fn from_environment() -> Option<String> {
             // instruction), so a journal shows it was
             // used; never the name itself.
             eprintln!(
-                "lamp-voice: the person's name from {} is used ({} characters)",
+                "pai-voice: the person's name from {} is used ({} characters)",
                 path.display(),
                 name.chars().count()
             );
@@ -113,7 +113,7 @@ pub fn from_environment() -> Option<String> {
         }
         Ok(None) => None,
         Err(why) => {
-            eprintln!("lamp-voice: the person's name is not used: {why}");
+            eprintln!("pai-voice: the person's name is not used: {why}");
             None
         }
     }
@@ -137,7 +137,7 @@ thread_local! {
 /// owner's own known face's ([`may_tell`], [`someone_else_now`]; B5186,
 /// 10 Nov: with nobody in view the lamp said the owner's typed name to an
 /// unseen speaker). `on` only, off unless set.
-pub const PRIVATE_ROOM_ENVIRONMENT: &str = "LAMP_PRIVATE_ROOM";
+pub const PRIVATE_ROOM_ENVIRONMENT: &str = "PAI_PRIVATE_ROOM";
 
 #[cfg(test)]
 thread_local! {
@@ -151,7 +151,7 @@ pub fn private_room() -> bool {
     if let Some(on) = PRIVATE_ROOM_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    private_room_for(std::env::var(PRIVATE_ROOM_ENVIRONMENT).ok().as_deref())
+    private_room_for(pai_env::var(PRIVATE_ROOM_ENVIRONMENT).ok().as_deref())
 }
 
 fn private_room_for(value: Option<&str>) -> bool {
@@ -171,7 +171,7 @@ pub fn owner_only() -> bool {
     if let Some(on) = OWNER_ONLY_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(OWNER_ONLY_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(OWNER_ONLY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// This thread's [`OWNER_ONLY_ENVIRONMENT`], for a test; `None` reads the
@@ -267,7 +267,7 @@ pub fn told_from_bus(
 }
 
 /// Said each time a line is told the typed name ([`told_from_bus`]).
-pub const TOLD_TO_OWNER_LINE: &str = "lamp-voice: the typed setup name is told to this line: the owner's own known face, alone in view, is its person (LAMP_PERSON_NAME_OWNER_ONLY)";
+pub const TOLD_TO_OWNER_LINE: &str = "pai-voice: the typed setup name is told to this line: the owner's own known face, alone in view, is its person (PAI_PERSON_NAME_OWNER_ONLY)";
 
 /// Whether a line that begins now, with `person`, may be told the typed
 /// name: [`told_from_bus`]'s judgement, counted nowhere.
@@ -299,7 +299,7 @@ fn other_known_face(
     let count = counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     count.is_power_of_two().then(|| {
         format!(
-            "lamp-voice: a lone known face not kept under the typed setup name was judged ({count} so far): it is not told the typed name; if it is the owner's, their face is kept under another name"
+            "pai-voice: a lone known face not kept under the typed setup name was judged ({count} so far): it is not told the typed name; if it is the owner's, their face is kept under another name"
         )
     })
 }
@@ -454,14 +454,14 @@ pub(crate) fn set_bus_for_test(root: Option<std::path::PathBuf>) {
     BUS_FOR_TEST.with(|cell| *cell.borrow_mut() = root);
 }
 
-/// This thread's `LAMP_PERSON_NAME`, for a test, so parallel tests never
+/// This thread's `PAI_PERSON_NAME`, for a test, so parallel tests never
 /// share the process environment; `None` reads the environment again.
 #[cfg(test)]
 pub(crate) fn set_for_test(path: Option<std::path::PathBuf>) {
     FILE_FOR_TEST.with(|cell| *cell.borrow_mut() = path);
 }
 
-/// Whether `LAMP_PERSON_NAME` names an absolute path, a name there or not:
+/// Whether `PAI_PERSON_NAME` names an absolute path, a name there or not:
 /// what the second route keys its per-reply read on ([`now`]), so a name
 /// typed after start is told too (Reviewer-three's P3 on #4476).
 pub fn named_in_environment() -> bool {
@@ -549,7 +549,7 @@ pub(crate) fn forget_if(
     }
     match fs::remove_file(file) {
         Ok(()) => {
-            eprintln!("lamp-voice: the owner's name was cleared with everything about them");
+            eprintln!("pai-voice: the owner's name was cleared with everything about them");
             if let Some(answer) = told.0.as_object_mut() {
                 answer.remove("setup_name");
             }
@@ -557,7 +557,7 @@ pub(crate) fn forget_if(
         }
         Err(error) => {
             eprintln!(
-                "lamp-voice: the owner's name could not be cleared with everything about them: {}",
+                "pai-voice: the owner's name could not be cleared with everything about them: {}",
                 error.kind()
             );
             if let Some(answer) = told.0.as_object_mut() {
@@ -589,7 +589,7 @@ pub fn told(name: &str) -> String {
 /// on lamp-29e7 (8250) and lamp-3e83 the owner alone at their desk lamp
 /// asked "what's my name?" right after setup and was not answered, the
 /// camera reading their mouth on 2 of 18 lines.
-pub const BY_DEFAULT_ENVIRONMENT: &str = "LAMP_PERSON_NAME_BY_DEFAULT";
+pub const BY_DEFAULT_ENVIRONMENT: &str = "PAI_PERSON_NAME_BY_DEFAULT";
 
 /// A reply is named by default: always (the product's value; its switch
 /// is removed).
@@ -598,7 +598,7 @@ pub fn by_default_from_environment() -> bool {
 }
 
 /// The owner named by default: the name a reply is told, the
-/// typed one (`typed`, `LAMP_PERSON_NAME`) else the one who_you_are saved
+/// typed one (`typed`, `PAI_PERSON_NAME`) else the one who_you_are saved
 /// with their face (`kept`, `known_faces::owner_now`), and every name the
 /// owner goes by, both when both are there. An app user who types "Minh
 /// Nguyen" and says "Minh" at "What should I call you?" has their face
@@ -656,12 +656,12 @@ pub(crate) fn by_default_snapshot(typed: Option<String>) -> Option<(String, Vec<
 ///
 /// `speaking_not_at_desk` is a face the eyes read speaking lately that is
 /// not counted at the desk (`known_faces::spoke_not_at_desk_lately`,
-/// `LAMP_FACES_AT_DESK_ONLY`): with only the owner's face counted, a guest
+/// `PAI_FACES_AT_DESK_ONLY`): with only the owner's face counted, a guest
 /// far behind them who is the conversation's only voice would otherwise be
 /// told the owner's name (the Reviewer-lead's P2 on #4987). Carried or
 /// not, it holds the name back.
 ///
-/// `faces`, with `LAMP_FACE_STICKY`, counts near faces only
+/// `faces`, with `PAI_FACE_STICKY`, counts near faces only
 /// (`known_faces::faces_for_name`): a tiny face far behind is no one here.
 pub fn someone_else_now(
     owners: &[String],
