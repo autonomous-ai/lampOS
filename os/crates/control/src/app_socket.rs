@@ -116,6 +116,9 @@ pub struct AppPeer {
     pub net: bool,
     /// Lamp Doctor's grants the manifest asks (`pai_skills::app_package::DOCTOR_GRANTS`).
     pub doctor: BTreeSet<String>,
+    /// The lamp's fixed `account` calls (`pai_skills::app_account::fixed_for`), for a built-in app that holds the
+    /// `account` grant: empty for any other. `account.request` is checked against them, never the app's word.
+    pub account: Vec<pai_skills::app_account::Call>,
 }
 
 impl AppPeer {
@@ -127,11 +130,14 @@ impl AppPeer {
         Ok(())
     }
 
-    /// The grants `hello` says: the door's, then `remember` when asked.
+    /// The grants `hello` says: the door's, then `remember` and `account` when asked.
     pub fn said_grants(&self) -> Vec<String> {
         let mut said: Vec<String> = self.grants.iter().map(|grant| grant.wire()).collect();
         if self.remember {
             said.push(pai_skills::app_package::REMEMBER_GRANT.to_owned());
+        }
+        if !self.account.is_empty() {
+            said.push(pai_skills::app_package::ACCOUNT_GRANT.to_owned());
         }
         said.extend(
             pai_skills::app_package::DOCTOR_GRANTS
@@ -141,6 +147,23 @@ impl AppPeer {
         );
         said
     }
+}
+
+/// Whether the installed app came from the Store: the installer's record (`lamp-apps.json`, beside the manifest) is
+/// readable and has no `pushed`. Anything else, unreadable included, is not: the safe answer is no.
+fn from_store(apps: &Path, name: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(apps.join(name).join("current").join("lamp-apps.json"))
+    else {
+        return false;
+    };
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|record| {
+            record
+                .as_object()
+                .map(|o| o.get("pushed").is_none_or(Value::is_null))
+        })
+        .unwrap_or(false)
 }
 
 /// The installed app `name`: its manifest's version and grants. `Err` is why
@@ -157,12 +180,21 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
     let mut grants = BTreeSet::new();
     let mut remember = false;
     let mut doctor = BTreeSet::new();
+    let mut account = Vec::new();
     if let Some(why) = pai_skills::app_package::report_refused(&manifest.grants) {
         return Err(why.to_owned());
     }
     for grant in &manifest.grants {
         if grant == pai_skills::app_package::REMEMBER_GRANT {
             remember = true;
+            continue;
+        }
+        if grant == pai_skills::app_package::ACCOUNT_GRANT {
+            // Built-in means the fixed set's name AND installed from the Store (the installer's record, beside the
+            // manifest, says `pushed` only for a computer's push): a pushed app of the same name gets nothing.
+            if from_store(apps, name) {
+                account = pai_skills::app_account::fixed_for(name);
+            }
             continue;
         }
         if pai_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {
@@ -188,6 +220,7 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
         remember,
         net: manifest.net,
         doctor,
+        account,
     })
 }
 

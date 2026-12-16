@@ -955,6 +955,19 @@ export class Lamp {
     return undefined;
   }
 
+  // Make one of the Autonomous API calls the lamp's fixed list names (built-in apps only), for its owner (the `account`
+  // grant, an app's own): `await lamp.account('GET', '/radio-drama/episodes')` is `{ status, body }`, the backend's status
+  // (a 404 or a 422 is an answer, not an error) and its JSON. The app never holds the lamp's key and sends no header or
+  // query. A path is never rewritten: one that is not plain, or that the list does not name by method and path, is
+  // `BadRequestError`; refused `no_grant` without the grant, and `unavailable` while the lamp's account calls are not on
+  // or the backend does not answer. These calls take no body.
+  async account(method, path, body) {
+    const request = { method, path };
+    if (body !== undefined && body !== null) request.body = body;
+    const reply = await this.request('account.request', request);
+    return { status: reply.status, body: reply.body };
+  }
+
   // Take this app's context line back at once (it goes by itself after its `forMs`).
   async clearContext() {
     await this.request('apps.context', { line: '' });

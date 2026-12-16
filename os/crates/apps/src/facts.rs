@@ -29,7 +29,7 @@ pub const DOOR_GRANTS: &[&str] = &[
 /// `remember` (`apps.remember`, `pai_skills::app_package::REMEMBER_GRANT`),
 /// and Lamp Doctor's `turns` and `report` (#8726, `DOCTOR_GRANTS`). The
 /// manifest reader's list (`pai_skills::app_package::GRANTS`) has the same.
-pub const APP_GRANTS: &[&str] = &["remember", "turns", "report"];
+pub const APP_GRANTS: &[&str] = &["remember", "turns", "report", "account"];
 
 /// The most characters of an app's title (it is spoken: "stop the <title> app").
 pub const MOST_TITLE: usize = 40;

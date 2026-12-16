@@ -1261,6 +1261,19 @@ class Lamp:
             return await self.clear_context()
         await self.request("apps.context", line=line, for_ms=for_ms)
 
+    async def account(self, method: str, path: str, body: Any = None) -> dict:
+        """Make one of the Autonomous API calls the lamp's fixed list names (built-in apps only), for its owner (the
+        `account` grant, an app's own): `await lamp.account("GET", "/radio-drama/episodes")` is `{"status", "body"}`, the
+        backend's status (a 404 or a 422 is an answer, not an error) and its JSON. The app never holds the lamp's key and
+        sends no header or query. A path is never rewritten: one that is not plain, or that the list does not name by
+        method and path, is `BadRequestError`; refused `no_grant` without the grant, and `unavailable` while the lamp's
+        account calls are not on or the backend does not answer. These calls take no body."""
+        fields: dict[str, Any] = {"method": method, "path": path}
+        if body is not None:
+            fields["body"] = body
+        reply = await self.request("account.request", **fields)
+        return {"status": reply["status"], "body": reply["body"]}
+
     async def clear_context(self) -> None:
         """Take this app's context line back at once (it goes by itself after its `for_ms`)."""
         await self.request("apps.context", line="")

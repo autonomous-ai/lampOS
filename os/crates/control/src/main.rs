@@ -567,6 +567,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--remote is on or off".to_owned()),
     };
     shared.set_remote(remote);
+    if let Some(bus) = &bus {
+        match pai_control::account_bridge::Bridge::new(bus) {
+            Ok(bridge) => shared.set_account_bridge(bridge),
+            Err(why) => eprintln!("lamp-control: app account calls: off: {why}"),
+        }
+    }
     shared.set_listening(door_on);
     shared.set_features(features);
     eprintln!(

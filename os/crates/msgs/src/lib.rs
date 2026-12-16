@@ -147,6 +147,8 @@ mod energy;
 pub use energy::*;
 mod reports;
 pub use reports::*;
+mod app_account;
+pub use app_account::*;
 mod familiar;
 pub use familiar::*;
 mod seems;
@@ -3017,6 +3019,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(heat_topics())
         .chain(reports_topics())
         .chain(account_topics())
+        .chain(app_account_topics())
         .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
         .chain(energy_topics())

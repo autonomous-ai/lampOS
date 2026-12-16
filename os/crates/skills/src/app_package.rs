@@ -31,7 +31,7 @@ pub const MOST_DEPTH: usize = 8;
 /// (`pai_control::protocol`'s), then [`REMEMBER_GRANT`], an app's own. `net`
 /// and `logs` are manifest booleans, never grants, and a service's grant is
 /// never an app's own.
-pub const GRANTS: [&str; 18] = [
+pub const GRANTS: [&str; 19] = [
     "body",
     "light",
     "speak",
@@ -50,11 +50,16 @@ pub const GRANTS: [&str; 18] = [
     REMEMBER_GRANT,
     TURNS_GRANT,
     REPORT_GRANT,
+    ACCOUNT_GRANT,
 ];
 /// An app's own grant, no computer's: `apps.remember` on the app socket, a
 /// fact kept for the lamp's known person marked with the app (#7415, C166;
 /// granted at install with nothing more asked, the owner's 18 Nov rule).
 pub const REMEMBER_GRANT: &str = "remember";
+/// An app's own grant, no computer's: `account.request` on the app socket, the Autonomous API calls the lamp's
+/// fixed list names ([`super::app_account`]), made for the owner by the lamp; built-in apps only. The app never holds
+/// the lamp's key.
+pub const ACCOUNT_GRANT: &str = super::app_account::GRANT;
 /// Lamp Doctor's app-only grants (#8726). Only turn records are available.
 pub const TURNS_GRANT: &str = "turns";
 pub const REPORT_GRANT: &str = "report";

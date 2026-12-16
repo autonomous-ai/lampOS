@@ -4085,6 +4085,42 @@
       ],
       "additionalProperties": false
     },
+    "account.request": {
+      "description": "An app's Autonomous API call, made by the lamp for its owner (the account grant, an app's own, for built-in apps only: the lamp's fixed list of read-only calls, never a list the manifest gives). The request must be named by that list, by method and path, and the path is never rewritten: a % (any encoding), a dot segment, //, ?, #, ;, :, @, a backslash, a space, a control or non-ASCII character is refused whole, and there are no headers or query to send. These calls take no body. The reply is ok with the backend's status and its JSON body (an answer over 48 KiB or a redirect is never handed back). Refused no_grant without the grant, bad_request for a request the list does not name or a path that is not plain, and unavailable while the lamp's account calls are not on or the backend does not answer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "account.request"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "description": "Any JSON value, at most 16 KiB serialised; null or absent for none."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "method",
+        "path"
+      ],
+      "additionalProperties": false
+    },
     "app.answer": {
       "description": "The app's answer to an app.call (LAMP_APP_TOOLS on): call, that event's id, and exactly one of result, a JSON object of at most 2048 bytes serialized, or error, one line of the app's own words (no control characters, at most 200 characters (lamp-control counts them), never one of the lamp's: timeout, too_long, busy, private, stopped, unknown tool, not running). A result or error over its bound ends the call as too_long. Answered taken: true once, for the app's call in flight within 4.5 s; false otherwise. Refused off with the switch off, rate past ten answers a second an app (retry_ms), and bad_request for any other shape. JSON Schema can't count a result's bytes, so lamp-control checks it.",
       "type": "object",
@@ -4373,6 +4409,9 @@
         },
         {
           "$ref": "#/$defs/apps.context"
+        },
+        {
+          "$ref": "#/$defs/account.request"
         },
         {
           "$ref": "#/$defs/app.answer"

@@ -24,6 +24,10 @@ export const topics = Object.freeze({
   addon_proposal: new Topic("addon/proposal"),
   /** The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… */
   air_state: new Topic("air/state"),
+  /** The backend's answer to an `AppAccountRequest` (`id` echoed): `status` and the JSON `body` (at most 48 KiB, `null` when empty or a redirect), or `why` in a fixed phrase with no key and no address;… */
+  app_account_answer: new Topic("app_account/answer"),
+  /** A built-in app's account call (#10720): `id`, `app`, `method` and `path` of the app's fixed list (no body), said by `lamp-control` after it judged the app's `account.request`, taken by `lamp-cloud`… */
+  app_account_request: new Topic("app_account/request"),
   /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
   apps_call: new Topic("apps/call"),
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */

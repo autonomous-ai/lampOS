@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`lamp/did`](#topic-lamp-did), [`lamp/health`](#topic-lamp-health), [`lamp/online`](#topic-lamp-online), [`lamp/pause`](#topic-lamp-pause), [`lamp/selftest`](#topic-lamp-selftest), [`lamp/shutdown_request`](#topic-lamp-shutdown_request), [`logs`](#topic-logs), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`peek/monitor`](#topic-peek-monitor)
+- **[Other](#other)**: [`app_account/answer`](#topic-app_account-answer), [`app_account/request`](#topic-app_account-request), [`peek/monitor`](#topic-peek-monitor)
 
 ## Body
 
@@ -5480,7 +5480,65 @@ Topics no group above takes.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
+| [`app_account/answer`](#topic-app_account-answer) | `lamp_msgs/AppAccountAnswer` | event | each good for 15 s | not seen on the lamp read | The backend's answer to an `AppAccountRequest` (`id` echoed): `status` and the JSON `body` (at most 48 KiB, `null` when empty or a redirect), or `why` in a fixed phrase with no key and no address;… |
+| [`app_account/request`](#topic-app_account-request) | `lamp_msgs/AppAccountRequest` | event | each good for 15 s | not seen on the lamp read | A built-in app's account call (#10720): `id`, `app`, `method` and `path` of the app's fixed list (no body), said by `lamp-control` after it judged the app's `account.request`, taken by `lamp-cloud`… |
 | [`peek/monitor`](#topic-peek-monitor) | `lamp_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… |
+
+<a id="topic-app_account-answer"></a>
+
+### `app_account/answer`
+
+**Type** `lamp_msgs/AppAccountAnswer` v1 · **Kind** event · **Rate** each good for 15 s · **Seen** not seen on the lamp read
+
+The backend's answer to an `AppAccountRequest` (`id` echoed): `status` and the JSON `body` (at most 48 KiB, `null` when empty or a redirect), or `why` in a fixed phrase with no key and no address; said by `lamp-cloud`, taken by `lamp-control` only for an id it asked.
+
+Fields of `AppAccountAnswer` (`crates/msgs/src/app_account.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `id` | string | — | — |
+| `status` | integer | — | The backend's HTTP status; 0 when `why` says there was no answer. |
+| `body` | any JSON (may be absent) | — | The answer's JSON, `null` when it had none (an empty or redirected answer). |
+| `why` | string (may be absent) | — | Why there is no answer, in a fixed phrase that holds neither the key nor the backend's address. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "id": "example",
+  "status": 1,
+  "body": {},
+  "why": "example"
+}
+```
+
+<a id="topic-app_account-request"></a>
+
+### `app_account/request`
+
+**Type** `lamp_msgs/AppAccountRequest` v1 · **Kind** event · **Rate** each good for 15 s · **Seen** not seen on the lamp read
+
+A built-in app's account call (#10720): `id`, `app`, `method` and `path` of the app's fixed list (no body), said by `lamp-control` after it judged the app's `account.request`, taken by `lamp-cloud`, which checks it again against the same list. Anyone on the lamp can write here, so cloud trusts nothing in it.
+
+Fields of `AppAccountRequest` (`crates/msgs/src/app_account.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `id` | string | — | Chosen by control, echoed in the answer. |
+| `app` | string | — | — |
+| `method` | string | — | — |
+| `path` | string | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "id": "example",
+  "app": "example",
+  "method": "example",
+  "path": "example"
+}
+```
 
 <a id="topic-peek-monitor"></a>
 

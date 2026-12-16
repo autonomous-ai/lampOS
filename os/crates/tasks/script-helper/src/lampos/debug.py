@@ -27,7 +27,7 @@ from typing import Any
 # person's (a learner's name may be one): never logged; the keys that `changed` and a manifest `trigger`'s name are shown.
 # An app's context line (`apps.context` `line`) is what the person is doing now: never logged.
 # A `pose` answer's keypoints are where a person's body is in a picture: never logged.
-SECRET = frozenset({"proof", "sig", "key", "nonce", "pin", "fp", "value", "prefix", "token", "args", "result", "title", "lines", "line", "settings", "keypoints"})
+SECRET = frozenset({"path", "proof", "sig", "key", "nonce", "pin", "fp", "value", "prefix", "token", "args", "result", "title", "lines", "line", "settings", "keypoints"})
 # Fields given only as a summary: a said text or a turn's prompt, a pushed
 # skill part's bytes, a camera picture.
 SUMMARISED = frozenset({"text", "prompt", "data", "jpeg"})
@@ -38,6 +38,8 @@ SUMMARISED = frozenset({"text", "prompt", "data", "jpeg"})
 # an MCP client keeps of stderr: a registered phrase and a `phrase.heard`
 # phrase, events' fields, and a refusal's `why`.
 SHOWN = frozenset({
+    # `account.request`'s method: GET, POST, PUT, PATCH or DELETE (its `path` is secret: an owner's id may sit in it).
+    "method",
     # hello's lamp: the owner's language (en, vi, ja, zh, ko), and the
     # lamp's build (`143+ab12cd34ef56`, the text the app shows).
     "language",
@@ -155,8 +157,10 @@ def redact(value: Any, key: str | None = None) -> Any:
         return f"<{len(value)} chars>"
     if isinstance(value, dict):
         pairing = value.get("op") == "pair"
+        # An `account.request` and its answer (a `status` beside a `body`) carry the owner's account data: never shown.
+        account = value.get("op") == "account.request" or ("status" in value and "body" in value)
         return {
-            k: "<redacted>" if pairing and k == "code" else redact(v, k) if _decided(k) else "<not shown>"
+            k: "<redacted>" if (pairing and k == "code") or (account and k == "body") else redact(v, k) if _decided(k) else "<not shown>"
             for k, v in value.items()
         }
     if isinstance(value, list):

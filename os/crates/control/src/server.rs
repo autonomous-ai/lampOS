@@ -290,6 +290,8 @@ pub struct Shared {
     /// Where the installed apps are (`crate::app_yes::APPS_DIR` unless the
     /// app socket was served from another place).
     apps_dir: Mutex<PathBuf>,
+    /// The bus link that makes an app's account calls through `lamp-cloud` (`crate::account_bridge`); none without a bus.
+    account: Mutex<Option<Arc<crate::account_bridge::Bridge>>>,
     /// Told when an app takes a turn the voice offered it (`apps/took`,
     /// [`crate::app_triggers`]): none until the bus side is started.
     took_sink: Mutex<Option<TookSink>>,
@@ -592,6 +594,7 @@ impl Shared {
             task_yes: Mutex::new(None),
             apps: Mutex::default(),
             apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
+            account: Mutex::new(None),
             took_sink: Mutex::new(None),
             called_sink: Mutex::new(None),
             remember_on: Mutex::new(|| false),
@@ -1000,6 +1003,7 @@ impl Shared {
                 task_yes: Mutex::new(None),
                 apps: Mutex::default(),
                 apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
+                account: Mutex::new(None),
                 took_sink: Mutex::new(None),
                 called_sink: Mutex::new(None),
                 remember_on: Mutex::new(|| false),
@@ -1443,6 +1447,11 @@ impl Shared {
                 sink(&app, turn);
             }
         }
+    }
+
+    /// The bus link for an app's account calls.
+    pub fn set_account_bridge(&self, bridge: Arc<crate::account_bridge::Bridge>) {
+        *self.account.lock().expect("account") = Some(bridge);
     }
 
     /// How a turn an app took is told to the voice (`apps/took`).
@@ -2374,6 +2383,60 @@ async fn connection<S>(
                     {
                         let reply = crate::app_remember::refusal(&frame, session.client().is_some());
                         if socket.send(Message::text(reply.to_string())).await.is_err()
+                        {
+                            break;
+                        }
+                        quiet_until = tokio::time::Instant::now() + quiet;
+                        continue;
+                    }
+                    // An app's Autonomous API call for its owner (`account.request`): judged here against the lamp's
+                    // fixed list for a built-in app, then made through the bus by lamp-cloud (it waits, so it is spawned).
+                    if let Some(app) = session.app_peer().cloned()
+                        && let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(text.as_str())
+                        && crate::app_account::is_ours(&frame)
+                    {
+                        let mut spawned = false;
+                        let reply = if session.client().is_none() {
+                            crate::protocol::refused(
+                                frame.get("id").and_then(Value::as_u64),
+                                &crate::protocol::Error::new(
+                                    crate::protocol::ErrorCode::NoHello,
+                                    "say hello first",
+                                ),
+                            )
+                        } else {
+                            match crate::app_account::prepare(&app, &frame) {
+                                None => crate::protocol::refused(
+                                    None,
+                                    &crate::protocol::Error::new(
+                                        crate::protocol::ErrorCode::BadRequest,
+                                        "an op has an id and a name",
+                                    ),
+                                ),
+                                Some(crate::app_account::Step::Reply(reply)) => reply,
+                                Some(crate::app_account::Step::Call(re, checked)) => {
+                                    // The call waits for the cloud, up to seconds: its reply goes through the
+                                    // outbox when it is made, and this connection goes on reading meanwhile.
+                                    let bridge = shared.account.lock().expect("account").clone();
+                                    let reply_to = answers.clone();
+                                    let name = app.name.clone();
+                                    tokio::spawn(async move {
+                                        let made = match bridge {
+                                            Some(bridge) => bridge.call(&name, &checked).await,
+                                            None => Err(crate::app_account::NOT_ON.to_owned()),
+                                        };
+                                        if let Some(outbox) = reply_to.upgrade() {
+                                            let _ = outbox
+                                                .send(crate::app_account::finish(re, made).into());
+                                        }
+                                    });
+                                    spawned = true;
+                                    Value::Null
+                                }
+                            }
+                        };
+                        if !spawned
+                            && socket.send(Message::text(reply.to_string())).await.is_err()
                         {
                             break;
                         }
@@ -4266,6 +4329,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         };
         let gates = shared.remember_gates(&coach);
         assert!(gates.on && gates.granted && gates.private);
@@ -4291,6 +4355,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         }
     }
 
@@ -4336,6 +4401,7 @@ mod tests {
             remember: false,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
             ..gym_coach()
         };
         assert_eq!(
@@ -4488,6 +4554,7 @@ mod tests {
             remember: true,
             net: false,
             doctor: Default::default(),
+            account: Vec::new(),
         };
         assert!(shared.remember_gates(&coach).forgetting);
         // Memory comes back: the facts go with no second remove.

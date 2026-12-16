@@ -39,6 +39,33 @@ Lamp Doctor's grants are app-only. A paired computer cannot request either one. 
 - **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 
+## Account calls
+
+An app has no account token and never holds the lamp's key. With the `account` grant a **built-in** app (Autonomous's
+own, starting with `radio-drama`) asks the lamp to make one of a **fixed list** of read-only calls for its owner. The
+list is the lamp's, in lamp-control, never the manifest's: the lamp's key also reaches chat, speech and settings, so an
+app must not be able to widen it (the server team's limits on #10592 and the placement on #10720). Any other app that
+names the grant gets no calls (`no_grant`). The grant is an app's own, as `remember` is: no paired computer is given it,
+and the install tap is the owner's yes (the first version has no per-grant off: the owner stops or removes the app). The
+manifest says only `"grants": ["account"]`; an `account` field is refused as unknown.
+
+- **A call** in the fixed list (`radio-drama`'s three, under the cloud's `/api/v1/ai/v1`: `GET /radio-drama/series`, `GET /radio-drama/series/{slug}`, `POST /radio-drama/episodes/{id24}/play`, the last only returning a play link; none takes a body and none is sent one; `{slug}` is one plain segment, `{id24}` 24 lowercase hex characters) is a method and a path of plain segments (letters, digits and `. _ ~ -`)
+  between single slashes. A last `/*` means anything below that folder; a bare `/*` is refused. Nothing about the account
+  itself, billing, keys or tokens, sign-in, or other lamps and people: a segment such as `account`, `billing`, `keys`,
+  `token`, `lamp` or `user` (any case, with `-` and `_` and a plural left out) is refused wherever it stands.
+- **A request** (`{method, path, body}`; no headers and no query, and any other field is refused) must be named by one of
+  the fixed list's calls, by method and path. A path is never rewritten: one with a `%` (so any encoding, and a double one),
+  `..` or a dot segment, `//`, `?`, `#`, `;`, `:`, `@`, `\`, a space, a control or non-ASCII character is refused whole.
+  These calls take no body.
+- **An answer** is at most 48 KiB, and a redirect is never followed or handed to the app.
+- The checks are `pai_skills::app_account` (`fixed_for`, `check_request`, `check_answer`). The fixed list
+  is `FIXED_CALLS` (the paths are the server team's, #10720 c7729929700). The call
+  goes from lamp-control over the bus (`app_account/request` and `/answer`) to `lamp-cloud`, which holds the key, checks
+  it again, adds `X-Lamp-App: <app name>` so the server can count and stop one app alone, and answers. One app's calls are
+  spaced a second apart, at most four wait at once, and a call that gets no answer in 12 s is `unavailable`. The
+  `{slug}` of a request is the server's own name for a series, so the refused-name filter does not apply to it. These
+  calls take no body: one is refused.
+
 ## The package (format 2)
 
 A package is a tar, as a skill's (format 1, [skills.md](skills.md)): the
@@ -105,7 +132,7 @@ english-lessons/skills/english-tutor/skill.toml
 | `version` | `MAJOR.MINOR.PATCH` |
 | `min_build` | the lamp build's sequence number (the part before the `+` in `lamp.build`), 1 or more; a lamp below it refuses to install |
 | `runtime` | `name` is `python3` (the only one in v1); `entry` is a dotted module path (`a.b.c`), and `src/a/b/c.py` or `src/a/b/c/__init__.py` must be in the package. It is run isolated (`-I`: no `PYTHONPATH`, no working directory on the path), which a bare `python3 -I -m <entry>` cannot do (it never finds `<app>/src`; run on 18 Nov), so the unit runs `python3 -I -c 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.argv[3], run_name="__main__", alter_sys=True)' <app>/src <the lamp's SDK folder> <entry>`: the app's `src` first, then the folder the lamp keeps `lampos` in, then the module as `__main__` (checked 18 Nov with a module that imports a package from the second entry). Where the lamp keeps the SDK is the installer's (`lamp-apps-manage`), not the manifest's |
-| `grants` | names from the door's 14 (`body`, `light`, `speak`, `look`, `hear`, `sound`, `skills`, `air`, `device`, `camera`, `microphone`, `speaker`, `notes`, `speech`) and the app's own `remember` (`apps.remember`, below), `turns` (when enabled, see Lamp Doctor's grants above), no duplicates. No service's name, and not `net` or `logs`. What the owner says yes to is this list as the app showed it |
+| `grants` | names from the door's 14 (`body`, `light`, `speak`, `look`, `hear`, `sound`, `skills`, `air`, `device`, `camera`, `microphone`, `speaker`, `notes`, `speech`) and the app's own `remember` (`apps.remember`, below), `account` ([Account calls](#account-calls)), `turns` (when enabled, see Lamp Doctor's grants above), no duplicates. No service's name, and not `net` or `logs`. What the owner says yes to is this list as the app showed it |
 | `net`, `logs` | top-level booleans, default `false`, never inside `grants` |
 | `npu` | optional: the lamp's NPU ops the app uses, from `pose` only today (`pai_skills::app_package::NPU_OPS`), no repeats; each needs the grant it rides (`pose`: `camera`). With it, the lamp's NPU service fetches that op's model when the app is installed, not at its first ask (npu.md, "When the model is fetched"). A lamp built before this field refuses a manifest that has it, so an app that names it sets `min_build` to a build that reads it |
 | `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: lamp-control reads it once each session of the running app (`pai_control::app_tools`), held to `pai_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`pai_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in lamp-control yet |

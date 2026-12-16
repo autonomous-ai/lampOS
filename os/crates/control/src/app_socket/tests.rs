@@ -426,3 +426,57 @@ fn off_an_app_holding_turns_or_report_does_not_connect() {
     });
     let _ = std::fs::remove_dir_all(&apps);
 }
+
+#[test]
+fn only_a_store_installed_built_in_app_gets_the_fixed_account_calls() {
+    let apps = folder("account");
+    let record = |name: &str, body: Value| {
+        std::fs::write(
+            apps.join(name).join("current").join("lamp-apps.json"),
+            body.to_string(),
+        )
+        .unwrap();
+    };
+    let grants = json!(["speak", "account"]);
+    // Built-in name, from the Store: the fixed calls, and hello says the grant.
+    install(&apps, "radio-drama", grants.clone(), json!([]));
+    record(
+        "radio-drama",
+        json!({"version": "1", "grants": [], "net": false, "sha256": "x"}),
+    );
+    let peer = peer_for(&apps, "radio-drama", false).unwrap();
+    assert_eq!(
+        peer.account,
+        pai_skills::app_account::fixed_for("radio-drama")
+    );
+    assert!(peer.said_grants().contains(&"account".to_owned()));
+    // The same name pushed from a computer, a record that is missing or not JSON: nothing.
+    record(
+        "radio-drama",
+        json!({"version": "1", "pushed": {"client": "abc"}}),
+    );
+    assert!(
+        peer_for(&apps, "radio-drama", false)
+            .unwrap()
+            .account
+            .is_empty()
+    );
+    std::fs::write(apps.join("radio-drama/current/lamp-apps.json"), "not json").unwrap();
+    assert!(
+        peer_for(&apps, "radio-drama", false)
+            .unwrap()
+            .account
+            .is_empty()
+    );
+    std::fs::remove_file(apps.join("radio-drama/current/lamp-apps.json")).unwrap();
+    assert!(
+        peer_for(&apps, "radio-drama", false)
+            .unwrap()
+            .account
+            .is_empty()
+    );
+    // Another Store app that asks for the grant: no calls.
+    install(&apps, "other", grants, json!([]));
+    record("other", json!({"version": "1"}));
+    assert!(peer_for(&apps, "other", false).unwrap().account.is_empty());
+}

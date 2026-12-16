@@ -239,6 +239,7 @@ fn main() -> ExitCode {
     let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
+    let account_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // A made skill sent to the Skills Store (fourteen-P13), with the skills
     // page.
@@ -374,6 +375,8 @@ fn main() -> ExitCode {
             alerts_state,
         )
     });
+    // An app's account calls (#10720): the bus, the account as it changes, and the lamp's key.
+    let (account_watch, account_key) = (accounts_tx.subscribe(), key.clone());
     let (identity_tx, me) = watch::channel(lamp.identity());
     let looking = Real {
         places: lamp.places.clone(),
@@ -503,6 +506,13 @@ fn main() -> ExitCode {
                 None => std::future::pending().await,
             }
         };
+        let mut said_account = |line: &str| say(line);
+        let account_calls = pai_cloud::account_call::serve(
+            account_bus,
+            account_watch,
+            account_key,
+            &mut said_account,
+        );
         let mut said_wipes = |line: &str| say(line);
         let wiping = async move {
             match wiping {
@@ -546,6 +556,7 @@ fn main() -> ExitCode {
             () = reporting => false,
             () = telling => false,
             () = energy => false,
+            () = account_calls => false,
         }
     });
     if stopped {
