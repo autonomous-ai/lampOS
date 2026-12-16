@@ -1413,7 +1413,7 @@ mod tests {
             shutdown: None,
         };
         assert!(!lamp.recovery());
-        let on = places.run.join("lampos-setup-recover/on");
+        let on = places.run.join("pai-setup-recover/on");
         std::fs::create_dir_all(on.parent().unwrap()).unwrap();
         std::fs::write(&on, "").unwrap();
         assert!(lamp.recovery());
