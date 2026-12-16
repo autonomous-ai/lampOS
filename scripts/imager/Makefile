@@ -25,8 +25,8 @@ build-v2:
 	# Stage what the build reads from the repo: the image's own files and their list, the key, the channel.
 	rm -rf $(V2_INPUT) && mkdir -p $(V2_INPUT)/robots-lamp
 	cp -R ../../robots/lamp/rootfs ../../robots/lamp/overrides $(V2_INPUT)/robots-lamp/
-	cp ../../lampOS/deploy/image/shipped.json $(V2_INPUT)/shipped.json
-	cp ../../lampOS/deploy/product/models.json $(V2_INPUT)/models.json
+	cp ../../os/deploy/image/shipped.json $(V2_INPUT)/shipped.json
+	cp ../../os/deploy/product/models.json $(V2_INPUT)/models.json
 	$(if $(LAMPOS_MODELS_DIR),cp -R "$(LAMPOS_MODELS_DIR)" $(V2_INPUT)/models,)
 	cp "$(LAMPOS_UPDATE_KEY)" $(V2_INPUT)/key.pub
 	$(if $(LAMPOS_CHANNEL_DIR),cp -R "$(LAMPOS_CHANNEL_DIR)" $(V2_INPUT)/channel,)

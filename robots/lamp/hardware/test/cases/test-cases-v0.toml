@@ -1,7 +1,7 @@
 # The production test cases, version 0: how each check in the coverage
 # matrix is run, by whom, with what, and what it leaves as evidence.
 #
-# The matrix (lampOS/production/matrix-v0.toml, #1785) says WHAT is checked;
+# The matrix (os/production/matrix-v0.toml, #1785) says WHAT is checked;
 # a case here says HOW. Every case names the matrix check ids it covers, so
 # `rtm.py` can build the traceability matrix and find gaps: a check with no
 # case, a case with no script, a limit not set.
@@ -38,7 +38,7 @@
 
 [suite]
 version = "0"
-matrix = "lampOS/production/matrix-v0.toml"
+matrix = "os/production/matrix-v0.toml"
 approved = false
 
 # ── Routine: every lamp, every run ──────────────────────────────────────────

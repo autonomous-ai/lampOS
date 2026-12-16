@@ -1,0 +1,1655 @@
+# Các công tắc
+
+## Ngắt lời (14 tháng 12)
+
+Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.
+Sau khi dừng đèn bằng tay hoặc chạm đầu đèn, hệ thống vẫn xét câu ngắn
+theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
+tín hiệu bắt đầu lời nói như nhau ở chế độ song công. Khi bị ngắt mà
+không nhận được lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một
+phần câu, đèn vẫn có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách
+giữa các lần hỏi. Lệnh dừng được ưu tiên.
+
+## Thông báo khi mất mạng hoặc dịch vụ từ chối (14/12/2026)
+
+Mỗi lượt được nhận là lời nói khi mất mạng đều có thông báo tại đèn,
+kể cả khi người nói hỏi lại ngay hoặc đèn không nghe thấy tên mình.
+`LAMP_OFFLINE_RINGS` chỉ điều khiển hẹn giờ và nhắc việc khi mất mạng.
+`LAMP_SIMPLE_CALL` vẫn điều khiển hiển thị trạng thái nghe, với khoảng
+20 giây sau khi đèn phát lời nói, kể cả thông báo tại đèn. Nếu nhận
+dạng giọng nói hoặc kết nối thất bại trước khi xác định lời gọi, đèn
+vẫn có thể phát `turn_lost`. Khi dịch vụ từ chối yêu cầu bằng mã 4xx
+khác 429, đèn phát `DOWN_LINE_CANNOT` nếu đã có sẵn cho từng lượt nói,
+kể cả hai lượt trong cùng một phút. Sau khi phát, tuyến thoại gửi
+`DownLineSaid` để tránh phát thêm `turn_lost` cho cùng một lượt.
+
+CI ARM64 từ chối công tắc `LAMP_*` kiểu bật/tắt mới trong mã sản phẩm,
+kể cả khi bỏ một công tắc khác hoặc mặc định tắt (#10584). CI so sánh
+bản hợp nhất với nút cha đầu tiên, đọc tên biến trong mã nguồn các crate
+và giá trị mặc định trong deploy/product và deploy/units. Đường dẫn, cổng,
+kích thước và lựa chọn bộ suy nghĩ là giá trị cấu hình. Với giá trị khác,
+ghi miền giá trị vào bảng tiếng Anh và đánh dấu **setting**. Phép thử
+bật/tắt trực tiếp vẫn bị chặn. Người duyệt kiểm tra tên ghép và cách dùng
+gián tiếp mà công cụ không nhận ra. Chạy từ thư mục gốc của kho mã bằng
+
+    python3 -B -I os/tools/feature-flag-check/check.py BASE HEAD
+
+## Giữ kín danh tính khi chưa chắc chắn (#5738)
+
+Khi bật `LAMP_FACE_KNOWN_HOLD`, cả `lamp-eyes` và chương trình phát lại
+đều áp dụng cùng một quy tắc, không cần công tắc riêng. Nếu không đọc
+được đặc trưng khuôn mặt và không còn theo dõi liên tục được cùng một
+khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `known-unsure`
+và `known-unsure-face`. Chương trình đọc tệp `known` sẽ không thấy tên.
+Khi có khuôn mặt ở gần, đèn kiểm tra lại mỗi 0,5 giây. Mã theo dõi cũ
+xuất hiện trở lại không đủ để khôi phục tên.
+
+Một lần nhận diện mới sẽ xác nhận hoặc xóa danh tính. Thời hạn giữ
+thông thường vẫn là 4 giây. Chế độ giữ lâu vẫn dùng giới hạn riêng
+30 giây. Giọng nói thứ hai chờ tối đa 1 giây sau khi câu nói kết thúc.
+Nếu vẫn chưa xác định được người nói, câu nói được tính cho cả phòng.
+Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc được đặc trưng.
+
+## Trợ lý cục bộ (#10529)
+
+Chọn `LAMP_SECOND_CHAT=agent` và đặt `LAMP_SECOND_AGENT_URL` thành
+`http://127.0.0.1:<cổng>/v1` hoặc `http://[::1]:<cổng>/v1`. Cổng phải khác
+0. Tuyến này không dùng khóa trò chuyện cá nhân. Sau khi kiểm tra tiếng gọi,
+tiếng vọng, quyền riêng tư và lệnh dừng, đèn chỉ chuyển câu cuối cùng của
+người nói. Đèn không gửi câu tạm, ảnh, ghi chú bộ nhớ, danh sách công cụ hay
+khóa dịch vụ. Nếu lỗi, đèn không tự gửi lại câu đó cho mô hình khác.
+Đèn giữ nguyên tên hàm trong lời đáp, không tự suy ra yêu cầu chụp ảnh.
+Quy tắc bảo vệ bộ nhớ và lời hỗ trợ khẩn cấp vẫn áp dụng.
+
+### Trợ giúp ứng dụng (#7415)
+
+Tuyến giọng nói thứ hai đọc `apps/help` khi có bus. Công cụ chỉ đọc
+`app_help` chỉ xuất hiện khi ít nhất một ứng dụng đã cài có hướng dẫn
+hợp lệ còn hạn. Đèn trích dẫn hướng dẫn bằng ngôn ngữ đã chọn hoặc tiếng
+Anh, không mở ứng dụng và không thực hiện lệnh trong phần trích dẫn.
+
+## Thông tin về phòng (#9152)
+
+Khi có dữ liệu
+`world/state` còn hiệu lực từ `lamp-world`, tuyến thoại thứ hai thêm vào
+lời nhắc hệ thống một dòng tóm tắt về phòng, chẳng hạn như số người
+trong tầm nhìn. Dòng này không chứa tên, mã khuôn mặt, hình ảnh hay lời
+nói của bất kỳ ai. Nếu thiếu dữ liệu hoặc dữ liệu đã hết hạn, đèn bỏ qua
+dòng này và không chờ.
+
+## Quyền truy cập và tác vụ (14/12/2026, #10573)
+
+Đã bỏ 11 lựa chọn thử nghiệm. Chế độ canh gác vẫn nhận lệnh bằng giọng
+nói và thông báo không nêu tên khách. Ứng dụng không thể bật chế độ
+canh gác hay ghi thêm vào bộ nhớ. Đèn vẫn xoá dữ liệu khi gỡ ứng dụng.
+Cổng điều khiển qua mạng dùng tuỳ chọn Connect SDK đã xác thực. Khi mất
+kết nối, đèn không tự xin tắt mic lần nữa.
+
+Máy tính không thể xác nhận tác vụ thay người dùng. Việc theo dõi từng
+bước chỉ diễn ra trong chế độ giám sát. Đã bỏ dịch vụ trả lời nhanh của
+SDK và bước kiểm tra trước khi chuyển tác vụ. Việc chọn cổng vẫn theo
+`LAMP_HERMES_GATEWAY`. Bộ cài riêng của từng tác nhân vẫn hoạt động.
+
+## Dọn các tuỳ chọn chưa dùng (14/12/2026)
+
+Đèn dùng ngưỡng gọi bình thường cả khi di chuyển. Tiến trình nhận tên
+không chạy mô hình dừng riêng. Đèn vẫn xử lý yêu cầu dừng qua giọng nói.
+Khi ứng dụng được phép điều khiển theo bản đồ tầm với hợp lệ, thân đèn
+vẫn đọc giới hạn của từng khớp. Đèn không chấm điểm tiếng ho hay hắt hơi,
+không liếc theo lời nhận xét và không tải âm thanh từ URL. Mỗi lần tìm
+trong bộ nhớ cục bộ đều tạo lại vector của câu hỏi.
+## Ghi chú bộ nhớ trong lượt nói (13/12/2026)
+
+Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
+ghi chú vẫn nằm sau các lượt hội thoại, cùng với giờ và thông tin về phòng.
+
+## Tiếp lời sau câu trả lời của đèn (13/12/2026)
+
+Đã bỏ thử nghiệm chặn câu tiếp lời không liên quan đến câu trả lời trước
+và hai ngoại lệ dựa vào khoảng thời gian 3 giây hoặc khuôn mặt người gọi
+đang nói. Cả ba đều tắt trong sản phẩm. Đèn vẫn đối chiếu từ ngữ khi
+người dùng chen lời để sửa hoặc hỏi về câu trả lời đang phát.
+
+## Light-ASD chỉ giải mã các hàng quanh khuôn mặt (#10241)
+
+Không có công tắc: đây là cách mắt luôn giải mã mỗi khung hình mà Light-ASD
+cắt mặt. Camera của đèn đặt một điểm khởi động lại (restart marker) ở mỗi
+hàng MCU, nên luồng cắt mặt cắt khung hình tại các điểm đó, chỉ giữ các hàng
+từ đỉnh đến đáy vùng khuôn mặt (`asd::decode_rows_for_faces`,
+`asd::rows::cut`), rồi libjpeg-turbo giải mã phần đó. Các hàng phía trên
+khuôn mặt không còn phải giải mã. Ảnh cắt mặt giống từng byte với cách giải
+mã cả chiều rộng như trước, vì ảnh xám chỉ lấy từ một thành phần, không cần
+các hàng bên cạnh: ảnh xám của khung hình xám, hoặc kênh Y của khung hình
+YCbCr khi Y có hệ số lấy mẫu lớn nhất theo cả chiều ngang lẫn chiều dọc.
+`asd::rows::layout` xác định hệ màu như libjpeg (có APP0 JFIF là YCbCr; nếu
+không thì theo transform của APP14 Adobe, 1 là YCbCr, 0 là RGB; nếu không
+nữa thì theo ID thành phần, chỉ 'R', 'G', 'B' là RGB). Khung hình của camera
+không có cả hai marker, ID là 1, 2, 3 và Y lấy mẫu 2 x 1 (mọi khung hình đã
+ghi). Với khung hình RGB, ảnh xám dùng cả G và B, mỗi kênh được nội suy từ
+các hàng xung quanh, nên phần cắt sẽ khác ở mép (phép thử của người review
+trên khung hình RGB 4:2:0: khác 55 đến 88 điểm ảnh); khung hình có kênh màu
+lấy mẫu mịn hơn Y cũng vậy: cả hai đều không được cắt. Bộ đệm của phần cắt
+được xoá về 0 sau mỗi khung hình và khi camera đóng hoặc không còn quyền
+nhìn. Khung hình nào không cắt được (không có điểm khởi động lại ở mỗi hàng,
+không phải baseline, hệ màu không phải YCbCr hay xám, Y không có hệ số lấy
+mẫu lớn nhất, điểm đánh dấu sai thứ tự, dữ liệu bị cụt, libjpeg từ chối phần
+cắt) thì được giải mã cả chiều rộng như trước (`asd::decode_for_faces`):
+không bao giờ mất một khung hình mà cách cũ giải mã được. Nhật ký ghi mỗi lý
+do một lần (`asd::NotCut`: `a frame not cut to its faces' rows (why):
+decoded whole-width`, hoặc với khung hình không cách nào giải mã được, như
+một khung hình hỏng, `(why): not decoded whole-width either, counted
+undecoded`), nên một khung hình hỏng không che mất lý do khác. Dòng mỗi phút
+đếm số khung hình đã cắt theo hàng (`N by their faces' rows`) và số khung
+hình giải mã cả chiều rộng (`N whole-width`), mỗi số chỉ ghi khi lớn hơn 0.
+Khung hình có vùng khuôn mặt bắt đầu ở hàng điểm khởi động lại đầu tiên
+(không có gì phía trên để bỏ qua, giải mã nguyên khung hình) không được đếm
+vào số nào (`asd::ByRows`).
+
+Trên máy Mac, với các khung hình 1280 x 960 có mặt ở gần (19.346 khung hình
+của năm phiên ghi), mỗi lần giải mã mất ít thời gian hơn 17% đến 41%, mọi ảnh
+cắt mặt giống hệt. Trên lamp-6baf (14/12, bản dựng gốc so với bản dựng này,
+lần lượt từng khối 5 phút, có mặt người ở bàn): 87,9% khung hình được cắt
+theo hàng, 0,03% giải mã cả chiều rộng. Mỗi lần giải mã và cắt mặt mất cùng
+thời gian (4,39 ms ở bản gốc, 4,41 ms ở bản này), lamp-eyes dùng ít hơn 0,9
+điểm của một lõi (40,6% còn 39,8%), Light-ASD đọc như nhau. Khi mặt ở gần,
+các hàng phía trên chỉ là phần nhỏ của khung hình, nên mức 17% đến 41% trên
+Mac không lặp lại trên đèn. Chi tiết: `docs/eyes.md`, mục "Each frame cut to its faces' rows".
+Từ #10543 (mục dưới), phần cắt này áp dụng cho các hàng mà ảnh cắt mặt đọc,
+khi khung hình được cắt mặt; khung hình mà libjpeg không đọc được phần đầu
+(header) vẫn được cắt theo vùng khuôn mặt ngay khi đến, như trên.
+
+## Light-ASD giải mã khung hình khi cắt mặt, chỉ các hàng ảnh cắt đọc (#10543)
+
+Không có công tắc. Trước đây luồng cắt mặt giải mã mỗi khung hình ngay khi
+nó đến: toàn bộ vùng khuôn mặt (ô vuông cắt mặt của mỗi khuôn mặt, thêm một
+phần tư ô vuông ở mỗi phía), vì hộp khuôn mặt dùng để cắt chỉ được chốt 5
+khung hình (0,2 giây) sau đó. Nhưng ảnh cắt mặt chỉ đọc nửa giữa các hàng
+của ô vuông (phép thu nhỏ về 224 chỉ giữ 112 điểm ở giữa), nên khoảng hai
+phần ba số hàng đã giải mã không bao giờ được đọc. Nay mỗi khung hình được
+giữ nguyên như camera tạo ra cho tới khi cắt mặt, rồi mới được giải mã: các
+cột như cũ (vùng khuôn mặt), nhưng chỉ các hàng mà ảnh cắt đọc
+(`asd::decode_rows_read`), khung hình trước hết được cắt tại các điểm khởi
+động lại theo các hàng đó (`asd::decode_region_cut`), nên các hàng phía
+trên không còn phải giải mã entropy, và không hàng nào phía dưới được đọc.
+Mỗi điểm ảnh mà ảnh cắt đọc giống hệt điểm nó đọc trên vùng khuôn mặt như
+trước (`asd::crop_rows` giữ mỗi hàng trong các hàng của vùng đó, như
+`asd::crop`), nên mọi ảnh cắt mặt giống từng byte: trên các khung hình đã
+ghi, 46.447/46.447 ảnh cắt của 43.403 khung hình có mặt giống hệt
+(`examples/asd_rows_read_check.rs`;
+`docs/verification/eyes-cpu-cut-20261214/`).
+
+Khung hình mà libjpeg không đọc được phần đầu vẫn được giải mã ngay khi đến
+như trước (`asd::decode_rows_for_faces`). Khung hình mà libjpeg không cho
+các hàng đó thì được giải mã khi cắt mặt theo toàn bộ vùng khuôn mặt, như
+khi nó đến, được đếm trong dòng mỗi phút (`N in their faces' whole region`,
+chỉ ghi khi lớn hơn 0) và mỗi lý do được ghi vào nhật ký một lần. Con số
+`ms a decode and crop` của dòng mỗi phút là thời gian của mỗi lần giải mã;
+khung hình bị bỏ khi đang chờ (khi xoá, khi hết một lượt nói) được đếm vào
+số khung hình nhưng không vào số lần giải mã. Bộ đệm của phần cắt thuộc
+luồng cắt mặt (`asd::Cropper`), được xoá về 0 sau mỗi lần giải mã và khi
+xoá. Khung hình đang chờ cắt mặt là cả khung hình JPEG màu của camera (không
+chỉ vùng xám quanh khuôn mặt), chỉ trong bộ nhớ, tối đa 5 khung hình, bị bỏ
+theo tuổi 2 giây như ảnh cắt mặt và ngay khi xoá, nên không khung hình nào
+được giữ quá khoảng 2,2 giây.
+
+Trên Mac (`docs/verification/eyes-cpu-cut-20261214/`, so với cách
+lamp-voice giải mã cả vùng khuôn mặt khi khung hình đến, trên cùng các khung
+hình): ghi hình 25 khung hình mỗi giây ngày 9/12 (640 x 480, 19.455 khung
+hình có mặt) từ 0,451 còn 0,107 ms mỗi khung hình (giảm 76%); khung hình
+của bảy phiên ghi giảm 63% đến 77%. Trong 43.362 lần giải mã khi cắt mặt,
+43.359 lần được cắt tại các điểm khởi động lại, 3 lần giải mã cả chiều
+rộng, 0 lần phải giải mã cả vùng khuôn mặt. Trên lamp-6baf, bản xếp chồng
+có cắt tại các điểm khởi động lại (`dde7cf56d6`, #10241 và #10543; ROW trên
+#10543, c7691036441), cặp 1 (cặp 2 không tính: khối gốc không có ai ở gần):
+mỗi lần giải mã từ 3,25 còn 1,30 ms, lamp-eyes từ 38,5% còn 32,4% của một
+lõi. Chi
+tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
+
+## Các công tắc đã bỏ ngày 11/12/2026
+
+Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm
+thì bỏ công tắc. Hành vi đó luôn bật, biến môi trường không còn, nên dòng của
+nó trong `docs/switches.md` cũng được xoá. Hôm đó các công tắc sau được bỏ:
+
+- cuối lượt nói: ngưỡng sàn 500 ms có tính cả phần đầu câu, câu ngắn từ
+  0.2 s cũng được hỏi mô hình, kết quả dưới 0.5 được giữ như câu chưa xong,
+  kết quả chưa chắc chờ 1200 ms im lặng (`coordinator/endpoint.rs`);
+- tiến trình xét cuối lượt: các luồng không quay chờ, và chạy ở mức ưu tiên
+  thời gian thực 10 (`WORKER_PRIORITY`);
+- camera theo quyền của mắt, cùng với micrô;
+- `LAMP_SECOND_OPEN_NAME`: câu có từ cuối dừng ngay trước một cái tên ("Hey
+  Lamp, my name is") được trả lời không sớm hơn 2,5 s sau khi câu kết thúc,
+  và cái tên nói tiếp theo được nối vào câu đó, nên hai phần được hỏi như một
+  câu (#2135);
+- `LAMP_NAME_FACE_OR_WORDS`: ở tuyến thứ hai, khi tên của đèn chỉ được nghe
+  thấy trong âm thanh của phòng với điểm dưới 0,95, nó chỉ được tính khi có
+  khuôn mặt quay về phía đèn hoặc lời trong câu gọi đèn; và một câu không có
+  lời mà lần nghe tên bị ngưỡng nghe khẽ gạt đi thì không cần nhìn lại lần
+  hai (#8136);
+- giọng khi mất mạng: câu báo mất mạng, nhịp thở màu hổ phách, "back online";
+- khi mất mạng lâu, mỗi lượt nói đều nghe câu báo, và `turn_lost` lấy từ bộ
+  nhớ đệm giọng nói;
+- lời nói chen vào câu của chính đèn trong phòng đông người được bỏ qua (vẫn
+  tắt khi có `LAMP_SIMPLE_CALL`, như trước);
+- âm thanh đầu tiên của tuyến thứ hai phát sau 100 ms âm thanh
+  (`SECOND_PLAYOUT_START_MS`);
+- tạm giữ các lượt khi dịch vụ mô hình từ chối đèn;
+- sau một tiếng gọi tên trơn, âm thanh tiếp theo được nhận ngay (chỉ cần
+  `LAMP_SECOND_NAME_CARRIES`).
+
+tiến trình tuyến thứ hai được bỏ:
+
+- âm thanh chờ: một tiếng "Hm." khẽ khi vòng đầu của một lượt chậm, và một
+  lần mỗi câu trả lời khi một vòng chat tiếp theo chậm sau câu dẫn;
+- câu báo đang chậm: "Sorry, my thoughts are slow just now. Ask me again in
+  a moment." khi chat của một lượt không bắt đầu được (cờ `--wait-cue` và
+  `--down-line` của tiến trình nay luôn được truyền);
+- mỗi lượt được nói và lưu cho người (hoặc cả phòng) được nhận cùng yêu cầu
+  đó, không bao giờ cho chủ phiên (ngữ cảnh theo phạm vi);
+- sau mười phút yên lặng, lượt tiếp theo hỏi lại ghi chú của bộ nhớ (khi có
+  bộ nhớ Days);
+- câu nói được mang theo, khi được đọc là của người đó, được ghi vào nhật ký
+  của chính họ (bước T9 của kế hoạch giữ danh tính);
+- địa chỉ gần của relay cho chat, giọng nói và phần nghe, được hỏi ở nền,
+  không bao giờ chặn đường của một lượt;
+- kết nối của chat được mở sẵn khi một câu bắt đầu;
+- kết nối của giọng nói đã cấu hình được mở sẵn khi một câu bắt đầu;
+- kết nối chat đang rảnh được giữ tối đa 25 s (`CHAT_POOL_IDLE`), và việc
+  mở sẵn đến sau 20 s;
+- hàm `weather` cho thời tiết ở mọi nơi, mọi ngày, chỉ tra khi được hỏi;
+- một câu cắt ngang câu trả lời của đèn ngay khi nó bắt đầu thì giữ các từ
+  cuối là của người nói, không bị bỏ đi như tiếng vọng của chính đèn.
+
+## Các công tắc phát triển đã xoá ngày 13/12/2026
+
+Đợt dọn của PM yêu cầu mỗi công tắc đang chờ hoặc được phát hành, hoặc bị
+xoá. Các công tắc lamp-eyes dưới đây đều tắt trong sản phẩm, và Light-ASD
+(`LAMP_EYES_SPEAKING_ASD`) đã thay chúng trong phần chú ý đã phát hành, nên
+mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#9157):
+
+- `LAMP_EYES_ASD_LONG_SPAN`: lần đọc Light-ASD cuối của một dòng nói dài
+  bác một `yes` (lý do `asd_long_span_veto`).
+- `LAMP_EYES_SPEAKING_LIPS`: chỉ riêng môi quyết định một cửa sổ đã qua
+  mesh khi không nghe thấy dòng nói nào (lý do `few_fit_looks`). Cách đọc
+  môi vẫn giữ, do `LAMP_EYES_SPEAKING_HEARD` dùng khi đang nghe một dòng.
+- `LAMP_EYES_SPEAKING_ONE_FACE`: khuôn mặt duy nhất ở gần được coi là đang
+  nói chỉ dựa vào dòng nói mà giọng nghe thấy (lý do `one_face`,
+  `from: heard`), quy tắc cho phòng yên tĩnh.
+
+## Các công tắc đã bỏ ngày 14/12/2026
+
+- `LAMP_WAIT_KEEPS_ANSWER` và luồng nhận dạng lời nói riêng đã được gỡ.
+  Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.
+  Sau khi dừng đèn bằng tay hoặc chạm đầu đèn, hệ thống vẫn xét câu ngắn
+  theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
+  tín hiệu bắt đầu lời nói như nhau ở chế độ song công.
+- `LAMP_CUT_IN_WORDLESS_RESUMES` đã được gỡ. Khi bị ngắt mà không nhận được
+  lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một phần câu, đèn vẫn
+  có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách giữa các lần hỏi.
+  Lệnh dừng được ưu tiên.
+- `LAMP_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
+  lamp-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
+  bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại
+  của công tắc, socket MFCC của giọng nói
+  `/run/lampos-voice-eyes/mfcc.sock`, vốn không phần nào của sản phẩm phục
+  vụ, được xoá khỏi mã cùng với nó (quy tắc topic, #10152). Light-ASD nay
+  cần `LAMP_EYES_SPEECH_OWN` đang có hiệu lực; thiếu nó thì nói một lần khi
+  khởi động, và cách đọc của `LAMP_EYES_SPEAKING_HEARD` được giữ, như khi
+  thiếu bất kỳ phần nào khác.
+- `lamp-eyes --frame-link`, cùng `--frame-link-boots` (#6543, #6693; đã tắt
+  trong sản phẩm từ #10393): đường truyền khung hình riêng của camera cho
+  `lamp-seen` tại `/run/lampos-eyes-frames/camera.frames`, với hai mã boot
+  mà `lamp-seen frame-link` giữ trong `/run/lampos-seen/frame-link.env`,
+  được xoá khỏi mã (quy tắc topic, #10152). `lamp-seen` đọc `camera/image`.
+  Lệnh `frame-link` của nó và các cờ `serve --frames-socket`, `--own-boot`,
+  `--controller-boot`, `--frame-link-file` cũng được bỏ theo (eyes.md, "The
+  camera's frame link for lamp-seen (removed)").
+- `LAMP_EYES_FAST_STREAM` (lamp-eyes): `camera.stream` của một máy tính đã
+  ghép đôi nhận mọi khung hình camera tạo ra (`fast: true`), nay lấy từ
+  `camera/image` trên bus, ở bất cứ đâu lamp-control thấy được thư mục của
+  mắt chứa tệp của topic đó; ở nơi khác, lamp-control không có camera
+  (từ #10152 mắt không còn giữ tệp ảnh nhìn, sight file). Socket khung hình
+  riêng của mắt mà công tắc này bật
+  (`/run/lampos-eyes/frames.sock`, `--frames-socket` của lamp-eyes và
+  lamp-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
+  topic, #10152; #10547).
+
+## Các công tắc đã bỏ ngày 15/12/2026
+
+- `lamp-eyes --sight-from-look` (đặt `on` cùng `--full-look` trong unit sản
+  phẩm từ nửa sản phẩm của #2791; Ten trên #2602): khung làm việc ngang 320
+  điểm ảnh của tệp sight được mã hoá từ chính ảnh đã giải mã của lần nhìn,
+  thay vì giải mã rồi thu nhỏ lại từ khung đầy đủ (lamp-75c9, 22/10: bước
+  "sight file" trong dòng 10 s giảm từ 37,7 xuống 8,6 ms mỗi lần nhìn). Tệp
+  sight đã bị bỏ (quy tắc topic, #10152): mọi bên đọc lấy ảnh từ
+  `camera/image`, nên mắt không còn mã hoá và ghi một khung ngang 320 điểm
+  ảnh mỗi lần nhìn. `--sight-from-look` và `--sight-file`, mà các unit cũ còn
+  truyền, mỗi cờ được nhận một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi
+  động; cả unit sản phẩm lẫn unit mẫu đều không truyền chúng (eyes.md, "What
+  the model sees"). `tools/played/full-look-row.sh`, công cụ đo chi phí của
+  cờ này, cũng bị bỏ cùng nó.
+
+## Chuẩn bị câu trả lời khi dùng Nova (#9658)
+
+`LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,
+có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời từ các từ Nova nhận dạng tạm thời.
+
+| Giá trị | Thời điểm bắt đầu |
+|---|---|
+| `end` | Chỉ khi đèn xác định lượt nói đã kết thúc, Nova vẫn đang chờ các từ cuối cùng và đã có kết quả tạm thời. Nếu Nova đã chốt lời nói thì đèn xử lý kết quả theo cách thông thường. |
+| `on` | Khi bật thêm `LAMP_SECOND_EARLY_FINALIZE=on`, đèn có thể thử tối đa hai lần từ kết quả tạm thời trong các khoảng ngừng của một lượt nói. |
+| Bỏ biến hoặc đặt giá trị khác | Đèn dùng cách chuẩn bị câu trả lời hiện hành. |
+
+Đèn chỉ dùng câu trả lời đã chuẩn bị khi kết quả nhận dạng cuối cùng có cùng các từ,
+cùng chữ hoa chữ thường (chỉ dấu câu và khoảng trắng được khác), với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi chú vẫn khớp, và lượt nói
+được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
+chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
+
+## Connect SDK và kit phát triển (#9438)
+
+Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
+chung duy nhất là `/etc/systemd/system/lamp-control.service.d/developer.conf`,
+nội dung chính xác `[Service]\nEnvironment=LAMP_CONTROL=on\n`, tệp thường
+thuộc root quyền0644 trong thư mục root0755. Thiếu hoặc sai là tắt.
+`lamp_msgs::kit::on()` kiểm tra chung; Bridge dùng `lamp-setup kit check` chỉ
+đọc làm ExecCondition. Root có thể dùng `lamp-setup kit on|off` để đổi cùng
+lựa chọn. Bỏ qua cờ cũ `/etc/lampOS/kit/on` và biến môi trường; không thêm UI
+hay yêu cầu người dùng SSH.
+
+Thao tác giữ khóa updater, dừng Bridge trước, đổi thiết lập, tải lại systemd,
+khôi phục Eyes/Tasks đang chạy, khởi động lại Control rồi bật Bridge cuối cùng.
+Tắt đóng Bridge và cửa local agent trước khi trả lời. Vẫn giữ phục hồi qua
+developer.pending; reset xóa thiết lập và marker. Cài đặt giữ lựa chọn ứng
+dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới hạn chuyển
+động vẫn có hiệu lực.
+
+Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
+
+## Ghi chữ nghe được của câu ngắn (#9784, `LAMP_SHORT_LINE_TEXT`)
+
+Tắt trừ khi đặt đúng `on`; **không bao giờ nằm trong unit sản phẩm, vì nó ghi chữ
+nghe được vào journal.** Chỉ được bật bằng drop-in `/run` của kit trên đèn thử,
+nơi chỉ có giọng tổng hợp và không có người (không bao giờ trên Kai hay đèn có
+phiên của người thật), và kit gỡ nó khi trả đèn (Lead, 13/12, #9784). Trên route
+thứ hai, một câu từ 1 đến 3 từ được trả lời (không bị giữ như chỉ gọi tên) ghi
+`request N: a short line is answered: heard "<chữ>", …
+(LAMP_SHORT_LINE_TEXT)`, chữ cắt còn tối đa 80 ký tự (`short_line_text`).
+Ngoài ra không đổi gì.
+
+Trong bảng công tắc nó được đếm là `setting` (công cụ chỉ dành cho kit), không
+phải một hành vi đang tắt. Test
+`short_line_text_absent::no_unit_under_deploy_sets_the_short_line_text_switch`
+fail nếu bất kỳ unit nào dưới `os/deploy/` đặt nó (PM, 14/12).
+
+## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
+
+Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
+cùng `LAMP_SECOND_NAME_CARRIES=on` và `LAMP_SIMPLE_CALL=on` trên route thứ hai,
+luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm,
+một câu chỉ có tên đèn ("Hey Lamp") không được
+trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
+đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
+được trả lời. Câu bắt đầu trong khoảng đó mà không có gì cho thấy cùng một người nói (giọng không thấy mặt) thì được xét như câu riêng; nếu bị giữ, tên được trả lời thay cho nó như khi tắt công tắc, khi quy tắc cho câu của chính tên đi qua (chỉ giấc ngủ ban đêm vẫn giữ tên lại, `name_alone_held`; ROW FAIL của Seventh trên Finn, #9784, 10/12: 6 trên 40 lời gọi cảnh B được trả lời, so với 20 khi tắt, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live; kiểm thử `name_carries::looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_place`). Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi lamp-name nghe thấy) cũng chỉ được nhìn, không trả lời, giữ thêm 5 s mới và vẫn giữ lời gọi đầu. Với LAMP_SIMPLE_CALL, câu trong lúc giữ chỉ được trả lời khi tên trước đó là lời gọi lamp-name nghe thấy: câu được cho qua như câu của lời gọi đó, dù tên bị giữ chưa từng được cho qua (journal `said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)`); sau một tên trơn chỉ bộ chuyển giọng nói thành chữ nghe được, câu vẫn bị giữ vì không có lời gọi. Tên bị giữ được giữ thêm 3 s sau lúc hết chờ (`LATE_START_GRACE`) cho câu có Start đến muộn: câu đó chỉ đi kèm tên khi âm thanh đầu tiên của nó bắt đầu trong lúc chờ (Alex, 10/12, #9941 + #10037 trên 19145: hết chờ mà không câu nào được ghép 22 lần, trong khi 22/24 câu hỏi sau tên bị giữ bắt đầu trong lúc chờ). Ban ngày, một tên là lời gọi bị giữ (chỉ nhìn) vẫn giữ quyền mang theo của lời gọi (`worker::CALL_CARRIES_FOR`, 15 s từ lúc hết chờ tới âm thanh đầu tiên của câu, như quyền mang theo của quy tắc sau một lời gọi, đặt ngay khi tên bị giữ; lệnh dừng bằng tay, đầu hay bằng lời đều xoá nó; không áp dụng ban đêm): với LAMP_SIMPLE_CALL, câu trong khoảng đó, bắt đầu trong lúc chờ hay sau đó, dù không ghép được với tên vẫn được cho qua như câu của lời gọi (Nova, 11/12, cảnh B: khi chỉ đặt lúc hết chờ, câu hỏi bắt đầu ở giây 2,6 của lúc chờ 4,6 s bị giữ, 4/20 được trả lời so với 11/20 khi tắt; ~/lamp-rows/seventh-9784/out-74ff-1211-130520-live, lượt VOID với 2 cặp đủ; kiểm thử `name_carries::looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls`). Trên đèn việc ghép hai câu hiếm khi xác nhận được (name_carried 0–4 mỗi nhánh trong bốn lần A/B ngày 10/12, trong đó out-b028-1210-194545-live là lượt VOID với 1 cặp), và trước bản này câu hỏi sau lời gọi bị giữ vẫn bị giữ (Alex, 10/12, cảnh B: 5/40 khi bật so với 26/40 khi tắt; ~/lamp-rows/seventh-9784/out-9adf-1210-172337-live/ab-report.txt). Mỗi
+tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
+name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), câu trả lời cho tên ở giây 2,5
+rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
+đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
+c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
+
+Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà không ghép thì câu
+hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
+26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
+
+
+## Mở lượt nói với `LAMP_SIMPLE_CALL` (#10573)
+
+Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
+lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đã chọn kèm tên
+thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
+Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
+từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
+chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây kể từ lúc thả
+tay để bắt đầu nói. Đèn bỏ qua sự kiện trùng lặp hoặc đến muộn từ 2 giây
+trở lên sau khi thả tay.
+Sau khi điểm xuống dưới ngưỡng, các điểm tăng lại trong 320 ms theo
+thời gian âm thanh vẫn thuộc cùng một lời gọi. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
+mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian chờ 1 giây.
+
+## Câu tiếp lời theo quy tắc gọi đơn giản (#10460)
+
+Đã bỏ ba công tắc thử nghiệm cho phép mô hình từ chối câu tiếp lời. Khi bật
+`LAMP_SIMPLE_CALL`, mô hình không được dùng `not_for_me` để từ chối câu
+đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
+Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
+
+## Thay đổi kỹ năng và báo tiến độ (#10529)
+
+Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
+Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
+Chỉ giá trị `on` của `LAMP_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+
+## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
+
+Với `LAMP_SIMPLE_CALL`, nếu câu đã được nhận vì bắt đầu trong vòng 20 giây
+sau lời của đèn, độ giống giọng với người mở cuộc trò chuyện không còn chặn
+câu đó hoặc việc gia hạn sau khi đèn trả lời. Nhật ký vẫn ghi số đo và mốc
+0,30 để so sánh, hoặc lý do không có số đo. Không ghi lời nói hay dấu giọng
+trong dòng này. Tiếng TV cũng có thể được nhận trong khoảng đó. Các quy tắc
+gọi tên, hết hạn, dừng, quyền truy cập dịch vụ và xóa dấu giọng khi đổi
+quyền riêng tư vẫn giữ nguyên.
+
+## Lệnh quên bị từ chối vẫn bỏ cuộc trò chuyện đang diễn ra (#10166, luôn bật từ 15/12)
+
+Chỉ ở tuyến thứ hai. Một `forget` hay `forget_everything` người đó đã yêu cầu (lời của họ ở
+câu này, `remember::forget_may_run`; hoặc một lệnh quên đang giữ, đã được yêu
+cầu khi giữ) mà bị từ chối trước khi tới bộ nhớ sẽ bỏ mạch hội thoại và các ghi chú
+đang chạy (`second_provider::drop_refused_forget_talk`,
+`thread::Thread::forget_talk`; không bao giờ bỏ lệnh gửi dịch vụ đang chờ, vì
+giọng ấy có thể không phải của chủ). Lời từ chối đánh dấu việc bỏ là đang chờ
+(`second_provider::refused_forget_waits`); việc bỏ được làm sau khi mọi lời gọi
+của vòng đã được trả lời, không bao giờ giữa chừng, nên không lời gọi nào mất
+câu nó được nghe; nếu không thì khi lượt kết thúc (`TurnComplete` của worker,
+cùng câu trả lời của lượt); nếu không nữa, sau một lượt kết thúc sớm (một câu
+mới cắt ngang, lease cũ, lượt lỗi), thì ở đầu `answer` của yêu cầu kế tiếp,
+trước khi kể mạch cho nó. Các kiểu từ chối: luật một khuôn mặt trong vòng
+(`second_provider::one_face_refused`: không thấy miệng nói câu ấy), cùng luật ấy
+sau cái nhìn muộn (`tools`) và khi chạy một lệnh quên đang giữ
+(`run_tool_in_context`), lời «có» cho lệnh quên đang giữ mà không thấy mặt họ
+nói (`Taken::Unseen` của `take_held_forget`).
+Các câu hỏi lại (`HEARD_UNCLEAR`, `HEARD_KEPT`)
+không bỏ gì; `needs_face` chỉ từ chối `remember`, không bao giờ từ chối lệnh
+quên. Lệnh quên tới được bộ nhớ vốn đã bỏ mạch. Lệnh quên trong lúc đang giữ chờ
+lời «có», đang hỏi lại một lần, hay mô hình gọi khi không được yêu cầu thì không
+bỏ gì, nên một câu «không, giữ lại» vẫn giữ cuộc trò chuyện. Câu trả lời của lượt
+ấy được ghi sau khi bỏ và vẫn ở trong mạch, nên nếu nó nhắc lại điều đó thì
+không bị xoá. Không xoá gì trong bộ nhớ. Chỗ còn hở: lệnh quên một khuôn mặt
+được yêu cầu ở lượt trước rồi bị từ chối khi họ chỉ nói «Yes.» thì không bỏ gì
+(trên câu như vậy `forget_asker` không có, nên `asked_just_before` không bao giờ
+đúng, và `forgets_asked` không bao giờ tính một `forget` thường); lệnh quên một
+khuôn mặt đang giữ bị bỏ ngoài phòng riêng và chỉ được báo ở lời gọi kế tiếp
+của mô hình (`Taken::OnForget`) cũng không bỏ gì.
+
+Lý do: trên lamp-9adf ngày 11/12 (bản 19565), hai lệnh quên không tới được bộ
+nhớ đã để lại trong mạch mã khoá xe vừa nói một phút trước, và nhiều khả năng
+câu hỏi tiếp theo được trả lời bằng mã ấy từ mạch; chưa chứng minh được, nhật ký
+của đèn không còn giữ lần chạy ấy.
+
+Mặc định đề xuất cho sản phẩm: bật.
+
+## Lời gọi tên nhận câu hỏi sau nó (#9784, #10108, luôn bật từ 11/12, #10173)
+
+Luôn bật, không còn công tắc (trước là `LAMP_CALLED_NAME_JOINS`); chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
+cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
+tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
+nghe thấy tên ở đầu câu), và chỉ "không phải một người" vì thiếu dấu hiệu
+(`Joined::for_want_of_a_sign`: dấu hiệu cuối là không có gì để nhận ra một người
+nói, không giữ được phòng, hoặc phòng, với nhiều nhất một khuôn mặt trong tầm nhìn
+ở mỗi câu, không được biết là yên tĩnh; không bao giờ khi thấy hai khuôn mặt nói
+hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong cuộc trò
+chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
+chờ; một khuôn mặt ở mỗi câu trong phòng chưa biết là yên tĩnh cũng là thiếu dấu
+hiệu, #10173: trước đó bị coi là dấu hiệu, giữ 3 câu hỏi sau lời gọi trần trên
+lamp-dbda ngày 11/12), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
+(`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
+và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
+`called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm,
+khi có dấu hiệu hai người, hay khi câu của tên
+không phải lời gọi. Kiểm thử:
+`name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
+
+Lý do: trên Finn ngày 10/12 (14:43–15:33, cảnh B, giọng phát từ loa, không thấy
+mặt), câu hỏi sau một lời gọi được nghe thấy bị giữ ở cả hai nhánh (#9784
+c7581691071; ROW của Seventh,
+~/lamp-rows/seventh-9784/out-b028-1210-144325-live: nhánh A trả lời 20 trên 40,
+giữ 13).
+
+Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
+camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Kiểm thử thêm:
+`name_carries::looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply`
+và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question`
+(một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
+
+
+## Quay về phía tiếng gọi tên (#10529)
+
+Khi bật `--look-at-name`, thân đèn nhận tín hiệu gọi tên hợp lệ không quá
+1,5 giây ở chu kỳ điều khiển 20 ms kế tiếp. Đèn không chờ dịch vụ giọng nói
+bắt đầu nghe. Nếu nhận nhầm tiếng gọi, đèn có thể liếc dù không ai nói tiếp.
+
+## Câu chờ khi tra trí nhớ, thời gian ngồi bàn hoặc danh sách nhắc chậm (#9784, `LAMP_RECALL_CHECKING_LINE`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (lamp-voice.service, 10/12) sau A/B 6 cặp
+trên Finn (#9861, bản 18533): trả lời trễ quá 5 s A 24 lần trong 3,60 giờ cảnh,
+B 12 lần trong 3,80 giờ cảnh (~/lamp-rows/seventh-goal2/RECALL-LINE-ON-FIGURES-1210.md);
+lượt hỏi thời gian ngồi bàn và danh sách nhắc không nằm trong A/B đó; chạy trên tuyến thứ hai.
+Khi bật, một lượt nói mà vòng 1 chỉ gọi `recall`, `desk_time` hoặc
+`list_reminders` (`recall_line_read`; không có `remember`, `forget`, công cụ
+ứng dụng hay công cụ nào khác bên cạnh), không có lời riêng
+và chưa nói gì, sẽ nói một câu ngắn ("Let me check." hoặc "Let me think.", đổi
+theo lượt, bằng ngôn ngữ của chủ) đúng một lần nếu 1.5 s sau khi người nói
+xong (`APP_WAIT_LINE_AFTER`, cùng ngưỡng với câu chờ của ứng dụng) vẫn chưa có
+gì được nói: trong lúc các lệnh đọc chạy (vòng sau được báo là câu đã nói)
+hoặc, khi chúng xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt có câu trả lời bắt đầu
+trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có lời của
+người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md).
+
+## Truy xuất gộp (#9681, fused recall)
+
+Luôn chạy khi bộ nhớ Days đang dùng. Một lần `search` của chính người đã biết có
+`"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
+cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
+câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
+diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
+`LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
+thêm gì và lần tìm không bao giờ lỗi.
+
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
+khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
+`LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
+`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
+ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
+`recall` của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) cũng không,
+vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
+keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
+từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
+khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
+bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
+~390 ms (cùng file, :158). Tắt thì lần
+tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
+hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
+mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
+không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
+ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
+`score-v2/R6-1208j.md`:25-29). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): thước đo cố định, HEARD p90 ON−OFF của `night_report.py` ở 1208h, là corpus4 +358 ms (n 135/132) và corpus5 +224 ms (n 136/133) (`score-v2/HEARD-P90.md`:87-88), cả hai dưới ngưỡng phát hành +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo 10 Dec). Bảng B của cùng file có các ô corpus4 vượt ngưỡng đó: không khớp thời gian +825 ms (n 113/109, :71) và khớp thời gian +2713 ms (n 42/68, :72; 3 cặp, chỉ buổi sáng); corpus5 khớp thời gian là +237 ms, hoặc +385 ms với các cặp n≥5 (:74-75). Mỗi nhánh ON mang mọi công tắc ON, không riêng `LAMP_MEMORY_HITS_MEANING`.
+
+the sentence meaning question (tắt trừ khi đặt đúng `on`; unit
+lamp-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ
+có tác dụng cùng `LAMP_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
+trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
+`"meaning_query"`, và lamp-memory hỏi tìm theo nghĩa bằng câu đó thay cho
+`query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
+`LAMP_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
+trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
+căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
+bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
+hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
+"Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
+(`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
+hơn chứ không ảnh hưởng riêng tư (đó là câu của chính người đó, gửi tới trí nhớ
+của chính họ).
+Trên Mac Studio (số của bench, không phải phần cứng đèn; memory-builder
+`bench-offline/sentence/`, không gọi mô hình, cùng một binary tắt và bật, mọi
+chủ ở cả hai nhánh, mỗi nhánh chạy hai lần; `scores-1213.txt`), mỗi bộ báo
+riêng, không bao giờ cộng gộp (10 chủ và 7 câu tăng có ở cả hai bộ): dòng được
+hỏi được kể ở 204 → 214 trên n = 276 câu (13 chủ, 1211) và 236 → 250 trên
+n = 317 câu (16 chủ, 1208m) ở cả hai lần, không mất câu nào. Mọi câu tăng đều
+do xếp lại thứ hạng, không phải chỉ nối thêm: ở 0 trên 10 câu tăng (1211) và 0
+trên 14 câu tăng (1208m) các dòng kể khi tắt là phần đầu của các dòng kể khi
+bật; một dòng kể của bản tắt bị bỏ ở 157 trên 302 lượt (1211) và 180 (`SQ`) hay
+181 (`SR`) trên 350 lượt (1208m), chỉ thứ tự đổi ở 76 (1211) và 90 (1208m) lượt
+(`batch/batchcmp.py` trên `SQ0`/`SQ1`, `SR0`/`SR1`, kết quả lưu ở memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Tắt so với tắt, hai lần chạy khác
+nhau ở 0 trên 302 và 1 trên 350 lượt, không câu nào đổi kết quả. Số dòng kể mỗi
+lượt 4,92 → 4,92 (1211) và 4,92 → 4,91 (1208m); trung bình 303-305 byte kể mỗi
+lượt, khi tắt và khi bật. Lần tìm của chính người đó, tắt →
+bật, ở lần chạy thứ nhất và thứ hai (`SQ`, `SR`): với 1211 (n = 302 lượt mỗi
+lần) p50 18 → 29 và 17 → 19 ms, p90 34 → 43 và 18 → 29 ms, tối đa 55 → 104 và
+31 → 43 ms; với 1208m (n = 350 lượt mỗi lần) p50 26 → 29 và 17 → 18 ms, p90
+39 → 49 và 25 → 19 ms, tối đa 71 → 64 và 41 → 52 ms; không lần tìm theo nghĩa
+nào bị cắt. Chưa đo trên đèn (trên các đèn 1208j, cả lần
+tìm gợi ý khi bật tìm theo nghĩa mất p50 ~280 ms, xem hàng của `LAMP_MEMORY_HITS_MEANING`), nên một ROW
+phải đếm các dòng `hits meaning cut`. Tắt thì yêu cầu như trước, từng byte.
+Một ROW trên art có công tắc này quyết định nó có được giữ bật không: nếu nó không
+giúp, hoặc các đèn cắt nhiều lần tìm theo nghĩa hơn, dòng của nó trong unit bị bỏ.
+
+the told lines by meaning (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
+`LAMP_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
+`"meant":true`, và lamp-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
+gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` kể một
+dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
+tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
+câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
+hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
+`LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
+hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
+đếm chỗ trống), và
+một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
+cũng vậy, ở phía chứa gốc đó; các
+dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
+bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
+nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
+#9921). Cửa sổ ngày, cuộc
+trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
+áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
+không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+cũng nhận các dòng này. Cần lamp-memory cùng bản build: bản cũ hơn từ chối
+`meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
+(`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
+R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
+không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`LAMP_MEMORY_LOOKUP_FOCUS`)
+kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
+nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
+đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
+được kể như trước, từng byte.
+
+the meaning fill (tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ có tác dụng
+cùng the told lines by meaning. Các dòng của chính người hỏi vẫn được xếp y
+như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
+với `LAMP_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
+giới hạn sau tất cả việc đó (6 với `LAMP_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
+của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
+lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
+(`remember::journal_told_up_to`). Không dòng nào được
+kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng; lần tìm của phòng
+không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu; các dòng
+của một câu hỏi tổng quát đều được tính là có chung từ, nên ở đó công tắc không
+thêm dòng nào. Lý do: trên bench
+offline (memory-builder `bench-offline`, không gọi mô hình), có câu hỏi của chủ
+có dòng được hỏi trong lần tìm của chính lượt, còn chỗ trống, mà vẫn không được
+kể, vì đứng sau 2 dòng được đánh dấu đã kể ("what do I feed my lizard?" với "he
+only eats crickets": hạng 6, chỉ kể 2 dòng); công tắc kể thêm 4 câu như vậy với
+13 chủ của đêm 1211 (U) và 6 câu với 16 chủ của 1208m (V)
+(`bench-offline/fill/scores-1213.txt`). Khi bật, trên
+Mac Studio (số của bench, không phải phần cứng đèn; `bench-offline/fill/`, mọi
+chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi được kể ở 204 → 208
+trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m); 4 trên 4 câu
+tăng (U) và 6 trên 6 câu tăng (V) đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
+n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
+304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
+the told next lines, phần follow chạy sau phần lấp chỗ: dòng được lấp
+không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
+là lời đổi ý, và ký tự của nó không
+tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
+kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
+(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
+dấu vết dòng bị bỏ lấy sau phần lấp chỗ, nên dòng
+được lấp không bao giờ bị ghi là bị bỏ. Chưa chạy trên đèn, chưa có bước model
+(word/strict): một ROW trên bản art có nó quyết định nó có được giữ bật không;
+nếu không giúp được, dòng của nó trong unit bị bỏ. Tắt thì các dòng được kể như
+trước, từng byte.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+## Tìm theo nghĩa (#9388, `LAMP_MEMORY_SEMANTIC`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(PR bật của #9388). Khi bật, lamp-memory (cần `--memory-days`) tìm các điều
+một người đã biết nhờ giữ theo nghĩa, không chỉ theo chữ ("tôi thích món tráng
+miệng nào?" tìm ra "I love apple crumble"), bằng mô hình all-MiniLM-L6-v2 chạy
+trên đèn. Unit lamp-memory ghi thư mục mô hình mà `models.json` đặt và hai
+SHA-256 (#9776); đèn chưa tải mô hình, hoặc tệp không khớp, thì nói ra và tìm
+theo chữ như trước. Chỉ của chính người đó, không bao giờ của căn phòng hay của
+người khác; quên một điều thì xóa luôn vector của nó. Trong voice, khi fused recall
+tắt, `recall` có từ của người đã biết hỏi thêm `semantic`; khi bật (như trong
+sản phẩm), kết quả theo nghĩa vào danh sách gộp ở trên và `semantic` không
+được hỏi. Gợi ý của một lượt
+không hỏi nó (một câu hỏi mất p90 179 ms trên đèn, 30 câu hỏi, lamp-b028, 7/12,
+`run-semprobe-b028.log` của kit-semprobe). Tắt thì không có
+bảng, không có mô hình, mọi yêu cầu như trước.
+
+
+## Bộ dò tiếng nói riêng của mắt tốn ít CPU hơn (#10240, không có công tắc)
+
+Khi bộ dò tiếng nói riêng của mắt chạy (`LAMP_EYES_SPEECH_OWN`, bật trong sản
+phẩm cùng phần chú ý), nó luôn làm hai việc; không có công tắc riêng
+(`own_speech.rs`):
+
+- **Cổng năng lượng:** một cửa sổ 32 ms dưới −50 dBFS (10 log10 của trung
+  bình bình phương, `own_speech::GATE_DBFS`) không được đưa vào Silero VAD,
+  trừ khi một cửa sổ mô hình đã đọc đạt 0,05 trong 20 cửa sổ (640 ms) trước
+  nó. Cửa sổ đó được tính là xác suất 0; trạng thái của mô hình giữ nguyên và
+  ngữ cảnh của cửa sổ kế tiếp là 64 mẫu cuối của nó. Một lần ngắt (đèn đang
+  nói, mất khối, tắt tiếng, lỗ, khởi động lại) kết thúc thời gian giữ cùng
+  trạng thái của mô hình. Một kiểm tra lúc build giữ cho cổng không bao giờ
+  bỏ qua một cửa sổ bên trong một đoạn nói đang mở: ngưỡng giữ (0,05) không
+  cao hơn ngưỡng của đoạn nói, và thời gian giữ (640 ms) không ngắn hơn quãng
+  nghỉ kết thúc một đoạn nói, nên phần đuôi yên lặng của đoạn nói luôn được
+  đọc và cổng không cắt ngắn đoạn nói nào.
+- **Đọc theo loạt 4 cửa sổ** (`BURST_WINDOWS`): các cửa sổ chờ đủ 4 rồi được
+  đọc liền nhau, mỗi cửa sổ vẫn được tính giờ như khi đọc từng cái. Xác suất
+  và thời điểm của các đoạn nói không đổi, chỉ biết muộn hơn: 0 đến 96 ms âm
+  thanh, tối đa 100 ms với khối 20 ms (trung bình 48 ms). Vì vậy một đoạn nói
+  mở muộn hơn tối đa 100 ms, và dòng cũng kéo dài thêm tối đa chừng đó vào
+  một quãng nghỉ (không quá 0,2 s sau cửa sổ có tiếng nói cuối, `GAP_US`).
+  Khi nói đều, cửa sổ mới nhất được đọc chậm hơn khối mới nhất tối đa 124 ms,
+  vẫn trong 0,2 s, nên một lần nhìn giữa lúc nói vẫn đọc được dòng. Khoảng
+  dư 76 ms đó giả định âm thanh không bị trễ lệch (jitter) và lần nhìn hỏi
+  đúng thời điểm của khối, như bài kiểm tra trên máy chủ; trên đèn, một lần
+  nhìn hỏi về thời điểm chụp khung hình, và khối mới nhất khi đó có thể đã
+  cũ tới 20 ms, nên khoảng dư là độ trễ của khung hình cộng 56 ms, trừ đi
+  jitter của âm thanh. Một kiểm tra lúc build giữ cả một loạt (4 x 32 ms),
+  một khối 20 ms và 50 ms cho jitter đó trong `GAP_US`: loạt 5 không build
+  được (230 ms), còn loạt 6 có thể chậm 188 ms, 208 ms tính cả khối, và làm
+  mất những lần nhìn như vậy. Một lần ngắt đọc hết các cửa sổ đang chờ
+  trước. Mô hình chạy khi khóa của các đoạn nói đang mở; khóa chỉ được giữ
+  cho từng lần đẩy một cửa sổ, nên lần nhìn không phải chờ cả loạt. Âm thanh
+  cho Light-ASD vẫn được làm từ mỗi khối khi nó đến. Âm thanh chỉ ở trong bộ
+  nhớ, tối đa 160 ms một lúc (các cửa sổ chờ loạt của chúng và các mẫu chưa
+  vào cửa sổ nào, trong một bộ đệm 2.560 mẫu; trước #10240 là một cửa sổ
+  32 ms), không bao giờ được ghi, đưa vào log hay gửi lên bus.
+
+Journal ghi một dòng lúc khởi động về cổng và loạt 4. Dòng mỗi phút thêm số
+cửa sổ cổng bỏ qua, số cửa sổ mô hình đọc và thời gian trung bình của chúng,
+số loạt, tổng thời gian, và số cửa sổ không đưa được vào các đoạn nói vì khóa
+hỏng (một lần nhìn bị panic). Con số "N windows at X ms each" của dòng đó tính
+cả cửa sổ bị bỏ qua, nên giảm khi có cổng; để so thời gian của chính mô hình
+giữa hai bản build, dùng "read by the model at X ms each".
+
+Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
+`data/npu-silero-20261211/`, đủ số trong
+[verification/eyes-speech-cost-20261211](../verification/eyes-speech-cost-20261211/README.md)):
+cổng bỏ qua 21,7% cửa sổ trong phòng yên tĩnh 20:45, 32,6% và 37,5% trong hai
+lần chạy yên tĩnh ngày 10 và 11/12, 15,5% ở văn phòng ồn 15:14. Với cả cổng và
+loạt 4, giây nói một mình bắt được / giây im lặng một mình bị đọc là đang nói /
+giây TV bị đọc là đang nói: phòng yên tĩnh 192/221, 25/324, 12/183 (đọc mọi
+cửa sổ: 193, 26, 12); văn phòng ồn 178/222, 59/323, 17/178 (177, 56, 17).
+Trong cột kết quả của dòng `LAMP_EYES_SPEECH_OWN` ở danh mục tiếng Anh, mọi
+số liệu là khi đọc mọi cửa sổ (trước #10240), trừ hai câu về cổng và loạt 4
+và về tiếng nói nhỏ hơn.
+
+Tiếng nói nhỏ hơn (phần xem lại của #10240; offline, ví dụ
+`own_speech_sweep` và cách chấm điểm của nghiên cứu): tiếng nói mà mọi cửa sổ
+đều dưới −50 dBFS thì không bao giờ đánh thức mô hình, nên bốn bản ghi được
+giảm 10, 20 và 30 dB rồi đọc có cổng và đọc mọi cửa sổ ở cùng mức. Khi ghi,
+các cửa sổ tiếng nói ở −18 dBFS RMS, cỡ một người nói ở micrô của đèn (−18 dBFS
+trên đèn 4ace, −33 trên a0ae, [duplex-listening](../duplex-listening.md)), nên
+giảm 10 dB là một người nói nhỏ ở đó, giảm 20 và 30 dB còn nhỏ hơn hoặc xa hơn.
+So với đọc mọi cửa sổ, cổng bỏ lỡ 7/238 đoạn nói ở mức gốc (1,9% số giây),
+5/243 khi giảm 10 dB (1,7%), 12/231 khi giảm 20 dB (4,7%) và 11/188 khi giảm
+30 dB (6,6%); trong đó chỉ một đoạn ở 20 dB (1,4 s) và năm đoạn ở 30 dB
+(24,2 s) không có cửa sổ nào từ −50 dBFS trở lên. Các đoạn còn lại vẫn được
+đọc: trạng thái của mô hình, giữ nguyên qua các cửa sổ bị bỏ qua trước chúng,
+để chúng ngay dưới 0,98. So với thực tế, giây nói một mình mà riêng các đoạn
+nói của mắt bắt được: phòng yên tĩnh chênh không quá một giây (có cổng 172,
+171, 172 và 170/221 ở mức gốc và giảm 10, 20, 30 dB, so với 170, 172, 171 và
+169 khi đọc mọi cửa sổ); văn phòng ồn chênh không quá một giây hoặc tốt hơn ở
+mức gốc và 10 dB (176, 176 so với 177, 173), và ít hơn 14 và 17 giây ở 20 và
+30 dB (155 và 144/222 so với 169 và 161). Ngưỡng −60 dBFS đọc được mọi đoạn nói
+nhỏ đó nhưng không lấy lại được số giây (152 và 125 ở văn phòng ồn; 172 và 167
+ở phòng yên tĩnh) và bỏ qua ít cửa sổ hơn (25,5% so với 26,9% ở mức gốc), nên
+ngưỡng vẫn là −50 dBFS. Các phần nói của chính giọng nói, được gộp vào dòng,
+không bị giảm âm lượng trong lần kiểm tra này.
+
+Trong một container arm64 trên Mac, đọc theo loạt 4 giảm 27% thời gian mỗi
+cửa sổ. Trên đèn, mỗi cửa sổ đọc từng cái tốn 3,44 ms. Bài kiểm tra trên đèn
+chạy trước khi gộp: lamp-6baf chạy xen kẽ lamp-eyes build từ gốc của #10240 và
+từ nhánh của nó, mỗi lần 5 phút.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [eyes.md](../eyes.md).
+
+## Camera, NPU và trang theo dõi (14/12/2026)
+
+Đèn giữ nhịp dò mặt bình thường, kể cả khi hình ảnh ít thay đổi.
+Đèn không loại người ngồi yên ở xa, vẫn đọc cử động miệng khi chưa
+nghe tiếng và không suy ra tâm trạng từ lông mày hạ thấp. Không ghi
+nhật ký điểm môi hoặc biểu cảm theo từng lần nhìn. Việc nhớ mặt vẫn
+cần xác nhận. Ảnh do ứng dụng gửi chỉ được lưu chính thức sau khi
+người trong ảnh đồng ý tại đèn. Đèn không yêu cầu mã người nói.
+
+Khi NPU bận, mắt dùng CPU cho lần đó. Hai đợt ảnh hoạt động cách nhau
+ít nhất một phút, lâu hơn nếu máy nóng. Trang theo dõi chỉ mở khi
+chủ đèn bật trong ứng dụng. Cấu hình cũ của nhà phát triển không mở cổng.
+
+## Bộ nhớ hằng đêm
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+
+## Công tắc của giọng nói mới có dòng trong bảng điều tra
+
+Các biến mà `lamp-voice` đọc nhưng trước đây chưa có dòng nào trong
+`docs/switches.md`. Đơn vị sản phẩm (`deploy/product/`) không đặt biến nào
+trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc thử nghiệm" bên dưới. Hai biến khác,
+`LAMP_SAME_VOICE_CONFIRM_BAR` và `LAMP_APP_MAKE_GROUP`, nay cố định trong mã
+(0.45 và nhóm `lampos`).
+
+| Biến | Mặc định | Tác dụng | Tính là |
+|---|---|---|---|
+| `LAMP_CARE_REGION` | không đặt (hoặc không phải hai chữ cái): tệp vùng chỉ tính khi ghi `CN`; nếu không, lấy nước của múi giờ đã đặt (múi giờ mặc định của ảnh hệ thống `America/New_York` chỉ tính khi chủ đèn nói tiếng Anh); nếu không có gì, đọc lời mặc định | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (luôn bật, #7689) | cài đặt |
+| `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
+| `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
+| `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
+
+Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
+`LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
+không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## Móc thử nghiệm (không phải công tắc sản phẩm)
+
+Mã chỉ đọc các biến này cho kiểm thử hoặc cho lệnh kiểm tra chạy từ máy bàn.
+Không đơn vị sản phẩm nào (`deploy/product/`) và cả danh sách sản phẩm của
+đèn ảo cũng không đặt chúng.
+
+| Biến | Dùng để làm gì |
+|---|---|
+| `LAMP_STOP_WORDS_COUNTS` | Thử nghiệm phát từ dừng: đường dẫn tuyệt đối, ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; đơn vị lamp-4ace trong repo có đặt |
+| `LAMP_PROBE_PLAIN` | Chỉ cho `provider-check … --tools … --written`: các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; giọng nói đang chạy không đọc |
+
+`LAMP_STOP_WORDS_AUDIO`, biến ghi 10 giây âm thanh cuối của luồng từ dừng (âm
+thanh trong phòng) ra tệp, đã bị gỡ cùng mã của nó ngày 11/12 (Queue #9075).
+
+## `voice/mute` được nói cả khi tắt chạm đầu (#9697, `lamp-voice --controls-mute`)
+
+Có bản ghi tắt tiếng bền (`--controls-mute`) thì giọng nói nói trạng thái tắt
+tiếng của nó trên `voice/mute` mỗi giây, dù `LAMP_HEAD_TOUCH` bật hay tắt
+(`ControlsOptions::says_mute`). Trước 11/12, nó chỉ được nói khi bật chạm đầu:
+với `LAMP_HEAD_TOUCH=off` (cài đặt của một kit ban đêm), giọng nói đang chạy
+không tạo bên phát nào, nên mọi bên đọc chỉ thấy giá trị cuối của giọng nói
+trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại giữ mãi (PM trên #9697,
+11/12 02:54, Amendment 15). Kiểm thử:
+`hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
+Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
+
+## Hai mươi chỗ cho lần tìm của chính họ (#9388, `LAMP_MEMORY_HITS_PLACES_20`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`,
+hàng ON của art 1208m), nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL` bật (unit đó chưa đặt cái nào); điều phối chỉ chuyển
+nó cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
+(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
+mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
+không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
+Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
+những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
+cùng các chỗ trống của the told lines by meaning, y như khi tắt; dòng ở chỗ thêm
+chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
+khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
+những chỗ đầu trong câu trả lời rộng hơn; với the correction pull của
+lamp-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
+của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
+quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
+câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng mà byte của câu trả lời hẹp
+hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
+mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
+cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
+bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
+trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
+mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
+phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
+với một sự kiện, cảm xúc hay khuôn mẫu, `FADE_DAYS`). Lần tìm của căn phòng vẫn như trước.
+Tắt thì từng byte như trước.
+
+Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
+`MISS-BUCKETS-1208j.md:211`): kiểm được 0 trên 340 câu hỏi của chủ đèn đổi kết
+quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng được ghi log. Chi
+phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
+hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
+của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
+đặt cùng `LAMP_MEMORY_HITS_WITHIN_MS=400` (#9674), và 20 chỗ có vừa trong
+đó không thì chưa đo. Giữ bật
+khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
+đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+
+## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
+
+Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
+(`deploy/product/lamp-voice.service`) từ lần bật tính năng nhìn (#10030, xem
+mục cuối); chỉ dùng trên tuyến thứ hai.
+
+- `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
+  trong phòng bắt đầu trước khi nó nhìn, cái nhìn được giữ lại (parked) thay vì
+  bị bỏ. Nếu các câu chen vào kết thúc mà không phát gì, cái nhìn tiếp tục
+  (`look_resumed`); một câu có phát câu trả lời, hay các câu kéo dài quá 15 s
+  (`sight::PARKED_LOOK_WAITS`), thì bỏ nó. Bị giữ lại lần nữa sau khi đã tiếp
+  tục, cái nhìn vẫn tính từ lần giữ đầu tiên (`coordinator::park_look`), nên
+  tổng thời gian chờ không quá 15 s. Cái nhìn tìm kiếm của một kỹ năng không bao
+  giờ được giữ: câu bắt đầu trước thì bỏ nó, như trước. Lượt nhìn ghi rõ cái nhìn mà nó tiếp
+  tục (`look_of` của `ProviderInput::Written`, chỉ đặt khi bật công tắc này),
+  và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
+  giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
+- `LAMP_LOOK_ANSWER_OUTLASTS` (chỉ cùng `LAMP_LOOK_OUTLASTS_WORDLESS` và một
+  cái nhìn đầy đủ, tức socket của mắt `LAMP_EYES_PERMIT_SOCKET`): khi ảnh tĩnh đã đi cùng lượt nhìn mà một
+  câu chen ngang trước khi bất kỳ phần nào của câu trả lời được phát, cái nhìn
+  được giữ lại (`look_answer_parked`) thay vì mất. Nếu các câu chen vào kết
+  thúc mà không phát gì, lượt nhìn được gửi lại từ đúng ảnh tĩnh cũ, kèm yêu
+  cầu nhìn của tuyến và ghi chú cho ảnh, chỉ lấy khi đúng lượt nhìn của cái
+  nhìn đó (`look_of`), kể cả ghi chú của một kỹ năng như `look_for` (không có
+  yêu cầu nhìn), và lượt đó vẫn là lượt của cuộc tìm. Một câu có phát câu trả
+  lời, dừng, tắt tiếng hay khoảng trống thì bỏ nó; một cái nhìn mới hơn thế chỗ
+  nó; câu trả lời bị cắt lần đầu quá 30 s (`sight::LOOK_ANSWER_OUTLASTS_FOR`)
+  thì bỏ, kiểm tra cả lúc cắt lẫn lúc sắp gửi lại. Tuyến thứ hai bỏ những gì
+  đã giữ sau 50 s kể từ lần cắt đầu (`ANSWER_PARK_KEPT`), 35 s sau khi giữ,
+  khi đóng quyền riêng tư hay tắt tiếng, hoặc ngay khi có một cái nhìn mới
+  hơn. Mỗi lần giữ và bỏ đều được ghi vào nhật ký.
+- `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
+  cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
+  điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
+  nhớ. Khi bật `LAMP_LOOK_SAYS_CANT_TELL`, ảnh tĩnh được mang theo cũng kèm lời
+  dặn chỉ gọi tên khi thấy rõ, như lượt nhìn của chính cái nhìn đó (`carry_note`).
+  Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
+  200 ký tự) và dặn trả lời cả hai khi câu mới chỉ hỏi đèn việc khác: cái
+  nhìn trước, rồi câu mới (lamp-6baf, 9 Dec, obj-19: "What time?" chỉ được
+  trả lời giờ); câu nói với người khác (mở đầu bằng tên người đó) thì để
+  yên. Giới hạn: câu rút lại cái nhìn ("forget that", "don't worry about
+  it") do mô hình tự hiểu, không có danh sách từ trong mã, nên đôi khi vẫn
+  được trả lời theo ảnh. Một câu "dừng" (`says_stop`) không gửi ảnh và báo
+  ngay là cái nhìn đã kết thúc
+  (`LookCarried`). Mọi kết quả của một cái nhìn được mang theo (`LookCarried`,
+  `LookPutBack`) được báo ngay vào hàng kết quả riêng, được đọc trước mọi đầu
+  ra khác (kể cả `Started` của câu mới hơn) và không bị bỏ khi câu bị thay. Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ
+  cái nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu
+  mới hơn cắt ngang một câu không phải "dừng", thì đặt cái nhìn về trạng thái
+  giữ như cũ và báo cho điều phối viên (`LookPutBack`) lúc câu đó kết thúc,
+  chỉ khi không có gì được trả lời (nếu câu vẫn trả lời bằng lời, cái nhìn bị
+  bỏ như mọi câu đã trả lời): tiếng mà câu đó phát
+  (tiếng chờ, "my thoughts are slow") không bao giờ làm bỏ cái nhìn, và cái nhìn
+  được gửi tiếp thành lượt nhìn riêng khi các câu chen vào kết thúc. Một câu
+  "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ
+  cái nhìn và việc kết thúc được báo ngay lúc đó. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).
+
+## Cái nhìn nói rõ điều nó không chắc (#9823, `LAMP_LOOK_SAYS_CANT_TELL`)
+
+Tắt trừ khi đặt đúng `on`. Chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), và chỉ có tác dụng cùng một cái
+nhìn đầy đủ (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`); không có cái nhìn đầy đủ thì công
+tắc không làm gì. Khi bật, mỗi lượt nhìn của chính tuyến thứ hai có ảnh (do lời
+gọi `take_a_look`, hoặc do lời của đèn tự bắt đầu cái nhìn; không bao giờ là
+cái nhìn tìm kiếm của một kỹ năng) kết thúc bằng một ghi chú
+(`look_told::CANT_TELL_NOTE`): chỉ gọi tên một vật khi thấy đủ rõ để chắc
+chắn; khi bị lóa, gợn sóng, mờ, phản chiếu hay chỉ thấy một phần thì nói nó
+trông giống gì và rằng mình không chắc; và nói trước, rõ ràng, điều mình hoàn
+toàn không nhận ra. Khi người dùng đã nói vật đó là gì (`LAMP_LOOK_TOLD`), ghi
+chú là `look_told::CANT_TELL_NOTE_TOLD`: nói trước điều không nhận ra, rồi
+rằng nó có thể là thứ họ nói. Ảnh tĩnh được một câu mang theo
+(`LAMP_LOOK_CARRIES_STILL`) cũng kèm ghi chú này, sau các ghi chú của cái nhìn
+và trước ghi chú mang theo. Tắt thì lời gửi cho mô hình giữ nguyên từng chữ
+như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Con số đọc trên ảnh (#9900, `LAMP_LOOK_FIGURES_SEEN`, cùng `LAMP_LIVE_FACT_CHECKED`)
+
+- `LAMP_LIVE_FACT_CHECKED`: tắt trừ khi đặt đúng `on`; chỉ truyền cho worker
+  của tuyến thứ hai. Mỗi câu trả lời được xét theo chính lời của nó: một câu
+  nói ra một con số "sống" (giá, tiền tệ, đơn vị vàng, nhiệt độ hay gió cạnh
+  một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
+  không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
+  đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
+  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
+  look that up just now." (`live_fact::COULD_NOT_LINE`).
+- `LAMP_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
+  `LAMP_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
+  truyền cho worker của tuyến thứ hai. Lời của câu trả lời không bao giờ tự
+  xác nhận một con số. Trong một lượt nhìn mà ảnh tĩnh của chính cái nhìn còn
+  trong cuộc trò chuyện (không bao giờ là ảnh của chủ đèn gửi từ ứng dụng, và
+  không còn sau khi ảnh bị từ chối, bị thay sau các lời gọi của vòng đầu, hay
+  bị quên), một con số bị giữ mà không cần tra cứu (`live_fact::needs_lookup`:
+  không có dấu hiệu "sống" như today, trừ "now", "current", "up", "down" của
+  chính tấm nhãn đứng ngay trước một giá ("now $9.99", "down to $9.99") hay
+  "now" ngay sau giá; trước một phần trăm hay điểm thì đó là biến động thị
+  trường và vẫn được tra cứu; không phải thời tiết, vàng, thị trường, hàng
+  hóa, cặp tiền tệ hay quy đổi giữa hai loại tiền) được hỏi lại một lần
+  với `live_fact::PICTURE_NOTE` thay cho tra cứu: chỉ nói những con số in rõ
+  trên ảnh, như "the tag says …", hoặc rằng không đọc được. Vòng đó có 5 s để
+  bắt đầu; không được thì đèn nói `live_fact::CANT_READ_LINE` thay vì im lặng.
+  Một con số vẫn cần tra cứu thì bị giữ và tra cứu như mọi vòng. Tắt thì con
+  số bị giữ được tra cứu như trước. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md).
+
+## Câu hỏi về vật trước mặt buộc phải nhìn (#9903, `LAMP_LOOK_ASKED_FORCED`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai, và chỉ có
+tác dụng với cái nhìn bằng lời gọi (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; không có thì
+worker báo và không đổi gì). Khi bật, một câu nói của người (không bao giờ là
+ghi chú đèn tự viết) hỏi rõ về một vật trước mặt đèn phải gọi `take_a_look`
+ngay vòng đầu (`tool_choice`, `look_asked::force`). Chỉ đọc câu đầu tiên của
+lời nói không chỉ là lời gọi đèn ("Hey Lamp"), cả mệnh đề của nó: what is this,
+what colour is this/are these, how many … do you see / are here, read this,
+what does this say, how much is this, take a look…; chỉ với "this" và "these",
+không bao giờ "the" ("What does the bill say?" có thể nói về một thứ đã nhắc
+trước đó),
+và danh từ sau đó chỉ trong danh sách `look_asked::THINGS`; không có câu đếm
+trống ("How many are there?"). Một từ của `look_asked::DOUBT` ở bất kỳ đâu
+trong câu (never mind, don't, stop, …) thì không buộc gì. Một tiếng đứng đầu
+có thể là tên đèn bị nghe nhầm chỉ được bỏ qua khi lamp-name nghe thấy tên lúc
+câu bắt đầu, hoặc khi câu gọi đúng tên đèn; không bao giờ bỏ qua một từ gọi
+người ("Mom,", "Kids,") hay một tên người cũng là tên thay thế ("Hey, man,",
+"Hey, Lynn,") nếu lamp-name không nghe thấy tên. Một câu mang theo ảnh tĩnh
+của cái nhìn đang được giữ (`LAMP_LOOK_CARRIES_STILL`) được trả lời từ ảnh đó
+và không bao giờ bị buộc nhìn, dù lời của nó là gì. Câu trả lời chỉ hứa sẽ
+nhìn ("I'll look.") mà không gọi hàm thì để như trước, có chủ ý. Tắt thì
+không buộc gì và không có `tool_choice` nào được gửi. Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## Cái nhìn chờ lâu hơn (#9930, `LAMP_LOOK_WAITS_LONGER`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai. Khi bật,
+vòng đầu của một lượt nhìn mà ảnh tĩnh của chính cái nhìn đã ở trong cuộc trò
+chuyện (chỉ lượt nhìn; không bao giờ là một câu nói kèm ảnh của chủ đèn gửi từ
+ứng dụng, câu đó giữ giới hạn và câu báo chậm của riêng nó), nếu chưa bắt đầu
+trong 5 s (`LOOK_BEGIN_WITHIN`), nói "Still looking." (`STILL_LOOKING`, bằng
+ngôn ngữ của chủ đèn, từ đoạn âm thanh đã dựng sẵn khi có) một lần mỗi lượt,
+rồi chờ tới 12 s tính từ cùng lúc bắt đầu (`LOOK_WAITS_WITHIN`) trước khi nói
+"I couldn't get a good look." (`COULD_NOT_LOOK`). Bắt đầu trong khoảng đó thì
+câu trả lời theo sau câu chờ; ảnh bị từ chối sau câu chờ thì được hỏi lại
+không kèm ảnh trong cùng 12 s, không có câu chờ thứ hai. Không có câu chờ nào
+khi một câu mới hơn đã bắt đầu; một lần dừng, đóng quyền riêng tư hay một câu
+mới hơn kết thúc lượt thì kết thúc luôn việc chờ. Từ đoạn âm thanh dựng sẵn,
+câu chờ được gửi như một tiếng chờ (`spoken: false`), không bao giờ tính là câu
+trả lời của cái nhìn, nên với `LAMP_LOOK_ANSWER_OUTLASTS` một câu cắt ngang
+lượt nhìn sau riêng câu chờ đó vẫn để cái nhìn được giữ lại
+(`coordinator::Reply::answer_played`); chưa có đoạn dựng sẵn thì lời của nó đi
+qua giọng nói và được tính là đã phát. Tắt thì cái nhìn kết thúc ở 5 s như
+trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Câu hỏi bị nghe méo vẫn là câu hỏi về vật trước mặt (#9680, `LAMP_LOOK_ODD_WORDS`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_ABOUT=on`
+(bật riêng thì không đổi gì); chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), cùng cái nhìn của chính tuyến
+(`take_a_look`). Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, mô tả của hàm nhìn
+là `worker::LOOK_DESCRIPTION_ASKED_ABOUT`, rồi một dấu cách, rồi một câu
+(`worker::LOOK_ODD_WORDS_NOTE`, `worker::look_description_with`): tai của đèn
+nghe méo chữ, nên một câu hỏi đèn về "this" hay "these", có bao nhiêu, hay một
+thứ ghi gì (biển, nhãn, mã hay mật khẩu), dù có một từ lạ, vẫn là hỏi về thứ
+trước mặt (chỉ trừ khi điều vừa nói đã nêu nó là gì); với một câu hỏi như thế,
+gọi `take_a_look` thay vì hỏi lại họ muốn nói gì, và gọi lại dù vừa nhìn xong;
+không bao giờ nói không thấy, không đọc được hay không biết thứ trước mặt mà
+chưa gọi nó; không dùng cho "okay", "yeah" hay lời không hỏi gì. Mô tả dài 946 byte, 1.051 byte khi có ghi
+chú point-light theo sau, trong giới hạn 16.384 byte của tuyến
+(`second_provider::MOST_DESCRIPTION_BYTES`). Tắt, hay bật mà không có
+`LAMP_LOOK_ASKED_ABOUT`, thì mô tả giữ nguyên từng byte như trước.
+
+Lý do: trong các lần chạy thử nhìn trên lamp-6baf ngày 11 Dec, mô hình trả lời
+mà không nhìn khi bộ chuyển giọng nói thành chữ làm méo câu hỏi: "Can you re
+this for me?", "Can you count? These for me?", "Can we read this link for
+me?", "how many are there?", "what's the Wi-Fi password?". Chạy lại ngoại
+tuyến, chỉ bằng chữ, 5 lần mỗi câu qua deepseek-v4.1-flash-1017, so D (có câu
+này) với A (chỉ mô tả asked-about)
+([verification/look-odd-words-replay-20261211](../verification/look-odd-words-replay-20261211/README.md)):
+tỉ lệ nhìn ở các cảnh cần nhìn từ 93,5 % lên 94,9 % (n=1055); các câu bị méo
+từng bị bỏ lỡ được nhìn 25 trên 35, so với 12; nhìn nhầm ở các cảnh không cần
+nhìn từ 1,3 % lên 1,9 % (n=155); ở các câu trong phòng ngày 7 Dec từ 8,7 % lên
+10,9 % tính trên mọi câu (n=275, 55 câu × 5 lần), nhưng từ 5 xuống 2 trên 95
+tính trên 19 câu đèn đã trả lời.
+
+Cái giá về riêng tư: mỗi lần nhìn nhầm gửi một ảnh camera ra khỏi đèn tới mô
+hình. Nhìn nhầm tăng ở nolook-04 ("Hey Lamp, what time is it?" như bộ cảnh
+viết, bị nghe méo, hỏi ngay sau một lần nhìn), từ 1 lên 3 trên 5 lần chạy, và ở
+các câu trong phòng mà đèn không trả lời, hai câu trong đó từ 1 lên 5 trên 5 và
+từ 1 lên 3 trên 5 (chỉ ghi bằng số, trong thư mục trên). Lần chạy trên đèn với
+công tắc bật (lamp-6baf, 11 Dec 04:37, đặt cạnh lần 03:18 không bật,
+[verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)):
+nhìn nhầm ở cảnh không cần nhìn 0 trên 12 (0 trên 13 khi không bật); đúng 67 trên
+74 (64 trên 73); câu hỏi cần nhìn mà không nhìn 3 trên 86 ở cả hai lần, vẫn có các
+câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chưa cho thấy cải
+thiện trên đèn. Khi bật cùng `LAMP_LOOK_SAYS_AT_ONCE`, bộ thử nhìn trên lamp-6baf
+ngày 11 Dec 06:11 (100 cảnh): nhìn nhầm ở cảnh không cần nhìn 0 trên 13, nhìn khi
+cần nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## Xử lý tại chỗ khi hết hạn mức
+
+Khi máy chủ xác nhận đã hết hạn mức, nếu dùng tiếng Anh, đèn vẫn xử lý
+yêu cầu đơn giản về ánh sáng, âm lượng và giờ địa phương. Hẹn giờ và lời
+nhắc dùng âm thanh đã tạo sẵn. Lỗi mạng hoặc mã 429 thông thường không đủ
+để kích hoạt hành vi này. Dù đã hết hạn mức ngày, mã 429 thông thường
+chỉ làm đèn báo sớm hơn, không cho phép xử lý tại chỗ ở lượt sau.
+
+## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
+và cái nhìn bằng lời gọi hàm (socket của mắt, `LAMP_EYES_PERMIT_SOCKET`; thiếu công tắc ép
+nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
+hai (`process::second_route_worker_environment`); bộ điều phối chỉ làm theo
+những gì tuyến đó báo (`ProviderOutput::LookAtOnce`), không bao giờ đọc công
+tắc. Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, một câu nói của người mà lượt chat đầu tiên bị công tắc ép phải
+gọi `take_a_look` (`Services::forced` trên các tin nhắn của lượt 1, cùng phép
+đọc mà dòng journal của lượt 1 dùng) sẽ nghe `second_provider::LOOKING`
+("Let me look.", theo ngôn ngữ của chủ) ngay khi lượt đó được gửi đi, một lần
+mỗi lượt: từ đoạn âm thanh đã dựng sẵn khi có (`FixedClips`, dựng sẵn khi công
+tắc bật, như "Still looking." của `LAMP_LOOK_WAITS_LONGER`), nếu không thì qua
+giọng nói. Lời gọi của mô hình vẫn diễn ra như trước (ảnh tĩnh, lượt nhìn, câu
+trả lời), và câu "Let me look." mà tuyến vẫn nói sau lời gọi không được nói nữa.
+Không bao giờ nói hai lần: toàn bộ lời của chính lượt đó bị giữ lại, không nói
+và không lưu, như một lượt đã mở đầu bằng câu nhìn dưới
+`LAMP_LOOK_BEFORE_WORDS` (`look_first::LookFirst::said_already`), dù công tắc
+đó bật hay không; câu nhìn ở đầu lời của lượt sau bị bỏ
+(`look_at_once::LookSaid`, theo `speak_up::look_opening`, kể cả lời cuối của
+lượt và phần mở đầu còn đang giữ), và lượt nhìn đi tiếp từ cái nhìn của chính
+câu đó (lời xin nhìn nó lấy, hay cái nhìn mà bộ điều phối nêu tên;
+`Engine::look_turn_at_once`, đặt khi lượt bắt đầu, đọc qua
+`second_provider::said_at_once_for`, kể cả lượt nhìn được gửi lại sau khi câu
+trả lời bị cắt) cũng không nói câu nhìn ở đầu câu trả lời. Dấu của câu đó được
+bỏ khi một cái nhìn khác được xin, hay khi một câu nói sau bắt đầu mà cái nhìn
+đó không còn đến nữa (`second_provider::let_go_said_at_once`): một cái nhìn
+sau, bị ép hay không, vẫn nói câu nhìn của chính nó như khi tắt công tắc. Câu
+nhìn chỉ được nhận ra bằng tiếng Anh (`speak_up::look_opening`, như
+`LAMP_LOOK_BEFORE_WORDS` đọc nó): lượt nhìn mở đầu bằng câu nhìn bằng ngôn ngữ
+khác sẽ nói nó sau câu của đèn. Bộ điều phối chỉ đọc lời nhìn của đèn bằng
+tiếng Anh (`speak_up::asks_to_look`), nhưng nó lấy cái nhìn của câu nói ngay
+từ lời báo của tuyến (`LookAtOnce`, `coordinator::at_once_look_wanted`) bằng
+mọi ngôn ngữ, nên một câu chen vào trước lời gọi của lượt 1, có lời hay không,
+thấy cái nhìn đó được giữ và gác lại hay mang nó theo, bằng tiếng Việt cũng
+như tiếng Anh. Giới hạn đã biết: cái nhìn đó được tính như cái nhìn mà lời của
+đèn xin, nên một lời gọi dịch vụ liên kết được báo cho cùng lượt
+(`ServiceCalled`, `coordinator::service_called`) bỏ nó, như nó bỏ một cái nhìn
+từ lời tiếng Anh; một lời gọi nhìn được báo sau đó được nhận như cái nhìn của
+công cụ và vẫn giữ. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
+giữ giới hạn thời gian mà tiếng chờ cho nó. Không bao giờ "Let me look." rồi im
+lặng: lượt 1 không bắt đầu kịp, hay lỗi (sau các lần thử lại sẵn có), kết thúc
+bằng cái nhìn như một "Let me look." không có lời gọi
+(`second_provider::look_after_its_phrase`: `ask_look` cùng lời của người cho
+lượt nhìn; nếu không xin nhìn được thì nói `COULD_NOT_LOOK`), không nói câu báo
+chậm sau đó; lượt không gọi nhìn, hay không có chữ nào, cũng kết thúc bằng cái nhìn như
+vậy; lượt nhìn sau đó mà
+lỗi trước khi nói chữ nào, hay chỉ nói câu nhìn của chính nó, hay gọi nhìn lại
+mà chưa nói gì, sẽ nói `COULD_NOT_LOOK` ("I couldn't get a good look."), như
+khi không bắt đầu kịp. Một câu mới, lệnh dừng, đóng công tắc riêng tư, tắt mic
+hay chạm vào đèn xử lý cái nhìn như sau mọi "Let me look." khác: lời xin nhìn
+được giữ ngay khi câu đó được nói, trước mọi lời gọi (cùng `LAMP_LOOK_TOLD`
+hay `LAMP_LOOK_KEPT_WITH_ASK`; không có tham số, lời của người là câu hỏi;
+`second_provider::look_asked_at_once`), nên một câu chen vào trước lời gọi của
+lượt 1 sẽ gác cái nhìn lại như với cái nhìn đã gọi
+(`LAMP_LOOK_OUTLASTS_WORDLESS`), và với `LAMP_LOOK_CARRIES_STILL` thì mang ảnh
+tĩnh của nó theo và trả lời cả hai; khi lời gọi đến, tham số của nó thay chỗ.
+Lượt 1 bị chat từ chối trước sự kiện đầu tiên vì giới hạn sử dụng hay lỗi 4xx
+không kết thúc bằng cái nhìn: lời xin nhìn đã giữ bị rút lại, không xin nhìn,
+và tuyến báo cho bộ điều phối rằng cái nhìn đã bị rút (`LookAtOnce` với
+`taken_back`); bộ điều phối bỏ cái nhìn mà lời của câu đó xin (`look_dropped`,
+`its round was refused before its look was asked`) và không lấy cái nhìn nào
+từ lời sau đó của câu, dù lượt kết thúc thế nào, nên không ảnh tĩnh nào được
+gửi. Câu báo từ chối của chính nó được nói khi nó có câu để nói (câu giới hạn
+sử dụng khi `say_limit` nói nó, câu báo chậm, câu không trả lời được, như với
+mọi câu, rồi lượt thất bại như trước); khi nó không nói gì (câu giới hạn sử
+dụng đã nói trong đợt, mà `say_limit` chỉ nói lại cho một câu gọi tên đèn từ
+`LIMIT_AGAIN_NAMED`, 300 s, trở lên sau lần nói cuối, mọi câu khác không nghe
+gì; hay câu đó chưa bật hoặc chưa dựng sẵn), đèn nói `COULD_NOT_LOOK` ("I
+couldn't get a good look.") và lượt kết thúc có câu trả lời: không bao giờ "Let
+me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
+(`DownLine::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay
+câu giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
+không nói câu nhìn ngay, bất kể ngôn ngữ: câu đó nghe đúng
+như mọi câu bị từ chối (#7362), không bao giờ "Let me look." rồi câu không nhìn
+được. Giới hạn đã biết: dấu "câu giới hạn đã nói trong đợt này" không có hạn
+thời gian; nó chỉ mất khi một lượt chat bắt đầu (`DownLine::answered`) hay khi
+có một lời từ chối khác lỗi 429. Sau khi giới hạn đã hết, một câu bị ép nhìn
+không được nói câu nhìn sớm cho tới khi lượt chat của một câu nào đó bắt đầu
+(lượt của chính câu bị ép xóa dấu này khi nó bắt đầu), và nói "Let me look."
+sau lời gọi như khi tắt công tắc: chỉ mất tốc độ, không bao giờ im lặng. Lỗi 5xx hay mất mạng vẫn kết thúc bằng cái nhìn. Tuyến báo cho bộ điều
+phối, ngay khi câu đó được đẩy đi, rằng câu đó là của câu nói này
+(`LookAtOnce`), và bộ điều phối muốn cái nhìn của nó ngay
+(`coordinator::at_once_look_wanted`, `look_asked` như với cái nhìn mà lời của
+đèn xin; bằng tiếng Anh thì lời của nó cũng xin, `record_look_intent`, chỉ một
+lần), nên ảnh tĩnh được xin ngay khi câu đó phát, trước lời gọi của mô hình;
+chỉ với câu nói đó, lời gọi sau đó (hay lời xin
+nhìn của chính tuyến khi lượt không gọi gì) nhập vào cùng cái nhìn ấy, chỉ
+chụp một lần, và 15 s để cái nhìn bắt đầu (`sight::LOOK_BEGINS_WITHIN`) được
+tính từ lời xin đó chứ không từ câu nói (`coordinator::renew_words_look`), nên
+một lượt 1 chậm (gửi lại sau khi mất mạng) không bao giờ bỏ cái nhìn để lại im
+lặng sau câu đó; ảnh tĩnh đã xin từ 10 s trở lên trước lời xin đó
+(`coordinator::AT_ONCE_STILL_AGAIN_AFTER`) được xin lại
+(`sight::Look::ask_afresh`), nên cái nhìn không bao giờ đi với ảnh cũ hơn
+`sight::FULL_FRESH` (15 s), vốn sẽ đi như không có ảnh. Cái nhìn mà lời hay lời
+gọi của chính mô hình xin ở mọi câu khác vẫn như trước: lỗi sau đó không bao
+giờ bỏ nó. Các dòng journal của
+phần giữ lời được gắn `(LAMP_LOOK_SAYS_AT_ONCE)` cho lượt mà câu nhìn được nói
+ngay. Tắt thì mọi lượt giữ nguyên từng byte như trước.
+
+Lý do: trên lamp-6baf ngày 11 Dec (01:55, request 14, một cái nhìn bị ép), lời
+của người được nghe xong, lượt 1 mất 1600 ms mới có sự kiện đầu tiên, "Let me
+look." của tuyến đi tới giọng nói 1647 ms sau khi nghe xong lời, và âm thanh
+đầu tiên của nó đến sau đó 391 ms; từ cuối câu hỏi tới âm thanh đầu tiên khoảng
+4,2 s, trong khi mức của PM là trung vị ≤ 3 s. Với công tắc, câu đó đi ngay khi
+lượt 1 được gửi, chỉ sau phần chuẩn bị của lượt (ghi chú bộ nhớ và dòng sự
+kiện; dòng journal ghi số ms), và từ đoạn dựng sẵn thì không cần tổng hợp
+giọng. Còn nợ: một lần chạy bộ thử nhìn trên lamp-6baf với công tắc bật (trung
+vị từ cuối câu hỏi tới âm thanh đầu tiên, mọi cái nhìn vẫn được trả lời, không
+"Let me look." hai lần, không im lặng sau nó). Khi bật cùng
+`LAMP_LOOK_ODD_WORDS`, bộ thử nhìn trên lamp-6baf ngày 11 Dec 06:11 (100 cảnh):
+trung vị từ cuối câu hỏi tới âm thanh đầu tiên 2,14 s, p95 5,14 s (n=97), so
+với 4,05 s lúc 04:37 khi chưa bật nó
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md));
+"Let me look." là âm thanh đầu tiên ở 85 cảnh, trung vị 2,09 s; nhìn khi cần
+nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## Ảnh của cái nhìn lấy từ `camera/image` (#10152, luôn bật từ #10242, không có công tắc)
+
+Theo quy tắc của chủ sản phẩm (#10152): chỉ lamp-eyes mở camera và nói từng
+khung hình trên `camera/image`; mọi chương trình khác lấy ảnh từ topic đó,
+không theo đường riêng nào khác. Theo quy tắc mới (Queue #9075): không có công
+tắc bật/tắt mới cho một hành vi; thay đổi được bật sẵn trong sản phẩm ngay
+trong PR thêm nó. Vì vậy #10242 không còn `LAMP_LOOK_FROM_TOPIC`: ảnh của mỗi
+lần nhìn ("take a look") luôn lấy từ `camera/image`.
+
+Đã bỏ khỏi giọng nói: lời hỏi `{"look_full":ID}` gửi tới mắt, và việc đọc tệp
+ảnh tĩnh của mắt (`LAMP_EYES_FULL_LOOK_FILE`) cùng tệp sight của mắt
+(`LAMP_EYES_LOOK_FILE`) cho cái nhìn; hai biến môi trường này không còn, và
+unit sản phẩm không đặt chúng nữa. Đèn nhìn khi giọng nói được cho mắt
+(`LAMP_EYES_PERMIT_SOCKET`, `sight::looks`); worker được chạy với
+`--eyes-look /run/lampos-voice/look.jpg --eyes-look-full`. Trên đèn ảo,
+giọng nói được build với tính năng `sim-paths` (không bao giờ có trong bản
+build sản phẩm) giữ ảnh tĩnh và đọc khung hình của mắt dưới thư mục mà
+`LAMP_SIM_RUN_DIR` chỉ ra, thay cho `/run` (`look_topic::still_file`,
+`look_topic::eyes_image`; lamp-sim đặt nó là `DIR/run`), nơi mắt thay thế của
+lamp-sim nói các khung `camera/image` từ ảnh camera của nó bằng chính mã của
+mắt (simulator-lamp.md, "Take a look"). Một `LAMP_SIM_RUN_DIR` không được
+nhận sẽ được ghi một lần vào nhật ký lúc bộ giữ ảnh khởi động
+(`look_topic::say_sim_run`): bản build `sim-paths` ghi thư mục bị từ chối
+(không tuyệt đối, có `..`, hoặc đường dẫn dài quá 200 byte) cùng các đường
+dẫn dưới `/run` được dùng thay; bản build khác ghi rằng biến này bị bỏ qua.
+Sau đó đã bỏ khỏi mắt (#10152): ảnh tĩnh riêng của mắt cho cái nhìn. Lời hỏi
+`{"look_full":ID}` (hay `{"look_full":ID,"side":N}`) trên socket permit của
+mắt không còn hỏi gì (bị bỏ qua); `--full-look-file PATH` và
+`--full-look-movement on|off`, mà các unit cũ còn truyền, mỗi cái được nhận
+một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động; mắt không còn ghi
+`/run/lampos-eyes/look.jpg` hay `/run/lampos-eyes/full-look.jpg`.
+`lamp-eyes --full-look 1280x960` (của sản phẩm) tự nó đặt cỡ của camera: khung
+`camera/image`, tức ảnh của cái nhìn. Bỏ khỏi giọng nói cùng lúc:
+`LAMP_LOOK_FULL_SIDE`, công tắc đặt cạnh ảnh tĩnh của mọi cái nhìn và chỉ có
+tác dụng với ảnh tĩnh của mắt; unit nào còn đặt nó thì không thay đổi gì.
+Cũng đã bỏ khỏi giọng nói (#10152): `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`,
+ảnh từ tệp sight của mắt gửi kèm khi người bắt đầu nói, không unit nào đặt);
+unit nào còn đặt nó thì không thay đổi gì. Cũng đã bỏ khỏi mắt (#10152): chính
+tệp sight (`--sight-file`, `--sight-from-look`), vì những phần cuối cùng đọc nó
+nay lấy `camera/image`, cùng `tools/played/full-look-row.sh`, công cụ đo chi
+phí của tệp đó. Vẫn giữ: `look = { side = N }` của skill (không được làm, nhật
+ký ghi rằng có hỏi một cạnh).
+
+Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
+(`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
+trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy
+tắc của mắt (`lamp_msgs::head_settle`, đọc `body/joint_states` cùng mỗi khung
+hình đến, 25 lần mỗi giây, và mỗi 50 ms khi không có khung; không có thân đèn
+trên bus thì không chờ), rồi giữ khung hình đầu tiên được **chụp** sau lúc đầu
+đứng yên: chính khung của camera (MJPEG 1280 x 960, trung vị 136 KB), giữ
+nguyên khi vừa giới hạn byte, còn khi quá lớn thì được giải mã, mã hóa lại và
+thu nhỏ dần cho đến khi vừa (1,6% trong 25.739 khung đã ghi), không bao giờ bị
+từ chối chỉ vì kích thước; gắn id của lần hỏi (`look_topic::tagged`), lưu ở
+`/run/lampos-voice/look.jpg` (0600, thời gian của tệp là lúc chụp). Một khung
+chỉ được lấy khi tin nhắn do `eyes` nói, chưa hết hạn, trỏ đúng
+`/run/lampos-eyes-image/camera.jpg`, được chụp sau lần hỏi, sau lúc đầu đứng
+yên và sau lần camera được cho phép gần nhất (theo đồng hồ đơn điệu), không cũ
+hơn 1 s, và tệp là tệp thường, không qua liên kết, được ghi không muộn hơn tin
+nhắn, là JPEG trọn vẹn đúng kích thước tin nhắn nói; nếu không, khung sau được
+thử. Trong lúc một lần nhìn chờ, mắt thấy người đăng ký `voice_look` và không
+đóng camera để thử lại cỡ lớn giữa chừng. Mọi quy tắc của cái nhìn vẫn như cũ:
+bộ điều phối chờ ảnh tĩnh có đúng id tối đa 2,6 s, không có ảnh thì cái nhìn
+đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im lặng), không
+có ảnh khi đang tắt tiếng, worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa
+184 KiB, và vẫn chờ đầu đứng yên. Bộ giữ ảnh bỏ một lần nhìn 2,5 s sau lần hỏi
+(`head_settle::GIVE_UP_US`, như mắt), và xét thời hạn đó trước khi lấy một
+khung và xét lại dưới khóa của nó ngay trước khi ghi ảnh tĩnh, không chỉ ở
+mỗi vòng của luồng: một khung được xử lý sau thời hạn, hay một khung lấy trước
+đó nhưng thu nhỏ xong sau đó, không ghi gì, nên không có ảnh tĩnh nào đến cho
+một lần nhìn đã bị bỏ trong lúc bộ điều phối còn chờ. Khi camera bị từ chối (tắt tiếng, đóng riêng
+tư, giọng nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay.
+
+Thời gian sống của ảnh tĩnh do chính mã của giọng nói giới hạn, với ba lần
+xóa đều có kiểm thử (phán quyết của PM, c7672489157): 15 s sau khi lưu
+(`look_topic::tests::a_look_with_no_frame_is_given_up_and_a_still_is_removed_after_its_time`);
+khi bộ giữ ảnh bị hủy, lúc giọng nói dừng
+(`look_topic::tests::a_still_left_from_before_is_removed_and_none_outlives_the_keeper`);
+và ảnh tĩnh còn sót từ trước (giọng nói bị kill: thư mục runtime được giữ qua
+các lần dừng) bị xóa khi giọng nói khởi động, trước khi mở bus, nên dù mở được
+bus hay không
+(`look_topic::tests::a_still_left_from_before_is_removed_as_the_voice_starts_with_or_without_a_bus`,
+qua `TopicLook::started`, phần khởi động mà `TopicLook::from_environment`
+chạy với bus và các đường dẫn của đèn).
+`ExecStopPost=` của unit sản phẩm cũng xóa nó sau mỗi lần dừng, kể cả khi bị
+kill, nhưng giới hạn này không dựa vào dòng đó: một unit không có dòng ấy vẫn
+có đủ ba lần xóa trên.
+
+Unit sản phẩm: `lamp-voice.service` không còn ẩn thư mục ảnh của mắt
+(`InaccessiblePaths=-/run/lampos-eyes-image`, #10303, được bỏ; lớp ẩn
+`-/dev/ttyACM0` vẫn giữ). Mọi unit khác chạy như một phần của đèn vẫn ẩn nó,
+trừ unit của mắt (ghi tệp) và của lamp-seen (đọc tệp); kiểm thử
+`only_the_eyes_see_camera_images_folder` của lamp-update nay cho giọng nói đứng
+cạnh lamp-seen. Về riêng tư: khi bỏ lớp ẩn, cả unit giọng nói (chạy bằng root,
+kể cả các worker) có thể đọc mọi khung hình trong lúc camera mở; giọng nói chỉ
+đăng ký `camera/image` khi một lần nhìn đang chờ, và chỉ luồng giữ ảnh đọc tệp.
+
+Thời gian (quy tắc 7 của CLAUDE.md): ảnh là khung kế tiếp được chụp sau lần
+đọc thấy đầu đã đứng yên (các khung cách nhau 40 ms), không giải mã hay mã hóa
+với khung vừa giới hạn; khung đầu tiên được ước tính đến trong khoảng 200 ms
+sau lần hỏi, trong lúc đèn đang nói "Let me look.". Con số 200 ms này, cũng như
+khoảng 80 ms từ lúc đầu đứng yên đến khung được chụp ở second-voice.md, là
+**ước tính tính từ mã, chưa đo trên đèn**; chúng vẫn là ước tính cho đến
+khi lần kiểm tra trên đèn bên dưới đo được (từ lần hỏi đến lúc chụp ảnh, theo dòng nhật ký, và
+âm thanh đầu tiên của câu trả lời). Ảnh gửi đi gấp khoảng hai lần số byte
+so với ảnh tĩnh cũ của mắt; chi phí thêm cho việc tải lên của chat chưa được
+đo. Trước khi gộp: một lần kiểm tra trực tiếp trên bản build thử của nhánh
+(`scripts/10242/live.sh` trong lamp-vision-evals, trên lamp-6baf), chủ sản
+phẩm hỏi 3 đến 5 câu "take a look" và chấm mỗi câu đúng hay sai bằng một phím.
+Chi tiết ở [second-voice.md](../second-voice.md) ("A look's picture from
+`camera/image`").
+
+## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
+
+Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín
+công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_FORCED`,
+`LAMP_LOOK_BEFORE_WORDS`, `LAMP_LOOK_OUTLASTS_WORDLESS`,
+`LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`,
+`LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
+`LAMP_LOOK_WAITS_LONGER`.
+Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
+22:56, trên bản cũ) trả lời đúng 64
+trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết quả từng cảnh ở
+[verification/look-train-lamp-6baf-20261209](../verification/look-train-lamp-6baf-20261209/README.md).
+Trong mã, mỗi công tắc vẫn tắt trừ khi được đặt; muốn tắt lại trên một đèn thì
+dùng một drop-in đặt `off`. Lý do và quy tắc của từng công tắc nằm ở dòng của
+nó trong [danh mục tiếng Anh](../switches.md).
+
+Sau đó unit bật thêm hai công tắc (#9680), bên cạnh chín công tắc trên:
+`LAMP_LOOK_ODD_WORDS` (câu hỏi về "this" hay "these" mà tai nghe méo vẫn gọi
+cái nhìn) và `LAMP_LOOK_SAYS_AT_ONCE` (câu bị công tắc ép phải nhìn nghe "Let
+me look." ngay khi lượt hỏi được gửi, không phải sau lời gọi). Bằng chứng là
+các lần chạy bộ thử nhìn trên lamp-6baf ngày 11 Dec: 04:37 với
+`LAMP_LOOK_ODD_WORDS`
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)),
+06:11 với cả hai ([verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md)); số liệu của từng công tắc ở mục
+riêng của nó ở trên.
+
+## Bật hẳn: đợt 5a (11/12/2026)
+
+Quy tắc của chủ sản phẩm ngày 11/12: tính năng ra mắt ở trạng thái bật, không
+còn công tắc. Sáu công tắc sau của lamp-voice trước đây tắt trong sản phẩm, nay
+luôn bật; biến môi trường của chúng không còn được đọc, nên dòng của chúng
+trong [danh mục tiếng Anh](../switches.md) đã được xoá. Bộ kiểm tra phát hành đo
+thay đổi này (Queue #9075). Chỗ nào mã của phần khác vẫn gọi tên (danh sách
+truyền của `process`, worker thứ hai), tên được giữ cùng một hàm đọc luôn trả
+về true, và không gì đọc biến đó nữa.
+
+- **Câu nói đèn đang làm một việc với ánh sáng được kiểm tra** (trước là
+  `LAMP_ACTION_CLAIM_DOING`, #7285): cùng phần kiểm tra lời nói đã làm (luôn
+  bật, công tắc cũng đã bỏ), câu trả lời mà câu đầu nói đang làm một việc với ánh sáng
+  ("Warming that up.") mà không có lời gọi thì bị giữ, hỏi lại một lần rồi nói
+  là chưa làm.
+- **Câu nói đã tắt lời nhắc sức khoẻ được kiểm tra** (trước là
+  `LAMP_NUDGE_CLAIM_CHECKED`, #7878): câu nói lời nhắc đã dừng, hoãn hoặc tắt
+  chỉ đứng được khi có `wellbeing_nudges` đã chạy trong lượt; nếu không, hỏi
+  lại một lần rồi nói là chưa làm.
+- **Tiếng chuông người dùng đã dừng thì dừng hẳn** (trước là
+  `LAMP_RING_STOP_ENDS_IT`, #5258): chuông nhắc việc bị dừng bằng lời "stop",
+  chạm đầu hoặc nút, sau khi đã phát một phần, được giữ lại, không reo lại
+  sau 5 s; chuông bị cắt vì người nói chen vẫn reo lại một lần.
+- **Một lần "yes" cho việc giao** (trước là `LAMP_TASKS_ONE_YES`, #5169): khi
+  có phần tasks, giọng nói luôn truyền `--tasks-one-yes` cho worker:
+  `start_agent_task` được gọi trước khi đọc lại việc.
+- **Kỹ năng tạo ra phải khớp lời đã nghe** (trước là
+  `LAMP_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng tạo
+  bằng giọng nói không có từ nội dung nào chung với câu của người dùng và yêu
+  cầu thì được xét bằng một lời gọi ngắn; câu trả lời "không" rõ ràng sẽ từ
+  chối nó và hỏi lại người dùng.
+- **Sổ đếm trong ngày** (trước là `LAMP_VOICE_DAY_TALLY`, #7347): giọng nói và
+  worker thứ hai đếm, chỉ bằng con số, chi phí suy nghĩ, nghe và nói trong
+  ngày, ở `/var/lib/lampOS/voice/day-tally/tally.json`. Bản build để chạy
+  kiểm thử không bao giờ ghi tệp này.
+
+## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
+
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
+lượt nói của người đã được nhận ra mà hỏi về chính họ (khung câu hỏi
+có/không "có … không" được bỏ trước: "bạn có biết gì về tôi không?" như "bạn
+biết gì về tôi") ("about me", "who am
+I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
+tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
+họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
+tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
+`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
+dòng thread với `LAMP_MEMORY_ABOUT_ME_THREADS` của lamp-memory, bật trong sản phẩm
+(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact), trong 4.096
+byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
+thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
+tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
+fits, never list them", mô hình bỏ qua điều được hỏi ở cả hai câu của ROW
+te1211e: của priscilla không nói nghề, cũng không nói con mèo Clementine dù ghi
+chú có; của rafael kể gia đình mà không nói môn hoá, nữ hộ sinh hay bass), từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
+byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
+khác; lượt không ai được nhận ra thì như trước. Tắt
+thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
+các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
+được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
+một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
+không nằm trong lần tìm nào, 3 đến từ một câu "what do you know about me?" không
+tìm gì vì không còn từ nội dung, và 3 từ một câu "sum me up" chỉ tìm "sum"
+(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). ROW của đêm 1211
+(bật so với tắt) quyết định có giữ bật hay không.
+
+### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
+
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`, ghi
+chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
+(`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
+`ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
+dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
+không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
+thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
+của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
+một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần trong giới hạn
+của lần tìm, nên lượt đó có thể chờ gấp đôi giới hạn ấy (120 ms với 60 ms của
+sản phẩm) trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
+này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
+memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
+`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
+tắt) quyết định có giữ bật hay không.
+
+## Tới 24 dòng về chính mình (#9388, `LAMP_MEMORY_ABOUT_ME_MORE`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`, hàng
+ON của art 1208m), chỉ được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật
+(ở đó đang bật); lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
+không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
+thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
+nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
+đuôi bị cắt. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
+gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k một người có 11
+tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
+(memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
+15/16. Chỗ 3.594 byte của ghi chú (3.735 trước khi lời dẫn hỏi tên từng điều cụ
+thể) chứa khoảng 17 dòng 160 ký tự kèm lúc nói, và
+khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
+1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
+khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
+
+## Cả các dòng fact và chuyện đang diễn ra (#9774, `LAMP_MEMORY_ABOUT_ME_THREADS`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`), chỉ
+được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật (ở đó đang bật);
+lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_threads=on`
+trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 24
+(`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu lực
+mà chính người đó đã nói và không có ngày hết hạn (strength `said`, không có
+`expires`, và chính lời của fact cũng đọc ra là `said` theo
+`strength::Strength::of`, như mọi đường đọc gắn nhãn một dòng, kiểm trước
+giới hạn 24, nên một fact ban đêm xếp `said` mà đọc ra "might move to Hue" hay
+"will start piano" cũng bị bỏ; không bao giờ là `plan`, `maybe` hay fact chỉ
+đúng tới một ngày;
+kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
+(`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
+họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
+giọng nói cắt các dòng thread trước, rồi tới các dòng fact; không bao giờ là đích của một lời sửa (chỉ điều đã
+giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người ta kể về mình (nghề,
+con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
+`about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON
+đêm 1208m (bản dump id), 17 trong 41 dòng được hỏi chỉ tới được một dòng
+`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread ngay sau 24
+dòng (chỉ thread, trước khi có fact) thì 33 trong 41 nằm trong câu trả lời, và
+đủ mọi dòng của câu hỏi ở 7 trong 13 câu (2 khi tắt; memory-builder
+`score-v2/aboutme14/sim2.py`, `why.py`); bên cạnh một bản tóm tắt 1.500 byte
+(các lượt đó không có bản tóm tắt nào) thì 25 trong 41 và 5 trong 13, khi tính
+lúc nói đúng như đèn viết (`sim3b.py`; sim2 tính phẳng 22 byte mỗi dòng nên ra
+31). Với fact đứng trước (tính mọi fact, trường hợp xấu nhất cho thread vì bản
+dump không có strength; lúc nói tính theo mô hình đã kiểm của
+`aboutme-facts/sim.py`): 30 trong 41 và 6 trong 13 câu với 3.594 byte chỗ trống
+(33 và 7 khi thread đứng ngay sau 24 dòng), và 22 trong 41 và 2 trong 13 bên
+cạnh một bản tóm tắt 1.500 byte (2.094 byte chỗ trống; 25 và 5 khi thread đứng
+ngay sau; memory-builder `score-v2/aboutme14/sim3b.py`, `sim3b.txt`): fact
+chiếm chỗ của thread, nhiều hơn khi có bản tóm tắt hằng đêm. Bản tóm tắt hằng
+đêm hiện chưa bật trong sản phẩm.
+
+Các dòng fact đến từ ROW về chính mình te1211e trên Alex (art 6618e66b9f,
+kit-corpus17f out-rowbatch-1332594352 priscilla và out-rowbatch-1522414352
+rafael, hàng ON, 2 trong 2 câu): ghi chú kể 24 và 34 dòng, dùng 2.406 và 3.138
+byte chỗ dành cho các dòng (trong đó 1.408 và 1.727 byte chữ của dòng, tức
+`bytes_told` trong journal), nhưng không dòng nào trong 31 và 28 fact còn hiệu
+lực của họ; các dòng được hỏi
+về nghề, gia đình, ban nhạc (kế toán, con trai học kiến trúc; giáo viên hoá, vợ
+là nữ hộ sinh, chơi bass) chỉ nằm trong fact hoặc trong thread ngoài 12 dòng mới
+nhất, và cả hai câu trả lời bỏ qua điều được hỏi: của priscilla nói "a little
+firm on Calder Street" mà không nói nghề, của rafael kể gia đình (Mateo, Sofi,
+Lena) mà không nói môn hoá, nữ hộ sinh hay bass.
+Chạy lại trên hai bản dump đó với số byte của từng dòng (không lưu chữ; lần chạy
+lại cho đúng id và số byte đèn đã kể), ghi chú tới được các lần nói được hỏi 6
+trên 6 khi có fact, so với 5 trên 6 khi không có (priscilla 2/3 → 3/3, rafael
+3/3 → 3/3, tính theo lần nói: khi không có fact, 4 lần chỉ tới qua một dòng hồ
+sơ từ cùng lần nói đó, và không dòng fact được hỏi nào được kể; khi có fact,
+các dòng fact đó và thread mới nhất, tên con mèo) trong 46 và 47 dòng, dùng 3.587 và 3.503 trên 3.594 byte chỗ dành cho các
+dòng; thread ngoài 12 dòng mới nhất vẫn không được kể (memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt`,
+`rafael.txt`, hàng `A0/24`). Lần chạy lại tính mọi fact: bản dump không có
+strength hay ngày hết hạn nên không loại được `plan` hay `maybe`. Bớt fact đi
+không làm mất dòng cần kể nào còn lại: khi tính mọi fact và không giới hạn 24
+(hàng `A0`) chúng vẫn vừa hết, và các dòng kể khi ít fact hơn là một dãy con
+của các dòng đó, nên mỗi dòng không kết thúc muộn hơn. Các fact cần kể là lời chính
+người đó nói về mình ("I'm an accountant", "I teach chemistry"), mà ban đêm
+xếp là `said` (`voice::nightly_prompt`: A "plan" or "maybe" is not done or
+booked.); chưa đo. Kiểm thử trong
+`summaries::tests::about_me_threads_adds_the_persons_newest_thread_lines_after_the_others`,
+`about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads` và
+`remember::tests::an_about_me_fact_line_is_told_without_when_it_was_said`. Tắt
+thì như trước, từng byte.
+
+## "next <thứ>" là thứ đó của tuần sau (#9674, `LAMP_NEXT_WEEKDAY_NEXT_WEEK`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`); chỉ
+chuyển cho tuyến thoại thứ hai, tuyến của sản phẩm
+(`process::next_weekday_worker_environment`; tuyến Gemini Live giữ 8 đến 14 ngày
+và mô tả `remember` trong giới hạn 1.024 byte của Live). Khi bật,
+"next <thứ>" (tiếng Anh) là thứ đó của tuần kế tiếp, tuần tính từ thứ Hai đến
+Chủ nhật, cách 1 đến 13 ngày (`remember::dates::next_weekday_ahead`), giống cách
+đọc "thứ <x> tuần sau". Chỉ khác với khi tắt nếu thứ được nhắc là ngày nói hoặc
+sớm hơn trong tuần: nói vào thứ Năm, "next Wednesday" là 6 ngày sau (tắt: 13),
+"next Thursday" 7 ngày (tắt: 14), còn "next Friday" vẫn 8 ngày; nói vào Chủ
+nhật, "next Monday" là ngày hôm sau. Một quy tắc cho mọi nơi đọc nó: ngày ghi vào
+dòng đã kể (`LAMP_TOLD_DATES`), vào điều được giữ và ngày
+`on` của sự việc được giữ (`remember::on::names_the_day`, `LAMP_MEMORY_EVENTS`); mô tả của `remember`
+cũng nói quy tắc này (`remember::on::NEXT_WEEK_DESCRIBED`) để ngày mô hình đưa
+khớp với phần kiểm tra. Với những dòng đó, `on` của sự việc, và các dòng hỏi
+lại và dòng sự việc của nó, sớm lên một tuần. Nhắc việc và hẹn giờ không dùng
+nó: lịch nhận ngày do mô hình đưa. Tắt thì 8 đến 14 ngày và mô tả như trước.
+
+Số liệu (đêm 11-12/12, nhánh ON, art te1211c): "next Wednesday" của oswin-a42.p1
+nói hôm thứ Năm 3/12 được kể là "(Wed 16 Dec)" và trả lời "Next Wednesday, the
+16th, at two."; "next Friday" của eamon-a42.p1 nói hôm thứ Sáu 4/12 thành "(Fri
+18 Dec)", trả lời "Wednesday the eighteenth"; bộ kiểm muốn ngày 9 và 11/12 (câu trả lời: memory-builder
+`kit-corpus17f/out-rowbatch-2247001536/answers.tsv` và `out-rowbatch-0250551536/answers.tsv`). Bộ
+kiểm cũng ủng hộ cách đọc này: chính tobias-w01 nói "next Wednesday afternoon at two, so
+six days from now".
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
+## Codex và Claude Code chạy trực tiếp (#9646, #9647)
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+
+## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
+
+Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy
+luôn luôn, cùng luật từ chưa xong (`unfinished_words`, công tắc của nó đã bỏ ở #10512). Các từ nghe được đến lúc
+đó mà MỞ ĐẦU câu bằng "when", "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ
+(`unfinished_words::SAY_PHRASE_MOST`), phía trước chỉ có lời chào, tên đèn hoặc từ đệm
+(ví dụ "Hey Lamp, when I say ocean,"), được coi là chưa nói xong, loại `say_trigger`.
+Luật đọc cả câu đến lúc đó (mọi đoạn, vì mỗi lần ngừng từ 300 ms trở lên là một đoạn
+mới), không chỉ đoạn cuối; một kết quả chưa phải bản cuối được thay bằng kết quả tiếp
+theo. Câu nói việc cần làm trước ("Flash the light when I say
+party.") là câu đủ, không chờ thêm, kể cả khi có khoảng ngừng trước "when". Nếu trong
+các từ sau "say" có dấu phẩy, ";", ":", "!" hoặc "?" (kể cả nằm trong ngoặc kép) và sau
+đó còn từ khác thì việc cần làm đã được nói ("When I say night, lights off."), nên câu
+không bị giữ. Dấu "." không tính, vì dịch vụ chuyển giọng nói thành chữ hay đặt dấu chấm
+ở cuối mỗi đoạn. Luật chỉ áp
+dụng cho tiếng Anh. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
+(`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
+Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
+
+Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) bị cắt ở dấu phẩy
+(`kit-10046-report/gap-1211-hermes-rest.md:24`), với khoảng ngừng 0,28–0,44 s trên
+các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
+nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS (ElevenLabs, kit-10046/clips/render.sh); khoảng ngừng
+của người thật có thể khác, và việc 1,3 s đủ phủ khoảng ngừng chưa được đo trên đèn.
+Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có các dấu
+đó ("When I say night lights off.", hoặc "When I say ocean." rồi "Lights off." thành
+một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
+`request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
+Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+### Nhận biết người đang nói bằng hình ảnh (#10529)
+
+`lamp-eyes` luôn loại mẫu có khoảng cách giữa hai mắt lệch từ 30% so với
+trung vị của cửa sổ. Không ghép hai mẫu qua khoảng trống này. Nếu loại hơn
+một mẫu hoặc còn dưới năm mẫu, kết quả là `unknown`. Trong chế độ ổn định,
+nếu một mẫu đứng yên lệch trên 5% so với cả hai mẫu kề và hai mẫu kề khớp
+nhau trong phạm vi 5%, hệ thống ghép hai mẫu kề. Khi đó cần ít nhất bốn
+cặp ổn định để kết luận `yes`. Hai quy tắc này không còn công tắc riêng.
+
+### Nhìn người đang được trả lời (#10529)
+
+Khi có dữ liệu người nói và `voice/state`, mắt chọn một người duy nhất
+được ghi nhận đang nói ít nhất ba lần trong mười giây trước câu trả lời.
+Thân đèn giữ hướng nếu mất dấu người đó. Nếu thiếu dữ liệu hoặc có nhiều
+người đủ điều kiện, đèn vẫn dùng cách chọn khuôn mặt gần như bình thường.
+Hành vi này không còn công tắc riêng.
+
+### Dọn 12 tùy chọn thử nghiệm (#9075)
+
+Đèn không giữ lượt sau khi kết thúc hoặc chuyển tiếng gọi sang câu kế tiếp.
+Giọng nói không thêm nhận xét về nét mặt, hoạt động, tên đã lưu hay gợi ý
+hỏi tiếp. Tin tác vụ dùng thời hạn trả lời thông thường, không kể lại tin cũ
+hay thêm tên máy và tài khoản. Khi thiết lập, đèn không hỏi về biểu cảm.
+
+### Đèn vòng khi ngủ hoặc tắt micrô (#10592)
+
+Khi có đèn vòng và bus, ứng dụng vẫn đọc và đổi trạng thái đèn lúc tắt
+micrô. Màu mới chỉ hiện khi đèn thức, không che tín hiệu riêng tư. Ban đêm,
+đèn vòng dùng trạng thái ngủ còn hiệu lực từ Expression khi đèn cá nhân đã
+tắt. Chỉ khi bộ bảo vệ tắt micrô sau lỗi khởi động lại, mặt ngủ mới sáng màu
+hổ phách bốn giây mỗi phút. Người dùng tự tắt micrô sẽ không thấy tín hiệu này.
+
+## Giữ phần cuối câu nói nhỏ (#10529)
+
+Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất có thể
+mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
+Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
+
+## Nhịp thở chung (#10529)
+
+Khi chạy, `lamp-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
+Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
+tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+
+## Mức năng lượng (#10529)
+
+Khi người dùng đã chọn mức năng lượng, đèn giữ nguyên mức đó. Nếu chưa chọn, dịch vụ
+đám mây có thể ước tính mức năng lượng từ lời mô tả nhân vật đã lưu.
+
+### Đối chiếu tín hiệu gọi tên (#10612)
+
+Bộ xử lý không còn dùng điểm gần giống tên để bác tín hiệu khác hay thay
+từ mở đầu. Điểm 0,86 không bác tín hiệu khác và cũng không đạt ngưỡng
+0,95 để xét độ gần. Mức tăng âm phải nằm trong khoảng từ 1,5 giây trước
+đến 0,3 giây sau tiếng gọi hợp lệ. Các ví dụ cũ về ngoại lệ 0,999 chỉ
+mô tả phiên bản trước.

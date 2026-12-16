@@ -48,7 +48,7 @@ LOOP = r"""  *"actions/runs?event=push&head_sha="*) cat "$FAKE_DIR/lv-runs.txt" 
   *actions/runs/*/jobs*cancelled*) a="$*"; n=${a#*actions/runs/}; n=${n%%/*}; cat "$FAKE_DIR/cancelled-$n.txt" 2>/dev/null; exit 0 ;;
 """
 FAKE_GH = test_red_checks.FAKE_GH.replace('case "$*" in\n', 'case "$*" in\n' + LOOP, 1)
-OTHER = "lampOS/crates/x/src/other.rs"
+OTHER = "os/crates/x/src/other.rs"
 # The macOS job of train 940, and a train's checks with it cancelled and nothing else red.
 SIM = "lampOS virtual lamp — lamp-sim builds and tests on macOS arm64"
 CANCELLED = ARM_CHECKS + [check(SIM, conclusion="CANCELLED")]
@@ -56,7 +56,7 @@ CANCELLED = ARM_CHECKS + [check(SIM, conclusion="CANCELLED")]
 CLIPPY = "lampOS — clippy, every crate and target (x86 Linux)"
 # A train that failed to compile: its checks, and its failed job's log as GitHub serves it (a time on each line).
 RED = [check("build and test", conclusion="FAILURE"), check("clippy")]
-TASK = "lampOS/crates/y/src/task.rs"
+TASK = "os/crates/y/src/task.rs"
 ERROR = "error[E0004]: non-exhaustive patterns: `Made::Never` not covered"
 COMPILE_LOG = ("2026-11-15T17:38:39.9000000Z    Compiling lamp-y v0.1.0\n"
                "2026-11-15T17:38:40.1000000Z %s\n"
@@ -232,7 +232,7 @@ class OnlyACancelledJob(Loop):
         self.assertNotIn("stopping for the first builder", out)
         # A later train with only a cancelled job is the first again: cut again once, not stopped at once.
         self.git("fetch", "-q", "origin")
-        self.pr(9, ["lampOS/crates/x/src/third.rs"], base=self.rev("origin/lamp-voice"))
+        self.pr(9, ["os/crates/x/src/third.rs"], base=self.rev("origin/lamp-voice"))
         self.ready(9)
         self.train(3, CANCELLED)
         self.train(4, CANCELLED)

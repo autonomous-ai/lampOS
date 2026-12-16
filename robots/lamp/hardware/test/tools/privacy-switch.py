@@ -12,21 +12,21 @@
 # on the bus, from the part that owns it, with `lamp-bus tap` (only listens):
 #
 #   switch   controls/state .privacy.muted   lamp-controls, chip 1 line 9
-#            (lampOS/crates/msgs/src/controls.rs, ControlsState/PrivacySwitch;
-#            lampOS/docs/privacy-switch.md). Needs LAMP_PRIVACY_CONTROLS=on,
+#            (os/crates/msgs/src/controls.rs, ControlsState/PrivacySwitch;
+#            os/docs/privacy-switch.md). Needs LAMP_PRIVACY_CONTROLS=on,
 #            the product's route; without it controls/state has no `privacy`
 #            and the step is not_checked.
 #   mic2     the voice microphone: mic2/audio blocks arriving (only with
 #            LAMP_BUS=on and LAMP_BUS_AUDIO=on), or the voice's capture lease
-#            voice/privacy .permitted, fresh (lampOS/crates/msgs/src/
+#            voice/privacy .permitted, fresh (os/crates/msgs/src/
 #            privacy.rs, MicrophonePrivacy). Open = audio arrives or the
 #            lease permits; silent = neither.
 #   mic1     the room microphone: ears/level arriving, ten a second while
-#            lamp-ears captures (lampOS/crates/msgs/src/ears.rs, RoomSound).
+#            lamp-ears captures (os/crates/msgs/src/ears.rs, RoomSound).
 #            Under the privacy route Ears captures only under the voice's
 #            lease, so a closed switch stops it.
 #   camera   diagnostics from `eyes`, fact camera=open|closed|not opening|
-#            failed, once a second (lampOS/docs/eyes.md, "When the camera is
+#            failed, once a second (os/docs/eyes.md, "When the camera is
 #            open"); the eyes close the camera on the voice's no, or 1.5 s
 #            after its last yes.
 #

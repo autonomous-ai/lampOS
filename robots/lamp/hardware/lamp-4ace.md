@@ -21,7 +21,7 @@ design files are theirs to change.
 | 2 | Reset button | header pin 37, chip 0 line 100 | Not read by lampOS; not checked | In the design: pin 37, held 5 s. Not said whether lamp-4ace has one; still to check by hand |
 | 3 | Mic privacy slide switch | header pin 11, chip 1 line 9, low = muted | Reads high (unmuted); the owner did not mention one | On header pin 11, as designed |
 | 4 | Head pads (TTP223) | two of lines 37, 96, 97, 98; pull-up, rest high, a touch is the falling edge | Lines **37 and 96** answer a touch; read with pull-down they rest **low and go high** on a touch | Two pads per lamp, on two of header pins 27, 29, 31, 33, found at start; the older list of four pads was wrong. Not answered: active-high or low on this unit (it is high, as measured) |
-| 5 | Base strip (MPR121) | all 12 electrodes register at the bench; per-unit thresholds in `/var/lib/hal/mpr121.factory.json` | Ten answer a finger: 0-3, 5-7, 9-11. **E4 and E8 never did**, and their charge currents are 31 where the others are 41 to 57. The per-unit file is gone (the old software was removed); the chip still holds touch 6 / release 4 on every electrode (`lampOS/deploy/lamp-4ace/mpr121-registers-20261014.txt`) | **E4 and E8 are faulty**, not disabled on purpose. Sensing through the 3D-printed shell is uneven; the team wants a calibration for each pad and a uniform touch surface with the electrodes right behind it. Thresholds are set per lamp |
+| 5 | Base strip (MPR121) | all 12 electrodes register at the bench; per-unit thresholds in `/var/lib/hal/mpr121.factory.json` | Ten answer a finger: 0-3, 5-7, 9-11. **E4 and E8 never did**, and their charge currents are 31 where the others are 41 to 57. The per-unit file is gone (the old software was removed); the chip still holds touch 6 / release 4 on every electrode (`os/deploy/lamp-4ace/mpr121-registers-20261014.txt`) | **E4 and E8 are faulty**, not disabled on purpose. Sensing through the 3D-printed shell is uneven; the team wants a calibration for each pad and a uniform touch surface with the electrodes right behind it. Thresholds are set per lamp |
 | 6 | Environment sensor | optional; declared but disabled | A **SEN63C is fitted and measuring** (I2C bus 0, 0x6B) | Fitted in the pro builds, inside the lamp in a thermally insulated housing, meant to measure the room: temperature, humidity and air. Still open: at 33 °C at the sensor it may read warmer than the room; not yet compared with a thermometer in the room |
 | 7 | Camera microphone | not selected: near-digital silence, needs repair | Two channels at 22.05 kHz, 8 bits; the left is silent, the right faint (RMS 0.71 of 127) | As the design says |
 | 8 | Touch controller GT9271 | not in the design | Declared in the board's device tree on I2C bus 5 at 0x14; no driver bound and a read failed | Not in this lamp; the team did not know where it came from. It comes from the Orange Pi image's device tree, not from anything fitted |
@@ -35,7 +35,7 @@ a row for it and the pins are measured again.
 
 1. **Echo.** The voice microphone hears the lamp's own voice about as loudly
    as a person, on a clock of its own, so a person speaking over the lamp
-   is missed about half the time (`lampOS/docs/duplex-listening.md`). On the
+   is missed about half the time (`os/docs/duplex-listening.md`). On the
    new board: are the voice microphone and the speaker on one audio chip and
    one clock, is there a loopback of the speaker's signal to use as the echo
    reference, and can the voice microphone sit farther from the speakers or

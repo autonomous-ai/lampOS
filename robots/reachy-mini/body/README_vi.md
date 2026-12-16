@@ -3,7 +3,7 @@
 Hồ sơ Reachy Mini đặt `program` trong bảng `[body]` thành
 `/opt/lampOS/robots/reachy-mini/body/main.py`. Chạy chương trình thay cho
 tiến trình điều khiển qua cổng nối tiếp. Dùng Python 3.11 trở lên với
-`lampOS/sdk/python`, NumPy, SciPy và `reachy-mini==1.16.0`. Đặt `lamp-bus`
+`os/sdk/python`, NumPy, SciPy và `reachy-mini==1.16.0`. Đặt `lamp-bus`
 trong PATH của dịch vụ. Cần có trình nền Pollen trên máy, quyền truy cập
 bus của người dùng lampos và thư mục `/run/lampos-body`. Dùng dịch vụ
 kiểu simple, khởi động lại khi lỗi và tắt watchdog. Dịch vụ cài đặt quản lý

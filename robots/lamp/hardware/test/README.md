@@ -4,7 +4,7 @@ The hardware side's bench scripts for production testing
 ([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)), ported to V2
 lamps one at a time ([#1764](https://github.com/autonomous-ai/lampOS/issues/1764),
 item 3). How the hardware side works, and the stress tests these serve, are in
-[lampOS/docs/hardware-process.md](../../../../lampOS/docs/hardware-process.md).
+[os/docs/hardware-process.md](../../../../os/docs/hardware-process.md).
 Every limit here is a proposal until the hardware lead approves it.
 
 ## `tools/burn-in.sh`: memory, storage and board heat
@@ -53,7 +53,7 @@ could not run is `not_checked`, never a pass.
 bash tools/make-prompts.sh prompts          # once, on a Mac: the spoken prompts (not committed)
 scp -r prompts tools orangepi@<lamp>:/tmp/
 ssh orangepi@<lamp> 'sudo mkdir -p /var/lib/lamp-test/factory && sudo cp -r /tmp/prompts /tmp/tools /var/lib/lamp-test/'
-# steps.sh from lampOS/deploy/factory/ goes to /var/lib/lamp-test/factory/steps.sh
+# steps.sh from os/deploy/factory/ goes to /var/lib/lamp-test/factory/steps.sh
 lamp-lock.sh <lamp> run <builder> <session> routine -- \
   ssh -t orangepi@<lamp> sudo python3 /var/lib/lamp-test/tools/routine-run.py --unit-id <lamp>
 ```

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test check.test.mjs",
-    "check": "node check.mjs ../../../lampOS"
+    "check": "node check.mjs ../../../os"
   },
   "engines": { "node": ">=22" },
   "dependencies": {

@@ -1,7 +1,7 @@
 # Test cases and the traceability matrix
 
 How each check in the production coverage matrix
-(`lampOS/production/matrix-v0.toml`, #1785) is run, and what is ready today.
+(`os/production/matrix-v0.toml`, #1785) is run, and what is ready today.
 Kept by `hw-first`; every limit, fixture and stop is a proposal until the
 hardware lead approves it.
 
@@ -12,8 +12,8 @@ hardware lead approves it.
 | `traceability-v0.md` | its output: check → case → script, limit → ready or not. Generated; never edited by hand |
 
 ```sh
-python3 rtm.py --matrix lampOS/production/matrix-v0.toml --check      # a mandatory check with no case fails
-python3 rtm.py --matrix lampOS/production/matrix-v0.toml --out traceability-v0.md
+python3 rtm.py --matrix os/production/matrix-v0.toml --check      # a mandatory check with no case fails
+python3 rtm.py --matrix os/production/matrix-v0.toml --out traceability-v0.md
 ```
 
 ## How a hardware builder runs a case

@@ -4,16 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 When your person says **"open the lamp dashboard"**: open `goals/index.html` from this repo in their browser (`open goals/index.html` on a Mac, `xdg-open goals/index.html` on Linux). It reads the newest `goals/Goals.md` by itself; nothing else is needed.
 
-A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
+A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## Rust workspace
 
 Start in the repository root. Rustup selects the pinned toolchain when you
-enter `lampOS/` and run Cargo. On Debian or Ubuntu install `build-essential`,
+enter `os/` and run Cargo. On Debian or Ubuntu install `build-essential`,
 `pkg-config`, `clang`, `libclang-dev` and `libasound2-dev` for native builds.
 
 ```sh
-cd lampOS
+cd os
 cargo build --workspace --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -25,20 +25,20 @@ For a focused check, replace `--workspace` with a package selector such as
 any skipped coverage. Portable tests on macOS leave Linux ARM64 and physical
 interaction checks to the appropriate runners and devices.
 
-Read [the workspace rules](lampOS/AGENTS.md), [architecture](lampOS/docs/architecture.md)
-and [joining guide](lampOS/docs/joining.md) before changing the runtime.
-The [developer guide](lampOS/dev/README.md) supplies the root tutorial.
-After editing the guide or its generator, run `python3 lampOS/dev/root_readme.py`
+Read [the workspace rules](os/AGENTS.md), [architecture](os/docs/architecture.md)
+and [joining guide](os/docs/joining.md) before changing the runtime.
+The [developer guide](os/dev/README.md) supplies the root tutorial.
+After editing the guide or its generator, run `python3 os/dev/root_readme.py`
 from the repository root and check the generated `README.md`.
 
 ## Development rules
 
 1. **Update docs on code change** — Keep behavior, APIs, and architecture in
-   sync with the implementation. Runtime documentation lives in `lampOS/docs/`.
+   sync with the implementation. Runtime documentation lives in `os/docs/`.
 2. **Comments in English** — Project standard.
 3. **Code is the single source of truth** — Docs reflect code, not the other way around.
 4. **Do not commit binary artifacts** — Keep local build output out of Git.
-5. **Use the pinned Rust toolchain** — Run Cargo from inside `lampOS/`.
+5. **Use the pinned Rust toolchain** — Run Cargo from inside `os/`.
 6. **Verify the affected crates** — Check formatting, run Clippy with warnings
    as errors, and run the relevant tests. See [Rust workspace](#rust-workspace).
 
@@ -92,8 +92,8 @@ When the user explicitly says to commit:
 
 **Exception for lampOS builders (the owner, 2026-10-15 19:36: "change it!",
 after being told builders stopped at every commit waiting for a person).** A
-lampOS builder (a session working as a builder named in `lampOS/builders/`,
-as `lampOS/docs/joining.md` describes) **may commit and push its own branches
+lampOS builder (a session working as a builder named in `os/builders/`,
+as `os/docs/joining.md` describes) **may commit and push its own branches
 without asking**: `<name>/*` and `lamp-<name>`, once the change passes its gate
 (the checks its task and role file name). The rest of this section still
 holds for it: one-line messages, the exact files only, never `git add -A`. It
@@ -148,7 +148,7 @@ Rules:
 **Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
 permission for normal work"; 2026-12-13 09:05: "The team should never go to
 me. They should go to you and you approve it.").** A lampOS builder (a session
-working as a builder named in `lampOS/builders/`, as `lampOS/docs/joining.md`
+working as a builder named in `os/builders/`, as `os/docs/joining.md`
 describes) **does not ask the owner**. It may `ssh` to its team's test lamp
 for its own reviewed work under the lamp's lock, with no one's yes, as
 joining.md's "How we work, every team" says. Anything beyond that (another

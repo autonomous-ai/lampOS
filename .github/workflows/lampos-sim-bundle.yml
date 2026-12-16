@@ -1,7 +1,7 @@
 name: lampOS virtual lamp bundle
 
 # The virtual lamp as binaries a developer downloads and runs with no Docker
-# (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-phonon, lamp-ears,
+# (os/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-phonon, lamp-ears,
 # lamp-name, lamp-tasks, lamp-schedule, lamp-expression and lamp-controls, with a lamp's built-in skills, for
 # Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
 # When a kit release (tag lampos-kit-*) is published, the two bundles and their .sha256 are built
@@ -11,18 +11,18 @@ on:
   push:
     branches: [lamp-voice, main]
     paths:
-      - 'lampOS/crates/sim/**'
-      - 'lampOS/dev/bridge/**'
-      - 'lampOS/crates/ears/**'
-      - 'lampOS/crates/name/**'
-      - 'lampOS/tools/native-sim*.sh'
-      - 'lampOS/tools/mujoco/**'
+      - 'os/crates/sim/**'
+      - 'os/dev/bridge/**'
+      - 'os/crates/ears/**'
+      - 'os/crates/name/**'
+      - 'os/tools/native-sim*.sh'
+      - 'os/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'lampOS/tools/native-sim*.sh'
-      - 'lampOS/tools/mujoco/**'
+      - 'os/tools/native-sim*.sh'
+      - 'os/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   workflow_dispatch:
     inputs:
@@ -84,12 +84,12 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('lampOS/Cargo.lock') }}
+          key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-bundle-${{ matrix.platform }}-
       - name: native-sim.sh takes only a kit release's bundle, checked
-        run: bash lampOS/tools/native-sim-test.sh
+        run: bash os/tools/native-sim-test.sh
       - name: build (release)
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
             -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name -p lamp-tasks \
@@ -98,7 +98,7 @@ jobs:
           cargo build --release --locked -p lamp-cloud --example forwarder
           cargo build --release --locked -p lamp-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit
-        working-directory: lampOS
+        working-directory: os
         run: |
           bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
           cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
@@ -111,10 +111,10 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: |
           git lfs pull --include robots/lamp/hardware/cad/glb/lamp.glb
-          python -m venv "$RUNNER_TEMP/mj" && "$RUNNER_TEMP/mj/bin/pip" install -q -r lampOS/tools/mujoco/requirements-build.txt
-          "$RUNNER_TEMP/mj/bin/python" lampOS/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
-          bash lampOS/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
-          bash lampOS/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
+          python -m venv "$RUNNER_TEMP/mj" && "$RUNNER_TEMP/mj/bin/pip" install -q -r os/tools/mujoco/requirements-build.txt
+          "$RUNNER_TEMP/mj/bin/python" os/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
+          bash os/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
+          bash os/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:

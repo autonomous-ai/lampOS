@@ -6,12 +6,12 @@ on:
   pull_request:
     branches: ['lamp-voice', 'main']
     paths:
-      - 'lampOS/crates/schedule/tests/release_pair*'
-      - 'lampOS/crates/schedule/tests/release_pair/**'
-      - 'lampOS/crates/tasks/tests/release_pair*'
-      - 'lampOS/crates/tasks/tests/release_pair/**'
-      - 'lampOS/crates/voice/tests/release_pair*'
-      - 'lampOS/crates/voice/tests/release_pair/**'
+      - 'os/crates/schedule/tests/release_pair*'
+      - 'os/crates/schedule/tests/release_pair/**'
+      - 'os/crates/tasks/tests/release_pair*'
+      - 'os/crates/tasks/tests/release_pair/**'
+      - 'os/crates/voice/tests/release_pair*'
+      - 'os/crates/voice/tests/release_pair/**'
       - '.github/workflows/lampos-state-pair.yml'
   workflow_dispatch:
 
@@ -47,10 +47,10 @@ jobs:
           path: |
             /github/home/.cargo/registry
             /github/home/.cargo/git
-            lampOS/target
+            os/target
           key: lampos-state-pair-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: fetch the exact published artifacts
         shell: bash
@@ -77,7 +77,7 @@ jobs:
           find /tmp/pair-artifacts -type f -print0 | sort -z | xargs -0 sha256sum \
             > /tmp/pair-output/downloaded.sha256
       - name: execute the published writers and opposite readers
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         env:
           LAMP_COMPAT_OUTPUT: /tmp/pair-output
