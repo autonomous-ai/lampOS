@@ -81,7 +81,7 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
-Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Vì cả hai dịch vụ Store mặc định bật, quá trình đổi tên dừng nếu gặp `LAMP_SKILLS_STORE=off`, khai báo mâu thuẫn hoặc tệp cài đặt không nhận diện được. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
+Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
 
 Khi `/etc/asound.conf` thay đổi, trình cập nhật khởi động lại dịch vụ giọng nói theo target đã cài. Nếu tệp không đổi, trình cập nhật dùng cùng tên dịch vụ để bỏ qua lần khởi động lại. Thông báo thử khởi động lại phần thân dùng tên thực tế trên cả hai phiên bản. Trước khi chuyển, trình cập nhật chạy đúng chương trình kiểm tra kỹ năng trong từng thư mục bản dựng (`lamp-skills` hoặc `pai-skills`). Nếu thiếu chương trình của bản mới, quá trình chuyển sẽ dừng.
 
@@ -348,3 +348,45 @@ mục tìm kiếm và cài đặt chung. Vẫn kiểm tra sự hiện diện và
 của cơ sở dữ liệu, dữ liệu từng người, các tầng, liên kết khuôn mặt và
 tình trạng thực của sản phẩm. Bản sao lưu, bước sao chép, xác nhận và
 khôi phục vẫn phải khớp từng byte.
+
+Với 8474 (mức 8, 40 tệp unit tĩnh) và 9980 (mức 10, 41 tệp), cũng chạy
+`preflight` trước khi tự nâng cấp. Máy thử xác định unit thiếu từ danh sách
+đã chốt, chỉ thêm liên kết kích hoạt cho unit mới mà trình cài đặt bật,
+từ chối xung đột và giữ trạng thái bật trước đó. Slice cha vẫn là tệp
+thật. Ghi riêng kết quả tự nâng cấp và kết quả chuyển bản sản phẩm.
+
+Với máy thử chưa có hồ sơ, chỉ tạo cặp tệp rô-bốt mặc định và dấu bộ phận
+sau khi xác nhận bản sao dữ liệu riêng khớp từng byte, trước khi cho dịch
+vụ chạy. Nếu ghi hồ sơ thất bại, dịch vụ vẫn bị chặn. Bỏ bản máy thử đó.
+Kết quả khôi phục 21233 không áp dụng cho các bản cũ này.
+
+Khi chạy trên máy thử mới, ghi các tệp `exit-note.conf` của sản phẩm vào
+nhật ký cùng với unit. systemd cũng đọc cấu hình từ bí danh. Chỉ thu hồi
+tệp cũ có mã băm đã chốt và cài tệp mới dưới tên unit chính. Khi quay lại
+thì trả tệp gốc về chỗ cũ. Giữ nguyên tệp của trình cập nhật và khôi phục.
+
+### So sánh hai lần khởi động máy thử
+
+Dùng hai bản sao ARM64 cô lập từ cùng một ảnh, một bản chạy 21233 trước
+khi chuyển và một bản khởi động lại sau khi chuyển sang 21436 có chữ ký.
+Ở cùng thời điểm sau khởi động (60 và 90 giây), chạy
+`guest-forward capture > baseline.json` trên 21233 và
+`guest-forward compare < baseline.json` trên máy còn lại. Chỉ chuyển bản
+ghi tương ứng. Vẫn cần dấu máy thử, mã băm bản ký và dữ liệu giả như trên.
+Bản ghi không chứa thông báo trạng thái, giá trị môi trường hay khóa.
+
+Mỗi dòng ghi tên và trạng thái unit cũ, tên và trạng thái unit mới rồi
+kết quả. Các trường lần lượt là trạng thái nạp, hoạt động, trạng thái con,
+kết quả, điều kiện và mã thoát. Với mẫu unit chỉ kiểm tra tệp. So sánh 61
+unit đổi tên và bốn unit cập nhật giữ nguyên. Có thể chấp nhận cùng lỗi
+cài đặt có sẵn nếu tệp khớp từng bản và systemd không yêu cầu nạp lại.
+Thiếu unit, lỗi mới, tăng số lần khởi động lại hoặc mất chẩn đoán đều
+không đạt. Vẫn kiểm tra bản sao lưu và dữ liệu từng người. Dùng `verify`
+để kiểm tra sức khỏe tuyệt đối. Máy thử không thay thế kiểm tra trên đèn.
+
+Máy thử 21233 phải có bốn mô hình khuôn mặt của Eyes. Khi chạy `keep`,
+sao chép riêng các mô hình này cùng những mô hình mắt khác có trong danh
+mục nếu đã cài. Đối chiếu kích thước và SHA-256 với danh mục tích hợp
+và từ chối nếu bản ký ghi thông tin khác. Nguồn phải là tệp thường hoặc
+liên kết chính xác tới kho mô hình. Giữ nguyên bản gốc. Dùng bản sao máy
+thử mới cho lần diễn tập này.

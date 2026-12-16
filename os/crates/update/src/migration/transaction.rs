@@ -469,6 +469,7 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
         return Err("private copy not verified".into());
     }
     journal.verify(root, true)?;
+    inventory::require_store_defaults(root)?;
     if journal.accounts.is_some() {
         accounts(root, sequence, true, false)?;
     }

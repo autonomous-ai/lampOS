@@ -130,7 +130,12 @@ fn destination(parent: &File, name: &str, create: bool) -> io::Result<File> {
 
 // Copy and hash the same bounded stream. Re-open independently for the
 // installed proof, including mode and hard-link checks on the destination.
-fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io::Result<()> {
+fn checked(
+    dir: &File,
+    file: &manifest::File,
+    mut out: Option<&mut File>,
+    mode: u32,
+) -> io::Result<()> {
     let name = file.name.as_str();
     let stat = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
     if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
@@ -148,7 +153,7 @@ fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io:
         || (out.is_none()
             && (meta.nlink() != 1
                 || meta.uid() != rustix::process::geteuid().as_raw()
-                || meta.mode() & 0o7777 != 0o755))
+                || meta.mode() & 0o7777 != mode))
     {
         return Err(invalid("unexpected program metadata"));
     }
@@ -169,6 +174,74 @@ fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io:
     }
     if total != file.size || manifest::hex(hash.finish().as_ref()) != file.sha256 {
         return Err(invalid("program differs from signed manifest"));
+    }
+    Ok(())
+}
+
+// Model payloads are not in the offline binary bundle. Reuse only bytes
+// present on the original guest and pinned by the product catalog. Never
+// follow a link except by opening the expected store entry independently.
+fn eye_model(root: &Path, file: &manifest::File, stage: bool) -> io::Result<()> {
+    let old = anchor(&root.join("opt/lampOS/eyes/models"))?;
+    let old_name = file.name.as_str();
+    let stat = at::statat(&old, old_name, AtFlags::SYMLINK_NOFOLLOW)?;
+    let (input, src) = if FileType::from_raw_mode(stat.st_mode) == FileType::Symlink {
+        let link = at::readlinkat(&old, old_name, Vec::new())?;
+        if link.as_bytes() != format!("../../models/{}", file.sha256).as_bytes() {
+            return Err(invalid("unknown legacy model link"));
+        }
+        let mut src = file.clone();
+        src.name.clone_from(&file.sha256);
+        (anchor(&root.join("opt/lampOS/models"))?, src)
+    } else {
+        (old, file.clone())
+    };
+    let dir = destination(&anchor(&root.join("opt/pai/eyes"))?, "models", stage)?;
+    if stage {
+        let mut copy = File::from(at::openat(
+            &dir,
+            old_name,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )?);
+        checked(&input, &src, Some(&mut copy), 0o644)?;
+        copy.set_permissions(Permissions::from_mode(0o644))?;
+        copy.sync_all()?;
+        dir.sync_all()?;
+    }
+    checked(&dir, file, None, 0o644)
+}
+
+pub fn eyes(root: &Path, build: &Manifest, stage: bool) -> Result<(), String> {
+    for model in install::models()? {
+        let Some(name) = model.path.strip_prefix("/opt/pai/eyes/models/") else {
+            continue;
+        };
+        if !manifest::is_model_path(&model.path)
+            || name.contains('/')
+            || build.models.iter().any(|m| {
+                m.path == model.path && (m.sha256 != model.sha256 || m.bytes != model.bytes)
+            })
+        {
+            return Err("unverified guest eye model".into());
+        }
+        let file = manifest::File {
+            name: name.into(),
+            size: model.bytes,
+            sha256: model.sha256,
+        };
+        match eye_model(root, &file, stage) {
+            Ok(()) => (),
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    && !name.starts_with("face_")
+                    && root
+                        .join("opt/lampOS/eyes/models")
+                        .join(name)
+                        .symlink_metadata()
+                        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) => {}
+            Err(e) => return Err(format!("eye model {name}: {e}")),
+        }
     }
     Ok(())
 }
@@ -213,11 +286,11 @@ fn run(root: &Path, build: &Manifest, source: Option<&Path>) -> Result<(), Strin
                             | OFlags::CLOEXEC,
                         Mode::RUSR | Mode::WUSR,
                     )?);
-                    checked(input, file, Some(&mut output))?;
+                    checked(input, file, Some(&mut output), 0o755)?;
                     output.set_permissions(Permissions::from_mode(0o755))?;
                     output.sync_all()?;
                 }
-                checked(&folder, file, None)?;
+                checked(&folder, file, None, 0o755)?;
             }
             // An unsigned optional helper must not be discoverable beside
             // a verified program. All expected names were opened above.
@@ -307,6 +380,39 @@ mod tests {
             reset_plan: None,
         };
         (tmp, root, files, build)
+    }
+
+    #[test]
+    fn eye_models_are_independent_verified_copies_of_pinned_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let old = root.join("opt/lampOS/eyes/models");
+        let store = root.join("opt/lampOS/models");
+        for path in [&old, &store, &root.join("opt/pai/eyes")] {
+            fs::create_dir_all(path).unwrap()
+        }
+        let mut f = manifest::File {
+            name: "face.onnx".into(),
+            sha256: manifest::sha256_hex(b"good"),
+            size: 4,
+        };
+        fs::write(old.join(&f.name), "good").unwrap();
+        eye_model(&root, &f, true).unwrap();
+        eye_model(&root, &f, false).unwrap();
+        assert!(eye_model(&root, &f, true).is_err());
+        fs::write(root.join("opt/pai/eyes/models/face.onnx"), "evil").unwrap();
+        assert!(eye_model(&root, &f, false).is_err());
+        assert_eq!(fs::read(old.join(&f.name)).unwrap(), b"good");
+        f.name = "mesh.onnx".into();
+        fs::write(store.join(&f.sha256), "good").unwrap();
+        symlink(format!("../../models/{}", f.sha256), old.join(&f.name)).unwrap();
+        eye_model(&root, &f, true).unwrap();
+        f.name = "other.onnx".into();
+        symlink("face.onnx", old.join(&f.name)).unwrap();
+        assert!(eye_model(&root, &f, true).is_err());
+        f.name = "bad.onnx".into();
+        fs::write(old.join(&f.name), "evil").unwrap();
+        assert!(eye_model(&root, &f, true).is_err());
     }
 
     #[test]
