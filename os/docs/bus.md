@@ -747,7 +747,7 @@ of each, and its kind and period as a declaration, are in
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures") | One a look while a hand is wanted and seen |
-| `humans/gestures` | A gesture seen: a raised hand of a person near the lamp (a thumbs-up, a point and a wave to come), where, how large and how sure; never the picture or who | stream | Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures") | One when a gesture is first held long enough |
+| `humans/gestures` | A gesture seen: a raised hand, a thumbs-up or an index finger held up by a person near the lamp (a wave to come), where, how large and how sure; never the picture or who | stream | Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures") | One when a gesture is first held long enough |
 | `humans/hands/wanted` | Whether anyone wants a hand looked for | latched | pai-control | When a computer's look at a hand starts or ends |
 | `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, with `--visits on` (#1670) | At each recognition, every 2 s |
 | `humans/seems` | How the near face seems, as a kind and a confidence, for measuring; Mood reads its kind (#1671, mood.md) | latched | Eyes, with `--seems` or `--seems-blendshapes` (#1671) | At most every 2 s while a face is near |

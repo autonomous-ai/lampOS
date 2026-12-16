@@ -5,8 +5,10 @@
 //! the eyes do around those two runs, on the CPU: the palm detector's input
 //! cut from the look's own decoded frame, its outputs decoded into palms
 //! (anchors, scores, the overlap rule), the hand's crop turned upright from
-//! the palm, its 21 landmarks mapped back onto the frame, and what the
-//! fingers say (`gestures` judges the gestures from it).
+//! the palm, its 21 landmarks mapped back onto the frame, and the hand's
+//! pose: a thumbs-up or an index up by a small net on the landmarks
+//! ([`pose_net`]), an open palm by the fingers' rules (`gestures` judges
+//! the gestures from it).
 //!
 //! The math follows OpenCV Zoo's `mp_palmdet.py` and `mp_handpose.py`
 //! (Apache-2.0), as `lamp-vision-evals/tools/gestures/hands.py` runs them for
@@ -481,14 +483,15 @@ impl Fingers {
     }
 }
 
-/// A hand's still gesture, from its fingers alone.
+/// A hand's still gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pose {
-    /// The thumb out and up, the four fingers curled.
+    /// The thumb up, the four fingers curled ([`pose_net`]).
     ThumbsUp,
-    /// The index out, the other three curled.
-    Point,
-    /// The four fingers out, the hand upright.
+    /// The index finger held up, the other three curled ([`pose_net`]): a
+    /// finger raised, not a point at something.
+    IndexUp,
+    /// The four fingers out, the hand upright (the fingers' rules).
     OpenPalm,
 }
 
@@ -562,33 +565,29 @@ pub fn tilt(hand: &Hand) -> f32 {
     angle(sub(hand.points[9], hand.points[0]), UP)
 }
 
-/// The hand's still gesture, if any (`rules.py`'s `hand_gesture`):
-/// - a thumbs-up: the thumb out, within 55 degrees of up and the hand's
-///   highest point, none of the four fingers out and three at least curled;
-/// - a point: the index out, the other three curled;
-/// - an open palm: the four out, within 45 degrees of upright.
+/// The hand's still gesture, if any:
+/// - a thumbs-up or an index up when the pose net is sure of it
+///   ([`pose_net::pose`]; the fingers' rules for these two said too many
+///   where nobody gestured);
+/// - else an open palm by the fingers' rules (`rules.py`'s
+///   `hand_gesture`): the four out, within 45 degrees of upright.
 pub fn pose(hand: &Hand) -> Option<Pose> {
-    let f = fingers(hand);
-    let p = &hand.points;
-    let four = f.four();
-    let curled = four.iter().filter(|&&finger| finger == Finger::In).count();
-    if f.thumb == Finger::Out && four.iter().all(|&finger| finger != Finger::Out) && curled >= 3 {
-        let highest = p.iter().map(|point| point.1).fold(f32::MAX, f32::min);
-        if angle(sub(p[4], p[2]), UP) < 55.0 && p[4].1 <= highest + 1e-3 {
-            return Some(Pose::ThumbsUp);
-        }
+    read(hand).0
+}
+
+/// The hand's [`pose`], and the pose net's chances of a thumbs-up and of
+/// an index up (0 when it could not read the hand): `gestures` lets a
+/// thumbs-up or an index up it said go only when its chance falls well
+/// under the net's bar, not on a look that only dipped under it.
+pub fn read(hand: &Hand) -> (Option<Pose>, [f32; 2]) {
+    let chances = pose_net::read(hand);
+    let signs = chances.map_or([0.0; 2], |chances| [chances[1], chances[2]]);
+    if let Some(pose) = chances.as_ref().and_then(pose_net::sign) {
+        return (Some(pose), signs);
     }
-    if f.index == Finger::Out
-        && [f.middle, f.ring, f.little]
-            .iter()
-            .all(|&finger| finger == Finger::In)
-    {
-        return Some(Pose::Point);
-    }
-    if four.iter().all(|&finger| finger == Finger::Out) && tilt(hand) < 45.0 {
-        return Some(Pose::OpenPalm);
-    }
-    None
+    let four = fingers(hand).four();
+    let open_palm = four.iter().all(|&finger| finger == Finger::Out) && tilt(hand) < 45.0;
+    (open_palm.then_some(Pose::OpenPalm), signs)
 }
 
 /// Whether the hand is open enough and upright enough to be waving: three
@@ -601,6 +600,8 @@ pub fn open(hand: &Hand) -> bool {
         .count();
     out >= 3 && tilt(hand) < 60.0
 }
+
+pub mod pose_net;
 
 #[cfg(test)]
 pub(crate) mod tests;

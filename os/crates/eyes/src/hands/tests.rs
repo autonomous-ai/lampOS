@@ -310,34 +310,159 @@ pub(crate) fn made_hand(thumb: &str, fingers_out: [bool; 4], turn_deg: f32) -> H
 }
 
 #[test]
-fn the_fingers_say_a_thumbs_up_a_point_and_an_open_palm() {
-    assert_eq!(
-        pose(&made_hand("up", [false; 4], 0.0)),
-        Some(Pose::ThumbsUp)
-    );
-    assert_eq!(
-        pose(&made_hand("in", [true, false, false, false], 0.0)),
-        Some(Pose::Point)
-    );
-    // A point is a point whichever way it points.
-    assert_eq!(
-        pose(&made_hand("in", [true, false, false, false], 80.0)),
-        Some(Pose::Point)
-    );
+fn the_fingers_say_an_open_palm_upright_and_the_net_the_rest() {
     assert_eq!(
         pose(&made_hand("out", [true; 4], 0.0)),
         Some(Pose::OpenPalm)
     );
     assert!(open(&made_hand("out", [true; 4], 30.0)));
-    // An open palm lying flat is not raised; a fist is nothing.
-    assert_eq!(pose(&made_hand("out", [true; 4], 90.0)), None);
-    assert!(!open(&made_hand("out", [true; 4], 90.0)));
-    assert_eq!(pose(&made_hand("in", [false; 4], 0.0)), None);
-    // A thumb pointing down is not a thumbs-up.
-    assert_eq!(pose(&made_hand("up", [false; 4], 180.0)), None);
-    // Two fingers out (a peace sign) is not a point.
-    assert_eq!(
-        pose(&made_hand("in", [true, true, false, false], 0.0)),
-        None
+    // An open palm lying flat is not raised.
+    assert_ne!(
+        pose(&made_hand("out", [true; 4], 90.0)),
+        Some(Pose::OpenPalm)
     );
+    assert!(!open(&made_hand("out", [true; 4], 90.0)));
+    // A fist and a peace sign are no open palm; whether they are a
+    // thumbs-up or an index up is the net's to say, on real hands
+    // (the test below), not on these made ones.
+    for made in [
+        made_hand("in", [false; 4], 0.0),
+        made_hand("in", [true, true, false, false], 0.0),
+    ] {
+        assert_ne!(pose(&made), Some(Pose::OpenPalm));
+        assert!(!open(&made));
+    }
+}
+
+/// HaGRID test-split hands (the lamp's palm and landmark path, numbers
+/// only), each with the chances `classifier.py`'s float64 net gives it
+/// (`export_rust.py` wrote both): the net here gives the same, and says a
+/// thumbs-up for a thumbs-up, an index up for an index finger held up,
+/// and neither for an open palm or another hand.
+#[test]
+fn the_pose_net_reads_hagrids_hands_as_classifier_py_does() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/hands/pose_net.json")).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    let mut said = std::collections::BTreeMap::new();
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let mut points = [(0.0f32, 0.0f32, 0.0f32); 21];
+        for (point, numbers) in points.iter_mut().zip(case["landmarks"].as_array().unwrap()) {
+            let n = |k: usize| numbers[k].as_f64().unwrap() as f32;
+            *point = (n(0), n(1), n(2));
+        }
+        let features = pose_net::features(&points).unwrap();
+        let chances = pose_net::chances(&features);
+        for (got, want) in chances.iter().zip(case["chances"].as_array().unwrap()) {
+            let want = want.as_f64().unwrap() as f32;
+            assert!((got - want).abs() < 1e-4, "{id}: {chances:?}");
+        }
+        let hand = Hand {
+            points,
+            presence: 0.9,
+            crop: made_hand("in", [false; 4], 0.0).crop,
+        };
+        let pose = pose_net::pose(&hand);
+        let truth = case["truth"].as_str().unwrap();
+        *said.entry(truth).or_insert(0) += 1;
+        match truth {
+            "thumbs_up" => assert_eq!(pose, Some(Pose::ThumbsUp), "{id}"),
+            "point" => assert_eq!(pose, Some(Pose::IndexUp), "{id}"),
+            _ => assert_eq!(pose, None, "{id}"),
+        }
+    }
+    // Each of the four kinds of hand is there.
+    assert_eq!(
+        said.into_iter().collect::<Vec<_>>(),
+        [
+            ("none", 3),
+            ("point", 3),
+            ("raised_hand", 3),
+            ("thumbs_up", 3)
+        ]
+    );
+}
+
+/// HaGRID's thumbs-ups and index fingers up (the fixture above) held 10 s,
+/// four looks a second, each landmark moved by 4% of the palm each look
+/// (a normal draw, as a held hand's landmarks jitter): read and judged as
+/// the look does (`read`, `gestures::Gestures`), each is said once, as
+/// itself.
+#[test]
+fn a_held_thumbs_up_or_index_up_whose_landmarks_jitter_is_said_once() {
+    use crate::gestures::{Face, Gestures, HandSeen, Kind};
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/hands/pose_net.json")).unwrap();
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut uniform = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        ((seed >> 40) as f32 + 0.5) / (1u64 << 24) as f32
+    };
+    let mut normal = move || {
+        let (a, b) = (uniform(), uniform());
+        (-2.0 * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
+    };
+    // A 1000 by 1000 frame: the fixture's pixels as shares.
+    let side = 1000.0;
+    let mut held = 0;
+    for case in fixture["cases"].as_array().unwrap() {
+        let kind = match case["truth"].as_str().unwrap() {
+            "thumbs_up" => Kind::ThumbsUp,
+            "point" => Kind::IndexUp,
+            _ => continue,
+        };
+        held += 1;
+        let mut points = [(0.0f32, 0.0f32, 0.0f32); 21];
+        for (point, numbers) in points.iter_mut().zip(case["landmarks"].as_array().unwrap()) {
+            let n = |k: usize| numbers[k].as_f64().unwrap() as f32;
+            *point = (n(0), n(1), n(2));
+        }
+        let still = Hand {
+            points,
+            presence: 0.9,
+            crop: made_hand("in", [false; 4], 0.0).crop,
+        };
+        let (cx, cy) = still.centre();
+        let palm = still.palm();
+        // A face beside the hand: 1.5 of its widths across, level with it.
+        let width = 2.0 * palm / side;
+        let face = Face {
+            x: cx / side - 1.5 * width - width / 2.0,
+            y: cy / side - 0.6 * width,
+            width,
+            height: 1.2 * width,
+        };
+        let mut gestures = Gestures::default();
+        let mut said = Vec::new();
+        for look in 0..40u64 {
+            let mut moved = still.clone();
+            for point in &mut moved.points {
+                point.0 += 0.04 * palm * normal();
+                point.1 += 0.04 * palm * normal();
+                point.2 += 0.04 * palm * normal();
+            }
+            let (pose, signs) = read(&moved);
+            let (x, y) = moved.centre();
+            let seen = HandSeen {
+                x: x / side,
+                y: y / side,
+                palm: moved.palm() / side,
+                pose,
+                signs,
+                presence: 0.9,
+            };
+            said.extend(
+                gestures
+                    .look(look * 250_000, &[seen], Some(face), 1.0)
+                    .into_iter()
+                    .map(|said| said.kind),
+            );
+        }
+        let id = case["id"].as_str().unwrap();
+        assert_eq!(said, [kind], "{id}");
+    }
+    assert_eq!(held, 6);
 }

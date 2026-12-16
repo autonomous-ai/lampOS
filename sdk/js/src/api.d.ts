@@ -137,7 +137,7 @@ export declare const topics: {
   readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
   readonly humans_familiar: Topic<"humans/familiar", HumanFamiliar>;
-  /** A gesture seen: a person near the lamp raised a hand. */
+  /** A gesture seen: a person near the lamp raised a hand, showed a thumbs-up or held an index finger up. */
   readonly humans_gestures: Topic<"humans/gestures", HumanGesture>;
   /** A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. */
   readonly humans_hands_tracked: Topic<"humans/hands/tracked", HandTrack>;
@@ -706,14 +706,14 @@ export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_se
 /** The remembered person the eyes recognise at the lamp now, as a level, or `None`: nobody near, someone not remembered, or not recognised. */
 export type HumanFamiliar = { level?: FamiliarLevel | null };
 
-/** A gesture seen (`humans/gestures`): a person near the lamp raised a hand. */
+/** A gesture seen (`humans/gestures`): a person near the lamp raised a hand, showed a thumbs-up or held an index finger up. */
 export type HumanGesture = { kind: HumanGestureKind; x: number; y: number; size: number; confidence: number; from: HumanGestureFrom };
 
 /** What a gesture was seen by: a hand's landmarks, or the body's points. */
 export type HumanGestureFrom = "hand" | "body";
 
 /** A person's gesture's kind on `humans/gestures` (a hand on the lamp's touch strip is `Gesture`, not this). */
-export type HumanGestureKind = "raised_hand" | "thumbs_up" | "point" | "wave";
+export type HumanGestureKind = "raised_hand" | "thumbs_up" | "index_up" | "wave";
 
 /** How the person has sat over the current window: the time it stands for, the share of its samples read as bad, and the region that was most often bad. */
 export type HumanPosture = { window_s: number; bad_share: number; region: PostureRegion };

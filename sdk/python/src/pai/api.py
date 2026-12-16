@@ -145,7 +145,7 @@ class topics:
     humans_familiar = Topic("humans/familiar")
     """How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised."""
     humans_gestures = Topic("humans/gestures")
-    """A gesture seen: a person near the lamp raised a hand."""
+    """A gesture seen: a person near the lamp raised a hand, showed a thumbs-up or held an index finger up."""
     humans_hands_tracked = Topic("humans/hands/tracked")
     """A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints."""
     humans_hands_wanted = Topic("humans/hands/wanted")
