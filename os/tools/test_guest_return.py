@@ -2,9 +2,11 @@ import base64
 import json
 import tempfile
 import unittest
+from subprocess import CompletedProcess
+from unittest.mock import patch
 from pathlib import Path
 
-from guest_return import BUNDLE, SKILLS, capture, compare, people, sha
+from guest_return import BUNDLE, SKILLS, capture, compare, healthy_parts, observe, people, sha
 
 
 class ReturnTests(unittest.TestCase):
@@ -30,7 +32,9 @@ class ReturnTests(unittest.TestCase):
         if not stale_unit:
             unit.write_bytes(health)
         manifest = dict(**build, files=[dict(name=BUNDLE, sha256=sha(blob))],
-                        units=[dict(lamp="product", unit=unit.name, sha256=sha(health))])
+                        units=[dict(lamp="product", unit=unit.name, sha256=sha(health)),
+                               dict(lamp="product", unit="pai-body.service", sha256="1"*64),
+                               dict(lamp="product", unit="pai-voice.service", sha256="2"*64)])
         data = json.dumps(dict(manifest=base64.b64encode(json.dumps(manifest).encode()).decode())).encode()
         (self.root / "lampos-manifest.json").write_bytes(data)
         if not stale:
@@ -40,8 +44,54 @@ class ReturnTests(unittest.TestCase):
         (self.records / "state.json").write_text(json.dumps(state))
         receipt = dict(sequence=seq, github_envelope_sha256=sha(data))
         (self.records / "rollout.json").write_text(json.dumps(dict(receipt=receipt)))
-        return capture(self.root, sha(data), self.root, {"pai.target", "pai-voice.service",
-                                                         "pai-expression.service", "pai-body.service"})
+        intent = {"pai-health.service", "pai-body.service", "pai-voice.service"}
+        return capture(self.root, sha(data), self.root, {"pai.target", "pai-health.service",
+                       "pai-voice.service"}, intent, intent, {"voice"})
+
+    def test_recovery_and_regression(self):
+        a, b, c = self.stage(1, "old"), self.stage(2, "new"), self.stage(3, "old")
+        for key, name in (("active", "pai-body.service"), ("healthy", "body")):
+            recovered = b[key] + [name]
+            self.assertEqual(len(compare(a, dict(b, **{key: recovered}),
+                                         dict(c, **{key: recovered}))), 3)
+            with self.assertRaises(ValueError):
+                compare(a, dict(b, **{key: recovered}), c)
+        for key in ("enabled", "wanted", "healthy", "active"):
+            with self.assertRaises(ValueError):
+                compare(a, dict(b, **{key: []}), c)
+
+    def test_unrelated_system_units_do_not_count(self):
+        a = self.stage(1, "old")
+        other = {"smartmontools.service", "run-rpc_pipefs.mount", "pai-foreign.service"}
+        self.assertEqual(capture(self.root, a["pin"], self.root, set(a["active"]) | other,
+                                 set(a["enabled"]) | other, set(a["wanted"]) | other,
+                                 set(a["healthy"])), a)
+        with self.assertRaises(ValueError):
+            capture(self.root, a["pin"], self.root, set(a["active"]) | {"lampos.target"},
+                    set(a["enabled"]), set(a["wanted"]), set(a["healthy"]))
+
+    def test_guest_observation(self):
+        report = json.dumps(dict(health=dict(level="warn", missing=[], items=[
+            dict(name="body", level="warn", message="private"),
+            dict(name="voice", level="ok")])))
+        with patch("guest_return.subprocess.check_output", side_effect=[
+            "pai.target loaded active active Lamp\npai-health.service loaded active running Health",
+            "pai-health.service enabled enabled", "pai-health.service network.target"
+        ]), patch("guest_return.subprocess.run", return_value=CompletedProcess([], 1, report)):
+            self.assertEqual(observe(), ({"pai.target", "pai-health.service"},
+                                        {"pai-health.service"}, {"pai-health.service"}, {"voice"}))
+
+    def test_only_healthy_names_are_kept(self):
+        items = [dict(name="voice", level="ok", message="private"),
+                 dict(name="body", level="error")]
+        data = json.dumps(dict(health=dict(items=items, missing=["air"], level="stale")))
+        self.assertEqual(healthy_parts(data, 3), {"voice"})
+        for bad in (dict(health=None), dict(health=dict(level="ok", items=[], missing=[])),
+                    dict(health=dict(level="ok", items=items*2, missing=[]))):
+            with self.assertRaises(ValueError):
+                healthy_parts(json.dumps(bad), 0)
+        with self.assertRaises(ValueError):
+            healthy_parts(data, 0)
 
     def test_return(self):
         a, b, c = self.stage(1, "old"), self.stage(2, "new"), self.stage(3, "old")

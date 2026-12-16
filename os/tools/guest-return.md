@@ -26,9 +26,16 @@ python3 guest_return.py capture /opt/pai-bench/build "$PIN" > A.json
 
 On the host run `python3 guest_return.py update A.json B.json C.json`.
 It requires exact predecessor receipts, B and C grant pins, the same
-migration sequence, active service set and target, the same A and C
+migration sequence, enabled product units and pai.target wants, the same A and C
 manifest payload, and one changed document on B. Every bundled skill
 must match its installed bytes and the updater's recorded ownership hash.
+Each capture requires pai.target alone and a running, enabled Health service
+wanted by that target. Capture fresh evidence on all three builds. Each active
+product unit and each OK health part must remain so at the next step.
+A previously failing part may recover. A missing report invalidates the
+capture. Only names of healthy parts are saved, never diagnostic text.
+The check covers the signed product units and generated gateways and skill
+start unit. Keep the observer’s separate service and pre-migration checks.
 The installed health unit must match its signed product hash in all three
 captures. Only its Description may change. The migration fence must be absent.
 A missing hash is a failure. Never supply it manually. Compare the

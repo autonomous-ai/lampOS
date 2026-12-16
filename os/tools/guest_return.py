@@ -34,8 +34,54 @@ def release(folder, pin):
     return manifest, skills
 
 
-def capture(folder, pin, root, active):
+LEVELS = ("ok", "warn", "error", "stale")
+
+
+def healthy_parts(data, status):
+    # Keep only names. Health messages and diagnostic values are private.
+    health = json.loads(data)["health"]
+    require(isinstance(health, dict) and status in range(len(LEVELS))
+            and health["level"] == LEVELS[status], "missing or invalid health report")
+    parts = {}
+    for item in health["items"]:
+        name = item["name"]
+        require(isinstance(name, str) and name and name not in parts
+                and item["level"] in LEVELS, "invalid health item")
+        parts[name] = item["level"]
+    missing = health["missing"]
+    require(isinstance(missing, list) and (parts or missing)
+            and not parts.keys() & set(missing), "invalid missing parts")
+    return {name for name, level in parts.items() if level == "ok"}
+
+
+def observe():
+    def query(*args):
+        return subprocess.check_output(
+            ["systemctl", "--no-pager", "--plain", "--no-legend", "--full", *args],
+            text=True, timeout=15)
+
+    def names(output):
+        return {line.split()[0] for line in output.splitlines() if line.strip()}
+
+    active = names(query("list-units", "--state=active", "pai-*", "pai.target", "lampos.target"))
+    enabled = names(query("list-unit-files", "--state=enabled,enabled-runtime", "pai-*", "pai.target"))
+    wanted = {name for name in query("show", "pai.target", "--property=Wants", "--value").split()
+              if name.startswith("pai-")}
+    report = subprocess.run(["/opt/pai/health/current/pai-health", "show", "--json",
+                             "--bus-root", "/run/pai-bus"],
+                            capture_output=True, timeout=15)
+    return active, enabled, wanted, healthy_parts(report.stdout, report.returncode)
+
+
+def capture(folder, pin, root, active, enabled, wanted, healthy):
     manifest, skills = release(folder, pin)
+    # Observe deployed units, excluding transient instances and outside services.
+    product = {u["unit"] for u in manifest["units"] if u["lamp"] == "product"}
+    product.update({"pai.target", "pai-hermes-gateway.service", "pai-openclaw-gateway.service",
+                    "pai-skill-start-dir.service"})
+    enabled = enabled & product
+    wanted = wanted & product
+    active = active & (product | {"lampos.target"})
     records = root / "var/lib/lampos-update"
     state = json.loads((records / "state.json").read_bytes())
     installed = {k: manifest[k] for k in ("sequence", "commit")}
@@ -45,8 +91,9 @@ def capture(folder, pin, root, active):
     rename = json.loads((records / "rename-data.json").read_bytes())
     require(rename["phase"] == "Committed" and (records / "migration-kept.json").is_file(),
             "missing kept migration")
-    require({"pai.target", "pai-voice.service", "pai-expression.service", "pai-body.service"}
-            <= active and "lampos.target" not in active, "missing core service or wrong target")
+    require("pai.target" in active and "lampos.target" not in active, "wrong target")
+    require("pai-health.service" in active and "pai-health.service" in enabled & wanted,
+            "missing health observer")
     if installed["sequence"] != rename["sequence"]:
         receipt = json.loads((records / "rollout.json").read_bytes())["receipt"]
         require(receipt["sequence"] == installed["sequence"]
@@ -74,6 +121,7 @@ def capture(folder, pin, root, active):
                       if (u["lamp"], u["unit"]) != ("product", unit.name)]
     return dict(pin=pin, installed=installed, previous=state.get("previous"),
                 migration=rename["sequence"], active=sorted(active), skills=skills,
+                enabled=sorted(enabled), wanted=sorted(wanted), healthy=sorted(healthy),
                 health=sha(health), health_body=body, payload=payload,
                 unchanged=sha(json.dumps(parts, sort_keys=True).encode()))
 
@@ -94,7 +142,14 @@ def compare(a, b, c, *, skills_only=False):
                 and c["previous"] == b["installed"], "missing service switch or predecessor")
     require(len({a["pin"], b["pin"], c["pin"]}) == 3, "reused build pin")
     require(a["payload"] == c["payload"] and a["skills"] == c["skills"], "payload differs")
-    require(a["active"] == b["active"] == c["active"], "active units changed")
+    for key in ("enabled", "wanted"):
+        require(a[key] == b[key] == c[key] and "pai-health.service" in a[key],
+                "product intent changed")
+    for key in ("active", "healthy"):
+        require(set(a[key]) <= set(b[key]) <= set(c[key]), "product regression")
+    for sample in (a, b, c):
+        require({"pai.target", "pai-health.service"} <= set(sample["active"])
+                and "lampos.target" not in sample["active"], "bad active target")
     require(a["skills"].keys() == b["skills"].keys(), "skill set changed")
     changed = [k for k in a["skills"] if a["skills"][k] != b["skills"][k]]
     require(len(changed) == 1 and changed[0].endswith("/SKILL.md"), "expected exactly one changed document")
@@ -140,10 +195,7 @@ def main(mode, *args):
                 and Path("/run/pai-guest-rollback").read_text().strip() == "synthetic stores only",
                 "wrong guest")
         subprocess.run(["systemd-detect-virt", "--vm", "--quiet"], check=True)
-        units = subprocess.check_output(["systemctl", "list-units", "--state=active", "--no-legend",
-                                         "--plain", "--no-pager", "pai-*.service", "pai.target",
-                                         "lampos.target"], text=True, timeout=15)
-        return capture(Path(folder), pin, Path("/"), {line.split()[0] for line in units.splitlines() if line.strip()})
+        return capture(Path(folder), pin, Path("/"), *observe())
     files = [json.loads(Path(p).read_bytes()) for p in args]
     if mode in ("update", "skills-only"):
         return {mode: compare(*files, skills_only=mode == "skills-only")}
