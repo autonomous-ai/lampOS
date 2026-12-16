@@ -1,32 +1,32 @@
 name: lampOS SDKs
 
-# The developer SDKs (lampOS/sdk/python, lampOS/sdk/js, #3504): they run on a
+# The developer SDKs (os/sdk/python, os/sdk/js, #3504): they run on a
 # developer's computer, never on a lamp, so the Rust workflows don't reach
 # them. Their tests run against each SDK's own fake lamp; each checks its
 # copy of docs/control.schema.json against the repository's, and the
 # `copies` job fails at once if the three differ: a schema change that missed
 # a copy broke #3759 and #3805 on 27 Oct, with no job to catch it (the
 # coordinator's decision, with blue's person, on #3504).
-# `lampOS/skills/**` too, so a skill's change meets the every-skill check
+# `os/skills/**` too, so a skill's change meets the every-skill check
 # (`test_every_skill_in_the_repo_passes`) on its own pull request (#7862).
 on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/skill-format*'
-      - 'lampOS/skills/**'
-      - '!lampOS/docs/**/*.md'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/skill-format*'
+      - 'os/skills/**'
+      - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
   push:
     branches: [lamp-voice, main]
     paths:
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/skill-format*'
-      - 'lampOS/skills/**'
-      - '!lampOS/docs/**/*.md'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/skill-format*'
+      - 'os/skills/**'
+      - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
 
 permissions:
@@ -56,9 +56,9 @@ jobs:
               status=1
             fi
           done <<'COPIES'
-          lampOS/docs/control.schema.json lampOS/sdk/python/src/lampos/control.schema.json required
-          lampOS/docs/control.schema.json lampOS/sdk/js/src/control.schema.json required
-          lampOS/docs/skill-format.schema.json lampOS/sdk/python/src/lampos/skill-format.schema.json required
+          os/docs/control.schema.json os/sdk/python/src/lampos/control.schema.json required
+          os/docs/control.schema.json os/sdk/js/src/control.schema.json required
+          os/docs/skill-format.schema.json os/sdk/python/src/lampos/skill-format.schema.json required
           COPIES
           exit $status
 
@@ -74,7 +74,7 @@ jobs:
         python: ['3.10', '3.12']
     defaults:
       run:
-        working-directory: lampOS/sdk/python
+        working-directory: os/sdk/python
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -84,7 +84,7 @@ jobs:
       - run: python -m pip install -e '.[test]'
       - run: python -m pytest -q tests
 
-  # lamp-mcp (lampOS/sdk/mcp) on the Python SDK of the same commit: no job ran
+  # lamp-mcp (os/sdk/mcp) on the Python SDK of the same commit: no job ran
   # it, so the SDK's phrase floor (#3914) left 4 of its tests failing on
   # lamp-voice unseen (harness-reviewer and Ten, 28 Oct).
   mcp:
@@ -96,7 +96,7 @@ jobs:
         python: ['3.10', '3.12']
     defaults:
       run:
-        working-directory: lampOS/sdk/mcp
+        working-directory: os/sdk/mcp
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -106,7 +106,7 @@ jobs:
       - run: python -m pip install -e ../python -e '.[test]'
       - run: python -m pytest -q tests
 
-  # The apps under lampOS/sdk/apps (Lamp Doctor, #8726): each folder's own
+  # The apps under os/sdk/apps (Lamp Doctor, #8726): each folder's own
   # tests, on the SDK beside them (their conftest puts lampos on the path) and its fake lamp.
   apps:
     name: lampOS SDK — apps, Python ${{ matrix.python }} (pytest)
@@ -124,7 +124,7 @@ jobs:
       - name: Each app's tests
         run: |
           status=0
-          for dir in lampOS/sdk/apps/*/; do
+          for dir in os/sdk/apps/*/; do
             [ -d "$dir/tests" ] || continue
             (cd "$dir" && python -m pytest -q tests) || status=1
           done
@@ -139,7 +139,7 @@ jobs:
         node: ['20.11', '22']
     defaults:
       run:
-        working-directory: lampOS/sdk/js
+        working-directory: os/sdk/js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

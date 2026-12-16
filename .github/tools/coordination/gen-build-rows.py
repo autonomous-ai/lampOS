@@ -1,4 +1,4 @@
-# gen-build-rows.py BUILD_PY OUT_MD LABELS_JSON PRIVATE_NAMES: lampOS/docs/build-rows.md from the review page's tables.
+# gen-build-rows.py BUILD_PY OUT_MD LABELS_JSON PRIVATE_NAMES: os/docs/build-rows.md from the review page's tables.
 import re, sys, json, datetime
 src = open(sys.argv[1]).read(); ns = {}
 exec(src[src.index("PROGRESS = ["):src.index("BRAIN_LOG = [")], ns)

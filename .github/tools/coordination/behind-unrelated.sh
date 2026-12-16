@@ -7,13 +7,13 @@
 # Prints one line, the decision, and exits 0 for "merge as is" or 1 for "rebuild" (an error rebuilds: fail closed).
 # Merge as is only when, from the train's base (its merge base with LAMP_VOICE, default origin/lamp-voice):
 #   - the files lamp-voice gained and the files the train changes are disjoint (renames count as both paths), and
-#   - no gained file is a build input: nothing under lampOS/crates/, no Cargo.* anywhere, nothing under
-#     .github/workflows/, and no other file the lampOS ARM64 run takes (lampos-arm64.yml's pull_request paths: lampOS/**
-#     but the docs' Markdown and lampOS/builders/, with the docs it takes back in, plus its .github scripts and the
-#     promote tools). The crates' tests read lampOS/deploy, lampOS/skills, lampOS/etc and those docs, and ci_paths.rs
+#   - no gained file is a build input: nothing under os/crates/, no Cargo.* anywhere, nothing under
+#     .github/workflows/, and no other file the lampOS ARM64 run takes (lampos-arm64.yml's pull_request paths: os/**
+#     but the docs' Markdown and os/builders/, with the docs it takes back in, plus its .github scripts and the
+#     promote tools). The crates' tests read os/deploy, os/skills, os/etc and those docs, and ci_paths.rs
 #     keeps that list complete, so a gained change there could break the train's tests unseen.
 # Anything else rebuilds, as before. The input test is lib.sh's coord_input, shared with the lanes (part 3); it also
-# counts every path lampos-sdk.yml takes (lampOS/docs/control* and skill-format*, Thirteen's P3 on #5289).
+# counts every path lampos-sdk.yml takes (os/docs/control* and skill-format*, Thirteen's P3 on #5289).
 # --no-crates (part 3, the no-crates lane's trains): when the train itself changes no build input, a gained input no
 # longer rebuilds it: none of its checks builds or reads one, so a crate train's merge doesn't throw away a no-crates
 # train. It still rebuilds on any overlap, on a gained workflow (its checks changed), and, when it changes a lampOS doc,
@@ -54,8 +54,8 @@ if (( nc )); then
       say "rebuild: ${COORD_BASE} gained ${#g} files since ${base:0:9}, ${#bad} under .github/workflows (the checks changed): $(first3 $bad)"
       exit 1
     fi
-    if (( ${o[(I)lampOS/docs/*]} )); then
-      bad=(); for f in $g; do [[ $f == lampOS/docs/* ]] && bad+=$f; done
+    if (( ${o[(I)os/docs/*]} )); then
+      bad=(); for f in $g; do [[ $f == os/docs/* ]] && bad+=$f; done
       if (( ${#bad} )); then
         say "rebuild: the no-crates train changes lampOS docs and ${COORD_BASE} gained ${#bad} more (the doc-links check reads them all): $(first3 $bad)"
         exit 1

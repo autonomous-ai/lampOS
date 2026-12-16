@@ -17,19 +17,19 @@ import sys
 ALWAYS = {"lamp-cloud", "lamp-voice-eval", "lamp-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
-    "lampOS/docs/attention.md",
-    "lampOS/docs/brain-build.md",
-    "lampOS/docs/control.md",
-    "lampOS/docs/endpoint-detection.md",
-    "lampOS/docs/endpoint-pilot.md",
-    "lampOS/docs/install.md",
-    "lampOS/docs/memory.md",
-    "lampOS/docs/msgs.md",
-    "lampOS/docs/setup.md",
-    "lampOS/docs/skill-format.md",
-    "lampOS/docs/skills.md",
-    "lampOS/docs/switches.md",
-    "lampOS/docs/updates.md",
+    "os/docs/attention.md",
+    "os/docs/brain-build.md",
+    "os/docs/control.md",
+    "os/docs/endpoint-detection.md",
+    "os/docs/endpoint-pilot.md",
+    "os/docs/install.md",
+    "os/docs/memory.md",
+    "os/docs/msgs.md",
+    "os/docs/setup.md",
+    "os/docs/skill-format.md",
+    "os/docs/skills.md",
+    "os/docs/switches.md",
+    "os/docs/updates.md",
 }
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*", re.ASCII)
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -74,9 +74,9 @@ def parse_diff(data):
 
 
 def whole_reason(path):
-    if not path.startswith("lampOS/"):
+    if not path.startswith("os/"):
         return "cross-tree"
-    if path == "lampOS/Cargo.lock" or path.endswith("/Cargo.toml"):
+    if path == "os/Cargo.lock" or path.endswith("/Cargo.toml"):
         return "manifest-or-lock"
     parts = path.split("/")
     if len(parts) > 3 and parts[1] == "crates":
@@ -90,7 +90,7 @@ def whole_reason(path):
 
 def workspace(meta):
     """Use membership IDs, not all packages; dependency.name is pre-rename."""
-    root = Path("lampOS").resolve()
+    root = Path("os").resolve()
     packages = meta["packages"]
     members = meta["workspace_members"]
     if not isinstance(packages, list) or not isinstance(members, list) or not members:
@@ -181,20 +181,20 @@ def changes(argv, evidence):
 def quick_tests(argv):
     """x86 checks only direct owners. ARM64 keeps the full fallback and reverse users."""
     paths = {path for _, pair in changes(argv, {}) for path in pair}
-    if any(path.startswith("lampOS/") for path in paths):
+    if any(path.startswith("os/") for path in paths):
         raw = subprocess.check_output(
             ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
-            cwd="lampOS", text=True)
+            cwd="os", text=True)
         by_dir, _ = workspace(json.loads(raw))
         owners = sorted(name for directory, name in by_dir.items()
-                        if any(path.startswith(f"lampOS/{directory}/") for path in paths))
+                        if any(path.startswith(f"os/{directory}/") for path in paths))
         # The serial voice suite can exhaust the hosted x86 job (#10894).
         # Link its tests here and run them on ARM64. Other owners still run.
         if "lamp-voice" in owners:
             owners.remove("lamp-voice")
-            yield "lampOS", ["-p", "lamp-voice", "--no-run"]
+            yield "os", ["-p", "lamp-voice", "--no-run"]
         if owners:
-            yield "lampOS", [arg for name in owners for arg in ("-p", name)]
+            yield "os", [arg for name in owners for arg in ("-p", name)]
     if any(path.startswith(".github/tools/lampos-promote/") for path in paths):
         yield ".", ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
 
@@ -222,7 +222,7 @@ def plan(argv, evidence):
     try:
         raw = subprocess.run(
             ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
-            cwd="lampOS", check=True, capture_output=True, text=True).stdout
+            cwd="os", check=True, capture_output=True, text=True).stdout
     except (OSError, subprocess.SubprocessError):
         evidence["reason"] = "cargo-error"
         return full()
@@ -237,9 +237,9 @@ def plan(argv, evidence):
     changed = set()
     for _, paths in records:
         for path in paths:
-            if path.startswith("lampOS/crates/"):
+            if path.startswith("os/crates/"):
                 owners = [name for directory, name in by_dir.items()
-                          if path.startswith("lampOS/" + directory + "/")]
+                          if path.startswith("os/" + directory + "/")]
                 if len(owners) != 1:
                     evidence["reason"] = "unknown-owner"
                     return full()
@@ -269,9 +269,9 @@ def main(argv):
         targets = list(quick_tests(argv[1:]))
         if not targets:
             print("No changed package. Shared inputs are tested on ARM64.")
-        if any(cwd == "lampOS" for cwd, _ in targets):
+        if any(cwd == "os" for cwd, _ in targets):
             # Clean once so mixed changes share the same dependency build.
-            subprocess.run(["cargo", "clean", "--profile", "dev"], cwd="lampOS", check=True)
+            subprocess.run(["cargo", "clean", "--profile", "dev"], cwd="os", check=True)
         for cwd, args in targets:
             command = ["cargo", "test", "--locked", *args]
             if "--no-run" not in args:

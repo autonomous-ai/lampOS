@@ -84,10 +84,10 @@ coord_body() {
 }
 
 # coord_switch_on HEAD: prints "on" when the PR's own diff (from its merge base with origin/lamp-voice) adds a line
-# `Environment=LAMP_…=on` to a product unit (lampOS/deploy/product/, a .service or .conf file), else "off"; fails when
+# `Environment=LAMP_…=on` to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
 # the diff can't be read (fail closed). 14 Nov (the readers' P3s on #7034): such a PR needs a real lamp row (rows.py
 # --switch-on), not a reader's "no row needed". A git pathspec's * crosses folders, so units in subfolders count too.
-# 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (lampOS/deploy/product/settings/*.env, lines
+# 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (os/deploy/product/settings/*.env, lines
 # `LAMP_X=value` with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
 # words ("LAMP_NAMES=checked", "LAMP_ATTENTION=busy-near"). A value may be quoted, the assignment too
 # (`Environment="LAMP_X=on"`); a comment line (`#…`) never counts.
@@ -95,8 +95,8 @@ coord_body() {
 # (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
 coord_switch_on() {
   local d
-  d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'lampOS/deploy/product/*.service' 'lampOS/deploy/product/*.conf' \
-    'lampOS/deploy/product/settings/*.env' 2>/dev/null) || return 1
+  d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
+    'os/deploy/product/settings/*.env' 2>/dev/null) || return 1
   awk -v q="'" '
     BEGIN { trim = "^[ \t\"" q "]+|[ \t\"" q "]+$"; on = 0 }
     /^[+]/ { l = substr($0, 2); if (l ~ /^[ \t]*#/) next
@@ -243,7 +243,7 @@ coord_head() {
 # train-bot.sh, so "what the ARM64 run takes" is one test everywhere.
 # coord_wf_paths REF WORKFLOW [KEY]: the pull_request `paths` (or KEY, e.g. `paths-ignore`) of
 # .github/workflows/WORKFLOW at REF, one pattern a line. Prints nothing when it can't be read. 12 Nov (#6556 B, the
-# Reviewer-lead's P3 on #6586): an inline list (`paths-ignore: ['lampOS/**', ...]`, as ci.yml writes it) reads as the
+# Reviewer-lead's P3 on #6586): an inline list (`paths-ignore: ['os/**', ...]`, as ci.yml writes it) reads as the
 # block list form does.
 coord_wf_paths() {
   git show "$1:.github/workflows/$2" 2>/dev/null | awk -v key="${3:-paths}" '
@@ -401,7 +401,7 @@ coord_prs_taken() {
 # coord_sit_out SITOUT CARRIED TOLD WHY PR...: sit each PR out on the head the train carried (CARRIED: "<PR> <head>"
 # lines, written as the train was built), one "<PR> <head>" line in SITOUT, and comment on it once per head, with WHY,
 # keyed in TOLD. 12 Nov (the Reviewer-lead's P3s on #6586): the head fetched after the failure could be a push made
-# while the train ran, which then sat out unseen; and a red virtual lamp (lampos-sim.yml takes lampOS/crates/**) sits
+# while the train ran, which then sat out unseen; and a red virtual lamp (lampos-sim.yml takes os/crates/**) sits
 # out every crate PR, so each one is told why and that a push brings it back. A PR missing from CARRIED is skipped.
 coord_sit_out() {
   local so=$1 cf=$2 tf=$3 why=$4 p ch; shift 4
@@ -427,24 +427,24 @@ coord_takes() {
   for e in "${(@P)2}"; do [[ $1 =~ ${e:1} ]] && { [[ $e == +* ]] && t=1 || t=0; }; done
   (( t ))
 }
-# coord_input FILE: prints why FILE is a build input, or nothing. An input is anything under lampOS/crates/, any Cargo.*,
-# anything under .github/workflows/, and anything else the ARM64 run or the SDK check takes: lampOS/** but the docs'
-# Markdown and lampOS/builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
-# lampOS/docs/control* and skill-format*, Thirteen's P3 on #5289), plus the ARM64 run's .github scripts and the promote
+# coord_input FILE: prints why FILE is a build input, or nothing. An input is anything under os/crates/, any Cargo.*,
+# anything under .github/workflows/, and anything else the ARM64 run or the SDK check takes: os/** but the docs'
+# Markdown and os/builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
+# os/docs/control* and skill-format*, Thirteen's P3 on #5289), plus the ARM64 run's .github scripts and the promote
 # tools. Any other file either workflow's pull_request paths take is an input too (Thirteen's P3 on #5297): a path one
 # of them gains outside the cases below would make merge-when-green.sh wait for that run (coord_takes) while the lane
 # test sent the PR to the no-crates lane. Needs coord_inputs_init; with either workflow's paths unread, every lampOS doc
 # is an input (fail closed).
 coord_input() {
   case $1 in
-    lampOS/crates/*) print "crates" ;;
+    os/crates/*) print "crates" ;;
     Cargo.*|*/Cargo.*) print "Cargo" ;;
     .github/workflows/*) print "workflows" ;;
-    lampOS/builders/*) ;;
-    lampOS/docs/*.md)
+    os/builders/*) ;;
+    os/docs/*.md)
       if (( ! ${#coord_arm_pats} )) || coord_takes $1 coord_arm_pats; then print "a doc the ARM64 run reads"
       elif (( ! ${#coord_sdk_pats} )) || coord_takes $1 coord_sdk_pats; then print "a doc the SDK check reads"; fi ;;
-    lampOS/*) print "an ARM64 input" ;;
+    os/*) print "an ARM64 input" ;;
     .github/scripts/lampos-*|.github/tools/lampos-promote/*) print "an ARM64 input" ;;
     *)
       if coord_takes $1 coord_arm_pats; then print "an ARM64 input"

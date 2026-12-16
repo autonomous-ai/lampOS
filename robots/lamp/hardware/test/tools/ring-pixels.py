@@ -10,9 +10,9 @@
 #
 # On V2 the ring belongs to lamp-voice (the ring's owner), so nothing here
 # writes SPI. Each colour is asked for on `light/test` through `lamp-bus pub`,
-# the way lamp-selftest asks for its ten colours (lampOS/crates/selftest/src/
+# the way lamp-selftest asks for its ten colours (os/crates/selftest/src/
 # ring.rs). The owner shows a test colour for 2 s at most (TEST_HOLDS_US,
-# lampOS/crates/voice/src/ring_light.rs), so the colour is asked again every
+# os/crates/voice/src/ring_light.rs), so the colour is asked again every
 # second to hold it for --hold seconds. What the ring actually drew is read on
 # `light/drawn`, which the owner says only from its own write receipts. The
 # person's light (`light/command`) is never written: the test lapses by
@@ -26,7 +26,7 @@
 # The person is then asked pass or fail, and on a fail where: pixel 0 is at
 # the top and they count clockwise as a person facing the lamp sees them,
 # 8 at three o'clock, 16 at six, 24 at nine (measured on lamp-4ace,
-# lampOS/docs/ring-choreography.md). An unanswered question is `not_checked`,
+# os/docs/ring-choreography.md). An unanswered question is `not_checked`,
 # never a pass.
 #
 # Output: one JSON line on stdout for lamp-station's answers file,

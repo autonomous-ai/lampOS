@@ -18,15 +18,15 @@ LANE = os.path.join(HERE, "lane.sh")
 ARM64 = """on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**']
+    paths: ['os/**']
   pull_request:
     branches: ['lamp-voice']
     paths:
-      - 'lampOS/**'
-      - '!lampOS/docs/**/*.md'
-      - '!lampOS/builders/**'
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/builders/**'
       # The docs code or tests read.
-      - 'lampOS/docs/memory.md'
+      - 'os/docs/memory.md'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-route*.py'
       - '.github/tools/lampos-promote/**'
@@ -36,9 +36,9 @@ SDK = """on:
   pull_request:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/skill-format*'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/skill-format*'
       - '.github/workflows/lampos-sdk.yml'
   push:
     branches: [lamp-voice]
@@ -128,8 +128,8 @@ class Repo(unittest.TestCase):
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
         self.git("remote", "add", "origin", self.origin)
-        for f, body in [("lampOS/crates/x/src/lib.rs", "x\n"), ("Cargo.lock", "x\n"), ("lampOS/docs/memory.md", "x\n"),
-                        ("lampOS/docs/other.md", "x\n"), (".github/workflows/lampos-arm64.yml", ARM64),
+        for f, body in [("os/crates/x/src/lib.rs", "x\n"), ("Cargo.lock", "x\n"), ("os/docs/memory.md", "x\n"),
+                        ("os/docs/other.md", "x\n"), (".github/workflows/lampos-arm64.yml", ARM64),
                         (".github/workflows/lampos-sdk.yml", SDK), (TOOL, "x\n"), ("system/main.go", "x\n"),
                         ("robots/lamp/hardware/test/tools/factory-run.sh", "x\n")]:
             self.write(f, body)
@@ -203,39 +203,39 @@ class Repo(unittest.TestCase):
 
 class Lanes(Repo):
     def test_docs_tools_and_other_code_go_to_the_no_crates_lane(self):
-        for files in (["lampOS/docs/other.md"], ["lampOS/builders/twelve/log.md"], [TOOL],
+        for files in (["os/docs/other.md"], ["os/builders/twelve/log.md"], [TOOL],
                       ["robots/lamp/hardware/test/tools/factory-run.sh"], ["system/main.go"],
-                      ["lampOS/docs/other.md", TOOL, "system/main.go"]):
+                      ["os/docs/other.md", TOOL, "system/main.go"]):
             self.assertEqual(self.lane(files), "nocrates", files)
 
     def test_any_build_input_goes_to_the_crate_lane(self):
-        for files, why in ((["lampOS/crates/x/src/lib.rs"], "crates"), (["Cargo.lock"], "Cargo"),
+        for files, why in ((["os/crates/x/src/lib.rs"], "crates"), (["Cargo.lock"], "Cargo"),
                            (["tools/other/Cargo.toml"], "Cargo"), ([".github/workflows/ci.yml"], "workflows"),
-                           (["lampOS/docs/memory.md"], "a doc the ARM64 run reads"),
-                           (["lampOS/deploy/product/x.json"], "an ARM64 input"),
-                           (["lampOS/sdk/js/src/testing.js"], "an ARM64 input"),
+                           (["os/docs/memory.md"], "a doc the ARM64 run reads"),
+                           (["os/deploy/product/x.json"], "an ARM64 input"),
+                           (["os/sdk/js/src/testing.js"], "an ARM64 input"),
                            ([".github/scripts/lampos-route2.py"], "an ARM64 input"),
                            ([".github/tools/lampos-promote/run.sh"], "an ARM64 input")):
             self.assertEqual(self.lane(files), "crates: %s (%s)" % (files[0], why), files)
 
     def test_the_sdk_checks_docs_go_to_the_crate_lane(self):
-        # Thirteen's P3 on #5289: lampos-sdk.yml takes lampOS/docs/control* and skill-format*, Markdown included.
-        self.assertEqual(self.lane(["lampOS/docs/controls.md"]), "crates: lampOS/docs/controls.md (a doc the SDK check reads)")
-        self.assertEqual(self.lane(["lampOS/docs/skill-format.md"]),
-                         "crates: lampOS/docs/skill-format.md (a doc the SDK check reads)")
+        # Thirteen's P3 on #5289: lampos-sdk.yml takes os/docs/control* and skill-format*, Markdown included.
+        self.assertEqual(self.lane(["os/docs/controls.md"]), "crates: os/docs/controls.md (a doc the SDK check reads)")
+        self.assertEqual(self.lane(["os/docs/skill-format.md"]),
+                         "crates: os/docs/skill-format.md (a doc the SDK check reads)")
 
     def test_a_mixed_pr_goes_to_the_crate_lane(self):
-        self.assertEqual(self.lane([TOOL, "lampOS/docs/other.md", "lampOS/crates/x/src/lib.rs"]),
-                         "crates: lampOS/crates/x/src/lib.rs (crates)")
+        self.assertEqual(self.lane([TOOL, "os/docs/other.md", "os/crates/x/src/lib.rs"]),
+                         "crates: os/crates/x/src/lib.rs (crates)")
 
     def test_unread_workflows_fail_closed(self):
         # Paths read from a lamp-voice without the workflows: every lampOS doc is an input.
-        h = self.pr(9, ["lampOS/docs/other.md"])
+        h = self.pr(9, ["os/docs/other.md"])
         self.git("checkout", "-q", "--detach", self.base)
         self.git("rm", "-q", ".github/workflows/lampos-arm64.yml", ".github/workflows/lampos-sdk.yml")
         self.commit("no workflows")
         r = run(["zsh", "-c", 'source "$1"; coord_inputs_init HEAD; coord_lane "$2" HEAD', "x", LIB, h], self.work, env=self.env)
-        self.assertTrue(r.stdout.startswith("crates: lampOS/docs/other.md"), r.stdout)
+        self.assertTrue(r.stdout.startswith("crates: os/docs/other.md"), r.stdout)
 
     def test_a_path_a_workflow_adds_is_an_input(self):
         # Thirteen's P3 on #5297: a path either workflow's pull_request paths gain outside coord_input's fixed cases is an
@@ -243,7 +243,7 @@ class Lanes(Repo):
         self.git("checkout", "-q", "--detach", self.base)
         self.write(".github/workflows/lampos-arm64.yml", ARM64.replace("      - '.github/tools/lampos-promote/**'\n",
                                                                        "      - '.github/tools/lampos-promote/**'\n      - 'tools/foo/**'\n"))
-        self.write(".github/workflows/lampos-sdk.yml", SDK.replace("      - 'lampOS/sdk/**'\n", "      - 'lampOS/sdk/**'\n      - 'sdkbits/**'\n"))
+        self.write(".github/workflows/lampos-sdk.yml", SDK.replace("      - 'os/sdk/**'\n", "      - 'os/sdk/**'\n      - 'sdkbits/**'\n"))
         self.commit("workflows gain paths")
         self.git("push", "-q", "origin", "HEAD:lamp-voice")
         self.git("fetch", "-q", "origin")
@@ -257,14 +257,14 @@ class Lanes(Repo):
 
         self.assertEqual(lane(["tools/foo/x.sh"]), "crates: tools/foo/x.sh (an ARM64 input)")
         self.assertEqual(lane(["sdkbits/a.js"]), "crates: sdkbits/a.js (an input the SDK check takes)")
-        for files in (["tools/bar/x.sh"], [TOOL], ["system/main.go"], ["lampOS/builders/twelve/log.md"], ["lampOS/docs/other.md"]):
+        for files in (["tools/bar/x.sh"], [TOOL], ["system/main.go"], ["os/builders/twelve/log.md"], ["os/docs/other.md"]):
             self.assertEqual(lane(files), "nocrates", files)
 
     def test_lane_sh(self):
         self.pr(7, [TOOL])
-        self.pr(8, ["lampOS/crates/x/src/lib.rs"])
+        self.pr(8, ["os/crates/x/src/lib.rs"])
         r = run(["zsh", LANE, "7", "8"], self.work, env=self.env)
-        self.assertEqual(r.stdout, "#7: no-crates lane\n#8: crate lane (lampOS/crates/x/src/lib.rs (crates))\n")
+        self.assertEqual(r.stdout, "#7: no-crates lane\n#8: crate lane (os/crates/x/src/lib.rs (crates))\n")
 
 
 class NeverRebuildEachOther(Repo):
@@ -272,7 +272,7 @@ class NeverRebuildEachOther(Repo):
         return run(["zsh", BEHIND, *flags, train, "origin/lamp-voice"], self.work, env=self.env, check=False)
 
     def test_a_no_crates_merge_leaves_a_crate_train_as_is(self):
-        train = self.pr(7, ["lampOS/crates/x/src/lib.rs"])
+        train = self.pr(7, ["os/crates/x/src/lib.rs"])
         self.gain(TOOL)
         r = self.behind(train)
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -280,7 +280,7 @@ class NeverRebuildEachOther(Repo):
 
     def test_a_crate_merge_leaves_a_no_crates_train_as_is(self):
         train = self.pr(7, [TOOL, "system/main.go"])
-        self.gain("lampOS/crates/x/src/lib.rs")
+        self.gain("os/crates/x/src/lib.rs")
         self.gain("Cargo.lock")
         r = self.behind(train, "--no-crates")
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -303,14 +303,14 @@ class NeverRebuildEachOther(Repo):
         self.assertIn("(workflows)", r.stdout)
 
     def test_a_docs_train_rebuilds_on_a_gained_doc(self):
-        train = self.pr(7, ["lampOS/docs/other.md"])
-        self.gain("lampOS/docs/memory.md")
+        train = self.pr(7, ["os/docs/other.md"])
+        self.gain("os/docs/memory.md")
         r = self.behind(train, "--no-crates")
         self.assertEqual(r.returncode, 1)
         self.assertIn("doc-links", r.stdout)
 
     def test_no_crates_on_a_crate_train_falls_back_to_part_2(self):
-        train = self.pr(7, ["lampOS/crates/x/src/lib.rs"])
+        train = self.pr(7, ["os/crates/x/src/lib.rs"])
         self.gain("Cargo.lock")
         r = self.behind(train, "--no-crates")
         self.assertEqual(r.returncode, 1)
@@ -334,7 +334,7 @@ class MergeNoArm64(Repo):
         self.assertIn("pr merge 7 -R autonomous-ai/lampOS --rebase --match-head-commit " + h, self.calls())
 
     def test_a_docs_train_with_no_checks_merges_at_once(self):
-        h, r = self.mwg(["lampOS/docs/other.md", "lampOS/builders/twelve/log.md"], [], "--behind-unrelated", "--no-crates")
+        h, r = self.mwg(["os/docs/other.md", "os/builders/twelve/log.md"], [], "--behind-unrelated", "--no-crates")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("docs the workflows skip: no checks to wait for", r.stdout)
         self.assertIn("--match-head-commit " + h, self.calls())
@@ -342,20 +342,20 @@ class MergeNoArm64(Repo):
     def test_an_sdk_doc_waits_for_the_sdk_check(self):
         # controls.md starts lampos-sdk.yml, not ARM64: not "no checks", so a failed SDK check stops it.
         failed = [{"__typename": "CheckRun", "name": "sdk", "status": "COMPLETED", "conclusion": "FAILURE"}]
-        _, r = self.mwg(["lampOS/docs/controls.md"], failed, "--behind-unrelated")
+        _, r = self.mwg(["os/docs/controls.md"], failed, "--behind-unrelated")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertNotIn("pr merge", self.calls())
 
     def test_a_doc_the_arm64_run_takes_waits_for_it(self):
         # The doc list comes from the workflow, not a list in the script: memory.md waits for build and test + clippy,
         # so passing checks without them never merge it (45 min, here 90 looks at once).
-        _, r = self.mwg(["lampOS/docs/memory.md"], CI_CHECKS)
+        _, r = self.mwg(["os/docs/memory.md"], CI_CHECKS)
         self.assertEqual(r.returncode, 5, r.stdout)
         self.assertNotIn("pr merge", self.calls())
 
     def test_a_no_crates_train_behind_a_crate_merge_merges_as_is(self):
         h = self.pr(7, [TOOL])
-        self.gain("lampOS/crates/x/src/lib.rs")
+        self.gain("os/crates/x/src/lib.rs")
         self.fakefile("files.txt", TOOL + "\n")
         self.fakefile("head.txt", h + "\n")
         self.fakefile("checks.json", json.dumps({"statusCheckRollup": CI_CHECKS}))
@@ -428,8 +428,8 @@ class BotDryRound(Repo):
         # again: the same PRs and heads as the last round (a new commit could get a new head).
         if not again:
             self.pr(7, [TOOL])
-            self.pr(8, ["lampOS/crates/x/src/lib.rs"])
-            self.pr(9, ["lampOS/docs/controls.md"])
+            self.pr(8, ["os/crates/x/src/lib.rs"])
+            self.pr(9, ["os/docs/controls.md"])
         self.fakefile("prs.txt", "7\n8\n9\n")
         self.fakefile("heads.txt", "".join("%d %s\n" % (n, open(os.path.join(self.fake, "head-%d.txt" % n)).read().strip())
                                            for n in (7, 8, 9)))
@@ -451,8 +451,8 @@ class BotDryRound(Repo):
         r, lines = self.bot()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(lines, ["dry: #7 -> no-crates lane",
-                                 "dry: #8 -> crate lane (lampOS/crates/x/src/lib.rs (crates))",
-                                 "dry: #9 -> crate lane (lampOS/docs/controls.md (a doc the SDK check reads))",
+                                 "dry: #8 -> crate lane (os/crates/x/src/lib.rs (crates))",
+                                 "dry: #9 -> crate lane (os/docs/controls.md (a doc the SDK check reads))",
                                  "dry: crate lane: would carry 8 9 onto " + self.base[:9],
                                  "dry: no-crates lane: would carry 7 onto " + self.base[:9]])
         self.assertNothingChanged()
@@ -540,7 +540,7 @@ class BotDryRound(Repo):
         self.assertNothingChanged()
 
     def test_still_eligible_fails_when_commits_cant_be_listed(self):
-        self.pr(8, ["lampOS/crates/x/src/lib.rs"])
+        self.pr(8, ["os/crates/x/src/lib.rs"])
         os.makedirs(self.state, exist_ok=True)
         r = run(["zsh", os.path.join(HERE, "still-eligible.sh"), "8"], self.work, env=self.env, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -564,7 +564,7 @@ class BotDryRound(Repo):
         self.assertNothingChanged()
 
     def test_still_eligible_fails_on_one_signed_read(self):
-        self.pr(8, ["lampOS/crates/x/src/lib.rs"])
+        self.pr(8, ["os/crates/x/src/lib.rs"])
         os.makedirs(self.state, exist_ok=True)
         r = run(["zsh", os.path.join(HERE, "still-eligible.sh"), "8"], self.work, env=self.env, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -633,7 +633,7 @@ class BotDryRound(Repo):
         self.assertIn("dry: no-crates lane: nothing eligible", lines)
 
     def test_still_eligible_fails_with_no_row(self):
-        self.pr(8, ["lampOS/crates/x/src/lib.rs"])
+        self.pr(8, ["os/crates/x/src/lib.rs"])
         os.makedirs(self.state, exist_ok=True)
         self.no_row(8)
         r = run(["zsh", os.path.join(HERE, "still-eligible.sh"), "8"], self.work, env=self.env, check=False)
@@ -651,7 +651,7 @@ class BotDryRound(Repo):
     # a reader's "no row needed" doesn't carry it.
     def switch(self, value, *more):
         def make():
-            self.pr(8, ["lampOS/deploy/product/lamp-x.service"], body="[Service]\nEnvironment=LAMP_X=%s\n" % value)
+            self.pr(8, ["os/deploy/product/lamp-x.service"], body="[Service]\nEnvironment=LAMP_X=%s\n" % value)
             self.fakefile("heads.txt", "".join("%d %s\n" % (n, open(os.path.join(self.fake, "head-%d.txt" % n)).read().strip())
                                                for n in (7, 8, 9)))
             if more:
@@ -692,18 +692,18 @@ class BotDryRound(Repo):
         return run(["zsh", "-c", 'source "$1"; coord_switch_on "$2"', "x", LIB, head], self.work, env=self.env, check=False)
 
     def test_coord_switch_on_reads_product_units_only(self):
-        for files, body, want in ((["lampOS/deploy/product/sub/lamp-y.conf"], "[Service]\nEnvironment=LAMP_Y=on\n", "on"),
-                                  (["lampOS/deploy/other/lamp-y.service"], "Environment=LAMP_Y=on\n", "off"),
-                                  (["lampOS/deploy/product/lamp-y.service"], "Environment=LAMP_Y=off\n", "off"),
-                                  (["lampOS/deploy/product/lamp-y.service"], "# Environment=LAMP_Y=on\n", "off")):
+        for files, body, want in ((["os/deploy/product/sub/lamp-y.conf"], "[Service]\nEnvironment=LAMP_Y=on\n", "on"),
+                                  (["os/deploy/other/lamp-y.service"], "Environment=LAMP_Y=on\n", "off"),
+                                  (["os/deploy/product/lamp-y.service"], "Environment=LAMP_Y=off\n", "off"),
+                                  (["os/deploy/product/lamp-y.service"], "# Environment=LAMP_Y=on\n", "off")):
             h = self.pr(8, files, body=body)
             r = self.switch_on(h)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), (files, body))
 
     def test_coord_switch_on_reads_settings_and_any_value_but_off(self):
         # 14 Nov (the Reviewer-lead's P3s on #7041): the settings files count, and so does a switch set to a word.
-        env = ["lampOS/deploy/product/settings/x.env"]
-        unit = ["lampOS/deploy/product/lamp-y.service"]
+        env = ["os/deploy/product/settings/x.env"]
+        unit = ["os/deploy/product/lamp-y.service"]
         for files, body, want in ((env, "LAMP_X=on\n", "on"), (env, "LAMP_NAMES=checked\n", "on"),
                                   (env, "LAMP_ATTENTION=busy-near\n", "on"), (env, 'LAMP_SHORT_SOUNDS="quiet-room-checked"\n', "on"),
                                   (env, "LAMP_ACTIVITY='place'\n", "on"), (unit, "Environment=LAMP_ACTIVITY=place\n", "on"),
@@ -711,8 +711,8 @@ class BotDryRound(Repo):
                                   (env, "LAMP_X=off\n", "off"), (env, "LAMP_X=0\n", "off"), (env, "LAMP_X=false\n", "off"),
                                   (env, "LAMP_X=\n", "off"), (env, 'LAMP_X=""\n', "off"), (unit, "Environment=LAMP_X=Off\n", "off"),
                                   (env, "# LAMP_X=on\n", "off"), (env, "#LAMP_X=checked\n", "off"),
-                                  (["lampOS/deploy/other/x.env"], "LAMP_X=on\n", "off"),
-                                  (["lampOS/deploy/product/lamp-y.service"], "LAMP_X=on\n", "on"),
+                                  (["os/deploy/other/x.env"], "LAMP_X=on\n", "off"),
+                                  (["os/deploy/product/lamp-y.service"], "LAMP_X=on\n", "on"),
                                   # 14 Nov (the second reader's P3 on #7041): every assignment on the line.
                                   (unit, "Environment=FOO=1 LAMP_X=on\n", "on"), (unit, 'Environment="A=1" "LAMP_X=on"\n', "on"),
                                   (unit, "Environment=LAMP_A=off LAMP_B=checked\n", "on"),

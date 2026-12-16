@@ -13,7 +13,7 @@
 #   kept before): a lane is busy until its train is done with, rounds are 3 min apart while a train runs, and a stop
 #   ends the lanes still waiting for their trains (lane_running, stop_lanes, README.md).
 # DRY=1: print what one round would carry and stop (with two lanes: each PR's lane, then each lane's round).
-# 3 Nov: moved into .github/tools/coordination (Python stays out of lampOS/, Thirteen on #5068); every path comes from
+# 3 Nov: moved into .github/tools/coordination (Python stays out of os/, Thirteen on #5068); every path comes from
 #   the environment (README.md):
 #   TOOLS_DIR         these scripts (default: this script's folder)
 #   LAMP_COORD_STATE  mutable state: log, told list, PR bodies, train-first/hold/only.txt, holds-lifted.tsv,
@@ -516,7 +516,7 @@ run_train() {
   redjobs=(); redwfs=(); for c in $red; do redjobs+="${c#* }"; redwfs+="${c%% *}"; done
   fails=$(grep -oE 'FAIL \[[^]]*\] *\( *[0-9]+/[0-9]+\) [a-z0-9_-]+' $jl | awk '{print $NF}' | sort -u)
   # A compile or lint error (clippy, or a test build): the files it names, and the PRs that touch those files.
-  errfiles=$(grep -oE -- '--> (lampOS/)?crates/[^:]+' $jl | sed -E 's#^--> (lampOS/)?#lampOS/#' | sort -u)
+  errfiles=$(grep -oE -- '--> (os/)?crates/[^:]+' $jl | sed -E 's#^--> (os/)?#os/#' | sort -u)
   redwfs=(${(u)redwfs})
   # 16 Nov (#7181, train 940): its macOS job was cancelled at the job's 30-minute limit by a hung test, so the train was
   # red with no failed job and no failing test, and the bot stopped ("red: none found") until it was restarted by hand.
@@ -605,7 +605,7 @@ run_train() {
   gh pr close $tp -R $REPO -c "Train bot: closed, its run failed (${fails:-no failing test named}); the PRs touching those crates sit out, the rest go again." >/dev/null
   heldany=0
   for p in $carried; do
-    hit=0; for c in ${(f)fails}; do d=$(grep -l "^name = \"$c\"" lampOS/crates/*/Cargo.toml 2>/dev/null | head -1 | xargs dirname 2>/dev/null); [[ -n $d ]] && gh pr diff $p -R $REPO --name-only | grep -q "^$d/" && hit=1; done
+    hit=0; for c in ${(f)fails}; do d=$(grep -l "^name = \"$c\"" os/crates/*/Cargo.toml 2>/dev/null | head -1 | xargs dirname 2>/dev/null); [[ -n $d ]] && gh pr diff $p -R $REPO --name-only | grep -q "^$d/" && hit=1; done
     if [[ $hit == 1 ]]; then heldany=1
       gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): train $n's ARM64 failed in a crate this PR changes (${fails}). Please look, fix, and post a new READ-OK once read." >/dev/null
       gh pr comment $p -R $REPO --body "HOLD train $n failed in ${fails}" >/dev/null; say "  held #$p"
@@ -615,7 +615,7 @@ run_train() {
   # crate it depends on, dev-dependencies included (lamp-memory's tests drive lamp-voice's Days client). Then the PRs
   # touching those crates sit out, so the same set isn't sent again.
   if [[ $heldany == 0 && -n $fails ]]; then
-    deps=(); for c in ${(f)fails}; do t=$(grep -l "^name = \"$c\"" lampOS/crates/*/Cargo.toml 2>/dev/null | head -1); [[ -n $t ]] && deps+=(${(f)"$(grep -oE 'path *= *"\.\./[a-z0-9_-]+"' $t | sed -E 's#.*\.\./([a-z0-9_-]+)"#lampOS/crates/\1#' | sort -u)"}); done
+    deps=(); for c in ${(f)fails}; do t=$(grep -l "^name = \"$c\"" os/crates/*/Cargo.toml 2>/dev/null | head -1); [[ -n $t ]] && deps+=(${(f)"$(grep -oE 'path *= *"\.\./[a-z0-9_-]+"' $t | sed -E 's#.*\.\./([a-z0-9_-]+)"#os/crates/\1#' | sort -u)"}); done
     for p in $carried; do
       hit=0; names=$(gh pr diff $p -R $REPO --name-only); for dd in $deps; do grep -q "^$dd/" <<< "$names" && hit=1; done
       if [[ $hit == 1 ]]; then

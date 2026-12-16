@@ -6,7 +6,7 @@ name: lampOS on ARM64
 # permission away must not run as root. The binaries are kept
 # as an artifact for a week, with their SHA-256, so the first builder can put
 # a builder's work on a lamp without building it again. See
-# lampOS/docs/joining.md.
+# os/docs/joining.md.
 #
 # The full run's tests are split across four runners (cargo-nextest
 # partitions), each still running one test at a time, as on a lamp's few
@@ -23,7 +23,7 @@ name: lampOS on ARM64
 # within each runner. A full manual run uses `default`, four shards and a cold
 # build. The historical nightly dispatcher on main is not registered on the
 # current default branch; automatic full-run coverage is not established here.
-# See lampOS/docs/realtime-tests.md.
+# See os/docs/realtime-tests.md.
 #
 #            | runners | profile   | tests at once | crates tested
 # pull req.  | 1       | `pr`      | one per core  | affected, reverse users, three mandatory readers
@@ -84,15 +84,15 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['lampOS/**', '!lampOS/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    paths: ['os/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
-      - 'lampOS/**'
-      - '!lampOS/docs/**/*.md'
-      - '!lampOS/builders/**'
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/builders/**'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
       - '.github/scripts/lampos-pr-crates-test.py'
@@ -332,13 +332,15 @@ jobs:
       - name: no new boolean feature flags in product code
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: |
-          python3 -B -I lampOS/tools/feature-flag-check/check-test.py
-          python3 -B -I lampOS/tools/feature-flag-check/check.py HEAD^1 HEAD
+          python3 -B -I os/tools/feature-flag-check/check-test.py
+          python3 -B -I os/tools/feature-flag-check/check.py HEAD^1 HEAD
       - name: waiting switches can only disappear
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: |
-          git show HEAD^1:lampOS/docs/switches.md > "$RUNNER_TEMP/base-switches.md"
-          rustc --edition=2024 --test lampOS/crates/voice-eval/tests/it/switches.rs -o "$RUNNER_TEMP/register-test"
+          base=os
+          if ! git cat-file -e HEAD^1:os; then base=lampOS; fi
+          git show "HEAD^1:$base/docs/switches.md" > "$RUNNER_TEMP/base-switches.md"
+          rustc --edition=2024 --test os/crates/voice-eval/tests/it/switches.rs -o "$RUNNER_TEMP/register-test"
           LAMPOS_SWITCHES_BASE="$RUNNER_TEMP/base-switches.md" "$RUNNER_TEMP/register-test"
       # A train's pull request restores only a cache lamp-voice's push saved, by
       # its exact key, or builds cold: lamp-voice may publish this build (#6556),
@@ -350,7 +352,7 @@ jobs:
         if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+          PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
         run: |
           key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
             --jq '[.actions_caches[] | select(.ref == ("refs/heads/" + env.LAMPOS_BASE_BRANCH))][0].key // ""') || key=''
@@ -368,10 +370,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
-          key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
+            os/target
+          key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('os/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('os/Cargo.lock')) || '' }}
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
@@ -381,8 +383,8 @@ jobs:
         # With no target/record, this only records checkout times for the cache
         # saved after the run. Any unexpected pre-existing target fails closed.
         run: |
-          if [ -e lampOS/target ] || [ -L lampOS/target ]; then
-            echo 'the cold full run requires an absent lampOS/target' >&2
+          if [ -e os/target ] || [ -L os/target ]; then
+            echo 'the cold full run requires an absent os/target' >&2
             exit 1
           fi
           python3 -I .github/scripts/lampos-source-times.py
@@ -407,7 +409,7 @@ jobs:
       # run it without compiling (#6512). Nothing else runs before its upload but the
       # cache save, so the shards start once it is up (#6556).
       - name: build the test binaries into a nextest archive
-        working-directory: lampOS
+        working-directory: os
         run: cargo nextest archive --locked --release --workspace --archive-file "$RUNNER_TEMP/lampos-tests.tar.zst"
       - uses: actions/upload-artifact@v4
         timeout-minutes: 10
@@ -446,9 +448,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
+            os/target
           # The cold full run skipped restore, so it has no cache outputs.
-          key: ${{ steps.cache.outputs.cache-primary-key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
+          key: ${{ steps.cache.outputs.cache-primary-key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('os/Cargo.lock'), github.sha) }}
 
   # The lamps' release, its examples and every check the archive's shards don't
   # run, beside the archive's build (#6556). Publish and the merge checks need it.
@@ -530,7 +532,7 @@ jobs:
         if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+          PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
         run: |
           key=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
             --jq '[.actions_caches[] | select(.ref == ("refs/heads/" + env.LAMPOS_BASE_BRANCH))][0].key // ""') || key=''
@@ -548,10 +550,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
-          key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
+            os/target
+          key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('os/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('os/Cargo.lock')) || '' }}
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
@@ -561,23 +563,23 @@ jobs:
         # With no target/record, this only records checkout times for the cache
         # saved after the run. Any unexpected pre-existing target fails closed.
         run: |
-          if [ -e lampOS/target ] || [ -L lampOS/target ]; then
-            echo 'the cold full run requires an absent lampOS/target' >&2
+          if [ -e os/target ] || [ -L os/target ]; then
+            echo 'the cold full run requires an absent os/target' >&2
             exit 1
           fi
           python3 -I .github/scripts/lampos-source-times.py
       - name: build (release, the lamps' binaries)
-        working-directory: lampOS
+        working-directory: os
         # Keep Cargo's current-target records outside the restored target cache.
         run: cargo build --locked --release --workspace --bins --examples --message-format=json-render-diagnostics > arm64-build.jsonl
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
-        working-directory: lampOS
+        working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
       - name: every built lamp-* binary is classified for the lamp-os package
-        working-directory: lampOS
+        working-directory: os
         run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json target/release
       - name: build the two selected artifact examples without filename collisions
-        working-directory: lampOS
+        working-directory: os
         # Both controls and expression have replay_cost. Export expression's
         # planner tool from a separate target directory; the workspace gate
         # above still builds every example from both packages.
@@ -587,31 +589,31 @@ jobs:
           cargo build --locked --release -p lamp-expression --example replay_cost \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-expression-example.jsonl
       - name: publication CLI rehearsal (local test key and simulated GitHub only)
-        run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater lampOS/target/release/lamp-update
+        run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater os/target/release/lamp-update
       - name: doc tests and the own-harness tests (nextest runs neither)
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked --release --workspace --doc -- --test-threads=1
           cargo test --locked --release -p lamp-ipc --test relay_signals
           cargo test --locked --release -p lamp-turn-end-wire --test process
       - name: export only current Cargo targets and their SHA-256
         run: >-
-          python3 -B -I .github/scripts/lampos-publish-artifact.py --workspace lampOS
-          --build-log lampOS/arm64-build.jsonl
-          --build-log lampOS/arm64-schedule-example.jsonl
-          --build-log lampOS/arm64-expression-example.jsonl
-          --out lampOS/arm64-out
+          python3 -B -I .github/scripts/lampos-publish-artifact.py --workspace os
+          --build-log os/arm64-build.jsonl
+          --build-log os/arm64-schedule-example.jsonl
+          --build-log os/arm64-expression-example.jsonl
+          --out os/arm64-out
       # The tree built and tested here (a pull request's: its merge's), which publish
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
-        run: git rev-parse 'HEAD^{tree}' > lampOS/arm64-out/TREE
+        run: git rev-parse 'HEAD^{tree}' > os/arm64-out/TREE
       - uses: actions/upload-artifact@v4
         # A bad route from the Studio crawled at 9 KB/s once: fail in minutes, not at the job's 90.
         timeout-minutes: 10
         with:
           # A pull request runs on its merge with lamp-voice; the name is its own head commit.
           name: lampos-arm64-${{ github.event.pull_request.head.sha || github.sha }}
-          path: lampOS/arm64-out/
+          path: os/arm64-out/
           retention-days: 7
       # A train's pull request names the merge commit it tested, so lamp-voice's
       # push can publish this build when its tree is the same (#6556).
@@ -702,7 +704,7 @@ jobs:
           name: lampos-arm64-tests
           path: ${{ runner.temp }}
       - name: test (full run, every test one at a time; otherwise selected packages, including realtime)
-        working-directory: lampOS
+        working-directory: os
         # The two tests with their own harness (harness = false) cannot be listed by nextest; arm64-release runs them.
         # Profile `pr` includes realtime tests in the selected packages; the group stays serial.
         # A full run uses `default`: every test, one at a time. A pull request's picked crates narrow the -E.
@@ -794,7 +796,7 @@ jobs:
         if: needs.reuse.outputs.run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+          PREFIX: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
           MAX_AGE_HOURS: '2'
         run: |
           row=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/$LAMPOS_BASE_BRANCH&key=$PREFIX&sort=created_at&direction=desc&per_page=100" \
@@ -826,10 +828,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
-          key: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-${{ github.sha }}
+            os/target
+          key: lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: unchanged source files get the cached build's times back
         if: steps.lv.outputs.key == ''
@@ -841,15 +843,15 @@ jobs:
       # The ARM64 job's own builds, so a pull request finds every target fresh.
       - name: build (release, the lamps' binaries)
         if: steps.lv.outputs.key == ''
-        working-directory: lampOS
+        working-directory: os
         run: cargo build --locked --release --workspace --bins --examples
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
         if: steps.lv.outputs.key == ''
-        working-directory: lampOS
+        working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
       - name: build the test binaries (listed, not run)
         if: steps.lv.outputs.key == ''
-        working-directory: lampOS
+        working-directory: os
         # The two own-harness tests cannot be listed; the ARM64 job leaves them out the same way.
         run: >-
           cargo nextest list --locked --release --workspace --profile pr
@@ -862,7 +864,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
+            os/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   publish:
@@ -1009,7 +1011,7 @@ jobs:
       BODY: >-
         The full ARM64 run (realtime tests included) failed on ${{ github.ref_name }} at
         ${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
-        Pull requests include realtime tests in selected packages (lampOS/docs/realtime-tests.md),
+        Pull requests include realtime tests in selected packages (os/docs/realtime-tests.md),
         so the change that broke it may have passed its own run.
         The full run builds cold and lamp-voice's publication build uses the cache (#6021):
         if a test fails here that passed in lamp-voice's run of the same commit, publication
@@ -1056,7 +1058,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: build lamp-update from this commit
-        working-directory: lampOS
+        working-directory: os
         run: cargo build --locked --release -p lamp-update --bin lamp-update
       # Logs of this repository are public: the three values stay out of them.
       - name: keep the mirror's values out of the logs
@@ -1080,7 +1082,7 @@ jobs:
           LAMPOS_MIRROR_BUCKET: ${{ vars.LAMPOS_MIRROR_BUCKET }}
           PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}
           LAMPOS_UPDATE_PUBLIC_KEY: ${{ vars.LAMPOS_UPDATE_PUBLIC_KEY }}
-          LAMPOS_MIRROR_UPDATER: ${{ github.workspace }}/lampOS/target/release/lamp-update
+          LAMPOS_MIRROR_UPDATER: ${{ github.workspace }}/os/target/release/lamp-update
           # The same branch-restricted environment secret `publish` signs with.
           LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
         run: python3 -I .github/scripts/lampos-mirror.py mirror

@@ -5,16 +5,16 @@ on:
   push:
     paths:
       - 'robots/**'
-      - 'lampOS/crates/robot-file/**'
-      - 'lampOS/deploy/robots/**'
-      - 'lampOS/crates/selftest/**'
+      - 'os/crates/robot-file/**'
+      - 'os/deploy/robots/**'
+      - 'os/crates/selftest/**'
       - '.github/workflows/lampos-robot-cts.yml'
   pull_request:
     paths:
       - 'robots/**'
-      - 'lampOS/crates/robot-file/**'
-      - 'lampOS/deploy/robots/**'
-      - 'lampOS/crates/selftest/**'
+      - 'os/crates/robot-file/**'
+      - 'os/deploy/robots/**'
+      - 'os/crates/selftest/**'
       - '.github/workflows/lampos-robot-cts.yml'
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check every v2 robot and the passive runtime check
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked -p lamp-robot-file
           cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest

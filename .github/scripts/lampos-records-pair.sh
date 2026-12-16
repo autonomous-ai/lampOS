@@ -93,7 +93,7 @@ select_executable() {
   test -x "$executable"
   elf "$executable" "$EVIDENCE/test-elf.txt"
   jq -n --arg path "$executable" --arg sha "$(hash "$executable")" --argjson size "$(stat -c %s -- "$executable")" \
-    --arg source "$WORKSPACE/lampOS/crates/records/tests/release_pair_systemd.rs" --arg log "$(hash "$BUILD_LOG")" \
+    --arg source "$WORKSPACE/os/crates/records/tests/release_pair_systemd.rs" --arg log "$(hash "$BUILD_LOG")" \
     '{path:$path,sha256:$sha,bytes:$size,source:$source,cargo_build_log_sha256:$log}' > "$EVIDENCE/test-executable.json"
 }
 source_receipt() {
@@ -127,7 +127,7 @@ run_cases() {
   [[ "$ROOT_OUTPUT" =~ ^/run/lamp-records-pair-ci-[0-9]+-[0-9]+$ ]]
   local executable expected release part side file code began
   executable=$(jq -er .path "$EVIDENCE/test-executable.json")
-  [[ "$executable" =~ ^"$WORKSPACE/lampOS/target/debug/deps/release_pair_systemd-"[a-f0-9]+$ ]]
+  [[ "$executable" =~ ^"$WORKSPACE/os/target/debug/deps/release_pair_systemd-"[a-f0-9]+$ ]]
   regular "$executable" 134217728
   expected=$(jq -er .sha256 "$EVIDENCE/test-executable.json")
   test "$(hash "$executable")" = "$expected" && test -x "$executable"
