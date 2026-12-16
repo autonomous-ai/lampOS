@@ -1,4 +1,4 @@
-"""pai skill: skills on the robot, from a folder (the library's lamp.skills).
+"""pai skill: skills on the robot, from a folder (the library's pai.skills).
 
     pai skill check pep-talk      check a skill folder on the robot as a push would; nothing goes on it
     pai skill push pep-talk       put it on the robot, where it runs on its own
@@ -14,10 +14,13 @@ pai's own helpers are imported in each function, never at the top: pai imports t
 from __future__ import annotations
 
 import argparse
+import base64
+import time
 from collections.abc import Callable
 from typing import Any
 
 from . import skills
+from .errors import LampError
 
 Run = Callable[[argparse.Namespace], int]
 
@@ -81,13 +84,44 @@ def _check(args: argparse.Namespace) -> int:
     return cli.OK
 
 
+def _loading_hint(lamp: Any, files: dict[str, str], deadline: float) -> str:
+    """A push acknowledges storage before the service reloads. Only poll the read-only list."""
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        import tomli as tomllib
+    try:
+        tool = tomllib.loads(base64.b64decode(files["skill.toml"]).decode()).get("tool")
+    except (KeyError, ValueError):
+        return ""
+    if not isinstance(tool, str) or not tool:
+        return ""
+    try:
+        if "skills/tools" in lamp.services():
+            while (remaining := deadline - time.monotonic()) > 0:
+                reply = lamp.call("skills/tools", timeout=remaining)
+                tools = reply.get("tools") if isinstance(reply, dict) else None
+                if not isinstance(tools, list):
+                    break
+                if any(isinstance(item, dict) and item.get("name") == tool for item in tools):
+                    return ""
+                time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+    except LampError:
+        pass  # A failed readiness check must not imply the write failed.
+    return f"Before calling {tool}, wait for it to appear in pai call skills/tools."
+
+
 def _push(args: argparse.Namespace) -> int:
     from . import cli
 
     name, files = _read(args.folder)
     with cli._connect(args) as lamp:
+        deadline = time.monotonic() + min(args.timeout, 5.0)
         answer = skills._send(lamp, "skills/push", {"name": name, "files": files}, args.timeout, upload=True)
-    skill = skills._part(answer, "skills/push", "skill", dict)  # refused: ServiceError, said as pai says a failed call
+        skill = skills._part(answer, "skills/push", "skill", dict)
+        hint = answer.get("said")
+        if not hint and skill.get("on") is True:
+            hint = _loading_hint(lamp, files, deadline)
     if args.json:
         cli._print_json(answer)
         return cli.OK
@@ -99,6 +133,8 @@ def _push(args: argparse.Namespace) -> int:
     shown = [each for each in shown if isinstance(each, str) and each] if isinstance(shown, list) else []
     if shown:
         print("  it " + "; ".join(shown))
+    if hint:
+        print("  " + cli._cell(hint))
     return cli.OK
 
 
