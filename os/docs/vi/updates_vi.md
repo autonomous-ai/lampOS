@@ -264,12 +264,17 @@ khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, l�
 hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, sao
 chép các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
 hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
-quyền gắn kết. Tác vụ khởi động `pai.target` và thử kiểm tra sức khỏe
+quyền gắn kết. Tác vụ ghi nhận các unit độc lập đang chạy, khởi
+động socket, bộ hẹn giờ, trình theo dõi đường dẫn và thư mục khởi chạy
+trước `pai.target`, sau đó khởi động các cổng đã chọn. Tác vụ kiểm tra
+trạng thái hoạt động cả khi chuyển và khi hoàn tác, rồi thử kiểm tra sức khỏe
 trong tối đa hai phút, kể cả các cổng tác nhân đã chọn.
 
 Khi còn `migration-active.json`, hệ thống tạm dừng bảo trì thông thường.
-Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi bị gián đoạn, lần khởi động
-dịch vụ cập nhật kế tiếp yêu cầu khôi phục ngoại tuyến nếu khóa đang rảnh.
+Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi chờ giữa các vòng, trình cập nhật kiểm tra tác vụ bị gián đoạn
+mỗi hai giây. Nếu khóa đang bận thì không tính là một lần thử. Dịch vụ
+yêu cầu khôi phục ngoại tuyến tối đa ba lần trong mỗi phiên chạy,
+mỗi lần cách nhau ít nhất 30 giây.
 Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
 `migrate-back --release-sha256 HEX`. Lệnh kiểm tra lại bản ghi đã ký
 ngoại tuyến. Nếu dữ liệu đang dùng đã thay đổi, giữ cả hai bản và hàng

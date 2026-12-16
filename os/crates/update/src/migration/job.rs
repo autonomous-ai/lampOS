@@ -2,6 +2,7 @@
 //! The preflight and the switch must make the same checks under the same lock.
 mod mounts;
 mod payload;
+mod starts;
 mod switch;
 use super::{admission, catalog};
 use crate::{

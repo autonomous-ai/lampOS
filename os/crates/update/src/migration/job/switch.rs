@@ -1,6 +1,6 @@
 //! The independent, operator-started gate job. The update daemon is never
 //! asked to change the sandbox it is running inside.
-use super::{payload, review, verify_running};
+use super::{payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
@@ -36,6 +36,7 @@ struct Job {
     release: String,
     old: State,
     baseline: host::Baseline,
+    running: std::collections::BTreeSet<String>,
 }
 
 fn record(records: &Records, name: &str) -> PathBuf {
@@ -105,6 +106,9 @@ impl Job {
         host::programs::verify(root, build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
+        if self.running != starts::capture(&self.baseline.enabled, manager)? {
+            return Err("activation changed while staging".into());
+        }
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts. Originals stay in place.
@@ -125,7 +129,7 @@ impl Job {
         // Commit checks every copy and person again before releasing writers.
         graph.finish(true, manager)?;
         super::mounts::verify(true)?;
-        manager.start_unit("pai.target")?;
+        starts::start(&self.baseline.enabled, &self.running, true, manager)?;
         health(
             || host::health::verify(&self.baseline),
             Duration::from_secs(120),
@@ -135,12 +139,11 @@ impl Job {
 
     fn undo(
         &self,
-        config: &Config,
+        root: &std::path::Path,
         build: &Manifest,
         records: &Records,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
-        let root = &config.root;
         let sequence = build.sequence;
         let graph = self.baseline.graph(root, sequence)?;
         let settings = || {
@@ -170,7 +173,7 @@ impl Job {
         }
         if self.phase != Phase::Programs {
             super::mounts::verify(false)?;
-            manager.start_unit("lampos.target")?;
+            starts::start(&self.baseline.enabled, &self.running, false, manager)?;
         }
         finish(records, "migration-reversed.json")
     }
@@ -191,7 +194,9 @@ pub fn migrate(
     let (old, build, bytes) = review(config, pin, channel, manager, &records)?;
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
+    let running = starts::capture(&baseline.enabled, manager)?;
     let mut job = Job {
+        running,
         old,
         baseline,
         phase: Phase::Programs,
@@ -200,7 +205,7 @@ pub fn migrate(
     match job.run(config, &build, &records, channel, manager) {
         Ok(()) => Ok(()),
         Err(why) if super::absent(&record(&records, ACTIVE)) => Err(why),
-        Err(why) => match job.undo(config, &build, &records, manager) {
+        Err(why) => match job.undo(&config.root, &build, &records, manager) {
             Ok(()) => Err(format!("migration failed ({why}), old product restored")),
             Err(failure) => Err(format!(
                 "migration failed ({why}), recovery incomplete ({failure}), retain both copies"
@@ -251,27 +256,19 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     if !pending {
         manager.restart(crate::round::OWN_UNIT)?;
     }
-    job.undo(config, &build, &records, manager)
+    job.undo(&config.root, &build, &records, manager)
 }
 
 /// On boot the sandboxed daemon cannot restore host files itself. Only a
 /// recorded, abandoned job can request an independent offline reversal.
 /// A lock held by the forward job (including its own restart) means wait.
-pub fn recover_if_abandoned(config: &Config) -> Result<(), String> {
+pub fn recover_if_abandoned(config: &Config) -> Result<bool, String> {
     let records = Records::new(config.on(&config.records));
     let active = record(&records, ACTIVE);
     if config.root != std::path::Path::new("/") || super::absent(&active) {
-        return Ok(());
+        return Ok(false);
     }
-    let pin = {
-        let _lock = match records.lock() {
-            Ok(lock) => lock,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
-            Err(_) => return Err("cannot inspect migration lock".into()),
-        };
-        if super::absent(&active) {
-            return Ok(());
-        }
+    let Some(pin) = under_abandoned_lock(&records, || {
         let bytes =
             regular_file::read(&active, MAX).map_err(|_| "cannot read abandoned migration")?;
         let job: Job =
@@ -279,7 +276,10 @@ pub fn recover_if_abandoned(config: &Config) -> Result<(), String> {
         let (build, _) = manifest::open(job.release.as_bytes(), &config.key)
             .map_err(|_| "invalid migration envelope")?;
         verify_running(config, &build)?;
-        manifest::sha256_hex(job.release.as_bytes())
+        Ok(manifest::sha256_hex(job.release.as_bytes()))
+    })?
+    else {
+        return Ok(false);
     };
     crate::world::output_within(
         std::process::Command::new("/usr/bin/systemd-run").args([
@@ -294,12 +294,78 @@ pub fn recover_if_abandoned(config: &Config) -> Result<(), String> {
         Duration::from_secs(10),
     )
     .ok_or("cannot queue independent migration recovery")?;
-    Ok(())
+    Ok(true)
+}
+
+fn under_abandoned_lock<T>(
+    records: &Records,
+    read: impl FnOnce() -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    let _lock = match records.lock() {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
+        Err(_) => return Err("cannot inspect migration lock".into()),
+    };
+    if super::absent(&record(records, ACTIVE)) {
+        return Ok(None);
+    }
+    read().map(Some)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn abandoned_job_is_visible_only_between_lock_owners() {
+        let tmp = tempfile::tempdir().unwrap();
+        let records = Records::new(tmp.path().to_owned());
+        let probe = || under_abandoned_lock(&records, || Ok(1)).unwrap();
+        let forward = records.lock().unwrap();
+        fs::write(record(&records, ACTIVE), b"saved").unwrap();
+        assert_eq!(probe(), None);
+        drop(forward);
+        assert_eq!(probe(), Some(1));
+        let recovery = records.lock().unwrap();
+        assert_eq!(probe(), None);
+        finish(&records, "migration-reversed.json").unwrap();
+        drop(recovery);
+        assert_eq!(probe(), None);
+    }
+
+    #[test]
+    fn interrupted_program_staging_reopens_the_private_record_and_reverses() {
+        use crate::migration::{admission, fence::tests::Manager};
+        let (tmp, old, mut build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let (_inputs, _, files, programs) = host::programs::tests::fixture();
+        build.files = programs.files;
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let baseline = host::capture(&root, &old).unwrap();
+        let mut job = Job {
+            phase: Phase::Programs,
+            release: "offline test".into(),
+            running: Default::default(),
+            old: old.clone(),
+            baseline,
+        };
+        job.save(&records, Phase::Programs).unwrap();
+        host::programs::stage(&root, &build, &files).unwrap();
+        host::programs::verify(&root, &build).unwrap();
+        assert!(admission::settled(&root).is_err());
+        drop(job);
+        let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
+        let prior: Job = serde_json::from_slice(&saved).unwrap();
+        prior
+            .undo(&root, &build, &records, &mut Manager::default())
+            .unwrap();
+        assert!(admission::settled(&root).is_ok());
+        assert_eq!(records.legacy_state().unwrap(), old);
+        assert!(host::programs::verify(&root, &build).is_err());
+        prior.baseline.verify_restored(&root).unwrap();
+    }
+
     #[test]
     fn health_failure_cannot_be_counted_as_a_switch() {
         assert!(health(|| Err("missing".into()), Duration::ZERO).is_err());

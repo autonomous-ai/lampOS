@@ -1237,12 +1237,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
     }
-    if config.apply
-        && command == "serve"
-        && let Err(why) = pai_update::migration::job::recover_if_abandoned(&config)
-    {
-        eprintln!("lamp-update: {why}");
-    }
+    let mut recovery_attempts = 0;
+    let mut retry = std::time::Instant::now();
     // A refusal at manifest admission is too late. Startup, background
     // watchers and even the disabled-agent paths maintain product files.
     // Stay outside that entire lifetime while the old layout is in use.
@@ -1274,6 +1270,20 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         let until = std::time::Instant::now() + every;
         while std::time::Instant::now() < until && pai_update::migration::updater_only(&config.root)
         {
+            if recovery_attempts < 3 && std::time::Instant::now() >= retry {
+                // The forward process can exit after this daemon was
+                // already restarted. Busy locks never consume a retry.
+                match pai_update::migration::job::recover_if_abandoned(&config) {
+                    Ok(false) => {}
+                    result => {
+                        recovery_attempts += 1;
+                        retry = std::time::Instant::now() + Duration::from_secs(30);
+                        if let Err(why) = result {
+                            eprintln!("lamp-update: {why}");
+                        }
+                    }
+                }
+            }
             std::thread::sleep(
                 until
                     .saturating_duration_since(std::time::Instant::now())

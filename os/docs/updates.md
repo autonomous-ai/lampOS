@@ -4664,13 +4664,17 @@ bytes in private staging. It records the original settings and service
 inventory, stops both sets of writers, copies the stores under the barrier,
 checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
-The job starts `pai.target` and retries health checks for up to two minutes,
+The job records active independent units before staging. It starts their
+sockets, timers, paths and start directory before `pai.target`, then the
+selected gateways. It checks active states on forward and reverse startup.
+It retries health checks for up to two minutes,
 including the selected gateways.
 
 An active `migration-active.json` blocks ordinary maintenance. On failure
-the job attempts to restore the original product. If interrupted, the next
-updater service start requests independent offline recovery when the lock
-is free. To reverse a kept gate switch, use the same executable with
+the job attempts to restore the original product. The updater checks for abandonment every two seconds during the
+wait between rounds. A held lock consumes no attempt. It can request
+independent offline recovery up to three times per service lifetime,
+at least 30 seconds apart. To reverse a kept gate switch, use the same executable with
 `migrate-back --release-sha256 HEX`. It verifies the recorded signed
 envelope offline. A changed live store prevents withdrawal. Keep both
 copies and the barrier in that case. Never remove the receipt to retry.

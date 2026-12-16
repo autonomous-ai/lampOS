@@ -109,4 +109,4 @@ impl Baseline {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::migration) mod tests;

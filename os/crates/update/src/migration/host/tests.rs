@@ -5,7 +5,7 @@ use crate::{
 };
 use std::os::unix::fs::symlink;
 const OLD: &str = "tests/fixtures/21233";
-fn fixture() -> (tempfile::TempDir, State, Manifest) {
+pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let put = |path: &str, bytes: &[u8]| {

@@ -385,11 +385,11 @@ pub fn restore(root: &Path, build: &Manifest) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::migration) mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink, path::PathBuf};
 
-    fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, Manifest) {
+    pub(in crate::migration) fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, Manifest) {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
         let files = root.join("files");
