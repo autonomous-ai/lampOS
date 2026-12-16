@@ -300,3 +300,30 @@ người cùng quyền ghi trong không gian gắn kết của trình cập nh�
 buộc quay lui trước khi xác nhận. Hủy máy ảo sau mỗi lần thử. Phép thử
 này chưa kiểm tra khởi động sản phẩm, xác nhận thành công hay triển khai
 cho khách hàng.
+
+### Giữ bản mới và kiểm tra khôi phục trên máy thử
+
+Biên dịch ví dụ riêng `guest-forward` với cùng mã băm và giới hạn máy ảo
+như trên. Bắt đầu từ máy ảo 21233 đã thiết lập xong, bật target cũ và có
+thư mục trạng thái kỹ năng cũ. Giữ máy ảo cách ly. Sau khi khởi động lại,
+gắn lại đĩa bản phát hành có chữ ký và tạo lại dấu hiệu máy thử trong RAM.
+
+* `keep` kiểm tra trình cập nhật đã tự nâng cấp, chuẩn bị chương trình và
+  tệp đi kèm theo chữ ký, sao chép dữ liệu riêng khi đã chặn ghi rồi xác
+  nhận dịch vụ và quy tắc khởi động mới. Bản ghi riêng giữ danh sách đã
+  bật, phiên bản cũ, bằng chứng từng người và mã lần khởi động. Nhân bản
+  tại đây để thử độc lập. Lỗi khi chuẩn bị có thể để máy ảo bị chặn ghi.
+* Sau khi khởi động lại, `verify` kiểm tra mã lần khởi động, bản đã cài,
+  chương trình, quyền ghi, bản gốc và bản sao, danh tính dịch vụ và tình
+  trạng trực tiếp. Thiếu phần cứng hoặc mô hình có thể làm phép thử thất
+  bại. Chỉ xác nhận bản mới chưa chứng minh dịch vụ hoạt động.
+* Trên bản sao máy ảo chưa thay đổi sau khi xác nhận, `restore` chặn cả
+  hai nhóm tên, kiểm tra dữ liệu gốc, bản sao và tài khoản rồi khôi phục
+  dịch vụ, danh tính, quy tắc khởi động và bản ghi phiên bản cũ. Dữ liệu
+  thay đổi sẽ chặn khôi phục. Khởi động lại để thử bản cũ. Trình cập nhật
+  vẫn ở mức 17. Không cho phép tự hạ cấp hay đặt lại máy. Chương trình
+  và cấu hình không hoạt động có thể còn trên đĩa máy thử.
+
+Khi bắt đầu từ bản cũ hơn, lưu bằng chứng bản có chữ ký, mức trình cập nhật,
+lần tự nâng cấp và lần từ chối chuyển sản phẩm trước khi chạy các lệnh trên.
+Số phiên bản giả lập không xác định được bản cũ nhất đang dùng.
