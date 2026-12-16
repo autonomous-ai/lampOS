@@ -44,6 +44,6 @@ Parts vary by lamp. Try the senses your lamp has in the
 [terminal](../../sdk/guide/tutorials/cli/09-senses.md) or
 [Python](../../sdk/guide/tutorials/10-senses.md).
 
-[Robot profile](robot.toml) · [Write a skill](../../sdk/guide/tutorials/skills/02-first-skill.md) · [Build an image](imager/README.md)
+[Hackathon quick card](HACKATHON.md) · [Robot profile](robot.toml) · [Write a skill](../../sdk/guide/tutorials/skills/02-first-skill.md) · [Build an image](imager/README.md)
 
 [Earlier design notes and debugging guides](docs/)
