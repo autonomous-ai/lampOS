@@ -34,7 +34,9 @@ echo lamp-7071 | sudo tee "$root/etc/hostname" >/dev/null
 sudo cp -r os/deploy/product "$root/smoke/product"
 sudo cp -r "$out" "$root/smoke/bin"
 sudo cp "$here/smoke.py" "$root/smoke/"
-sudo tee "$root/etc/systemd/system/smoke.service" >/dev/null <<'UNIT'
+prefix=lamp
+if [[ -f "$root/smoke/product/pai-npu.service" ]]; then prefix=pai; fi
+sudo tee "$root/etc/systemd/system/smoke.service" >/dev/null <<UNIT
 [Unit]
 Description=Product unit startup check
 Requires=dbus.socket
@@ -42,7 +44,7 @@ After=dbus.socket
 FailureAction=poweroff
 SuccessAction=poweroff
 # Keep completed oneshots loaded so systemctl can read their results.
-Before=lamp-addons.service lamp-peek.service lamp-play.service lamp-region.service lamp-apps-start.service lamp-apps-folders.service
+Before=${prefix}-addons.service ${prefix}-peek.service ${prefix}-play.service ${prefix}-region.service ${prefix}-apps-start.service ${prefix}-apps-folders.service
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 -I -u /smoke/smoke.py
