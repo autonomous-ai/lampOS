@@ -178,6 +178,7 @@ sent on demo/hello
 Sends one JSON request and prints the answer. For a gesture or move on `body/mood` it prints
 `sent: true`, then waits for the body: `played`, or why it was dropped. `--no-wait` skips that
 wait. `--timeout` (default 30 s) ends your wait, not the request.
+An answer with `ok: false` is printed and `pai call` exits 1.
 
 ```sh
 pai call body/mood '{"gesture":"nod"}'

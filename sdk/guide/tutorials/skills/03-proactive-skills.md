@@ -11,8 +11,10 @@ Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#witho
 Started with `--no-page` there are no buttons; in another terminal run this, wait 5 minutes, then run it again with `1`:
 
 ```bash
-"${XDG_CACHE_HOME:-$HOME/.cache}"/lampos-sim/bin/lamp-sim-*/lamp-sim people 0 ~/.lampsim/native
+"${XDG_CACHE_HOME:-$HOME/.cache}"/lampos-sim/bin/lamp-sim-*/pai-sim people 0 ~/.lampsim/native
 ```
+
+In the older 0.1.106 bundle the program is named `lamp-sim`.
 
 Make a folder named `back-at-desk` with these two files.
 
