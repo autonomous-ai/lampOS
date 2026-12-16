@@ -67,6 +67,10 @@ pub struct World {
     familiar: Option<(u64, bool)>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
+    /// `room/presence` held 20 s, as it read before the eyes could see the
+    /// room empty: a call is carried through a turn away
+    /// (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
     room: Option<Room>,
     another_voice_at: Option<u64>,
     /// The voice's state, and when it said it.
@@ -119,6 +123,7 @@ impl World {
 
     /// Nobody at the lamp for a while clears who was talking to whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
+        let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
