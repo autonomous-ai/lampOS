@@ -80,17 +80,8 @@ pub fn install(
     state: &mut State,
     original: &[u8],
 ) -> Result<(), String> {
-    if state
-        .previous
-        .as_ref()
-        .is_some_and(|b| matches!(b.sequence, 8474 | 9980 | 17946 | 20631))
-    {
-        legacy_profile(root)?;
-    }
-    let robot = pai_robot_file::RobotFile::read(&root.join("etc/pai/robot.toml"))
-        .map_err(|_| "missing copied profile")?;
-    for part in robot.parts() {
-        put(root, &format!("/etc/pai/parts/{}", part.as_str()), b"")?;
+    if !needs_profile(state) {
+        markers(root)?;
     }
     for setting in build.settings.iter().chain(build.reset_plan.as_deref()) {
         let path = setting.path.as_str();
@@ -216,6 +207,30 @@ pub fn originals(
         );
     }
     Ok(result)
+}
+
+fn needs_profile(state: &State) -> bool {
+    state
+        .previous
+        .as_ref()
+        .is_some_and(|b| matches!(b.sequence, 8474 | 9980 | 17946 | 20631))
+}
+
+pub fn after_commit(root: &Path, state: &State) -> Result<(), String> {
+    if needs_profile(state) {
+        legacy_profile(root)?;
+        markers(root)?;
+    }
+    Ok(())
+}
+
+fn markers(root: &Path) -> Result<(), String> {
+    let robot = pai_robot_file::RobotFile::read(&root.join("etc/pai/robot.toml"))
+        .map_err(|_| "missing copied profile")?;
+    for part in robot.parts() {
+        put(root, &format!("/etc/pai/parts/{}", part.as_str()), b"")?;
+    }
+    Ok(())
 }
 
 fn legacy_profile(root: &Path) -> Result<(), String> {

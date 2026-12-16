@@ -135,7 +135,9 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         .records
         .save_state(&next)
         .map_err(|_| "candidate state")?;
-    graph.finish(true, &mut guest.manager)?;
+    graph.finish_with(true, &mut guest.manager, || {
+        settings::after_commit(root, &next)
+    })?;
     mounts(0, true)?;
     eprintln!(
         "committed product {} from {:?}; reboot required before verification",

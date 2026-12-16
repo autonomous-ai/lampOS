@@ -349,3 +349,8 @@ Với 8474 (mức 8, 42 tệp unit tĩnh) và 9980 (mức 10, 43 tệp), cũng c
 đã chốt, chỉ thêm liên kết kích hoạt cho unit mới mà trình cài đặt bật,
 từ chối xung đột và giữ trạng thái bật trước đó. Slice cha vẫn là tệp
 thật. Ghi riêng kết quả tự nâng cấp và kết quả chuyển bản sản phẩm.
+
+Với máy thử chưa có hồ sơ, chỉ tạo cặp tệp rô-bốt mặc định và dấu bộ phận
+sau khi xác nhận bản sao dữ liệu riêng khớp từng byte, trước khi cho dịch
+vụ chạy. Nếu ghi hồ sơ thất bại, dịch vụ vẫn bị chặn. Bỏ bản máy thử đó.
+Kết quả khôi phục 21233 không áp dụng cho các bản cũ này.

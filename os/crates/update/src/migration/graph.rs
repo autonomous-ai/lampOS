@@ -424,6 +424,17 @@ impl<'a> Graph<'a> {
     /// Run from the independent migration job holding the update lock.
     /// Reload alone leaves the running updater in its old mount namespace.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.finish_with(forward, manager, || Ok(()))
+    }
+
+    /// First-time generated files are not part of the copied inventory.
+    /// Publish them only after durable verification, before writers run.
+    pub fn finish_with(
+        &self,
+        forward: bool,
+        manager: &mut dyn Systemd,
+        after_commit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
         }
@@ -443,7 +454,7 @@ impl<'a> Graph<'a> {
         } else if forward {
             return Err(BAD.into());
         }
-        self.fence.finish(forward, manager)
+        self.fence.finish_with(forward, manager, after_commit)
     }
 }
 
@@ -494,6 +505,30 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn new_profile_is_published_after_the_exact_copy_but_before_writers() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let root = &graph.fence.root;
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        assert!(
+            graph
+                .finish_with(true, &mut manager, || Err("profile fault".into()))
+                .is_err()
+        );
+        assert!(dir.join(".lampos-rename-fence").is_file());
+        graph
+            .finish_with(true, &mut manager, || {
+                transaction::completed(root, 17, true)?;
+                assert!(dir.join(".lampos-rename-fence").is_file());
+                fs::create_dir_all(root.join("etc/pai")).unwrap();
+                fs::write(root.join("etc/pai/robot.toml"), "new").unwrap();
+                Ok(())
+            })
+            .unwrap();
+        assert!(!dir.join(".lampos-rename-fence").exists());
     }
 
     #[test]

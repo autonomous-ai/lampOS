@@ -4725,3 +4725,8 @@ For 8474 (level 8, 42 static units) and 9980 (level 10, 43), also run
 pinned inventories. It adds activation links only for new units enabled
 by the installer, rejects collisions and preserves prior enablement.
 Slice parents remain real. Record self-update and product switch separately.
+
+On a guest without a prior profile, create the default robot pair and
+markers after the exact private copy commits and before releasing the
+service barrier. A profile write failure leaves the guest fenced. Discard
+that clone. Restore evidence from 21233 does not cover these older images.
