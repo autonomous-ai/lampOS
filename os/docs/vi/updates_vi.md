@@ -417,6 +417,11 @@ chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng l
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
 nhất. Kết quả OK trong báo cáo mới vẫn hợp lệ sau năm giây.
 
+Trình cập nhật và tiến trình Health mới cùng dùng đồng hồ đơn điệu của
+hệ thống để ghi mốc chuyển đổi và thời điểm trong tiêu đề `robot/health`.
+Báo cáo đầu tiên và các báo cáo sau phải mới hơn mốc đó, còn hạn và
+không muộn hơn thời điểm kiểm tra.
+
 Trình cập nhật cố định giữ `lampos-parts.slice` và nhóm cha `lampos.slice`
 hoạt động. Mỗi lần kiểm tra sức khỏe, tác vụ đọc cây cgroup v2 cũ. Chỉ PID
 của trình cập nhật đã xác minh khi kiểm tra điểm gắn kết được phép còn lại,
