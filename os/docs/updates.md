@@ -4500,6 +4500,14 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+During factory reset, detached setup runs `lamp-update retire-rename`
+after stopping writers and removing the setup marker, before its normal
+wipe. Under the update lock the command checks the matching reset journal,
+removes retained originals after commit and retires staged and withdrawn
+copies. After reversal the originals are live and belong to the normal
+wipe. The migration receipt, including its private verification key, goes
+last. An incomplete reset must keep its journal and retry before enrolment.
+
 The migration job places a persistent condition on both names of each supplied
 product unit. It stops triggers before services and requires complete evidence
 of inactivity before copying. An interrupted stop can be cancelled before the
