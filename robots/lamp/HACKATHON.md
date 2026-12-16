@@ -158,7 +158,8 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `pai sim`,
 
 It runs on the lamp, no laptop needed.
 
-1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+1. **A Physical Skill:** `pai skill push pep-talk`, run from the folder that holds your `pep-talk` folder
+   ([Part 2](#part-2-physical-skills) makes it; or copy [ours](../../sdk/guide/tutorials/skills/pep-talk)).
 2. **A program:** save [heartbeat.py](../../sdk/guide/cli.md#deploy--put-a-program-on-the-lamp), then
    `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
 3. **No lamp:** `pai deploy` to `pai sim` the same way (programs only).
