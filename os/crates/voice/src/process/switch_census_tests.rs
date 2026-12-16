@@ -668,13 +668,11 @@ const THROUGH_HELPERS: &[(&str, &str)] = &[
 ];
 
 /// Whether `worker_command` gives the switch to some role with some value.
-/// The stall switches it gives from the voice's own environment
-/// (`stalls::passed_on`) and the
-/// simulator's state folder (`sim_state::passed_on`, `sim-paths` only),
-/// which the census's `var` cannot set.
+/// The stall and simulator directories come from the parent environment
+/// via `stalls::passed_on` and `sim_state::passed_on` (sim-paths only).
+/// The census's injected `var` cannot set either.
 fn passed(name: &str) -> bool {
     if [
-        crate::stalls::ENVIRONMENT,
         crate::stalls::DIR_ENVIRONMENT,
         crate::sim_state::ENVIRONMENT,
     ]

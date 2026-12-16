@@ -749,7 +749,7 @@ fn service(
     let mut cap_ceiling = cap.now(monotonic_us());
     // The brightest channel written is said every RING_SAID_WINDOW_US, when lit (#8615).
     let mut peak_said_at = monotonic_us();
-    // With PAI_STALLS=on: a pass of this loop, or a gap between two, of
+    // A pass of this loop, or a gap between two, of
     // 50 ms or more is recorded, against its lease (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("ring");
     loop {

@@ -264,10 +264,6 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # PAI_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=PAI_TASKS_HARNESS_STATUS=on
 Environment=PAI_CUT_KEEPS_NAME=on
-Environment=PAI_SELFTEST_SPEAKER=on
-# Each stall of 50 ms or more in the voice's loops, with what held it, in /run/pai-voice (#1179): cheap, and
-# what support reads first after a voice ends (#1178).
-Environment=PAI_STALLS=on
 Environment=PAI_ROOM_FACTS=on
 # The hello on arrival is the Welcome back skill's alone (pai-skills.service, #811, #2825), spoken
 # through the say service below.
