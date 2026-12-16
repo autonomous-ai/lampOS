@@ -126,6 +126,9 @@ async fn run_all(
     let release = Arc::new(tokio::sync::Notify::new());
     let (forgets, released) = (forgot.clone(), release.clone());
     let runner: ScopedToolRunner = Arc::new(move |_, _, name, args, _| {
+        if name == crate::remember::FORGET {
+            assert_eq!(args["source_id"], 7);
+        }
         // A forget is done here; with a cut, its answer waits to be let go.
         let held = crate::remember::is_forget(&name) && cut != Cut::None;
         if crate::remember::is_forget(&name) {
@@ -170,6 +173,10 @@ async fn run_all(
         .announcing(false)
         .reading_said_from(Arc::new(move || reading.lock().unwrap().clone()))
         .confirming_forgets_by_sight(eyes.clone(), path.clone())
+        .targeting_one_face_forgets(Arc::new(|call, _, _, _| {
+            assert_eq!(call.args["about"], "Marisol");
+            Ok((7, "Marisol".to_owned()))
+        }))
         .holding_renames_for_yes(on)
         .learning_names(cut_ask.is_some_and(|(_, fix)| fix))
         .reading_cut_from(Arc::new(move |request| {
@@ -249,6 +256,14 @@ async fn run_all(
         };
         let _ = first_look.recv_timeout(Duration::from_secs(10));
         engine.submit(start(request));
+        // The direct-dispatch case starts at the boundary after confirmation.
+        // The held case below exercises the actual question and spoken yes.
+        if matches!(lamp, Lamp::Calls(crate::remember::FORGET, args, _) if args["source_id"] == 7) {
+            engine
+                .memory_lease()
+                .unwrap()
+                .mark_forget_agreed(&one_face_forget_yes_for_test(), 7);
+        }
         engine.submit(audio(request, 1));
         tokio::time::sleep(Duration::from_millis(40)).await;
         engine.submit(end(request));
@@ -610,7 +625,7 @@ fn held_forget() -> [Turn; 4] {
     [
         ASKS,
         (
-            "I no longer want that new name.",
+            "Please forget the proposed name Marisol.",
             Lamp::Calls(
                 crate::remember::FORGET,
                 json!({"about": "Marisol"}),
@@ -623,9 +638,7 @@ fn held_forget() -> [Turn; 4] {
     ]
 }
 
-/// The rename asked, then a turn whose own words ask to forget the
-/// proposed name: the model's forget runs on that call, and the session's
-/// next turn asks their name.
+/// A dispatch whose ID has already been confirmed on the lease.
 fn called_forget() -> [Turn; 3] {
     [
         ASKS,
@@ -633,7 +646,7 @@ fn called_forget() -> [Turn; 3] {
             "Please forget the name Marisol.",
             Lamp::Calls(
                 crate::remember::FORGET,
-                json!({"about": "Marisol"}),
+                json!({"source_id": 7}),
                 "Forgotten.",
             ),
             &["f1"],

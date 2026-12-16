@@ -648,18 +648,8 @@ async fn past_setup_a_yes_to_the_read_back_with_no_call_keeps_nothing() {
     assert_eq!(sent, Vec::<Value>::new());
 }
 
-/// The memory owner's rule ("the mouth (seen-speaking) check gates forget
-/// only, never remember or keep"), with `LAMP_KEEP_QUIETLY_ONE_FACE`: a
-/// held setup face save is let go by a plain yes to the face on a line held
-/// only by a face's gap or carried in their conversation, when the line is
-/// theirs by the face-in-view rule (`keep_quietly::saw`). On lamp-06c1 (18
-/// Nov, requests 72 and 73) the owner's yes, their face the one face in
-/// view and the line carried, dropped it as a gap's line. Off, another face
-/// seen speaking it, another voice, a keep-only carry (no one known), a
-/// written turn, or another known person alone in view (B's yes to A's
-/// held save, Twelve's P3 on #7735): it stays dropped.
 #[tokio::test]
-async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
+async fn a_face_alone_cannot_release_a_held_setup_save() {
     use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
     // The held save keeps "Walter"; the scope's known person is Walter
     // unless the case says another's.
@@ -729,11 +719,11 @@ async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
         };
     assert!(!take(false, Line::Carried, NAME, &[], false, true), "off");
     assert!(
-        take(true, Line::Carried, NAME, &[], false, true),
+        !take(true, Line::Carried, NAME, &[], false, true),
         "carried, their one face"
     );
     assert!(
-        take(true, Line::Gap, NAME, &[], false, true),
+        !take(true, Line::Gap, NAME, &[], false, true),
         "a gap, their one face"
     );
     assert!(

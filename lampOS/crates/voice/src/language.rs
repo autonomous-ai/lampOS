@@ -642,6 +642,18 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo conservo.",
         ],
     ),
+    (
+        crate::speaker_memory::REMOVE_IN_APP,
+        [
+            "Trong ứng dụng, mở danh sách khuôn mặt của đèn, chọn tên bạn rồi xóa cả khuôn mặt và ký ức của bạn.",
+            "アプリでランプの顔一覧を開き、自分の名前を選んで、顔と記憶の両方を削除してください。",
+            "在应用中打开灯的人脸列表，选择你的名字，然后同时删除你的人脸和记忆。",
+            "앱에서 램프의 얼굴 목록을 열고 본인 이름을 선택한 다음 얼굴과 기억을 모두 삭제하세요.",
+            "Dans l’application, ouvrez la liste des visages de la lampe, choisissez votre nom et supprimez votre visage et vos souvenirs.",
+            "Åbn lampens liste over ansigter i appen, vælg dit navn, og fjern både dit ansigt og dine minder.",
+            "En la aplicación, abre la lista de caras de la lámpara, selecciona tu nombre y elimina tanto tu cara como tus recuerdos.",
+        ],
+    ),
     // The first stand's ask and its "here I go", sent to the say service as
     // text (Fourth's finding on #4710). In another language than English it
     // asks for the touch alone, never the spoken yes.

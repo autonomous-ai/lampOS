@@ -1348,11 +1348,8 @@ async fn a_make_asked_again_after_one_refused_for_their_words_says_no_opening() 
     assert_eq!(again.words(), Some(first));
 }
 
-/// lamp-4ace, 20 Oct 21:31: "Lamp, what's my name?" was answered with
-/// `recall`, then `forget_my_face` and `forget`. A forget of any kind the
-/// person's spoken words don't ask for is not run, and the model is told
-/// so; one they ask for runs as before. On a turn the lamp wrote itself, no
-/// forget runs, whatever its text says (the reviewer's P3 on #2317).
+/// A model cannot select a memory for deletion without confirmation.
+/// A separate explicit face request still reaches the face runner.
 #[tokio::test]
 async fn a_forget_nobody_asked_for_is_not_run() {
     let refused = Message::tool(
@@ -1372,7 +1369,7 @@ async fn a_forget_nobody_asked_for_is_not_run() {
             crate::remember::FORGET,
             "Please forget my name.",
             true,
-            true,
+            false,
         ),
         (
             crate::known_faces::FORGET,
@@ -1417,17 +1414,25 @@ async fn a_forget_nobody_asked_for_is_not_run() {
             "{name}: {said}"
         );
         let told = script.asked.lock().unwrap()[1].last().cloned().unwrap();
-        assert_eq!(told == refused, !runs, "{name}: {said}");
+        match name {
+            crate::remember::FORGET | crate::remember::FORGET_EVERYTHING => {
+                let value: Value = serde_json::from_str(told.words().unwrap()).unwrap();
+                let expected = if name == crate::remember::FORGET {
+                    "No confirmed memory ID."
+                } else {
+                    "Choose one memory to forget."
+                };
+                assert_eq!(value["error"], expected, "{name}: {said}");
+            }
+            _ => assert_eq!(told == refused, !runs, "{name}: {said}"),
+        }
     }
 }
 
-/// Jarvis's P2 on #2331: a yes keyed on the lamp's question's words keeps
-/// leaking, since the model writes the question. So for now a yes alone
-/// forgets nothing, whatever the lamp asked, and the model is told to ask
-/// them to say it; a yes that says it ("Yes, forget everything.") runs.
+/// Neither a yes nor a repeated bulk request can authorize a wipe.
 #[tokio::test]
-async fn a_yes_alone_forgets_nothing_and_one_that_says_it_does() {
-    for (then, runs) in [("Yes.", false), ("Yes, forget everything.", true)] {
+async fn neither_a_yes_alone_nor_a_repeated_bulk_request_wipes_memory() {
+    for then in ["Yes.", "Yes, forget everything."] {
         let everything = call("c1", crate::remember::FORGET_EVERYTHING, json!({}));
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -1463,7 +1468,7 @@ async fn a_yes_alone_forgets_nothing_and_one_that_says_it_does() {
         engine.submit(audio(2, 1));
         engine.submit(end(2));
         turn(&mut engine).await;
-        assert_eq!(calls.lock().unwrap().len(), usize::from(runs), "{then}");
+        assert!(calls.lock().unwrap().is_empty(), "{then}");
     }
 }
 
@@ -9753,10 +9758,7 @@ async fn a_gap_held_greeting_is_not_asked_for_a_dated_follow_up_s_line() {
 #[tokio::test]
 async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
     use crate::memory_scope::{FaceCache, GAP, ScopeLease};
-    for name in [
-        crate::remember::FORGET_EVERYTHING,
-        crate::remember::REMEMBER,
-    ] {
+    for name in [crate::remember::FORGET, crate::remember::REMEMBER] {
         let path =
             std::env::temp_dir().join(format!("twelve-gap-call-{}-{name}", std::process::id()));
         std::fs::write(&path, "A").unwrap();
@@ -9765,7 +9767,12 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
             heard: Mutex::new(
                 [
                     Ok("Hello.".to_owned()),
-                    Ok("Forget everything you know about me.".to_owned()),
+                    Ok(if name == crate::remember::FORGET {
+                        "Forget my coffee."
+                    } else {
+                        "Remember my coffee."
+                    }
+                    .to_owned()),
                 ]
                 .into(),
             ),
@@ -9817,8 +9824,88 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
         // Told why, in the round after the call.
         let asked = script.asked.lock().unwrap();
         let told = format!("{:?}", asked.last().unwrap());
-        assert!(told.contains("can't see who is talking"), "{name}: {told}");
+        let refusal = if name == crate::remember::FORGET {
+            "No confirmed memory ID."
+        } else {
+            "can't see who is talking"
+        };
+        assert!(told.contains(refusal), "{name}: {told}");
         std::fs::remove_file(&path).unwrap();
+    }
+}
+
+/// Give both leases the same confirmation so an early missing-ID refusal
+/// cannot hide a regression in the gap guard.
+#[tokio::test]
+async fn a_confirmed_forget_deletes_once_in_view_and_never_on_a_gap_held_line() {
+    use crate::memory_scope::{FaceCache, GAP};
+    let yes = one_face_forget_yes_for_test();
+    let args = json!({"source_id":7});
+    for gap in [false, true] {
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let path = directory.path.join("known");
+        std::fs::write(&path, "Maya").unwrap();
+        let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Forget my coffee.".to_owned())].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            crate::remember::FORGET,
+                            args.clone(),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Okay."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let record = Arc::new(Mutex::new(Some(7_u64)));
+        let store = record.clone();
+        let runner: ScopedToolRunner = Arc::new(move |request, _, name, args, lease| {
+            assert_eq!(request, 1);
+            assert_eq!(name, crate::remember::FORGET);
+            assert!(lease.agreed_forget(&args));
+            assert_eq!(store.lock().unwrap().take(), Some(7));
+            Box::pin(async { json!({"forgotten":true}) })
+        });
+        let mut engine = engine.with_memory_scope(
+            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            cache.clone(),
+            runner,
+            None,
+        );
+        engine.memory_camera(true, 1);
+        cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1));
+        cache.answered(&cache.snapshot(Instant::now()), Instant::now());
+        if gap {
+            cache.replace_seen(cache.begin_refresh(), None, Some(0));
+        }
+        engine.submit(start(1));
+        let lease = engine.memory_lease().unwrap();
+        assert_eq!(lease.scope().unwrap().held(), gap);
+        assert_eq!(
+            lease.scope().unwrap().person(),
+            Some(crate::remember::person_id("Maya").as_str())
+        );
+        lease.mark_forget_agreed(&yes, 7);
+        assert!(lease.agreed_forget(&args));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        turn(&mut engine).await;
+        assert_eq!(*record.lock().unwrap(), gap.then_some(7));
+        if gap {
+            let asked = script.asked.lock().unwrap();
+            let told = format!("{:?}", asked.last().unwrap());
+            assert!(told.contains("can't see who is talking"), "{told}");
+        }
     }
 }
 
@@ -10286,14 +10373,46 @@ async fn dropping_engine_revokes_memory_scope_even_when_task_holds_a_lease() {
     assert!(!lease.is_current());
 }
 
+/// These tests cover effects after consent. Start with the same scoped ID
+/// grant the confirmation turn creates, keeping the real dispatcher and lease.
+fn start_confirmed_forget(mut engine: Engine) -> Engine {
+    if engine.memory.is_none() {
+        let tools = engine.shared.tools.clone();
+        engine = engine.with_memory_scope(
+            lamp_turn_owner::BootId::new([77; 16]).unwrap(),
+            Arc::default(),
+            Arc::new(move |request, heard, name, args, _| tools(request, heard, name, args)),
+            None,
+        );
+    }
+    engine.memory_camera(true, 1);
+    let cache = &engine.memory.as_ref().unwrap().1;
+    let directory = crate::process::SessionDirectory::create().unwrap();
+    let path = directory.path.join("known");
+    std::fs::write(&path, "Maya").unwrap();
+    let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1)));
+    engine.submit(start(1));
+    let lease = engine.memory_lease().unwrap();
+    assert!(lease.theirs_for_a_yes());
+    lease.mark_forget_agreed(&one_face_forget_yes_for_test(), 7);
+    engine
+}
+
 #[tokio::test]
 async fn revoked_tool_result_is_not_sent_to_another_chat_round() {
     for (name, words) in [("recall", "Recall my note"), ("forget", "Forget that.")] {
+        let args = if name == "forget" {
+            json!({"source_id":7})
+        } else {
+            json!({})
+        };
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.to_owned())].into()),
             chats: Mutex::new(
                 [vec![
-                    Ok(ChatEvent::ToolCalls(vec![call("private", name, json!({}))])),
+                    Ok(ChatEvent::ToolCalls(vec![call("private", name, args)])),
                     Ok(ChatEvent::Done),
                 ]]
                 .into(),
@@ -10326,7 +10445,11 @@ async fn revoked_tool_result_is_not_sent_to_another_chat_round() {
                 })),
             )
             .announcing(false);
-        engine.submit(start(1));
+        if name == "forget" {
+            engine = start_confirmed_forget(engine);
+        } else {
+            engine.submit(start(1));
+        }
         engine.submit(audio(1, 1));
         engine.submit(end(1));
         tokio::time::timeout(Duration::from_secs(2), entered.notified())
@@ -10525,6 +10648,7 @@ async fn a_cut_search_is_never_restarted_by_room_sound() {
 /// runner takes a captured line's calls (Reviewer-two, 03:38 on #3614).
 async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool) -> (usize, bool) {
     use crate::memory_scope::{FaceCache, GAP};
+    let confirmed = first.name == crate::remember::FORGET;
     let begun = Arc::new(tokio::sync::Notify::new());
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(said.to_owned()), Ok(String::new())].into()),
@@ -10594,7 +10718,11 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
         cache.answered(&cache.snapshot(Instant::now()), Instant::now());
         cache.replace_seen(cache.begin_refresh(), None, Some(0));
     }
-    engine.submit(start(1));
+    if confirmed {
+        engine = start_confirmed_forget(engine);
+    } else {
+        engine.submit(start(1));
+    }
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     tokio::time::timeout(Duration::from_secs(2), async {
@@ -10635,6 +10763,7 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
     (writes.load(Ordering::SeqCst), told)
 }
 
+/// An empty continuation ends silently, even after a confirmed forget.
 #[tokio::test]
 async fn an_empty_held_line_does_not_repeat_a_carried_memory_write() {
     let remember = call(
@@ -10649,13 +10778,13 @@ async fn an_empty_held_line_does_not_repeat_a_carried_memory_write() {
     assert_eq!(
         a_carried_write(
             "Forget my coffee.",
-            call("c1", "forget", json!({})),
+            call("c1", "forget", json!({"source_id":7})),
             false,
             false
         )
         .await,
         (1, false),
-        "after a forget their words asked for"
+        "after a forget confirmed for this ID"
     );
     assert_eq!(
         a_carried_write("Remember Saturn.", remember.clone(), true, false).await,
@@ -10694,8 +10823,8 @@ fn a_carried_call_with_no_result_of_its_own_round_counts_nothing() {
 }
 
 /// Reviewer-two's P3 on #3614: a held forget their yes runs owns the yes's
-/// words' memory writes. Maya, known and in view: "Who am I?" gets a
-/// `forget_everything` the lamp holds and asks about; her "Yes." runs it,
+/// words' memory writes. Maya asks to forget her coffee. The lamp resolves
+/// one record, asks for confirmation and executes it on her yes,
 /// and its answer is cut; an empty held line answering "Yes." again cannot
 /// write memory.
 #[tokio::test]
@@ -10705,7 +10834,7 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
-                Ok("Who am I?".to_owned()),
+                Ok("Forget my coffee.".to_owned()),
                 Ok("Yes.".to_owned()),
                 Ok(String::new()),
             ]
@@ -10716,15 +10845,12 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
                 vec![
                     Ok(ChatEvent::ToolCalls(vec![call(
                         "c1",
-                        crate::remember::FORGET_EVERYTHING,
-                        json!({}),
+                        crate::remember::FORGET,
+                        json!({"about":"coffee"}),
                     )])),
                     Ok(ChatEvent::Done),
                 ],
-                vec![
-                    text("Shall I forget everything about you?"),
-                    Ok(ChatEvent::Done),
-                ],
+                vec![text("Shall I forget your coffee?"), Ok(ChatEvent::Done)],
                 vec![], // The yes's answer waits when cut.
                 vec![
                     Ok(ChatEvent::ToolCalls(vec![call(
@@ -10764,6 +10890,8 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
         scoped,
         None,
     );
+    engine = engine.targeting_one_face_forgets(Arc::new(|_, _, _, _| Ok((7, "coffee".into()))));
+    crate::person::set_private_room_for_test(Some(true));
     engine.memory_camera(true, 1);
     let known = std::env::temp_dir().join(format!("held-yes-write-{}", std::process::id()));
     std::fs::write(&known, "Maya").unwrap();
@@ -10784,7 +10912,9 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     })
     .await
     .expect("the lamp asks about the held forget");
+    assert!(calls.lock().unwrap().is_empty());
     engine.submit(start(2));
+    assert!(engine.memory_lease().unwrap().read_by_one_face());
     engine.submit(audio(2, 1));
     engine.submit(end(2));
     tokio::time::timeout(Duration::from_secs(2), async {
@@ -10794,10 +10924,7 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     })
     .await
     .expect("the yes ran the held forget before its answer was cut");
-    assert_eq!(
-        *calls.lock().unwrap(),
-        [crate::remember::FORGET_EVERYTHING.to_owned()]
-    );
+    assert_eq!(*calls.lock().unwrap(), [crate::remember::FORGET.to_owned()]);
     engine.submit(start(3));
     engine.retire_through(2);
     engine.submit(audio(3, 1));
@@ -10814,10 +10941,11 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     })
     .await
     .expect("the held line ends silently");
+    crate::person::set_private_room_for_test(None);
     std::fs::remove_file(&known).unwrap();
     assert_eq!(
         *calls.lock().unwrap(),
-        [crate::remember::FORGET_EVERYTHING.to_owned()],
+        [crate::remember::FORGET.to_owned()],
         "no second write for the yes's words"
     );
     assert!(
@@ -10831,12 +10959,10 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     );
 }
 
-/// Finding K2 on #3504 (lamp-06c1, 28 Oct, "Want me to keep that as the
-/// change? Kept — library now, not the bakery."): an offer to keep, beside
-/// the `remember` call that keeps it or after one, is not said; with no
-/// such call it is, in its place. Another question is said either way.
+/// The removed offer filter no longer suppresses words around a save.
+/// Check the full order before a call, after it, and without a call.
 #[tokio::test]
-async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
+async fn an_offer_to_keep_is_preserved_beside_an_explicit_save() {
     let remember = || {
         Ok(ChatEvent::ToolCalls(vec![call(
             "c1",
@@ -10846,7 +10972,7 @@ async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
     };
     type Chats = Vec<Vec<Result<ChatEvent, net::Error>>>;
     let cases: Vec<(Chats, Vec<&str>)> = vec![
-        // The lamp's own reply: the offer beside its call is left out.
+        // The lamp's own reply: the offer stays beside the call.
         (
             vec![
                 vec![
@@ -10861,11 +10987,11 @@ async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
             ],
             vec![
                 "said:Good to know, the library now.",
+                "said:Want me to keep that as the change?",
                 "said:Kept: library now, not the bakery.",
             ],
         ),
-        // After its call: the offer of the next round is left out, the
-        // sentence after it said.
+        // After its call: both the offer and the next sentence are spoken.
         (
             vec![
                 vec![remember(), Ok(ChatEvent::Done)],
@@ -10874,7 +11000,11 @@ async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
                     Ok(ChatEvent::Done),
                 ],
             ],
-            vec!["said:Kept: the library now.", "said:Have a good day."],
+            vec![
+                "said:Kept: the library now.",
+                "said:Should I remember that too?",
+                "said:Have a good day.",
+            ],
         ),
         // No call: the offer is said, and what follows it, in order.
         (
@@ -10903,7 +11033,12 @@ async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
     ];
     for (chats, want) in cases {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("I work at the library now, not the bakery.".into())].into()),
+            heard: Mutex::new(
+                [Ok(
+                    "Remember I work at the library now, not the bakery.".into()
+                )]
+                .into(),
+            ),
             chats: Mutex::new(chats.into()),
             ..Script::default()
         });
@@ -10929,13 +11064,10 @@ async fn an_offer_to_keep_is_not_said_beside_the_remember_that_keeps_it() {
     }
 }
 
-/// The Reviewer-lead's and Reviewer-two's P2 on #4076: with the first
-/// words cut early (`cutting_first_words(4)`), an offer to keep as the
-/// reply's first sentence is not cut into "Want me to keep" before its end
-/// is known, so beside its `remember` call none of it is said. An opening
-/// that offers nothing is still cut at its first words, as before.
+/// An offer follows the same first-word streaming path as any other
+/// sentence. Both pieces must reach speech in order.
 #[tokio::test]
-async fn an_offer_to_keep_is_not_cut_early_into_first_words() {
+async fn an_offer_to_keep_streams_all_its_words_in_order() {
     type Chats = Vec<Vec<Result<ChatEvent, net::Error>>>;
     let cases: Vec<(Chats, Vec<&str>)> = vec![
         (
@@ -10952,7 +11084,11 @@ async fn an_offer_to_keep_is_not_cut_early_into_first_words() {
                 ],
                 vec![text("Kept: library now."), Ok(ChatEvent::Done)],
             ],
-            vec!["said:Kept: library now."],
+            vec![
+                "said:Want me to keep",
+                "said:that as the change?",
+                "said:Kept: library now.",
+            ],
         ),
         (
             vec![vec![
@@ -10966,7 +11102,7 @@ async fn an_offer_to_keep_is_not_cut_early_into_first_words() {
     ];
     for (chats, want) in cases {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("I work at the library now.".into())].into()),
+            heard: Mutex::new([Ok("Remember I work at the library now.".into())].into()),
             chats: Mutex::new(chats.into()),
             ..Script::default()
         });
@@ -16788,6 +16924,9 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
 /// a cut-in note known at Start is reusable, but a later Called note is not.
 #[tokio::test(start_paused = true)]
 async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching_words() {
+    // Scoped early preparation runs in the product's private room. In a
+    // shared room a known speaker must wait for final attribution.
+    crate::person::set_private_room_for_test(Some(true));
     for mode in [
         "kept",
         "changed",
@@ -17035,6 +17174,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             }
         }
     }
+    crate::person::set_private_room_for_test(None);
 }
 
 /// A held request cannot continue a cancelled tool call or authorize a recording.
@@ -19245,16 +19385,15 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
-/// #3504 finding N5: a `remember` called in a round whose own words doubt
-/// what was heard is not run, and the model is told to ask again; the
-/// same call beside a plain say-back runs.
+/// A generated expression of doubt cannot undo an explicit request.
+/// No generated answer is itself a request to save.
 #[tokio::test]
-async fn a_keep_its_own_round_doubts_is_not_run() {
+async fn generated_doubt_cannot_undo_a_requested_save() {
     use crate::memory_scope::{FaceCache, ScopeLease};
-    for (said, runs) in [
-        ("Did you say tulip, or the two?", false),
-        ("I may have misheard that.", false),
-        ("Kept.", true),
+    for said in [
+        "Did you say tulip, or the two?",
+        "I may have misheard that.",
+        "Kept.",
     ] {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok("Remember my favorite flower is the two.".to_owned())].into()),
@@ -19292,12 +19431,11 @@ async fn a_keep_its_own_round_doubts_is_not_run() {
         engine.submit(audio(1, 1));
         engine.submit(end(1));
         turn(&mut engine).await;
-        assert_eq!(ran.lock().unwrap().len(), usize::from(runs), "{said}");
+        assert_eq!(ran.lock().unwrap().len(), 1, "{said}");
         let asked = script.asked.lock().unwrap();
         let told = format!("{:?}", asked.last().unwrap());
-        assert_eq!(
-            told.contains("Not kept: in this same reply"),
-            !runs,
+        assert!(
+            !told.contains("Not kept: in this same reply"),
             "{said}: {told}"
         );
     }

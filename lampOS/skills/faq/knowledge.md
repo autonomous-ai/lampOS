@@ -115,8 +115,7 @@ I can't turn myself off by voice yet.
 
 ## memory
 I keep a journal of our talks and what you ask me to remember, like "remember I take my coffee black". I keep no recordings and no pictures.
-To forget: "forget that" for the last thing, "forget what I said about my bike" for one subject, or "forget everything about me", and I ask once to be sure.
-<!-- Forget one subject or everything: always on with the Days memory -->
+Say "forget that" about one memory and confirm when I ask. If you say "forget everything about me", I’ll tell you where to go in the app. Open the lamp’s list of faces, choose your name, and remove both your face and your memories.
 Your face: I keep it only if you say yes. Say "Lamp, remember my face" any time, or ask me to forget your face.
 To erase everything, the RESET hole on the back of my base, held five seconds with a paperclip, starts me over.
 

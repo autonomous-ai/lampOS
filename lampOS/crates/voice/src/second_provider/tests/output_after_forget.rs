@@ -45,6 +45,7 @@ fn turn_noted_with(
     later: Vec<Vec<net::Result<ChatEvent>>>,
     answer_for: fn(&str) -> Value,
 ) -> (Went, Vec<String>) {
+    let confirmed = later.iter().flatten().any(|event| matches!(event, Ok(ChatEvent::ToolCalls(calls)) if calls.iter().any(|c| c.name == "forget")));
     let (speech_ready, mut speech) = mpsc::unbounded_channel();
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
@@ -89,7 +90,11 @@ fn turn_noted_with(
             for line in lines {
                 assert_eq!(speech.try_recv().unwrap(), line);
             }
-            engine.submit(start(1));
+            if confirmed {
+                engine = start_confirmed_forget(engine);
+            } else {
+                engine.submit(start(1));
+            }
             engine.submit(audio(1, 1));
             engine.submit(end(1));
             turn(&mut engine).await
@@ -135,7 +140,17 @@ fn calling(names: &[&str]) -> Vec<net::Result<ChatEvent>> {
     let calls = names
         .iter()
         .enumerate()
-        .map(|(at, name)| call(&format!("c{at}"), name, json!({})))
+        .map(|(at, name)| {
+            call(
+                &format!("c{at}"),
+                name,
+                if *name == "forget" {
+                    json!({"source_id": 7})
+                } else {
+                    json!({})
+                },
+            )
+        })
         .collect();
     vec![Ok(ChatEvent::ToolCalls(calls)), Ok(ChatEvent::Done)]
 }

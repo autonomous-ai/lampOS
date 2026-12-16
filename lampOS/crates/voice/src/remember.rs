@@ -98,10 +98,6 @@ pub fn forget_everything_unseen() -> serde_json::Value {
         "note": "Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."
     })
 }
-/// `off` lets a forget run whatever the person said; any other value, or
-/// none, runs one only when the turn's own words ask to forget
-/// ([`asks_to_forget`]).
-pub const FORGET_ASKED_ENVIRONMENT: &str = "LAMP_FORGET_ASKED";
 /// What the model is told of a forget nobody asked for (lamp-4ace, 20 Oct
 /// 21:31: "Lamp, what's my name?" was answered with `recall`, then
 /// `forget_my_face` and `forget`).
@@ -437,9 +433,6 @@ const FORGET_EVERYTHING_HELD: &str = "Call this only when the person asks to for
 /// [`HELD_DESCRIBED`], unless `LAMP_FORGET_ASKED=off`, where they are as
 /// before. Texts, where a typed yes confirms nothing, keep theirs.
 pub fn held_forgets_described(mut tools: Vec<Tool>) -> Vec<Tool> {
-    if forget_unguarded() {
-        return tools;
-    }
     for tool in tools.iter_mut().filter(|tool| is_forget(&tool.name)) {
         if tool.name == FORGET_EVERYTHING {
             FORGET_EVERYTHING_HELD.clone_into(&mut tool.description);
@@ -468,12 +461,7 @@ pub fn is_forget(name: &str) -> bool {
 /// that removes someone's face or what they told the lamp is not undone,
 /// so a word too few costs a repeat, and a guess costs what was kept.
 pub fn forget_may_run(heard: bool, asks: bool) -> bool {
-    forget_unguarded() || (heard && asks)
-}
-
-/// `LAMP_FORGET_ASKED=off`: every forget runs, as before.
-pub fn forget_unguarded() -> bool {
-    std::env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
+    heard && asks
 }
 
 /// The words that ask to forget, folded ([`asks_to_forget`]).
@@ -714,101 +702,6 @@ pub fn offers_a_keep(sentence: &str) -> bool {
     (has("m\u{ec}nh") || has("t\u{f4}i") || has("em"))
         && (has("nh\u{1edb}") || has("l\u{1b0}u"))
         && (has("nh\u{e9}") || has("kh\u{f4}ng") || lower.contains("c\u{f3} mu\u{1ed1}n"))
-}
-
-/// Whether a sentence still being written (`pending`, no end yet) could
-/// still become an offer to keep ([`offers_a_keep`]): the early cut of a
-/// reply's first words waits on it, so "Want me to keep that as the
-/// change?" is not said as "Want me to keep" before its end is known (the
-/// Reviewer-lead's and Reviewer-two's P2 on #4076). Only such openings
-/// wait: "Let me check", "Can I help" and "It is warm and" are cut as
-/// before.
-pub fn may_offer_a_keep(pending: &str) -> bool {
-    const ASKS: &[&str] = &["should", "shall", "can", "may"];
-    const VERBS: &[&str] = &["keep", "save", "remember", "note"];
-    // The words that may yet lead to an asker: "Do you want", "Would you like".
-    const LEADS: &[&str] = &[
-        "want", "like", "should", "shall", "can", "may", "would", "do", "you",
-    ];
-    let lower = pending.to_lowercase().replace('\u{2019}', "'");
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .collect();
-    let has = |word: &str| words.contains(&word);
-    if (has("m\u{ec}nh") || has("t\u{f4}i") || has("em")) && (has("nh\u{1edb}") || has("l\u{1b0}u"))
-    {
-        return true;
-    }
-    // The last word may be cut mid-word: "Want me to ke".
-    let whole = pending.ends_with(char::is_whitespace);
-    let asker = words
-        .iter()
-        .position(|word| *word == "me")
-        .map(|at| at + 1)
-        .or_else(|| {
-            words
-                .windows(2)
-                .position(|pair| ASKS.contains(&pair[0]) && pair[1] == "i")
-                .map(|at| at + 2)
-        });
-    let Some(after) = asker else {
-        return words.last().is_some_and(|last| {
-            LEADS.contains(last) || (!whole && LEADS.iter().any(|lead| lead.starts_with(last)))
-        });
-    };
-    let rest = &words[after..];
-    let rest = rest.strip_prefix(&["to"][..]).unwrap_or(rest);
-    match rest {
-        [] => true,
-        [verb] if !whole => VERBS.iter().any(|known| known.starts_with(verb)),
-        [verb, ..] => VERBS.contains(verb),
-    }
-}
-
-/// A reply's sentences from its first offer to keep ([`offers_a_keep`]),
-/// held to its round's end, when the round's calls are known (finding K2
-/// on #3504). Beside a `remember` call, or after one this request ran, the
-/// offer is not said; the sentences after it are, in their order. With
-/// none, all are said as they came. An offer is most often the reply's
-/// last sentence, so holding it delays nothing else.
-#[derive(Debug, Default)]
-pub struct OfferHold {
-    held: Vec<(String, bool)>,
-    left_out: usize,
-}
-
-impl OfferHold {
-    /// What of `sentence` to say now: nothing while an offer is held, and
-    /// nothing of an offer once `remembered` (a `remember` of this request
-    /// ran).
-    pub fn say(&mut self, sentence: String, remembered: bool) -> Option<String> {
-        let offer = offers_a_keep(&sentence);
-        if offer && remembered {
-            self.left_out += 1;
-            return None;
-        }
-        if offer || !self.held.is_empty() {
-            self.held.push((sentence, offer));
-            return None;
-        }
-        Some(sentence)
-    }
-
-    /// At a round's end: the sentences held, but the offers when
-    /// `remembered`, and how many offers were left out since the last end.
-    pub fn release(&mut self, remembered: bool) -> (Vec<String>, usize) {
-        let mut left_out = std::mem::take(&mut self.left_out);
-        let mut said = Vec::new();
-        for (sentence, offer) in self.held.drain(..) {
-            if offer && remembered {
-                left_out += 1;
-            } else {
-                said.push(sentence);
-            }
-        }
-        (said, left_out)
-    }
 }
 
 /// Whether `said` asks to forget, by its words: the English ones folded as
@@ -2914,6 +2807,14 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
     if role::on() {
         tools.extend(role::tools());
     }
+    tools.retain(|tool| tool.name != FORGET_EVERYTHING);
+    for tool in &mut tools {
+        match tool.name.as_str() {
+            REMEMBER => tool.description = SAVE_REQUEST_DESCRIPTION.into(),
+            FORGET => tool.description = "Identify one memory the speaker asks to forget. Use its recalled source_id or name the subject. Wait for confirmation before reporting deletion.".into(),
+            _ => {}
+        }
+    }
     tools
 }
 
@@ -2998,6 +2899,9 @@ fn replaces_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     tools
 }
 
+pub(crate) const SAVE_REQUEST_DESCRIPTION: &str =
+    "Save a fact only when the speaker explicitly asks. Use their words.";
+
 /// [`tools_with`] with each forgetting switch on or off. With
 /// `forget_about` off, every function is exactly what it was before #2176.
 /// The `remember` function's description. When unsure of a key word, ask
@@ -3012,7 +2916,7 @@ pub const REMEMBER_DESCRIBED: &str = "Call this when someone asks you to remembe
                           never also ask whether to keep it.";
 
 /// [`REMEMBER_DESCRIBED`] when an unsure line is not kept
-/// ([`doubted::UNSURE_ENVIRONMENT`], #7739): a doubted key word is neither
+/// (the no-ask comparison, #7739): a doubted key word is neither
 /// kept nor asked about. Shorter than it, for the link's 1,024 bytes.
 pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to remember something or keep it in mind for later. \
                           Give what to keep as one short sentence that will still make sense weeks from now, \
@@ -3023,7 +2927,7 @@ pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to 
                           never also ask whether to keep it.";
 
 /// `remember` with [`REMEMBER_DESCRIBED_UNSURE`] in place of
-/// [`REMEMBER_DESCRIBED`] when `unsure` ([`doubted::UNSURE_ENVIRONMENT`]);
+/// [`REMEMBER_DESCRIBED`] when `unsure` (the no-ask comparison);
 /// every other function, and every function when off, as it is.
 fn unsure_described(mut tools: Vec<Tool>, unsure: bool) -> Vec<Tool> {
     if !unsure {
@@ -3725,17 +3629,7 @@ pub fn named_forget(
         Some(lease) => lease.scope()?.person().map(str::to_owned),
         None => person_now(),
     };
-    let named = named_forget_with(call, said, person.as_deref(), carry());
-    // The second route taking back its own new keep runs by that id alone
-    // (`ScopeLease::undoes_own_keep`): no subject is added to it.
-    if named
-        .as_ref()
-        .is_some_and(|named| named.args.get(HEARD_ABOUT).is_some())
-        && lease.is_some_and(|lease| lease.undoes_own_keep(&call.args))
-    {
-        return None;
-    }
-    named
+    named_forget_with(call, said, person.as_deref(), carry())
 }
 
 /// [`named_forget_with`] for a typed text from the app, whose memory is the
@@ -4929,28 +4823,6 @@ pub fn one_face_forget_target(
     one_face_target_of(client, call, said, person, lease)
 }
 
-/// The first id of the one app's facts that every entry `about` matches is
-/// ([`one_app_group`], #8228): `None` when a kept thing or an observation
-/// matches too, or two apps' facts, or their words don't name the app.
-fn app_group_pick(entries: &[(u64, String)], facts: &AppFacts, about: &str) -> Option<u64> {
-    let found: Vec<u64> = entries
-        .iter()
-        .filter(|(_, text)| names_about(text, about))
-        .map(|(id, _)| *id)
-        .collect();
-    let subjects: Vec<Vec<String>> = about_subjects(about).into_iter().map(|(_, w)| w).collect();
-    let group = one_app_group(
-        found.iter().map(|id| {
-            facts
-                .iter()
-                .find(|(fact, _, _)| fact == id)
-                .map(|(_, text, source)| (text.as_str(), source.as_str()))
-        }),
-        &subjects,
-    );
-    group.then(|| found.iter().copied().min()).flatten()
-}
-
 /// [`one_face_forget_target`] with `client`, the days memory taking ids.
 fn one_face_target_of(
     client: &DaysClient,
@@ -4959,23 +4831,15 @@ fn one_face_target_of(
     person: &str,
     lease: &crate::memory_scope::ScopeLease,
 ) -> Result<(u64, String), ForgetNotAsked> {
-    let (want, said_subject) = forget_want(call, said)?;
+    let (want, _) = forget_want(call, said)?;
     let (entries, app_facts) = client.kept_listing(person, &want, lease)?;
     // An app's fact is a kept thing of theirs too.
     let kept = client.kept_ids(person, lease).map(|mut kept| {
         kept.extend(app_facts.iter().map(|(id, _, _)| *id));
         kept
     });
-    let (id, subject) = match one_face_pick_among(call, said, &entries, kept.as_deref()) {
-        // One app's facts alone, the app named (#8228): asked about once in
-        // their words, the yes takes them all ([`agreed_forget_app_facts`]).
-        Err(ForgetNotAsked::SeveralMatch(ForgetWant::About(about), _))
-            if let Some(first) = app_group_pick(&entries, &app_facts, &about) =>
-        {
-            (first, said_subject)
-        }
-        picked => picked?,
-    };
+    // A shared app title cannot identify a record for a spoken yes.
+    let (id, subject) = one_face_pick_among(call, said, &entries, kept.as_deref())?;
     let line = client
         .context
         .lock()
@@ -5036,7 +4900,17 @@ fn one_face_pick_among(
     kept: Option<&[u64]>,
 ) -> Result<(u64, String), ForgetNotAsked> {
     let (want, subject) = forget_want(call, said)?;
-    let (id, _) = one_kept_among(entries, kept, &want)?;
+    let (id, text) = one_kept_among(entries, kept, &want)?;
+    // A model-provided ID cannot disambiguate the speaker's words.
+    if matches!(want, ForgetWant::Id(_)) {
+        if !names_about(&text, &subject) {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
+        let (named, _) = one_kept_among(entries, kept, &ForgetWant::About(subject.clone()))?;
+        if named != id {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
+    }
     Ok((id, subject))
 }
 
@@ -21286,14 +21160,23 @@ mod tests {
         ops: Vec<Value>,
     }
 
-    /// C134 (lamp-06c1, 12 Nov, build 12226, req 34): "Lamp, forget that."
-    /// held as the request's line, then `forget {}` called twice in that
-    /// one request through the tools (`tools::run_call_scoped`), the second
-    /// as the after-forget chat's retry. The first forget clears the thread,
-    /// its line with it. `person` is the asker's name (`None`: the room's
-    /// line); `given` is the one id given just before in that scope, if
-    /// any; three things were shown. The Days client and its switches are
-    /// the process's, so `name` runs in a child.
+    impl ForgetTwice {
+        fn assert_refused(self) {
+            for reply in self.told {
+                assert_eq!(reply["forgotten"], false, "{reply}");
+                assert!(
+                    reply["note"]
+                        .as_str()
+                        .unwrap()
+                        .contains("No confirmed memory ID")
+                );
+            }
+            assert!(self.ops.is_empty(), "{:?}", self.ops);
+        }
+    }
+
+    /// Two bare calls in one request. Even a recently shown ID needs
+    /// confirmation. Isolate each Days client in its own child process.
     fn forget_twice_through_the_tools(
         name: &str,
         person: Option<&str>,
@@ -21444,17 +21327,15 @@ mod tests {
     /// which; the second, its line let go by the first, asks too, never
     /// taking their newest keep (`forget_last`) unasked.
     #[test]
-    fn a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep() {
+    fn a_repeated_bare_forget_never_takes_their_newest_keep() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep",
+            "remember::tests::a_repeated_bare_forget_never_takes_their_newest_keep",
             Some("Olivia"),
             None,
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The Reviewer-lead's P2 on #6575: "Lamp, forget that." asks "The
@@ -21475,9 +21356,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The same P2 in the room's scope (nobody known, as the Live route's
@@ -21513,9 +21392,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The guard itself: a bare forget on a line that names nothing and
@@ -21546,28 +21423,20 @@ mod tests {
         }
     }
 
-    /// C134 after C88: "that" right after their keep forgets that keep by
-    /// its id; a second forget in the same request removes nothing else.
+    /// A previous keep supplies no confirmation for either bare request.
     #[test]
-    fn a_second_bare_forget_after_their_keep_went_removes_nothing_else() {
+    fn a_recent_keep_does_not_authorize_either_bare_forget() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_their_keep_went_removes_nothing_else",
+            "remember::tests::a_recent_keep_does_not_authorize_either_bare_forget",
             Some("Olivia"),
             Some(5),
         ) else {
             return;
         };
-        assert_eq!(twice.told[0]["forgotten"], true, "{}", twice.told[0]);
-        assert_eq!(twice.told[1], forget_which(true));
-        assert_eq!(
-            twice.ops,
-            [json!({"op":"forget","id":5,"person":person_id("Olivia"),"selective":true})]
-        );
+        twice.assert_refused();
     }
 
-    /// C134, the room's line (nobody known): an unknown voice's "forget
-    /// that" twice takes at most the one thing given just before, never the
-    /// room's next newest keep.
+    /// An unknown voice has no confirmed personal ID.
     #[test]
     fn a_second_bare_forget_on_the_rooms_line_never_takes_the_rooms_next_keep() {
         let Some(twice) = forget_twice_through_the_tools(
@@ -21577,38 +21446,15 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[1]["forgotten"], false, "{}", twice.told[1]);
-        assert!(
-            twice
-                .ops
-                .iter()
-                .filter(|op| op["op"] == "forget_last")
-                .count()
-                <= 1,
-            "{:?}",
-            twice.ops
-        );
-        assert_eq!(twice.ops.len(), 1, "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     const FACE_TOOLS_CHILD: &str = "LAMP_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
-    /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
-    /// the eyes' route set and listening, the Days memory with
-    /// forget-all on answering `forget_everything` as all gone. A
-    /// request not marked as asking for everything, as Live and texts never
-    /// mark one, has its memory emptied and its face kept: the eyes are asked
-    /// nothing. The same call on a request marked as the second route's guard
-    /// marks it forgets the face too. A text (`tools::answer_typed`), with
-    /// the eyes' socket set too, is the room's and never reaches the eyes or
-    /// the memory's `forget_all` (the reviewer-lead's step 2: a composed
-    /// negative per route). The Days client and its switch are the process's,
-    /// so it runs in a child, its consent file in its own folder.
+    /// Even a legacy mark cannot authorize a bulk call to memory or eyes.
     #[test]
-    fn forget_everything_through_the_tools_takes_the_face_only_when_marked() {
-        const NAME: &str =
-            "remember::tests::forget_everything_through_the_tools_takes_the_face_only_when_marked";
+    fn bulk_forget_never_reaches_memory_or_eyes() {
+        const NAME: &str = "remember::tests::bulk_forget_never_reaches_memory_or_eyes";
         if std::env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -21684,14 +21530,12 @@ mod tests {
             None,
         );
         let forget = call(FORGET_EVERYTHING, json!({}));
-        // Not marked: the memory is emptied, the face kept, the eyes asked
-        // nothing.
+        // Ordinary voice request.
         let live = scoped_request(Some("Ann"), 3_564_101);
         let (_, (told, answered)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_101, true, &live.lease());
         assert!(answered, "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
         assert!(told.get("face").is_none(), "{told}");
         assert!(
             eyes_listener.accept().is_err(),
@@ -21711,37 +21555,18 @@ mod tests {
             eyes_listener.accept().is_err(),
             "a text's forget of everything reached the eyes"
         );
-        // Marked: the same call, the same settings, and the face goes too.
-        eyes_listener.set_nonblocking(false).unwrap();
-        let asked_eyes = std::thread::spawn(move || {
-            let (stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            (&stream).write_all(b"{\"forgot\":true}\n").unwrap();
-            line
-        });
+        // Try the legacy mark too.
         let second = scoped_request(Some("Ann"), 3_564_102);
         second
             .lease()
             .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
         let (_, (told, _)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_102, true, &second.lease());
-        let asked = asked_eyes.join().unwrap();
-        assert!(asked.contains("\"forget\":\"Ann\""), "{asked}");
-        assert_eq!(told["face"], "forgotten too", "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
+        assert!(eyes_listener.accept().is_err());
         done.store(true, Ordering::Release);
         let read = served.join().unwrap();
-        let person = person_id("Ann");
-        let emptied: Vec<&Value> = read
-            .iter()
-            .filter(|request| request["op"] == "forget_all")
-            .collect();
-        assert_eq!(emptied.len(), 2, "{read:?}");
-        assert!(
-            emptied.iter().all(|request| request["person"] == person),
-            "{read:?}"
-        );
+        assert!(read.is_empty(), "{read:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -21795,52 +21620,6 @@ mod tests {
         ] {
             assert!(!super::offers_a_keep(other), "{other}");
         }
-    }
-
-    /// The P2 on #4076: an opening that may yet offer to keep waits for its
-    /// end; others are cut early as before.
-    #[test]
-    fn an_opening_that_may_yet_offer_to_keep_waits() {
-        for maybe in [
-            "Want ",
-            "Do you want ",
-            "Want me ",
-            "Want me to ke",
-            "Want me to keep ",
-            "Want me to keep that as ",
-            "Should I ",
-            "Shall I remember ",
-            "M\u{ec}nh nh\u{1edb} ",
-        ] {
-            assert!(super::may_offer_a_keep(maybe), "{maybe}");
-        }
-        for not in [
-            "It is warm and ",
-            "Let me check the ",
-            "Can I help with ",
-            "Do you want to hear ",
-            "Sure, here's a ",
-        ] {
-            assert!(!super::may_offer_a_keep(not), "{not}");
-        }
-    }
-
-    /// An offer held with what follows it; beside a keep, only the offer
-    /// is left out.
-    #[test]
-    fn an_offer_held_to_the_round_end_is_left_out_only_beside_a_keep() {
-        let mut hold = super::OfferHold::default();
-        assert_eq!(hold.say("Nice.".into(), false).as_deref(), Some("Nice."));
-        assert_eq!(hold.say("Want me to keep that?".into(), false), None);
-        assert_eq!(hold.say("It sounds fun.".into(), false), None);
-        assert_eq!(hold.release(true), (vec!["It sounds fun.".to_owned()], 1));
-        assert_eq!(hold.say("Shall I save it?".into(), false), None);
-        assert_eq!(
-            hold.release(false),
-            (vec!["Shall I save it?".to_owned()], 0)
-        );
-        assert_eq!(hold.say("Shall I save it?".into(), true), None);
-        assert_eq!(hold.release(true), (Vec::new(), 1));
     }
 
     /// The reviewer-lead's P3 on #5436: each memory write that is done
@@ -22974,11 +22753,14 @@ mod tests {
                 .map(|(given, _)| given.clone()),
             Some(vec![(None, 3)])
         );
-        assert_eq!(run(bare(3), None).0, json!({"forgotten": true}));
+        assert_eq!(
+            run(bare(3), None).0,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         // The same id not marked bare runs as called.
         assert_eq!(
             run(json!({"source_id":2}), None).0,
-            json!({"forgotten": true})
+            room_forget_told(json!({"forgotten": true}), None, true)
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -24432,7 +24214,10 @@ mod tests {
         // A forget refused here reaches nothing queued (#2145).
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 0);
         let (told, _) = run(FORGET, json!({"source_id":8}));
-        assert_eq!(told, json!({"forgotten": true}));
+        assert_eq!(
+            told,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         assert!(client.context.lock().unwrap().journal_inhibited);
         // One sent to the store reaches what was made before it.
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 1);
@@ -25085,17 +24870,9 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// The first builder's HOLD on #8228 (7065252839) and Friday's
-    /// (7065295883), on the real memory: words naming an app take all of
-    /// that app's facts for the person. One face in view, three Gym Coach
-    /// facts: "forget what the gym coach said" asks once and the yes takes
-    /// all three; a guest's ask takes none; a single fact still works; a
-    /// plain kept thing matching beside an app fact stays SeveralMatch(2)
-    /// and is never pulled into the group. Several faces (the forget about),
-    /// nine facts of the app go together past the eight a forget about
-    /// takes.
+    /// Spoken selection needs one fact, even when all matches share a title and source.
     #[test]
-    fn words_naming_an_app_take_all_its_facts_one_face_or_not() {
+    fn an_app_title_requires_clarification_before_selecting_one_fact() {
         use lamp_memory::{
             Server,
             days::Days,
@@ -25159,54 +24936,36 @@ mod tests {
         client.forget_about.store(true, Ordering::Release);
         let named = call(FORGET, json!({}));
         let said = "Lamp, forget what the gym coach said.";
-        // The one-face yes: the forget by the asked id, then the rest of
-        // the app's group, as tools.rs runs them.
-        let yes = |id: u64, subject: &str| {
-            let told = client.run_at(
-                &call(FORGET, json!({"source_id": id})),
-                FIRST_READ,
-                NOW,
-                Some(&EAST),
-                Some(&owner),
-            );
-            agreed_forget_app_facts(
-                &socket,
-                told,
-                &json!(subject),
-                &owner,
-                Duration::from_secs(2),
-                &owner_lease,
-            )
-        };
-
-        // Three facts: a guest takes none; the owner's yes takes all three.
-        let three = [
-            coach("squats 3x10 zorblax"),
-            coach("lunges 2x8 zorblax"),
-            coach("plank 60 s zorblax"),
-        ];
+        let squats = coach("squats 3x10 zorblax");
+        let lunges = coach("lunges 2x8 zorblax");
         assert!(matches!(
             one_face_target_of(&client, &named, said, &guest, &guest_lease),
             Err(ForgetNotAsked::NoMatch(_))
         ));
-        assert_eq!(listed(), three);
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, three[0]);
-        assert!(!subject.contains("zorblax"), "{subject}");
-        let (told, answered) = yes(id, &subject);
-        assert!(answered, "{told}");
-        assert_eq!(told["count"], 3, "{told}");
-        assert!(listed().is_empty());
-
-        // One fact: still that one alone.
-        let one = coach("rows 4x12 zorblax");
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, one);
-        let (told, _) = yes(id, &subject);
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert!(listed().is_empty());
+        for proposed in [named.clone(), call(FORGET, json!({"source_id": squats}))] {
+            let why =
+                one_face_target_of(&client, &proposed, said, &owner, &owner_lease).unwrap_err();
+            assert!(matches!(why, ForgetNotAsked::SeveralMatch(_, 2)), "{why:?}");
+            assert_eq!(why.told(), Some(FORGET_SEVERAL_MATCH));
+        }
+        assert!(one_face_target_of(&client, &named, "Yes.", &owner, &owner_lease).is_err());
+        assert_eq!(listed(), [squats, lunges]);
+        let (id, _) =
+            one_face_target_of(&client, &named, "Forget my lunges.", &owner, &owner_lease).unwrap();
+        assert_eq!(id, lunges);
+        assert_eq!(listed(), [squats, lunges]);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"source_id": id})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            Some(&owner),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        assert_eq!(listed(), [squats]);
+        let (id, _) = one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
+        assert_eq!(id, squats);
+        ask(json!({"op":"forget","person":&owner,"id":id}));
 
         // A plain kept thing beside an app fact: two match, nothing picked,
         // and the group never pulls the kept thing in.
@@ -25239,7 +24998,7 @@ mod tests {
         assert_eq!(listed(), nine);
         let (told, answered) = client.run_at(
             &call(FORGET, json!({"about": "what the gym coach said"})),
-            FIRST_READ,
+            Duration::from_secs(5),
             NOW,
             Some(&EAST),
             Some(&owner),
@@ -26353,7 +26112,11 @@ mod tests {
         assert!(answered, "{told}");
         assert_eq!(
             told,
-            json!({"forgotten":true,"count":2,"about":"my bicycle"})
+            room_forget_told(
+                json!({"forgotten":true,"count":2,"about":"my bicycle"}),
+                None,
+                true
+            )
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -27612,7 +27375,11 @@ mod tests {
         for rules in [false, true] {
             let off = tools_for(rules, false, false);
             assert_eq!(off[2], before);
-            assert_eq!(off, tools_with(rules));
+            let current = tools_with(rules);
+            assert_eq!(off[1], current[1]);
+            assert_eq!(off[2].parameters, current[2].parameters);
+            assert!(current[2].description.contains("Wait for confirmation"));
+            assert!(!current.iter().any(|tool| tool.name == FORGET_EVERYTHING));
             let all = tools_for(rules, true, false);
             assert_eq!(all[2], before_all);
             assert_eq!(all.len(), off.len() + 1);
@@ -32717,7 +32484,11 @@ mod tests {
             assert_eq!(
                 result.recv_timeout(Duration::from_secs(1)).unwrap(),
                 (
-                    json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                    room_forget_told(
+                        json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                        None,
+                        true
+                    ),
                     true
                 )
             );
@@ -42103,7 +41874,7 @@ mod tests {
                 Some(&EAST),
                 None
             ),
-            Some(json!({"forgotten":true}))
+            Some(room_forget_told(json!({"forgotten":true}), None, true))
         );
         assert_eq!(
             answer_for(
@@ -45048,7 +44819,11 @@ mod tests {
         assert!(!replaces_on());
         for rules in [false, true] {
             let off = tools_with(rules);
-            assert_eq!(off, tools_for(rules, forget_all_on(), forget_about_on()));
+            assert!(off[0].description.contains("explicitly asks"));
+            assert_eq!(
+                off[1],
+                tools_for(rules, forget_all_on(), forget_about_on())[1]
+            );
             assert!(
                 off[0].parameters.as_ref().unwrap()["properties"]
                     .get("replaces")

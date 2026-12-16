@@ -10,7 +10,7 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
         json!({"error": "lost reply: old secret"}),
     ] {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("Forget that, then tell me the time.".into())].into()),
+            heard: Mutex::new([Ok("Forget my face, then tell me the time.".into())].into()),
             chats: Mutex::new(
                 [
                     vec![
@@ -23,7 +23,7 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
                     ],
                     vec![
                         Ok(ChatEvent::ToolCalls(vec![
-                            call("erase", "forget", json!({"about": "old secret"})),
+                            call("erase", crate::known_faces::FORGET, json!({"name":"A"})),
                             call("stale", "set_timer", json!({"label": "old secret"})),
                         ])),
                         Ok(ChatEvent::Done),
@@ -46,7 +46,7 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
         let seen = ran.clone();
         let runner: ToolRunner = Arc::new(move |_, _, name, _| {
             seen.lock().unwrap().push(name.clone());
-            let result = if name == "forget" {
+            let result = if name == crate::known_faces::FORGET {
                 result.clone()
             } else {
                 json!({"ok": true, "text": "old secret"})
@@ -71,7 +71,10 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
         engine.submit(audio(71, 1));
         engine.submit(end(71));
         turn(&mut engine).await;
-        assert_eq!(*ran.lock().unwrap(), ["recall", "forget", "clock"]);
+        assert_eq!(
+            *ran.lock().unwrap(),
+            ["recall", crate::known_faces::FORGET, "clock"]
+        );
         let asked = script.asked.lock().unwrap();
         assert!(
             serde_json::to_string(&asked[1])
@@ -82,10 +85,10 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
         assert!(!clean.contains("old secret"), "{clean}");
         assert!(!clean.contains("tool_call_id"), "{clean}");
         assert!(clean.contains("1 later calls"), "{clean}");
-        assert!(clean.contains("recall") && clean.contains("forget"));
+        assert!(clean.contains("recall") && clean.contains(crate::known_faces::FORGET));
         assert_eq!(
             asked[2].last(),
-            Some(&Message::user("Forget that, then tell me the time."))
+            Some(&Message::user("Forget my face, then tell me the time."))
         );
         assert_eq!(
             asked[2][0],
@@ -97,11 +100,11 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
 #[tokio::test]
 async fn a_policy_hold_after_a_forget_still_ends_the_turn() {
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Forget that, then set a timer.".into())].into()),
+        heard: Mutex::new([Ok("Forget my face, then set a timer.".into())].into()),
         chats: Mutex::new(
             [vec![
                 Ok(ChatEvent::ToolCalls(vec![
-                    call("erase", "forget", json!({})),
+                    call("erase", crate::known_faces::FORGET, json!({"name":"A"})),
                     call("held", "set_timer", json!({"minutes": 2})),
                 ])),
                 Ok(ChatEvent::Done),
@@ -132,12 +135,12 @@ async fn a_policy_hold_after_a_forget_still_ends_the_turn() {
     );
     assert_eq!(script.asked.lock().unwrap().len(), 1);
     assert_eq!(calls.lock().unwrap().len(), 1);
-    assert_eq!(calls.lock().unwrap()[0].0, "forget");
+    assert_eq!(calls.lock().unwrap()[0].0, crate::known_faces::FORGET);
 }
 
 #[tokio::test]
 async fn a_partial_forget_reports_cleanup_steps_to_the_next_model_request() {
-    let question = "Forget everything about me.";
+    let question = "Forget my face.";
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(question.into())].into()),
         chats: Mutex::new(
@@ -145,8 +148,8 @@ async fn a_partial_forget_reports_cleanup_steps_to_the_next_model_request() {
                 vec![
                     Ok(ChatEvent::ToolCalls(vec![call(
                         "erase",
-                        "forget_everything",
-                        json!({}),
+                        crate::known_faces::FORGET,
+                        json!({"name":"A"}),
                     )])),
                     Ok(ChatEvent::Done),
                 ],

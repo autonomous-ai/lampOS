@@ -22,10 +22,7 @@ pub const ENVIRONMENT: &str = "LAMP_EYES_WHO_SOCKET";
 pub const FLAG: &str = "--who-socket";
 pub const REMEMBER: &str = "remember_my_face";
 pub const FORGET: &str = "forget_my_face";
-/// Where the coordinator reads whether a name is checked before it is
-/// kept (#829's names, the first builder at 13:24 on 16 October). `checked`
-/// only.
-pub const NAMES_ENVIRONMENT: &str = "LAMP_NAMES";
+/// The coordinator always requests checked names.
 /// The provider worker's flag for it, right after the eyes' socket.
 pub const NAMES_FLAG: &str = "--names-checked";
 /// Legacy tool names remain reserved so unsolicited calls are refused as before.
@@ -62,7 +59,7 @@ pub struct FaceSwitches {
     /// A question whether the lamp knows them ("Do you remember my
     /// face?") is no ask to remember them, and a face already known by the
     /// name asked for is told so with no look and no save
-    /// ([`FACE_QUESTION_NOT_ASK_ENVIRONMENT`]).
+    /// when testing the former face-question behavior.
     pub face_question: bool,
 }
 
@@ -89,26 +86,6 @@ pub const FACE_SAVE_KNOWN_ONLY_ENVIRONMENT: &str = "LAMP_FACE_SAVE_KNOWN_ONLY";
 /// always (the product's value; its switch is removed).
 pub fn face_save_known_only_on() -> bool {
     true
-}
-
-/// A question whether the lamp knows or remembers them ("Do you remember
-/// me?", "Did you remember my face?", "Do you know my face?") is no ask to
-/// remember them (lamp-74ff, 19 Nov: two such questions, right after the
-/// face was kept, called `remember_my_face`, and the name checks answered
-/// that the lamp could not take the look). The model is told so in the
-/// tool's description ([`QUESTION_NOT_ASK`]); its call still stands, never
-/// judged by words here. A call for the face in view under the name the
-/// eyes already know it by, a fresh real match, is told so
-/// ([`already_known`]), with no look and nothing saved. `on` only, off
-/// unless set.
-pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "LAMP_FACE_QUESTION_NOT_ASK";
-
-/// Whether [`FACE_QUESTION_NOT_ASK_ENVIRONMENT`] is exactly `on`.
-pub fn face_question_not_ask_on() -> bool {
-    std::env::var(FACE_QUESTION_NOT_ASK_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
 }
 
 /// The exchanges before the turn in hand that a name may have been said

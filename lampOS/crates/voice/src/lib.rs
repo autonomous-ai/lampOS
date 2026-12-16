@@ -160,6 +160,7 @@ pub mod remember_speaker;
 pub mod scoped_session;
 pub mod setup_journal;
 pub mod sign_in;
+mod speaker_memory;
 pub mod turn_language;
 pub mod world_told;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).

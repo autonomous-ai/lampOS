@@ -3632,6 +3632,9 @@ pub fn serve(
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
+    if let Some(root) = files.bus_root.as_deref() {
+        engine.shared.estimates.open(root);
+    }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
     }
@@ -3930,31 +3933,6 @@ pub fn serve(
     } else {
         None
     };
-    // A name confirmed this session reused for the same near face's save
-    // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
-    // above, or a reader of its own.
-    let _track_reader = if crate::known_faces::face_question_not_ask_on() {
-        let mut reader = None;
-        let eyes = enrollment_eyes
-            .clone()
-            .or_else(|| wordless_eyes.clone())
-            .or_else(|| {
-                files.bus_root.as_deref().and_then(|root| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
-                    Some(eyes)
-                })
-            });
-        if eyes.is_none() {
-            eprintln!(
-                "lamp-voice second: a confirmed name is not reused for a face save: no faces to read (LAMP_FACE_QUESTION_NOT_ASK)"
-            );
-        }
-        crate::known_faces::sees_tracks_with(eyes);
-        reader
-    } else {
-        None
-    };
     engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     if let (Some(early), Some(search)) = (early, search) {
         engine = engine.hearing_words(Arc::new(move |request, heard| {
@@ -4060,33 +4038,6 @@ pub fn serve(
     // Setup may also require the speaker’s own proof.
     if crate::known_faces::face_no_ask_on() && renames_checked {
         engine = engine.keeping_faces_unasked(true);
-    }
-    // A keep the round right after it doubts is taken back and held for
-    // their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
-    // needs the Days memory.
-    if crate::remember::doubted::undoes_on() {
-        let by_id = crate::remember::days_from_environment();
-        if by_id {
-            eprintln!(
-                "lamp-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        } else {
-            eprintln!(
-                "lamp-voice second: a doubted keep is not taken back: {} needs the Days memory",
-                crate::remember::doubted::UNDOES_ENVIRONMENT
-            );
-        }
-        engine = engine.undoing_doubted_keeps(by_id);
-    }
-    // An unsure line is simply not kept, and nothing is asked
-    // (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739).
-    if crate::remember::doubted::unsure_not_kept_on() {
-        eprintln!(
-            "lamp-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
-            crate::remember::doubted::UNSURE_ENVIRONMENT
-        );
-        engine = engine.not_keeping_unsure(true);
     }
     // A called skill's recording plays for a line holding its own ask to
     // play (#5749), the skills' files read only for such a refusal.
@@ -5872,7 +5823,7 @@ pub(crate) fn known_person_for(
         return Some(person.to_owned());
     }
     let scope = lease.scope().filter(|scope| !scope.held())?;
-    scope.person().map(str::to_owned)
+    scope.face_person().map(str::to_owned)
 }
 
 /// The known person's name for a turn (#2539),
@@ -7079,7 +7030,7 @@ pub(super) fn see_who_speaks(
     // A line is a known person's only when their own face was seen
     // speaking it, else the room's.
     let seen = speaking;
-    engine = engine.scoping_by_sight(seen);
+    engine = engine.scoping_by_sight();
     // A line narrowed for want of a face seen speaking it is still named for
     // its reply when their own face was the one face in view, the mouth not
     // read (the memory owner's call of 5 Nov), beside the scoping by sight.
@@ -11107,7 +11058,7 @@ fn memory_context_carried(
         Chosen::ByLease => told_while_scope_holds(&sessions, lease, |sessions, scope| {
             let line = scope.map(|scope| {
                 scope
-                    .person()
+                    .face_person()
                     .or(lease.and_then(crate::memory_scope::ScopeLease::named_for_reply))
                     .map(str::to_owned)
             });
@@ -11122,7 +11073,7 @@ fn memory_context_carried(
         Chosen::ByPresence => {
             let line = lease
                 .and_then(crate::memory_scope::ScopeLease::scope)
-                .map(|scope| scope.person().map(str::to_owned));
+                .map(|scope| scope.face_person().map(str::to_owned));
             let carried = lease
                 .and_then(crate::memory_scope::ScopeLease::carried_for)
                 .map(str::to_owned);
@@ -13497,6 +13448,69 @@ mod tests {
         // The owner's own face: told.
         let owners = turn(Some(&owner));
         assert!(owners.contains(name), "{owners}");
+        // The private read already exists when the early prompt is made.
+        // Compose it again after the speaker decision, using the same lease.
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        let setup = root.join("name");
+        std::fs::write(&setup, name).unwrap();
+        crate::person::set_for_test(Some(setup));
+        crate::person::set_private_room_for_test(Some(true));
+        let compose = super::memory_context(
+            Default::default(),
+            None,
+            None,
+            false,
+            |_, person, line, memory| {
+                assert_eq!(person.as_deref(), Some(owner.as_str()));
+                super::steady_first_message(
+                    super::with_typed_name(
+                        "You are a lamp.".into(),
+                        crate::person::now().as_deref(),
+                        Some(&bus),
+                        line.as_ref().map(Option::as_deref),
+                    ),
+                    &memory,
+                    None,
+                    person.as_deref(),
+                )
+            },
+        );
+        for (request, faces, snapshot, matched) in [
+            (1, 0, ScopeSnapshot::room(), false),
+            (2, 1, ScopeSnapshot::of("Visitor"), false),
+            (3, 1, ScopeSnapshot::sticky_of(name), false),
+            (4, 1, ScopeSnapshot::of(name), true),
+            (5, 0, ScopeSnapshot::held_of(name), false),
+        ] {
+            let scope = RequestScope::new(
+                RequestKey {
+                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    session: 1,
+                    request,
+                },
+                crate::speaker_memory::private_context(snapshot),
+            );
+            let lease = scope.lease();
+            for stage in ["early", "final"] {
+                if stage == "final" && !matched {
+                    lease.keep_private_context();
+                }
+                look(faces);
+                assert_eq!(lease.scope().unwrap().note_person(), Some(owner.as_str()));
+                let prompt = compose(Some(&lease), super::Chosen::ByLease).messages();
+                assert_eq!(
+                    prompt.iter().any(|message| message
+                        .content
+                        .as_ref()
+                        .and_then(|text| text.as_str())
+                        .is_some_and(|text| text.contains(name))),
+                    matched,
+                    "{request} {stage}"
+                );
+            }
+        }
+        crate::person::set_private_room_for_test(None);
+        crate::person::set_for_test(None);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -29557,7 +29571,7 @@ mod memory_switches {
                                     .to_string()}}),
                             Some("follow_up") => json!({"ok":true,"follow_up":
                                 {"id":12,"category":"thread","text":"Sister's wedding is on Saturday"}}),
-                            Some("forget_all") => json!({"ok":true,"removed":5}),
+                            Some("forget") => json!({"ok":true,"removed":1}),
                             Some("forget_said") => json!({"ok":true,"removed":0}),
                             Some("kept") => json!({"ok":true,"entries":[]}),
                             _ => json!({"ok":true}),
@@ -29611,8 +29625,13 @@ mod memory_switches {
             .into_iter()
             .map(|tool| tool.name)
             .collect();
+        assert!(
+            !declared
+                .iter()
+                .any(|name| name == crate::remember::FORGET_EVERYTHING)
+        );
         for name in [
-            crate::remember::FORGET_EVERYTHING,
+            crate::remember::FORGET,
             crate::rules::LIST_RULES,
             crate::rules::KEEP_RULE,
         ] {
@@ -29639,27 +29658,9 @@ mod memory_switches {
         let person = crate::remember::person_id("A");
         assert_eq!(lease.scope().unwrap().person(), Some(person.as_str()));
 
-        // "Forget everything about me" reaches the memory and is answered.
-        let told = crate::tools::answer_keeping_news(
-            &settings,
-            &call(crate::remember::FORGET_EVERYTHING),
-            request,
-            true,
-            Some(&lease),
-        );
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
-        assert!(
-            read.lock()
-                .unwrap()
-                .iter()
-                .any(|line| line["op"] == "forget_all" && line["person"] == person.as_str()),
-            "{:?}",
-            read.lock().unwrap()
-        );
-
-        // A session opened for them is told the one open thread.
+        // Read their own snapshot before confirming one of its IDs.
         let note = crate::remember::told_for_session(&socket, 2, Some(&person));
+        assert!(note.contains("tea"), "{note}");
         assert!(
             note.contains("\"Sister's wedding is on Saturday\""),
             "{note}"
@@ -29670,6 +29671,34 @@ mod memory_switches {
                 .iter()
                 .any(|line| line["op"] == "follow_up" && line["person"] == person.as_str())
         );
+
+        // The worker accepts only the one confirmed record. A bulk tool
+        // is neither declared nor actionable even when called directly.
+        let bulk = crate::tools::answer_keeping_news(
+            &settings,
+            &call(crate::remember::FORGET_EVERYTHING),
+            request,
+            true,
+            Some(&lease),
+        );
+        assert!(bulk.get("error").is_some());
+        lease.mark_forget_agreed(&crate::second_provider::one_face_forget_yes_for_test(), 7);
+        let mut single = call(crate::remember::FORGET);
+        single.args = json!({"source_id":7});
+        let told =
+            crate::tools::answer_keeping_news(&settings, &single, request, true, Some(&lease));
+        assert_eq!(told["forgotten"], true, "{told}");
+        {
+            let requests = read.lock().unwrap();
+            assert!(!requests.iter().any(|line| line["op"] == "forget_all"));
+            let deletes: Vec<_> = requests
+                .iter()
+                .filter(|line| line["op"] == "forget")
+                .collect();
+            assert_eq!(deletes.len(), 1, "{requests:?}");
+            assert_eq!(deletes[0]["id"], 7);
+            assert_eq!(deletes[0]["person"], person);
+        }
 
         // Their rules are listed from the memory too.
         let before = read.lock().unwrap().len();

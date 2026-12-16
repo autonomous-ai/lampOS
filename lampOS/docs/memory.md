@@ -2511,6 +2511,18 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   asks only how to spell a name, the lamp drops the pending `forget_my_face`.
   Spelling the name and then saying yes cannot run that earlier deletion.
   See `held_forget::a_spelling_question_drops_the_held_face_forget`.
+- **A save requires an explicit request** (#10529). The dispatcher checks
+  the speaker’s own words or the original request behind a confirmed save.
+  A plain fact or a yes alone cannot authorize a new save. An expression
+  of doubt in the answer cannot undo a requested save. The voice streams
+  offers in order, including offers beside a tool call.
+  See `speaker_memory::tests::a_model_cannot_authorize_a_write`,
+  `second_provider::tests::generated_doubt_cannot_undo_a_requested_save`
+  and `second_provider::tests::an_offer_to_keep_streams_all_its_words_in_order`.
+
+<details>
+<summary>Earlier experiments with doubt, automatic saves and offer filtering, superseded by #10529</summary>
+
 - **A word it doubts is asked about before it is kept** (#3504 finding
   N5; every lamp, no switch). On lamp-06c1 on 27 Oct (P5) "tulip" was
   heard as "the two", kept, and then said back as "Kept: … "the two." I
@@ -2711,6 +2723,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     these changes; a re-measure is owed. Tests: `keep_quietly::tests`,
     `second_provider::probe::keep_quietly::tests`,
     `thread::tests::lamp_words_for_parts_the_talk_going_on_from_the_ones_before`.
+
+</details>
+
 - **Asking it to keep or forget something is not itself kept.** The
   exchange in which `remember` or `forget` was called stays out of the
   journal: the kept list is the record of that. The exchange is marked out
@@ -6703,3 +6718,17 @@ network I/O and no waiting for the cache mutex. Privacy invalidation is atomic
 and an in-flight refresh cannot restore an invalidated observation. This is a
 design target, not a measured lamp latency result; target-hardware first-use
 and repeated-admission measurements remain outstanding.
+
+## Speaker and memory in the voice rebuild
+
+The second voice worker publishes one `voice/speaker` event per judged line.
+`lamp_msgs/VoiceSpeaker` version 1 carries `request` and `scope` only. Scope is
+`seen_speaking`, `in_view` or `room`. The worker keeps the person's identity
+local. Another speaker rules out attributing a line to a face in view.
+
+A save needs an explicit request in that line or the original held line.
+Recall uses the current scope. A spoken forget resolves one memory, asks for
+confirmation and removes only that ID on the same person's timely yes.
+A new subject or a different speaker cannot confirm it. Text chat cannot
+supply that spoken confirmation. The voice worker passes answer sentences
+through without suppressing offers or undoing saves based on a later reply.

@@ -148,10 +148,6 @@ Environment=LAMP_TIME_PLACES=on
 # Tell the time only once the kernel says the clock is set: no battery clock (#811, #830).
 Environment=LAMP_KERNEL_CLOCK=on
 Environment=LAMP_SESSION_FACT=on
-Environment=LAMP_NAMES=checked
-# LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
-# the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
-Environment=LAMP_FACE_QUESTION_NOT_ASK=on
 Environment=LAMP_MEMORY_RULES=on
 # A silent service costs no connection and no line waiting on it: the provider file's unset
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
@@ -278,8 +274,6 @@ Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 Environment=LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/schedule-delivery
 Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_MEMORY_DAYS=on
-# LAMP_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.
-Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_ONE_FACE_REMINDERS=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS (docs/memory-days.md).
@@ -301,10 +295,6 @@ Environment=LAMP_CONVERSATION_SUMMARY=on
 # (build 8163, the product unit) "remember the meeting room is called orange" said again kept it twice (Friday's
 # run on #3504). A correction (`replaces`) always writes, and the room's scope is told as a first keep (#2176).
 Environment=LAMP_MEMORY_REMEMBER_ONCE=on
-# A known person's own plain facts kept quietly; an offer to keep at most once a conversation (#5053).
-Environment=LAMP_KEEP_QUIETLY=on
-# LAMP_KEEP_QUIETLY_ONE_FACE: its why and rules are its row in docs/switches.md (#7495).
-Environment=LAMP_KEEP_QUIETLY_ONE_FACE=on
 # What the room kept is never answered as the asker's own (#2176).
 Environment=LAMP_MEMORY_ROOM_NOT_ASKER=on
 # LAMP_MEMORY_FOLLOWS_FACE: its why and rules are its row in docs/switches.md (#2176).
@@ -317,8 +307,6 @@ Environment=LAMP_FACE_NO_FACE_HOLD=on
 Environment=LAMP_SESSION_PERSON=on
 # LAMP_MEMORY_STABLE_ID: its why and rules are its row in docs/switches.md (#2176, #4710).
 Environment=LAMP_MEMORY_STABLE_ID=on
-# LAMP_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
-Environment=LAMP_MEMORY_KEEP_HEARD=on
 # An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things, preferences and profile lines beside the
 # turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
 # delete its line here.
@@ -329,10 +317,6 @@ Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on
 Environment=LAMP_MEMORY_REPLACES=on
 # LAMP_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
 Environment=LAMP_MEMORY_DAY_LINES_NO_WORD=on
-# A keep the next round doubts is taken back (C37, docs/memory.md); needs the Days memory.
-Environment=LAMP_MEMORY_DOUBT_UNDOES=on
-# An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
-Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on
 # LAMP_MEMORY_GUEST_MARKED (#8639): a guest's words kept marked as a guest's, expiring after 30 days.
 Environment=LAMP_MEMORY_GUEST_MARKED=on
 # Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503).
@@ -359,7 +343,6 @@ Environment=LAMP_LAMP_LINES_OWNER=on
 Environment=LAMP_NIGHTLY_RETRY_ONCE=on
 Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
 Environment=LAMP_MEMORY_OBSERVE_FOLDS=on
-Environment=LAMP_MEMORY_DONE_YES_AGAIN=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
 # LAMP_NEXT_WEEKDAY_NEXT_WEEK: its why and rules are its row in docs/switches.md (#9674).

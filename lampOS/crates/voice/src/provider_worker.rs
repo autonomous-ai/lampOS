@@ -11658,6 +11658,14 @@ pub(crate) mod tests {
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
         dial.service
+            .send(json!({"serverContent":{"inputTranscription":{"text":"Please remember that I take coffee black.","finished":true}}}))
+            .await;
+        assert!(matches!(
+            rig.output().await,
+            ProviderOutput::Transcript { request: None, text, .. }
+                if text == "Please remember that I take coffee black."
+        ));
+        dial.service
             .send(json!({"toolCall":{"functionCalls":[
                 {"id":"m1","name":"remember","args":{"text":"takes coffee black"}}
             ]}}))
