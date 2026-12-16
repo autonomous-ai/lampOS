@@ -154,10 +154,11 @@ json.dump(files, sys.stdout)
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
+        // #10682 changes only the FAQ when line in that installed bundle.
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "bee8dc4d35b655a0f5bc14e2a269776546ad7d8cdf0346836c1c86c7877cd4a2",
+            "5858227ec8df1a60ff29ce166bc35c06aa208ad66aa6164aacf2d6b60d5109f3",
         )),
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((

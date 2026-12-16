@@ -57,11 +57,12 @@ recognizes each exact 21365 wrapper as a previous version and refreshes it to
 the 21233 bytes without reinstalling the package. A locally edited wrapper
 still fails the ownership check and is left alone.
 
-Two changes are deliberate. The CDN migration no longer names the retired
+Three changes are deliberate. The CDN migration no longer names the retired
 switch in its drop-in (#10932). The skill schema title says PhysicalAI
-(#10971). Each test applies just that edit to the historical bytes before
-comparing. For a future intentional change, review the exact difference and
-its effect on updates and recovery. Keep the historical fixtures unchanged.
+(#10971). The faq skill's `when:` line in the skills bundle names "what can
+you do?" (#10682). The test checks the original and installed skills
+bundles against separate digests. For a future intentional change, review the
+exact difference and its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
 
 ## What exists and what we take
