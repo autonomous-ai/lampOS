@@ -172,17 +172,17 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 
 Complete programs in [examples/](sdk/examples/), simple to advanced.
 
-1. [Hello nod](sdk/examples/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+1. [Hello nod](sdk/examples/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](sdk/examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](sdk/examples/showcase/clap-light/README.md): two claps switch the light, in your colour.
-4. [See you](sdk/examples/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+3. [Clap twice for light](sdk/examples/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](sdk/examples/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
 5. [Light that listens](sdk/examples/sound_light.py): the room's loudness gently brightens the light.
 6. [Stretch reminder](sdk/examples/sitting_nudge.py): one nudge after a long sitting.
 7. [Look this way](sdk/examples/turn_to_face.py): it turns toward your face.
 8. [Replay a minute](sdk/examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](sdk/examples/showcase/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](sdk/examples/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](sdk/examples/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+9. [A little dance](sdk/examples/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](sdk/examples/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](sdk/examples/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
 **Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 

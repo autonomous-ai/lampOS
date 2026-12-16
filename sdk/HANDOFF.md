@@ -60,14 +60,14 @@ reference are Builder #3's.
     thread runs (an hour's sleep didn't end). `import pai` never loads it.
   - `tests/`: what the library is tested on, from `pai.testing`, with the bridge's apps/*
     services in `conftest.py`; a deployed program run as the bridge would run it. Kept for what
-    loads them from elsewhere: `fake_bridge.py`, a shim (the showcase's and the examples' tests),
+    loads them from elsewhere: `fake_bridge.py`, a shim (the examples’ tests),
     and the fakes' names in `conftest.py` (the tutorials' tests load it by its path).
   - `examples/`: `sitting_nudge.py` (`pai.gesture("stretching")` and `pai.say`, word for
     word), `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the start page, one screen of navigation (the owner's structure, 3 Dec): set up
   (the one install line, the release's wheel on GitHub; Connect SDK; `pai doctor`), how the lamp
   works, Part 1 the `pai` command (tutorials/cli/), Part 2 Python (tutorials/), going further
-  (`pai deploy`, `pai sim`, the showcase), how-tos, concepts and reference. `python/README.md`, the
+  (`pai deploy`, `pai sim`, the examples), how-tos, concepts and reference. `python/README.md`, the
   library's page: the first program (`hello.py`), the calls at a glance, what raises and what
   returns, moves, gestures, light and your own topics. `tests/test_guide.py` runs the start
   page's `pai` lines and install line, and the library page's first program, on the simulated
@@ -321,7 +321,7 @@ reference are Builder #3's.
   is left, and it is stopped or finished, or started again, only once none of the group is left;
   some of it outliving SIGKILL keeps it stopping, and a stop, start, redeploy or removal fails,
   saying so (0.1.45, Tests' P2 on #9519: a child that ignored SIGTERM outlived `pai stop`). The
-  reflex tutorial (05), the showcase's four looping programs and cli.md's heartbeat run under
+  reflex tutorial (05), the four looping example programs and cli.md's heartbeat run under
   `pai.run(main)`; the tutorials' tests run main in place.
 - **Physical Skills (0.1.41, #9467):** `pai skill check|push|ls|rm` and `pai.skills`
   (`check_skill`, `push_skill`, `list_skills`, `remove_skill`), in modules of their own

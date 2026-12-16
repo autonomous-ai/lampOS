@@ -4,7 +4,7 @@ way to a conversation, and never on stale senses."""
 import re
 import time
 
-from conftest import moves, requests, states
+from program_lamp import moves, requests, states
 
 from fake_lamp import check_move
 

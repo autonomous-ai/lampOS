@@ -6,7 +6,7 @@ import time
 
 import pai
 
-from conftest import moves, published, requests, states
+from program_lamp import moves, published, requests, states
 
 SHORT = {"SETTLE_MIN, FOCUS_MIN, BREAK_MIN": "0.05, 0.15, 0.05",  # 3 s, 9 s, 3 s
          "BREAK_WAIT_MIN, LONG_AWAY_MIN, GONE_S": "0.25, 0.5, 4"}   # 15 s, 30 s, 4 s

@@ -21,7 +21,7 @@ python main.py
 On the full virtual lamp (the controls are absent in `pai sim`), press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
 and then `danced`.
 
-On `pai sim`, [send a beat from a second terminal](../../../guide/concepts.md#play-the-room-yourself).
+On `pai sim`, [send a beat from a second terminal](../../guide/concepts.md#play-the-room-yourself).
 
 ## The code
 

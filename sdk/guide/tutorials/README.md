@@ -37,4 +37,4 @@ Start with the [JavaScript and TypeScript examples](../../js/README.md) or follo
 8. [Think fast](08-think-fast.md): a line from the robot's chat model.
 9. [Think slow](09-think-slow.md): a task for the robot's agent, followed to its answer.
 
-Then [Part 4: Build full programs](../../README.md#part-4-build-full-programs).
+Then try [Part 4: Build full programs](../../README.md#part-4-build-full-programs) or [browse the examples by level](../../examples/README.md).

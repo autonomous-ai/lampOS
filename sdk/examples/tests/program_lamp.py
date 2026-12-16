@@ -1,6 +1,6 @@
-"""Run a showcase program against the fake lamp, as a developer runs it: python main.py, with ROBOT set.
+"""Run an example's main.py against the fake lamp, as a developer runs it: python main.py, with ROBOT set.
 
-The programs are the showcase's own folders (showcase/<name>/main.py). Every program a test starts must
+Each program has its own folder (examples/<name>/main.py). Every program a test starts must
 not have crashed: a traceback in its output fails the test, whatever the test asserted; nor asked a joint
 past where it reaches on a product lamp (the kit's warning, "past its reach on this robot"). The fake lamp
 takes a robot's time, as pai sim does; a test marked ``fast`` has it take none."""
@@ -18,10 +18,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent))
-from fake_lamp import FakeLamp  # noqa: E402
+from fake_lamp import FakeLamp
 
-SHOWCASE = Path(__file__).resolve().parent.parent
+EXAMPLES = Path(__file__).resolve().parent.parent
 
 
 class Program:
@@ -29,7 +28,7 @@ class Program:
 
     def __init__(self, lamp: FakeLamp, name: str, *args: str, constants: dict[str, str] | None = None,
                  tmp: Path | None = None) -> None:
-        source = SHOWCASE / name / "main.py"
+        source = EXAMPLES / name / "main.py"
         assert source.is_file(), f"no program {source}"
         if constants:  # a copy with shorter times, e.g. {"SETTLE_MIN, FOCUS_MIN, BREAK_MIN": "0.05, 0.15, 0.05"}
             text = source.read_text()

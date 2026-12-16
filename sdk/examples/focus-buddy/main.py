@@ -5,7 +5,7 @@
 It never speaks, and its moves give way the moment someone talks to the lamp. When the connection to the
 lamp is lost it ends (exit code 3), and a deployed program is started again.
 Start a round now from your laptop: pai pub focus/start '{"minutes": 25}'
-Deploy it from the repository root: pai deploy sdk/examples/showcase/focus-buddy, then pai apps and
+Deploy it from the repository root: pai deploy sdk/examples/focus-buddy, then pai apps and
 pai logs focus-buddy -f."""
 import math
 import sys
