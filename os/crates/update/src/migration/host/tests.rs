@@ -140,3 +140,19 @@ fn both_release_gateway_profiles_match_the_pinned_variants() {
         .unwrap();
     }
 }
+
+#[test]
+fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
+    let (tmp, state, _) = fixture();
+    let root = tmp.path();
+    for name in [
+        "/etc/systemd/system/pai-control.service.d/agent.conf",
+        "/etc/tmpfiles.d/pai.conf.pai-stage",
+    ] {
+        let file = helpers::path(root, name, true).unwrap();
+        records::write_whole(&file, b"foreign", 0o644).unwrap();
+        assert!(capture(root, &state).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"foreign");
+        fs::remove_file(file).unwrap();
+    }
+}

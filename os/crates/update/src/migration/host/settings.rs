@@ -71,12 +71,16 @@ fn overrides() -> BTreeMap<String, String> {
         "/etc/systemd/system/lamp-skills-manage@.service.d/store.conf".into(),
         STORE.into(),
     );
-    for (name, _, text) in controls() {
-        let legacy = text
-            .replace("PAI_CONTROL", "LAMP_CONTROL")
-            .replace("/run/pai-agent", "/run/lampos-agent");
-        pins.insert(name, manifest::sha256_hex(legacy.as_bytes()));
-    }
+    // Exact kit::ON and local_agent::DROPIN_TEXT from 21233 and 21434.
+    // The legacy bytes must remain pinned even if the new settings change.
+    pins.insert(
+        format!("{CONTROL}developer.conf"),
+        "9bf95ecedf81d683a6276fd91fbe277c6ed3d5440539546f9a9524d16a08d972".into(),
+    );
+    pins.insert(
+        format!("{CONTROL}agent.conf"),
+        "3a3ec8b3b8ee0592940021c077876e7c9e73100f31a3ec3cc8f5f734627c9c73".into(),
+    );
     pins
 }
 
@@ -171,6 +175,20 @@ impl Settings {
     }
 
     fn validate(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+        for (old, new, _) in controls() {
+            if !self.retired.contains_key(&old) && bytes(root, new)?.is_some() {
+                return Err("unrequested control setting".into());
+            }
+        }
+        if bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
+            || bytes(
+                root,
+                "/etc/systemd/system/pai-control.service.d/developer.pending",
+            )?
+            .is_some()
+        {
+            return Err("control change in progress".into());
+        }
         let mut pins = overrides();
         pins.insert(OLD.into(), manifest::sha256_hex(rules));
         if self.retired.get(OLD) != pins.get(OLD)
@@ -196,8 +214,14 @@ impl Settings {
                 return Err(BAD.into());
             }
         }
-        for name in self.files()?.keys() {
-            if bytes(root, name)?.is_some() {
+        let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
+        // Even when absent on the old system, a stray drop-in would enable
+        // access after activation. Scratch names also belong to this job.
+        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
+        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
+        for name in names {
+            if bytes(root, &name)?.is_some() || bytes(root, &format!("{name}.pai-stage"))?.is_some()
+            {
                 return Err(format!("occupied setting {name}"));
             }
         }
