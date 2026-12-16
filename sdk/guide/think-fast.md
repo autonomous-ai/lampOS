@@ -2,8 +2,8 @@
 
 When Tasks is enabled, `pai-tasks serve` offers `/run/pai-tasks/think.sock`
 while the shared `pai_msgs::kit::on()` check allows SDK access. Access is on
-by default after setup. The owner can turn **Connect SDK** off or restore it
-in the app. The organiser CLI (`pai-setup kit on|off`) changes the same setting.
+by default after setup. The owner can disable or restore access in the app.
+The organiser CLI (`pai-setup kit on|off`) changes the same setting.
 
 The shared check reads `/etc/systemd/system/pai-control.service.d/developer.conf`.
 An explicit choice uses a root-owned regular file (0644) in a root-owned
@@ -88,7 +88,7 @@ Each persona request reads the small local `/etc/pai/setup/language` and
 path can override the first; relative paths are ignored. Reads accept only
 regular non-symlink files, at most 1024 bytes each; invalid, missing or
 unreadable values are omitted/defaulted using the shared validation. There is
-no cached persona. `persona:false` performs neither read. The shared Connect SDK
+no cached persona. `persona:false` performs neither read. The shared SDK access
 setting still gates the whole endpoint.
 
 An older Tasks build does not understand an explicit `persona` field and may

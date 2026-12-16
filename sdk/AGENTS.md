@@ -9,7 +9,7 @@ laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc3 on
 
 - The [agent skill](agent-skill/README.md) gives a coding agent instructions and examples.
 - The kit includes `pai mcp` for generic topics and services. After connecting below, run `pai mcp --try` to list its eight default tools.
-- The separate [lamp-mcp server](mcp/README.md) offers 37 named tools such as `lamp_state`. Its guide includes a read-only simulator test.
+- The separate [pai-mcp server](mcp/README.md) offers 37 named tools such as `robot_state`. Its guide includes a read-only simulator test.
 
 ## Install and connect
 

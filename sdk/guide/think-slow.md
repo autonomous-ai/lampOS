@@ -112,7 +112,7 @@ Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
 watchers. The kit listener starts automatically after setup on the lamp’s
-own network. The owner can turn it off with Connect SDK in the app. See
+own network. The owner can disable SDK access in the app. See
 [the fast endpoint](think-fast.md) for the shared setting.
 
 ## Latency and verification

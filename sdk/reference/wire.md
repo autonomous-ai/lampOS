@@ -33,7 +33,7 @@ Open `ws://<robot>:8765` (the virtual lamp: `ws://127.0.0.1:8765`) and ask for t
 [Foxglove's WebSocket protocol](https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md),
 so a Foxglove client library for your language works too. The bridge starts after setup.
 Anyone on the robot's network can connect without a password or approval.
-Use a trusted network. Owners can disable access with **Connect SDK** in the app.
+Use a trusted network. Owners can disable SDK access in the app.
 
 There are two kinds of message. **Text** is a JSON object with an `op`. **Binary** starts with
 one byte that says what it is; every integer in it is little-endian.

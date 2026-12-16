@@ -9,7 +9,7 @@ sign-up for outside developers yet (these tools cannot make one).
 |---|---|---|
 | Check it | `pai app check my-app` | Works: no account, no lamp, no network. |
 | Pack it | `pai app pack my-app` | Works the same way: writes `my-app-1.0.0.tar`, unsigned. |
-| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../../os/crates/tasks/script-helper/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../../os/crates/tasks/script-helper/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and answers `pushed, running`, but only keeps the package: it never runs your code. `pai sim` and the virtual lamp take no app push. |
+| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [paired helper](../../os/crates/tasks/script-helper/README.md#install) and a [paired computer](../../os/docs/guides/connect-your-computer.md) with the `skills` grant. Still marked in development. With no lamp, [`lamp fake`](../../os/crates/tasks/script-helper/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and answers `pushed, running`, but only keeps the package: it never runs your code. `pai sim` and the virtual lamp take no app push. |
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
