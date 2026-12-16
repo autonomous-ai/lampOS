@@ -1117,7 +1117,7 @@ mod tests {
         let here = dotenv(
             &dir,
             "here.env",
-            "# a comment\nOTHER=1\nexport PAI_RELAY_KEY=\"test-key-not-real-here\"\nLAMP_RELAY_URL='https://test-not-real.invalid/r'\n",
+            "# a comment\nOTHER=1\nexport PAI_RELAY_KEY=\"test-key-not-real-here\"\nPAI_RELAY_URL='https://test-not-real.invalid/r'\n",
             0o600,
         );
         let home = dotenv(
@@ -1245,7 +1245,7 @@ mod tests {
         let both = dotenv(
             &dir,
             "b.env",
-            "PAI_RELAY_KEY=test-key-not-real-b\nLAMP_RELAY_URL=https://b.invalid/ai\n",
+            "PAI_RELAY_KEY=test-key-not-real-b\nPAI_RELAY_URL=https://b.invalid/ai\n",
             0o600,
         );
         assert!(

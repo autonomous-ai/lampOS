@@ -21,11 +21,11 @@ const NO_APPS: &str =
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
 const LINKS: [(&str, &str); 7] = [
-    ("lampos-say/say.sock", "say.sock"),
-    ("lampos-body/mood.sock", "mood.sock"),
-    ("lampos-body/gaze.sock", "gaze.sock"),
-    ("lampos-schedule/call.sock", "schedule/call.sock"),
-    ("lampos-skills-manage/manage.sock", "manage.sock"),
+    ("pai-say/say.sock", "say.sock"),
+    ("pai-body/mood.sock", "mood.sock"),
+    ("pai-body/gaze.sock", "gaze.sock"),
+    ("pai-schedule/call.sock", "schedule/call.sock"),
+    ("pai-skills-manage/manage.sock", "manage.sock"),
     ("pai-actions", "actions"),
     ("pai-skills", "skills-tools"),
 ];
@@ -98,7 +98,7 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
 }
 
 /// pai-actions for the kit's `actions/call` (the lights among them), if it is beside pai-sim: its program and arguments, its folder made
-/// private. `RUN/lampos-actions` leads there.
+/// private. `RUN/pai-actions` leads there.
 pub fn actions(
     bin: &Path,
     bus_root: &Path,
@@ -231,10 +231,13 @@ mod tests {
         run_folder(&dir).unwrap();
         let run = run_folder(&dir).unwrap();
         for (at, to) in [
-            ("lampos-say/say.sock", "say.sock"),
-            ("lampos-skills-manage/manage.sock", "manage.sock"),
+            ("pai-say/say.sock", "say.sock"),
+            ("pai-body/mood.sock", "mood.sock"),
+            ("pai-body/gaze.sock", "gaze.sock"),
+            ("pai-schedule/call.sock", "schedule/call.sock"),
+            ("pai-skills-manage/manage.sock", "manage.sock"),
             ("pai-tasks", "tasks"),
-            ("pai-eyes-image", "run/lampos-eyes-image"),
+            ("pai-eyes-image", "run/pai-eyes-image"),
         ] {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
