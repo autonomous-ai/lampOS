@@ -2,7 +2,7 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 # PhysicalAI: Where Agents Meet Robots
 
-Welcome to the age of **agentic robotics**. AI agents have a mind but no body. Robots have a body but no mind. **PhysicalAI** is the open-source OS that joins them. Give Claude Code, Codex, OpenClaw or Hermes **a body**: eyes, ears, a voice, and joints it can move. Give any robot **a mind**: it sees, hears, thinks, talks and gets things done.
+Welcome to the age of **agentic robotics**. AI agents have a mind but no body. Robots have a body but no mind. **PhysicalAI** is the open-source OS that joins them: **any agent, any robot**. Give Claude Code, Codex, OpenClaw or Hermes **a body**: eyes, ears, a voice, and joints it can move. Give any robot **a mind**: it sees, hears, thinks, talks and gets things done.
 
 <p><b>Works with these agents</b> · <a href="agents">Bring your own agent</a></p>
 <p>
@@ -126,7 +126,9 @@ robot.close();
 
 Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
 
-## Part 1: CLI
+## Tutorials
+
+### Part 1: CLI
 
 No code: the `pai` command, about 5 minutes a step. Lessons use the desk lamp or the simulator. On a robot without an arm or a light ring, skip those steps.
 
@@ -139,7 +141,7 @@ No code: the `pai` command, about 5 minutes a step. Lessons use the desk lamp or
 7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
 8. [Mirror](sdk/guide/tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
 
-## Part 2: Physical Skills
+### Part 2: Physical Skills
 
 Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
 two small files, no code. Try them on the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) first.
@@ -151,7 +153,7 @@ two small files, no code. Try them on the [full virtual lamp](os/crates/sim/READ
 5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
 6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
-## Part 3: Code your robot
+### Part 3: Code your robot
 
 Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
 
@@ -165,7 +167,7 @@ Each step does in Python what its Part 1 twin did. [Other languages](sdk/referen
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
 
-## Part 4: Build full programs
+### Part 4: Build full programs
 
 Complete programs, simple to advanced, in [examples/](sdk/examples/).
 Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
@@ -185,7 +187,7 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai s
 
 **Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
-## Deploy on your robot
+### Deploy on your robot
 
 Runs on the robot, no laptop needed.
 
