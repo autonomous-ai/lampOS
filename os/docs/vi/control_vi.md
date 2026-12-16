@@ -22,6 +22,13 @@ và các tên cũ có tiền tố `LAMP_`. Trợ giúp Python ưu tiên đườn
 rồi biến mới, rồi biến cũ. Mã mới rỗng không dùng lại mã cũ. Nếu chưa cấu hình,
 trợ giúp tìm đường dẫn mới trước đường dẫn cũ và không thử lại khi bị từ chối.
 Tác nhân cục bộ đọc `PAI_AGENT_SOCKET` trước `LAMPOS_AGENT_SOCKET`.
+
+Thư viện Python đi kèm đọc `PAI_HOME` để chọn thư mục ghép đôi và
+`PAI_LOG` để ghi nhật ký. Thư viện vẫn nhận `LAMPOS_HOME` và `LAMPOS_LOG`.
+Với Store, `PAI_ACCOUNT_URL`, `PAI_STORE_URL` và `PAI_STORE_TOKEN`
+thay cho các tên tương ứng bắt đầu bằng `LAMP_`. Nếu biến mới có giá trị
+rỗng, thư viện dùng giá trị mặc định và bỏ qua biến cũ.
+
 Cả hai loại ứng dụng nhận `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
 Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng
 trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi.

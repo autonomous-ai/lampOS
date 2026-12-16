@@ -361,6 +361,13 @@ With no path configured, it checks the current socket before the legacy path
 under `/run/lampos-*`. It never retries a refused grant. The local agent uses
 `PAI_AGENT_SOCKET` with `LAMPOS_AGENT_SOCKET` as its fallback.
 
+The bundled Python helper reads `PAI_HOME` for the pairing folder and
+`PAI_LOG` for logging. It still accepts `LAMPOS_HOME` and `LAMPOS_LOG`.
+For the Store, `PAI_ACCOUNT_URL`, `PAI_STORE_URL` and `PAI_STORE_TOKEN`
+replace the same names beginning with `LAMP_`. For each setting, an empty
+new value uses the usual default and suppresses the old variable.
+
+
 **Not the local agent's socket.** The lamp's own local agent (`/run/pai-agent/agent.sock`, no token) is a different
 door for one named user the owner turned on; a skill's script never gets it. The control socket takes no connection
 without a token, and a token carries only the grants the owner said yes to for that skill and that folder's bytes: a
