@@ -13,6 +13,8 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
+**No app runs in the simulator.** `pai sim` runs programs (`import pai`), never apps, and `pai deploy` of an app's folder is refused with that said. To try an app with no robot, use the `FakeLamp` file below; to run it, use a lamp.
+
 **Program or app?** A program uses `import pai`: try it on either lamp; `pai deploy` is real-only.
 An app uses the [SDK](../../os/crates/tasks/script-helper/README.md#install) (`lampos`): on a lamp `import pai` fails,
 though `pai app check` passes it.

@@ -16,7 +16,11 @@ npm install /path/to/physical-ai/sdk/js
 ```
 
 Import it as `@autonomous-ai/physical-ai`, as the examples below do. Once the package is
-published, `npm install @autonomous-ai/physical-ai@0.1.113-rc.2` will do the same.
+published, this line does the same (today it answers 404):
+
+```sh
+npm install @autonomous-ai/physical-ai@0.1.113-rc.2
+```
 
 **With a robot**, enable its bridge. On the lamp, turn on **Connect SDK** in
 the app. Use the name on its label in place of the example address.
