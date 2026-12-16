@@ -15,7 +15,8 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
-On the simulated robot, it shows that one. To print the address without opening a browser:
+A printed URL confirms the address. Check that a browser window opened and the page
+loaded. In a terminal without a desktop, print the address without trying to open a browser:
 
 ```sh
 pai mirror --no-open
@@ -27,7 +28,9 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
-Find `demo/team` from lesson 4. Publish a new value and watch it change.
+Open the printed URL in a browser that can reach the robot. A loopback address
+such as `127.0.0.1` works on the simulator’s computer. Find `demo/team` from lesson 4,
+publish a new value and check that it changes on the page to verify the live connection.
 Don't turn the robot by hand to test the body view.
 On a Mac, the browser needs Local Network permission too.
 
