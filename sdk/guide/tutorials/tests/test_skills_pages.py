@@ -1,4 +1,4 @@
-"""Physical Skills (the start page's "Build a physical skill"): the six pages and the skill folders they show (sdk/guide/tutorials/skills)."""
+"""Part 2: Physical Skills, its six pages and the skill folders they show (sdk/guide/tutorials/skills)."""
 from __future__ import annotations
 
 from pathlib import Path

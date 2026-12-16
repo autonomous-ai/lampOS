@@ -106,4 +106,4 @@ pushed evening-plan 1.0.0 (on)
 
 Say **"Hey Lamp, plan my evening."** In the robot's quiet hours, the plan waits until they end.
 
-Next → [Part 2: Code your robot](../01-connect.md)
+Next → [Part 3: Code your robot](../01-connect.md)
