@@ -2414,6 +2414,42 @@ and 800 counts a second:
 | `stretching` | 6.5 s | shoulder up 296, elbow 339 |
 | `idle` | 10.0 s | shoulder and elbow sway about 40 either way, the head lifts 47 |
 
+### A gesture laid over the one before it
+
+A move file may say where its way home begins, `"hand_over_at_ms"` (whole
+steps, more than 0, at most its length; absent means its end). A gesture asked
+from there on by a skill or a paired computer (priority `skill`, over a gesture
+of `skill` or lower) is taken at once, with or without `replace`, and the
+first one's fate is `ended: handed on to the next motion`. A gesture asked at
+the conversation's level (the voice's) is never laid over one: it is dropped
+while one plays or ends it and waits for the ease, as before,
+and built-in clips have no hand-over point yet. The new clip plays from its own
+first frame, laid over the pose and speed the lamp has (`src/blend.rs`): that
+pose fades to nothing over 2.4 s (a quintic that starts with its position and
+speed and ends still, so no goal jumps). Before it begins the sum of the two is
+looked at: a joint past the lamp's reach, the reach map, a speed over 85% of
+the limit (or 1.1 times the clip alone), an acceleration over 6000 counts a
+second squared (or 1.25 times the clip alone), or a centre of gravity past 85%
+of the anti-tip limit makes the fade shorter (down to 0.6 s); if none fits, the
+old way plays (the first eases to nothing, then the new one begins). The look
+is spread over a few steps, each held to 0.5 ms by the clock, and the old
+gesture plays on meanwhile, so the new one may begin a few steps after the ask; the carry is then judged from the pose and speed the lamp has when
+the look ends. Reach is checked every step of the sum, the reach map and the
+anti-tip share every 200 ms (every 100 ms when settling the fade) and on the
+last, with the speed share and the body's own anti-tip check every step as the
+backstop. A hand or a pause that comes during the look drops the ask (said
+`dropped`), and the old gesture is untouched. The journal says `blend X over
+the pose it has, fade N s`, `blend X fell back to the ease: <why> (looked N
+steps)` or `blend X ended early, the pose under it moved: <why>`, and the
+body's report counts taken, fell back and cut. A hand, the stop, a pause and the strain guard end the
+blended gesture as they end any other, and so does the lamp's name heard (a
+conversation beginning): a gesture handed over or blended is ended and eased
+out, never paused. The held pose is taken fresh every step, and when it has
+moved more than 20 counts under a blend the sum is looked at again; if it no
+longer fits the reach or the anti-tip share the gesture ends, eased out, said
+`ended early: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
+playing gesture, blended or not, plays to its end first.
+
 Added on 2026-10-16 (the V1 moves judged on lamp-4ace, `docs/skills.md`, "V1's moves and emotions: what we take"):
 each is the most active stretch of its recording of the length given, begun at its stillest frame nearby, scaled
 into the reach the test below allows (at most 80% of the recording), ended at nothing over its last half second and
@@ -3122,7 +3158,9 @@ step would be a jerk of the body's own making.
 
 "Up" is the direction from the folded count toward the stand count, as the stand ease reads it (`stand goal > folded`), not always the
 larger count: `lead::direction` gives +1 or -1 for each joint, the clip's offsets are read and the lead is added in that direction, and
-the room left is measured to the stored limit on that side. `Lead::added()` is what the lead added to each arm goal, signed as written; a stall's hold is made of the pose without it. The amounts (25 and 40 counts, 100 a second, 30 inside a stored limit) are measured on our test lamp at its load only: a lamp
+the room left is measured to the stored limit on that side. `Lead::added()` is what the lead added to each arm goal, signed as written; a stall's hold is made of the pose without it,
+the blend takes it off the held pose (`blend::base_pose`), and the blend's look-ahead allows the most the lead may add (25 shoulder, 40 elbow,
+either sign). The amounts (25 and 40 counts, 100 a second, 30 inside a stored limit) are measured on our test lamp at its load only: a lamp
 with a different sag is led by the same amounts until it is measured. A move taking over a move in the same step keeps the lead's state
 and its rate: it never jumps. A built-in gesture that replaces a move eases the lead out within 0.4 s (the sag returns under it).
 

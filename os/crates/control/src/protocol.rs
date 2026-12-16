@@ -1226,6 +1226,7 @@ impl Op {
                     name: "control".to_owned(),
                     step_ms: u16::try_from(*step_ms).unwrap_or(u16::MAX),
                     frames,
+                    hand_over_at_ms: None,
                 };
                 pai_body::moves::check_reach(&file, &pai_body::moves::door_reach())
                     .map_err(|why| format!("frames: a move this body cannot play: {why}"))?;
