@@ -3,7 +3,7 @@
 # The camera opens only while lamp-voice.service keeps permitting it, which it does exactly while
 # the microphone is permitted; it closes within 1.5 s of that stopping. The eyes keep no sight file
 # (#10152, #10669, the PM's c7719145864): this copy follows the product unit, and with a build of #10669
-# or later every reader takes the camera's frame from camera/image (os/docs/eyes.md).
+# or later every reader takes the camera's frame from camera/image (lampOS/docs/eyes.md).
 # Started at boot since 2026-10-15 (the V2 MVP: every part comes back after power).
 [Unit]
 Description=lampOS eyes (lamp-eyes)
@@ -18,7 +18,7 @@ SupplementaryGroups=video
 WorkingDirectory=/
 RuntimeDirectory=lampos-eyes
 RuntimeDirectoryMode=0755
-# The prints of people who asked the lamp to remember their face, and nobody else's (os/docs/eyes.md, "Who is there").
+# The prints of people who asked the lamp to remember their face, and nobody else's (lampOS/docs/eyes.md, "Who is there").
 StateDirectory=lampos-eyes
 StateDirectoryMode=0700
 # Looking is never worth a late word: below the voice service.

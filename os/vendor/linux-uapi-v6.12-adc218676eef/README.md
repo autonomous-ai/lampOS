@@ -32,7 +32,7 @@ Authoritative sources:
 
 The workspace `.cargo/config.toml` sets `V4L2R_VIDEODEV2_H_PATH` to this
 `include` directory using Cargo's `relative = true` and `force = true` options.
-Run Cargo from the lampOS root or a descendant; `--manifest-path` from an
+Run Cargo from the Rust workspace root (`os/`) or a descendant; `--manifest-path` from an
 unrelated working directory does not load the workspace's Cargo configuration.
 
 Upstream v4l2r adds this directory with `-I` but its wrapper includes

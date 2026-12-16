@@ -4,8 +4,8 @@
 > repository does not contain a Unitree board profile, Unitree SDK driver, or HAL
 > locomotion/depth route. No Unitree hardware is claimed as validated here.
 
-**The intended Autonomous port for someone else's robot.** The Go2-W is Unitree's
-wheeled quadruped — third-party hardware that a future Autonomous port could equip
+**The intended PhysicalAI port for someone else's robot.** The Go2-W is Unitree's
+wheeled quadruped — third-party hardware that a future PhysicalAI port could equip
 with a camera, microphone, speaker, and 3D depth camera.
 
 <p align="center">
@@ -37,4 +37,4 @@ Reference declaration only — no hardware validation or production support.
 ## For developers
 
 - [`ROBOT.md`](ROBOT.md) · [`SAFETY.md`](SAFETY.md) · [`SOUL.md`](SOUL.md)
-- [Architecture](../../docs/architecture/overview.md)
+- [Architecture](../../os/docs/architecture.md)

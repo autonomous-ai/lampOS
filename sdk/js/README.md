@@ -11,7 +11,7 @@ its bridge which topics you can listen to and which services you can call.
 In your project directory, install the release candidate from npm.
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.2
+npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
 
 To try a local checkout before publication, run

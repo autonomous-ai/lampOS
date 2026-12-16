@@ -1,5 +1,5 @@
-# lampOS actions: carries out what the model asks for: volume, light, reminders (os/docs/actions.md).
-# The product unit (os/docs/install.md).
+# lampOS actions: carries out what the model asks for: volume, light, reminders (lampOS/docs/actions.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS actions (lamp-actions)
 PartOf=lampos.target

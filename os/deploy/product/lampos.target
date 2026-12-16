@@ -1,4 +1,4 @@
-# The lamp as one, on every lamp (os/docs/install.md). Every part is PartOf this target.
+# The lamp as one, on every lamp (lampOS/docs/install.md). Every part is PartOf this target.
 #   systemctl start lampos.target / stop / restart
 # Nothing of the lamp starts before setup has finished (#806): setup writes the marker below
 # and starts this target; at every later power-up the marker is there and the lamp starts.

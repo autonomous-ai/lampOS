@@ -118,7 +118,7 @@ trust root for the public release.
 ## Executed qualification
 
 Original head `2ad786f91` passed dedicated ARM64 run
-[40070585559](https://github.com/autonomous-ai/lampOS/actions/runs/40070585559):
+[40070585559](https://github.com/autonomous-ai/physical-ai/actions/runs/40070585559):
 **2/0/0 ignored**. Ordinary ARM64 **40070585476** passed **11,194 PASS +
 1 LEAK**, zero failures, 92 skipped; strict Linux Clippy passed. These
 results remain bound to that head and tested preview `9bb699cf5`, rather

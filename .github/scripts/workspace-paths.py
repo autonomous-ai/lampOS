@@ -41,6 +41,23 @@ def rewrite(path, line):
 
     def replace(match):
         left, right = line[:match.start()], line[match.end():]
+        # These are installed text, not paths a build resolves. Preserve only
+        # the old references inside the templates, including their edit anchors.
+        name = path.as_posix()
+        if ((name.startswith("os/crates/update/src/") or name == "os/crates/tasks/src/direct/tests.rs")
+                and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
+            return OLD
+        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
+                     "skills/reminders/SKILL.md", "skills/reminders/skill.toml",
+                     "skills/task-news/SKILL.md", "skills/welcome-back/SKILL.md"}
+                and right.startswith(("/docs/", "/skills/"))):
+            return OLD
+        if (name in {"os/docs/control.schema.json", "os/tools/sim-control/src/control.schema.json",
+                     "os/crates/tasks/script-helper/src/lampos/control.schema.json",
+                     "os/crates/tasks/script-helper/src/lampos/app.py"}
+                and left.endswith("/blob/lamp-voice/")
+                and right.startswith(("/docs/control.schema.json", "/docs/apps.md"))):
+            return OLD
         if right.startswith("/"):
             # A sibling checkout may be called lampOS. Inside CI a relative
             # filter or script can also refer to an os subdirectory.
@@ -82,6 +99,15 @@ def rewrite(path, line):
     return updated
 
 
+# Files a lamp installs byte for byte. Their comments still name the workspace
+# by its old folder; they change only together with a real change to the unit.
+AS_SHIPPED = (
+    ":!os/crates/update/tests/fixtures/21233/",
+    ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
+    *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),
+)
+
+
 def git(*args):
     return subprocess.check_output(["git", *args])
 
@@ -89,8 +115,12 @@ def git(*args):
 def candidates():
     # Git skips binary data and untracked build products. Preserve evidence
     # even when an archived run contains an entire copy of a source file.
+    # The product's unit files are left alone too (AS_SHIPPED): a lamp installs
+    # them byte for byte, so a rewritten path in a comment rewrites the unit on
+    # every lamp and leaves the updater no way back to the build before it
+    # (build 21365, 16 Dec 2026: 46 units changed for one comment line each).
     result = subprocess.run(["git", "grep", "-IlzF", OLD, "--", ".", ":!" + SELF,
-                             ":!os/docs/verification", ":!lampOS/docs/verification"],
+                             ":!os/docs/verification", ":!lampOS/docs/verification", *AS_SHIPPED],
                             stdout=subprocess.PIPE)
     if result.returncode not in (0, 1):
         result.check_returncode()

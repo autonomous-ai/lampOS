@@ -326,7 +326,7 @@ owns the state machine (WHEN a state shows) and sends the state *name* to HAL
 (`POST /led/status`: booting/error/ota/connectivity/wifi_connecting/hal_down/agent_down/hardware/
 ready_flash/ota_progress/ota_error/ota_success/setup); HAL resolves the color/effect/speed
 from `STATUS_LED_PRESETS`, overridable per device via `presets.json`'s `status_led` section
-(see [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
+(see [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
 Solid `/led/status` states carry `source: "status:<name>"` in the saved LED
 sidecar. When non-transient `/led/off` finds `source: "status:setup"`, it treats
 the call as setup teardown: clear that saved cue and restore the configured
@@ -485,7 +485,7 @@ See [emotion-led-mapping.md](emotion-led-mapping.md) for the full emotion → LE
 
 A device can override these emotion/scene/aim values (and the LED ring size) without
 changing the shared defaults, via a `robots/<type>/presets.json` file. This is a
-platform mechanism — see [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
+platform mechanism — see [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
 
 ### LIVE voice status
 

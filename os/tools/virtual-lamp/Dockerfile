@@ -39,7 +39,7 @@ COPY os/crates/update/openclaw/package.json os/crates/update/openclaw/package-lo
 RUN npm ci --ignore-scripts --no-audit --no-fund \
  && HOME=/tmp OPENCLAW_STATE_DIR=/tmp/openclaw-state ./node_modules/.bin/openclaw --version
 
-FROM rust:${RUST_VERSION}-bookworm AS builder
+FROM rust:${RUST_VERSION}-bookworm AS sources
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -67,6 +67,35 @@ COPY sdk/python/src/pai /src/sdk/python/src/pai
 COPY sdk/python/vendor/websockets /src/sdk/python/vendor/websockets
 # lamp-update's lib includes sdk/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
 COPY sdk/product /src/sdk/product
+
+# The smaller robot shares the twin's sources, not its always-on lamp hardware.
+# Build these two drivers only here, never into the product or published image.
+FROM sources AS robot-build
+COPY os/tools/virtual-lamp/robot/robot-parts.rs crates/robot-file/src/bin/robot-parts.rs
+COPY os/tools/virtual-lamp/robot/robot-voice.rs crates/sim/src/bin/robot-voice.rs
+ARG JOBS=2
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -j "$JOBS" \
+      -p pai-robot-file -p pai-sim -p pai-health -p pai-ears -p pai-skills \
+      --bin robot-parts --bin robot-voice --bin lamp-health --bin lamp-ears --bin lamp-skills \
+ && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/lamp-health \
+      target/debug/lamp-ears target/debug/lamp-skills /out/
+
+FROM node AS robot-test
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 systemd \
+ && mkdir -p /etc/lampOS/parts /robot && chown node /etc/lampOS/parts /robot && chmod 700 /robot
+COPY --from=robot-build /out/ /usr/local/bin/
+COPY skills/ /opt/skills/
+COPY os/deploy/product/ /opt/product/
+COPY os/tools/virtual-lamp/think-standin.mjs /opt/
+COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/lampOS/
+COPY os/tools/virtual-lamp/robot/robot.mjs /opt/
+WORKDIR /robot
+USER node
+ENTRYPOINT ["node", "/opt/robot.mjs"]
+
+FROM sources AS builder
 # lamp-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (LAMP_SIM_RUN_DIR, lamp-sim's
 # eyes.rs): the voice runs as `lamp` here, which can't make /run/lampos-voice. A product build never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
@@ -142,7 +171,7 @@ RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 07
 # A skill's `run` step (docs/tasks.md, "No fence in the virtual lamp"): the SDK a script imports, where a lamp keeps it, and lamp-control's
 # runtime folder, a link into the lamp's own folder as the others below.
 COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/lampos/sdk-python/lampos
-COPY os/deploy/sdk-runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
+COPY os/crates/tasks/script-helper/runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
 RUN ln -s /tmp/lampos-run-control /run/lampos-control
 # The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
 # follow your clock, as on a lamp that was set up).

@@ -11,9 +11,9 @@ This builder follows [joining.md](../../os/docs/joining.md).
 ## Branches it may push
 
 - `lamp-tiers`: this role and its work log.
-- `tiers/*`: one branch per task, based on `origin/lamp-voice`.
+- `tiers/*`: one branch per task, based on `origin/main`.
 
-Never `lamp-voice`, `main`, or another builder's branch.
+Never `main`, `v1`, or another builder's branch.
 
 ## What it owns
 
@@ -34,7 +34,7 @@ Never `lamp-voice`, `main`, or another builder's branch.
   memory bench adapter with one arm per tier removed.
 - Once assigned, change its own crate and document; use made-up people and
   recorded model outputs for deterministic tests.
-- Commit, push, and open pull requests into `lamp-voice` on its own branches.
+- Commit, push, and open pull requests into `main` on its own branches.
 - Comment on its assigned issues and the current Queue; add or remove
   `status:` labels on its own issues.
 

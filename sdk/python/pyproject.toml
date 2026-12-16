@@ -6,10 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "physical-ai-sdk"
 # 0.1.<n>: each change to the library takes the next n, here and in src/pai/_version.py (the
 # lamp's bridge reads it here; tests/test_version.py checks the two agree, and that it moves).
-version = "0.1.113rc2"
+version = "0.1.113rc3"
 description = "Control your robot from Python or the pai command line (Foxglove WebSocket protocol v1, JSON)"
 requires-python = ">=3.10"
 license = "Apache-2.0"
+readme = "README.md"
 # websockets: 15.0 is the first whose sync client takes proxy=None (the lamp is on this network);
 # 17.x needs Python 3.11. Tested on 15.0.1 and 16.1.1. Its sync server also serves the tests' fake
 # bridge. tomli: pai app check reads a skill's skill.toml, with Python's own tomllib from 3.11.

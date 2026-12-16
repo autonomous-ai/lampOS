@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -119,7 +120,9 @@ class Planning(unittest.TestCase):
         for prefix in selector.SHARED_INPUTS:
             self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
             for workflow in (ARM, CLIPPY):
-                self.assertIn("      - '" + prefix + "**'", workflow)
+                # Only SDK inputs consumed by Rust trigger the workflow.
+                admitted = "sdk/bridge/" if prefix == "sdk/" else prefix
+                self.assertIn("      - '" + admitted + "**'", workflow)
         with patch.object(selector, "changes", return_value=[("M", ("sdk/bridge/src/main.rs",)),
                                                              ("M", ("os/crates/station/production/matrix-v1.toml",))]), patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
@@ -238,12 +241,47 @@ class Contracts(unittest.TestCase):
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
         self.assertTrue(reads <= selector.READ_DOCS)
 
+    def test_push_keeps_embedded_kit_inputs_without_releasing_the_whole_kit(self):
+        push = ARM.split("  pull_request:", 1)[0]
+        paths = set(re.findall(r"^      - '([^']+)'$", push.split("  push:")[1], re.M))
+        self.assertTrue({"os/**", "skills/**", "models/**", "!os/docs/**/*.md",
+                         "sdk/bridge/**", "sdk/product/**", "sdk/apps/mirror/dist/**",
+                         "sdk/python/pyproject.toml", "sdk/python/src/pai/**",
+                         "sdk/python/vendor/websockets/**", "sdk/python/tests/jpeg/**",
+                         "sdk/examples/relaxing-music/**", "sdk/examples/*/skill.toml",
+                         "sdk/guide/tutorials/skills/*/**"} <= paths)
+        self.assertTrue({"!os/tools/virtual-lamp/Dockerfile", "!os/tools/virtual-lamp/robot/**",
+                         "!os/tools/virtual-lamp/smoke.sh", "!os/tools/fleet-health/okr.js"} <= paths)
+        self.assertFalse(paths & {"!os/tools/virtual-lamp/**", "sdk/**", "team/**", "team/builders/**",
+                                  ".github/scripts/**", "README.md"})
+
+    def test_kit_and_product_admissions(self):
+        checks = runpy.run_path(str(ROOT / ".github/scripts/lampos-required.py"))
+
+        def admits(name, path):
+            workflow = (ROOT / f".github/workflows/lampos-{name}.yml").read_text()
+            return checks["taken"](checks["pr_paths"](workflow), [path])
+
+        for name in ("arm64", "clippy", "virtual-image", "guide-parity-container"):
+            for path in ("sdk/README.md", "sdk/js/src/index.mjs", "sdk/python/tests/test_guide.py"):
+                self.assertFalse(admits(name, path), (name, path))
+            for path in ("sdk/bridge/src/lib.rs", "sdk/python/src/pai/sim_senses.py"):
+                self.assertTrue(admits(name, path), (name, path))
+        for name in ("dev", "guide-parity", "guide-parity-container"):
+            self.assertFalse(admits(name, "os/crates/voice/src/lib.rs"))
+            self.assertTrue(admits(name, "sdk/guide/tutorials/01-connect.md"))
+        self.assertTrue(admits("dev", "os/crates/robot-file/src/lib.rs"))
+        self.assertTrue(admits("arm64", "sdk/python/tests/jpeg/sample.jpg"))
+        self.assertTrue(admits("virtual-image", "sdk/mcp/src/lamp_mcp/server.py"))
+        self.assertTrue(admits("guide-parity-container", "os/crates/sim/src/lib.rs"))
+
+
     def test_admissions_and_gates(self):
         for workflow in (ARM, CLIPPY):
             for script in ("lampos-pr-crates.py", "lampos-pr-crates-test.py"):
                 for section in ("push", "pull_request"):
                     block = workflow.split("  " + section + ":\n")[1].split("\n  ", 1)[0] if section == "push" else workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0]
-                    # push inline paths span the first indented lines.
+                    # Push paths may use either an inline or a block list.
                     if section == "push":
                         block = workflow.split("  push:\n")[1].split("  pull_request:")[0]
                     self.assertIn(".github/scripts/" + script, block)

@@ -6,7 +6,7 @@ guard holds that list, `paths.tsv`, and CI holds the code to it.
 
 ```sh
 python3 os/tools/private-path-check/check.py                  # the tree against the list
-python3 os/tools/private-path-check/check.py --base origin/lamp-voice   # and the list against the base's
+python3 os/tools/private-path-check/check.py --base origin/main   # and the list against the base's
 python3 os/tools/private-path-check/check-test.py             # its own tests
 ```
 

@@ -1,0 +1,6 @@
+schema = 1
+id = "voice-ears"
+name = "Desk Robot"
+
+[voice]
+[ears]

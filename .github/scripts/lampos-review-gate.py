@@ -315,6 +315,10 @@ def text_only(files, count):
     if not files or len(files) != count:
         return False
     paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
+    # Narrower build filters must not waive existing SDK and OS reads.
+    if any(path.startswith("sdk/") or path == "os/README.md" or
+           path.startswith("os/tools/virtual-lamp/robot/") for path in paths):
+        return False
     if not all(path.endswith(".md") or path.startswith("team/goals/") for path in paths):
         return False
     scripts = Path(__file__).resolve().parent

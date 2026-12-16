@@ -11,7 +11,17 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'sdk/**'
+      - 'sdk/guide/tutorials/**'
+      - 'sdk/examples/**'
+      - 'sdk/python/src/**'
+      - 'sdk/python/vendor/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/setup.py'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
       - 'os/tools/virtual-lamp/**'

@@ -727,8 +727,8 @@ def _doctor(args: argparse.Namespace) -> int:
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
-        upgrade = install_line(theirs)  # its release's wheel on GitHub, the one install line
         if client._older(__version__, theirs):
+            upgrade = install_line(theirs)
             check(False, f"{DISTRIBUTION} {__version__} here is older than your robot's {theirs}", upgrade)
             code = FAILED
         elif client._older(theirs, __version__):
@@ -1772,6 +1772,9 @@ def _in_lm_words(text: str) -> str:
     text = text.replace("pai.topics() lists them", f"pai ls --topics lists them").replace(
         "pai.services() lists them", f"pai ls --services lists them"
     )
+    if text.startswith("apps/") and "this virtual lamp deploys no programs" in text:
+        return ("this virtual lamp cannot host programs. Start pai sim in another terminal, "
+                "copy its export ROBOT line here and run pai deploy again")
     if text.startswith("apps/") and "no app " in text and " is deployed" in text:
         text += f"; run pai apps for deployed names, or pai deploy PATH to install it"
     return text

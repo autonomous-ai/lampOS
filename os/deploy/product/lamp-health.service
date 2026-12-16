@@ -1,5 +1,5 @@
-# lampOS health: every part's own report gathered into one answer to "how is the lamp" (os/docs/health.md).
-# The product unit (os/docs/install.md).
+# lampOS health: every part's own report gathered into one answer to "how is the lamp" (lampOS/docs/health.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS health (lamp-health)
 PartOf=lampos.target

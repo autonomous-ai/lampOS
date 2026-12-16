@@ -8,6 +8,38 @@ OLD = "lampOS"
 
 
 class Paths(unittest.TestCase):
+    def test_installed_comments_stay_stable_but_source_paths_move(self):
+        source = Path("os/crates/update/src/harness_install.rs")
+        header = "# See " + OLD + "/docs/install.md"
+        self.assertEqual(rewrite(source, header), header)
+        link = OLD + "/docs/install.md"
+        self.assertEqual(rewrite(source, link), "os/docs/install.md")
+        self.assertEqual(rewrite(Path("skills/other/SKILL.md"), link), "os/docs/install.md")
+        self.assertEqual(rewrite(Path("skills/faq/SKILL.md"), link), link)
+        self.assertEqual(rewrite(Path("os/docs/updates.md"), header), "# See os/docs/install.md")
+        layout = runpy.run_path(str(Path(__file__).with_name("move-layout.py")))
+        self.assertTrue(layout["as_shipped"]("os/deploy/lamp-4ace/lamp-skills.service"))
+        self.assertFalse(layout["as_shipped"]("os/deploy/lamp-4ace/RUNBOOK.md"))
+
+    def test_readme_layout(self):
+        layout = runpy.run_path(str(Path(__file__).with_name("move-layout.py")))
+        def stale(line):
+            return layout["README_OLD"].search(layout["DEVICE_PATH"].sub("/", line))
+
+        for line in (OLD + "/docs", "os/" + "dev/", "../dev/" + "python",
+                     "os/" + "sdk/", "autonomous-ai/" + OLD, "origin/lamp-voice",
+                     "--base lamp-voice", "lm doctor", "LAMP=robot", "lampos-kit",
+                     "import lamp", "lampctl", "cargo test -p lamp-" + "skills",
+                     "# " + OLD, OLD + " is an OS"):
+            with self.subTest(stale=line):
+                self.assertTrue(stale(line))
+        for line in ("/opt/" + OLD + "/bin", "/etc/" + OLD + "/body",
+                     "/var/lib/" + OLD + "/state", "/dev/null", "dev/tests/conformance/run_1",
+                     "lamp-voice.service", "lampos-lamp-voice-123", "lampctl2",
+                     "import lampos", "cargo test -p lamp-bridge", "ROBOT=robot pai doctor"):
+            with self.subTest(current=line):
+                self.assertFalse(stale(line))
+
     def test_checkout(self):
         for template in ("- '!{}/docs/**/*.md'", "working-directory: {}", "cd {}",
                          "hashFiles('{}/Cargo.lock')", 'cwd="{}"', 'Path("{}")',

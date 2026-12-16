@@ -14,7 +14,7 @@ const options={start:begin,end,mode:'controlled'};
 const counts=(passed,failed,interrupted=0,unknown=0)=>({opportunities:passed+failed+interrupted+unknown,successes:passed,failures:failed,interruptions:interrupted,unknown});
 function played(passed,scored,reportedAt='2026-01-01T06:00:00Z',build='synthetic-a') {
   return {group:'rule_scenes',run:'rule_scenes',verification:'local_completed_results',rubric:'expected_A_Q_S',
-    reportedAt,build,caseSetRevision:'a'.repeat(40),scoringMode:'default',formatVersion:'voiceset/1',source:'https://github.com/autonomous-ai/lampOS/issues/1#issuecomment-1',
+    reportedAt,build,caseSetRevision:'a'.repeat(40),scoringMode:'default',formatVersion:'voiceset/1',source:'https://github.com/autonomous-ai/physical-ai/issues/1#issuecomment-1',
     expectations:{A:{passed,scored},Q:{passed:0,scored:0},S:{passed:0,scored:0}}};
 }
 function lamp(id,controlledEvaluations=[],metrics={},bucketSeconds=3600){return {id,controlledEvaluations,metrics,bucketSeconds,build:{version:'snapshot-not-historical'}};}

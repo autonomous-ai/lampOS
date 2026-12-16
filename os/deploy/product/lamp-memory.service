@@ -1,5 +1,5 @@
-# lampOS memory: what the lamp keeps from one day to the next (os/docs/memory.md). Its own user: no other part reads its records.
-# The product unit (os/docs/install.md).
+# lampOS memory: what the lamp keeps from one day to the next (lampOS/docs/memory.md). Its own user: no other part reads its records.
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS memory (lamp-memory)
 PartOf=lampos.target

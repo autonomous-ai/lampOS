@@ -3452,7 +3452,7 @@ fn a_person_stops_a_running_codex_or_claude_task() {
 /// at a3d4a70c31, now its `OLD_WRAPPER_TEXT`, which a round rewrites): no
 /// namespace, so never one that takes runs.
 pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
-# lampOS: Codex on the lamp, installed on the app's tap only (#9646; os/docs/install.md, "Codex and Claude Code on
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {

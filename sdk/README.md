@@ -14,10 +14,10 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.113rc2/physical_ai_sdk-0.1.113rc2-py3-none-any.whl
+pip install physical-ai-sdk==0.1.113rc3
 ```
 
-For the public package, use `pip install physical-ai-sdk`. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+This installs release candidate 3 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
 
 Other ways to get Python 3.10+: [Python setup](guide/python-setup.md).
 
@@ -139,14 +139,4 @@ It runs on the lamp, no laptop needed.
    `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
 3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
 
-## Concepts
-
-[How a lamp program fits together](guide/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-robot-works).
-
-## Reference
-
-- [The Python library](python/README.md): every call.
-- [The `pai` command](guide/cli.md): every command.
-- [For coding agents](AGENTS.md): one page for an AI coding agent.
-- [Bridge topics and services](reference/) and [on-lamp topics, services and actions](../os/docs/bus.md#services-and-actions).
-- [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.
+**More:** [Concepts](guide/concepts.md) · [The Python library](python/README.md) · [The `pai` command](guide/cli.md) · [For coding agents](AGENTS.md) · [Topics and services](reference/) · [On the robot](../os/docs/bus.md#services-and-actions) · [Any language](reference/wire.md)

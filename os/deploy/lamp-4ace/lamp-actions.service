@@ -1,4 +1,4 @@
-# lampOS actions: carries out what the lamp is asked to do to itself (os/docs/actions.md).
+# lampOS actions: carries out what the lamp is asked to do to itself (lampOS/docs/actions.md).
 # Its own process and unit. With it stopped the voice goes on and says it cannot do the thing just now.
 # It is the only writer of the speaker's volume control. It never opens a microphone, the speaker or the ring.
 [Unit]

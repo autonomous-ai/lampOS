@@ -18,14 +18,14 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc2", "19955c4b17fbad13")
+BUILD = ("0.1.113rc3", "88d9ad3541f8870e")
 
 
 def build_files() -> list[Path]:
     """What a build is made of: the library's own files (but _version.py, which names the build),
     its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
     Mirror's pages, which the wheel carries for pai sim."""
-    found = [HERE / "pyproject.toml", HERE / "setup.py"]
+    found = [HERE / "pyproject.toml", HERE / "setup.py", HERE / "README.md"]
     for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "apps" / "mirror" / "dist"):
         found += [
             path
@@ -74,24 +74,16 @@ def test_pyproject_says_the_same_version_and_the_bridges_name_for_it():
     assert re.fullmatch(r"0\.1\.\d+(?:rc\d+)?", pai.__version__)
 
 
-def test_the_install_line_is_a_releases_wheel_on_github():
-    # The owner (3 Dec): one line, the library's wheel on its GitHub release; never the robot's
-    # /pip/, nor a branch's archive (some 600 MB a laptop).
-    assert _version.install_line() == (
-        f"pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-{pai.__version__}/"
-        f"physical_ai_sdk-{pai.__version__}-py3-none-any.whl"
-    )
-    assert _version.install_line("0.1.40") == (
-        "pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.40/"
-        "physical_ai_sdk-0.1.40-py3-none-any.whl"
-    )
+def test_the_install_line_pins_the_robot_version_on_pypi():
+    assert _version.install_line() == f"pip install physical-ai-sdk=={pai.__version__}"
+    assert _version.install_line("0.1.113rc2") == "pip install physical-ai-sdk==0.1.113rc2"
 
 
 def test_the_changelog_names_this_version_and_what_the_start_page_installs():
     dev = Path(__file__).resolve().parents[2]
     log = (dev / "CHANGELOG.md").read_text()
     assert f"\n## {pai.__version__} " in log, "say what this version has in sdk/CHANGELOG.md"
-    pinned = re.search(r"physical-ai-sdk-(0\.1\.\d+(?:rc\d+)?)/", (dev / "README.md").read_text()).group(1)
+    pinned = re.search(r"physical-ai-sdk(?:\[check\])?==(0\.1\.\d+(?:rc\d+)?)", (dev / "README.md").read_text()).group(1)
     heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
     assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
 
@@ -99,15 +91,22 @@ def test_the_changelog_names_this_version_and_what_the_start_page_installs():
 def test_every_install_line_and_the_start_script_name_one_kit():
     # A release moves all of them at once, or the start script installs another kit than the pages name.
     dev = HERE.parent
-    wheel = r"physical-ai-sdk-(0\.1\.\d+(?:rc\d+)?)/"
-    found = {
-        "README.md": re.findall(wheel, (dev.parent / "README.md").read_text()),
-        "sdk/README.md": re.findall(wheel, (dev / "README.md").read_text()),
-        "sdk/AGENTS.md": re.findall(wheel + r"|`physical-ai-sdk` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text()),
-        "sdk/start.sh": re.findall(r"^ +version=(0\.1\.\d+(?:rc\d+)?)$", (dev / "start.sh").read_text(), re.M),
+    pin = r"physical-ai-sdk(?:\[check\])?==(0\.1\.\d+(?:rc\d+)?)"
+    pages = {
+        "../README.md": 1,
+        "README.md": 1,
+        "AGENTS.md": 1,
+        "guide/python-setup.md": 5,
+        "guide/cli.md": 1,
+        "agent-skill/physical-ai/SKILL.md": 1,
     }
+    found = {page: re.findall(pin, (dev / page).read_text()) for page in pages}
+    for page, count in pages.items():
+        assert len(found[page]) == count, (page, found[page])
+    found["examples"] = re.findall(r"`physical-ai-sdk` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text())
+    found["start.sh"] = re.findall(r"^ +version=(0\.1\.\d+(?:rc\d+)?)$", (dev / "start.sh").read_text(), re.M)
     assert all(found.values()), found
-    versions = {v for hits in found.values() for hit in hits for v in ([hit] if isinstance(hit, str) else hit) if v}
+    versions = {version for hits in found.values() for version in hits}
     assert len(versions) == 1, found
 
 

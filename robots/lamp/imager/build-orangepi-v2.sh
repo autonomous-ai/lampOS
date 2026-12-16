@@ -479,7 +479,7 @@ run_install /work/install-1.log
 # install makes: the file's size and SHA-256, or its archive's and then the member's. A second
 # install then finds each one pinned and records it as its own.
 if grep -q 'could not be had' /work/install-1.log; then
-  [ -d "${V2_INPUT}/models" ] || err "install could not fetch every model: give LAMPOS_MODELS_DIR (gh release download models-2026-10-16 -R autonomous-ai/lampOS -D <dir>)"
+  [ -d "${V2_INPUT}/models" ] || err "install could not fetch every model: give LAMPOS_MODELS_DIR (gh release download models-2026-10-16 -R autonomous-ai/physical-ai -D <dir>)"
   log "Placing the models install could not fetch, from models/"
   while IFS=$'\t' read -r path file bytes sha a_bytes a_sha member; do
     dest="${MNT}${path}"

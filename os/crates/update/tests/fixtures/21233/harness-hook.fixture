@@ -1,0 +1,7 @@
+#!/bin/sh
+# lampOS: `harness` inside the lamp's agent namespace (#6530). Written by lamp-update.
+# Harness's hooks can't reach Harness from inside (no CLI, no state, no credential; openharness#4194):
+# `harness hook …` is answered with nothing and exit 0. Anything else is refused.
+[ "${1-}" = hook ] && exit 0
+echo "harness: not available inside the lamp's agent namespace" >&2
+exit 1

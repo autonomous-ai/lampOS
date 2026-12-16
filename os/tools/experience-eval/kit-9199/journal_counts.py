@@ -8,7 +8,7 @@ import turn_clock
 INVALID_METADATA = 'lamp-eval: journal metadata unavailable\n'
 VOICE = r'lamp-voice(?: second| provider)?: '
 # #9784: a barge-in, a yield, an answer cut, and lamp-body's turn at a name, kept as count/time-only events (each
-# canonical form matches its own pattern, so a kept line sanitizes to itself). The product's lines (origin/lamp-voice):
+# canonical form matches its own pattern, so a kept line sanitizes to itself). The product's lines (origin/main):
 # voice coordinator.rs "a yield's words came" / "a yield ended before its words came", second_provider/worker.rs
 # keep_heard "... words were played, ... before it was cut", second_provider.rs "it began over the lamp's answer",
 # name main.rs "passed over a hearing that began while the lamp spoke", body bus_out.rs tell_told "step N gesture

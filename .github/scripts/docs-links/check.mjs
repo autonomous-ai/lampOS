@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ import GithubSlugger from 'github-slugger';
 const markdown = new MarkdownIt({ html: true });
 
 // Read only tags emitted as HTML by the Markdown parser, never code examples.
-function htmlAnchors(html) {
+function htmlReferences(html, links, line) {
   const anchors = [];
   const uncommented = html.replace(/<!--[\s\S]*?-->/g, '');
   for (const tag of uncommented.matchAll(/<[a-z][a-z\d-]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi)) {
@@ -15,6 +16,9 @@ function htmlAnchors(html) {
     for (const attribute of attributes.matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
       const name = attribute[1].toLowerCase();
       if (attribute[2] === undefined && attribute[3] === undefined && attribute[4] === undefined) continue;
+      if (/^(href|src)$/i.test(name)) {
+        links.push({ url: markdown.utils.unescapeAll(attribute[2] ?? attribute[3] ?? attribute[4]), line });
+      }
       if (name === 'id' || (name === 'name' && /^<a(?:\s|>)/i.test(tag[0]))) {
         anchors.push(markdown.utils.unescapeAll(attribute[2] ?? attribute[3] ?? attribute[4]));
       }
@@ -43,7 +47,7 @@ export function parseDocument(source) {
       anchors.add(slugger.slug(headingText(tokens[i + 1].children ?? [])));
     }
     if (token.type === 'html_block') {
-      for (const anchor of htmlAnchors(token.content)) anchors.add(anchor);
+      for (const anchor of htmlReferences(token.content, links, (token.map?.[0] ?? 0) + 1)) anchors.add(anchor);
     }
     const visit = children => {
       for (const child of children) {
@@ -51,7 +55,7 @@ export function parseDocument(source) {
           : child.type === 'image' ? child.attrGet('src') : null;
         if (url !== null) links.push({ url, line: (token.map?.[0] ?? 0) + 1 });
         if (child.type === 'html_inline') {
-          for (const anchor of htmlAnchors(child.content)) anchors.add(anchor);
+          for (const anchor of htmlReferences(child.content, links, (token.map?.[0] ?? 0) + 1)) anchors.add(anchor);
         }
         if (child.children) visit(child.children);
       }
@@ -68,6 +72,19 @@ export function checkDocs(root) {
     .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
     .map(entry => path.join(docs, entry.name)).sort();
   if (files.length === 0) throw new Error(`no top-level Markdown docs in ${docs}`);
+  return checkFiles(root, files);
+}
+
+export function checkReadmes(root) {
+  root = fs.realpathSync(root);
+  const files = execFileSync('git', ['ls-files', '-z', '--', 'README.md', '*/README.md',
+    ':!os/docs/verification/**', ':!os/docs/vi/verification/**'], { cwd: root, encoding: 'utf8' })
+    .split('\0').filter(Boolean).map(name => path.join(root, name));
+  if (!files.length) throw new Error('no tracked READMEs');
+  return checkFiles(root, files);
+}
+
+function checkFiles(root, files) {
   const parsed = new Map();
   const read = file => {
     if (!parsed.has(file)) parsed.set(file, parseDocument(fs.readFileSync(file, 'utf8')));
@@ -119,11 +136,13 @@ export function checkDocs(root) {
 
 function main() {
   if (process.argv.length !== 3) {
-    console.error('usage: node check.mjs <lampOS source root>');
+    console.error('usage: node check.mjs <os directory> | --readmes');
     return 2;
   }
   try {
-    const result = checkDocs(process.argv[2]);
+    const result = process.argv[2] === '--readmes'
+      ? checkReadmes(fileURLToPath(new URL('../../../', import.meta.url)))
+      : checkDocs(process.argv[2]);
     for (const error of result.errors) console.error(error);
     console.log(`${result.files} docs, ${result.checked} local links, ${result.errors.length} broken`);
     return result.errors.length ? 1 : 0;

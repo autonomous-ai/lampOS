@@ -51,7 +51,7 @@ từng thân máy**, thiếu một trong hai là gate nằm im:
 | ngưỡng | `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm |
 | hình học | `ROBOT.md` `urdf_ref` → URDF trong thư mục device | `urdf/lamp.urdf` |
 
-Presence-driven như mọi bound khác trong [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md): thân máy
+Presence-driven như mọi bound khác trong [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/SAFETY-SPEC.md): thân máy
 không khai gì thì không bị giới hạn, còn thân máy khai ngưỡng nhưng không có
 `urdf_ref` dùng được sẽ ghi log rằng không chấm được tư thế rồi cho qua, chứ không
 fail-closed. Reachy Mini hiện không khai cái nào nên không bị ảnh hưởng.

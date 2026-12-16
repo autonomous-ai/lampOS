@@ -174,10 +174,10 @@ const PUSHED_ALWAYS: &str = "if [ -d \"$P\" ]; then mkdir -m 0700";
 /// found exactly once whatever the switches (a test holds it).
 pub const NS_EDITS: [(&str, &str); 9] = [
     (
-        "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,\n",
+        "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n",
         "# lampOS: Hermes's API gateway (lamp-hermes-gateway.service, Hermes direct). It reads the forwarder token and its key\n\
          # before /var/lib is hidden, shows lamp-tasks' skill-start socket folder /run/lampos-skill-start read-only and puts\n\
-         # skill-start first on PATH; the rest as Hermes's own, inside the namespace its unit makes (#5978; os/docs/install.md,\n",
+         # skill-start first on PATH; the rest as Hermes's own, inside the namespace its unit makes (#5978; lampOS/docs/install.md,\n",
     ),
     (
         "[ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n",
@@ -276,7 +276,7 @@ pub fn base_text(shown: Shown) -> String {
 /// With the tasks switch on it starts after lamp-control, as OpenClaw's.
 pub const UNIT_TEXT: &str = "\
 # lamp-hermes-gateway: Hermes's API gateway on the lamp, which lamp-tasks hands the lamp's own tasks to (Hermes direct;
-# os/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
+# lampOS/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
 # started only while Hermes is the lamp's default agent, disabled and stopped otherwise (one agent gateway per lamp).
 # It runs only in its namespace (/usr/local/lib/lampos/hermes-gateway-ns: its own user, mount and PID namespace, as
 # Hermes's), as lampos, with only the api_server platform on 127.0.0.1:8642 and its own key; active once /health answers.
@@ -285,7 +285,7 @@ Description=lampOS Hermes API gateway (lamp-hermes-gateway)
 After=network-online.target lamp-cloud.service
 # Never on a Hermes whose state a cut-off pin bump carried partly into /var/lib/lampos-hermes.new: a start there
 # writes a fresh state.db over which the user's is not put back. The start is skipped, not failed, until lamp-update's
-# keeper has Harness's one-shot put that state back (os/docs/install.md).
+# keeper has Harness's one-shot put that state back (lampOS/docs/install.md).
 ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying
 StartLimitIntervalSec=600
 StartLimitBurst=5

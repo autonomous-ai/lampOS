@@ -46,7 +46,7 @@ set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
 LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + KEEP in run mode
-# Or the repository's own os/tools/lamp-lock.sh as on lamp-voice (Core Loop, 11 Dec, #10173): the kit uses only its
+# Or the repository's own os/tools/lamp-lock.sh as on main (Core Loop, 11 Dec, #10173): the kit uses only its
 # status/try/renew/release, which the two share (KEEP is only lamp-lock-keep.sh's run mode), for a Mac without Seventh's copy.
 LOCK_SHA_REPO=a55b878c0665
 # ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
@@ -129,7 +129,7 @@ case ${AB_ARM:-9861} in
     AB_B=( "lamp-voice 7282f6fa1d65b45f6b44f8147ca755123ad42bb0e31210cbda6d978337007e15 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
   # coreb (11 Dec, Core Loop, #10173, the PM 11:17): the core loop's fixes on together, on build 19326's source
-  # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from lamp-voice) + #10108's join + a test: branch
+  # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from main) + #10108's join + a test: branch
   # core-loop/name-look-joins-19326. B = the look, the greeted name, the join, and #9922's and #9957's going-on declines
   # (in 19326's source). Every scene, so the bare-name row and every lane's scene-hour total come from one run.
   # Run with PAIRS=2 (about 2 h 45 min).
@@ -298,16 +298,16 @@ post() { echo "$(date '+%Y-%m-%d %H:%M') seventh $NAME $1 $LAMP: $2" >>"$POSTS";
 # ---- AB=1: the artifact on this Mac, and the lamp side (scripts sent to `sudo -n bash -s`, each tagged on line 1)
 [[ -n $AB ]] && WHAT="#$ISSUE experience-eval A/B on $LAMP ($LNAME), $PAIRS pairs A,B: A = installed build as is, B = + #$AB_PR ${AB_HEAD:0:10} ($(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')), scenes ${SCENES:-A-E} from $SPK (say, Mac $MACVOL), kit $KSHA"
 art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums n
-  r=$(gh api "repos/autonomous-ai/lampOS/actions/runs/$AB_RUN" --jq '[.status, (.conclusion // "none"), .head_sha] | @tsv' 2>/dev/null)
+  r=$(gh api "repos/autonomous-ai/physical-ai/actions/runs/$AB_RUN" --jq '[.status, (.conclusion // "none"), .head_sha] | @tsv' 2>/dev/null)
   IFS=$'\t' read -r st co hs <<<"$r"
   [[ $st == completed && $co == success && $hs == "$AB_HEAD" ]] || { ART_WHY="run $AB_RUN: ${st:-unread}/${co:-unread} on ${hs:0:10}, needs completed/success on ${AB_HEAD:0:10}"; return 1; }
-  r=$(gh api "repos/autonomous-ai/lampOS/actions/artifacts/$AB_ART_ID" --jq '[.name, .expired, (.digest // "")] | @tsv' 2>/dev/null)
+  r=$(gh api "repos/autonomous-ai/physical-ai/actions/artifacts/$AB_ART_ID" --jq '[.name, .expired, (.digest // "")] | @tsv' 2>/dev/null)
   IFS=$'\t' read -r nm ex dg <<<"$r"
   [[ $nm == "lampos-arm64-$AB_HEAD" && $ex == false && $dg == "sha256:$ART_PIN" ]] ||
     { ART_WHY="artifact $AB_ART_ID: '${nm:-unread}', expired ${ex:-?}, digest ${dg:0:19}: not a live lampos-arm64-${AB_HEAD:0:10} of ART_PIN ${ART_PIN:0:12}"; return 1; }
   if [[ ! -f $A/OK ]]; then
     [[ -e $A ]] && { ART_WHY="$A is there without OK: look, then move it aside by hand"; return 1; }
-    mkdir -p "$A/dl" && gh api "repos/autonomous-ai/lampOS/actions/artifacts/$AB_ART_ID/zip" >"$A/dl/art.zip" 2>/dev/null || { ART_WHY="artifact $AB_ART_ID not downloaded"; return 1; }
+    mkdir -p "$A/dl" && gh api "repos/autonomous-ai/physical-ai/actions/artifacts/$AB_ART_ID/zip" >"$A/dl/art.zip" 2>/dev/null || { ART_WHY="artifact $AB_ART_ID not downloaded"; return 1; }
     [[ $(shasum -a 256 "$A/dl/art.zip" | cut -d' ' -f1) == "$ART_PIN" ]] || { ART_WHY="the zip is not ART_PIN ${ART_PIN:0:12}"; return 1; }
     unzip -q -o "$A/dl/art.zip" SHA256SUMS TREE $(for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] || echo "$1"; done) -d "$A" && rm -rf "$A/dl" || { ART_WHY="unzip of $A/dl/art.zip"; return 1; }
     echo "$ART_PIN" >"$A/OK"; fi

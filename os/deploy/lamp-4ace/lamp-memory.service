@@ -1,4 +1,4 @@
-# lampOS memory: what the lamp remembers from one day to the next (os/docs/memory.md).
+# lampOS memory: what the lamp remembers from one day to the next (lampOS/docs/memory.md).
 # Its own process and unit. With it stopped the voice talks on and says it cannot remember just now.
 # It is the only reader and writer of /var/lib/lampos-memory. Nothing is sent anywhere from here.
 [Unit]

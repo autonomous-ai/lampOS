@@ -1,5 +1,5 @@
-# lampOS skills: physical skills, each a folder in /var/lib/lampOS/skills (os/docs/skills.md).
-# The product unit (os/docs/install.md); install puts every product skill in that folder
+# lampOS skills: physical skills, each a folder in /var/lib/lampOS/skills (lampOS/docs/skills.md).
+# The product unit (lampOS/docs/install.md); install puts every product skill in that folder
 # (lamp-update's install::PRODUCT_SKILLS: every core skill). Twenty-seven are enabled, Bedtime and Morning
 # among them since #5753, Dusty air since #9608, Light show since #5745, Light scenes and Point the light since #5744, Music sway since #5770;
 # Comfort break is on by its [present] with LAMP_NUDGES_PRESENT below, and install::PRODUCT_SKILLS_OFF's five are

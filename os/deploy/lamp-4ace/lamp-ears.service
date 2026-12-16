@@ -1,5 +1,5 @@
 # lampOS ears: hears the room on the room microphone (mic1, the plain one in the base) and says how loud the room is
-# against its own quiet (ears/level) and when a sound rises suddenly out of it (ears/sudden) (os/docs/ears.md).
+# against its own quiet (ears/level) and when a sound rises suddenly out of it (ears/sudden) (lampOS/docs/ears.md).
 # It decides nothing and keeps no sound: only levels leave it. Its own process and unit: with it stopped the lamp
 # talks on as before. The voice uses the other microphone (mic2), so the two never share a device.
 [Unit]

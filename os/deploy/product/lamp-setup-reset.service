@@ -1,4 +1,4 @@
-# The reset (#806, os/docs/setup.md), as the product installs it (os/docs/install.md): the
+# The reset (#806, lampOS/docs/setup.md), as the product installs it (lampOS/docs/install.md): the
 # reset button held 5 s and released, as Controls publishes it on controls/touch. It stops the lamp,
 # wipes the person's data, removes the setup marker and starts setup again in place (a reboot only if that fails).
 [Unit]

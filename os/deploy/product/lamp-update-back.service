@@ -1,4 +1,4 @@
-# lamp-update-back: puts lamp-update's own previous build back (os/docs/updates.md, #1680). Started by
+# lamp-update-back: puts lamp-update's own previous build back (lampOS/docs/updates.md, #1680). Started by
 # lamp-update.service's failure (OnFailure=) and by lamp-update-back.timer. Only when lamp-update switched to its
 # own new build (LAMP_UPDATE_SELF=on) and that build has not confirmed itself, and lamp-update is not running or ten
 # minutes have passed, does it point /opt/lampOS/update/current at the build before, refuse the new one and start
