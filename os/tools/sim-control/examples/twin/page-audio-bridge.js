@@ -1,4 +1,4 @@
-// The twin server's half of "the browser is the lamp's microphone and speaker": it holds ONE connection to lamp-sim's
+// The twin server's half of "the browser is the lamp's microphone and speaker": it holds ONE connection to pai-sim's
 // `DIR/page-audio.sock` (crates/sim/src/page_audio.rs) and joins it to the page that asked for the lamp's audio. Frames on the
 // socket are one byte of kind, four of length (little endian), the payload: kind 1 = microphone (S16LE, 16 kHz, mono) from the page,
 // kind 2 = the voice's sound (S16LE, 24 kHz, mono) to the page. On the page's websocket the same sound goes as BINARY messages:

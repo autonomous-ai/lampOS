@@ -9,7 +9,7 @@ import { FakeLamp, LAMP_CONTROL_REFUSES, handTrack } from './testing.js';
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
-// `everything`: answer every op; by default it refuses what lamp-control
+// `everything`: answer every op; by default it refuses what pai-control
 // doesn't route yet, as a lamp does (`play`; `joints` past yaw and pitch).
 // `hands`: a hand waves for 3 s after each arrival (examples/follow-hand.js).
 export async function fake({ every = 10, cycles, everything = false, hands = false } = {}) {

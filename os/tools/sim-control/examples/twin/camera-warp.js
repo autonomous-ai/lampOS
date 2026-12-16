@@ -2,7 +2,7 @@
 // was first, seen again from where it is now. A camera that only turns (its
 // centre stays) sees the same scene through a homography, H = K * R^-1 * K^-1,
 // so the picture is moved, stretched and, past the edge of what the first
-// picture holds, black. This is the reference for lamp-sim's own warp: pure
+// picture holds, black. This is the reference for pai-sim's own warp: pure
 // functions, no browser and no lamp, so a test (and the Rust version) can be
 // held against it on the same frames.
 //

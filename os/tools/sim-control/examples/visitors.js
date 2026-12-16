@@ -8,8 +8,8 @@
 // event's `at` is UTC), so a restart does not forget it.
 //
 // Needs the `look` (arrivals), `hear` (the phrase), `speak` and `notes` grants.
-// Try it on the virtual lamp: `lamp-sim people 0 DIR`, wait about 5 s, then
-// `lamp-sim people 1 DIR` for an arrival, then `lamp-sim hear "how many visitors" DIR`.
+// Try it on the virtual lamp: `pai-sim people 0 DIR`, wait about 5 s, then
+// `pai-sim people 1 DIR` for an arrival, then `pai-sim hear "how many visitors" DIR`.
 import { Lamp, LampError } from '#control';
 
 // The day key by this program's own clock.

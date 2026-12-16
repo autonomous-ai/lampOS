@@ -1,4 +1,4 @@
-"""The lamp in MuJoCo (sim-2, pilot): load lamp.xml, counts <-> degrees as lamp-sim's pose.rs, speed-capped targets, body.state-shaped state.
+"""The lamp in MuJoCo (sim-2, pilot): load lamp.xml, counts <-> degrees as pai-sim's pose.rs, speed-capped targets, body.state-shaped state.
 
   from lamp_model import LampModel
   lamp = LampModel.load()                    # lamp.xml from build_assets.py (next to this file in build/, or a path)
@@ -6,7 +6,7 @@
   lamp.step(0.02)                            # advance 20 ms (10 physics steps), the targets rate-limited to SERVO_MAX_DPS
   lamp.state()                               # {joint: {"counts": int, "deg": float, "load_est": per mille}}
 Units: the MuJoCo joint's qpos is the body's `deg` (degrees from home, in radians): deg = SIGN * (counts - HOME) * 360 / 4096, exactly pose.rs
-(SIGN [1,1,1,1,-1]: the head's pitch is up-positive, fewer counts). Joint order of lamp-sim's servo ids 1..5: yaw, shoulder, elbow, roll, pitch.
+(SIGN [1,1,1,1,-1]: the head's pitch is up-positive, fewer counts). Joint order of pai-sim's servo ids 1..5: yaw, shoulder, elbow, roll, pitch.
 """
 import math, pathlib
 import numpy as np
@@ -20,7 +20,7 @@ STAND = [2028.0, 2621.0, 2558.0, 2085.0, 1817.0]
 COUNTS_A_TURN = 4096.0
 SERVO_MAX_DPS = 250.0                                # hal SERVO_MAX_DPS (the STS3215)
 # Each joint's stop, degrees either side of home. The base's turn, the head's roll and its pitch take a servo's whole turn
-# (counts 0..4095): lamp-body bounds those goals (its reach, the reach map, each servo's own range), and the map lets a held
+# (counts 0..4095): pai-body bounds those goals (its reach, the reach map, each servo's own range), and the map lets a held
 # lamp take them past 90 (yaw to +100, roll to -100, pitch to -97.5; a +-90 stop held the base at 90, oc34). The shoulder
 # and the elbow keep +-90, their stand-in for the arm's own stop: the body's reach for them is inside it (-28 to +87), and a
 # limp arm falls against it as on the lamp. build_assets.py writes the same ranges into lamp.xml.

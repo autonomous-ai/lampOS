@@ -9,10 +9,10 @@
 // A row that FAILED is run once more and said (`first run FAILED ...`, then `ok (on its rerun)`), so a lamp on a
 // loaded machine that missed a debounce does not fail a run, and a flaky row stays visible; `--no-rerun` turns it off.
 //
-// `--sim DIR` is the virtual desktop lamp's folder (`lamp-sim run DIR`): the examples that
+// `--sim DIR` is the virtual desktop lamp's folder (`pai-sim run DIR`): the examples that
 // wait for the room (someone arriving, a heard phrase, a hand, the air) make it happen with
-// `lamp-sim people|hear|hand|air ... DIR` (`--lamp-sim PATH` names the binary; default
-// `lamp-sim` on the PATH), and are skipped without it. The lamp tells that someone left
+// `pai-sim people|hear|hand|air ... DIR` (`--lamp-sim PATH` names the binary; default
+// `pai-sim` on the PATH), and are skipped without it. The lamp tells that someone left
 // about five seconds after the count drops, a debounce a real lamp has too.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ import { Lamp } from '../src/index.js';
 const examples = new URL('../examples/', import.meta.url);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const colour = async (lamp) => (await lamp.get('light')).light?.colour;
-// Nobody in view, said by the lamp: `lamp-sim people 0`, then its own `person.left` (5 s of nobody; not a fixed time,
+// Nobody in view, said by the lamp: `pai-sim people 0`, then its own `person.left` (5 s of nobody; not a fixed time,
 // as under load the debounce is longer).
 async function emptyRoom(sim, lamp) {
   let left;
@@ -48,7 +48,7 @@ export const RUNS = [
   { name: 'ask-the-person.js', args: [], shows: async () => true },
   {
     name: 'greet.js', args: [], needs: 'sim',
-    // The room is emptied BEFORE the program starts (lamp-sim has one person in view unless told: a program that starts
+    // The room is emptied BEFORE the program starts (pai-sim has one person in view unless told: a program that starts
     // with someone there is now told of them, and would greet at once, which its one-a-minute limit then keeps from
     // greeting the arrival this row is for). Then someone arrives: the greeting moves the body.
     // (Waiting for the lamp to say so, not a fixed time: under load the debounce is longer.)
@@ -79,7 +79,7 @@ export const RUNS = [
   },
   {
     name: 'touch.js', args: [], needs: 'sim',
-    // `lamp-sim touch tap` is the head's tap; the example says what it answered, and a tap lights the ring warm.
+    // `pai-sim touch tap` is the head's tap; the example says what it answered, and a tap lights the ring warm.
     nudge: async (sim) => { await sim('touch', 'tap'); },
     shows: async (lamp, before, out) => /tap/.test(out) && (await colour(lamp)) === 'warm',
   },
@@ -92,7 +92,7 @@ export const RUNS = [
 ];
 
 // The examples with no row yet, and what each needs of the lamp first: the room's
-// events a lamp-sim hook has to raise (air readings, a heard phrase, a hand), a
+// events a pai-sim hook has to raise (air readings, a heard phrase, a hand), a
 // camera, a skill folder. A new example must be in RUNS or here, so none is left untried.
 export const NOT_YET = {
   'camera.js': 'the camera open (lamp-sim --camera)', 'follow.js': 'someone arriving, then a look at a face the lamp does not take yet', 'push-skill.js': 'a skill folder and skill push on the lamp', 'tour.js': 'a run of its own (conformance.js covers its steps)',
@@ -126,7 +126,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const option = (name) => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : undefined; };
   const dir = option('--sim');
   const binary = option('--lamp-sim') ?? 'lamp-sim';
-  // `sim('people', '0')`: `lamp-sim people 0 DIR`, said back if it fails.
+  // `sim('people', '0')`: `pai-sim people 0 DIR`, said back if it fails.
   const sim = dir ? (...words) => new Promise((resolve, reject) => {
     const child = spawn(binary, [...words, dir], { stdio: 'ignore' });
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`lamp-sim ${words.join(' ')} failed: ${code}`))));
