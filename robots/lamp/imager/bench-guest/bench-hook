@@ -2,7 +2,7 @@
 set -eu
 modprobe isofs
 mkdir -p /run/systemd/system/multi-user.target.wants
-cp /bench-observe /run/bench-observe
+cat /bench-observe > /run/bench-observe
 cat >/run/systemd/system/bench-observer.service <<'UNIT'
 [Unit]
 Description=Offline Orange Pi bench
