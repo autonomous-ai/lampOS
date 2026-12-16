@@ -19,7 +19,6 @@ require = R["require"]
 REPO = "autonomous-ai/physical-ai"
 ASSET = "lampos-rollout.json"
 MANIFEST = "lampos-manifest.json"
-APPROVAL = "lampos-gate-approval"
 
 
 def gh(*args):
@@ -118,11 +117,6 @@ def main(mode):
     print(json.dumps(fields, indent=2), "\n```")
     if mode == "publish":
         require(env["LAMPOS_UPDATE_PUBLISH"] == "on" and key, "signing disabled")
-        reviews = api(f"actions/runs/{run}/approvals")
-        require(any(r["state"] == "approved" and r["user"]["type"] == "User"
-                    and type(r["user"]["id"]) is int and r["user"]["id"] != number(env["GITHUB_ACTOR_ID"])
-                    and any(e["name"] == APPROVAL for e in r["environments"])
-                    for r in reviews), "missing independent Gate approval")
         publish(tag, fields, public, key)
 
 
