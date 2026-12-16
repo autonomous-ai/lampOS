@@ -355,26 +355,26 @@ class Readme(unittest.TestCase):
         self.files["README.md"] = ("a\nb\n", "a\n", "-b")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
-    def test_the_front_pages_diagrams_section_is_not_counted(self):
-        # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# lampOS\n## How your robot works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
-        self.files["README.md"] = (before, after, "+z\n+### How you build for it\n+z")
+    def test_only_the_two_front_page_diagram_sections_are_exempt(self):
+        before = "# PhysicalAI\n## Key concepts\nx\n## How you build for it\ny\n## Tutorials\nz\n"
+        after = before.replace("x\n", "x\n### Detail\na\n").replace("y\n", "y\nb\n")
+        self.files["README.md"] = (before, after, "+### Detail\n+a\n+b")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
+        self.assertEqual(G.readme_lines("README.md", after), 3)
+        self.assertEqual(G.readme_lines("sdk/README.md", after), 10)
 
-    def test_the_front_page_outside_that_section_is_counted(self):
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        for after in ("# lampOS\nz\n## How your robot works\nx\n## Reference\ny\n",   # above the section
-                      "# lampOS\n## How your robot works\nx\n## Reference\ny\nz\n"):  # below it
-            self.files["README.md"] = (before, after, "+z")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (3 -> 4 lines)"], after)
+    def test_front_page_text_around_diagrams_and_old_heading_are_counted(self):
+        before = "# PhysicalAI\n## Key concepts\nx\n## How your robot works\ny\n## How you build for it\nz\n## Tutorials\n"
+        for anchor in ("# PhysicalAI", "## How your robot works", "## Tutorials"):
+            after = before.replace(anchor, anchor + "\nextra")
+            self.files["README.md"] = (before, after, "+extra")
+            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (4 -> 5 lines)"], anchor)
 
-    def test_the_guides_section_of_that_name_is_counted(self):
-        # The exception is the front page's alone: the guide's start page is counted whole.
-        before = "# Guide\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# Guide\n## How your robot works\nx\nz\n## Reference\ny\n"
-        self.files["sdk/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (5 -> 6 lines)"])
+    def test_the_guide_counts_both_diagram_sections(self):
+        for heading in ("## Key concepts", "## How you build for it"):
+            before = f"# Guide\n{heading}\nx\n"
+            self.files["sdk/README.md"] = (before, before + "y\n", "+y")
+            self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (3 -> 4 lines)"])
 
     def test_a_longer_part_one_is_flagged(self):
         before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
