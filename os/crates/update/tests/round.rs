@@ -4420,9 +4420,19 @@ fn a_21233_pending_record_uses_the_signed_bridge_and_tracks_identical_later_byte
     product_build_with_updater(&mut lamp, 2, "lamp-update 2");
     assert_eq!(lamp.confirm(&hash), own::Confirm::Confirmed);
     let receipt = lamp.records().join("self-confirmed-sequence");
+    let folder = lamp.records();
+    let eligible = |sequence| {
+        let records = pai_update::records::Records::new(folder.clone());
+        pai_update::migration::job::confirmed_bridge(&records, &records.peek_state(), sequence)
+            .is_ok()
+    };
+    assert!(eligible(2));
+    assert!(!eligible(4));
     assert_eq!(fs::read(&receipt).unwrap(), b"2");
     product_build_with_updater(&mut lamp, 4, "lamp-update 2");
     assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert!(eligible(4));
+    assert!(!eligible(2));
     assert_eq!(fs::read(&receipt).unwrap(), b"4");
     product_build_with_updater(&mut lamp, 3, "lamp-update 3");
     assert!(matches!(lamp.round(), Outcome::Refused(_)));

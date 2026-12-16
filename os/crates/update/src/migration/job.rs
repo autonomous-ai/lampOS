@@ -37,6 +37,12 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
     Ok(state)
 }
 
+/// The on-disk sequence check alone never grants a migration. The caller
+/// also verifies the running bytes, the signed release and the live grant.
+pub fn confirmed_bridge(records: &Records, state: &State, sequence: u64) -> Result<(), String> {
+    candidate(state, own::confirmed_sequence(records.folder())?, sequence)
+}
+
 fn candidate(state: &State, confirmed: u64, sequence: u64) -> Result<(), String> {
     if confirmed != sequence
         || state
@@ -82,11 +88,7 @@ pub fn check(
     let bytes = release(config, pin, channel)?;
     let (build, _) =
         manifest::open(&bytes, &config.key).map_err(|_| "invalid release signature or manifest")?;
-    candidate(
-        &state,
-        own::confirmed_sequence(records.folder())?,
-        build.sequence,
-    )?;
+    confirmed_bridge(&records, &state, build.sequence)?;
     let running = fixed_copy::own_bytes()?;
     let digest = manifest::sha256_hex(&running);
     let current = config.on(own::CURRENT);
