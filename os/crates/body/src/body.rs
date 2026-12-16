@@ -862,6 +862,9 @@ const COMPANY_SIGHTS: u8 = 6;
 /// this long, which the voice's own listening takes over if the person
 /// goes on; and a call this soon after the last one is let go.
 const CALLED_FOR: Duration = Duration::from_secs(2);
+/// A rest glance waits this long after the last talk, call or arrival: the head has come back from the listening
+/// pose by then, and the glance takes its rest from there.
+const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
 /// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
@@ -7719,6 +7722,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && leaving.is_none()
             && !asked_now.quiet
             && asked_now.expression.is_some()
+            // Not as talk or a call has just ended: the head is still at the listening pose, a glance would take that
+            // as where it rests and, ending, leave it there (our test lamp, 15 Dec: after its name was heard the head stayed
+            // lifted at the listening pose, 60 to 100 counts above its rest, until a nod).
+            && stirred_at.is_none_or(|at| now.saturating_sub(at) >= GLANCE_AFTER_TALK)
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some());
