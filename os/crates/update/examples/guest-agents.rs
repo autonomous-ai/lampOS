@@ -94,6 +94,28 @@ fn main() -> Result<(), String> {
     ] {
         put(&old.join("var/lib"), path, text);
     }
+    // The tap installer recognizes a tree by its lock and installed package versions.
+    for engine in tap_install::ENGINES {
+        let home = old.join(format!("var/lib/lampos-{}", engine.name));
+        fs::create_dir(home.join("work")).unwrap();
+        put(&home, "npm/package-lock.json", engine.lockfile);
+        for pin in &engine.pins {
+            put(
+                &home,
+                &format!("npm/{}/package.json", pin.key),
+                &serde_json::json!({"version":pin.version}).to_string(),
+            );
+        }
+        for (path, text) in engine.config {
+            put(
+                &home,
+                path.strip_prefix(engine.place)
+                    .unwrap()
+                    .trim_start_matches('/'),
+                text,
+            );
+        }
+    }
     let key = [1; 32];
     let plan = inventory::preflight(&old, &key)?;
     for (_, dest) in plan.paths() {
@@ -104,6 +126,14 @@ fn main() -> Result<(), String> {
     for (from, to) in plan.paths() {
         collect(&stage, &stage.join(to), &mut files);
         eprintln!("{from} -> {to} verified");
+    }
+    // Refresh only the entry points outside the copied tree.
+    for engine in tap_install::ENGINES {
+        for path in [engine.wrapper, engine.ns] {
+            put(&stage, path.trim_start_matches('/'), &files[path]);
+        }
+        assert!(tap_install::present(&stage, engine, shown));
+        eprintln!("{} recognized with copied pins", engine.name);
     }
     println!(
         "{}\nrun({})",

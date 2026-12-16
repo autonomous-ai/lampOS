@@ -32,3 +32,38 @@ dùng tmpfs riêng, chương trình giả và socket Unix. Cần đạt tám lư
 hai lượt cho mỗi tác nhân, với nội dung, inode và thời gian sửa đổi tệp
 không đổi. Vẫn cần kiểm chứng riêng rằng sau khi chuyển đổi và giữ bản mới,
 các gói đã cài giữ nguyên chủ sở hữu, dùng được dịch vụ thật và không bị cài lại.
+
+## Bản sao riêng cho 21233 → 21436
+
+Dùng bản sao S5 ngoại tuyến của máy ảo thử nghiệm `m3-trusted-test` với
+dấu hiệu `/run/pai-guest-rollback` như guest-forward. Không dùng thiết bị
+thật hoặc máy đã có thư mục tác nhân. Máy chủ dùng tệp khóa và hai bản ghi
+phiên bản gói của từng tác nhân Codex và Claude Code để xác nhận trình cài
+đặt nhận ra cây đã sao chép sau khi chỉ cập nhật trình khởi chạy và mã
+thiết lập không gian tên.
+
+1. Sau khi thiết lập 21233 và trước bước kiểm tra của guest-forward, đặt
+   tệp đã xác minh trong /root. Dừng các tiến trình ghi và chạy bằng root.
+
+   ```sh
+   unshare --mount --propagation private python3 /root/s5.py seed
+   ```
+
+   Lệnh tạo bốn thư mục lampos-* giả thuộc tài khoản cũ. Các thư mục này
+   vẫn tồn tại sau lệnh. Chương trình từ chối nếu thư mục đã có sẵn.
+2. Theo quy trình S1 đã chốt để chạy preflight và keep. Sau khi chuyển
+   đổi, trước khi khởi động lại và khi có tài khoản pai, chạy bằng root.
+
+   ```sh
+   unshare --mount --propagation private python3 /root/s5.py kept
+   ```
+
+3. Cần 16 tệp khớp với bản gốc riêng biệt về nội dung, quyền, UID, GID
+   và 8/8 lượt chạy thành công. Chương trình gắn trực tiếp bốn thư mục mới
+   vào không gian riêng. Trình khởi chạy được tạo từ bản dựng, còn kỹ năng,
+   mã xác thực và socket là dữ liệu thử nghiệm. Hai thư mục Hermes và
+   OpenClaw còn giữ tệp thử sau khi chạy. Hủy bản sao sau kiểm tra, không
+   dùng lại để kiểm tra khôi phục.
+
+Tệp thường không chứng minh việc giữ nguyên toàn bộ gói, kết nối dịch vụ
+thật hay khắc phục lỗi liên kết npm.

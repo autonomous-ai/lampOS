@@ -2,10 +2,68 @@
 
 import os
 import platform
+import pwd
 import socket
+import stat
 import subprocess
 import sys
 from pathlib import Path
+
+ENGINES = ["codex", "claude", "hermes", "openclaw"]
+
+
+def roots(prefix):
+    return [Path(f"/var/lib/{prefix}-{name}") for name in ENGINES]
+
+
+def guest_user(mode):
+    marker = Path("/run/pai-guest-rollback")
+    if (
+        platform.node() != "m3-trusted-test"
+        or marker.read_text().strip() != "synthetic stores only"
+        or subprocess.run(["systemd-detect-virt", "--quiet"], check=False).returncode
+    ):
+        raise SystemExit("Requires the isolated synthetic guest")
+    user = pwd.getpwnam("lampos" if mode == "seed" else "pai")
+    assert user.pw_uid != 0
+    return user.pw_uid, user.pw_gid
+
+
+def seed(entries, uid, gid):
+    # A separate 21233 clone only. Never edit an existing engine.
+    for root in roots("lampos") + roots("pai"):
+        if os.path.lexists(root):
+            raise SystemExit(f"Expected absent engine root {root}")
+    for path, data in entries.items():
+        old = Path(str(path).replace("/pai-", "/lampos-", 1))
+        old.parent.mkdir(parents=True, exist_ok=True)
+        with old.open("x") as output:
+            output.write(data)
+        old.chmod(0o755)
+    for root in roots("lampos"):
+        if root.name in ("lampos-codex", "lampos-claude"):
+            (root / "work").mkdir()
+        for item in [root, *root.rglob("*")]:
+            os.chown(item, uid, gid)
+            if item.is_dir():
+                item.chmod(0o700)
+    print("Seeded four fresh synthetic engine roots")
+
+
+def check_copies(entries, uid, gid):
+    for path, data in entries.items():
+        old = Path(str(path).replace("/pai-", "/lampos-", 1))
+        assert not old.samefile(path)
+        for item in (old, path):
+            info = item.lstat()
+            assert item.resolve() == item and stat.S_ISREG(info.st_mode)
+            assert (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (
+                uid,
+                gid,
+                0o755,
+            )
+            assert item.read_bytes() == data.encode()
+    print(len(entries), "engine files match separate backups")
 
 
 def run(files):
@@ -18,11 +76,35 @@ def run(files):
     ):
         raise SystemExit("Use unshare in a disposable ARM64 guest with Python 3.9+")
     subprocess.run(["mount", "--make-rprivate", "/"], check=True)
-    roots = ["/var/lib", "/run", "/usr/local", "/tmp", "/var/tmp", "/opt"]
-    for root in roots:
+    mode = sys.argv[1:] or ["isolated"]
+    if mode not in (["seed"], ["kept"], ["isolated"]):
+        raise SystemExit("Expected seed, kept or isolated")
+    mode = mode[0]
+    entries = {
+        Path(k): v
+        for k, v in files.items()
+        if any(r in Path(k).parents for r in roots("pai"))
+    }
+    uid, gid = (501, 1000) if mode == "isolated" else guest_user(mode)
+    if mode == "seed":
+        seed(entries, uid, gid)
+        return
+    if mode == "kept":
+        check_copies(entries, uid, gid)
+    mounts = ["/tmp", "/var/lib", "/run", "/usr/local", "/var/tmp", "/opt"]
+    for root in mounts:
         subprocess.run(["mount", "-n", "-t", "tmpfs", "tmpfs", root], check=True)
-
-    uid, gid = 501, 1000
+        if mode == "kept" and root == "/tmp":
+            for source in roots("pai"):
+                temp = Path("/tmp") / source.name
+                temp.mkdir()
+                subprocess.run(["mount", "--bind", source, temp], check=True)
+    if mode == "kept":
+        for dest in roots("pai"):
+            dest.mkdir()
+            subprocess.run(
+                ["mount", "--move", Path("/tmp") / dest.name, dest], check=True
+            )
 
     def mkdir(path):
         path.mkdir(parents=True, exist_ok=True)
@@ -31,8 +113,10 @@ def run(files):
     for name, data in files.items():
         path = Path(name)
         assert ".." not in path.parts and any(
-            Path(root) in path.parents for root in roots
+            Path(root) in path.parents for root in mounts
         )
+        if mode == "kept" and path in entries:
+            continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(data)
         path.chmod(0o755)
@@ -45,7 +129,6 @@ def run(files):
         ]
 
     before = fingerprint()
-    engines = ["codex", "claude", "hermes", "openclaw"]
     work = Path("/var/lib/pai-tasks/harnesses/pai-tasks")
     mkdir(work)
     listeners = []
@@ -59,12 +142,14 @@ def run(files):
         listeners.append(sock)
     Path("/run/pai-control/admin.sock").touch()
 
-    for engine in engines * 2:
+    for engine in ENGINES * 2:
         home = Path("/var/lib/pai-" + engine)
-        mkdir(home)
+        if mode == "isolated":
+            mkdir(home)
         if engine in ("codex", "claude"):
             home = home / "home"
-            mkdir(home)
+            if mode == "isolated":
+                mkdir(home)
         env = {
             "PATH": "/usr/local/bin:/usr/bin:/bin",
             "HOME": "/var/lib/pai-tasks",
