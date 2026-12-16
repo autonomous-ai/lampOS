@@ -199,10 +199,13 @@ impl<'a> Graph<'a> {
             {
                 continue;
             }
-            if self
-                .actions
-                .iter()
-                .any(|(name, a)| name == old && matches!(a, Action::Save))
+            // Levels 8 and 10 installed the setup key hook even though
+            // they left its socket and template out of PRODUCT.
+            if old == "lamp-setup-keys@.service"
+                || self
+                    .actions
+                    .iter()
+                    .any(|(name, a)| name == old && matches!(a, Action::Save))
             {
                 hooks.push((format!("{old}.d/exit-note.conf"), Action::Save));
             }
@@ -545,6 +548,29 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn original_setup_key_hook_predates_the_template_it_serves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let graph = crate::migration::catalog::graph(tmp.path(), 17, &[], &[])
+            .unwrap()
+            .adding_unit("lamp-setup-keys@.service")
+            .unwrap()
+            .adding_unit("lamp-setup-keys.socket")
+            .unwrap()
+            .adding_unit("lamp-phonon.service")
+            .unwrap()
+            .with_exit_notes();
+        let saved = |name: &str| {
+            graph
+                .actions
+                .iter()
+                .any(|(path, action)| path == name && matches!(action, Action::Save))
+        };
+        assert!(saved("lamp-setup-keys@.service.d/exit-note.conf"));
+        assert!(!saved("lamp-setup-keys@.service"));
+        assert!(!saved("lamp-phonon.service.d/exit-note.conf"));
     }
 
     #[test]
