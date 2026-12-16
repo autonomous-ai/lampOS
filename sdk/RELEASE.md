@@ -19,7 +19,7 @@ may speak. Explicit speech requests retain the one-time old-parser fallback.
 
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
 trusted network. The bridge starts automatically after setup. Anyone on that
-network can use it. The owner can turn **Connect SDK** off in the app and
+network can use it. The owner can disable SDK access in the app and
 restore it there later.
 
 Install the library with the one line in [the start page](README.md#1-set-up),

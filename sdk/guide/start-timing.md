@@ -42,7 +42,7 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/
 3. Run the timed command a second time in the same container: the repeat case.
 
 Name the lamp (`-- lamp-1a2b`). With no name, `pai hello` moves nothing (kit 0.1.89 and older nodded a lamp
-when it was the only one with Connect SDK on), which is by design.
+when it was the only one with an open bridge), which is by design.
 
 ## Results
 
@@ -69,8 +69,8 @@ The figures are read from the run's own stamped output, kept in
 ### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
 
 The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;
-diagnostics passed for 111 topics and 24 services). Its owner turned **Connect SDK** on in the app
-before the run and off after; neither is timed. The CLI did not print the lamp's build and we did not
+diagnostics passed for 111 topics and 24 services). Its owner enabled SDK access in the app
+before the run and disabled it afterward. Neither action was timed. The CLI did not print the lamp's build and we did not
 use SSH to check it, so we cannot tell whether it was a test build. Kit 0.1.58, the
 start script's pin on `lamp-voice` at the time. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
@@ -107,7 +107,7 @@ Three containers, each with the command run twice.
 | 2 | again, warm | 0.7 s | 3.8 s |
 | 3 | again, warm | 0.8 s | 3.9 s |
 
-The goal is 120 s. Connect SDK was turned on before the first run and off after; neither is timed.
+The goal is 120 s. The timing excludes enabling SDK access before the first run and disabling it afterward.
 "Nodded" is the lamp's own report of the gesture; no one timed the motion by eye. One lamp, one
 network and one computer; a second lamp is above.
 
