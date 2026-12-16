@@ -339,6 +339,16 @@ Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và
 Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các tiến trình ghi,
 để tránh khởi động sản phẩm đang dừng hoặc chuyển đổi khi không thể phát
 báo cáo sức khỏe mới.
+
+Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
+trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
+2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới
+`/run/pai-agent/agent.sock`. Bước này không sửa kho đã niêm phong hay
+thiết lập của người dùng. Khi hoàn tác, kể cả khi cách ly kho, tác vụ
+khôi phục tài khoản rồi tạo lại các thư mục chạy cũ và gỡ hai liên kết
+khớp trước khi khởi động lại dịch vụ cũ. Nếu kiểm tra thất bại, rào chắn
+ghi vẫn còn hiệu lực.
+
 Ở cả hai chiều, tác vụ giữ các liên kết kích hoạt và khởi động các unit
 đã bật, các phụ thuộc trực tiếp và gián tiếp qua `Wants=` và các unit đang
 chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy

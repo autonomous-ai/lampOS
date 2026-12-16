@@ -365,11 +365,11 @@ impl Fence {
         } else {
             if forward {
                 transaction::commit(&self.root, sequence)?;
-                after_commit()?;
             } else {
                 transaction::put_back(&self.root, sequence)?;
                 transaction::retire::withdrawn(&self.root, sequence)?;
             }
+            after_commit()?;
         }
         self.release(manager)
     }

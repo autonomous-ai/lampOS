@@ -116,7 +116,7 @@ fn pairs(root: &Path) -> Result<BTreeSet<(String, String)>, String> {
 
 // Also catch bind mounts which share a device number. The paths in the
 // fixed catalog and validated app names have no mountinfo escape bytes.
-fn mounts(root: &Path) -> Result<Vec<PathBuf>, String> {
+pub(in crate::migration) fn mounts(root: &Path) -> Result<Vec<PathBuf>, String> {
     #[cfg(target_os = "linux")]
     {
         let table = fs::read_to_string("/proc/self/mountinfo").map_err(|_| BAD)?;

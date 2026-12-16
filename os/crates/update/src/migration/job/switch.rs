@@ -186,6 +186,7 @@ impl Job {
         // files and persist their receipts before opening either writer.
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
+            super::runtime::apply(root, true, &self.baseline.rules)?;
             super::skills::install(root, &steps, &bundle, &next)?;
             self.skill_scratch_owned = false;
             self.save(records, Phase::Switch)?;
@@ -239,6 +240,7 @@ impl Job {
             graph.hold_legacy(manager, prepared.as_deref(), |stores| {
                 self.baseline.restore(root, build)?;
                 self.baseline.verify_restored(root)?;
+                super::runtime::apply(root, false, &self.baseline.rules)?;
                 let units = self
                     .baseline
                     .originals(root)?
@@ -281,7 +283,9 @@ impl Job {
                 {
                     graph.cancel_partial_fence(manager)?;
                 } else {
-                    graph.release_reversed(manager)?;
+                    graph.release_reversed(manager, || {
+                        super::runtime::apply(root, false, &self.baseline.rules)
+                    })?;
                 }
             }
             let mut running = self.running.clone();
@@ -363,7 +367,9 @@ impl Job {
                 }
                 super::skills::restore(root, &self.skills)
             };
-            graph.restore_inner(manager, settings, Some(&mut prepare))?;
+            graph.restore_with_runtime(manager, settings, Some(&mut prepare), || {
+                super::runtime::apply(root, false, &baseline.rules)
+            })?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
             graph.cancel_partial_fence(manager)?;
@@ -372,7 +378,12 @@ impl Job {
                 transaction::check_direction(root, sequence, false)?;
                 settings()?;
             }
-            graph.finish(false, manager)?;
+            graph.finish_with(false, manager, || {
+                if matches!(self.phase, Phase::Settings | Phase::Switch) {
+                    super::runtime::apply(root, false, &baseline.rules)?;
+                }
+                Ok(())
+            })?;
         }
         host::programs::restore(root, build)?;
         self.parents.undo_units(root, &graph)?;

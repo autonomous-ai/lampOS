@@ -4723,6 +4723,15 @@ Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
 after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
+Before releasing the writer fence, the job applies only the reviewed
+runtime directory rules under `/run`. It sets `/run/lampos-bus` to
+`root:pai` mode 2770, links `/run/pai-bus` to it and points the legacy
+agent socket name at `/run/pai-agent/agent.sock`. It leaves sealed stores
+and user settings untouched. On reversal, including isolated recovery,
+the job restores the legacy runtime directories after restoring accounts
+and removes the two matching links before restarting legacy services.
+A failed runtime check keeps the fence in place.
+
 The job preserves enablement links and starts the enabled product units,
 their transitive `Wants=` dependencies and independently running units in
 both directions. Failed or restarting units still get a start request with

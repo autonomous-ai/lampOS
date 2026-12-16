@@ -492,10 +492,20 @@ impl<'a> Graph<'a> {
         before_release: impl FnOnce() -> Result<(), String>,
         before_copy_back: Option<&mut dyn FnMut() -> Result<(), String>>,
     ) -> Result<(), String> {
+        self.restore_with_runtime(manager, before_release, before_copy_back, || Ok(()))
+    }
+
+    pub(super) fn restore_with_runtime(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+        before_copy_back: Option<&mut dyn FnMut() -> Result<(), String>>,
+        runtime: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         let root = &self.fence.root;
         let sequence = self.fence.sequence;
         let (initial, copying) = match transaction::restore_state(root, sequence)? {
-            transaction::Restore::Done => return self.fence.finish(false, manager),
+            transaction::Restore::Done => return self.fence.finish_with(false, manager, runtime),
             transaction::Restore::Committed => (true, false),
             transaction::Restore::Copying => (true, true),
             transaction::Restore::Resuming => {
@@ -520,7 +530,7 @@ impl<'a> Graph<'a> {
         manager.reload()?;
         manager.restart(crate::round::OWN_UNIT)?;
         transaction::withdraw(root, sequence, Some(before_release))?;
-        self.fence.finish(false, manager)
+        self.fence.finish_with(false, manager, runtime)
     }
 
     // Exceptional recovery never authorizes withdrawal or retirement.
@@ -552,8 +562,15 @@ impl<'a> Graph<'a> {
 
     // Retirement of withdrawn copies may fail after the durable reversal.
     // Only that decision allows reopening the original graph for service.
-    pub(super) fn release_reversed(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+    pub(super) fn release_reversed(
+        &self,
+        manager: &mut dyn Systemd,
+        runtime: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         transaction::completed(&self.fence.root, self.fence.sequence, false)?;
+        if !self.fence.released()? {
+            runtime()?;
+        }
         self.fence.release(manager)
     }
 
@@ -571,6 +588,7 @@ impl<'a> Graph<'a> {
 
     /// First-time generated files are not part of the copied inventory.
     /// Publish them only after durable verification, before writers run.
+    /// On rollback the callback runs after restoring legacy accounts.
     pub fn finish_with(
         &self,
         forward: bool,
@@ -777,6 +795,41 @@ mod tests {
             })
             .unwrap();
         assert!(!dir.join(".lampos-rename-fence").exists());
+    }
+
+    #[test]
+    fn rollback_runtime_failure_keeps_fence_and_retries_after_reversal() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        let mark = dir.join(".lampos-rename-fence");
+        let check = || {
+            transaction::completed(&graph.fence.root, 17, false)?;
+            assert!(mark.is_file());
+            Err("runtime interrupted".to_owned())
+        };
+        assert_eq!(
+            graph
+                .restore_with_runtime(&mut manager, || Ok(()), Some(&mut || Ok(())), check)
+                .unwrap_err(),
+            "runtime interrupted"
+        );
+        assert!(mark.is_file());
+        let mut retried = false;
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || panic!(),
+                None,
+                || {
+                    assert!(mark.is_file());
+                    retried = true;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert!(retried && !mark.exists());
     }
 
     #[test]
