@@ -654,6 +654,41 @@ fn a_cue_is_painted_over_a_resting_frame_with_no_dark_frame_between() {
     assert!(matches!(blanks[0].reason, BlankReason::AuthorityLost(_)));
 }
 
+/// The voice's ring tells a computer's mark drawn while the frame it wrote
+/// with it is still on the strip (lamp-6baf, 14 Dec): `writes` counts every
+/// write of every kind, the startup black, a rest, a cue, a fade's steps and
+/// its black alike, and nothing refused, so an unchanged count is the same
+/// frame still there.
+#[test]
+fn the_count_of_writes_is_every_frame_written_and_nothing_refused() {
+    let (mut ring, mut controller) = idle();
+    let counted = |ring: &GuardedRing<Sink>| ring.writes() == ring.sink.frames.len() as u64;
+    assert_eq!(ring.writes(), 1, "the startup black");
+    rest(&mut ring).unwrap();
+    assert_eq!(ring.writes(), 2);
+    // An owner appears: the resting frame stays, and none is painted over it.
+    advance_to(20);
+    let owner = controller.admit(clock(), AdmittedInput::NewTurn).unwrap();
+    assert!(
+        ring.install_authority(controller.snapshot(clock()).unwrap())
+            .unwrap()
+            .is_none()
+    );
+    assert!(rest(&mut ring).is_none());
+    assert!(ring.tick().unwrap().is_none());
+    assert_eq!(ring.writes(), 2, "the same frame, still on the strip");
+    // A cue over it, then its fade and black: each a write.
+    let light = permit(&mut controller, owner, OutputKind::Light, 100_000);
+    paint(&mut ring, light).unwrap();
+    assert_eq!(ring.writes(), 3);
+    advance_to(100_030);
+    ring.tick().unwrap();
+    tick_until(&mut ring, 100_030 + FADE_US);
+    assert!(ring.writes() > 4, "the fade's steps and its black");
+    assert!(counted(&ring));
+    assert!(is_black(ring.sink.frames.last().unwrap()));
+}
+
 #[test]
 fn a_resting_frame_is_not_a_cue_and_a_stop_still_ends_everything() {
     let (mut ring, _) = idle();

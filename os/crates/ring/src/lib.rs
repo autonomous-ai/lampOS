@@ -349,6 +349,8 @@ pub struct GuardedRing<S: FrameSink> {
     lit: Option<Lit>,
     /// A cue fading out after it ended for no safety reason (#8615).
     fading: Option<Fade>,
+    /// Writes to the strip begun so far, of every kind ([`Self::writes`]).
+    writes: u64,
     clock: fn() -> MonoTime,
     black: EncodedFrame,
 }
@@ -421,6 +423,7 @@ impl<S: FrameSink> GuardedRing<S> {
             last_late: None,
             lit: None,
             fading: None,
+            writes: 0,
             clock,
             black: EncodedFrame::black(),
         };
@@ -636,6 +639,15 @@ impl<S: FrameSink> GuardedRing<S> {
         self.late_writes
     }
 
+    /// Writes to the strip begun so far, of every kind: a cue, a resting
+    /// frame, a dim, a fade's step, a blank and the privacy look alike,
+    /// counted before the write, so a failed one counts too. While it is
+    /// unchanged, the strip still holds the last frame written: the voice's
+    /// ring tells a computer's mark drawn on that (`ring_mark`).
+    pub fn writes(&self) -> u64 {
+        self.writes
+    }
+
     /// The newest late write kept as a frame, if any.
     pub fn last_late(&self) -> Option<LateWrite> {
         self.last_late
@@ -666,6 +678,7 @@ impl<S: FrameSink> GuardedRing<S> {
         frame: &EncodedFrame,
         started_at: MonoTime,
     ) -> Result<WriteReceipt, WriteFailure> {
+        self.writes = self.writes.wrapping_add(1);
         self.sink.write_frame(frame).map_err(WriteFailure::Io)?;
         self.peak_written = self.peak_written.max(frame.peak());
         let finished_at = (self.clock)();
