@@ -273,7 +273,7 @@ fn parse_for(
                 // Units from before the known ask still pass it: the eyes must start under them.
                 known_given = true;
                 eprintln!(
-                    "pai-eyes: --known-file is no longer used: who is known at the lamp is asked on the who socket ({{\"known\":true}}, #10152)"
+                    "pai-eyes: --known-file is no longer used: who is known at the lamp is asked on the bus's eyes/who and eyes/known (#10152)"
                 );
             }
             Some("--visits") if visits.is_none() => {
@@ -808,7 +808,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         refusals: pai_eyes::who_callers::Refusals,
         refusals_said: Instant,
         /// The one known at the lamp and the names that may be said, as the
-        /// who socket answers them (`{"known":true}`, `{"tellable_check":…}`,
+        /// bus's `eyes/who` answers them (`{"known":true}`, `{"tellable_check":…}`,
         /// #10152): in memory alone, in place of the old known file and its
         /// siblings.
         known_now: pai_eyes::known_now::KnownNow,
@@ -1883,9 +1883,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // What the voice service asks: one line. Remembering is answered
         // once the prints are taken.
         if let Some(who) = who.as_mut() {
-            // This turn's asks: the bus's calls first (#10152), each taken
-            // and checked as a socket line is (`services::who_call`), then
-            // the socket's connections.
+            // This turn's asks: the bus's calls (#10152), each taken and
+            // checked as a who socket line was (`services::who_call`).
             let mut asks: Vec<(Option<Ask>, Option<pai_eyes::who_callers::Asker>, WhoReply)> =
                 Vec::new();
             for _ in 0..MOST_WHO_CALLS {
