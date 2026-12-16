@@ -16,7 +16,8 @@ if [[ $1 == control ]]; then
 fi
 [[ ! -e $6 && ! -L $6 && $6 != *,* ]]
 (set -C; : > "$6")
-vfkit --cpus 6 --memory 12288 --kernel "$2" --initrd "$3" \
+# Stock lamp-name pins its worker to CPUs 6 and 7.
+vfkit --cpus 8 --memory 12288 --kernel "$2" --initrd "$3" \
     --kernel-cmdline "$args" --device "virtio-blk,path=$4" \
     --device "virtio-blk,path=$5,readonly" --device virtio-rng \
     --device "virtio-serial,logFilePath=$6"

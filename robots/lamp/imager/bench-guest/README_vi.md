@@ -3,7 +3,9 @@
 Dùng thư mục riêng ngoài kho mã. Đặt B là đường dẫn tuyệt đối đến thư mục
 chứa tài liệu này. Chạy các lệnh trong [README](README.md) trên Apple Silicon
 với Python 3, xz, cpio và vfkit. Dùng nhân Linux ARM64 tin cậy và initrd
-tương ứng từ initramfs-tools, hỗ trợ đĩa virtio, console và ISO. Ghi SHA-256
+tương ứng từ initramfs-tools, hỗ trợ đĩa virtio, console và ISO. Cấp tám CPU
+ảo cho mỗi máy. Dịch vụ lamp-name dùng CPU 6 và 7 và thoát với mã 215
+nếu thiếu cả hai. Ghi SHA-256
 của cả hai. Mac 3 dùng nhân Ubuntu generic 5.15.0-208 với hệ thống Orange Pi.
 
 Công cụ kiểm tra SHA-256 của ảnh nén và phân vùng Linux duy nhất trong MBR,
