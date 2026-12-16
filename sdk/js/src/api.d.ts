@@ -5,7 +5,7 @@
 import type { Service, Topic } from "./names.js";
 
 export declare const topics: {
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
   readonly account_state: Topic<"account/state", AccountState>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
@@ -15,9 +15,9 @@ export declare const topics: {
   readonly addon_ask: Topic<"addon/ask", AddonAsk>;
   /** The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. */
   readonly addon_decision: Topic<"addon/decision", AddonDecision>;
-  /** A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s`… */
+  /** A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`pai-skills`' monotonic clock in µs), the add-on's name and version as `pai-skills` loaded them, the act (`say`… */
   readonly addon_proposal: Topic<"addon/proposal", AddonProposal>;
-  /** The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… */
+  /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
   /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
   readonly apps_call: Topic<"apps/call", AppCall>;
@@ -29,21 +29,21 @@ export declare const topics: {
   readonly apps_help: Topic<"apps/help", AppHelps>;
   /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… */
   readonly apps_installed: Topic<"apps/installed", InstalledApps>;
-  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a`… */
+  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); pai-control to the voice, which keeps it with memory's `remember_ap`… */
   readonly apps_remember: Topic<"apps/remember", AppRemember>;
-  /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to lamp-control, which answers the app */
+  /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to pai-control, which answers the app */
   readonly apps_remembered: Topic<"apps/remembered", AppRemembered>;
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   readonly apps_said: Topic<"apps/said", AppSaid>;
-  /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; lamp-control to the voice (#7415 piece 6) */
+  /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
   readonly apps_took: Topic<"apps/took", AppTook>;
   /** The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… */
   readonly apps_tools: Topic<"apps/tools", AppTools>;
-  /** The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to lamp-control, once per line (#7415 piece 6) */
+  /** The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to pai-control, once per line (#7415 piece 6) */
   readonly apps_trigger: Topic<"apps/trigger", AppTrigger>;
-  /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by lamp-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
+  /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
   readonly apps_triggers: Topic<"apps/triggers", AppTriggers>;
-  /** Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe`… */
+  /** Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`;… */
   readonly attachments_arrived: Topic<"attachments/arrived", AttachRef>;
   /** One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… */
   readonly attention_addressed: Topic<"attention/addressed", Addressed>;
@@ -55,7 +55,7 @@ export declare const topics: {
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
-  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… */
+  /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
   readonly body_hand: Topic<"body/hand", Hand>;
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
@@ -75,9 +75,9 @@ export declare const topics: {
   readonly camera_image: Topic<"camera/image", ImageRef>;
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
   readonly camera_jpeg: Topic<"camera/jpeg", { timestamp: { sec: number; nsec: number }; frame_id: string; data: string; format: string }>;
-  /** How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`… */
+  /** How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/`… */
   readonly character_energy: Topic<"character/energy", Energy>;
-  /** A text the person sent from the Autonomous app (messages.md): the `run_id` `lamp-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unl… */
+  /** A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle… */
   readonly chat_in: Topic<"chat/in", ChatIn>;
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   readonly chat_out: Topic<"chat/out", ChatOut>;
@@ -87,7 +87,7 @@ export declare const topics: {
   readonly controls_pet: Topic<"controls/pet", HeadPet>;
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   readonly controls_state: Topic<"controls/state", ControlsState>;
-  /** A touch gesture on the head or the strip, from `lamp-controls --touch` */
+  /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   readonly controls_touch: Topic<"controls/touch", TouchEvent>;
   /** Each touch source's state now, and its events kept */
   readonly controls_touch_state: Topic<"controls/touch_state", TouchState>;
@@ -99,7 +99,7 @@ export declare const topics: {
   readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_PRI`… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `PAI_PRIV`… */
   readonly ears_classes: Topic<"ears/classes", SoundClasses>;
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   readonly ears_level: Topic<"ears/level", RoomSound>;
@@ -113,7 +113,7 @@ export declare const topics: {
   readonly expression_rest_request: Topic<"expression/rest_request", ExpressionRestRequest>;
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
   readonly expression_rest_state: Topic<"expression/rest_state", ExpressionRestState>;
-  /** lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one r… */
+  /** pai-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one re… */
   readonly expression_sleep_claim: Topic<"expression/sleep_claim", ExpressionSleepClaim>;
   /** Planned behaviors, shadow/enabled status, missing facts and warnings */
   readonly expression_state: Topic<"expression/state", ExpressionState>;
@@ -133,7 +133,7 @@ export declare const topics: {
   readonly humans_doing_more: Topic<"humans/doing_more", HumanDoingMore>;
   /** One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. */
   readonly humans_doing_seen: Topic<"humans/doing_seen", DoingSeen>;
-  /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mou… */
+  /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… */
   readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
   readonly humans_familiar: Topic<"humans/familiar", HumanFamiliar>;
@@ -141,7 +141,7 @@ export declare const topics: {
   readonly humans_hands_tracked: Topic<"humans/hands/tracked", HandTrack>;
   /** Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true */
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
-  /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30… */
+  /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
   /** How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. */
   readonly humans_seems: Topic<"humans/seems", HumanSeems>;
@@ -149,7 +149,7 @@ export declare const topics: {
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
-  /** A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… */
+  /** A computer seeing or hearing through the lamp (pai-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micro`… */
   readonly light_mark: Topic<"light/mark", RingMark>;
   /** The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. */
   readonly light_mark_drawn: Topic<"light/mark_drawn", RingMarkDrawn>;
@@ -179,13 +179,13 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
-  /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
+  /** A kept add-on's mood for `pai-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;
-  /** The lamp's mood, from lamp-mood (mood.md), with the optional `familiar`, `breath` and `felt`. */
+  /** The lamp's mood, from pai-mood (mood.md), with the optional `familiar`, `breath` and `felt`. */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
   readonly name_heard: Topic<"name/heard", NameHeard>;
-  /** Diagnostic event from `lamp-name --near` with the peak score and time since crossing its threshold. */
+  /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
   readonly name_near: Topic<"name/near", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
@@ -193,7 +193,7 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
-  /** Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… */
+  /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
   readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
   /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   readonly policy_decisions: Topic<"policy/decisions", Decision>;
@@ -215,7 +215,7 @@ export declare const topics: {
   /** `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline */
   readonly robot_online: Topic<"robot/online", Online>;
   readonly lamp_online: Topic<"robot/online", Online>;
-  /** Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
+  /** Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") */
   readonly robot_pause: Topic<"robot/pause", Pause>;
   readonly lamp_pause: Topic<"robot/pause", Pause>;
   /** The self-test's newest run, kept until the next (selftest.md) */
@@ -228,7 +228,7 @@ export declare const topics: {
   readonly room_activity: Topic<"room/activity", RoomActivity>;
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
   readonly room_presence: Topic<"room/presence", RoomPresence>;
-  /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
+  /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
   readonly room_state: Topic<"room/state", RoomState>;
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
@@ -236,17 +236,17 @@ export declare const topics: {
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
-  /** lamp-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
+  /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   readonly skills_events: Topic<"skills/events", SkillEvent>;
-  /** `lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no ho… */
+  /** `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… */
   readonly skills_holds: Topic<"skills/holds", unknown>;
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   readonly skills_tasks: Topic<"skills/tasks", SkillTask>;
-  /** Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. */
+  /** Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. */
   readonly skills_tools: Topic<"skills/tools", SkillTools>;
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   readonly speaker_audio: Topic<"speaker/audio", { audio: Audio; pcm_b64: string }>;
@@ -316,7 +316,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** One snapshot of the moment from lamp-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking`… */
+  /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   readonly world_state: Topic<"world/state", WorldState>;
 };
 
@@ -354,7 +354,7 @@ export declare const services: {
   readonly skills_call: Service<"skills/call", { name?: string; args?: Record<string, unknown> }, { ok?: boolean; result?: Record<string, unknown>; [key: string]: unknown }>;
   /** Check a skill folder, installing nothing. */
   readonly skills_check: Service<"skills/check", { name?: string; files?: Record<string, unknown> }, { ok?: boolean; said?: string; [key: string]: unknown }>;
-  /** The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. */
+  /** The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. */
   readonly skills_list: Service<"skills/list", Record<string, never>, { ok?: boolean; skills?: unknown[]; [key: string]: unknown }>;
   /** Put a skill folder on the lamp, as a skill pushed from the developer kit. */
   readonly skills_push: Service<"skills/push", { name?: string; files?: Record<string, unknown> }, { ok?: boolean; skill?: Record<string, unknown>; [key: string]: unknown }>;
@@ -366,7 +366,7 @@ export declare const services: {
   readonly tasks_call: Service<"tasks/call", { op?: string; [key: string]: unknown }, { ok?: boolean; targets?: unknown[]; [key: string]: unknown }>;
   /** Ask the voice's chat model one question, with the lamp's credential added on the lamp. */
   readonly think_fast: Service<"think/fast", { prompt?: string; system?: string | null; persona?: boolean }, { text?: string; [key: string]: unknown }>;
-  /** Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`sdk/bridge/src/slow.rs`). */
+  /** Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). */
   readonly think_slow: Service<"think/slow", { task?: string; say?: boolean }, { task_id?: string; store?: string; [key: string]: unknown }>;
   /** Say something. */
   readonly voice_say: Service<"voice/say", { text?: string; exact?: boolean; priority?: unknown; expires_in_ms?: number; quiet?: boolean; skill?: string; cue?: string }, { outcome?: string; [key: string]: unknown }>;

@@ -496,6 +496,22 @@ async fn tools(folder: &Path) -> Result<Value, String> {
     }
 }
 
+fn matches_stream(requested: &Path, configured: &Path) -> bool {
+    if requested.as_os_str() == configured.as_os_str() {
+        return true;
+    }
+    // Never normalize separators, dot components, or arbitrary --run overrides.
+    fn suffix(path: &Path) -> Option<&str> {
+        path.to_str()?.strip_prefix("/run/")
+    }
+    let (Some(asked), Some(actual)) = (suffix(requested), suffix(configured)) else {
+        return false;
+    };
+    [("lampos-", "pai-"), ("pai-", "lampos-")].iter().any(|(a, b)| {
+        matches!((asked.strip_prefix(a), actual.strip_prefix(b)), (Some(x), Some(y)) if x == y)
+    })
+}
+
 /// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to one of
 /// the kit's stream sockets ([`Sockets::streams`], named exactly: any other
 /// path is refused before anything connects), and every reply line until it
@@ -513,10 +529,9 @@ async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<V
         return Err("path is the socket's absolute path".into());
     }
     let streams = sockets.streams();
-    if !streams
-        .iter()
-        .any(|stream| stream.as_os_str() == path.as_os_str())
-    {
+    // Resolve a release-old spelling only to an exact, configured stream.
+    // Always dial the configured path, never a path supplied by a client.
+    let Some(path) = streams.iter().find(|stream| matches_stream(path, stream)) else {
         let named: Vec<String> = streams
             .iter()
             .map(|stream| stream.display().to_string())
@@ -526,7 +541,7 @@ async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<V
             path.display(),
             named.join(", ")
         ));
-    }
+    };
     let line = match request.get("line") {
         Some(Value::String(text)) => text.clone().into_bytes(),
         Some(value) => value.to_string().into_bytes(),
@@ -618,6 +633,22 @@ mod tests {
                 "skills/remove",
             ]
         );
+    }
+
+    #[test]
+    fn old_socket_names_resolve_only_to_the_configured_product_stream() {
+        let actual = Path::new("/run/pai-schedule/call.sock");
+        let old = Path::new("/run").join(format!("{}schedule/call.sock", "lampos-"));
+        assert!(matches_stream(&old, actual));
+        assert!(matches_stream(actual, &old));
+        for bad in [
+            "/run/pai-schedule/./call.sock",
+            "/run/pai-schedule/../pai-skills/call.sock",
+            "/run/pai-schedule//call.sock",
+            "/tmp/pai-schedule/call.sock",
+        ] {
+            assert!(!matches_stream(Path::new(bad), &old));
+        }
     }
 
     #[test]
