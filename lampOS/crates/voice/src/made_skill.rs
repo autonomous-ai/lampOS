@@ -13499,7 +13499,10 @@ const MANNERS_BEGIN: &str = " It starts on its own";
 /// content in the language of the conversation, every part of it (what it
 /// does, when, and what it uses or reads: with no spoken yes, the only
 /// read-back the person hears; Thirteen's and App Only's P2 on #6032),
-/// the skill's name and any service's name kept as written and nothing
+/// the skill's name, any service's name and the quoted words that start
+/// it kept as written, every word (#10680: on lamp-74ff, 15 Dec, the
+/// model said back only the person's "party" for the kept "party time"),
+/// and nothing
 /// added (the owner, 10 Nov:
 /// "đồng bộ luôn"; a fixed English line said as it is, "Say exactly",
 /// was English to a person speaking Vietnamese). The model is the voice
@@ -13510,7 +13513,8 @@ pub fn in_their_language(line: &str) -> String {
     format!(
         "{ALREADY_DONE}Tell the person this, in the language of the conversation, every part \
          of it, leaving nothing out: what the skill does, when, and what it uses or reads. Keep \
-         the skill's name and any service's name as written, and add nothing else: \"{line}\""
+         the skill's name, any service's name and the quoted words that start it as written, \
+         every word, and add nothing else: \"{line}\""
     )
 }
 
@@ -18640,7 +18644,10 @@ light = { colour = "green", level = 3, for = "20s" }
                 "{ALREADY_DONE}Tell the person this, in the language of the conversation"
             )) && told.contains("every part of it, leaving nothing out")
                 && told.contains("what the skill does, when, and what it uses or reads")
-                && told.contains("Keep the skill's name and any service's name as written")
+                && told.contains(
+                    "Keep the skill's name, any service's name and the quoted words that start \
+                     it as written, every word"
+                )
                 && told.contains("add nothing else")
                 && told.ends_with(&format!(": \"{line}\"")),
             "{told}"
