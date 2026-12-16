@@ -4707,6 +4707,10 @@ the copies under the old names and checks both inventories, per-person
 memory, face and reminder proofs before reversing the units. Deleted data
 stays absent. Only the memory and face backups may have changed through
 selective forgetting. Interrupted copies restart from the pinned source.
+A store first created after the switch may need an old parent directory.
+The journal pins each missing parent before publishing it, parent first,
+with mode 0755 (0700 for `/var/lib/lampos-setup`). Retry checks its identity
+and mode. Existing parents retain their permissions.
 Interrupted replacements resume by inode and seal. An unreadable database,
 insufficient space or a changed source during replay keeps writers fenced.
 The job never substitutes an unverified backup. The offline comparison

@@ -65,6 +65,8 @@ struct Journal {
     items: Vec<Item>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prior: Option<Vec<Item>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    legacy_parents: std::collections::BTreeMap<String, (u64, u64)>,
 }
 
 fn id(path: &Path) -> Result<Option<(u64, u64)>, String> {
@@ -342,6 +344,7 @@ fn stage_with_space(
         people: people_at(root, true, &secret)?,
         items,
         prior: None,
+        legacy_parents: Default::default(),
     };
     let work = scratch(root, sequence);
     if id(&work)?.is_some() {

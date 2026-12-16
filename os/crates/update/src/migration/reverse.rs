@@ -3,8 +3,29 @@
 //! passes the same inventory, person and reminder checks as a forward copy.
 use super::*;
 use crate::private_stores::{Plan, valid_pair};
+use std::os::unix::fs::PermissionsExt;
 
 const BAD: &str = "reverse migration evidence changed";
+
+// The store pair fixes every eligible ancestor. Never create a system
+// directory or follow a path chosen solely by a receipt.
+fn parent_mode(name: &str) -> Result<u32, String> {
+    match name {
+        "var/lib/lampos-setup" => Ok(0o700),
+        "etc/lampOS"
+        | "etc/lampos"
+        | "etc/lampOS/body"
+        | "etc/lampOS/policy"
+        | "etc/lampOS/setup"
+        | "etc/lampOS/skills"
+        | "opt/lampOS"
+        | "var/lib/lampOS"
+        | "etc/systemd/system/lamp-peek.service.d"
+        | "etc/systemd/system/lamp-cmedia-speaker.service.d"
+        | "etc/systemd/system/lamp-control.service.d" => Ok(0o755),
+        _ => Err(BAD.into()),
+    }
+}
 
 impl Phase {
     pub(super) fn returning(self) -> bool {
@@ -21,6 +42,63 @@ impl Journal {
                 && items.windows(2).all(|w| w[0].old < w[1].old)
         };
         self.graph.is_some() && valid(&self.items) && self.prior.as_deref().is_some_and(valid)
+    }
+
+    fn plan_parents(&mut self, root: &Path, old: &str, volume: u64) -> Result<(), String> {
+        let owner = fs::symlink_metadata(root).map_err(|_| BAD)?.uid();
+        let mut parent = PathBuf::new();
+        for part in Path::new(old).parent().ok_or(BAD)? {
+            parent.push(part);
+            match fs::symlink_metadata(root.join(&parent)) {
+                Ok(m)
+                    if m.is_dir()
+                        && m.dev() == volume
+                        && m.uid() == owner
+                        && m.mode() & 0o022 == 0 => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    let name = parent.to_str().ok_or(BAD)?;
+                    parent_mode(name)?;
+                    self.legacy_parents.insert(name.into(), (0, 0));
+                }
+                _ => return Err(BAD.into()),
+            }
+        }
+        Ok(())
+    }
+
+    // Parent before child in map order. The inode and exact mode are
+    // durable before publication, including under a restrictive umask.
+    fn publish_parents(
+        &self,
+        root: &Path,
+        back: &Path,
+        cut: &mut impl FnMut(&str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        for (n, (name, expected)) in self.legacy_parents.iter().enumerate() {
+            let mode = parent_mode(name)?;
+            if !self
+                .items
+                .iter()
+                .any(|item| Path::new(&item.old).starts_with(name))
+            {
+                return Err(BAD.into());
+            }
+            let slot = back.join(format!("parent-{n}"));
+            let dir = rooted(root, name)?;
+            match (id(&slot)?, id(&dir)?) {
+                (Some(found), None) if found == *expected => {
+                    publish(&slot, &dir)?;
+                    cut("parent")?;
+                }
+                (None, Some(found)) if found == *expected => (),
+                _ => return Err(BAD.into()),
+            }
+            let meta = fs::symlink_metadata(&dir).map_err(|_| BAD)?;
+            if !meta.is_dir() || meta.mode() & 0o7777 != mode {
+                return Err(BAD.into());
+            }
+        }
+        Ok(())
     }
 
     fn check_source(&self, root: &Path) -> Result<(), String> {
@@ -50,9 +128,9 @@ impl Journal {
         let mut inodes = 4u64;
         for (old, new) in live.paths() {
             let src = rooted(root, new)?;
-            let dst = rooted(root, old)?;
+            self.plan_parents(root, old, volume)?;
             let staged = id(&src)?.ok_or(BAD)?;
-            if staged.0 != volume || id(dst.parent().ok_or(BAD)?)?.ok_or(BAD)?.0 != volume {
+            if staged.0 != volume {
                 return Err(BAD.into());
             }
             let store = copy::store(old);
@@ -78,6 +156,9 @@ impl Journal {
         {
             return Err(BAD.into());
         }
+        let count = self.legacy_parents.len() as u64;
+        inodes = inodes.checked_add(count).ok_or(BAD)?;
+        bytes = bytes.checked_add(count * 4096).ok_or(BAD)?;
         let space = unix::statvfs(work).map_err(|_| BAD)?;
         if space.f_bavail.saturating_mul(space.f_frsize) < bytes || space.f_favail < inodes {
             return Err("insufficient room for reverse copy".into());
@@ -159,6 +240,17 @@ pub(in crate::migration) fn run(
             item.original = id(&slot)?.ok_or(BAD)?;
             cut("copied")?;
         }
+        for (n, (name, identity)) in j.legacy_parents.iter_mut().enumerate() {
+            let slot = back.join(format!("parent-{n}"));
+            let mode = parent_mode(name)?;
+            fs::DirBuilder::new()
+                .mode(mode)
+                .create(&slot)
+                .and_then(|()| fs::set_permissions(&slot, fs::Permissions::from_mode(mode)))
+                .and_then(|()| records::sync_folder(&slot))
+                .map_err(|_| BAD)?;
+            *identity = id(&slot)?.ok_or(BAD)?;
+        }
         records::sync_folder(&back).map_err(|_| BAD)?;
         j.check_source(root)?;
         j.phase = Phase::Replacing;
@@ -167,6 +259,7 @@ pub(in crate::migration) fn run(
     }
     if j.phase == Phase::Replacing {
         id(&back)?.ok_or(BAD)?;
+        j.publish_parents(root, &back, &mut cut)?;
         // Park *all* previous roots, including those deleted on the live
         // side. Only a recorded identity may occupy either side of a move.
         for (n, item) in j.prior.as_ref().ok_or(BAD)?.iter().enumerate() {
@@ -211,6 +304,7 @@ pub(in crate::migration) fn run(
     j.verify(root, true)?;
     clear(&back)?;
     cut("pruned")?;
+    j.legacy_parents.clear();
     j.prior = None;
     j.phase = Phase::Restoring;
     j.save(root)
@@ -238,6 +332,8 @@ mod tests {
             fs::remove_dir_all(state.join("pai/voice")).unwrap();
             fs::remove_file(state.join("pai-memory/everyone/kept.jsonl")).unwrap();
             fs::create_dir(state.join("pai-peek")).unwrap();
+            fs::create_dir(state.join("pai-setup")).unwrap();
+            fs::write(state.join("pai-setup/done"), b"yes").unwrap();
             fs::write(state.join("pai-memory/new"), b"latest").unwrap();
             let mut count = 0;
             let result = run(&root, 17, false, |_| {
@@ -262,6 +358,11 @@ mod tests {
             assert!(!state.join("lampOS/voice").exists());
             assert!(!state.join("lampos-memory/everyone/kept.jsonl").exists());
             assert!(state.join("lampos-peek").is_dir());
+            assert_eq!(
+                fs::metadata(state.join("lampos-setup")).unwrap().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(fs::read(state.join("lampos-setup/done")).unwrap(), b"yes");
             assert_eq!(
                 fs::read(state.join("lampos-memory/new")).unwrap(),
                 b"latest"
@@ -326,6 +427,31 @@ mod tests {
         run(&root, 17, false, |_| Ok(())).unwrap();
         expected.verify(&root, &root, &[7; 32]).unwrap();
         assert!(!state.join("lampos-memory/everyone/kept.jsonl").exists());
+    }
+
+    #[test]
+    fn interrupted_parent_rejects_a_substituted_directory_or_changed_mode() {
+        let (_dir, root) = committed();
+        let source = root.join("etc/pai/setup");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("display-name"), b"after").unwrap();
+        let parent = root.join("etc/lampOS/setup");
+        let cut = run(&root, 17, false, |step| {
+            if step == "parent" && parent.exists() {
+                return Err("cut".into());
+            }
+            Ok(())
+        });
+        assert_eq!(cut.unwrap_err(), "cut");
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(run(&root, 17, false, |_| Ok(())).is_err());
+        fs::rename(&parent, parent.with_extension("saved")).unwrap();
+        fs::create_dir(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(run(&root, 17, false, |_| Ok(())).is_err());
+        assert!(!parent.join("display-name").exists());
+        assert!(source.join("display-name").exists());
+        assert!(settled(&root).is_err());
     }
 
     #[test]

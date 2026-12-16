@@ -983,9 +983,24 @@ mod tests {
         let root = &job.fence.root;
         let state = root.join("var/lib");
         fs::write(state.join("pai-control/choice"), b"changed").unwrap();
-        fs::create_dir_all(root.join("opt/lampOS")).unwrap();
+        fs::create_dir_all(root.join("etc/pai/setup")).unwrap();
+        fs::write(root.join("etc/pai/setup/display-name"), b"after").unwrap();
+        assert!(!root.join("etc/lampOS/setup").exists());
         fs::create_dir_all(root.join("opt/pai/apps")).unwrap();
         fs::write(root.join("opt/pai/apps/example"), b"installed").unwrap();
+        job.fence.rearm(&mut manager).unwrap();
+        let setup = root.join("etc/lampOS/setup");
+        let err = transaction::reverse::run(root, 17, false, |point| {
+            if point == "parent" && setup.exists() {
+                return Err("cut".into());
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(err, "cut");
+        let ino = fs::metadata(&setup).unwrap().ino();
+        assert!(job.fence.armed().is_ok());
+        assert!(!setup.join("display-name").exists());
         job.restore_inner(
             &mut manager,
             || {
@@ -1000,6 +1015,10 @@ mod tests {
                     b"installed"
                 );
                 assert!(!state.join("pai-control").exists());
+                let meta = fs::metadata(&setup).unwrap();
+                assert_eq!(meta.ino(), ino);
+                assert_eq!(meta.mode() & 0o777, 0o755);
+                assert_eq!(fs::read(setup.join("display-name")).unwrap(), b"after");
                 Ok(())
             },
             true,

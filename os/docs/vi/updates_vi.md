@@ -310,7 +310,11 @@ rồi đối chiếu hai danh mục, bộ nhớ, khuôn mặt và lời nhắc t
 trước khi đổi lại dịch vụ. Dữ liệu đã xóa vẫn vắng mặt. Chỉ bản dự phòng
 bộ nhớ và khuôn mặt được phép thay đổi khi quên một người. Nếu gián đoạn,
 tác vụ sao chép lại từ nguồn đã xác minh hoặc tiếp tục thay thế theo inode
-và mã kiểm tra. Nếu không đọc được cơ sở dữ liệu, thiếu chỗ hoặc nguồn
+và mã kiểm tra. Kho mới có thể cần thư mục cha bên tên cũ. Tác vụ ghi
+định danh thư mục còn thiếu vào nhật ký rồi đặt thư mục cha trước với
+quyền 0755 (0700 cho `/var/lib/lampos-setup`). Khi thử lại, tác vụ kiểm
+tra định danh và quyền, giữ nguyên quyền của thư mục có sẵn.
+Nếu không đọc được cơ sở dữ liệu, thiếu chỗ hoặc nguồn
 thay đổi khi thử lại, tác vụ vẫn chặn ghi và không dùng bản dự phòng chưa
 xác minh. Bài kiểm tra ngoại tuyến vẫn đòi hỏi khớp biên nhận ban đầu.
 
