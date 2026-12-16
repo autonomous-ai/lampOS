@@ -497,6 +497,21 @@ nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật ha
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
 
+Mỗi lệnh gọi ký ức chờ tối đa 1,5 s (`tools::ASK_DEADLINE`), trừ một `recall`
+(#11006): trên tuyến thứ hai, một lượt nói đã nói hoặc sắp nói câu chờ "Let me
+check." trong lúc recall chậm (câu chờ luôn bật, không có biến môi trường:
+`second_provider/worker.rs` `saying_while_recalling(true)`) chờ recall đó tới
+giới hạn sẵn có của vòng đầu khi đã có gì được nói (`CUE_AFTER` cộng giới hạn
+sau âm chờ, 8,5 s từ lúc người nói xong), không phải 1,5 s (trên Kai, 16/12,
+cùng một câu hỏi lần đầu được trả lời trong 1.143 ms, lần sau bị cắt ở 1.500 ms
+khi đèn đang bận). Quá giới hạn đó, mô hình được báo ký ức không trả lời
+(`remember::gone`), không bao giờ là kết quả rỗng. Chưa có câu chờ nào nói hoặc
+sắp nói thì recall vẫn bị cắt ở 1,5 s như cũ (`tools::recall_waits_until`,
+`tools::deadline_for`). Người nói chen vào, lệnh dừng hay tắt tiếng bỏ lượt đó,
+nhưng recall vẫn đọc ký ức, vốn phục vụ từng client một, tới giới hạn đó, nên
+lần tìm được kể của lượt kế có thể bị cắt và báo ký ức tìm chậm
+(`remember::HITS_SLOW_NOTE`).
+
 Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
 nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ

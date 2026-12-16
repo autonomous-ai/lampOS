@@ -63,14 +63,18 @@ The legacy Voice path has a 300 ms initial kept-note budget and a 1.5 s
 tool budget. The opt-in client below gives each new session a 300 ms note
 acquisition budget and each explicit call 1.5 s, but for one `recall`:
 on the second route, a spoken turn that says its "Let me check." line over
-a slow recall (`LAMP_RECALL_CHECKING_LINE`, said or due) waits for that
-recall up to the bound a first round has once something was said
+a slow recall (said or due; the line is always on, no environment
+variable: `second_provider/worker.rs` `saying_while_recalling(true)`)
+waits for that recall up to the bound a first round has once something was said
 (`CUE_AFTER` plus the bound after the wait's sound, 8.5 s from the words),
 not 1.5 s (#11006: on Kai, 16 Dec, the same question answered in 1,143 ms
 once and was cut at 1,500 ms under load the next time). Past that bound
 the model is told memory is not answering (`remember::gone`), never an
 empty result. With no line said or due the recall is cut at 1.5 s as
-before (`tools::recall_waits_until`, `tools::deadline_for`). The original store's
+before (`tools::recall_waits_until`, `tools::deadline_for`). A cut-in, stop
+or mute drops the turn, but the recall goes on reading the memory, which
+serves one client at a time, up to that bound, so the next turn's told
+search may be cut and report memory slow (`remember::HITS_SLOW_NOTE`). The original store's
 development target was below 50 ms p95 for reads through the Unix socket
 with 6,000 exchanges. First
 use, repeated reads, import, reopen and a pending model job are measured
