@@ -631,7 +631,7 @@ mod tests {
         let root = scratch("own-unmade");
         let mut check = lamp(&root, Path::new("/etc/pai/voice/own"));
         let unit = check.unit().unwrap();
-        assert_eq!(unit.configuration_directories, ["lampOS/voice/own"]);
+        assert_eq!(unit.configuration_directories, ["pai/voice/own"]);
         let result = judge(
             Some(&unit),
             |path| match path.to_str().unwrap() {
