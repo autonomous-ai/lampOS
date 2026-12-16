@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Tests for air-trace.sh with no lamp: a stand-in ssh runs the lamp's side here, and a stand-in lamp-bus records a
+# Tests for air-trace.sh with no lamp: a stand-in ssh runs the lamp's side here, and a stand-in pai-bus records a
 # made-up air/state (80, then 400 from 5.5 s in), voice/state and (for dusty-air) a face. The case folder it writes
 # is checked, for smoky-air and dusty-air, and that nothing is left of the lamp's temp folder, the recording or its
 # raw copy on the Mac; and that a case that cannot be written keeps the raw recording, on the Mac and the lamp, and
-# exits nonzero. With LAMP_SKILLS=PATH (a built lamp-skills), each written case, its verdict filled in as
-# none = true, is also run by `lamp-skills test`.
+# exits nonzero. With LAMP_SKILLS=PATH (a built pai-skills), each written case, its verdict filled in as
+# none = true, is also run by `pai-skills test`.
 # Run: os/tools/air-trace-test.sh   (about 45 s)
 set -uo pipefail
 
 SCRIPT=$(cd "$(dirname "$0")" && pwd)/air-trace.sh
 REAL_SKILLS=$(cd "$(dirname "$0")/../../skills" && pwd)
 T=$(mktemp -d)
-trap 'pkill -f "$T/bin/lamp-bus" 2>/dev/null; rm -rf "$T"' EXIT
+trap 'pkill -f "$T/bin/pai-bus" 2>/dev/null; rm -rf "$T"' EXIT
 fails=0
 check() { # check WHAT CONDITION...
   local what=$1; shift
@@ -25,22 +25,22 @@ cat >"$T/bin/ssh" <<'STAND_IN'
 echo "$*" >>"$FAKE_DIR/ssh.args"
 exec "$@"
 STAND_IN
-# lamp-bus record DIR TOPIC... --seconds S: a declaration a topic, then air/state each 0.5 s until killed.
-cat >"$T/bin/lamp-bus" <<'STAND_IN'
+# pai-bus record DIR TOPIC... --seconds S: a declaration a topic, then air/state each 0.5 s until killed.
+cat >"$T/bin/pai-bus" <<'STAND_IN'
 #!/usr/bin/env python3
 import base64, json, os, sys, time
 args = sys.argv[1:]
 assert args[0] == "record", args
 dir, topics = args[1], args[2:args.index("--seconds")]
 seconds = float(args[args.index("--seconds") + 1])
-types = {"air/state": "lamp_msgs/AirState", "voice/state": "lamp_msgs/VoiceState", "humans/faces/tracked": "lamp_msgs/Faces"}
+types = {"air/state": "pai_msgs/AirState", "voice/state": "pai_msgs/VoiceState", "humans/faces/tracked": "pai_msgs/Faces"}
 files = {t: open(os.path.join(dir, t.replace("/", "_") + ".jsonl"), "a") for t in topics}
 def put(topic, line):
     files[topic].write(json.dumps(line, separators=(",", ":")) + "\n")
     files[topic].flush()
 def msg(topic, seq, payload):
     at = time.time()
-    put(topic, {"header": {"topic": topic, "kind": "latest", "enc": "json", "type": types[topic], "source": "lamp-air",
+    put(topic, {"header": {"topic": topic, "kind": "latest", "enc": "json", "type": types[topic], "source": "pai-air",
                            "boot": "0123456789abcdef", "seq": seq, "at_us": int(time.monotonic() * 1e6),
                            "at_unix_ms": int(at * 1000)},
                 "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode()})
@@ -61,7 +61,7 @@ while time.time() < end:
                            "pm2_5": pm, "pm4_0": pm * 1.05, "temperature": 38.0})
     time.sleep(0.5)
 STAND_IN
-chmod +x "$T/bin/ssh" "$T/bin/lamp-bus"
+chmod +x "$T/bin/ssh" "$T/bin/pai-bus"
 
 skills_copy() { # a fresh copy of smoky-air's and dusty-air's tests to write into
   rm -rf "$T/skills" && mkdir -p "$T/skills" && cp -R "$REAL_SKILLS/smoky-air" "$REAL_SKILLS/dusty-air" "$T/skills/"
@@ -69,12 +69,12 @@ skills_copy() { # a fresh copy of smoky-air's and dusty-air's tests to write int
 run() { # run STDIN ARGS...: air-trace.sh against the stand-ins
   local input=$1; shift
   rm -f "$T/ssh.args"
-  printf "$input" | FAKE_DIR=$T LAMP_HOST=stand-in LAMP_SSH=$T/bin/ssh LAMP_BUS=$T/bin/lamp-bus \
+  printf "$input" | FAKE_DIR=$T LAMP_HOST=stand-in LAMP_SSH=$T/bin/ssh LAMP_BUS=$T/bin/pai-bus \
     AIR_REMOTE_TMP=$T/lamp-tmp AIR_SKILLS_DIR=$T/skills AIR_PRE_S=3 AIR_POST_S=5 AIR_FIRST_S=4 AIR_LINGER_S=${LINGER:-1} \
     PLAYED_OUT=$T/out "$SCRIPT" "$@" >"$T/stdout" 2>&1
 }
 lamp_tmp_empty() { [ -z "$(ls -A "$T/lamp-tmp")" ]; }
-no_recorder() { sleep 0.3; ! pgrep -f "$T/bin/lamp-bus record" >/dev/null; }
+no_recorder() { sleep 0.3; ! pgrep -f "$T/bin/pai-bus record" >/dev/null; }
 no_raw_left() { [ -z "$(ls -d "$T"/out/air-trace/*.raw 2>/dev/null)" ]; }
 only_lamp_bus_commands() { # every command on the "lamp" is the side's own sh, with one of its commands
   ! grep -vE '^sh -s -- (check|start|count|stop|fetch|clean) ' "$T/ssh.args"
@@ -116,10 +116,10 @@ check "only the side's commands ran on the lamp" only_lamp_bus_commands
 check "a log written" [ -n "$(ls "$T/out/air-trace/" 2>/dev/null)" ]
 check "the raw recording on the Mac is removed once the case is written" no_raw_left
 if [ -n "${LAMP_SKILLS:-}" ]; then
-  check "lamp-skills fails it while the verdict is open" bash -c "! '$LAMP_SKILLS' test '$T/skills/smoky-air' >/dev/null 2>&1"
+  check "pai-skills fails it while the verdict is open" bash -c "! '$LAMP_SKILLS' test '$T/skills/smoky-air' >/dev/null 2>&1"
   printf 'none = true\n' >>"$C/expect.toml"
   "$LAMP_SKILLS" test "$T/skills/smoky-air" >"$T/skills.out" 2>&1
-  check "lamp-skills reads the case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
+  check "pai-skills reads the case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
 fi
 
 # 3. A folder with a recording is kept.
@@ -173,7 +173,7 @@ check "and the raw recording on the Mac" no_raw_left
 if [ -n "${LAMP_SKILLS:-}" ]; then
   printf 'none = true\n' >>"$C/expect.toml"
   "$LAMP_SKILLS" test "$T/skills/dusty-air" >"$T/skills.out" 2>&1
-  check "lamp-skills reads the dusty-air case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
+  check "pai-skills reads the dusty-air case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
 fi
 
 # 9. A case that cannot be written (its tests folder read-only): the raw recording is kept, on the Mac and on the

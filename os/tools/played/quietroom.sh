@@ -1,5 +1,5 @@
 #!/bin/zsh
-# The quiet-room scene for LAMP_SAME_VOICE_CALLER_ONLY (#2650/#2663, the first builder on #2650 at 01:11): the
+# The quiet-room scene for PAI_SAME_VOICE_CALLER_ONLY (#2650/#2663, the first builder on #2650 at 01:11): the
 # two-person scenes make the room busy by themselves, so the quiet-room rule the switch works with never comes into
 # play. Here each trial is one caller's named question, then one line of a second voice that is a statement not for
 # the lamp, said inside the conversation's window; trials are spaced past the busy-room count (two lines left

@@ -4,16 +4,16 @@
 # the stand-in "makes" it, answering with a fixed skill (stand-up-nudge: once an hour while the voice rests, a warm
 # breath of the light, asked of the Policy as a nudge; a made skill may use the light and the head only, never
 # speech). The lamp keeps it and asks "Shall I put it on the lamp?"; the script answers. Nothing reaches a real
-# Harness or agent: lamp-tasks gets lamp-tasks-harness-fixture as its Harness (stand-in.sh) and a targets file for
-# the run, one alias, the voice's own, on the fixture's machine; the voice gets LAMP_MAKE_SKILL=on. All through /run
+# Harness or agent: pai-tasks gets pai-tasks-harness-fixture as its Harness (stand-in.sh) and a targets file for
+# the run, one alias, the voice's own, on the fixture's machine; the voice gets PAI_MAKE_SKILL=on. All through /run
 # drop-ins put back when this ends (and by a reboot), with stand-up-nudge and any other skill this run put on removed.
-# The voice's made skills (/var/lib/lampOS/voice/made-skills) and its told news (tasks-told) are saved first, in
+# The voice's made skills (/var/lib/pai/voice/made-skills) and its told news (tasks-told) are saved first, in
 # /usr/local/lib/played-make-skill-saved (outside the stand-in's folder, which `out` and the lamp's guard remove); each
 # arm starts from the saved made skills, so an ask left by one arm is never answered by the next, and both are put
-# back when it ends, with lamp-voice stopped (so it writes neither while they are), checked entry by entry, each
+# back when it ends, with pai-voice stopped (so it writes neither while they are), checked entry by entry, each
 # folder and each file's SHA-256, against the saved copy, which only then is removed. A put-back that fails or
 # differs exits 8 and keeps the copy, printing its path; the lamp's guard (a Mac that never came back) runs the same
-# put-back first, with lamp-voice stopped too. Neither puts anything back unless the stop worked, and both start it
+# put-back first, with pai-voice stopped too. Neither puts anything back unless the stop worked, and both start it
 # again straight after, the put-back passed or not. The copy is made in $SAVED.part and renamed into place only once
 # whole, so a save cut short is never taken for a copy. A copy left by an earlier run, or a save cut short, stops
 # the next one before any change (exit 3), saying how to recover.
@@ -21,20 +21,20 @@
 #
 #   LAMP_HOST=<lamp> os/tools/played/make-skill.sh LABEL FIXTURE [yes|no|both]
 #
-# FIXTURE: an ARM64 lamp-tasks-harness-fixture (from a lampOS ARM64 run's artifact). TASKS=PATH (optional): an ARM64
-# lamp-tasks from the same build, for a lamp whose own is older (as calendar.sh).
+# FIXTURE: an ARM64 pai-tasks-harness-fixture (from a lampOS ARM64 run's artifact). TASKS=PATH (optional): an ARM64
+# pai-tasks from the same build, for a lamp whose own is older (as calendar.sh).
 # Each arm prints PASS or FAIL: asked to confirm (the lamp's own question before a hand-over, answered "Yes, please."
 # once it has played; passed too when it offers at once), offered (make_skill), handed over (the stand-in's `new`),
 # the answer read (its `show`), made (the voice keeps the skill, its SHA-256), asked to put it on, and then:
 # - yes ("Yes, go ahead.", a plain yes: the voice puts it on only at one, `known_faces::plain_agreement`, so never at
-#   "Yes, put it on."): nothing on before the yes, that SHA-256 put on, enabled (`lamp-skills list`), loaded by
-#   the running lamp-skills, and removed (`lamp-skills remove`, gone from the list);
+#   "Yes, put it on."): nothing on before the yes, that SHA-256 put on, enabled (`pai-skills list`), loaded by
+#   the running pai-skills, and removed (`pai-skills remove`, gone from the list);
 # - no ("No, not now."): nothing put on within 30 s, and the list unchanged.
 # PLAYS SOUND IN THE ROOM. About 4 minutes an arm. Needs `sudo -n` on the lamp and its voice quiet for 45 s. Not
 # between 12:00 and 14:00 on weekdays, when the office rests. Bash 3.2 (macOS's) or later.
-# With MAKE_FROM=app (#2813), the ask comes as the owner's app sends it, typed: CLOUD=PATH, an ARM64 lamp-cloud from the
-# same build, is put beside the stand-in, and its `make-skill make|made`, run as lampos (lamp-cloud's own user, so the
-# socket's group is what lets it in), asks lamp-voice's app-make socket with the very
+# With MAKE_FROM=app (#2813), the ask comes as the owner's app sends it, typed: CLOUD=PATH, an ARM64 pai-cloud from the
+# same build, is put beside the stand-in, and its `make-skill make|made`, run as pai (pai-cloud's own user, so the
+# socket's group is what lets it in), asks pai-voice's app-make socket with the very
 # calls the app's skills.make and skills.made make, with
 # no spoken ask and no yes to the hand-over; the app's view is read back (`{"made": ...}`) as kept with the same SHA-256,
 # then on (yes arm) or still off (no arm). The lamp still asks aloud, and only the spoken yes puts it on.
@@ -45,7 +45,7 @@ set -u
 cd "$(dirname "$0")" || exit 9
 . ./settings.sh
 L=${1:?LABEL}
-FIXTURE=${2:?FIXTURE: an ARM64 lamp-tasks-harness-fixture}
+FIXTURE=${2:?FIXTURE: an ARM64 pai-tasks-harness-fixture}
 ARMS=${3:-both}
 case $ARMS in yes) ARMS="yes" ;; no) ARMS="no" ;; both) ARMS="yes no" ;; *) echo "usage: make-skill.sh LABEL FIXTURE [yes|no|both]" >&2; exit 2 ;; esac
 [ -f "$FIXTURE" ] || { echo "no file at $FIXTURE" >&2; exit 2; }
@@ -56,7 +56,7 @@ SAY=${SAY:-say}
 AFPLAY=${AFPLAY:-afplay}
 RATE=${LAMP_SAY_RATE:-185}
 # Seconds between reads of the lamp while a check waits (MAKE_POLL). Each read is an ssh and a sudo, and each leaves
-# lines in the lamp's journal: read every 1 to 2 s, an arm's long waits (40 to 120 s) pushed its own lamp-voice lines
+# lines in the lamp's journal: read every 1 to 2 s, an arm's long waits (40 to 120 s) pushed its own pai-voice lines
 # out of lamp-06c1's 5 MB journal in about 6 minutes (jarvis on #2811, j0239). A wait reads at its start, every POLL,
 # and once more at its deadline.
 POLL=${MAKE_POLL:-5}
@@ -66,14 +66,14 @@ POLL=${MAKE_POLL:-5}
 ANSWER_POLL=${MAKE_ANSWER_POLL:-1}
 OUT="$PLAYED_OUT/scenarios/make-skill-$L.txt"
 REMOTE=/usr/local/lib/played-stand-in   # /run may be noexec; this folder is removed when the run ends
-SKILLS=/opt/lampOS/skills/current/lamp-skills
-VOICE_DIR=${MAKE_VOICE_DIR:-/var/lib/lampOS/voice}
+SKILLS=/opt/pai/skills/current/pai-skills
+VOICE_DIR=${MAKE_VOICE_DIR:-/var/lib/pai/voice}
 SAVED=${MAKE_SAVED:-/usr/local/lib/played-make-skill-saved}   # kept outside REMOTE: `out` and the guard remove REMOTE
 REQUEST="Hey Lamp, make me a skill that reminds me to stand up every hour."
 FROM=${MAKE_FROM:-voice}
 case $FROM in voice|app) ;; *) echo "make-skill.sh: MAKE_FROM is voice or app" >&2; exit 2 ;; esac
 APP_WORDS="a skill that reminds me to stand up every hour"
-[ "$FROM" = voice ] || [ -f "${CLOUD:-}" ] || { echo "make-skill.sh: MAKE_FROM=app needs CLOUD=PATH, an ARM64 lamp-cloud" >&2; exit 2; }
+[ "$FROM" = voice ] || [ -f "${CLOUD:-}" ] || { echo "make-skill.sh: MAKE_FROM=app needs CLOUD=PATH, an ARM64 pai-cloud" >&2; exit 2; }
 
 if [ "$(date +%u)" -le 5 ] && [ "$(date +%H)" -ge 12 ] && [ "$(date +%H)" -lt 14 ] && [ "${LAMP_PLAY_AT_LUNCH:-}" != yes ]; then
   echo "make-skill.sh: not between 12:00 and 14:00 local, when the office rests" >&2
@@ -90,11 +90,11 @@ lamp() { "$LAMP_SSH" "$@" </dev/null; }
 # both. A put-back first checks every path it would replace: only a plain file or folder, or one recorded absent and
 # so this run's, is ever removed. Each is then checked against the copy, its kind, every folder in it and each file's
 # SHA-256, and only a put-back of both that matches removes the copy. Anything else exits 1 and leaves the copy where
-# it is. The caller stops lamp-voice first, so it writes neither path meanwhile (El's P3 on #3889).
+# it is. The caller stops pai-voice first, so it writes neither path meanwhile (El's P3 on #3889).
 restore_script() {
   sed -e "s#@SAVED@#$SAVED#" -e "s#@VOICE@#$VOICE_DIR#" <<'EOF'
 #!/bin/sh
-# make-skill.sh's saved copy of lamp-voice's made skills and told news; `sh restore` puts both back.
+# make-skill.sh's saved copy of pai-voice's made skills and told news; `sh restore` puts both back.
 S=@SAVED@
 V=@VOICE@
 NAMES="made-skills tasks-told"
@@ -186,32 +186,32 @@ case $saved in *"entries "[0-9]*) ;; *) echo "restore: no whole manifest of $S; 
 EOF
 }
 voice_state() {  # save | reset | restore: the voice's made skills and told news, saved; made skills back as saved;
-                 # both, with lamp-voice stopped first
+                 # both, with pai-voice stopped first
   case $1 in
     save) restore_script | "$LAMP_SSH" "sudo -n sh -c 'mkdir -m 0700 $SAVED.part && cat > $SAVED.part/restore && sh $SAVED.part/restore save'" ;;
     reset) lamp "sudo -n sh $SAVED/restore reset" ;;
-    # lamp-voice writes both: stopped, so none of its writes lands while they are put back and checked (a false
+    # pai-voice writes both: stopped, so none of its writes lands while they are put back and checked (a false
     # differ, exit 8; El's P3 on #3889). Nothing needs it (no unit Requires or BindsTo it). The stop is required, and
     # proved: a stop that succeeded and then `is-active` printing exactly inactive, or failed (no process left: a stop
     # that timed out and killed it). A failed stop or any other answer (active, activating, deactivating, unknown,
     # nothing, a query error) puts nothing back and keeps the copy, a failure (Third's HOLDs on a8962558b and
     # b2d2dfb0b). Either way the same root shell on the lamp starts it again right after, and that shell ignores a
     # hang-up and a closed pipe, so an ssh or a Mac lost meanwhile never leaves the voice stopped (El's P3 on #3936).
-    restore) lamp "sudo -n sh -c 'trap \"\" HUP PIPE; rc=1; if systemctl stop lamp-voice; then st=\$(systemctl is-active lamp-voice 2>/dev/null); else st=\"not stopped\"; fi; case \"\$st\" in inactive | failed) sh $SAVED/restore; rc=\$? ;; *) echo \"restore: lamp-voice could not be stopped, so nothing was put back (its state: \${st:-no answer}); the copy in $SAVED is kept\" >&2 ;; esac; systemctl start lamp-voice; exit \$rc'" ;;
+    restore) lamp "sudo -n sh -c 'trap \"\" HUP PIPE; rc=1; if systemctl stop pai-voice; then st=\$(systemctl is-active pai-voice 2>/dev/null); else st=\"not stopped\"; fi; case \"\$st\" in inactive | failed) sh $SAVED/restore; rc=\$? ;; *) echo \"restore: pai-voice could not be stopped, so nothing was put back (its state: \${st:-no answer}); the copy in $SAVED is kept\" >&2 ;; esac; systemctl start pai-voice; exit \$rc'" ;;
   esac
 }
 
 lamp 'sudo -n true' || { echo "make-skill.sh: the lamp's user needs sudo -n" >&2; exit 2; }
-env=$(lamp 'systemctl show -p ActiveState -p Environment lamp-voice') || { echo "make-skill.sh: no answer from the lamp" >&2; exit 3; }
-case $env in *ActiveState=active*) ;; *) echo "make-skill.sh: lamp-voice is not active; nothing changed" >&2; exit 3 ;; esac
-case $env in *LAMP_TASKS_DIR=*) ;; *) echo "make-skill.sh: lamp-voice has no tasks part (LAMP_TASKS_DIR); nothing changed" >&2; exit 3 ;; esac
+env=$(lamp 'systemctl show -p ActiveState -p Environment pai-voice') || { echo "make-skill.sh: no answer from the lamp" >&2; exit 3; }
+case $env in *ActiveState=active*) ;; *) echo "make-skill.sh: pai-voice is not active; nothing changed" >&2; exit 3 ;; esac
+case $env in *PAI_TASKS_DIR=*) ;; *) echo "make-skill.sh: pai-voice has no tasks part (PAI_TASKS_DIR); nothing changed" >&2; exit 3 ;; esac
 # The product unit sets the switch on (fourteen-P15): on is taken as it is. Any other value is someone's own
 # setting, which this run never overrides (Seventh's P2 on #4567).
-not_on() {  # NAME: lamp-voice's unit sets NAME, to something other than on
+not_on() {  # NAME: pai-voice's unit sets NAME, to something other than on
   printf '%s\n' "$env" | tr ' ' '\n' | sed 's/^Environment=//' | grep -E "^$1=" | grep -q -v -x "$1=on"
 }
-not_on LAMP_MAKE_SKILL && { echo "make-skill.sh: LAMP_MAKE_SKILL is set on lamp-voice, and not to on; nothing changed" >&2; exit 3; }
-lamp 'systemctl is-active -q lamp-skills-manage.socket' || { echo "make-skill.sh: the skills helper's socket is not active; nothing changed" >&2; exit 3; }
+not_on PAI_MAKE_SKILL && { echo "make-skill.sh: PAI_MAKE_SKILL is set on pai-voice, and not to on; nothing changed" >&2; exit 3; }
+lamp 'systemctl is-active -q pai-skills-manage.socket' || { echo "make-skill.sh: the skills helper's socket is not active; nothing changed" >&2; exit 3; }
 # The run's skill is removed on exit, so one already on is never the run's to take off. Only a list that succeeded
 # and is whole (its header first) says it is not on; any other answer stops here (Third's P2 on #3889).
 skills=$(lamp "sudo -n $SKILLS list") || { echo "make-skill.sh: the lamp's skills could not be listed (exit $?); nothing changed" >&2; exit 3; }
@@ -240,7 +240,7 @@ restore_script | "$LAMP_SSH" "sudo -n sh -s -- check" || { echo "make-skill.sh: 
 "$QUIET_GATE" 45 || { echo "make-skill.sh: the lamp is not quiet: nothing played" >&2; exit 3; }
 
 # The stand-in's answer: the two files of one small skill, as an agent asked for one writes them
-# (`lamp_voice::made_skill::files`), within what a made skill may use and through `lamp-skills pack`.
+# (`lamp_voice::made_skill::files`), within what a made skill may use and through `pai-skills pack`.
 SKILL_TOML='kind = "installable"
 version = "1.0.0"
 needs = ["light"]
@@ -290,15 +290,15 @@ echo "make-skill $L  $(date -u +%Y-%m-%dT%H:%M:%SZ)  arms: $ARMS  fixture $(shas
 trap 'lamp "sudo -n rm -rf $REMOTE"' EXIT
 "$LAMP_SSH" "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
 printf '%s\n' "$PLAN" | "$LAMP_SSH" "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
-SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_RESTORE=$SAVED/restore PLAYED_TARGET=auto PLAYED_VOICE_ENV=LAMP_MAKE_SKILL=on"
+SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_RESTORE=$SAVED/restore PLAYED_TARGET=auto PLAYED_VOICE_ENV=PAI_MAKE_SKILL=on"
 if [ -n "${TASKS:-}" ]; then
-  echo "lamp-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
-  "$LAMP_SSH" "sudo -n tee $REMOTE/lamp-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-tasks" < "$TASKS" || exit 9
-  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/lamp-tasks"
+  echo "pai-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
+  "$LAMP_SSH" "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
+  SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/pai-tasks"
 fi
 if [ "$FROM" = app ]; then
-  echo "lamp-cloud for this run: $(shasum -a 256 "$CLOUD" | cut -c1-12)" | tee -a "$OUT"
-  "$LAMP_SSH" "sudo -n tee $REMOTE/lamp-cloud >/dev/null && sudo -n chmod 0755 $REMOTE/lamp-cloud" < "$CLOUD" || exit 9
+  echo "pai-cloud for this run: $(shasum -a 256 "$CLOUD" | cut -c1-12)" | tee -a "$OUT"
+  "$LAMP_SSH" "sudo -n tee $REMOTE/pai-cloud >/dev/null && sudo -n chmod 0755 $REMOTE/pai-cloud" < "$CLOUD" || exit 9
 fi
 voice_state save || {
   lamp "sudo -n rm -rf $SAVED.part"   # a copy cut short is no copy, and nothing was changed
@@ -338,8 +338,8 @@ line() {  # VOICE TEXT: say it from this Mac's speaker, made once and kept
   echo "$(date +%H:%M:%S) PLAY $1: $2" | tee -a "$OUT"
   "$AFPLAY" "$f"
 }
-journal() {  # SINCE: the voice's, lamp-tasks' and lamp-skills' lines since then
-  lamp "sudo -n journalctl -u lamp-voice -u lamp-tasks -u lamp-skills --since @$1 --no-pager -o cat"
+journal() {  # SINCE: the voice's, pai-tasks' and pai-skills' lines since then
+  lamp "sudo -n journalctl -u pai-voice -u pai-tasks -u pai-skills --since @$1 --no-pager -o cat"
 }
 called() {  # OPERATION: how many times the stand-in was called with it so far, one number
   local n
@@ -348,11 +348,11 @@ called() {  # OPERATION: how many times the stand-in was called with it so far, 
 }
 answered() {  # how many of the lamp's answers have played to their end in this session, one number
   local n
-  n=$(lamp 'sudo -n sh -c '"'"'d=/var/lib/lampOS/voice/sessions; s=$(ls -t $d | head -n 1); cat $d/$s/metadata/events-*.jsonl | grep "\"kind\":\"turn_finished\"" | grep -c "\"outcome\":\"audio_written" || true'"'" 2>/dev/null)
+  n=$(lamp 'sudo -n sh -c '"'"'d=/var/lib/pai/voice/sessions; s=$(ls -t $d | head -n 1); cat $d/$s/metadata/events-*.jsonl | grep "\"kind\":\"turn_finished\"" | grep -c "\"outcome\":\"audio_written" || true'"'" 2>/dev/null)
   echo "${n:-0}"
 }
 said() {  # what the lamp said in its newest session, one line
-  lamp 'sudo -n sh -c '"'"'d=/var/lib/lampOS/voice/sessions; s=$(ls -t $d | head -n 1); grep -h "\"kind\":\"transcript\"" $d/$s/metadata/events-*.jsonl'"'" 2>/dev/null \
+  lamp 'sudo -n sh -c '"'"'d=/var/lib/pai/voice/sessions; s=$(ls -t $d | head -n 1); grep -h "\"kind\":\"transcript\"" $d/$s/metadata/events-*.jsonl'"'" 2>/dev/null \
     | grep -v '"role":"input"' | sed -n 's/.*"text":"\([^"]*\)".*/\1/p' | tr '\n' ' '
 }
 nap() {  # UNTIL EVERY: sleep EVERY seconds, or what is left until UNTIL; fails once UNTIL has passed
@@ -401,11 +401,11 @@ check() {  # NAME LINE-OR-EMPTY: PASS with the line, or FAIL
   fi
 }
 listed() { lamp "sudo -n $SKILLS list"; }
-app_make() {  # REQUEST_ID: the app's skills.make, by lamp-cloud's own call; `making`, or `refused: WHY`
-  lamp "sudo -n -u lampos $REMOTE/lamp-cloud make-skill make '$APP_WORDS' $1"
+app_make() {  # REQUEST_ID: the app's skills.make, by pai-cloud's own call; `making`, or `refused: WHY`
+  lamp "sudo -n -u pai $REMOTE/pai-cloud make-skill make '$APP_WORDS' $1"
 }
-app_made() {  # REQUEST_ID: the app's view of its ask, by lamp-cloud's own skills.made call: `STATE SHA256`
-  lamp "sudo -n -u lampos $REMOTE/lamp-cloud make-skill made $1"
+app_made() {  # REQUEST_ID: the app's view of its ask, by pai-cloud's own skills.made call: `STATE SHA256`
+  lamp "sudo -n -u pai $REMOTE/pai-cloud make-skill made $1"
 }
 same() {  # VALUE WANTED...: VALUE when it is one of WANTED, else nothing (Bash 3.2: no case inside $( ))
   local value=$1 wanted
@@ -430,7 +430,7 @@ for arm in $ARMS; do
   before=$(listed)
   RID="make-skill-$arm-$START"
   if [ "$FROM" = app ]; then
-    # Typed in the app: the words to the voice's socket, as lamp-cloud's skills.make; no yes to the hand-over.
+    # Typed in the app: the words to the voice's socket, as pai-cloud's skills.make; no yes to the hand-over.
     asked=$(app_make "$RID")
     echo "$(date +%H:%M:%S) APP skills.make $RID: $asked" | tee -a "$OUT"
     check "asked by the app" "$(same "$asked" making)"
@@ -496,7 +496,7 @@ for arm in $ARMS; do
     check "installed after the yes, the kept SHA-256" "$([ -n "$name" ] && [ "$on_sha" = "$sha" ] && echo "$on")"
     row=$([ -n "$name" ] && listed | grep -E "^$name +" | head -n 1)
     check "enabled" "$([ -n "$row" ] && ! printf '%s' "$row" | grep -qE 'disabled;|not loaded' && echo "$row")"
-    check "loaded by lamp-skills" "$([ -n "$name" ] && wait_for "$ASKED" "lamp-skills: loaded .*\"$name\"" 30)"
+    check "loaded by pai-skills" "$([ -n "$name" ] && wait_for "$ASKED" "pai-skills: loaded .*\"$name\"" 30)"
     if [ "$FROM" = app ]; then
       view=$(app_made "$RID")
       check "the app told it on" "$([ -n "$sha" ] && same "$view" "on $sha")"

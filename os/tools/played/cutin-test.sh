@@ -145,7 +145,7 @@ CUTIN_ENV="PAI_TEST_CUTIN=on" run switched 0 'pai-voice restarted with PAI_TEST_
   'drop-in removed, pai-voice restarted without it'
 grep -qF 'Environment=PAI_TEST_CUTIN=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
 [[ $(grep -c removed "$T/d/put-back") == 1 ]] || { echo "FAIL switched: not put back exactly once"; fail=1; }
-CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value"
+CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value or PAI_NAME=value"
 
 # A failed scene or journal read is not a clean measurement: the run exits 1, and still takes the drop-in off.
 CUTIN_ENV="PAI_TEST_CUTIN=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \

@@ -7,7 +7,7 @@
 N=$("${0:A:h}/lamp_ssh" "sudo -n python3 - ${1:-45}" <<'PY'
 import glob, json, os, sys, time
 window = float(sys.argv[1]) * 1e6
-root = "/var/lib/lampOS/voice/sessions"
+root = "/var/lib/pai/voice/sessions"
 sessions = sorted(glob.glob(root + "/*/metadata"), key=os.path.getmtime)
 if not sessions:
     print("unreadable"); sys.exit()
