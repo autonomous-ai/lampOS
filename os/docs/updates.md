@@ -4657,3 +4657,65 @@ renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
 Startup dependencies recognize the old and new spelling of one owner, and
 reject a graph containing both owners or a cycle across their names.
+
+### Forced rollback in the disposable ARM64 guest
+
+The `guest-rollback` Cargo example is a bench tool. It is never installed by
+the updater. Build it with `GUEST_ENVELOPE_SHA256` set to the independently
+reviewed digest of the signed local envelope. Use a fresh, isolated
+`m3-trusted-test` systemd guest with synthetic stores, the recovery timer
+armed, the updater already climbed and running, and the guest release and
+public key under `/opt/pai-bench`. Only in that guest, mark
+`/run/pai-guest-rollback` with `synthetic stores only`. Run the example
+outside the updater service. It waits up to 110 seconds for the lock.
+The old skills directory and its state directory must exist as they do
+after the first skills start. Graph diagnostics name the operation and
+service or grant path without exposing store contents. It checks the signed grant under the update
+lock, prepares the fenced graph and copies, checks per-person proofs and
+the updater's mount permissions, then forces withdrawal before commit.
+Discard the guest after each attempt. This does not test product startup,
+a successful commit, or a customer rollout.
+
+### Kept switch and verified restore on the bench
+
+Build the separate `guest-forward` example with the same envelope pin and
+synthetic guest restrictions as above. Use a fresh completed 21233 setup,
+with the old target enabled and the old skills state directory present.
+The guest stays isolated. The signed release disk must be mounted again
+after reboot, and the volatile guest marker recreated.
+
+* `keep` verifies the climbed updater, stages signed programs and their
+  companion files, copies the private roots under the barrier, and commits
+  the graph and boot rules. A private baseline records the original
+  enablement, build, per-person proof and boot ID. Clone here for independent
+  tests. Failure during preparation can leave this disposable guest fenced.
+* After reboot, `verify` checks the new boot ID, installed build, executables,
+  mount permissions, original and copied data, service identities and live
+  health. A guest without the hardware or model payloads may fail health.
+  A successful commit alone proves no part healthy.
+* On an untouched committed clone, `restore` fences both names, checks the
+  original and copied stores and account records, and restores the old
+  graph, identities, boot rules and build record. A changed store blocks
+  withdrawal. Restart to test the old build. The updater remains at level 17.
+  The restore never authorizes an ordinary downgrade or a reset. Inactive
+  staged programs and settings can remain on the disposable disk.
+
+For an older starting version, retain evidence of its signed build and
+updater level, the ordinary climb and the refused product switch before
+running the same commands. A synthetic version number cannot establish
+which updater is oldest in the fleet.
+
+The factory 17946 and team 20631 fixtures check the exact release commit,
+level-14 recovery binary and 60 or 61 static unit digests respectively
+against their `lampos-lamp-voice-<sequence>` tags. Both predate robot files.
+They get the embedded lamp profile only when both files are absent in both
+layouts. A partial profile stops the run. On 17946 alone, the graph adds
+Phonon and its activation link to empty slots and withdraws them on restore.
+
+Run `guest-forward preflight` on the original 17946 or 20631 guest before
+the climb. After confirmation, both current and recovery must match the
+signed candidate updater. On reboot, report live SQLite byte changes
+separately because opening memory can rewrite the search index and global
+settings. Database presence, integrity, per-person receipts, tiers, face
+links and real product health must still pass. The retained backup, copy,
+commit and withdrawal checks still require byte equality.

@@ -13,6 +13,16 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_eyes_help_names_after_escaped_whitespace(self):
+        path = "os/crates/eyes/src/main.rs"
+        source = r"\nlamp-voice.service\nLAMP_BUS=on\r\nlamp-eyes\tLAMP_EYES_NPU"
+        expected = r"\npai-voice.service\nPAI_BUS=on\r\npai-eyes\tPAI_EYES_NPU"
+        self.assertEqual(replay.rewrite(path, source), expected)
+        self.assertEqual(replay.rewrite(path, expected), expected)
+        kept = r"\\nlamp-eyes \\nLAMP_BUS nlamp-eyes nLAMP_BUS \nlamp-update \nLAMP_UPDATE_NOW"
+        self.assertEqual(replay.rewrite(path, kept), kept)
+        self.assertEqual(replay.rewrite("os/docs/eyes.md", source), source)
+
     def test_speaker_hotplug_uses_the_unit_shipped_in_both_images(self):
         path = "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules"
         self.assertTrue(tool["selected"](path))

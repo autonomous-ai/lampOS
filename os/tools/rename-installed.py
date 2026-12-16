@@ -32,10 +32,18 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root)
 
 
-def tokens(mapping):
+# In Rust help strings a single escaped line break separates words. A
+# doubled backslash is literal and must not split a name.
+AFTER_ESCAPE = r"(?<=(?<!\\)\\[nrt])"
+
+
+def tokens(mapping, *, rust=False):
     # Longest first. Never match a shorter program inside an unrelated dashed name.
     names = "|".join(map(re.escape, sorted(mapping, key=lambda s: (-len(s), s))))
-    return re.compile(r"(?<![\w-])(" + names + r")(?![\w-])")
+    start = r"(?<![\w-])"
+    if rust:
+        start = f"(?:{start}|{AFTER_ESCAPE})"
+    return re.compile(start + "(" + names + r")(?![\w-])")
 
 
 def tap_agents(source):
@@ -72,6 +80,7 @@ class Replay:
         if self.names.keys() & set(self.names.values()):
             raise ValueError("chained rules are not replayable")
         self.match = tokens(self.names)
+        self.rust_match = tokens(self.names, rust=True)
         self.accounts = data["account"]
         self.roots = data["path"]
         self.paths = re.compile(r"(?<![\w/])(" + "|".join(
@@ -200,7 +209,10 @@ class Replay:
             text = text.replace("LAMP_", self.settings["LAMP_"])
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
-        text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+        start = r"(?<![\w@])(?<!\$\$)"
+        if path.endswith(".rs"):
+            start = f"(?:{start}|{AFTER_ESCAPE})"
+        text = re.sub(start + r"LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
         if path.startswith("os/docs/"):
             # The updater's own switches keep their names, including references
@@ -258,7 +270,8 @@ class Replay:
                     text[max(0, m.start()-64):m.start()]):
                 return m[0]
             return self.names[m[0]]
-        return self.match.sub(replace, text)
+        match = self.rust_match if path.endswith(".rs") else self.match
+        return match.sub(replace, text)
 
 
 def selected(path):

@@ -6514,6 +6514,28 @@ fn a_setting_changed_on_the_lamp_is_kept_when_install_runs_again() {
     );
 }
 
+#[test]
+fn a_linked_product_target_cannot_identify_the_installed_layout() {
+    let mut lamp = Lamp::new(188, &[]);
+    let target = lamp.on("/etc/systemd/system/pai.target");
+    let elsewhere = lamp.root.join("elsewhere");
+    let (_, text) = PRODUCT
+        .iter()
+        .find(|(name, _)| *name == "pai.target")
+        .unwrap();
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&elsewhere, text).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &target).unwrap();
+
+    let error = lamp.install().unwrap_err();
+    assert!(
+        error.contains("cannot verify installed product target"),
+        "{error}"
+    );
+    assert_eq!(fs::read_link(target).unwrap(), elsewhere);
+    assert_eq!(fs::read_to_string(elsewhere).unwrap(), *text);
+}
+
 /// lamp-cb94 (the first builder on #705, 12:13): its settings were there
 /// before any install, install's own bytes but closed (0600), so the parts
 /// run as `pai` never read them and Controls and Expression failed.
@@ -6527,10 +6549,17 @@ fn a_default_found_closed_is_opened_and_a_lamps_own_found_closed_is_said() {
     let default = SETTINGS.iter().find(|(path, _)| *path == PINS).unwrap().1;
     let own = "{\"the lamp's\": \"own\"}\n";
     // A product unit with the build's bytes, closed: `put()`'s equal bytes.
-    let (name, text) = PRODUCT[0];
+    let &(name, text) = PRODUCT
+        .iter()
+        .find(|(name, _)| *name == "pai-bridge.service")
+        .unwrap();
     let unit = format!("{}{name}", install::UNITS);
     // A unit linked to the same bytes elsewhere: the link's target is left.
-    let (linked_name, linked_text) = PRODUCT[1];
+    // Use an ordinary service. The layout marker pai.target must be a regular file.
+    let &(linked_name, linked_text) = PRODUCT
+        .iter()
+        .find(|(name, _)| *name == "pai-controls.service")
+        .unwrap();
     let linked = format!("{}{linked_name}", install::UNITS);
     let target = lamp.root.join("elsewhere");
     fs::write(&target, linked_text).unwrap();

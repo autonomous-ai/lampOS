@@ -17,9 +17,10 @@ const TEXT: &[u8] = b"[Unit]\nConditionPathExists=!/etc/systemd/system/.lampos-r
 /// Both canonical names of every installed product writer and trigger, including
 /// optional units. Templates also need their running instances enumerated.
 pub struct Fence {
-    sequence: u64,
+    pub(super) sequence: u64,
     pub(super) root: PathBuf,
     units: BTreeSet<String>,
+    aliases: BTreeMap<String, String>,
     marker: Vec<u8>,
 }
 
@@ -92,6 +93,7 @@ impl Fence {
             sequence,
             root: root.to_owned(),
             units,
+            aliases: aliases.clone(),
             marker,
         })
     }
@@ -156,6 +158,14 @@ impl Fence {
     /// Stop activation sources before writers. A successful stop call alone
     /// does not prove inactivity. Never treat a missing status as stopped.
     fn hold(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.stop_both(manager, false)
+    }
+
+    pub(super) fn rearm(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.stop_both(manager, true)
+    }
+
+    fn stop_both(&self, manager: &mut dyn Systemd, restoring: bool) -> Result<(), String> {
         self.install()?;
         manager.reload()?;
         let concrete: Vec<_> = self
@@ -171,6 +181,41 @@ impl Fence {
             .chain(concrete.iter().filter(|u| !trigger(u)))
         {
             manager.stop(unit)?;
+        }
+        if restoring {
+            // A combined show can collapse two names to one Id. Request each
+            // separately and accept only the exact reviewed alias on disk.
+            let dir = self.armed()?;
+            for unit in &concrete {
+                let states = manager.states(std::slice::from_ref(unit))?;
+                let [state] = states.as_slice() else {
+                    return Err("incomplete restore stop evidence".into());
+                };
+                let expected = match fs::read_link(dir.join(unit)) {
+                    Ok(target) => self
+                        .aliases
+                        .get(unit)
+                        .filter(|name| target == Path::new(name.as_str()))
+                        .ok_or("unexpected restore alias")?,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::InvalidInput | io::ErrorKind::NotFound
+                        ) =>
+                    {
+                        unit
+                    }
+                    Err(_) => return Err("cannot inspect restore alias".into()),
+                };
+                if (&state.unit != expected && &state.unit != unit)
+                    || state.pid != 0
+                    || !matches!(state.active.as_str(), "inactive" | "failed")
+                    || state.sub == "auto-restart"
+                {
+                    return Err("restore writer or trigger not stopped".into());
+                }
+            }
+            return Ok(());
         }
         let mut missing: BTreeSet<_> = concrete.iter().collect();
         for state in manager.states(&concrete)? {
@@ -277,7 +322,7 @@ pub(super) mod tests {
         stops: Vec<String>,
         pub(crate) restarts: Vec<String>,
         pub(crate) fail_restart: bool,
-        fault: u8,
+        pub(crate) fault: u8,
     }
     impl Systemd for Manager {
         fn self_recovery_ready(&mut self) -> Result<(), String> {
@@ -322,6 +367,12 @@ pub(super) mod tests {
                 4 => states[0].pid = 12,
                 5 => states[0].active = "deactivating".into(),
                 6 => states[0].sub = "auto-restart".into(),
+                7 if states[0].unit == "lamp-voice.service" => {
+                    states[0].unit = "pai-voice.service".into()
+                }
+                8 if states[0].unit == "lamp-voice.service" => {
+                    states[0].unit = "pai-control.service".into()
+                }
                 _ => {}
             }
             Ok(states)
