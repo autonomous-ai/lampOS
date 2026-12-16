@@ -198,13 +198,9 @@ mod tests {
         assert!(
             units
                 .iter()
-                .any(|(name, _)| *name == "lamp-setup-wifi.socket")
+                .any(|(name, _)| *name == "pai-setup-wifi.socket")
         );
-        assert!(
-            units
-                .iter()
-                .any(|(name, _)| *name == crate::round::VOICE_UNIT)
-        );
+        assert!(units.iter().any(|(name, _)| *name == "pai-voice.service"));
         assert_eq!(
             start_order(units.iter().copied()).unwrap().len(),
             units.len()
@@ -272,14 +268,14 @@ mod tests {
             ),
         ] {
             let order = start_order([
-                ("lamp-voice.service", voice),
-                ("lamp-controls.service", controls),
+                ("pai-voice.service", voice),
+                ("pai-controls.service", controls),
             ])
             .unwrap();
-            assert_eq!(order, ["lamp-controls.service", "lamp-voice.service"]);
+            assert_eq!(order, ["pai-controls.service", "pai-voice.service"]);
             assert!(
                 voice.lines().any(
-                    |line| line.starts_with("Wants=") && line.contains("lamp-controls.service")
+                    |line| line.starts_with("Wants=") && line.contains("pai-controls.service")
                 ),
                 "{voice}"
             );

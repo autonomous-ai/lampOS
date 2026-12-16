@@ -394,7 +394,7 @@ impl FakeSystemd {
 }
 
 impl Systemd for FakeSystemd {
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {
         if self.remove_setup_marker_on_query {
             fs::remove_file(self.root.join("var/lib/lampos-setup/done")).unwrap();
         }
