@@ -369,9 +369,7 @@ pub fn run_with(bus: &Bus, queued: usize, ahead: Duration) {
                 Ok(Some(message)) => runs.block(&message.payload, &mut player, Instant::now()),
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!(
-                        "pai-sim: the voice's speaker lost the bus ({error}); looking again"
-                    );
+                    eprintln!("pai-sim: the voice's speaker lost the bus ({error}); looking again");
                     break;
                 }
             }
