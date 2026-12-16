@@ -23,13 +23,45 @@ const TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
+// Only Node can read this user's selection and ask the local CLI which simulators
+// still hold their locks. Browser callers pass a host as before.
+async function localRobot() {
+  const env = globalThis.process?.env;
+  if (!env || !globalThis.process?.versions?.node) return;
+  const { readFile } = await import("node:fs/promises");
+  const { homedir } = await import("node:os");
+  const { join } = await import("node:path");
+  try {
+    const config = env.XDG_CONFIG_HOME || join(homedir(), ".config");
+    return (await readFile(join(config, "pai", "robot"), "utf8")).trim();
+  } catch (error) {
+    if (error.code !== "ENOENT") return;
+  }
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const args = ["--json", "sim", "status"];
+  if (env.PAI_PYTHON) args.unshift("-m", "pai");
+  try {
+    const { stdout } = await promisify(execFile)(env.PAI_PYTHON || "pai", args, { timeout: 3000 });
+    const { running } = JSON.parse(stdout);
+    const addresses = new Set(running.map((item) => item.robot));
+    if (addresses.size === 1) {
+      const [address] = addresses;
+      const match = /^127\.0\.0\.1:([0-9]{1,5})$/.exec(address);
+      if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) return address;
+    }
+  } catch {
+    // Missing CLI or unavailable simulator status: keep the usual host prompt.
+  }
+}
+
 /**
- * Connect to the bridge on the robot at `host` (ws://host:8765), or at $ROBOT when no host is given.
+ * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT, the saved robot, then a single local pai sim.
  * `host` may carry its own port, as `pai sim` prints it ("127.0.0.1:53817").
  * Resolves once the bridge has said what it serves.
  */
 export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
-  const where = host ?? globalThis.process?.env?.ROBOT;
+  const where = host ?? (globalThis.process?.env?.ROBOT?.trim() || await localRobot());
   if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai sim");
   const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
   const robot = new Robot(url, onStatus);
@@ -231,6 +263,28 @@ export class Robot {
       this._calls.set(callId, pending);
       this._ws.send(wire.serviceCallRequest(serviceId, callId, "json", payload));
     });
+  }
+
+  /**
+   * Light the robot's ring: `colour` (one of COLOURS) at `level` 1 (the dimmest) to 5, for `seconds`
+   * (omitted: until released). Asked on light/request as a skill's claim, until a time on the robot's
+   * own clock (read from expression/state); a claim holds 10 s, so a longer light is asked again
+   * every 4 s while held, and lapses a few seconds after the program ends. As a skill it gives way
+   * to talk. Resolves with a Glow: `.release()` (or `await using`) gives the ring back. RangeError
+   * for another colour, level or seconds; ServiceError when the robot says no clock.
+   * Unlike the Python kit it does not wait for the ring's word (light/reached), so `shown` is null.
+   */
+  async light(colour, level, seconds = null, { source = null } = {}) {
+    if (!COLOURS.includes(colour)) throw new RangeError(`a colour is one of ${COLOURS.join(", ")}; not ${JSON.stringify(colour)}`);
+    if (!Number.isInteger(level) || level < 1 || level > 5) throw new RangeError(`a level is 1 (the dimmest) to 5; not ${String(level)}`);
+    if (seconds !== null && !(typeof seconds === "number" && seconds > 0 && Number.isFinite(seconds))) {
+      throw new RangeError(`seconds is a number above 0, or null until released; not ${String(seconds)}`);
+    }
+    if (source !== null) checkSource(source);
+    const claimed = claimName(source ?? "skill:pai-js", `#${lightPrefix}-${++lightSequence}`);
+    const glow = new Glow(this, { source: claimed, priority: "skill" }, { on: true, colour, level }, seconds);
+    await glow._ask();
+    return glow;
   }
 
   /** Close the connection: listeners end (their loop just finishes), calls under way reject with NotConnected. */
@@ -484,6 +538,76 @@ export class Robot {
   }
 }
 
+const COLOURS = ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"];
+// Distinguish tabs and processes, then number claims across all their connections.
+const lightPrefix = crypto.getRandomValues(new Uint32Array(2)).join("-");
+let lightSequence = 0;
+const LIGHT_HOLD = 10;
+const LIGHT_RENEW = 4;
+
+/** One light asked for with `robot.light()`: `release()` gives the ring back to what it showed. */
+export class Glow {
+  constructor(robot, claim, light, seconds) {
+    this.shown = null;
+    this._robot = robot;
+    this._claim = claim;
+    this._light = light;
+    this._ends = seconds === null ? null : Date.now() + seconds * 1000;
+    this._done = false;
+    this._timer = null;
+  }
+
+  async _clock() {
+    const state = await this._robot.latest("expression/state", { timeout: 2 });
+    const stamp = state?.stamp;
+    if (!stamp?.clock_id || !Number.isInteger(stamp.at_us)) {
+      throw new ServiceError("light/request needs the robot's clock from expression/state, which it does not say");
+    }
+    return stamp;
+  }
+
+  async _ask() {
+    if (this._done) return;
+    const left = this._ends === null ? null : (this._ends - Date.now()) / 1000;
+    if (left !== null && left <= 0) return this._over();
+    const hold = left === null ? LIGHT_HOLD : Math.min(left, LIGHT_HOLD);
+    const stamp = await this._clock();
+    if (this._done) return; // release() may have run while the clock was pending.
+    const claim = { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us + Math.round(hold * 1e6) };
+    this._robot.publish("light/request", { claim, light: this._light });
+    if (this._timer === null && (left === null || left > hold)) {
+      this._timer = setInterval(() => {
+        this._ask().catch(() => this._over());
+      }, LIGHT_RENEW * 1000);
+      this._timer.unref?.();
+    }
+  }
+
+  _over() {
+    this._done = true;
+    if (this._timer !== null) clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  /** Give the ring back: the claim ends now. Nothing once it is over; a robot gone lapses it by itself. */
+  async release() {
+    if (this._done) return;
+    const running = this._ends === null || Date.now() < this._ends;
+    this._over();
+    if (!running) return;
+    try {
+      const stamp = await this._clock();
+      this._robot.publish("light/request", { claim: { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us }, light: this._light });
+    } catch {
+      // the robot is gone: what was asked lapses by itself
+    }
+  }
+
+  async [Symbol.asyncDispose]() {
+    await this.release();
+  }
+}
+
 /** A topic's messages, oldest first: `for await (const message of listener)`. */
 export class Listener {
   constructor(robot, topic, inbox, timeout, until) {
@@ -711,4 +835,30 @@ function typeName(value) {
 function defaultStatus({ level, message }) {
   if (level >= 2) console.error(`robot: ${message}`);
   else console.warn(message.startsWith("robot:") ? message : `robot: ${message}`);
+}
+
+// Who asks, as the body takes it (moves.rs Source::new; Python's _check_source): 1 to 64 bytes of
+// text, no control character (C0, DEL and C1).
+const MOST_SOURCE_BYTES = 64;
+
+function checkSource(source) {
+  if (
+    typeof source !== "string" ||
+    source === "" ||
+    utf8.encode(source).length > MOST_SOURCE_BYTES ||
+    /[\u0000-\u001f\u007f-\u009f]/u.test(source)
+  ) {
+    throw new RangeError(`a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not ${JSON.stringify(source)}`);
+  }
+}
+
+// A light's claim: the base cut at a character's edge so base + tail stays within 64 bytes (Python's _claim_name).
+function claimName(base, tail) {
+  const room = MOST_SOURCE_BYTES - utf8.encode(tail).length;
+  let cut = "";
+  for (const character of base) {
+    if (utf8.encode(cut + character).length > room) break;
+    cut += character;
+  }
+  return cut + tail;
 }

@@ -109,7 +109,9 @@ sau:
    - Bản hướng dẫn chỉ nêu trigger và cử chỉ là "one [trigger] as listed
      (coming to the desk is room/presence)" và `body = { gesture }`: system
      prompt liệt kê từng cái (`TRIGGER_MEANINGS`,
-     `made_skill::gesture_names`). Vì vậy chữ riêng của bản hướng dẫn tối
+     `made_skill::gesture_names`, cố ý bỏ `listening`, `scared` và `thinking`:
+     prompt không còn chỗ, và chủ của prompt quyết định có cho skill tự làm
+     gọi tên chúng hay không; `made_skill::NOT_OFFERED`). Vì vậy chữ riêng của bản hướng dẫn tối
      đa 960 byte, bản hướng dẫn dài nhất là 30.960 byte với yêu cầu 7.500
      ký tự bốn byte (`MOST_BRIEF_BYTES`; 8.960 với 2.000 ký tự cho tới
      #8630, 2.960 với yêu cầu 2.000 byte, 1.160
@@ -1490,7 +1492,15 @@ sau:
      scanning "looks all round the room", dance_chill "sways in a slow
      dance", dance_groove "bounces in a groove dance", dance_hype "dances
      fast with its whole body", dance_waltz "leans in a slow waltz",
-     dance_jazz "bobs its head in a jazz dance". Clip không có câu nói,
+     dance_jazz "bobs its head in a jazz dance",
+     listening "leans in to listen", scared "flinches back, trembling",
+     thinking "looks up and aside, thinking". `listening`, `scared` và
+     `thinking` không nằm trong các cử chỉ mô hình làm skill được báo
+     (`made_skill::NOT_OFFERED`) vì prompt không còn chỗ; skill nào gọi tên
+     chúng vẫn được thân phát và pai-skills nạp, nhưng `pai check` từ chối
+     vì enum của lược đồ skill-format trong bộ kit chưa có ba tên này (thay
+     đổi riêng của bộ kit đến sau bản phát hành SDK); chủ của prompt quyết
+     định có báo chúng hay không. Clip không có câu nói,
      `idle`, tên thân không có, hay bảng nhiều clip bị từ chối; một test
      giữ mọi clip trừ `idle` phải có câu nói. Bước `say` được nói với lời
      của nó trong ngoặc kép, nguyên vẹn, để dấu phẩy bên trong không lẫn vào
@@ -7803,15 +7813,8 @@ câu khác) trước khi lời gọi tới pai-skills, không gọi mô hình l�
   stretch break reminders" chỉ là stretch, không thêm Comfort break);
   sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down:
   "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch",
-  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one", hoặc (từ
-  kit-10682 lượt 1, #10682: "the posture hints" và "the break suggestions"
-  đã dừng cả tám) "hint", "suggestion", "tip", "prompt" hay "alert"
-  (số ít hay số nhiều, `NOUNS`; giới hạn đã biết: cảnh báo của ứng dụng
-  khác mang từ của một loại, "mute the stand-up alerts from slack", "stop
-  the dinner alerts from doordash", "turn off the focus alerts", được đọc
-  là loại đó; việc này chỉ thu hẹp một lần dừng `wellbeing_nudges` mô hình
-  đã gọi, nên tác hại nhỏ, và `another_apps_alerts_name_no_kind` chỉ phủ
-  cảnh báo không có từ chỉ loại), hoặc trước từ của một loại khác như vậy,
+  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one"
+  (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
   sau "and" hay "or" ("the water and eye nudges", danh sách cả hai,
   `["water","eyes"]`). Chỉ các loại hàm có, trọn từ, không phân biệt hoa
   thường. Cho `kind` đó, bỏ `all`. Từ chỉ loại ở chỗ khác không gọi tên gì

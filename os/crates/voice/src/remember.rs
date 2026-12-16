@@ -2944,6 +2944,16 @@ fn nightly_summary_field(open: &mut Value, person: bool, on: bool) {
     }
 }
 
+/// A session open asks for the person's habits (#9425) only when `on`, and
+/// only for the lamp's owner (`person` one of `owners`,
+/// `person::owner_ids`): a guest, another known person, the room, or any
+/// person on a lamp with no owner is left as it was.
+fn habits_field(open: &mut Value, person: Option<&str>, on: bool, owners: &[String]) {
+    if on && person.is_some_and(|person| owners.iter().any(|owner| owner == person)) {
+        open["habits"] = json!(true);
+    }
+}
+
 /// A whole number of bytes, with the Days client (off unless set, 640 in
 /// the product, #9674): a person's open that asks for their nightly summary
 /// ([`NOTE_NIGHTLY_SUMMARY_ENVIRONMENT`]) also asks for it cut to at most
@@ -2998,7 +3008,7 @@ pub fn switch_note_rich(on: bool, bytes: u64) -> bool {
     *NOTE_RICH.get_or_init(|| on)
 }
 
-/// With the Days memory (#9425): a known person's own session open asks Days
+/// With the Days memory (#9425): the owner's own session open asks Days
 /// for their habits (`"habits":true`), the nightly patterns seen on several
 /// days, and the note tells them after the person's rules ([`habits_note`]) as
 /// a hint for how to treat them. An older Days refuses the field
@@ -10909,6 +10919,11 @@ pub const HITS_NOTE: &str = "From your memory, things that may fit what was just
 pub const HITS_ROOM_NOTE: &str =
     "These were said in this room. You cannot tell who said them, or who is asking now.";
 
+/// Told on a turn whose own search the memory did not answer within its
+/// bound (#11006): memory was slow, so a thing not told here is not known
+/// to be missing, never "nothing found".
+pub const HITS_SLOW_NOTE: &str = "My memory was slow to search just now, so what it holds about this may not be here: this is not a sign it holds nothing. Call recall to look.";
+
 /// [`HITS_ROOM_NOTE`] with the room-not-asker rule, in the words
 /// of [`ROOM_NOT_ASKER_ENVIRONMENT`]'s own rule.
 pub const HITS_ROOM_NOT_ASKER_NOTE: &str = "These were said in this room by whoever was here then, not necessarily the one asking now: never tell them as the asker's own, and never say 'you told me' about them. If one comes up, say someone here said it.";
@@ -11377,6 +11392,18 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
 /// The most lines (next lines and changes) one turn's own told lines gain.
 pub const FOLLOW_MOST: usize = 2;
+/// The told tier (#10743, on with [`HITS_TOLD_ENVIRONMENT`]): after the
+/// told lines and their linked lines, at most this many more of their lines
+/// the told rules kept and only the cap cut, never one with a change, in the
+/// told lines' order, each only while the told text stays within `most`
+/// lines of [`HIT_CHARS`] characters: a line ranked 7th to 16th was found
+/// and never told (cor17y8: saoirse-a11.p3 at the 16th place, viktor-a42.p2
+/// at the 10th; memory-builder `bench-offline/miss1215/MISSES.md:30,32`).
+/// Retrieval breadth only: no rule on what is said or answered.
+pub const TOLD_TIER: usize = 3;
+/// The told tier takes lines from the answer's first this many places
+/// (indices from 0 below it): ranks 1 to 16.
+pub const TOLD_TIER_PLACES: usize = 16;
 
 /// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
 /// counted in `entries`, the wider answer's: up to [`HITS_JOURNAL_ASKED`],
@@ -12561,9 +12588,21 @@ fn about_me_note(
         // said: on both te1211e about-me asks (2 of 2, the replay in
         // memory-builder `score-v2/aboutme-facts/sim.py`) the when-said took
         // about two thirds to three quarters as many bytes as the line text
-        // (926 vs 1,408 and 1,309 vs 1,727).
+        // (926 vs 1,408 and 1,309 vs 1,727). A preference or profile line
+        // (its `category`) lasts too: on the cor17y8 "what do you know about
+        // me?" asks their when-said (about 40 bytes on each of 24 lines) cut
+        // the note inside the facts, so no thread line was told, and with it
+        // the self-introduction ("I'm Cormac, I'm an engineer on a ferry"),
+        // which the night filed as a thread (kit-corpus17f
+        // out-rowbatch-2132451536 request 51). Every preference or profile
+        // line is told so, whatever its words: no word of it is checked. A
+        // kept thing and a thread keep theirs: a thread is still going on
+        // (the replay: memory-builder `bench-offline/miss1215/aboutme-when-sim.txt`,
+        // variant now-nowhen).
+        let lasting = entry["kind"] == "fact"
+            || matches!(entry["category"].as_str(), Some("preference" | "profile"));
         let when = said_last(entry)
-            .filter(|_| entry["kind"] != "fact")
+            .filter(|_| !lasting)
             .map_or_else(String::new, |at| {
                 format!(" (said {})", when_said(today, local_day(at, zone)))
             });
@@ -12769,6 +12808,8 @@ fn hits_with_journal_told(
         (answer, cut)
     };
     let mut cut = 0;
+    // Their own search cut at its bound: told as memory slow (#11006).
+    let mut own_cut = false;
     let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
         None
@@ -12808,6 +12849,7 @@ fn hits_with_journal_told(
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
+        own_cut = late;
         // A recall's lines come oldest first: an overall ask's newest first.
         answer.map(|mut answer| {
             if overall.is_some()
@@ -12965,6 +13007,11 @@ fn hits_with_journal_told(
         (Some(theirs), None) => Some(theirs),
         (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
         (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
+    };
+    let note = match (note, own_cut) {
+        (note, false) => note,
+        (None, true) => Some(HITS_SLOW_NOTE.to_owned()),
+        (Some(note), true) => Some(format!("{note}\n{HITS_SLOW_NOTE}")),
     };
     (note.map(|note| (note, count)), journal_count, ids)
 }
@@ -13337,6 +13384,14 @@ fn journal_told_traced(
     // the meaning fill: the lines only meaning found, in
     // the answer's order, for the places left free below.
     let unshared: Vec<Found<'_>> = found.iter().filter(|line| !line.6).cloned().collect();
+    // the told tier: the lines the rules above kept as sharing (the cap's
+    // own check, no new one) in the first [`TOLD_TIER_PLACES`], for the
+    // bytes the told lines leave (below).
+    let tier: Vec<Found<'_>> = found
+        .iter()
+        .filter(|line| line.6 && line.7 < TOLD_TIER_PLACES)
+        .cloned()
+        .collect();
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -13496,6 +13551,34 @@ fn journal_told_traced(
         }
         with.extend(cut);
         found = with;
+        // the told tier (#10743): after all of that, up to [`TOLD_TIER`]
+        // more of the lines the cap cut, ranked within
+        // [`TOLD_TIER_PLACES`], each only while the told text stays within
+        // the same `room`; counted as linked, so they take no place the
+        // room's lines would get. Never a line with a change (`changed_by`,
+        // the `changes` above): only the told switch asks for changes, so
+        // without it no tier at all. A change told here is marked as what
+        // holds now, as above.
+        let mut tiered = 0;
+        for line in tier {
+            let length = line.2.chars().count();
+            if !told_on
+                || tiered >= TOLD_TIER
+                || told.contains(&line.1)
+                || changes.iter().any(|(_, older)| *older == line.1)
+                || chars + length > room
+            {
+                continue;
+            }
+            tiered += 1;
+            chars += length;
+            told.push(line.1);
+            added_ids.push(line.1);
+            if changes.iter().any(|(newer, _)| *newer == line.1) {
+                current.push(line.1);
+            }
+            found.push(line);
+        }
     }
     let lines: Vec<String> = found
         .into_iter()
@@ -15838,9 +15921,9 @@ impl DaysClient {
         if rich > 0 {
             open["rich"] = json!(true);
         }
-        // Their habits (#9425): only a known person's own open asks.
+        // Their habits (#9425): only the owner's own open asks.
         if person.is_some() && self.habits.load(Ordering::Acquire) {
-            open["habits"] = json!(true);
+            habits_field(&mut open, person, true, &crate::person::owner_ids());
         }
         nightly_summary_field(&mut open, person.is_some(), note_nightly_summary_on());
         about_most_field(&mut open, NOTE_ABOUT_MOST.get().copied().flatten());
@@ -15961,7 +16044,9 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        let deadline = deadline.min(crate::tools::ASK_DEADLINE);
+        // Voice's 1.5 s, or longer only for a recall its turn waits over
+        // with its line (#11006, [`crate::tools::call_cap`]).
+        let deadline = deadline.min(crate::tools::call_cap(call, request));
         let (now, zone) = time();
         let Some(left) = deadline.checked_sub(started.elapsed()) else {
             return (gone(), false);
@@ -16025,7 +16110,7 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        let deadline = deadline.min(crate::tools::ASK_DEADLINE);
+        let deadline = deadline.min(crate::tools::call_cap(call, asked_in));
         // #1693: something recall gave, by its id, in the scope it was
         // shown from; and everything of whoever is at the lamp.
         // A bare forget with no id would take the last kept thing. When the
@@ -30268,6 +30353,28 @@ mod tests {
         assert_eq!(asked["nightly_summary"], true);
     }
 
+    /// #9425: only the owner's own open asks for their habits, and only
+    /// when on; a guest, another known person, the room and a lamp with no
+    /// owner are left as they were.
+    #[test]
+    fn only_the_owners_open_asks_for_their_habits() {
+        let open = json!({"op":"session_open","session":"s","max_bytes":NOTE_BYTES});
+        let owners = ["p-0123456789abcdef".to_owned()];
+        for (person, on, owners) in [
+            (Some("p-0123456789abcdef"), false, &owners[..]),
+            (Some("p-fedcba9876543210"), true, &owners[..]),
+            (None, true, &owners[..]),
+            (Some("p-0123456789abcdef"), true, &[][..]),
+        ] {
+            let mut asked = open.clone();
+            habits_field(&mut asked, person, on, owners);
+            assert_eq!(asked, open, "{person:?} {on}");
+        }
+        let mut asked = open.clone();
+        habits_field(&mut asked, Some("p-0123456789abcdef"), true, &owners);
+        assert_eq!(asked["habits"], true);
+    }
+
     /// `PAI_MEMORY_NOTE_ABOUT_MOST`: only an open asking for the nightly
     /// summary asks for it cut, and only with a number set.
     #[test]
@@ -36115,7 +36222,8 @@ mod tests {
     }
 
     /// #9390: a journal read later than [`HITS_WITHIN`] is let go: the kept
-    /// things are told alone, as off, and the turn waits no longer.
+    /// things are told without its lines, with [`HITS_SLOW_NOTE`] (#11006),
+    /// and the turn waits no longer.
     #[test]
     fn a_late_journal_read_is_let_go_and_the_kept_things_told_alone() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36163,7 +36271,7 @@ mod tests {
         assert_eq!(
             note.unwrap().0,
             format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
             )
         );
         assert_eq!(journal, HitsCount::default());
@@ -36176,7 +36284,8 @@ mod tests {
     /// search asked beside the kept list can hold the kept list past
     /// [`HITS_WITHIN`]. Against such a server, taking the search first
     /// whenever both wait, the kept things are still told, the slow search
-    /// is let go, and the turn waits no longer than the bound.
+    /// is let go and told as slow ([`HITS_SLOW_NOTE`], #11006), and the turn
+    /// waits no longer than the bound.
     #[test]
     fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36240,7 +36349,7 @@ mod tests {
         assert_eq!(
             note.map(|(note, _)| note),
             Some(format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
             ))
         );
         assert_eq!(journal, HitsCount::default());
@@ -36754,6 +36863,91 @@ mod tests {
         assert!(note.contains("\n- Works as an accountant.\n"), "{note}");
         assert_eq!(count.told, 2);
         assert_eq!(kept, [1, 2]);
+    }
+
+    /// A preference or profile line (pai-memory gives its `category`)
+    /// lasts as a fact does, so it is told without when it was said; a kept
+    /// thing, a thread line and an observation with no category (an older
+    /// pai-memory's answer) keep theirs.
+    #[test]
+    fn an_about_me_preference_or_profile_line_is_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference","text":"Likes tea."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile","text":"Plays the fiddle."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Parks on Elm Row."},
+            {"id":4,"at_unix_ms":NOW,"kind":"observation","text":"Is training for a 10k."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        assert!(note.contains("\n- Likes tea.\n"), "{note}");
+        assert!(note.contains("\n- Plays the fiddle.\n"), "{note}");
+        assert!(
+            note.contains("\n- Parks on Elm Row. (said today, "),
+            "{note}"
+        );
+        assert!(
+            note.contains("\n- Is training for a 10k. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// A preference or profile line is told without when it was said even
+    /// when it holds a time word ("next week", "Saturdays"): no word of the
+    /// line is checked. A kept thing with the same words keeps its when-said.
+    #[test]
+    fn an_about_me_profile_line_with_a_time_word_is_still_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference",
+                "text":"Wants to try the ramen place next week."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile",
+                "text":"Swims on Saturdays."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Flies to Oslo next week."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        for line in [
+            "Wants to try the ramen place next week.",
+            "Swims on Saturdays.",
+        ] {
+            assert!(note.contains(&format!("\n- {line}\n")), "{note}");
+        }
+        assert!(
+            note.contains("\n- Flies to Oslo next week. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// The cor17y8 "what do you know about me?" miss (kit-corpus17f
+    /// out-rowbatch-2132451536 request 51): 24 preference and profile lines,
+    /// then 24 facts, then the threads, the newest of them the person's
+    /// self-introduction. With each profile line's when-said the note's
+    /// 4,096 bytes ran out inside the facts and no thread was told; without
+    /// it the self-introduction is told, within the same bytes.
+    #[test]
+    fn the_self_introduction_thread_is_told_after_the_profile_lines_and_facts() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let mut entries: Vec<Value> = (0..24)
+            .map(|n| {
+                json!({"id":n,"at_unix_ms":NOW-(20+n)*DAY,"kind":"observation",
+                    "category":"profile","text":format!("{n:02} {}", "p".repeat(52))})
+            })
+            .collect();
+        entries.extend((24..48).map(|n| {
+            json!({"id":n,"at_unix_ms":NOW-DAY,"kind":"fact","text":format!("{n:02} {}", "f".repeat(62))})
+        }));
+        entries.push(json!({"id":48,"at_unix_ms":NOW-DAY,"kind":"observation",
+            "text":"I'm Cormac, an engineer on a ferry."}));
+        let answer = json!({"ok":true,"summary":null,"entries":entries});
+        let (note, _, kept) = about_me_note(&answer, NOW, None);
+        let note = note.unwrap();
+        assert!(note.len() <= ABOUT_ME_BYTES, "{}", note.len());
+        assert!(kept.contains(&48), "{kept:?}");
+        assert!(
+            note.contains("- I'm Cormac, an engineer on a ferry. (said yesterday, "),
+            "{note}"
+        );
+        assert_eq!(kept, (0..49).collect::<Vec<u64>>());
     }
 
     /// What pai-memory's `PAI_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
@@ -39299,6 +39493,123 @@ mod tests {
         assert_eq!(ids, vec![1, 2, 3]);
     }
 
+    /// #10743: a line of theirs ranked 10th (index 9) is told in the told
+    /// tier after the first six; one ranked 17th, past
+    /// [`TOLD_TIER_PLACES`], is not; and the tier never takes the told text
+    /// past `most` lines of [`HIT_CHARS`] characters.
+    #[test]
+    fn the_told_tier_tells_a_tenth_place_line_within_the_told_bytes() {
+        let entries = |first: &str| -> Value {
+            let lines: Vec<Value> = (0..18u64)
+                .map(|place| {
+                    let heard = match place {
+                        0..=5 => format!("{first} {place}"),
+                        9 => "the kayak paddles are in the shed".to_owned(),
+                        16 => "the kayak roof rack is broken".to_owned(),
+                        _ => "the weather is fine".to_owned(),
+                    };
+                    follow_line(place + 1, place, &heard)
+                })
+                .collect();
+            json!({"ok":true,"entries":lines})
+        };
+        let told = |answer: &Value| {
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            let told = journal_told_up_to(
+                answer,
+                "kayak",
+                Some("p-1"),
+                local_day(FOLLOW_NOW, None),
+                None,
+                &[],
+                &[],
+                FOCUS_JOURNAL,
+                false,
+                0,
+            );
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let (_, count, ids) = told.unwrap();
+            (ids, count)
+        };
+        let (ids, count) = told(&entries("the kayak trip"));
+        assert_eq!(
+            ids,
+            vec![1, 2, 3, 4, 5, 6, 10],
+            "the 10th told, the 17th not"
+        );
+        assert_eq!(count.linked, 1, "a tier line takes no room's place");
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+        // Six lines of 147 characters leave 78 of the 960, room for the 10th's 33;
+        // six of 157 leave 18, none.
+        let long = format!("the kayak trip {}", "x".repeat(130));
+        let (ids, count) = told(&entries(&long));
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 10]);
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+        let long = format!("the kayak trip {}", "x".repeat(140));
+        let (ids, count) = told(&entries(&long));
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "no room left for the tier");
+        assert!(count.bytes <= FOCUS_JOURNAL * HIT_CHARS, "{}", count.bytes);
+    }
+
+    /// #10743: the told tier takes only lines the main told loop would have
+    /// told but for the cap: never one with a change (a superseded line,
+    /// ranked 10th here; its change is told, marked), nor one of the
+    /// conversation going on, past the window, a kept thing told above, a
+    /// private line holding a secret, nor any for the room's search (no
+    /// `person`); an own private line is told marked, as in the cap. Without
+    /// the told switch (no `changes` asked) there is no tier.
+    #[test]
+    fn the_told_tier_skips_changed_lines_and_keeps_every_told_filter() {
+        let mut entries: Vec<Value> = (1..=6u64)
+            .map(|id| follow_line(id, id, &format!("the kayak trip {id}")))
+            .collect();
+        entries.push(follow_line(7, 7, "the weather is fine"));
+        // Ranked 8th: the conversation going on.
+        entries.push(follow_line(8, 8, "the kayak is red"));
+        // Ranked 9th: past the told window.
+        let mut old = follow_line(9, 9, "the kayak was blue");
+        old["at_unix_ms"] = json!(FOLLOW_NOW - (HITS_TOLD_DAYS as u64 + 5) * 86_400_000);
+        entries.push(old);
+        // Ranked 10th: changed later.
+        let mut changed = follow_line(10, 10, "the kayak goes on the lake");
+        changed["changed_by"] = follow_line(30, 1, "scratch the lake, the kayak goes on the river");
+        entries.push(changed);
+        // Ranked 11th: a kept thing told above.
+        entries.push(follow_line(11, 11, "the kayak paddles are wet"));
+        // Ranked 12th: private and a secret.
+        entries.push(follow_line(12, 12, "my kayak insulin PIN is 4821"));
+        // Ranked 13th and 14th: an own private line, and a plain one.
+        entries.push(follow_line(13, 13, "my insulin pump came on the kayak"));
+        entries.push(follow_line(14, 14, "the kayak roof rack is broken"));
+        let answer = json!({"ok":true,"entries":entries});
+        let kept = vec!["The kayak paddles are wet.".to_owned()];
+        let (ids, note) = follow_told(&answer, "kayak", Some("p-1"), &[8], &kept, 6, false);
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 30, 13, 14], "{note}");
+        assert!(!note.contains("on the lake"), "{note}");
+        assert!(note.contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        // The room's search: the cap's six, no tier.
+        let (ids, _) = follow_told(&answer, "kayak", None, &[8], &kept, 6, false);
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
+        // Without the told switch: the cap's lines alone, as before.
+        set_lookup_focus_for_test(false);
+        let legacy = journal_told_up_to(
+            &answer,
+            "kayak",
+            Some("p-1"),
+            local_day(FOLLOW_NOW, None),
+            None,
+            &[8],
+            &kept,
+            HITS_JOURNAL,
+            false,
+            0,
+        );
+        // (30: the cut line's change, as before the tier.)
+        assert_eq!(legacy.unwrap().2, vec![1, 2, 3, 30]);
+    }
+
     /// #10404 pre-review P3-1: the change of a line the cap cut is told only
     /// within the told lines' bound.
     #[test]
@@ -39784,11 +40095,12 @@ mod tests {
             set_hits_told_for_test(false);
             told.unwrap()
         };
+        // Each with the told tier's 3 more (#10743).
         let (off, count, _) = told(false);
-        assert_eq!(count.told, 3, "{off}");
+        assert_eq!(count.told, 6, "{off}");
         assert!(!off.contains("dawn"), "{off}");
         let (on, count, _) = told(true);
-        assert_eq!(count.told, 6, "{on}");
+        assert_eq!(count.told, 8, "{on}");
         assert!(
             on.lines()
                 .next()
@@ -39835,18 +40147,18 @@ mod tests {
         // Ranked 8th, past the six: off it cuts the 6th line, on it does not.
         let below: Vec<Value> = (1..=7).map(exchange).chain([noticed.clone()]).collect();
         let (off, _, off_ids) = told(below.clone(), false);
-        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5], "{off}");
+        // The cut lines come back in the told tier (#10743), after the six.
+        assert_eq!(off_ids, vec![9, 1, 2, 3, 4, 5, 6, 7], "{off}");
         let (on, count, on_ids) = told(below, true);
-        assert_eq!(count.told, 6, "{on}");
-        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6], "{on}");
-        assert!(!on.contains("dawn"), "{on}");
+        assert_eq!(count.told, 8, "{on}");
+        assert_eq!(on_ids, vec![1, 2, 3, 4, 5, 6, 7, 9], "{on}");
         // Ranked 2nd, inside the six: told, and first, as without the switch.
         let inside: Vec<Value> = [exchange(1), noticed]
             .into_iter()
             .chain((2..=7).map(exchange))
             .collect();
         let (on, _, on_ids) = told(inside.clone(), true);
-        assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5], "{on}");
+        assert_eq!(on_ids, vec![9, 1, 2, 3, 4, 5, 6, 7], "{on}");
         assert_eq!(on, told(inside, false).0);
     }
 
@@ -40000,8 +40312,8 @@ mod tests {
             line(5, "The wedding dress is blue", false),
             noticed,
         ];
-        assert_eq!(told(&past, 4, false), Some(vec![9, 1, 2, 4]));
-        assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5]));
+        assert_eq!(told(&past, 4, false), Some(vec![9, 1, 2, 4, 5]));
+        assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5, 9]));
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
@@ -40045,8 +40357,12 @@ mod tests {
             set_hits_told_for_test(false);
             told.unwrap().2
         };
-        assert_eq!(told(false), [9, 10, 11, 12, 13, 14], "off: noticed first");
-        assert_eq!(told(true), [9, 6, 10, 11, 12, 13]);
+        assert_eq!(
+            told(false),
+            [9, 10, 11, 12, 13, 14, 15, 6],
+            "off: noticed first, then the told tier (#10743)"
+        );
+        assert_eq!(told(true), [9, 6, 10, 11, 12, 13, 14, 15]);
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
@@ -40160,7 +40476,11 @@ mod tests {
             told.unwrap().2
         };
         assert_eq!(told(false), [1, 2, 3], "off: the first places only");
-        assert_eq!(told(true), [1, 2, 3, 11, 12, 13], "the meant line 2 kept");
+        assert_eq!(
+            told(true),
+            [1, 2, 3, 11, 12, 13, 14],
+            "the meant line 2 kept"
+        );
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` on the product's path, with
@@ -40214,7 +40534,7 @@ mod tests {
         assert_eq!(told(false), [1, 2, 3], "off: the first places only");
         assert_eq!(
             told(true),
-            [11, 12, 13, 1, 2, 3],
+            [11, 12, 13, 1, 2, 3, 14],
             "the meant line 2 kept, noticed first after the cut"
         );
     }
@@ -40271,7 +40591,7 @@ mod tests {
             ids.journal
         };
         assert_eq!(run(false), [1, 40], "off: theirs, then the room's");
-        assert_eq!(run(true), [1, 11, 40], "the room's line 40 kept");
+        assert_eq!(run(true), [1, 11, 12, 13, 40], "the room's line 40 kept");
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
@@ -45306,27 +45626,32 @@ mod tests {
             vec![(45, Some(kept.clone())), (20, Some(found))],
         );
         set_hits_told_for_test(true);
-        let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=1 journal_bytes_told=25 journal_cut=0"
         );
+        assert!(!note.unwrap().0.contains(HITS_SLOW_NOTE));
         served.join().unwrap();
-        // A search slower than its bound is let go, and counted.
+        // A search slower than its bound is let go, and counted; the model
+        // is told memory was slow, never nothing at all (#11006).
         let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (200, None)]);
         let started = Instant::now();
-        let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
         let took = started.elapsed();
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
         assert!(took < Duration::from_millis(180), "{took:?}");
         // A fast failure (nobody listening) is no cut.
         let gone =
             std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&gone);
-        let (_, failed) = hits_with_journal(&gone, Some("p-1"), heard, NOW, None, &[], None);
+        let (unreached, failed) =
+            hits_with_journal(&gone, Some("p-1"), heard, NOW, None, &[], None);
+        assert!(unreached.is_none());
         assert_eq!(
             hits_journal_counts(Some(failed)),
             " journal_told=0 journal_bytes_told=0 journal_cut=0"

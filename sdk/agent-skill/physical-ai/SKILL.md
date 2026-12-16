@@ -1,6 +1,6 @@
 ---
 name: physical-ai
-description: Write, test and debug Python programs for a Physical AI robot or desk lamp using the pai command, ROBOT, bus topics, bridge services and actions. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
+description: Write, test and debug Python programs for a PhysicalAI robot or desk lamp using the pai command, ROBOT, bus topics, bridge services and actions. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
 ---
 
 # Program a robot with pai
@@ -55,7 +55,7 @@ with pai.connect():
 
 Use `ROBOT=host:port` for one session. The CLI's `--robot` overrides it.
 `pai use` changes the CLI's saved choice. Python needs `ROBOT` or an explicit
-host. On a desk lamp, the owner enables Connect SDK in the app. Check
+host. Use the robot's own trusted network after setup. Check
 `pai doctor` and `pai ls` before assuming a lamp feature exists on another robot.
 
 Stop on an operator override, privacy refusal or dropped move. Use a temporary

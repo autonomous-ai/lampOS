@@ -7,8 +7,7 @@
 //!
 //! The speaker check (`crate::speaker_check`, #812): requests taken from
 //! `selftest/speaker/request` and answered on `selftest/speaker` at once,
-//! from the lamp's own last speaking turn; nothing is played for it. Off
-//! unless `PAI_SELFTEST_SPEAKER=on`. It is a check, not the conversation: a
+//! from the lamp's own last speaking turn; nothing is played for it. A
 //! request that cannot be read or an answer that cannot be written is said
 //! once in the log and switches the check off for the rest of the service;
 //! the voice goes on.
@@ -17,9 +16,6 @@ use crate::speaker_check::{self, Turns};
 use pai_audio::evidence::EchoEvidence;
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{SpeakerCheck, SpeakerCheckRequest};
-
-/// The switch.
-pub(super) const ENVIRONMENT: &str = "PAI_SELFTEST_SPEAKER";
 
 pub(super) struct SpeakerEcho {
     requests: Subscriber,
@@ -30,24 +26,12 @@ pub(super) struct SpeakerEcho {
 }
 
 impl SpeakerEcho {
-    /// The check's requests and answers, if the switch says `on` and the
-    /// bus can be used.
+    /// A failed subscription must not stop the conversation.
     pub(super) fn from_environment() -> Option<Self> {
-        Self::from_switch(
-            pai_env::var(ENVIRONMENT).ok().as_deref(),
-            Bus::from_environment,
-        )
+        Self::open(Bus::from_environment)
     }
 
-    /// As [`Self::from_environment`], with the switch's value given: anything
-    /// but `on` is no check, and the bus is not even opened.
-    pub(super) fn from_switch(
-        switch: Option<&str>,
-        bus: impl FnOnce() -> io::Result<Bus>,
-    ) -> Option<Self> {
-        if switch != Some("on") {
-            return None;
-        }
+    pub(super) fn open(bus: impl FnOnce() -> io::Result<Bus>) -> Option<Self> {
         match bus().and_then(|bus| Self::on(&bus)) {
             Ok(check) => Some(check),
             Err(error) => {

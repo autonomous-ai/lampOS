@@ -265,7 +265,7 @@ fn run(
     // or the control-lost one it writes as it ends on a fault.
     let mut indicator_blanked = false;
     let mut indicator_kill_requested = false;
-    // With PAI_STALLS=on, a look of the wait or a gap between looks of
+    // A look of the wait or a gap between looks of
     // 50 ms or more is a line in `stalls-wait.log`, and each of the gate's
     // own checks that long a line in its `stalls-wait-<check>.log` (#4332).
     let mut stalls = crate::stalls::Stalls::from_environment("wait");

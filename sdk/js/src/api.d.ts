@@ -121,12 +121,16 @@ export declare const topics: {
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
   /** The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r… */
   readonly eyes_camera_closed: Topic<"eyes/camera_closed", CameraClosed>;
+  /** How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… */
+  readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
   /** A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… */
   readonly goals_set: Topic<"goals/set", GoalSet>;
   /** The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, policy.md): the quiet hours and focus windows (minutes after local midnight; one ending before it b… */
   readonly goals_state: Topic<"goals/state", Goals>;
+  /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
+  readonly humans_bodies_tracked: Topic<"humans/bodies/tracked", Bodies>;
   /** What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… */
   readonly humans_doing: Topic<"humans/doing", HumanDoing>;
   /** The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… */
@@ -483,6 +487,12 @@ export type BoardHeat = { level: HeatLevel; zone: string; c: number; trip_c: num
 /** The computer the lamp runs on (`board/state`): the numbers, for programs and plots. */
 export type BoardState = { temperature_c: Record<string, number>; cpu_load: number; memory_used: number; disk_free: number; uptime_s: number; wifi_dbm?: number | null; clock_synced?: boolean | null };
 
+/** One run's bodies: at most one with MoveNet SinglePose, none when the run found no person. */
+export type Bodies = { stamp: number; bodies: Array<Body>; model: string };
+
+/** One person. */
+export type Body = { score: number; keypoints: Array<Keypoint> };
+
 /** A gesture of the body's began, ended or was dropped (`body/gesture`), said where pai-body's journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...`. */
 export type BodyGesture = { name: string; state: GestureState; source?: string | null; why?: string | null; by?: string | null; mark?: string | null };
 
@@ -625,6 +635,9 @@ export type ExpressionSleepClaim = { skill: string; on: boolean };
 /** What the planner intends, never a hardware completion report. */
 export type ExpressionState = { stamp: ClockStamp; enabled: boolean; turn?: number | null; request?: number | null; behaviours: Array<string>; missing: Array<string>; warnings: Array<string>; body: boolean; light: boolean; asleep?: boolean | null };
 
+/** The mean luma of the eyes' picture (BT.601, 0 black to 255 white). */
+export type EyesLight = { luma: number };
+
 /** The near face's height as a share of the picture's, 0 to 1. */
 export type EyesNear = { size: number };
 
@@ -727,6 +740,9 @@ export type JointState = { name: Array<string>; position: Array<number>; velocit
 
 /** One fact beside a part's health: a `key` and its `value`, both text. */
 export type KeyValue = { key: string; value: string };
+
+/** One body point: `x` a share of the frame's width from its left edge, `y` of its height from its top, each 0 to 1, and how sure the model is of it. */
+export type Keypoint = { x: number; y: number; score: number };
 
 /** How well a part is: one of `ok`, `warn`, `error` or `stale`. */
 export type Level = "ok" | "warn" | "error" | "stale";

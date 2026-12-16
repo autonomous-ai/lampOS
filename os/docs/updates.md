@@ -57,10 +57,20 @@ recognizes each exact 21365 wrapper as a previous version and refreshes it to
 the 21233 bytes without reinstalling the package. A locally edited wrapper
 still fails the ownership check and is left alone.
 
-Two changes are deliberate. The CDN migration no longer names the retired
-switch in its drop-in (#10932). The skill schema title says PhysicalAI
-(#10971). Each test applies just that edit to the historical bytes before
-comparing. For a future intentional change, review the exact difference and
+The CDN migration drops the retired switch name from its drop-in (#10932).
+The skill schema title says PhysicalAI (#10971). The skills bundle includes
+the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
+The test checks the original and installed bundles against separate SHA-256
+digests.
+
+The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
+to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
+to the historical units before comparing them. While the Store lacks the
+`gaze/` model, pai-npu retries after 30 seconds and doubles the delay up to
+30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
+its units without `,gaze`.
+
+For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
 
@@ -4478,9 +4488,10 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
-level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK enables the kit on
-customer and developer lamps alike, including choices enabled before this
-update. Failed kit recovery retains its debt and attempts closure, but does not
+level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
+On after setup. The updater preserves explicit choices. Earlier versions
+represented Off by deleting the file, so those lamps also default to On
+when upgraded. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
@@ -4509,7 +4520,26 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
-The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+
+After startup a restore can lose later writes or revive deleted records.
+The offline restore refuses to replace changed stores. It reports which
+fixed roots were created, changed, missing or could not be verified.
+Dynamic app stores share one label. No app identifiers, record names or
+contents are logged. Even after an interrupted withdrawal, a new store
+blocks retry. Keep both copies and the writer fence in place. A fresh
+comparison and verified reconciliation are required before recovery.
+Matching person counts alone never authorize rollback.
+
+On a fresh disposable committed clone before writers start, run
+`guest-forward restore-cut`. Require exit 86 after both boot rule renames,
+the fence still armed and the candidate still recorded. Run
+`guest-forward restore` twice as separate processes with the same helper
+and pin. Verify the original state, rules, enabled units and person proofs,
+then reboot into the original product. This tests process interruption.
+Any other exit at the cut is a failed drill. Never bypass a changed store.
+
+The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped
@@ -4607,6 +4637,28 @@ a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
+
+### A single Gate authorization for a pinned build
+
+Run `lampos-gate-grant.yml` manually on `main` only after bench clearance.
+Give the successful ARM64 push run ID, sequence **above 21525**, SHA-256 of
+the signed `lampos-manifest.json` bytes, an absolute Unix expiry in seconds
+within six hours of dispatch, and 1–32 distinct comma-separated lowercase
+hashes. Each hash is SHA-256 of ASCII `lampos-rollout/1`, one zero byte and
+the exact lamp hostname. Never enter hostnames. Before dispatch, the release
+operator checks the hashes against the bench list and verifies the build
+and expiry. Dispatch authorizes publication. After the offline tests and
+preview pass, signing proceeds without a second approval.
+
+The job uses the same protected `lampos-update-publish` environment as
+promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
+signed build and uploads revision 1 beside the pinned manifest. Both hash
+slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
+The manifest stays at 1,000 bps. No Stable or CDN write occurs.
+
+Reruns and existing grants are refused. If upload verification fails, inspect
+the pinned asset before any further action. Expiry closes admission. This
+workflow cannot renew a grant, start migration or promote a release.
 
 ### Two product layouts
 
@@ -4719,3 +4771,52 @@ separately because opening memory can rewrite the search index and global
 settings. Database presence, integrity, per-person receipts, tiers, face
 links and real product health must still pass. The retained backup, copy,
 commit and withdrawal checks still require byte equality.
+
+For 8474 (level 8, 40 static units) and 9980 (level 10, 41), also run
+`preflight` before self-update. The guest derives missing units from the
+pinned inventories. It adds activation links only for new units enabled
+by the installer, rejects collisions and preserves prior enablement.
+Slice parents remain real. Record self-update and product switch separately.
+
+On a guest without a prior profile, create the default robot pair and
+markers after the exact private copy commits and before releasing the
+service barrier. A profile write failure leaves the guest fenced. Discard
+that clone. Restore evidence from 21233 does not cover these older images.
+
+For a fresh guest run, journal the reserved product `exit-note.conf`
+files alongside their units. systemd also loads overrides from aliases.
+Retire only the pinned old hook and install the new one under the canonical
+unit. Rollback returns the original. Leave updater and recovery hooks alone.
+
+### Comparing the two guest boots
+
+Use matched, isolated ARM64 clones, one running stock 21233 before any
+switch and one rebooted after the signed 21436 switch. At the same uptime
+on each (60 s and 90 s), run `guest-forward capture > baseline.json` on
+21233 and `guest-forward compare < baseline.json` on its twin. Transfer
+only the matching snapshot. Keep the guest marker, signed release pin
+and synthetic data restrictions above. The snapshot contains no status
+messages, environment values or proof secrets.
+
+Read each row as old unit and state, new unit and state, then verdict.
+The runtime fields are load, active, substate, result, condition and exit
+status. Templates have file checks only. The comparison covers the 61
+renamed units and the four fixed updater units. A matching failure such as
+a guest's unsupported unit setting may persist if both fragments match
+their own build and systemd needs no reload. A missing twin, a new failure,
+more restarts or a lost diagnostic fails the comparison. The original
+backup and per-person checks still run. Use `verify` for absolute health.
+A guest comparison cannot replace the physical lamp check.
+
+The 21233 guest must have the four face models used by Eyes. During
+`keep`, copy them separately from the executable bundle, along with the
+other catalogued eye models if installed. Check sizes and SHA-256 against
+the compiled product catalog and reject any conflicting signed entry.
+Only regular files and exact product store links are valid sources. The
+originals stay in place. Use a fresh clone for this rehearsal.
+
+For the hourly Records service, an inactive successful exit and a job
+waiting for its first trigger are both healthy. The latter requires the
+expected configuration bytes, a loaded and waiting timer, no restarts,
+and zero condition evaluation and start timestamps. A failed condition
+after an actual evaluation still blocks the comparison.

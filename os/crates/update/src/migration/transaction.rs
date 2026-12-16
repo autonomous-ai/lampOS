@@ -2,7 +2,7 @@
 //! Original data never moves. A prepared transaction owns only its new copies.
 //! Recovery may withdraw those copies before the first write is admitted.
 use super::{copy, inventory, people};
-use crate::{records, regular_file};
+use crate::{private_stores, records, regular_file};
 use ring::rand::{SecureRandom, SystemRandom};
 use rustix::fs::{self as unix, Mode, OFlags, RenameFlags};
 use serde::{Deserialize, Serialize};
@@ -193,7 +193,7 @@ impl Journal {
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
-                || copy::receipt(&original, &self.secret)? != item.seal
+                || copy::store(&item.old).receipt(&original, &self.secret)? != item.seal
             {
                 return Err("original private data changed".into());
             }
@@ -201,7 +201,7 @@ impl Journal {
                 let new = rooted(root, &item.new)?;
                 if item.staged.is_none()
                     || id(&new)? != item.staged
-                    || copy::receipt(&new, &self.secret)? != item.seal
+                    || copy::store(&item.old).receipt(&new, &self.secret)? != item.seal
                 {
                     return Err("copied private data changed".into());
                 }
@@ -297,7 +297,7 @@ fn stage_with_space(
         {
             return Err("invalid destination or filesystem".into());
         }
-        let (bytes, count) = copy::capacity(&original)?;
+        let (bytes, count) = copy::store(old).capacity(&original)?;
         inodes = count
             .checked_mul(2)
             .and_then(|n| inodes.checked_add(n))
@@ -309,7 +309,7 @@ fn stage_with_space(
         items.push(Item {
             old: old.into(),
             new: new.into(),
-            seal: copy::receipt(&original, &secret)?,
+            seal: copy::store(old).receipt(&original, &secret)?,
             original: identity,
             staged: None,
         });
@@ -343,7 +343,7 @@ fn stage_with_space(
         .map_err(|_| "cannot prepare private stage")?;
     for (index, item) in journal.items.iter_mut().enumerate() {
         let path = work.join(index.to_string());
-        copy::duplicate(&rooted(root, &item.old)?, &path)?;
+        copy::store(&item.old).duplicate(&rooted(root, &item.old)?, &path)?;
         item.staged = Some(id(&path)?.ok_or("copy disappeared")?);
         checkpoint("copied")?;
     }
@@ -351,7 +351,8 @@ fn stage_with_space(
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate() {
         let path = work.join(index.to_string());
-        if id(&path)? != item.staged || copy::receipt(&path, &secret)? != item.seal {
+        if id(&path)? != item.staged || copy::store(&item.old).receipt(&path, &secret)? != item.seal
+        {
             return Err("private copy changed".into());
         }
         publish(&path, &rooted(root, &item.new)?)?;
@@ -468,6 +469,7 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
         return Err("private copy not verified".into());
     }
     journal.verify(root, true)?;
+    inventory::require_store_defaults(root)?;
     if journal.accounts.is_some() {
         accounts(root, sequence, true, false)?;
     }
@@ -498,29 +500,75 @@ pub(super) fn restore_state(root: &Path, sequence: u64) -> Result<Restore, Strin
 // Check the entire set before moving another entry, then check each one
 // again immediately before withdrawal. A changed copy stays where it is.
 fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
-    journal.verify(root, false)?;
+    // A dual forget legitimately changes both trees. Never authorize
+    // from equality between those trees or mint a new receipt here.
+    let retained = journal.verify(root, false);
     let work = scratch(root, journal.sequence);
     let metadata = fs::symlink_metadata(&work).map_err(|_| "missing withdrawal stage")?;
     if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
         return Err("invalid withdrawal stage".into());
     }
+    // A retry may already have withdrawn some copies. New roots must
+    // still block it, even though they have no numbered slot to check.
+    let expected: std::collections::BTreeSet<_> =
+        journal.items.iter().map(|item| item.new.as_str()).collect();
+    let mut differences = std::collections::BTreeSet::new();
+    for name in private_stores::live_roots(root)? {
+        if !expected.contains(name.as_str()) {
+            differences.insert(format!("created {}", private_stores::restore_label(&name)));
+        }
+    }
     let mut staged = 0usize;
     for (index, item) in journal.items.iter().enumerate() {
-        let live = rooted(root, &item.new)?;
+        let label = private_stores::restore_label(&item.new);
+        if retained.is_err() {
+            let unchanged = rooted(root, &item.old).is_ok_and(|path| {
+                id(&path) == Ok(Some(item.original))
+                    && copy::store(&item.old)
+                        .receipt(&path, &journal.secret)
+                        .is_ok_and(|seal| seal == item.seal)
+            });
+            if !unchanged {
+                differences.insert(format!("changed or unverified backup for {label}"));
+            }
+        }
+        let live = rooted(root, &item.new).and_then(|path| Ok((id(&path)?, path)));
         let slot = work.join(index.to_string());
         let expected = item.staged.ok_or("missing committed copy identity")?;
-        let path = match (id(&live)?, id(&slot)?) {
-            (Some(found), None) if found == expected => live,
-            (None, Some(found)) if journal.phase == Phase::Withdrawing && found == expected => {
+        let path = match (live, id(&slot)) {
+            (Ok((Some(found), path)), Ok(None)) if found == expected => path,
+            (Ok((None, _)), Ok(Some(found)))
+                if journal.phase == Phase::Withdrawing && found == expected =>
+            {
                 staged += 1;
                 slot
             }
-            _ => return Err("unexpected restore copy identity".into()),
+            (Ok((None, _)), Ok(None)) => {
+                differences.insert(format!("missing {label}"));
+                continue;
+            }
+            _ => {
+                differences.insert(format!("unverified identity {label}"));
+                continue;
+            }
         };
-        if copy::receipt(&path, &journal.secret)? != item.seal {
-            return Err("restore copy changed".into());
+        match copy::store(&item.old).receipt(&path, &journal.secret) {
+            Ok(seal) if seal == item.seal => (),
+            Ok(_) => {
+                differences.insert(format!("changed {label}"));
+            }
+            Err(_) => {
+                differences.insert(format!("unreadable {label}"));
+            }
         }
     }
+    if !differences.is_empty() {
+        return Err(format!(
+            "restore blocked: the backup cannot preserve later changes or deletions in {}. Keep both copies and reconcile before retrying",
+            differences.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    retained.map_err(|why| format!("restore blocked: retained data proof failed ({why})"))?;
     let found = fs::read_dir(&work)
         .and_then(|mut entries| entries.try_fold(0usize, |count, entry| entry.map(|_| count + 1)))
         .map_err(|_| "cannot inspect withdrawal stage")?;
@@ -570,11 +618,13 @@ pub(super) fn authorize_restore(
         return Err("restore requires the committed graph and identities".into());
     }
     match journal.phase {
-        Phase::Committed | Phase::Restoring => journal.verify(root, true)?,
-        Phase::Withdrawing => {}
+        Phase::Committed | Phase::Restoring | Phase::Withdrawing => {}
         _ => return Err("unexpected restore decision".into()),
     }
     verify_withdrawal(root, &journal)?;
+    if journal.phase != Phase::Withdrawing {
+        journal.verify(root, true)?;
+    }
     verify_accounts(root, &journal, false)?;
     if journal.phase == Phase::Committed {
         journal.phase = Phase::Restoring;
@@ -606,10 +656,10 @@ pub(super) fn withdraw(
         return Err("restore requires its independent recovery job".into());
     }
     if restoring {
+        verify_withdrawal(root, &journal)?;
         if journal.phase == Phase::Restoring {
             journal.verify(root, true)?;
         }
-        verify_withdrawal(root, &journal)?;
         verify_accounts(root, &journal, true)?;
         journal.phase = Phase::Withdrawing;
     } else {
@@ -625,7 +675,8 @@ pub(super) fn withdraw(
         let stage = scratch(root, sequence).join(index.to_string());
         match (item.staged, id(&live)?, id(&stage)?) {
             (Some(ours), Some(found), None) if found == ours => {
-                if restoring && copy::receipt(&live, &journal.secret)? != item.seal {
+                if restoring && copy::store(&item.old).receipt(&live, &journal.secret)? != item.seal
+                {
                     return Err("live copy changed during restore".into());
                 }
                 publish(&live, &stage)?;
@@ -678,6 +729,187 @@ mod tests {
         )
         .unwrap();
         (dir, root)
+    }
+
+    mod engine_links {
+        use super::*;
+        use std::os::unix::fs::symlink;
+
+        fn fixture(root: &Path, engine: &str, entry: &str) -> PathBuf {
+            let modules = root.join(format!("var/lib/lampos-{engine}/npm/node_modules"));
+            let file = modules.join(entry);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"entry").unwrap();
+            fs::create_dir(modules.join(".bin")).unwrap();
+            let link = modules.join(".bin").join(engine);
+            symlink(format!("../{entry}"), &link).unwrap();
+            link
+        }
+
+        fn round_trip(engine: &str, entry: &str) {
+            let (_dir, root) = image();
+            let old = fixture(&root, engine, entry);
+            let new = root.join(format!(
+                "var/lib/pai-{engine}/npm/node_modules/.bin/{engine}"
+            ));
+            inventory::preflight(&root, &[1; 32]).unwrap();
+            prepare(&root, 17, 0).unwrap();
+            assert_eq!(fs::read_link(&new).unwrap(), fs::read_link(&old).unwrap());
+            assert_ne!(
+                new.symlink_metadata().unwrap().ino(),
+                old.symlink_metadata().unwrap().ino()
+            );
+            assert_ne!(new.metadata().unwrap().ino(), old.metadata().unwrap().ino());
+            assert_eq!(fs::read(&new).unwrap(), b"entry");
+            put_back(&root, 17).unwrap();
+            retire::withdrawn(&root, 17).unwrap();
+            assert!(new.symlink_metadata().is_err());
+            assert_eq!(fs::read(old).unwrap(), b"entry");
+        }
+
+        #[test]
+        fn codex() {
+            round_trip("codex", "@openai/codex/bin/codex.js");
+        }
+        #[test]
+        fn claude() {
+            round_trip("claude", "@anthropic-ai/claude-code/bin/claude.exe");
+        }
+        #[test]
+        fn openclaw() {
+            round_trip("openclaw", "openclaw/openclaw.mjs");
+        }
+
+        #[test]
+        fn rejects_direct_and_indirect_escapes_and_cycles_before_staging() {
+            let (_dir, root) = image();
+            let engine = root.join("var/lib/lampos-codex");
+            let dir = engine.join("npm");
+            fs::create_dir_all(&dir).unwrap();
+            symlink("..", dir.join("up")).unwrap();
+            for text in [
+                "/etc/passwd",
+                "../../lampos-memory",
+                "up/../lampos-memory",
+                "loop",
+            ] {
+                let link = dir.join("loop");
+                symlink(text, &link).unwrap();
+                assert!(prepare(&root, 17, 0).is_err(), "{text}");
+                assert!(!journal_path(&root).exists());
+                assert!(!scratch(&root, 17).exists());
+                fs::remove_file(link).unwrap();
+            }
+        }
+
+        #[test]
+        fn changed_link_text_blocks_commit_even_with_the_same_target() {
+            let (_dir, root) = image();
+            fixture(&root, "codex", "file");
+            prepare(&root, 17, 0).unwrap();
+            let link = root.join("var/lib/pai-codex/npm/node_modules/.bin/codex");
+            fs::remove_file(&link).unwrap();
+            symlink(".././file", link).unwrap();
+            assert!(commit(&root, 17).is_err());
+        }
+
+        #[test]
+        fn ordinary_stores_still_refuse_internal_links() {
+            let (_dir, root) = image();
+            fixture(&root, "memory", "file");
+            assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        }
+    }
+
+    #[test]
+    fn restore_names_changed_created_and_missing_stores_without_private_details() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        let forgotten = root.join("var/lib/pai-memory/everyone/kept.jsonl");
+        fs::remove_file(&forgotten).unwrap();
+        let voice = root.join("var/lib/pai/voice");
+        fs::rename(&voice, root.join("saved-voice")).unwrap();
+        for name in ["pai-tasks", "pai-schedule", "private/paiapp-privateperson"] {
+            let path = root.join(BASE).join(name);
+            fs::create_dir_all(&path).unwrap();
+            fs::write(path.join("personal-name"), b"secret text").unwrap();
+        }
+        let message = authorize_restore(&root, 17, false).unwrap_err();
+        for expected in [
+            "changed var/lib/pai-memory",
+            "created var/lib/pai-tasks",
+            "created var/lib/pai-schedule",
+            "created private app state",
+            "missing var/lib/pai/voice",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        for private in [
+            "privateperson",
+            "personal-name",
+            "secret text",
+            "kept.jsonl",
+            "everyone",
+        ] {
+            assert!(!message.contains(private));
+        }
+        assert!(!forgotten.exists());
+        assert_eq!(
+            fs::read(root.join("var/lib/pai-tasks/personal-name")).unwrap(),
+            b"secret text"
+        );
+        assert!(
+            root.join("var/lib/lampos-memory/everyone/kept.jsonl")
+                .exists()
+        );
+        assert!(matches!(
+            Journal::load(&root, 17).unwrap().phase,
+            Phase::Committed
+        ));
+    }
+
+    #[test]
+    fn dual_forget_never_reseals_or_restores_deleted_records() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        let before = fs::read(journal_path(&root)).unwrap();
+        let paths = ["lampos-memory", "pai-memory"]
+            .map(|prefix| root.join(BASE).join(prefix).join("everyone/kept.jsonl"));
+        for path in &paths {
+            fs::remove_file(path).unwrap();
+        }
+        let reason = authorize_restore(&root, 17, false).unwrap_err();
+        assert!(reason.contains("backup for var/lib/pai-memory"), "{reason}");
+        assert!(reason.contains("changed var/lib/pai-memory"), "{reason}");
+        assert_eq!(fs::read(journal_path(&root)).unwrap(), before);
+        assert!(paths.iter().all(|path| !path.exists()));
+    }
+
+    #[test]
+    fn restore_retry_blocks_a_new_store_after_a_cut() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        let cut = withdraw(&root, 17, Some(|| Err("cut".to_owned())));
+        assert_eq!(cut.unwrap_err(), "cut");
+        let new = root.join("var/lib/pai-schedule");
+        fs::create_dir(&new).unwrap();
+        fs::write(new.join("reminder"), b"new").unwrap();
+        for _ in 0..2 {
+            let message = authorize_restore(&root, 17, false).unwrap_err();
+            assert!(
+                message.contains("created var/lib/pai-schedule"),
+                "{message}"
+            );
+            assert!(withdraw(&root, 17, Some(|| panic!())).is_err());
+            assert_eq!(fs::read(new.join("reminder")).unwrap(), b"new");
+        }
     }
 
     #[test]

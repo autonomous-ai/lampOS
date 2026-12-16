@@ -204,7 +204,7 @@ lamp says so.
 | `info` | the identity fields above |
 | `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `pai-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh` or `ko` from `/etc/pai/setup/language`, always said, `en` with no file or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `pai-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
 | `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `PAI_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
-| `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (developer access on), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
+| `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (check `control.clients` → `listening` for network access), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while a `pai-setup recover` that opens the hotspot on a loss runs (#3020; none does now; its file `/run/pai-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
 | `system.info`'s `onboarding_done_at` | when the lamp's setup walk ended, in Unix ms (#5812): the voice's `onboarding/pending` heartbeat's `done_at_unix_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. No field while unknown: a walk not ended, a lamp set up before it was dated, or the voice not running ("Setup done, told to the app" below) |
@@ -262,7 +262,7 @@ lamp says so.
 | `system.reboot` | always (#2193, "A restart from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"restarting": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). The lamp's parts restart (`pai.target`), not the machine. `data` is not read. Without the switch, V1's "not on this lamp" |
 | `system.shutdown` | with `PAI_SHUTDOWN=on` (#3697, "The lamp turned off from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"shutting_down": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). `data` is not read. Once taken, asked again within 60 s (`lamp::YES_KEPT`) it is answered the same `success` and the helper is not asked again; after that the helper is asked again. Without the switch, V1's "not on this lamp" |
 | `timezone.set` (`{"timezone": "Asia/Ho_Chi_Minh"}`), `person.name.set` (`{"name"}`, `""` removes it), `device.rename` (`{"name"}`, 1 to 64 characters), `language.set` (`{"language": "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr" \| "da" \| "es"}`, #4473, fr #8381, da #9703, es #10520) | with `PAI_SETTINGS_CHANGE=on` (#1959, "Changed after setup" below): V1's `starting` at once, then `success` with what was kept (`{"timezone"}`, `{"name"}` or `{"language"}`), or `failure` with why. Without the switch, V1's "not on this lamp" |
-| `control.set` (`{"on": true}` or `{"on": false}`, exactly that one field) | with `PAI_SETTINGS_CHANGE=on` (the owner's developer setting, [control.md](control.md) "Running the door"): V1's `starting` at once, then `success` or `failure` with why; anything but one boolean `on` fails at once, "on must be true or false, and the only field". **On** on a lamp that has not had the installer's step (a channel update never makes users) first has the root helper make the agent's group `lamp-agents`, its user `lampagent` and the folder `/run/pai-agent` from fixed constants (`docs/setup.md`), as the owner's tap; the app can show "Setting up the agent's user…" while it waits; a step that fails is refused in words and nothing is written. On: `success` with `{"on": true}` once root's helper has written pai-control's drop-in, and the door opens within moments after it (or once an update in progress finishes). Off: the door is closed before `success` (`{"on": false, "closed": true}`; `"closed": false` with a `note` if pai-control would not stop, the door then possibly open until the lamp next restarts), or `failure`, "an update is installing: try again in a few minutes", with nothing changed. Off with developer access already off: `success` with `{"on": false}`. Without the switch, V1's "not on this lamp" |
+| `control.set` (`{"on": true}` or `{"on": false}`, exactly that one field) | With `PAI_SETTINGS_CHANGE=on`, the app can close or reopen both network listeners. No request is needed at setup. The [shared transition](developer-kit-product.md) takes the updater lock and completes before success. Off closes Bridge, removes the local-agent choice and restarts Control with its network listener closed. Read `control.clients` → `listening` for Control's actual listener state. |
 | `control.set_agent` (`{"on": true}` or `{"on": false}`, exactly that one field; **no user is ever named**) | with `PAI_SETTINGS_CHANGE=on` (the owner's local agent switch, [control.md](control.md) "The local agent"): V1's `starting` at once, then `success` with `{"on": bool}` or `failure` with why; anything but one boolean `on` fails at once, "on must be true or false, and the only field". Root's change helper (`{"local_agent": bool}`, [setup.md](setup.md)) writes or removes pai-control's second drop-in with fixed text and restarts pai-control; on is refused with the helper's words while developer access is off ("turn developer access on first: the local agent's socket is the developer door's"). Listed in `system.info`'s `can` with the other settings kinds |
 | `monitor.set` (`{"on": bool, "request_id"?}`, no other field; its result says the `request_id` back in `data.request_id`, #7432), `monitor.get` (`{}`), `monitor.link` (`{"seal_to", "request_id"}`) | with `PAI_SETTINGS_CHANGE=on` (the owner's dev monitor, #5883, "The dev monitor" below): `monitor.set` as `control.set`, for pai-peek: `starting`, then `success` with `{"on": true}` once root's helper wrote pai-peek's drop-in (the page opens within moments, or once an update finishes), or with `{"on": false, "closed": true}` once pai-peek has stopped (`"closed": false` with a `note` if it would not stop); `monitor.get` answers `{"on": bool}` at once from the drop-in, with `since_unix_ms` and `off_at_unix_ms` while on, or `went_off_by_itself_unix_ms` once it turned itself off after its day (#7432); `monitor.link` answers a one-time link sealed to the app's key, `{"sealed": {"v", "enc", "ct"}, "until_unix_ms"}`, or why not ("the dev monitor is off on this lamp: turn it on first"). Without the switch, V1's "not on this lamp" |
 | `owner.place` (`{"lat", "lon", "name", "set_at"}`, `set_at` ISO 8601 UTC), `owner.place.clear` (`{}`) | with `PAI_OWNER_PLACE=on` beside `PAI_SETTINGS_CHANGE=on` (#4333, [owner-place.md](owner-place.md), "The owner's place" below): rounded here to about a kilometre and handed to root's helper as the names are; `starting` at once, then `success` with what was kept (`{"name", "lat", "lon", "set_at"}`) or `{"cleared": true}` (also when none was kept), or `failure` with why; a request that doesn't fit fails at once. `name` is an area name (sub-locality and locality from the phone's geocoder), never a street address; `lat`/`lon` is where the lamp stands, set by the person at setup or with Update now, never resent as the phone moves, rounded by the app to 2 decimals. Listed in `can` only with the switch. Without it, `owner.place` gets V1's "not on this lamp", and `owner.place.clear` is still taken, unlisted (#4356) |
@@ -633,12 +633,15 @@ this scoped Eyes erasure as forgetting everywhere.
   socket of its own: it only connects to the eyes' socket
   (`/run/pai-eyes/who.sock`, or `PAI_EYES_WHO_SOCKET`) and memory's
   (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
-  `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root; `pai`
-  only where memory's narrow socket is open and named. Any other user is
-  refused before a socket is touched. Memory's socket is checked first
+  `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root, in a login
+  session (`sudo` over ssh), the one caller the eyes take a request from by
+  hand (their who socket's caller check, eyes.md "Who is there"): any other
+  user, `pai` included, is
+  refused before a socket is touched (`refused: run as root`). Memory's socket is checked first
   (`access(2)`, write, as the real user): one this user can't open, or
-  that isn't there, is refused before the eyes are asked anything, naming
-  the socket and saying to run as root or name the narrow one, so the face
+  that isn't there (as root, only that), is refused before the eyes are
+  asked anything, naming the socket and asking whether pai-memory is
+  running, so the face
   never goes while memory keeps the person (Reviewer-lead's P3 on #6580).
   Stricter than the app's: a name the
   eyes don't list (`{"list":true,"waiting":true}`, any case) is refused
@@ -648,9 +651,13 @@ this scoped Eyes erasure as forgetting everywhere.
   is 0 only when the face and memory both went, 1 otherwise (memory `kept`
   included), 2 for a wrong call. The units are left
   as they are.
-- **The waiting names are by convention:** only pai-cloud sends
-  `{"list":true,"waiting":true}`, but the eyes don't check who asks. It's
-  the same trust their socket already has (anything running as `pai`).
+- **The eyes check who asks:** they take `{"list":true,"waiting":true}`,
+  `{"forget":NAME}` and `{"remember":NAME,"photo":FILE}` from pai-cloud as
+  the kernel names it (`pai-cloud.service` run as `pai`). Of the other
+  parts running as `pai`, only the developer kit's bridge may ask
+  anything there, its four requests (`forget` among them) while Connect SDK
+  is on; any other is answered `{"error":"authority"}` (eyes.md, "Who is
+  there", who may ask).
 - **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
 
 Tests (`faces.rs`): the switch needs the eyes' socket's absolute path; the
@@ -661,7 +668,7 @@ when both were done; both asked over the sockets, and nobody answering
 said. `tests/it/app_contract.rs` pins what the page reads of both (`memory`,
 and `reason` with `kept`), in V1's envelope, and both refused without the
 switch. `online.rs`: only the lamp's own account channel commands it
-(`commanded`). `face_remove.rs`: root and `pai` only, the product's
+(`commanded`). `face_remove.rs`: root only, the product's
 sockets unless given absolute, an unknown name refused with nothing asked to
 forget, a known one in any case removed from the eyes (in their spelling) and
 memory with each id said, a waiting face removed, memory's refusal a failure,
@@ -1431,6 +1438,7 @@ between the look and the open fails the same way). The app shows FILES for every
   | `faces` | notices faces in front of it, with the camera | the privacy switch stops it | `humans/faces/tracked` |
   | `known_faces` | knows whether a face is one it has met, never whose | the privacy switch stops it | `known_faces` |
   | `presence` | notices whether someone is at the desk, with the camera | the privacy switch stops it | `room/presence`, `room/activity` |
+  | `body_pose` | sees where your head, shoulders, arms and hands are, with the camera | the privacy switch stops it | `humans/bodies/tracked` (the eyes, while `room/presence` says someone or a sure body was seen within 20 s) |
   | `seen` | knows when you were last seen drinking, eating or stretching, and how you sat, from pictures sent to be labelled | the privacy switch stops it | `humans/doing`, `humans/doing_seen`, `humans/posture` (#6543; `pai-seen` publishes them, coming with phases 2 and 3) |
   | `seen_more` | knows when you last looked tired, worked at the desk and at what, or celebrated, from pictures sent to be labelled | the privacy switch stops it | `humans/doing_more` (#6543; `pai-seen` says it only with `PAI_SEEN_MORE_DOINGS=on`). Its own use, apart from `seen`: a skill given drinking, eating and breaks never receives tiredness or desk work; one names this topic, and the owner agrees to it |
   | `hearing` | hears what is said to it | the privacy switch stops it | `voice/heard`, `name/heard` |
@@ -2423,7 +2431,7 @@ always there, zeros when nothing went wrong.
 
 | Block | Measured by | How it reaches `pai-cloud` |
 |---|---|---|
-| `voice_turn_ms` | `lamp-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published with `PAI_REPORT_COUNTERS=on` in the voice (`turn_time_out.rs`) |
+| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published with `PAI_REPORT_COUNTERS=on` in the voice (`turn_time_out.rs`) |
 | `ota_download_s` | `lamp-update`'s `fetching` step: its `step_started_at_unix_ms` to the next step's in the same round; a round that ends in `fetching` (a failed download) counts nothing | `update/status`, read every second with the yes (`counters::Fetching`) |
 | `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written with `PAI_REPORT_COUNTERS=on` in setup (`wifi_counts.rs`) |
 | `mqtt` | `pai-cloud`'s own connection (`online.rs`): `transport` now (`tcp`, or `wss` while F9's bridge lives), `reconnects` (every CONNACK after the first since `pai-cloud` started), `tcp_fail` (TCP connections that never reached a CONNACK), `wss_switches` (times it went over to WSS) | in process (`Reports::link`) |
@@ -3614,8 +3622,8 @@ gate are in [services.md](services.md).
 pairings.** pai-cloud, which takes the app's commands from the broker, now
 reaches pai-control's admin socket, which until now only a person at the lamp
 used (`pai-control code`, `revoke`). It is gated by the owner's developer
-setting: with developer access off, pai-control's door is shut (it is restarted
-without `PAI_CONTROL=on`, #6401, and keeps serving the owner's side), so `code`
+setting. The network listener starts by default after setup. Turning off
+Connect SDK closes the listener but keeps the admin socket, so `code`
 is answered `developer access is off on this lamp`, and `control.clients` says
 `listening: false` (the admin socket is there whenever pai-control runs with a
 skill's tasks on, as on every product lamp; the door's state is `listening`).
@@ -3624,12 +3632,10 @@ Off unless `pai-cloud` is started with `--control-admin-socket PATH`
 (pai-control's admin socket, `/run/pai-control/admin.sock`; docs/control.md,
 "Running the door"). The product `pai-cloud.service` passes it, with
 `-/run/pai-control` in its `ReadWritePaths=`, and pai-control's own
-product unit is installed on every lamp (on stable 10824 too), so the socket
-is there once the owner turns developer access on (`control.set`). Each
-kind is one JSON line asked of that socket, as `pai-control code`, `clients`
-and `revoke` ask it at the lamp, waited on 3 s. `can` lists the five only
-while the socket is there (pai-control running with `PAI_CONTROL=on`); an
-app that asks anyway is told `developer access is off on this lamp`.
+product unit keeps its local socket even when network access is disabled.
+Each request uses one JSON line, as `pai-control code`, `clients` and `revoke`
+do on the lamp, with a 3 s wait. Check `control.clients` → `listening` for
+network access.
 
 - **`control.code`** (`{"grants": ["body", "light"], "seal_to": "<base64url, 32 bytes>", "request_id"}`):
   `seal_to` is the app's one-time X25519 public key, made for this request.

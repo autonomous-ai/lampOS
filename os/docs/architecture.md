@@ -398,7 +398,8 @@ flowchart LR
   - pai-seen sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
-  - developer access, which the owner turns on, gives a paired computer on the local network the camera's pictures, and the microphone only with `PAI_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
+  - the public SDK bridge accepts unpaired computers on the same network by default after setup. The privacy slide blocks camera access. Sending a frame on `camera/jpeg` requires confirmation that the ring drew its camera mark ([developer kit lifecycle](developer-kit-product.md));
+  - the paired control service listens by default after setup and gives a paired computer on the local network the camera's pictures, and the microphone only with `PAI_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
   - pai-peek's development monitor, when the owner turns it on, shows the lamp's log and each answered turn's words to a browser on the local network; nothing goes past it ([peek.md](peek.md));
   - pai-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
   - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above.
@@ -494,8 +495,9 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent (OpenClaw, Hermes or Claude Code) through pai-tasks and the agent's gateway, and the lamp says the result when it's done.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
-  - pai-control is the door: WebSocket over TLS on port 7731, paired with a code and a spoken pin. It's off until the owner turns developer access on in the app.
-  - It gives grants per capability and leases, where the person always wins.
+  - `pai-bridge` serves the public SDK on port 8765 after setup. Any computer on the robot's own network can connect and deploy programs without pairing or approval.
+  - `pai-control` serves a separate WebSocket over TLS on port 7731. It still uses a pairing code, spoken PIN, grants and leases. The person can always take control back.
+  - Both listeners start by default. The app's **Connect SDK** switch closes or reopens them together.
   - Clients: the Python and JavaScript SDKs, an MCP server and an agent skill. A virtual lamp (pai-sim, with the real pai-control and pai-body) runs on a computer.
 - **Memory** ([memory.md](memory.md)): pai-memory keeps what the lamp remembers across days. The voice asks it by a direct call (`/run/pai-memory/memory.sock`, one JSON line a request) to remember, recall or forget, scoped to a known person or to everyone in the room. pai-memory runs with no network. A forget is said on `memory/forgot`, and the rules a person teaches reach the Policy on `memory/rules`.
 

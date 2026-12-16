@@ -16,6 +16,43 @@ pai-mcp --robot lamp-xxxx.local
 
 Replace the host with the name or address of your robot. Enable developer access on the robot and use a trusted network. The server speaks MCP over standard input and output and waits for a client. You can also set `ROBOT` to the host or host:port. Restart the server to reconnect after a disconnect. Use a separate environment for the internal paired simulator, which installs the same command name.
 
+On Intel Macs, pip may build `cryptography` from source and download a Rust toolchain.
+To prefer compatible binary wheels, use `python -m pip install --prefer-binary ../python .` in the fresh environment.
+
+### Test without a configured MCP host
+
+In one terminal, activate the environment and run `pai sim`. In a second terminal,
+activate the same environment and copy the simulator’s printed `export ROBOT=…` line.
+The following client starts its own read-only server over stdio. It lists the tools,
+reads light and air from the simulator, then closes the server.
+
+```sh
+python - <<'PYTHON'
+import asyncio
+import os
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+async def check():
+    server = StdioServerParameters(command="lamp-mcp", args=["--robot", os.environ["ROBOT"]])
+    async with stdio_client(server) as (reader, writer):
+        async with ClientSession(reader, writer) as session:
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            print(len(tools), "tools")
+            result = await session.call_tool("lamp_state", {"which": ["light", "air"]})
+            if result.isError:
+                raise SystemExit(str(result.content))
+            print(result.content[0].text)
+
+asyncio.run(check())
+PYTHON
+```
+
+Expect `37 tools` and a response with light and air readings.
+
+### Configure your client
+
 For a client with an `mcpServers` configuration, start with read-only access.
 
 ```json
@@ -50,7 +87,7 @@ Names below omit `robot_`. An unsupported call returns an MCP error containing *
 |`express`|Dispatch glad, lively or low using the shipped feelings skill’s moves and relative light. The reply reports dispatch. An off light stays off.|
 |`play`|Play a recorded move from one of the last 16 skill packages with moves pushed in this session. The installed SHA-256 must still match. Specify `skill` when lookup is ambiguous. The bridge cannot fetch files from earlier sessions.|
 |`light`, `ring`|Ask at skill priority for a named colour, pattern or 32 RGB pixels. A null `shown` means display was unconfirmed.|
-|`stop`|Release this session’s light and report an explicit error for the missing caller-scoped speech and motion stop.|
+|`stop`|Release this session’s light and report success. Speech and motion continue.|
 |`say`, `sound`, `volume`|Exact or rephrased speech and the built-in hum use `voice/say`. The bridge waits for a terminal outcome even with `wait=false`. Change volume by level, step or mute.|
 |`camera_snapshot`|One marked JPEG via `camera/jpeg`.|
 |`skills`, `skill_push`, `skill_remove`|Manage kit skills only. Pass a direct child folder of the configured root.|

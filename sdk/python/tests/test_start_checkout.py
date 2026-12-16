@@ -103,3 +103,5 @@ def test_no_robot_points_to_the_installed_simulator(run, tmp_path):
     assert f'    "{tmp_path}/bin/pai" sim' in out.splitlines()
     assert "export ROBOT=" in out
     assert "native-sim.sh" not in out
+    assert "Join the same network and run pai doctor lamp-xxxx" in out
+    assert "Connect SDK" not in out

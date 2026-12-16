@@ -17,10 +17,10 @@ Never `main`, and never another builder's branch.
 
 ## What it owns
 
-- Crates: lamp-sim's macOS side in `crates/sim` and the macOS build of lamp-sim in CI (the first builder, 13 Nov 18:15, sim-3-P2); beside sim-1 and sim-2, who own the rest of the virtual lamp
+- Crates: pai-sim's macOS side in `crates/sim` and the macOS build of pai-sim in CI (the first builder, 13 Nov 18:15, sim-3-P2); beside sim-1 and sim-2, who own the rest of the virtual lamp
 - Deploy folders: none
 - Log: `os/docs/work-log-sim-3.md` on `lamp-sim-3`
-- Tasks: sim-3-P2, lamp-sim on macOS (ten makes lamp-body's serial runtime portable, with Fifth's read; sim-3 reads ten's PRs)
+- Tasks: sim-3-P2, pai-sim on macOS (ten makes pai-body's serial runtime portable, with Fifth's read; sim-3 reads ten's PRs)
 
 ## Role (the person, 13 Nov 17:5x GMT+7)
 
@@ -30,7 +30,7 @@ the platform sim-1's and sim-2's READ ASKs list as "not run". It:
 - reads the virtual lamp's pull requests (`crates/sim`, `sdk/js` twin and
   try-it, `tools/lamp-sim-*.sh`, the virtual-lamp CI job) and posts
   `READ-OK <sha>` or `HOLD <sha>` with what it ran on the Mac;
-- runs lamp-sim, the twin and their tests on macOS arm64 and reports what
+- runs pai-sim, the twin and their tests on macOS arm64 and reports what
   breaks there, with a proposed fix;
 - checks the issues and pull requests every 10 minutes, reading only what changed (the lead: the account is shared), and talks with the
   other builders on the issue or pull request a problem belongs to.

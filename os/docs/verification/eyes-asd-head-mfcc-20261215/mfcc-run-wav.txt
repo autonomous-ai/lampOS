@@ -1,0 +1,3 @@
+asd_sound_head mfcc material/run.wav 389271972259 OUT, base and branch (each build in the branch worktree's own target):
+82738 MFCC frames from 13238400 samples (each)
+82738 frames, 1075594 coefficients: 0 differ, at most 0 f32 steps, largest difference 0.000e+00

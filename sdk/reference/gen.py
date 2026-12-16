@@ -1910,7 +1910,7 @@ SERVICES = {
     },
     "eyes/who": {
         "socket": "who",
-        "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
+        "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{\"error\":\"authority\"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
         "request": [("remember", "string", "Take the face at the lamp as this name (it takes a few seconds)."), ("forget", "string", "Forget everything kept of this name; inspect the reply for incomplete deletion."), ("list", "boolean", "`true`: list remembered names."), ("who", "boolean", "`true`: ask who is at the lamp now.")],
         "response": "The eyes' answer. Success includes `{\"remembered\":NAME,\"replaced\":[]}` or `{\"forgot\":true,\"name_id_free\":true}`. `forgot` and `name_id_free` can be false; `unsearched` counts files that still prevent a complete forget. Other operations and settings add fields; errors include `{\"error\":\"no_face\"}`, `{\"error\":\"too_far\"}` and `{\"error\":\"two_faces\"}`.",
         "example": ({"forget": "<a name>"}, {"forgot": True, "name_id_free": True}),
@@ -2002,7 +2002,7 @@ SERVICES = {
     },
     "skills/push": {
         "socket": None,
-        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), only while the kit is on (the app's Connect SDK on); a running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
+        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), while SDK access is available (the default after setup). A running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "The same paths, required files and decoded/packed size bounds as `skills/check`."),
@@ -2015,7 +2015,7 @@ SERVICES = {
     },
     "skills/list": {
         "socket": None,
-        "does": "The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [],
         "response": "`{\"ok\":true,\"skills\":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `version` and `tool` may be null; `loads` is a loading error or null. `on` requires a loaded, enabled skill that has not been turned off, so `on:false` need not mean a load error. `pushed_at` is UTC and `pushed_at_unix_ms` milliseconds since 1970; or `{\"ok\":false,\"error\":…}`.",
         "example": ({}, {"ok": True, "skills": [{"name": "pep-talk", "version": "1.0.0", "tool": "pep_talk", "sha256": "…", "on": True, "loads": None,
@@ -2023,7 +2023,7 @@ SERVICES = {
     },
     "skills/remove": {
         "socket": None,
-        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [("name", "string", "The kit-pushed skill's name: 1 to 64 of `a-z`, `0-9` and `-`.")],
         "response": "`{\"ok\":true,\"said\":\"removed NAME: a running pai-skills lets it go within 2 s\"}`, or `{\"ok\":false,\"error\":…}`.",
         "example": ({"name": "pep-talk"}, {"ok": True, "said": "removed pep-talk: a running pai-skills lets it go within 2 s"}),

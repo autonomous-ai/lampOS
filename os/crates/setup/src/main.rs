@@ -50,11 +50,11 @@ usage: pai-setup COMMAND [OPTIONS]
       At start, before the lamp: finish a reset a power cut interrupted.
       Without --enable it only says whether one is unfinished.
   kit on|off
-      Organisers (root): set or clear the same Connect SDK switch under
+      Organisers (root): set the same Connect SDK switch under
       the updater lock. The app and this command change the same choice.
   kit check
-      Read-only, for the bridge unit: succeeds only for a valid root-owned
-      Connect SDK developer.conf (0644). Missing or invalid means off.
+      Read-only bridge check. On by default after setup. A root-owned
+      developer.conf (0644) overrides it. Invalid settings fail closed.
   change --config FILE [--bus-root PATH] [--enable]
       Root's helper for changes after setup (#1959): one request line on
       standard input from pai-cloud, a name or the time zone, checked and

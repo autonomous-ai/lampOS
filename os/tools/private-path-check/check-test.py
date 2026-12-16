@@ -167,5 +167,144 @@ class Check(unittest.TestCase):
         self.assertFalse(C.skipped("os/crates/eyes/src/main.rs"))
 
 
+class Brain(unittest.TestCase):
+    RULED = {"c1234567"}
+    GOOD = ("impl Status {\n    pub const TOPIC: &str = \"tasks/status\";\n}\n"
+            "fn go() { bus.publisher_declared(Status::TOPIC, 1); }\nKEY")
+    TEXT = ("# a comment\n"
+            "e\tstatus\tout\ttasks/status\tbus\ta.rs:pub const TOPIC: &str = \"tasks/status\" && "
+            "a.rs:bus.publisher_declared(Status::TOPIC\n"
+            "e\tturn\tin\tHTTP\tnot\tb.py:def chat( && b.py:/v1/chat\n"
+            "f\tkey\tin\tkey file (ruled c1234567)\tout\ta.rs:KEY\n")
+    FILES = {"a.rs": GOOD, "b.py": "def chat(): '/v1/chat'"}
+
+    def why(self, text, files=None):
+        return C.brain_problems(C.brain_rows(text), (files or self.FILES).get, self.RULED)
+
+    def bus(self, topic_file, publisher_file=None):
+        """Problems of one bus row whose topic anchor is in topic_file and whose publisher is in publisher_file."""
+        row = ("e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\" && b.rs:publisher_declared\n")
+        return self.why(row, {"a.rs": topic_file, "b.rs": publisher_file or self.GOOD})
+
+    def test_anchors_present_pass_and_count(self):
+        rows = C.brain_rows(self.TEXT)
+        self.assertEqual(self.why(self.TEXT), [])
+        self.assertEqual(C.brain_number(rows), [
+            "brain over bus topics: bus 1/2 (50%); 3 rows, 1 out (ruled out of the count)",
+            "  e: 1/2 (50%)",
+            "  f: 0/0"])
+
+    def test_a_stale_anchor_or_missing_file_fails(self):
+        why = self.why(self.TEXT, {"a.rs": "KEY"})
+        self.assertTrue(any("no longer in a.rs" in line for line in why))
+        self.assertTrue(any("b.py not found" in line for line in why))
+
+    def test_a_bus_row_must_name_its_topic(self):
+        self.assertTrue(any("on a code line" in l for l in self.bus("KEY")))
+
+    def test_a_topic_in_a_comment_or_test_mod_does_not_count(self):
+        # each source carries a full const line, so only the comment or test-mod cut can refuse it
+        const = 'pub const TOPIC: &str = "tasks/status";'
+        for source in (f'impl Status {{\n// {const}\n}}', f'impl Status {{\nx(); // {const}\n}}',
+                       f'impl Status {{\n/* {const} */\n}}', f'impl Status {{\n/* first\n   {const} */\n}}',
+                       f'#[cfg(test)]\nmod tests {{\nimpl Status {{\n{const}\n}}\n}}',
+                       f'#[cfg(test)]\n#[allow(dead_code)]\npub(crate) mod t {{\nimpl Status {{\n{const}\n}}\n}}'):
+            self.assertTrue(any("on a code line" in l for l in self.bus(source)), source)
+
+    def test_a_url_or_a_test_helper_before_the_topic_is_fine(self):
+        for source in ('impl S {\nlet u = "http://x"; const TOPIC: &str = "tasks/status";\n}',
+                       '#[cfg(test)]\nfn h() {}\nimpl S {\nconst TOPIC: &str = "tasks/status";\n}'):
+            self.assertFalse(any("on a code line" in l for l in self.bus(source)), source)
+
+    def test_a_partial_topic_does_not_count(self):
+        source = ('impl Status {\npub const TOPIC: &str = "tasks/turn";\n}\n'
+                  'fn go() { bus.publisher_declared(Status::TOPIC); }')
+        for transport in ("turn", "tasks/tur"):
+            row = f"e\tp\tout\t{transport}\tbus\ta.rs:{transport} && a.rs:publisher_declared\n"
+            self.assertTrue(any("on a code line" in l for l in self.why(row, {"a.rs": source})), transport)
+
+    def test_the_topic_must_be_the_types_own_topic_constant(self):
+        for source in ('impl Status {\nfn note() { let shown = "tasks/status"; }\n}',
+                       'impl Status {\npub const TOPIC: &str = "d";\npub const NEXT: &str = "tasks/status";\n}',
+                       'impl Status {\npub const TOPIC: &str = "d";\n#[cfg(test)]\nfn t() { "tasks/status"; }\n}',
+                       '#[cfg(all(test, feature = "x"))]\nmod t {\nimpl Status {\n'
+                       'pub const TOPIC: &str = "tasks/status";\n}\n}'):
+            self.assertTrue(any("on a code line" in l for l in self.bus(source)), source)
+        # a test file's own impl does not count
+        row = "e\tp\tout\ttasks/status\tbus\tx/tests.rs:\"tasks/status\" && b.rs:publisher_declared\n"
+        self.assertTrue(any("on a code line" in l for l in self.why(row, {"x/tests.rs": self.GOOD, "b.rs": self.GOOD})))
+
+    def test_a_brace_in_a_literal_does_not_keep_an_impl_open(self):
+        for body in ('log("{");', 'format!("{{");', "let c = '{';"):
+            source = f'impl Status {{\nfn f() {{ {body} }}\n}}\npub const TOPIC: &str = "tasks/status";'
+            self.assertTrue(any("not in an impl" in l for l in self.bus(source)), source)
+
+    def test_a_test_mod_cut_ends_at_the_mod(self):
+        for before in ('#[cfg(test)]\nmod t {\nfn x() { "}"; }\n}\n', '#[cfg(test)]\nmod tests;\n',
+                       'impl Other {\nfn f() { "tasks/status"; }\n}\n'):
+            self.assertEqual(self.bus(before + self.GOOD), [], before)
+        # a not(test) mod is real code
+        self.assertEqual(self.bus('#[cfg(all(feature = "x", not(test)))]\nmod m {\n' + self.GOOD + '\n}\n'), [])
+
+    def test_a_bus_row_needs_a_publisher_anchor(self):
+        rows = "e\tp\tout\ttasks/status\tbus\ta.rs:\"tasks/status\"\n"
+        self.assertTrue(any("publisher" in l for l in self.why(rows, {"a.rs": self.GOOD})))
+
+    def test_a_publisher_must_be_code_and_of_the_rows_own_topic(self):
+        self.assertEqual(self.bus(self.GOOD), [])
+        # a publisher in a comment, and one for another type's topic
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "// bus.publisher_declared(Status::TOPIC")))
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "/* bus.publisher_declared(Status::TOPIC) */")))
+        self.assertTrue(any("Status::TOPIC" in l
+                            for l in self.bus(self.GOOD, "/* one\n bus.publisher_declared(Status::TOPIC) */")))
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "bus.publisher_declared(Other::TOPIC")))
+        self.assertTrue(any("Status::TOPIC" in l for l in self.bus(
+            self.GOOD, "bus.publisher_declared(Other::TOPIC, 1);\nbus.subscribe(Status::TOPIC);")))
+        self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(lamp_msgs::Status::TOPIC, 1)"), [])
+        self.assertTrue(any("Status::TOPIC" in l
+                            for l in self.bus(self.GOOD, "bus.publisher_declared(Status::TOPIC_X")))
+        self.assertTrue(any("not in an impl" in l for l in self.bus('const TOPIC: &str = "tasks/status";')))
+        # the type on the line after the call still counts
+        self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(\n    Status::TOPIC,\n"), [])
+
+    def test_the_owner_is_the_open_impl_holding_the_topic(self):
+        for source, owner in (('impl A {}\nimpl B for Bar<Vec<u8>> {\nconst T: &str = "x";\n}', "Bar"),
+                              ('impl A {}\nimpl C\n{\nconst T: &str = "x";\n}', "C"),
+                              ('impl<T: Foo> X<T> where T: Y {\nconst T: &str = "x";\n}', "X"),
+                              ('impl A {}\nfn f() { let x = "x"; }', None),
+                              ('impl A {\nfn f() -> impl Iterator<Item = u8> { "x" }\n}', "A"),
+                              ('impl A {\nfn g(a: impl Into<String>) { "x" }\n}', "A"),
+                              ('impl dyn Tr {\nconst T: &str = "x";\n}', "Tr"),
+                              ('impl<F: Fn() -> u8> Z<F> {\nconst T: &str = "x";\n}', "Z"),
+                              ('impl Tr for (A, B) {\nconst T: &str = "x";\n}', None)):
+            line = next(n for n, text in enumerate(source.splitlines()) if '"x"' in text)
+            self.assertEqual(C.owner_type(source, line), owner, source)
+        source = 'impl A {}\nimpl S { const T: &str = "x"; }'
+        self.assertEqual(C.owner_type(source, 1, source.splitlines()[1].index('"x"')), "S")
+
+    def test_a_duplicate_row_fails(self):
+        why = self.why("e\tp\tin\tHTTP\tnot\ta.rs:KEY\ne\tp\tin\tHTTP2\tnot\ta.rs:KEY\n")
+        self.assertTrue(any("second row" in line for line in why))
+
+    def test_an_out_row_needs_a_listed_ruling(self):
+        for transport in ("key file", "key file (ruled c7654321)"):
+            why = self.why(f"e\tkey\tin\t{transport}\tout\ta.rs:KEY\n")
+            self.assertTrue(any("brain-rulings.tsv" in line for line in why), transport)
+
+    def test_a_bad_brain_line_is_an_error(self):
+        for line in ("e\tp\tin\tt\tmaybe\ta.rs:x", "e\tp\tin\tt\tbus\ta.rs:x\textra",
+                     "e\tp\tin\tt\tbus\tno-colon", "e\tp\tin\tt\tbus",
+                     "e\tp\tin\t\tbus\ta.rs:x", "e\tp\tsideways\tt\tbus\ta.rs:x"):
+            with self.assertRaises(ValueError):
+                C.brain_rows(line + "\n")
+
+    def test_the_list_is_well_formed(self):
+        rows = C.brain_rows(C.BRAIN.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 88)
+        states = [r["state"] for r in rows]
+        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (13, 70, 5))
+        self.assertEqual(C.brain_rulings(), {"c7726772248", "c7728352461", "c7728591337"})
+
+
 if __name__ == "__main__":
     unittest.main()

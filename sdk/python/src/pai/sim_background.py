@@ -107,6 +107,7 @@ def foreground(lamp: str) -> Iterator[None]:
             note.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             held = os.open(note, os.O_RDWR | os.O_CREAT, 0o600)
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.ftruncate(held, 0)
             os.write(held, json.dumps({"robot": lamp, "pid": os.getpid()}).encode())
     try:
         yield
@@ -139,7 +140,7 @@ def _in_terminals() -> list[tuple[Path, dict]]:
             continue
         with contextlib.suppress(OSError, ValueError):
             said = json.loads(note.read_text())
-            if isinstance(said.get("pid"), int) and isinstance(said.get("robot"), str):
+            if isinstance(said, dict) and isinstance(said.get("pid"), int) and isinstance(said.get("robot"), str):
                 found.append((note, said))
     return found
 

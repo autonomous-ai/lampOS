@@ -487,11 +487,30 @@ nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó
 `PAI_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
 `PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
 tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
-đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
+là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006); trước đây mô
+hình không được báo gì và có thể hiểu lần bị cắt là "không tìm thấy". Lần cắt
+riêng của phần tìm theo nghĩa (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) vẫn trả
+các kết quả theo từ, nên không phải câu trả lời rỗng, và giữ nguyên. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
+
+Mỗi lệnh gọi ký ức chờ tối đa 1,5 s (`tools::ASK_DEADLINE`), trừ một `recall`
+(#11006): trên tuyến thứ hai, một lượt nói đã nói hoặc sắp nói câu chờ "Let me
+check." trong lúc recall chậm (câu chờ luôn bật, không có biến môi trường:
+`second_provider/worker.rs` `saying_while_recalling(true)`) chờ recall đó tới
+giới hạn sẵn có của vòng đầu khi đã có gì được nói (`CUE_AFTER` cộng giới hạn
+sau âm chờ, 8,5 s từ lúc người nói xong), không phải 1,5 s (trên Kai, 16/12,
+cùng một câu hỏi lần đầu được trả lời trong 1.143 ms, lần sau bị cắt ở 1.500 ms
+khi đèn đang bận). Quá giới hạn đó, mô hình được báo ký ức không trả lời
+(`remember::gone`), không bao giờ là kết quả rỗng. Chưa có câu chờ nào nói hoặc
+sắp nói thì recall vẫn bị cắt ở 1,5 s như cũ (`tools::recall_waits_until`,
+`tools::deadline_for`). Người nói chen vào, lệnh dừng hay tắt tiếng bỏ lượt đó,
+nhưng recall vẫn đọc ký ức, vốn phục vụ từng client một, tới giới hạn đó, nên
+lần tìm được kể của lượt kế có thể bị cắt và báo ký ức tìm chậm
+(`remember::HITS_SLOW_NOTE`).
 
 Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
 nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
@@ -683,8 +702,8 @@ nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 
 ## Thói quen trong ghi chú của một người (`habits`, #9425, bật cùng Days)
 
-Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
-căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
+Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của chủ nhân, không bao giờ cho
+người khác hay căn phòng), ghi chú riêng của chủ nhân có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
 hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
@@ -695,9 +714,14 @@ họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị
 có một từ viết hoa sau từ đầu tiên cũng bị bỏ, vì được coi là tên người
 (`sensitive::names_someone`): "Calls Linh every Sunday" không bao giờ được
 kể, và một nơi hay một ngày ("Saltmarsh", "Sunday") cũng bị bỏ theo. An
-toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
-biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
-thì không bao giờ. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
+toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Chủ nhân trước
+tiên (#9425): voice chỉ gửi `habits:true` khi mở phiên của chủ nhân đèn
+(`person::owner_ids`, `remember::habits_field`), nên người đã biết khác,
+khách và căn phòng không bao giờ có thói quen, và đèn chưa có chủ nhân thì
+không kể thói quen nào. Thói quen có ngày gần nhất cách hôm nay hơn 28 ngày
+(`HABIT_QUIET_DAYS`) không được kể; nó được kể lại khi một đêm thêm cho nó
+một ngày mới (memory.md, "Habits over nights"), và sau 90 ngày không dùng
+(`nightly::FADE_DAYS`) nó vẫn bị xóa. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
 thích nên không lặp lại ở đây.
 Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
 mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
@@ -2659,17 +2683,32 @@ biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một m�
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
 bị bỏ và đếm theo lý do, mục tốt được ghi.
 
-- `nightly_prepare {person, day, after_id?}`: các bản ghi đủ điều kiện của
+- `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
   trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
-  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ.
+  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ. Với
+  `knowledge:true` (#9425, voice gửi khi bật `PAI_MEMORY_NIGHTLY_PATTERNS`,
+  chỉ cho ngày của chủ nhân), `existing` có thêm tối đa 16 mẫu lặp lại còn
+  hiệu lực của người đó (`nightly::KNOWN_PATTERNS`), mỗi mẫu kèm `days` là số ngày và `last` là ngày gần nhất;
+  memory cũ trả `bad_request`.
 - `nightly_apply {person, job, proposal, patterns?, feelings?}`: từng mục
   được kiểm tra riêng; câu trả lời đếm `accepted`, `dropped` theo loại và
   `reasons` theo lý do, không bao giờ kèm chữ. `patterns` và `feelings` mặc
-  định tắt: mục của chúng bị bỏ `off`.
+  định tắt: mục của chúng bị bỏ `off`. Một mẫu dẫn id của một mẫu còn hiệu
+  lực mà bước chuẩn bị đã liệt kê là mẫu đó gặp lại, không bao giờ là hàng
+  mới: nó lớn thêm khi mọi trích dẫn còn lại là bản ghi của chính job này do
+  chính người đó nói hoặc giữ, và chữ của mẫu không nói về sức khỏe, tiền hay
+  người khác; mỗi bản ghi thành nguồn của nó và ngày đó vào `days`. Bị từ
+  chối thì bỏ với `shape` (dẫn hai mẫu), `days`, `unknown_source`,
+  `forgotten`, `lamp_words` hoặc `private_kind` (tắt patterns: `off`); ngày
+  đã có rồi thì `restates`. Mọi bản ghi được dẫn luôn được nối làm nguồn
+  (không giới hạn), nên quên bất kỳ bản ghi nào trong số đó thì mẫu đi theo.
+  Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
+  #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
+  giữ cho thói quen được kể.
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
   những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
   trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
@@ -3069,7 +3108,9 @@ voice).
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, với
   `PAI_MEMORY_ABOUT_ME_MORE=on` trong môi trường của pai-memory, 6 dòng đầu
   như cũ) điều đã giữ còn hiệu lực và quan sát loại
-  `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
+  `preference` hay `profile` của chính người đó (mỗi quan sát như vậy kèm cả
+  `"category"` của nó, giọng nói đọc trường này để kể dòng đó không kèm lúc
+  nói), mới nhất trước, không có sự
   thật nào của ứng dụng; với `PAI_MEMORY_ABOUT_ME_THREADS=on` trong môi
   trường của pai-memory, sau đó thêm tối đa 24
   (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu
@@ -3373,12 +3414,15 @@ lệnh không có schedule, còn nút «Remove» của app trong bản product h
 không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
 mắt (`/run/pai-eyes/who.sock`, hoặc `PAI_EYES_WHO_SOCKET`) và của bộ nhớ
 (`/run/pai-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
-trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root; `pai` chỉ
-chạy được khi socket hẹp của bộ nhớ đang mở và được chỉ ra. User khác bị từ
-chối trước khi chạm tới socket nào. Socket của bộ nhớ được kiểm tra trước
+trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root: khi chạy tay,
+mắt chỉ nhận yêu cầu từ root trong một phiên đăng nhập, `sudo` qua ssh (phần
+kiểm tra người gọi trên socket who của mắt,
+eyes.md «Who is there»). Mọi user khác, kể cả `pai`, bị từ chối trước khi
+chạm tới socket nào (`refused: run as root`). Socket của bộ nhớ được kiểm tra trước
 tiên (`access(2)`, quyền ghi, theo user thật): nếu user này không mở được nó,
-hoặc nó không có ở đó, lệnh từ chối trước khi hỏi mắt bất cứ điều gì, nêu tên
-socket và bảo chạy bằng root hoặc chỉ ra socket hẹp; nhờ vậy khuôn mặt không
+hoặc nó không có ở đó (với root, chỉ trường hợp này), lệnh từ chối trước khi
+hỏi mắt bất cứ điều gì, nêu tên socket và hỏi pai-memory có đang chạy không;
+nhờ vậy khuôn mặt không
 bao giờ bị xóa trong khi bộ nhớ vẫn giữ người đó (P3 của Reviewer-lead trên
 #6580).
 

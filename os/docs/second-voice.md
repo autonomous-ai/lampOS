@@ -475,6 +475,14 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   end one (#1712, the first builder at 16:04). A round after a tool ran is
   not bounded: what was done (a timer set, the light changed) has to be
   said, or it is asked for and done again.
+  A finished task's news, which the lamp writes itself (`lamp_tells_news`,
+  its short line or the whole), always gives its first round 7 s
+  (`WRITTEN_NEWS_BEGIN_WITHIN`), with no switch: nobody asked and nobody
+  waits, and a news turn given up is news lost (#10162: on lamp-b028 on
+  11 Dec task 70's news had not begun in 3006 ms, ended unanswered and was
+  never told). The coordinator marks that turn (`ProviderInput::Written`'s
+  `news`); every other turn the lamp writes keeps its own bound (3 s,
+  5 s in mainland China; a look 5 s, below).
   A look's first round may take 5 s (`LOOK_BEGIN_WITHIN`): a picture is
   slower to read, and on lamp-52e6 one of two real looks went past 3 s.
   Past it the lamp says "I couldn't get a good look." (`COULD_NOT_LOOK`;
@@ -6262,7 +6270,10 @@ after a take-over, but now for every turn:
   `the lone face's pose skipped: another voice`; the Reviewer-lead's HOLD
   on #7726: an off-camera follow-up is not held by the pose of someone
   head down in view), and the line's pose is the
-  median `pitch` and the most-read `looking` over its looks, so one level
+  median `pitch` and the most-read `looking` over its looks (`looking` is
+  not read: the eyes fill it since #10529, and until a line held on it is
+  measured per line on a lamp against the voice's goals, its own change,
+  every pose here has none, as before), so one level
   look among many down is still down
   (`SpeakingFaces::speaker_pose_between`); the eyes' lost marks (pitch 90
   degrees, `said_to_me::LOST_DEG`) are no pitch, and a pose unread lets the

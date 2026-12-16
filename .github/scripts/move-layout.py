@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the six-folder layout. Replay from a clean post-#10943 root with --apply.
+"""Check the workspace layout. Replay from a clean post-#10943 root with --apply.
 
 The script may itself be the only modified file. Review the staged diff.
 For the earlier nine-folder move use the version at 1313848029.
@@ -252,8 +252,8 @@ def developer_paths(before, name, text):
         text = re.sub(r"(?<![\w-])" + re.escape(source) + r"(?![\w.-])", dest, text)
     # The original kit directory is the last move. Limit /dev substitutions
     # to kit names, leaving Unix devices, dev dependencies and /run/lamp-dev.
-    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
-    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
+    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
+    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
     text = text.replace('crates.join("../../dev")', 'crates.join("../../sdk")')
     text = text.replace("((dev/[^)#]", "((sdk/[^)#]")
     text = re.sub(r"autonomous-ai/(?:lampOS|physical-ai)/((?:blob/|tree/)?)lamp-voice/sdk/", r"autonomous-ai/physical-ai/\1main/sdk/", text)
@@ -375,7 +375,10 @@ def main():
         git("mv", "dev", "sdk")
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
-    if roots != {"os", "sdk", "models", "robots", "skills", "team"}:
+    expected = {"os", "sdk", "models", "robots", "skills", "team"}
+    if not apply:  # The historical migration predates the agents directory.
+        expected.add("agents")
+    if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():
         if not Path(mapped(mapped(new, SDK), {"dev": "sdk"})).is_dir():
@@ -398,7 +401,7 @@ def main():
             if name in ("os/tools/virtual-lamp.sh", "os/tools/native-sim-bundle.sh") and tools(name, text) != text:
                 print(name, "stale simulator kit inputs")
                 changed.append(name)
-            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|root_readme|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
+            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
                 print(name, "stale SDK path")
                 changed.append(name)
             for match in OLD.finditer(text):
@@ -417,8 +420,7 @@ def main():
         if rust:
             subprocess.run(["rustfmt", "--edition", "2024", "--config", "skip_children=true", *rust], check=True)
         changed.extend(renew())
-        subprocess.run([sys.executable, "sdk/root_readme.py"], check=True)
-        git("add", "--", SELF, "README.md", *sorted(set(changed)))
+        git("add", "--", SELF, *sorted(set(changed)))
         print(f"Updated {len(set(changed))} files for the six-folder layout")
     else:
         errors = list(readme_errors())
@@ -426,7 +428,7 @@ def main():
             print(error)
         if changed or errors:
             sys.exit("Found stale paths")
-        print("Six-folder layout OK")
+        print("Workspace layout OK")
 
 
 if __name__ == "__main__":

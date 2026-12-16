@@ -9,7 +9,8 @@
 //! `PAI_BUS=on`, [`bus_out`] publishes
 //! the faces in view on the lamp's bus: boxes and whether each is turned to
 //! the lamp, never a picture. [`who`] says whose face it is, for the people
-//! who asked the lamp to remember them, and nobody else. With
+//! who asked the lamp to remember them, and nobody else; [`who_callers`]
+//! says which part may ask it what, as the kernel names the caller. With
 //! `--full-look`, [`full_look`] keeps the camera's stream at that larger
 //! size (`camera/image`'s frame, take a look's picture); the eyes make no
 //! still of their own (#10152). [`permit`] says
@@ -26,24 +27,34 @@
 //! neither side past the ask (#8964). With `PAI_EYES_SPEECH_OWN=on`,
 //! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
 //! talking, for the speaking read's line in place of `voice/heard` (#9157).
+//! With the NPU's mesh on and `,gaze`, [`gaze`] reads whether the largest
+//! face looks at the lamp, from the mesh's points on the frame's own crop and
+//! the gaze model's patch, on [`gaze_worker`]'s thread after each look, and
+//! the bus says it as that face's `looking`.
 pub mod activity;
 pub mod answered;
 pub mod asd;
 pub mod away;
 pub mod blendshapes;
+pub mod bodies;
 pub mod bus_out;
 pub mod camera_helper;
 pub mod camera_image;
+pub mod dark;
 pub mod face_repair;
 pub mod faces;
 pub mod facing;
 pub mod full_look;
+pub mod gaze;
+pub mod gaze_worker;
 pub mod identity;
 pub mod kept;
 pub mod latest;
+pub mod look_decode;
 pub mod mesh;
 pub mod npu;
 pub mod own_speech;
+pub mod pace;
 pub mod permit;
 pub mod photo;
 pub mod picture;
@@ -59,6 +70,7 @@ pub mod sight;
 pub mod sitting;
 pub mod speaking;
 pub mod who;
+pub mod who_callers;
 
 /// The camera's one capture rate, whoever reads its frames (#10152): the
 /// eyes, Light-ASD and `camera/image` alike. Every other program on the lamp

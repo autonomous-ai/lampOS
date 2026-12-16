@@ -6,9 +6,9 @@ Most agents' skills are digital: email, files, the web.
 A Physical Skill moves, lights up and speaks in the room.
 You write one on your laptop and push it. It runs on the robot, laptop closed or not.
 
-Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
-**A real robot:** turn Connect SDK on. The [simulated robot](../../../README.md#1-set-up)
+**A real robot:** use the same trusted network as the robot. The [simulated robot](../../../../os/crates/sim/README.md#without-a-build-or-docker)
 has no voice: use `pai call skills/call`.
 
 List the skills the voice can call, each with its `name`, `description` and `parameters`:

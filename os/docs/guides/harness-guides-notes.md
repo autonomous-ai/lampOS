@@ -60,7 +60,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 
 ## When the developer quick start is true
 
-The pairing steps use the app's developer access setting and its *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `pai-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and whoever takes the app (unowned (#7570)) can bring it in line once the screen ships.
+The paired protocol uses the app's *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `pai-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and whoever takes the app (unowned (#7570)) can bring it in line once the screen ships.
 
 ## Sources for the developer quick start
 
@@ -72,8 +72,8 @@ The pairing steps use the app's developer access setting and its *Add a develope
 | `lamp pair CODE --pin PIN`; pin checked first; kept in `~/.config/lampos/` | `crates/tasks/script-helper/README.md:59-72` |
 | The code comes with the pin and a 5-minute expiry | `docs/control.md:297-300`, `docs/develop.md:259-261` |
 | The lamp says the first 8 characters of the pin aloud | `docs/cloud.md`, "The developer door" (`control.code`, the spoken pin check) |
-| The owner turns developer access on in the app (`control.set`), then the app asks the lamp for a code (`control.code`) with the lamp's pin; the keeper's `pai-control code --grants body,light,speak` makes the same code | `docs/cloud.md:155`, `:1955`, `:2145`, `docs/control.md:236`, `:297-300`. The app's own screens are in `ecm-sds-mobile` and were not read; `docs/develop.md:259-262` still calls the *Add a developer computer* screen pending |
-| pai-control is installed and enabled on every lamp and runs only with `PAI_CONTROL=on`, which the app's developer setting writes as a drop-in | `deploy/product/pai-control.service:1-8`, `docs/switches.md:578`, `docs/control.md`, "Running the door" (PR #4526) |
+| The app asks the lamp for a code (`control.code`) with the lamp's pin; the keeper's `pai-control code --grants body,light,speak` makes the same code | `docs/cloud.md:155`, `:1955`, `:2145`, `docs/control.md:236`, `:297-300`. The app's own screens are in `ecm-sds-mobile` and were not read; `docs/develop.md:259-262` still calls the *Add a developer computer* screen pending |
+| pai-control listens by default after setup. The owner can close the network listeners via `control.set` | `deploy/product/pai-control.service:1-8`, `docs/switches.md:578`, `docs/control.md`, "Running the door" (PR #4526) |
 | The owner can revoke at any time | `docs/cloud.md` (`control.revoke`), `docs/develop.md:276` |
 | The person wins | `docs/develop.md`, "What takes control back" |
 | What a program never gets | `crates/control/src/protocol.rs:118-135` (`Grant::shown`), `docs/develop.md` ("Never") |

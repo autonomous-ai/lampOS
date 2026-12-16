@@ -5,6 +5,7 @@
 //! `PAI_EYES_SPEAKING=on` to that face's speaking judge.
 use crate::{
     faces::Face,
+    look_decode::Region,
     picture::{Frame, HEIGHT, Picture, WIDTH},
 };
 use sha2::{Digest, Sha256};
@@ -88,6 +89,70 @@ pub fn crop_of(picture: &Picture, frame: Option<&Frame>, face: &Face) -> Option<
     }
 }
 
+/// As [`crop`], read from the frame's own pixels in `region` through the
+/// picture's nearest mapping (`look_decode::Region::nearest`): the same
+/// pixels `crop` reads from a picture shrunk from the whole frame, for a
+/// region holding them all ([`footprint`], `look_decode::frame_rect`).
+pub fn crop_region(region: &Region, filled: (usize, usize), face: &Face) -> Option<Vec<f32>> {
+    crop_with(face, filled, |colour, u, v| region.nearest(colour, u, v))
+}
+
+/// As [`crop_full`], from the frame's own pixels in `region`.
+pub fn crop_full_region(region: &Region, face: &Face) -> Option<Vec<f32>> {
+    if region.frame.0 == 0 || region.frame.1 == 0 {
+        return None;
+    }
+    let face = to_frame(face, region.scale);
+    crop_with(&face, region.frame, |colour, u, v| region.at(colour, u, v))
+}
+
+/// The smallest and largest x and y [`crop`] samples for `face`, in the
+/// picture's pixels; with `full_scale` (the frame's [`Frame::scale`]), those
+/// [`crop_full`] samples, in the frame's. `None` for eyes on one point.
+pub fn footprint(face: &Face, full_scale: Option<f32>) -> Option<[f32; 4]> {
+    let face = full_scale.map_or(*face, |scale| to_frame(face, scale));
+    let (sin, cos) = eye_line(&face)?;
+    let centre = (face.x + face.width / 2.0, face.y + face.height / 2.0);
+    let side = face.width.max(face.height) * (1.0 + 2.0 * MARGIN);
+    let step = side / SIDE as f32;
+    let ends = [
+        0.5 * step - side / 2.0,
+        (SIDE as f32 - 0.5) * step - side / 2.0,
+    ];
+    let mut foot = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for p in ends {
+        for q in ends {
+            let (u, v) = (centre.0 + p * cos - q * sin, centre.1 + p * sin + q * cos);
+            foot = [
+                foot[0].min(u),
+                foot[1].min(v),
+                foot[2].max(u),
+                foot[3].max(v),
+            ];
+        }
+    }
+    Some(foot)
+}
+
+/// `face`, found in the picture, in the frame's pixels: each picture
+/// pixel's centre carried back, as [`crop_full`] carries it.
+fn to_frame(face: &Face, scale: f32) -> Face {
+    let back = |p: f32| (p + 0.5) / scale - 0.5;
+    Face {
+        x: back(face.x),
+        y: back(face.y),
+        width: face.width / scale,
+        height: face.height / scale,
+        marks: face.marks.map(|(x, y)| (back(x), back(y))),
+        ..*face
+    }
+}
+
 /// The crop of `face` from a frame `filled` across and down, read pixel by
 /// pixel through `at(colour, x, y)`, colour 0 red, 1 green, 2 blue, each 0
 /// to 255.
@@ -157,6 +222,21 @@ pub fn largest_face(heights: &[f32]) -> Option<usize> {
         .enumerate()
         .min_by(|a, b| b.1.total_cmp(a.1))
         .map(|(index, _)| index)
+}
+
+/// The face a look meshes for its mouth ([`largest_face`]), or none from a
+/// lifted look (`dark::Looked::Lifted`). A lifted look's faces were found in
+/// the dark picture lifted, but the mouth's crop is cut from the look's plain
+/// picture ([`crop_of`]), near black there: its points would say what the
+/// dark does, and `opens` drives `speaking` on `humans/faces/tracked` and the
+/// face the voice turns to. So a lifted look's faces get no mouth read, as a
+/// face too small to mesh gets none (`opens` stays `None`), and no
+/// Blendshape V2 points either.
+pub fn face_to_mesh(heights: &[f32], lifted: bool) -> Option<usize> {
+    if lifted {
+        return None;
+    }
+    largest_face(heights)
 }
 
 /// A voice line is heard until [`AFTER_LINE_US`] past its end. A line
@@ -418,6 +498,15 @@ mod tests {
             height: side,
             marks: [eyes[0], eyes[1], (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)],
         }
+    }
+
+    #[test]
+    fn a_lifted_looks_faces_get_no_mouth_mesh() {
+        // A lifted look's crop would be the plain picture's, near black.
+        assert_eq!(face_to_mesh(&[40.0, 90.0], true), None);
+        // The same faces on a plain look: the largest is meshed.
+        assert_eq!(face_to_mesh(&[40.0, 90.0], false), Some(1));
+        assert_eq!(face_to_mesh(&[], false), None);
     }
 
     #[test]

@@ -6,10 +6,7 @@ Say "Hey Lamp, give me a pep talk": the robot nods, warms its light and cheers y
 A Physical Skill is a folder of two files. `SKILL.md` says what it is and when to use it.
 `skill.toml` says how it starts and what it does.
 
-Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
-
-**A real robot:** push, then ask. Simulated: push, then
-`pai call skills/call '{"name":"pep_talk"}'`.
+Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
 Make a folder named `pep-talk` with these two files.
 
@@ -70,7 +67,27 @@ pushed pep-talk 1.0.0 (on)
   it moves the robot's body; changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, give me a pep talk."** To change it, edit a file and push again.
+A push stores the files before the robot finishes loading them. The virtual lamp may
+say “lamp” where the example says “robot”. Check which functions are ready:
+
+```sh
+pai call skills/tools
+```
+
+Wait until `pep_talk` appears. If it is missing, wait a few seconds and check again.
+
+**A real robot:** Say **"Hey Lamp, give me a pep talk."** To change it, edit a file and push again.
+
+**Full virtual lamp:** run the function directly.
+
+```sh
+pai call skills/call '{"name":"pep_talk"}'
+```
+
+Look for `ok: true`, a nod and a warm light for 30 seconds. The `next` text is a prompt for the voice. Without a relay key, the simulator stays silent.
+If you see `ok: false` with “No skill of mine does that just now”, check the list again
+before retrying. A successful command exit alone only confirms that the service replied.
+
 
 A step can do one of these:
 

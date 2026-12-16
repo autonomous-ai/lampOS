@@ -26,7 +26,7 @@ pub mod claude_install;
 pub mod codex_install;
 pub mod companion;
 mod regular_file;
-// Default-off product integration; kit lifecycle implementation lives under dev/.
+// The shared kit lifecycle lives under sdk/product/.
 #[path = "../../../../sdk/product/lifecycle.rs"]
 pub mod developer;
 pub mod engines;

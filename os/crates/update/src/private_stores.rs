@@ -107,6 +107,27 @@ fn app_name(suffix: &[u8]) -> bool {
 const OLD_APP: &str = "var/lib/private/lampapp-";
 const NEW_APP: &str = "var/lib/private/paiapp-";
 
+/// Only fixed product names may leave the private inventory. App names
+/// and any unexpected journal strings are never diagnostic labels.
+pub(crate) fn restore_label(name: &str) -> &'static str {
+    STORES
+        .iter()
+        .find_map(|&(_, new)| (new == name).then_some(new))
+        .unwrap_or("private app state")
+}
+
+pub(crate) fn live_roots(root: &Path) -> Result<Vec<String>, String> {
+    let mut live = Vec::new();
+    for (_, new) in candidates(root, true)? {
+        if present(&root.join(&new))
+            .map_err(|_| format!("cannot inspect {}", restore_label(&new)))?
+        {
+            live.push(new);
+        }
+    }
+    Ok(live)
+}
+
 /// Check an untrusted journal pair even when one side is only partly staged.
 /// Exact relative strings only. The copier still validates the actual inodes.
 pub fn valid_pair(old: &str, new: &str) -> bool {
@@ -177,7 +198,7 @@ impl Plan {
         for (old, new) in candidates(root, renamed)? {
             let path = root.join(if renamed { &new } else { &old });
             if present(&path)? {
-                let (size, tag) = copy::seal(&path, &key)?;
+                let (size, tag) = copy::store(&old).seal(&path, &key)?;
                 bytes = bytes.checked_add(size).ok_or(BAD)?;
                 trees.insert(old, (new, tag.as_ref().to_vec()));
             }
@@ -228,7 +249,7 @@ impl Plan {
             root_ok(stage.join(to).parent().ok_or(BAD)?)?;
         }
         for (from, to) in self.paths() {
-            copy::duplicate(&old.join(from), &stage.join(to))?;
+            copy::store(from).duplicate(&old.join(from), &stage.join(to))?;
         }
         self.verify(old, stage, secret)
     }

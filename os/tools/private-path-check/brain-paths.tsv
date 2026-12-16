@@ -1,0 +1,101 @@
+# Every path of data between the lamp and its brain (#10724): each engine pai-tasks runs and the Harness path (the agent adapter, #10528, is not adopted: Leo 15 Dec).
+# Baseline 13/83 at lamp-voice 3204458d9f; one row per path and direction.
+# engine<TAB>path<TAB>direction<TAB>transport<TAB>state<TAB>anchors
+# - direction: in (lamp to brain), out (brain to lamp), both.
+# - state: bus (every hop a lamp bus topic; transport is that topic's name), not (another transport), out (left out
+#   of the count by a ruling).
+# - anchors: file:string, several joined by " && "; each string must be in its file, so a stale row fails. A bus
+#   row counts only when one anchor has "<transport>" in quotes on a code line and another is the publisher
+#   (publisher_declared). No two rows share engine + path + direction.
+# The Lead's rulings (#10724 c7726772248, the PM's rules of 14 Dec): (1) a mirror, and a kept service that says each
+# call on a topic, count as bus; (2) no words on brain topics, numbers and ids only; (3) the 4 credential rows are
+# out of the count (state out); (4) the Harness path: IN for the lamp's own hops (hand-off, reply, result and
+# progress back, status, close, readiness) c7728591337, OUT for the computer's session (c7728352461). A state out row cites its ruling (ruled c<id>, an id listed in brain-rulings.tsv).
+openclaw	task hand-over in	in	request.sock, then WS chat.send	not	os/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && os/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
+openclaw	run stream / reply out	out	WS agent events, then request.sock	not	os/crates/agent-gateway/src/openclaw/frames.rs:AGENT: &str = "agent" && os/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+openclaw	tool events (start/done)	out	inside the run stream	not	os/crates/agent-gateway/src/openclaw/frames.rs:vec!["tool-events"]
+openclaw	task status / progress	out	tasks/status	bus	os/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status" && os/crates/tasks/src/runtime.rs:Some(bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")?)
+openclaw	skill run status	out	skills/tasks	bus	os/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks" && os/crates/tasks/src/runtime.rs:crate::skill_task::tell_runs_on(bus.publisher_declared(
+openclaw	diagnostics	out	diagnostics	bus	os/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && os/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+openclaw	run steps (monitor-only: read only while pai-peek monitors)	out	tasks/step	bus	os/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/step" && os/crates/tasks/src/steps.rs:Read only while pai-peek is in monitor mode. && os/crates/tasks/src/runtime.rs:.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")
+openclaw	skill tool call + result	both	pai-tasks skill, then unix socket call.sock	not	os/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+openclaw	skill start	in	unix socket start.sock	not	os/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/pai-skill-start/start.sock"
+openclaw	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	os/crates/tasks/src/openclaw_config.rs:at `http://127.0.0.1:<port>/v1/deepseek` && os/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
+openclaw	approvals	both	WS exec.approval.resolve	not	os/crates/agent-gateway/src/openclaw/frames.rs:EXEC_APPROVAL_RESOLVE: &str = "exec.approval.resolve"
+openclaw	cut-in / abort	in	WS chat.abort	not	os/crates/agent-gateway/src/openclaw/frames.rs:CHAT_ABORT: &str = "chat.abort"
+openclaw	readiness / health	out	WS connect	not	os/crates/agent-gateway/src/openclaw.rs:fn connect_once( && os/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+openclaw	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	os/crates/tasks/src/openclaw_config.rs:where OpenClaw reads its `AGENTS.md`
+openclaw	config	in	file openclaw.json	not	os/crates/tasks/src/openclaw_config.rs:OpenClaw's own settings on the lamp
+openclaw	credentials	in	token file (ruled c7726772248)	out	os/crates/agent-gateway/src/openclaw.rs:TOKEN_PATH: &str = "/var/lib/pai-openclaw/gateway-token"
+openclaw	memory	both	engine's own (memory-core)	not	os/crates/tasks/src/openclaw_config.rs:"memory-core"
+openclaw	logs / evidence	out	journal + SQLite store	not	os/crates/tasks/src/store.rs:use rusqlite::{Connection
+openclaw	web search	out	HTTP loopback forwarder :7741/v1/search/<token>	not	os/crates/tasks/src/openclaw_config.rs:pub fn search_base_url(port: u16) && os/crates/cloud/src/hermes_llm/search.rs:pub const PREFIX: &str = "/v1/search/";
+openclaw	skill do.task hand-over	in	skill_task line on skill-task.sock to pai-tasks, then WS chat.send	not	os/crates/tasks/src/skill_task.rs:pub const HAND_OVER_SOCKET: &str = "/run/pai-tasks/skill-task.sock"; && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
+openclaw	skill make hand-over	in	skill_make line to pai-tasks, then WS chat.send	not	os/crates/tasks/src/skill_make.rs:pub struct MakeLine && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/openclaw/frames.rs:CHAT_SEND: &str = "chat.send"
+hermes	task hand-over in	in	request.sock, then HTTP POST /v1/runs	not	os/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && os/crates/agent-gateway/src/hermes.rs:Req::new("POST", "/v1/runs")
+hermes	run stream / reply out	out	SSE /v1/runs/{id}/events, then request.sock	not	os/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/events" && os/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+hermes	tool events (start/done)	out	inside the run stream	not	os/crates/agent-gateway/src/hermes/runs.rs:"tool.started" | "subagent.start"
+hermes	task status / progress	out	tasks/status	bus	os/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status" && os/crates/tasks/src/runtime.rs:Some(bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")?)
+hermes	skill run status	out	skills/tasks	bus	os/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks" && os/crates/tasks/src/runtime.rs:crate::skill_task::tell_runs_on(bus.publisher_declared(
+hermes	diagnostics	out	diagnostics	bus	os/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && os/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+hermes	skill tool call + result	both	pai-tasks skill, then unix socket call.sock	not	os/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+hermes	skill start	in	unix socket start.sock	not	os/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/pai-skill-start/start.sock"
+hermes	connectors (MCP)	both	pai-services mcp stdio, then control.sock WS	not	os/crates/tasks/src/hermes_config.rs:AGENT_SERVICES_SWITCH: &str = "PAI_AGENT_SERVICES" && os/crates/tasks/src/skill_task.rs:CONTROL_SOCKET: &str = "/run/pai-control/control.sock"
+hermes	model calls	both	HTTP loopback forwarder :7741/v1/deepseek	not	os/crates/tasks/src/hermes_config.rs:`providers.lamp`: the forwarder at `http://127.0.0.1:<port>/v1/deepseek` && os/crates/cloud/src/hermes_llm.rs:127.0.0.1:7741/v1/deepseek
+hermes	approvals	both	HTTP POST /v1/runs/{id}/approval	not	os/crates/agent-gateway/src/hermes/follow.rs:format!("/v1/runs/{}/approval"
+hermes	cut-in / abort	in	HTTP POST /v1/runs/{id}/stop	not	os/crates/agent-gateway/src/hermes.rs:format!("/v1/runs/{}/stop"
+hermes	readiness / health	out	HTTP GET /health	not	os/crates/agent-gateway/src/hermes.rs:Req::new("GET", "/health") && os/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+hermes	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	os/crates/tasks/src/hermes_config.rs:SKILLS_DIR: &str = "/var/lib/pai/skills"
+hermes	config	in	files config.yaml + .env	not	os/crates/tasks/src/hermes_config.rs:Hermes' own settings on the lamp
+hermes	credentials	in	key file (ruled c7726772248)	out	os/crates/agent-gateway/src/hermes.rs:KEY_PATH: &str = "/var/lib/pai-hermes-gateway/api-key"
+hermes	memory	both	engine's own (HERMES_HOME)	not	os/crates/tasks/src/hermes_config.rs:hermes_home: &Path,
+hermes	logs / evidence	out	journal + SQLite store	not	os/crates/tasks/src/store.rs:use rusqlite::{Connection
+hermes	web search	out	HTTP loopback forwarder :7741/v1/search/<token> (SEARXNG_URL)	not	os/crates/tasks/src/hermes_config.rs:pub const SEARCH_ENV: &str = "SEARXNG_URL"; && os/crates/cloud/src/hermes_llm/search.rs:pub const PREFIX: &str = "/v1/search/";
+hermes	skill do.task hand-over	in	skill_task line on skill-task.sock to pai-tasks, then HTTP POST /v1/runs	not	os/crates/tasks/src/skill_task.rs:pub const HAND_OVER_SOCKET: &str = "/run/pai-tasks/skill-task.sock"; && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/hermes.rs:Req::new("POST", "/v1/runs")
+hermes	skill make hand-over	in	skill_make line to pai-tasks, then HTTP POST /v1/runs	not	os/crates/tasks/src/skill_make.rs:pub struct MakeLine && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/hermes.rs:Req::new("POST", "/v1/runs")
+codex	task hand-over in	in	request.sock, then CLI args	not	os/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && os/crates/agent-gateway/src/codex.rs:["exec", "--json", "--skip-git-repo-check"]
+codex	run stream / reply out	out	stdout JSON lines, then request.sock	not	os/crates/agent-gateway/src/codex.rs:pub fn translate(line: &Value, seen: &mut Seen) && os/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+codex	tool events (start/done)	out	inside the run stream	not	os/crates/agent-gateway/src/codex.rs:"item.started" | "item.updated" | "item.completed"
+codex	task status / progress	out	tasks/status	bus	os/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status" && os/crates/tasks/src/runtime.rs:Some(bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")?)
+codex	skill run status	out	skills/tasks	bus	os/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks" && os/crates/tasks/src/runtime.rs:crate::skill_task::tell_runs_on(bus.publisher_declared(
+codex	diagnostics	out	diagnostics	bus	os/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && os/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+codex	skill tool call + result	both	pai-tasks skill, then unix socket call.sock	not	os/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+codex	skill start	in	unix socket start.sock	not	os/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/pai-skill-start/start.sock"
+codex	cut-in / abort	in	SIGTERM to the process group	not	os/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
+codex	readiness / health	out	process check + targets.engines.json	not	os/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && os/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+codex	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	os/crates/agent-gateway/src/process.rs:pai-tasks' work folder, the skills and the skill-start launcher
+codex	config	in	config.toml written by lamp-update, run in the namespaced wrapper	not	os/crates/update/src/codex_install.rs:wire_api = "responses"
+codex	credentials	in	the forwarder's local token in the environment, PAI_HERMES_TOKEN (ruled c7726772248)	out	os/crates/update/src/codex_install.rs:env_key = "PAI_HERMES_TOKEN"
+codex	memory	both	none kept (fresh per task)	not	os/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
+codex	logs / evidence	out	journal + SQLite store	not	os/crates/tasks/src/store.rs:use rusqlite::{Connection
+codex	model calls	both	HTTP loopback forwarder :7741/v1/deepseek/responses	not	os/crates/cloud/src/hermes_llm.rs:pub const RESPONSES_PATH: &str = "/v1/deepseek/responses"; && os/crates/update/src/codex_install.rs:base_url = "http://127.0.0.1:7741/v1/deepseek"
+codex	skill do.task hand-over	in	skill_task line on skill-task.sock to pai-tasks, then CLI args	not	os/crates/tasks/src/skill_task.rs:pub const HAND_OVER_SOCKET: &str = "/run/pai-tasks/skill-task.sock"; && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/codex.rs:["exec", "--json", "--skip-git-repo-check"]
+codex	skill make hand-over	in	skill_make line to pai-tasks, then CLI args	not	os/crates/tasks/src/skill_make.rs:pub struct MakeLine && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/codex.rs:["exec", "--json", "--skip-git-repo-check"]
+claude	task hand-over in	in	request.sock, then CLI args	not	os/crates/voice/src/agent_tasks.rs:json!({"op":"prepare" && os/crates/agent-gateway/src/claude.rs:"--output-format", "stream-json"
+claude	run stream / reply out	out	stdout JSON lines, then request.sock	not	os/crates/agent-gateway/src/claude.rs:pub fn translate(line: &Value, seen: &mut Seen) && os/crates/voice/src/task_news.rs:ask(&directory.join("request.sock"), &json!({"op":"status"}))
+claude	tool events (start/done)	out	inside the run stream	not	os/crates/agent-gateway/src/claude.rs:"tool_use" => {
+claude	task status / progress	out	tasks/status	bus	os/crates/msgs/src/tasks.rs:TOPIC: &str = "tasks/status" && os/crates/tasks/src/runtime.rs:Some(bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")?)
+claude	skill run status	out	skills/tasks	bus	os/crates/msgs/src/skills.rs:TOPIC: &str = "skills/tasks" && os/crates/tasks/src/runtime.rs:crate::skill_task::tell_runs_on(bus.publisher_declared(
+claude	diagnostics	out	diagnostics	bus	os/crates/tasks/src/runtime.rs:bus.publisher_declared(Diagnostic::TOPIC && os/crates/msgs/src/lib.rs:TOPIC: &str = "diagnostics"
+claude	skill tool call + result	both	pai-tasks skill, then unix socket call.sock	not	os/crates/tasks/src/skill_call.rs:CALL_SOCKET: &str = "call.sock"
+claude	skill start	in	unix socket start.sock	not	os/crates/tasks/src/skill_start.rs:START_SOCKET: &str = "/run/pai-skill-start/start.sock"
+claude	cut-in / abort	in	SIGTERM to the process group	not	os/crates/agent-gateway/src/process.rs:kill_process_group(child.group, signal)
+claude	readiness / health	out	process check + targets.engines.json	not	os/crates/agent-gateway/src/process.rs:fn ready(&mut self, _within: Duration) && os/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path)
+claude	lamp skills + guidance read	in	files (skills folder, AGENTS.md, run folder)	not	os/crates/agent-gateway/src/process.rs:pai-tasks' work folder, the skills and the skill-start launcher
+claude	config	in	env lines RUN_LINES, run in the namespaced wrapper	not	os/crates/update/src/claude_install.rs:pub const RUN_LINES: &str =
+claude	credentials	in	the forwarder's local token in the environment, ANTHROPIC_AUTH_TOKEN (ruled c7726772248)	out	os/crates/update/src/claude_install.rs:token_env: "ANTHROPIC_AUTH_TOKEN",
+claude	memory	both	none kept (fresh per task)	not	os/crates/agent-gateway/src/process.rs:conversation: every task starts fresh
+claude	logs / evidence	out	journal + SQLite store	not	os/crates/tasks/src/store.rs:use rusqlite::{Connection
+claude	model calls	both	HTTP loopback forwarder :7741/v1/deepseek/v1/messages	not	os/crates/cloud/src/hermes_llm.rs:pub const MESSAGES_PATH: &str = "/v1/deepseek/v1/messages"; && os/crates/update/src/claude_install.rs:export ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek
+claude	skill do.task hand-over	in	skill_task line on skill-task.sock to pai-tasks, then CLI args	not	os/crates/tasks/src/skill_task.rs:pub const HAND_OVER_SOCKET: &str = "/run/pai-tasks/skill-task.sock"; && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/claude.rs:"--output-format", "stream-json"
+claude	skill make hand-over	in	skill_make line to pai-tasks, then CLI args	not	os/crates/tasks/src/skill_make.rs:pub struct MakeLine && os/crates/tasks/src/direct.rs:pub fn skill_turn( && os/crates/agent-gateway/src/claude.rs:"--output-format", "stream-json"
+harness	hand-off out (harness new)	in	pai-tasks --harness runs `harness new`	not	os/crates/tasks/src/main.rs:"--harness" => { && os/crates/tasks/src/harness.rs:"new".into(),
+harness	reply / cut-in out (harness reply)	in	pai-tasks runs `harness reply`	not	os/crates/tasks/src/harness.rs:"reply".into(),
+harness	result back (harness show / wait)	out	pai-tasks runs `harness show` and `harness wait`	not	os/crates/tasks/src/harness.rs:"show".into(), && os/crates/tasks/src/harness.rs:"wait".into(),
+harness	progress back (harness watch)	out	pai-tasks holds `harness watch` per task	not	os/crates/tasks/src/harness.rs:"watch".into(), && os/crates/tasks/src/follow.rs:pub trait WatchLane: Send + Sync + 'static {
+harness	status (harness ps)	out	pai-tasks runs `harness ps`	not	os/crates/tasks/src/harness.rs:"ps".into(), && os/crates/tasks/src/harness.rs:pub fn parse_ps(bytes: &[u8])
+harness	close on told / cancel (harness close)	in	pai-tasks runs `harness close`	not	os/crates/tasks/src/harness.rs:"close".into(),
+harness	readiness: machines	out	pai-tasks runs `harness machines --json`	not	os/crates/tasks/src/harness.rs:&["machines".into(), "--json".into()],
+harness	readiness: engines	out	pai-tasks runs `harness machines engines <id> --json`, targets.engines.json read from the machines	not	os/crates/tasks/src/harness.rs:pub fn engines(&self, machine: &str) && os/crates/tasks/src/readiness.rs:pub fn engines_path(targets: &Path) && os/crates/tasks/src/main.rs:"--engines-from-machines"
+harness	readiness: auth (sign-in)	both	pai-tasks runs `harness login` and `harness auth status --json`, the sign-in read by the run	not	os/crates/tasks/src/harness.rs:"login", && os/crates/tasks/src/harness.rs:&["auth".into(), "status".into(), "--json".into()] && os/crates/tasks/src/runtime.rs:crate::skill_task::harness_sign_in_read(Some(sign_in))
+harness	computer-side session (its tools, files, own model calls)	both	inside the computer's Claude Code session (ruled c7728352461)	out	os/crates/tasks/src/harness.rs:launch.target.engine.argument().into(),

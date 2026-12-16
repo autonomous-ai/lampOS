@@ -5,6 +5,12 @@ senses and two brains. Programs reach it through its bridge (WebSocket, port 876
 laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc3 on
 `pai sim`. The guide for people is [README.md](README.md).
 
+## Choose an agent integration
+
+- The [agent skill](agent-skill/README.md) gives a coding agent instructions and examples.
+- The kit includes `pai mcp` for generic topics and services. After connecting below, run `pai mcp --try` to list its eight default tools.
+- The separate [lamp-mcp server](mcp/README.md) offers 37 named tools such as `lamp_state`. Its guide includes a read-only simulator test.
+
 ## Install and connect
 
 Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install a newer one:
@@ -19,7 +25,7 @@ pip install physical-ai-sdk==0.1.113rc3
 On another system, use its Python 3.10 or newer to make the venv.
 You get `import pai` and the `pai` command. Activate this venv in each terminal you use.
 
-- **A lamp:** `export ROBOT=lamp-1a2b.local` (the name on its label; Connect SDK on in the app), then `pai doctor`.
+- **A lamp:** `export ROBOT=lamp-1a2b.local` (use its label and join the same trusted network), then `pai doctor`.
 - **No lamp:** with the venv active, start `pai sim` in the background and use its printed address:
 
 ```sh
@@ -140,8 +146,8 @@ doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel c
 
 The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s;
 `pai.say` takes about as long as saying the line, 4 s for a short sentence).
-From 0.1.50, it serves Mirror in 3D: run `pai mirror` to open it. Nothing moves or speaks in
-the room. Read what your program prints and what the calls return.
+Run `pai mirror` to see the simulated lamp in 3D. In the rc4 checkout it also shows the words from `pai say`.
+Where the browser supports it, **Read aloud** speaks them too. No hardware moves.
 
 - It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
   `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no real
@@ -198,7 +204,7 @@ pai stop heartbeat          # pai start heartbeat, pai rm heartbeat
 
 Its name is the file's or folder's (`heartbeat.py`: `heartbeat`); `--name` changes it. It runs on the
 lamp with `ROBOT` set, so `pai.connect()` needs no host. Deployed programs get Python's standard
-library and `lamp`, not the packages you installed on your laptop. Use `urllib.request` for web APIs.
+library and `pai`. Packages installed on your laptop are not copied. Use `urllib.request` for web APIs.
 Exit 0 is `finished`; a failure restarts it after 1 s, 2, 4, up to 30.
 `pai deploy --always` restarts after any exit, for
 a program that should run all day. A deploy under the same name replaces the program. On
@@ -210,5 +216,5 @@ reach the lamp; `--json` gives JSON Lines.
 - [The Python library](python/README.md): the calls, what raises, moves and light in full.
 - [Concepts](guide/concepts.md): what each answer proves, with pictures.
 - [The `pai` command](guide/cli.md): every command.
-- [Tutorials](guide/tutorials/README.md), and whole programs to copy: [showcase/](examples/showcase/README.md), [examples/](examples/README.md).
+- [Tutorials](guide/tutorials/README.md), and whole programs to copy: [examples by level](examples/README.md).
 - Not Python: [the bridge's wire](reference/wire.md).

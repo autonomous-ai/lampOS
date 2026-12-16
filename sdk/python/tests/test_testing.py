@@ -328,7 +328,10 @@ def test_simulated_duration_and_completion_are_exact_on_its_clock(monkeypatch, f
     words = "Two hours already. Time to stand up and stretch?"
     assert len(words) == 48
     began = clock.now
-    assert pai.testing._say(types.SimpleNamespace(fast=fast), {"text": words}) == {"outcome": "spoken"}
+    body.bridge.fast = fast
+    events.clear()
+    assert pai.testing._say(body.bridge, {"text": words}) == {"outcome": "spoken"}
+    assert events == [(began, "voice/said", {"text": words, "finished": True})]
     assert clock.now - began == pytest.approx(0.0 if fast else 0.388)
 
 

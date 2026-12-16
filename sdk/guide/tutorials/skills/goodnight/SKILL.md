@@ -1,6 +1,6 @@
 ---
 name: goodnight
-description: Late in the evening, when the person leaves the desk, the robot dims its light and lies down to rest until morning. It starts itself; nobody calls it.
+description: When someone leaves the desk late at night, the robot shows a low warm light for one minute and requests rest. It starts itself.
 ---
 
 # Goodnight

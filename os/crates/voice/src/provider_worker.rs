@@ -942,6 +942,14 @@ pub enum ProviderInput {
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
+        /// A finished task's news, the lamp telling it (`lamp_tells_news`):
+        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
+        /// for its first round, with no switch; given up, the news is lost
+        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
+        /// 3006 ms). The Live worker reads nothing from it. Sent only when
+        /// true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        news: bool,
     },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
@@ -2424,7 +2432,7 @@ async fn serve_with_visual<C: Connect>(
     // When the name was last heard plainly enough to count as a call.
     let mut sure_name_us: Option<u64> = None;
     unanswered_requests().store(0, std::sync::atomic::Ordering::Relaxed);
-    // With PAI_STALLS=on, a tick's work or a late tick of 50 ms or more is
+    // A tick's work or a late tick of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("provider");
     loop {
@@ -6895,6 +6903,7 @@ pub(crate) mod tests {
                             look: false,
                             search: false,
                             quoted: false,
+                            news: false,
                             look_of: None,
                         },
                         NOW,

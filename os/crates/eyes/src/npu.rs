@@ -143,6 +143,10 @@ pub struct Switch {
     /// so the same line serves both units; the eyes' read that asks them
     /// is its own switch (`PAI_EYES_SPEAKING_ASD`).
     pub asd: bool,
+    /// `,gaze`: pai-npu serves the gaze model and the gaze's mesh, which
+    /// the eyes' gaze worker asks for the largest face with `,mesh` `on`
+    /// ([`crate::gaze_worker`]).
+    pub gaze: bool,
 }
 
 impl Switch {
@@ -151,17 +155,18 @@ impl Switch {
         mesh: false,
         print: None,
         asd: false,
+        gaze: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// and `,asd`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd`. Unset, empty or `off` is off;
+    /// `,asd` and `,gaze`, each once, in any order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, and ,asd: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
                 value.unwrap_or("")
             )
         };
@@ -172,6 +177,7 @@ impl Switch {
             mesh: false,
             print: None,
             asd: false,
+            gaze: false,
         };
         for part in parts {
             match part {
@@ -180,6 +186,7 @@ impl Switch {
                 "print" if switch.print.is_none() => switch.print = Some(mode),
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
+                "gaze" if !switch.gaze => switch.gaze = true,
                 _ => return Err(refused()),
             }
         }
@@ -207,7 +214,7 @@ pub enum Failure {
 
 impl Failure {
     /// The word the journal counts it under.
-    fn word(&self) -> &str {
+    pub fn word(&self) -> &str {
         match self {
             Self::Refused(code) => code,
             Self::Failed(_) => "failed",
@@ -335,7 +342,7 @@ impl Breaker {
 
 /// `ask` through `breaker`: not asked while it is open; its lines to the
 /// journal.
-fn through<T>(
+pub(crate) fn through<T>(
     breaker: &mut Breaker,
     ask: impl FnOnce() -> Result<T, Failure>,
 ) -> Result<T, Failure> {
@@ -675,8 +682,25 @@ fn exchange_gated(
     wait: Duration,
     go_on: &dyn Fn() -> bool,
 ) -> Result<(Value, Vec<u8>), Failure> {
+    exchange_retry(socket, line, bytes, wait, go_on).map_err(|(failure, _)| failure)
+}
+
+/// How long pai-npu asked its asker to wait before the next, on a refusal
+/// (`retry_ms`), when it said.
+fn retry_of(answer: &Value) -> Option<Duration> {
+    answer["retry_ms"].as_u64().map(Duration::from_millis)
+}
+
+/// [`exchange_gated`], a refusal with pai-npu's `retry_ms` beside it.
+fn exchange_retry(
+    socket: &Path,
+    line: &Value,
+    bytes: &[u8],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<(Value, Vec<u8>), (Failure, Option<Duration>)> {
     let began = Instant::now();
-    let failed = |why: String| Failure::Failed(why);
+    let failed = |why: String| (Failure::Failed(why), None);
     let stream =
         connect_now(socket).map_err(|error| failed(format!("{}: {error}", socket.display())))?;
     let until = began + wait;
@@ -684,7 +708,7 @@ fn exchange_gated(
         .set_write_timeout(Some(wait))
         .map_err(|error| failed(error.to_string()))?;
     if !go_on() {
-        return Err(Failure::Withdrawn);
+        return Err((Failure::Withdrawn, None));
     }
     let mut writer = &stream;
     let wrote = writeln!(writer, "{line}").and_then(|()| writer.write_all(bytes));
@@ -708,9 +732,10 @@ fn exchange_gated(
             .and_then(|_| serde_json::from_str::<Value>(answer.trim_end()).ok())
             .filter(|answer| answer["ok"] != true);
         return Err(match refused {
-            Some(answer) => {
-                Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned())
-            }
+            Some(answer) => (
+                Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
+                retry_of(&answer),
+            ),
             None => failed(format!("ask: {error}")),
         });
     }
@@ -724,8 +749,9 @@ fn exchange_gated(
     let answer: Value = serde_json::from_str(answer.trim_end())
         .map_err(|_| failed("an answer not JSON".to_owned()))?;
     if answer["ok"] != true {
-        return Err(Failure::Refused(
-            answer["code"].as_str().unwrap_or("refused").to_owned(),
+        return Err((
+            Failure::Refused(answer["code"].as_str().unwrap_or("refused").to_owned()),
+            retry_of(&answer),
         ));
     }
     let length = answer["bytes"]
@@ -737,6 +763,62 @@ fn exchange_gated(
         .read_exact(&mut tensors)
         .map_err(|error| failed(format!("tensors: {error}")))?;
     Ok((answer, tensors))
+}
+
+/// One body point in the input's pixels: x, y and its score.
+pub type Point = (f32, f32, f32);
+
+/// One body run's answer: the person's score and 17 points, none when the
+/// model found no person, and the model's id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pose {
+    pub person: Option<(f32, Vec<Point>)>,
+    pub model: String,
+}
+
+/// The body's input side (pai-npu's `faces::POSE_SIDE`): MoveNet's 192.
+pub const POSE_SIDE: usize = 192;
+
+/// Asks the socket at `socket` for the body in one input (192 by 192, red,
+/// green and blue interleaved: `crate::bodies::input`), within `wait`:
+/// pai-npu's `pose` op, its service's MoveNet. A failure carries how long
+/// pai-npu asked to wait before the next (`retry_ms`), when it said.
+pub fn ask_pose(
+    socket: &Path,
+    rgb: &[u8],
+    wait: Duration,
+) -> Result<Pose, (Failure, Option<Duration>)> {
+    let failed = |why: &str| (Failure::Failed(why.to_owned()), None);
+    if rgb.len() != 3 * POSE_SIDE * POSE_SIDE {
+        return Err(failed("an input of the wrong size"));
+    }
+    let line = serde_json::json!({"op": "pose", "width": POSE_SIDE, "height": POSE_SIDE,
+        "layout": "rgb_interleaved", "bytes": rgb.len()});
+    let (answer, _) = exchange_retry(socket, &line, rgb, wait, &|| true)?;
+    let model = answer["model"]
+        .as_str()
+        .ok_or_else(|| failed("no model named"))?
+        .to_owned();
+    let person = match &answer["pose"] {
+        Value::Null => None,
+        pose => {
+            let side = POSE_SIDE as f64;
+            let points = pose["keypoints"]
+                .as_array()
+                .ok_or_else(|| failed("no keypoints"))?
+                .iter()
+                .map(|k| {
+                    let (x, y, score) = (k["x"].as_f64()?, k["y"].as_f64()?, k["score"].as_f64()?);
+                    ((0.0..=side).contains(&x) && (0.0..=side).contains(&y) && score.is_finite())
+                        .then_some((x as f32, y as f32, score as f32))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| failed("a keypoint off the input"))?;
+            let score = pose["score"].as_f64().ok_or_else(|| failed("no score"))? as f32;
+            Some((score, points))
+        }
+    };
+    Ok(Pose { person, model })
 }
 
 /// Asks the socket at `socket` for one picture's faces, within `wait`.
@@ -845,17 +927,114 @@ pub fn landmarks_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String>
 
 /// Asks the socket at `socket` for one crop's landmarks, within `wait`.
 pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(socket, &mesh_ask_line(), crop, wait)
+}
+
+/// The ask's line for the gaze's mesh crop (`gaze_mesh`, pai-npu's
+/// `faces::gaze_mesh_ask_line`): the mouth's line under the gaze's own op.
+pub fn gaze_mesh_ask_line() -> Value {
+    let mut line = mesh_ask_line();
+    line["op"] = json!("gaze_mesh");
+    line
+}
+
+/// [`ask_mesh`] for the gaze's crop, on pai-npu's `gaze_mesh`: the same
+/// model with its own budget, so the gaze never spends the mouth's.
+pub fn ask_gaze_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
+    ask_mesh_as(socket, &gaze_mesh_ask_line(), crop, wait)
+}
+
+/// [`ask_gaze_mesh`] for a crop already its bytes (`npu::crop_bytes` of
+/// `mesh::crop_full`, made on the gaze's thread).
+pub fn ask_gaze_mesh_bytes(
+    socket: &Path,
+    crop: &[u8],
+    wait: Duration,
+) -> Result<MeshAnswer, Failure> {
+    ask_mesh_bytes_as(socket, &gaze_mesh_ask_line(), crop, wait, Instant::now())
+}
+
+fn ask_mesh_as(
+    socket: &Path,
+    line: &Value,
+    crop: &[f32],
+    wait: Duration,
+) -> Result<MeshAnswer, Failure> {
     let began = Instant::now();
     if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
         return Err(Failure::Failed(format!("a crop of {} numbers", crop.len())));
     }
-    let (answer, bytes) = exchange(socket, &mesh_ask_line(), &crop_bytes(crop), wait)?;
+    ask_mesh_bytes_as(socket, line, &crop_bytes(crop), wait, began)
+}
+
+/// The ask of a crop as its bytes; its answer's `took` counts from `began`.
+fn ask_mesh_bytes_as(
+    socket: &Path,
+    line: &Value,
+    crop: &[u8],
+    wait: Duration,
+    began: Instant,
+) -> Result<MeshAnswer, Failure> {
+    if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
+        return Err(Failure::Failed(format!("a crop of {} bytes", crop.len())));
+    }
+    let (answer, bytes) = exchange(socket, line, crop, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
     let landmarks = landmarks_of(tensors, &bytes).map_err(Failure::Failed)?;
     Ok(MeshAnswer {
         landmarks,
+        took: began.elapsed(),
+    })
+}
+
+/// The ask's line for one gaze patch (`gaze::patch`: 224 square, red,
+/// green, blue interleaved bytes).
+pub fn gaze_ask_line() -> Value {
+    json!({"op": "gaze", "width": crate::gaze::PATCH_SIDE, "height": crate::gaze::PATCH_SIDE, "layout": "rgb_interleaved", "bytes": crate::gaze::PATCH_BYTES})
+}
+
+/// The gaze model's answer for one patch: its pitch and yaw in radians in
+/// the patch's own camera, and how long the ask took.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GazeAnswer {
+    pub angles: [f32; 2],
+    pub took: Duration,
+}
+
+/// The two numbers an answer carries: `{"shape":[1,2],"bytes":8}` and two
+/// little-endian f32, each a number within a half turn.
+pub fn gaze_of(answer: &Value, bytes: &[u8]) -> Result<[f32; 2], String> {
+    if answer["shape"] != json!([1, 2]) || bytes.len() != 8 {
+        return Err(format!(
+            "a gaze of {} in {} bytes, not [1, 2] in 8",
+            answer["shape"],
+            bytes.len()
+        ));
+    }
+    let number =
+        |at: usize| f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    let angles = [number(0), number(4)];
+    if angles
+        .iter()
+        .any(|angle| !angle.is_finite() || angle.abs() > std::f32::consts::PI)
+    {
+        return Err(format!("a gaze of {angles:?} radians"));
+    }
+    Ok(angles)
+}
+
+/// Asks the socket at `socket` for one patch's gaze, within `wait`.
+pub fn ask_gaze(socket: &Path, patch: &[u8], wait: Duration) -> Result<GazeAnswer, Failure> {
+    let began = Instant::now();
+    if patch.len() != crate::gaze::PATCH_BYTES {
+        return Err(Failure::Failed(format!("a patch of {} bytes", patch.len())));
+    }
+    let (answer, bytes) = exchange(socket, &gaze_ask_line(), patch, wait)?;
+    let angles = gaze_of(&answer, &bytes).map_err(Failure::Failed)?;
+    Ok(GazeAnswer {
+        angles,
         took: began.elapsed(),
     })
 }
@@ -902,7 +1081,8 @@ pub fn pairs(one: &[Face], other: &[Face]) -> Vec<(usize, usize, f32)> {
 }
 
 /// The value at `share` (0.5, 0.95) of `times`, by nearest rank, in ms.
-fn percentile(times: &[Duration], share: f64) -> Option<f64> {
+/// The `share` (0.5, 0.95) of `times` by nearest rank, in milliseconds.
+pub fn percentile(times: &[Duration], share: f64) -> Option<f64> {
     if times.is_empty() {
         return None;
     }
@@ -912,7 +1092,8 @@ fn percentile(times: &[Duration], share: f64) -> Option<f64> {
     Some(sorted[rank - 1].as_secs_f64() * 1e3)
 }
 
-fn ms(value: Option<f64>) -> String {
+/// Milliseconds to one place, `-` for none.
+pub fn ms(value: Option<f64>) -> String {
     value.map_or("-".to_owned(), |ms| format!("{ms:.1}"))
 }
 
@@ -1141,6 +1322,8 @@ impl MeshAgreement {
 pub type Asker = Box<dyn FnMut(&Picture) -> Result<Answer, Failure> + Send>;
 /// Asks the NPU for a crop's landmarks.
 pub type MeshAsker = Box<dyn FnMut(&[f32]) -> Result<MeshAnswer, Failure> + Send>;
+/// Asks the NPU for one gaze patch's pitch and yaw.
+pub type GazeAsker = Box<dyn FnMut(&[u8]) -> Result<GazeAnswer, Failure> + Send>;
 
 /// The switch's state on the look's thread.
 pub struct Npu {
@@ -1158,6 +1341,9 @@ pub struct Npu {
     mesh_said_at: Instant,
     /// With `,print`: the print's asker, mode and counts.
     pub print: Option<print::Prints>,
+    /// `,gaze` in the switch: the gaze worker runs beside the look
+    /// ([`Npu::reads_gaze`]).
+    gaze: bool,
     /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
     /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
     skips_small: bool,
@@ -1231,11 +1417,18 @@ impl Npu {
                     "pai-eyes: {MESH_SMALL_SKIP_ENVIRONMENT}=on: a face under MESH_LEAST_EYES_PX ({MESH_LEAST_EYES_PX} px between the eyes) is not meshed on the look, instead of on the CPU; a Blendshape V2 seems read due on one meshes its crop on its own thread"
                 );
             }
-            npu.with_mesh(Box::new({
-                let socket = socket.clone();
-                move |crop| ask_mesh(&socket, crop, WAIT)
-            }))
-            .skipping_small(skip_small)
+            let npu = npu
+                .with_mesh(Box::new({
+                    let socket = socket.clone();
+                    move |crop| ask_mesh(&socket, crop, WAIT)
+                }))
+                .skipping_small(skip_small);
+            if switch.gaze && switch.mode == Mode::On {
+                eprintln!(
+                    "pai-eyes: {ENVIRONMENT} ,gaze: the largest face's gaze read from its mesh and the NPU's gaze model, from the frame at its own size, on a thread of its own after each look; the mesh alone when the model gives none, never the CPU"
+                );
+            }
+            npu.with_gaze(switch.gaze)
         } else {
             npu
         };
@@ -1271,9 +1464,16 @@ impl Npu {
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
             print: None,
+            gaze: false,
             skips_small: false,
             next_look: None,
         }
+    }
+
+    /// With `,gaze` in the switch ([`Npu::reads_gaze`]).
+    pub fn with_gaze(mut self, on: bool) -> Self {
+        self.gaze = on;
+        self
     }
 
     /// With [`MESH_SMALL_SKIP_ENVIRONMENT`] on: faces under
@@ -1398,6 +1598,12 @@ impl Npu {
                 }
             },
         }
+    }
+
+    /// Whether the gaze is read beside the look ([`crate::gaze_worker`]):
+    /// the mesh asked of the NPU, `on`, and `,gaze` in the switch.
+    pub fn reads_gaze(&self) -> bool {
+        self.gaze && self.mesh.is_some() && self.mode == Mode::On
     }
 
     /// Every [`MESH_REPORT_EVERY`], the mesh's journal line, and its counts

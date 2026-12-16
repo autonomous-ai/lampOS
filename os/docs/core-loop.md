@@ -91,7 +91,7 @@ for "do this"**. The product owner agreed this split on 30 Nov.
   - **To the decision model's service, in shadow:** each utterance, as text, to
     the Policy's `--endpoint` ([policy.md](policy.md), "What is heard is sent to
     the decision model's service"). Nothing acts on it.
-  - **Developer access,** which the owner turns on, to a paired computer on the
+  - **Paired control,** enabled by default after setup, to a paired computer on the
     local network that the owner granted. It can take the camera's pictures
     (`camera.snapshot`, `camera.stream`). Only with `PAI_CONTROL_MICROPHONE=on`,
     off by default, can it also take the microphone's sound

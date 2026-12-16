@@ -5419,8 +5419,25 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   khi chưa xong, và harness trống được đóng như một việc của đèn đã báo
   (`close_due`). Không thử lại, không chuyển sang Hermes (quy tắc của lead).
   Việc đã được hỏi, đã trả lời hoặc đã dùng công cụ trước giới hạn, việc từ
-  lần khởi động trước, phiên của chính người dùng, Hermes và các agent trên
-  máy tính đều như trước.
+  lần khởi động trước, và phiên của chính người dùng (joined) đều như trước.
+- **Mọi agent khác cũng vậy** (#560): Hermes trên đèn và các agent trên máy
+  tính (Claude Code, Codex, OpenCode, Devin, ...; Gemini không phải engine
+  giao việc) theo cùng cách, với giới hạn `START_WINDOW_MS` (15 phút)
+  (`begin_within`): việc đã nhận mà agent chưa bao giờ bắt đầu được báo một
+  lần là đã dừng. Giới hạn này được dùng lại như một mức rộng rãi, không
+  phải số đo: đó là thời gian đèn tìm một lần bắt đầu bị quá giờ. Harness
+  trên máy tính không bị đóng vì việc này. Watch không giữ lần đọc nào chưa
+  xong, nên bản `failed` được giữ này là đường duy nhất để việc đó tới giọng
+  nói. Chưa được xử lý, như trước: máy tính đọc `offline` vẫn được chờ (P2
+  của Twelve trên #8666), và agent đã bắt đầu (đã được hỏi) rồi rảnh mà
+  không trả lời vẫn được theo dõi. Việc nói ra cho agent mặc định của đèn
+  là việc joined, nên quy tắc này không áp dụng: đường trực tiếp kết thúc
+  lượt im lặng là `failed` sau `direct::STUCK_AFTER`, và pane one-session
+  được thay khi bị kẹt (#7906). Test:
+  `hermes_never_begun_past_the_start_window_is_failed` và
+  `a_computers_agent_never_begun_past_the_start_window_is_failed_and_told`
+  (`engine.rs`), và test của giọng nói
+  `work_whose_agent_never_answers_after_it_was_accepted_is_told`.
 - **Run đã mất: báo và kết thúc** (họ hàng của #8601, việc 85 trên
   lamp-ee17 đọc `working` 3,75 giờ qua nhiều lần khởi động lại, giữ chân
   mọi lần giao việc sau): một việc mà các lần đọc thấy run của agent đã mất

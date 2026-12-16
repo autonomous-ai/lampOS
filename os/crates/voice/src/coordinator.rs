@@ -1788,7 +1788,7 @@ fn muted_wait_pulsing<
     let sleep_face = RefCell::new(sleep_face);
     let guard_since = std::cell::Cell::new(None::<Instant>);
     let light = RefCell::new(light);
-    // With PAI_STALLS=on, each of the wait's checks of 50 ms or more is a
+    // Each of the wait's checks of 50 ms or more is a
     // line of its own, by name (#4332).
     let calls = RefCell::new(WaitCalls::from_environment());
     let outcome = wait(
@@ -1972,7 +1972,7 @@ fn muted_wait_pulsing<
     outcome
 }
 
-/// The muted wait's own stall recorders (`PAI_STALLS=on`, #4332), one a
+/// The muted wait's own stall recorders (#4332), one a
 /// check, so a slow one is named by its file: `stalls-wait-<check>.log`.
 /// In each, a `work` line is that check; a `gap` line is the rest of the
 /// wait between two of its calls. The wait's looks are `stalls-wait.log`
@@ -4704,7 +4704,7 @@ impl PrologueLeases {
     /// Renews when [`PROLOGUE_RENEW_US`] or more have passed since the last
     /// renewal (always at the first keep), and ends a pass of the
     /// coordinator's stall recorder, so a slow stretch of the prologue is a
-    /// gap line with `PAI_STALLS=on`.
+    /// gap line.
     /// It does not read the workers' events: what they send meanwhile, the
     /// privacy worker's observations included, waits for the loop, which
     /// reads that backlog under the transport's held-up allowance
@@ -6130,7 +6130,7 @@ fn conversation_with_gate_inner(
     #[cfg(test)] host_deadline: Option<Instant>,
     waking: &mut Option<(u64, u64)>,
 ) -> Result<()> {
-    // With PAI_STALLS=on, a pass or a gap between passes of 50 ms or more
+    // A pass or a gap between passes of 50 ms or more
     // is recorded with what the lamp was doing (#1178); from here, so the
     // setup before the loop is measured too (#4332).
     let mut stalls = crate::stalls::Stalls::from_environment("coordinator");
@@ -14231,7 +14231,7 @@ fn conversation_with_gate_inner(
                 &mut provider_queue,
                 note,
                 false,
-                "lamp_tells_news",
+                crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
                 trace,
@@ -14324,7 +14324,7 @@ fn conversation_with_gate_inner(
                 &mut provider_queue,
                 &told.note,
                 false,
-                "lamp_tells_news",
+                crate::task_news::BASIS,
                 provider_session,
                 rig.playout_start_now(),
                 trace,
@@ -17039,6 +17039,8 @@ fn commit_written_turn(
         search: false,
         look_of: None,
         quoted: false,
+        // A task's news, its short line or the whole (#10162).
+        news: basis == crate::task_news::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -22975,6 +22977,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();

@@ -786,14 +786,14 @@ fn unbegun(value: &Observation) -> bool {
         && value.tools == 0
 }
 
-/// `observation` of `task` read at `now`, as a failure when the lamp's own
-/// OpenClaw has never begun it (#6577): handed over and accepted
-/// [`OPENCLAW_BEGIN_WITHIN_MS`] ago or more in this boot, and every read
-/// since, this one too, [`unbegun`]. It is then settled, told plainly that
-/// it stopped without finishing, never tried again or moved to another
-/// engine (the lead's rule), and its empty harness closed ([`close_due`]).
-/// Anything asked, answered or used, an earlier boot, the person's own
-/// session or another engine leaves it as it was read.
+/// `observation` of `task` read at `now`, as a failure when its agent has
+/// never begun it (#6577, #560 for every engine): handed over and accepted
+/// [`begin_within`] ago or more in this boot, and every read since, this
+/// one too, [`unbegun`]. It is then settled, told plainly that it stopped
+/// without finishing, never tried again or moved to another engine (the
+/// lead's rule), and on the lamp its empty harness closed ([`close_due`]).
+/// Anything asked, answered or used, an earlier boot, or the person's own
+/// session (joined) leaves it as it was read.
 /// An agent idle with its answer while background commands it started
 /// still run (#5689, [`crate::harness::BACKGROUND_STATE`]) is read as
 /// `working` for [`BACKGROUND_HOLD_MS`] from the first such read in a row
@@ -819,13 +819,12 @@ fn background_held(
 }
 
 fn never_began(task: &Task, observation: Observation, now: &Clock) -> Observation {
+    let bound = begin_within(task);
     let waited = task.dispatch.finished.as_ref().is_some_and(|accepted| {
         accepted.boot_id == now.boot_id
-            && now.monotonic_ms.saturating_sub(accepted.monotonic_ms) >= OPENCLAW_BEGIN_WITHIN_MS
+            && now.monotonic_ms.saturating_sub(accepted.monotonic_ms) >= bound
     });
-    if task.target_alias != crate::runtime::PAI_TARGET
-        || task.launch.target.engine != EngineKind::Openclaw
-        || task.dispatch.state != DispatchState::Accepted
+    if task.dispatch.state != DispatchState::Accepted
         || task.dispatch.joined.is_some()
         || task.dispatch.joined_on.is_some()
         || !waited
@@ -835,13 +834,31 @@ fn never_began(task: &Task, observation: Observation, now: &Clock) -> Observatio
         return observation;
     }
     eprintln!(
-        "tasks: task {}: OpenClaw on the lamp still idle with nothing asked {} s after it was handed over: never begun, told as stopped and closed",
+        "tasks: task {}: its agent ({}) still idle with nothing asked {} s after it was handed over: never begun, told as stopped",
         task.id,
-        OPENCLAW_BEGIN_WITHIN_MS / 1000
+        task.launch.target.engine.argument(),
+        bound / 1000
     );
     Observation {
         state: "failed".into(),
         ..observation
+    }
+}
+
+/// How long `task`'s agent may stay [`unbegun`] after it was accepted
+/// ([`never_began`]): the lamp's own OpenClaw [`OPENCLAW_BEGIN_WITHIN_MS`];
+/// any other agent (Hermes, and a computer's Claude Code, Codex, OpenCode,
+/// Devin, ...) [`START_WINDOW_MS`], reused as a generous bound: no first
+/// prompt after acceptance was measured for them, and 15 minutes is how
+/// long a timed-out start is looked for (`new` landed 6 and 9 minutes late
+/// on lamp-06c1, #8240).
+fn begin_within(task: &Task) -> u64 {
+    if task.target_alias == crate::runtime::PAI_TARGET
+        && task.launch.target.engine == EngineKind::Openclaw
+    {
+        OPENCLAW_BEGIN_WITHIN_MS
+    } else {
+        START_WINDOW_MS
     }
 }
 
@@ -5796,14 +5813,67 @@ mod tests {
         );
     }
 
-    /// #6577: the lamp's Hermes never begun is as before, however long.
+    /// #560: the lamp's Hermes never begun is as it was read through a
+    /// slow Harness start ([`START_WINDOW_MS`], not OpenClaw's bound), and a
+    /// failure from then on, told as stopped.
     #[test]
-    fn hermes_never_begun_is_left_as_read() {
+    fn hermes_never_begun_past_the_start_window_is_failed() {
         let (mut engine, id) = lamp_accepted(EngineKind::Hermes, 0);
         assert_eq!(
-            read_as(&mut engine, id, not_begun(), 10 * OPENCLAW_BEGIN_WITHIN_MS),
+            read_as(&mut engine, id, not_begun(), START_WINDOW_MS - 1),
             "idle"
         );
+        assert_eq!(
+            read_as(&mut engine, id, not_begun(), START_WINDOW_MS),
+            "failed"
+        );
+    }
+
+    /// #560: a computer's agent (Claude Code here) that accepted work and
+    /// never began it is a failure past [`START_WINDOW_MS`], kept settled so
+    /// the voice tells it once as stopped (its own test); until then it is
+    /// as read. One that
+    /// began (asked), or one accepted in an earlier boot, is never failed.
+    #[test]
+    fn a_computers_agent_never_begun_past_the_start_window_is_failed_and_told() {
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 0);
+        assert_eq!(
+            read_as(&mut engine, id, not_begun(), OPENCLAW_BEGIN_WITHIN_MS),
+            "idle"
+        );
+        assert_eq!(
+            read_as(&mut engine, id, not_begun(), START_WINDOW_MS - 1),
+            "idle"
+        );
+        assert_eq!(
+            read_as(&mut engine, id, not_begun(), START_WINDOW_MS),
+            "failed"
+        );
+        let task = &engine.state.tasks[find(&engine.state, id).unwrap()];
+        assert!(settled(&task.observations.last().unwrap().data));
+        // Accepted in an earlier boot: how long ago is not known.
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 0);
+        let index = find(&engine.state, id).unwrap();
+        engine.state.tasks[index]
+            .dispatch
+            .finished
+            .as_mut()
+            .unwrap()
+            .boot_id = "boot-earlier".into();
+        assert_eq!(
+            read_as(&mut engine, id, not_begun(), 2 * START_WINDOW_MS),
+            "idle"
+        );
+        // Begun: asked, then idle with nothing more, is never failed.
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 0);
+        let asked = Observation {
+            ask: Some("Write a two-line poem about coffee.".into()),
+            ..not_begun()
+        };
+        assert_eq!(read_as(&mut engine, id, asked, 2 * START_WINDOW_MS), "idle");
     }
 
     /// A task read in `state`, as Harness's `show` gives it (its `ask` is
