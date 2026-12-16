@@ -30,7 +30,7 @@ impl Profile {
     /// Read under the install lock, before touching any product files.
     pub(super) fn load(config: &Install, source: Option<&Path>) -> Result<Self, String> {
         let installed = config.on(ROBOT_PATH);
-        for dir in [config.on("/etc/lampOS"), config.on(PARTS_DIR)] {
+        for dir in [config.on("/etc/pai"), config.on(PARTS_DIR)] {
             match dir.symlink_metadata() {
                 Ok(m) if m.is_dir() => (),
                 Ok(_) => return Err(format!("{}: expected a directory", dir.display())),
