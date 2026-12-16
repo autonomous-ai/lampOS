@@ -29,7 +29,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIST = HERE / "paths.tsv"
-LIST_IN_REPO = "lampOS/tools/private-path-check/paths.tsv"
+WORKSPACE = HERE.parents[1].name
 RULINGS = HERE / "rulings.tsv"
 PATH = re.compile(r"/run/lampos[a-z0-9._/-]*")
 KINDS = ("move", "moved", "keep", "own")
@@ -127,11 +127,20 @@ def number(entries):
     return f"moved {moved} of {total} ({share}); keep {keep}; own {kinds.count('own')}"
 
 
+def workspace_at(repo, ref):
+    """Compare the original inventory even across a workspace rename."""
+    if not ref:
+        return WORKSPACE
+    folders = subprocess.check_output(
+        ["git", "-C", repo, "ls-tree", "-d", "--name-only", ref], text=True).splitlines()
+    return WORKSPACE if WORKSPACE in folders else "lampOS"
+
+
 def product_sockets(repo, ref=None):
     """Count each path once, even in comments. Socket activation units are a separate inventory."""
     result = subprocess.run(
         ["git", "-C", repo, "grep", "-h", "-F", ".sock",
-         *([ref] if ref else []), "--", "lampOS/deploy/product/*.service"],
+         *([ref] if ref else []), "--", f"{workspace_at(repo, ref)}/deploy/product/*.service"],
         text=True, capture_output=True)
     if result.returncode not in (0, 1):  # git grep exits 1 for no matches
         raise ValueError(result.stderr.strip())
@@ -154,7 +163,8 @@ def main():
         entries = parse(LIST.read_text(encoding="utf-8"))
         base = None
         if args.base:
-            shown = subprocess.run(["git", "-C", args.repo, "show", f"{args.base}:{LIST_IN_REPO}"],
+            inventory = f"{workspace_at(args.repo, args.base)}/tools/private-path-check/paths.tsv"
+            shown = subprocess.run(["git", "-C", args.repo, "show", f"{args.base}:{inventory}"],
                                    capture_output=True, text=True)
             base = parse(shown.stdout) if shown.returncode == 0 else None   # no list at the base yet: nothing to shrink
         ruled = rulings(RULINGS.read_text(encoding="utf-8")) if RULINGS.exists() else set()
