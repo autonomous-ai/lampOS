@@ -144,9 +144,8 @@ pub struct State {
     /// different build starts it again. Absent from a state written before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_short: Option<CutShort>,
-    /// Builds whose `held` refusal was lapsed and tried once more (#6266): a
-    /// refusal of one of them is final, so a passing local state that comes
-    /// back is not retried for ever. Absent from a state written before.
+    /// Sequences released for one more switch, by held expiry or an owner
+    /// retry. Keep the original on-disk key for compatibility with #6266.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held_retried: Vec<u64>,
     /// One pending or completed startup retry. Never infer it from old refusal text.
@@ -242,11 +241,17 @@ impl State {
         } else {
             return None;
         };
+        self.release_for_retry(sequence);
+        Some(after)
+    }
+
+    // Dropping a refusal must not lose the first attempt. The next
+    // failure can have a different cause, including a failed start.
+    fn release_for_retry(&mut self, sequence: u64) {
         self.refused.retain(|refusal| refusal.sequence != sequence);
         self.held_retried.push(sequence);
         let extra = self.held_retried.len().saturating_sub(MOST_REFUSED);
         self.held_retried.drain(..extra);
-        Some(after)
     }
 
     /// The owner's retry (#6266): the refusal of `sequence` dropped, so the next
@@ -255,6 +260,8 @@ impl State {
         // An owner check goes through the same startup gate and never
         // consumes or renews the allowance outside a real switch.
         if self.spent(sequence)
+            || self.held_retried.contains(&sequence)
+            || self.refusal(sequence).is_none_or(|r| r.retried)
             || self
                 .startup
                 .as_ref()
@@ -262,9 +269,8 @@ impl State {
         {
             return false;
         }
-        let before = self.refused.len();
-        self.refused.retain(|refusal| refusal.sequence != sequence);
-        self.refused.len() != before
+        self.release_for_retry(sequence);
+        true
     }
 
     pub fn refusal(&self, sequence: u64) -> Option<&Refusal> {

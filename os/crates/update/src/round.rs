@@ -3151,13 +3151,17 @@ impl Run<'_, '_> {
             start.armed = false;
             state.startup = Some(start.clone());
             state.spent_through = Some(build.sequence);
-            if let Err(error) = self.records.save_state(state) {
-                return Outcome::Failed(format!("cannot record the second attempt: {error}"));
-            }
             Some(start)
         } else {
             None
         };
+        // An automatic held expiry can still be in memory only. Recovery
+        // needs the same prior-attempt history as a normal put-back.
+        if (retry.is_some() || state.held_retried.contains(&build.sequence))
+            && let Err(error) = self.records.save_state(state)
+        {
+            return Outcome::Failed(format!("cannot record the second attempt: {error}"));
+        }
         let journal = Journal {
             startup: retry,
             build: build.clone(),
@@ -3432,10 +3436,7 @@ impl Run<'_, '_> {
         let Some(previous) = state.installed.clone() else {
             return;
         };
-        if state.spent(build.sequence)
-            || state.held_retried.contains(&build.sequence)
-            || state.refusal(build.sequence).is_some()
-        {
+        if state.spent(build.sequence) || state.refusal(build.sequence).is_some() {
             return;
         }
         let Some(failed) = backs
@@ -3797,6 +3798,12 @@ impl Run<'_, '_> {
         }
         if !cut_short {
             let kind = if let Some(mut start) = self.startup.take() {
+                // A held or owner-released switch can itself fail to start.
+                // Count it as attempt two even when replaying this journal.
+                if state.held_retried.contains(&build.sequence) {
+                    state.spent_through =
+                        Some(state.spent_through.unwrap_or(0).max(build.sequence));
+                }
                 start.armed = after.is_ok() && !state.spent(build.sequence);
                 state.startup = Some(start);
                 "part_unwell"

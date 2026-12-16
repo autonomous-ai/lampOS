@@ -972,7 +972,9 @@ each under the quiet rule. A round
    Under the lock, the updater saves `spent_through` in `state.json`
    before writing the second switch journal. A cut between writes spends
    the attempt. A second failure, even a cut or a hold, cannot start a
-   third switch. Owner checks and eviction of older refusals cannot
+   third switch. If a hold expires or the owner releases a refusal first,
+   a startup failure on that next switch counts as attempt 2, including
+   when recovery finishes the put-back. Owner checks and eviction cannot
    reopen spent sequences. Success removes the refusal. The optional
    `update/status.retry` reports the sequence, original cause
    `part_unwell` and attempts (1 or 2) through completion, until a
