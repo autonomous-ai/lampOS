@@ -36,6 +36,20 @@ class Runtime(unittest.TestCase):
             ["enabled missing 1", "active missing 2"],
         )
 
+    def test_installed_journal_pair(self):
+        for kind in ("timer", "service"):
+            with self.subTest(kind=kind):
+                old = f"lamp-journal-setup.{kind}"
+                new = f"pai-journal-setup.{kind}"
+                before = {"enabled": [], "active": [old]}
+                self.assertEqual(rt.compare_units(before, before, MAP), [])
+                after = {"enabled": [], "active": [new]}
+                self.assertEqual(
+                    rt.compare_units(before, after, MAP),
+                    ["active missing 1", "active extra 1"],
+                )
+                self.assertEqual(MAP["unit"][old], new)
+
     def test_voice_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
