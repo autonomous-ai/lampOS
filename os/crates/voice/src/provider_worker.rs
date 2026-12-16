@@ -4377,7 +4377,7 @@ impl ToolDesk {
         };
         let settings = context.as_ref().map(|_| self.settings.clone());
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-ask".into())
+            .name("pai-voice-ask".into())
             .spawn(move || {
                 let started = Instant::now();
                 let (whom, answer, answered, news) = match (memory.as_ref(), settings) {

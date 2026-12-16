@@ -1219,7 +1219,7 @@ pub fn skills_catalog_on(bus: Option<&pai_bus::Bus>, folder: &Path) -> PathBuf {
             {
                 file
             } else {
-                folder.join(".not-lamp-skills-tools.json")
+                folder.join(".not-pai-skills-tools.json")
             }
         }
     }

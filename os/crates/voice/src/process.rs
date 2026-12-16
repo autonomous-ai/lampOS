@@ -184,7 +184,7 @@ pub struct SessionDirectory {
 }
 impl SessionDirectory {
     pub fn create() -> io::Result<Self> {
-        let path = PathBuf::from("/tmp").join(format!("lampOS-{}", boot_text(new_boot()?)));
+        let path = PathBuf::from("/tmp").join(format!("pai-{}", boot_text(new_boot()?)));
         fs::create_dir(&path)?;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
         Ok(Self { path })
@@ -322,7 +322,7 @@ pub fn listed(role: &str) -> io::Result<pai_voice_processes::WorkerRole> {
     pai_voice_processes::WorkerRole::parse(role).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("worker role `{role}` is not on the voice's list (lamp-voice-processes)"),
+            format!("worker role `{role}` is not on the voice's list (pai-voice-processes)"),
         )
     })
 }

@@ -48,11 +48,11 @@ impl Endpoint {
             TYPE,
             crate::bus_out::SOURCE,
             &[
-                Writer::new(CONTROL, "lampos"),
-                Writer::new(CLOUD_UNIT, "lampos"),
-                Writer::new("lamp-body.service", "lampos"),
-                Writer::new("lamp-skills.service", "lampos"),
-                Writer::new("lamp-seen.service", "lampos"),
+                Writer::new(CONTROL, "pai"),
+                Writer::new(CLOUD_UNIT, "pai"),
+                Writer::new("lamp-body.service", "pai"),
+                Writer::new("lamp-skills.service", "pai"),
+                Writer::new("lamp-seen.service", "pai"),
                 Writer::new("lamp-voice.service", "root"),
             ],
         )?;

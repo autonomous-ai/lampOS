@@ -126,7 +126,7 @@ pub fn start_from_environment(asks: OwnAsks) {
         let reports = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
         let names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
         thread::Builder::new()
-            .name("lamp-voice-body-ask".into())
+            .name("pai-voice-body-ask".into())
             .spawn(move || run(reports, names, &asks))
     });
     if let Err(error) = started {
@@ -172,7 +172,7 @@ fn is_called(heard: std::io::Result<NameHeard>) -> bool {
 fn say(asks: &OwnAsks, line: &str) {
     let answered = asks.text(SKILL, line, PRIORITY, EXPIRES_MS);
     let _ = thread::Builder::new()
-        .name("lamp-voice-body-ask-outcome".into())
+        .name("pai-voice-body-ask-outcome".into())
         .spawn(move || {
             let outcome = loop {
                 match answered.recv() {

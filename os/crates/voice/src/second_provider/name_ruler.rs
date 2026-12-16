@@ -167,7 +167,7 @@ impl Ruler {
         let mut ruler = Self::unread(bars);
         ruler.reader = Some(
             std::thread::Builder::new()
-                .name("lamp-voice-name-steps".to_owned())
+                .name("pai-voice-name-steps".to_owned())
                 .spawn({
                     let kept = Arc::clone(&ruler.kept);
                     let stop = Arc::clone(&ruler.stop);

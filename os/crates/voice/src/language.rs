@@ -1289,7 +1289,7 @@ pub fn announce(asks: crate::say::OwnAsks) {
     };
     let answered = asks.text(SKILL, words, PRIORITY, EXPIRES_MS);
     let _ = std::thread::Builder::new()
-        .name("lamp-voice-language".into())
+        .name("pai-voice-language".into())
         .spawn(move || {
             let outcome = loop {
                 match answered.recv() {

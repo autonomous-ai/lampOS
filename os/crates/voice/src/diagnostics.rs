@@ -346,7 +346,7 @@ impl Recorder {
         let worker_shared = shared.clone();
         let worker_config = config.clone();
         let worker = thread::Builder::new()
-            .name("lamp-audio-diagnostics".into())
+            .name("pai-audio-diagnostics".into())
             .spawn(move || {
                 let summary = run_writer(
                     consumer,

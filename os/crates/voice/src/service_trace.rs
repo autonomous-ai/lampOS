@@ -511,7 +511,7 @@ impl ServiceTrace {
         let shared = Arc::clone(&health);
         let (tx, done) = mpsc::sync_channel(1);
         let handle = thread::Builder::new()
-            .name("lamp-service-trace".into())
+            .name("pai-service-trace".into())
             .spawn(move || {
                 #[cfg(test)]
                 shared.progress.mark(progress::Phase::Started, None);

@@ -447,7 +447,7 @@ pub fn status(directory: &Path, request_id: Option<&str>, now_unix_ms: u64) -> V
 
 /// The group lamp-cloud runs as, the one that may ask: the socket is opened
 /// to it.
-pub const DEFAULT_GROUP: &str = "lampos";
+pub const DEFAULT_GROUP: &str = "pai";
 
 /// The socket's group, [`DEFAULT_GROUP`], by `groups` (`/etc/group`). Not
 /// known, it starts nothing: never a socket nobody may reach (reviewer-two's
@@ -774,7 +774,7 @@ pub fn answer(
     };
     let start = |asked: String, request_id: String| {
         if std::thread::Builder::new()
-            .name("lamp-voice-app-make".into())
+            .name("pai-voice-app-make".into())
             .spawn(move || hand(asked, request_id))
             .is_err()
         {
@@ -867,7 +867,7 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
 pub const APP_CALLER_UNIT: &str = "lamp-cloud.service";
 
 /// The user [`APP_CALLER_UNIT`] runs as (`deploy/product/lamp-cloud.service`).
-pub const APP_CALLER_USER: &str = "lampos";
+pub const APP_CALLER_USER: &str = "pai";
 
 /// Whether a caller the kernel named may use the app-make socket: only
 /// [`APP_CALLER_UNIT`] run as `cloud_uid`, the uid of [`APP_CALLER_USER`]
@@ -901,7 +901,7 @@ pub fn serve(
     cut_by_restart(&keeping.directory);
     let (listener, bound) = crate::say::bind(path, group)?;
     std::thread::Builder::new()
-        .name("lamp-voice-app-make-socket".into())
+        .name("pai-voice-app-make-socket".into())
         .spawn(move || {
             let _bound = bound;
             accept(&listener, &keeping, asks.as_ref(), chat, caller_may);
@@ -967,7 +967,7 @@ fn accept(
             if let (Some(made), Some(asks)) = (kept, asks.cloned()) {
                 let keeping = keeping.clone();
                 let _ = std::thread::Builder::new()
-                    .name("lamp-voice-upload-on".into())
+                    .name("pai-voice-upload-on".into())
                     .spawn(move || {
                         let line = crate::upload_skill::put_on_said(&keeping, &made);
                         say_line(&asks, &line);
@@ -1008,30 +1008,30 @@ mod tests {
             uid,
             unit: unit.map(str::to_owned),
         };
-        // lamp-cloud runs as `lampos` (990 here), the voice as root (0):
-        // taken by lampos's uid, never the voice's own (Thirteen's P1).
-        let lampos = pai_ipc::caller::uid_in_passwd(
-            "root:x:0:0::/root:/bin/sh\nlampos:x:990:990::/var/lib/lampos:/usr/sbin/nologin\n",
+        // lamp-cloud runs as `pai` (990 here), the voice as root (0):
+        // taken by pai's uid, never the voice's own (Thirteen's P1).
+        let cloud_uid = pai_ipc::caller::uid_in_passwd(
+            "root:x:0:0::/root:/bin/sh\npai:x:990:990::/var/lib/pai:/usr/sbin/nologin\n",
             APP_CALLER_USER,
         );
-        assert_eq!(lampos, Some(990));
+        assert_eq!(cloud_uid, Some(990));
         assert!(app_caller_may(
             Some(&caller(Some(APP_CALLER_UNIT), 990)),
-            lampos
+            cloud_uid
         ));
         assert!(!app_caller_may(
             Some(&caller(Some("lamp-tasks.service"), 990)),
-            lampos
+            cloud_uid
         ));
         assert!(
-            !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 0)), lampos),
+            !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 0)), cloud_uid),
             "root"
         );
-        assert!(!app_caller_may(Some(&caller(None, 990)), lampos));
-        assert!(!app_caller_may(None, lampos));
+        assert!(!app_caller_may(Some(&caller(None, 990)), cloud_uid));
+        assert!(!app_caller_may(None, cloud_uid));
         assert!(
             !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 990)), None),
-            "no lampos"
+            "no pai"
         );
     }
 
@@ -1621,15 +1621,15 @@ mod tests {
         }
     }
 
-    /// The socket's group is `lampos`, and none known starts nothing
+    /// The socket's group is `pai`, and none known starts nothing
     /// (reviewer-two's P2 on #2887).
     #[test]
-    fn the_socket_is_opened_to_lampos() {
-        let groups = "root:x:0:\nlampos:x:990:\nstaff:x:50:\n";
+    fn the_socket_is_opened_to_pai() {
+        let groups = "root:x:0:\npai:x:990:\nstaff:x:50:\n";
         assert_eq!(group_named(groups), Ok(990));
         assert_eq!(
             group_named("root:x:0:\n"),
-            Err("the group \"lampos\" is not known".to_owned())
+            Err("the group \"pai\" is not known".to_owned())
         );
     }
 

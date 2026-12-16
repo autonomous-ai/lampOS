@@ -157,6 +157,21 @@ class Rewrite(unittest.TestCase):
             self.assertEqual(retained.read_text(), "lampos.slice\n")
             self.assertEqual((product / "pai-parts.slice").read_text(), "pai.slice\n")
 
+    def test_voice_replay_keeps_signed_targets_and_moves_keeper_links(self):
+        for path in ("src/release.rs", "tests/it/release.rs", "tests/it/selection.rs"):
+            self.assertFalse(tool["selected"]("os/crates/surround/" + path))
+        self.assertTrue(tool["selected"]("os/crates/surround/Cargo.toml"))
+        keeper = "robots/lamp/rootfs/usr/local/libexec/lamp-journal-keep"
+        new = replay.rewrite(keeper, "/var/lib/lamp-journal lamp-kept-$slot-")
+        self.assertEqual(new, "/var/lib/pai-journal pai-kept-$slot-")
+        self.assertEqual(replay.rewrite(replay.destination(keeper), new), new)
+        path = "os/crates/voice/src/setup_journal.rs"
+        self.assertEqual(replay.rewrite(path, '"/var/lib/lamp-journal" "lamp-journal" "lamp-kept-last-"'),
+                         '"/var/lib/pai-journal" "lamp-journal" "lamp-kept-last-"')
+        unit = "ConfigurationDirectory=lampOS/voice/own %t/lampos-eyes /lampos-voice/look.jpg"
+        self.assertEqual(replay.rewrite("os/crates/voice/src/second_config.rs", unit),
+                         "ConfigurationDirectory=pai/voice/own %t/pai-eyes /pai-voice/look.jpg")
+
 
 if __name__ == "__main__":
     unittest.main()

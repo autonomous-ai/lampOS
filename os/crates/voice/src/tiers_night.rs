@@ -593,7 +593,7 @@ fn start(socket: &Path, model: Relay, local: LocalTime) {
         }
     };
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-tiers-night".into())
+        .name("pai-voice-tiers-night".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) => eprintln!(

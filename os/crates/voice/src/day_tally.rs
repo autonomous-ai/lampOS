@@ -281,7 +281,7 @@ pub fn start(directory: &Path) {
     let directory = directory.to_path_buf();
     let shown = directory.clone();
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-day-tally".into())
+        .name("pai-voice-day-tally".into())
         .spawn(move || {
             let mut told_hour = None;
             let mut told_waiting = false;

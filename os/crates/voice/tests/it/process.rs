@@ -121,7 +121,7 @@ fn every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs() {
     for word in &dispatched {
         assert!(
             pai_voice_processes::Command::parse(word).is_some(),
-            "`{word}` is dispatched by main.rs but not on lamp-voice-processes' list"
+            "`{word}` is dispatched by main.rs but not on pai-voice-processes' list"
         );
     }
     let listed: std::collections::BTreeSet<_> = pai_voice_processes::Command::ALL

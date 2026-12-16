@@ -259,7 +259,7 @@ impl<C: Counters> Stalls<C> {
         let (sender, receiver) = mpsc::sync_channel(QUEUE);
         let path = dir.join(format!("stalls-{role}.log"));
         let recorder = std::thread::Builder::new()
-            .name("lamp-stalls".into())
+            .name("pai-stalls".into())
             .spawn(move || record(role, &path, receiver, system));
         match recorder {
             Ok(recorder) => Self {

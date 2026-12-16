@@ -166,13 +166,13 @@ pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
 /// The id of the ask a still was taken for, from the JPEG comment its keeper
 /// puts right after the start of the image (`look_topic::tagged`, as the
 /// eyes once marked their still): `FF D8 FF FE`, the length,
-/// `lamp-look ID`.
+/// `pai-look ID`.
 pub fn still_id(jpeg: &[u8]) -> Option<u64> {
     let [0xff, 0xd8, 0xff, 0xfe, high, low, ..] = *jpeg else {
         return None;
     };
     let text = jpeg.get(6..4 + usize::from(u16::from_be_bytes([high, low])))?;
-    std::str::from_utf8(text.strip_prefix(b"lamp-look ")?)
+    std::str::from_utf8(text.strip_prefix(b"pai-look ")?)
         .ok()?
         .parse()
         .ok()
@@ -198,13 +198,13 @@ pub fn file_still_id(path: &Path) -> Option<u64> {
 }
 
 /// What [`file_still_id`] reads: the start of the image, the comment's
-/// marker and length and `lamp-look ` with the largest id, with room.
+/// marker and length and `pai-look ` with the largest id, with room.
 const STILL_ID_BYTES: usize = 128;
 
 /// A still as its keeper writes it for the ask `id`, for tests.
 #[cfg(test)]
 pub(crate) fn still_of(id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
+    let text = format!("pai-look {id}");
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xfe, 0, text.len() as u8 + 2];
     jpeg.extend_from_slice(text.as_bytes());
     jpeg.extend_from_slice(&[0xff, 0xdb, 0, 2, 0xff, 0xd9]);

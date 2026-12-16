@@ -673,7 +673,7 @@ pub fn start_purge() {
         return;
     };
     let started = std::thread::Builder::new()
-        .name("lamp-voice-undo-purge".into())
+        .name("pai-voice-undo-purge".into())
         .spawn(move || {
             loop {
                 purge(&keeping.directory, now_unix_ms());

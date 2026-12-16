@@ -19,6 +19,9 @@ GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
 FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
+          # Surround stages signed targets by manifest name, not installed binary name.
+          "os/crates/surround/src/release.rs", "os/crates/surround/tests/it/release.rs",
+          "os/crates/surround/tests/it/selection.rs",
           "os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
           "os/crates/pai-env/", "os/docs/verification/",
           "os/vendor/", "os/third_party/", PRODUCT + "settings/update.env")
@@ -97,6 +100,12 @@ class Replay:
                       r"\1pai-", text)
         text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
         text = re.sub(r"(?<![\w-])lamp-(app(?:-net)?)@", r"pai-\1@", text)
+        if path.endswith("/lamp-journal-keep"):
+            text = text.replace("lamp-kept-", "pai-kept-")
+        if path.startswith("os/crates/voice/"):
+            # Unit assertions also exercise systemd specifiers and split roots.
+            text = text.replace("ConfigurationDirectory=lampOS/voice/", "ConfigurationDirectory=pai/voice/")
+            text = text.replace("%t/lampos-", "%t/pai-").replace("/lampos-voice/look.jpg", "/pai-voice/look.jpg")
         if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
             text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
             text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")

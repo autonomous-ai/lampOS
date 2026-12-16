@@ -686,7 +686,7 @@ pub fn start_on(bus: &Bus, say_socket: PathBuf) -> std::io::Result<thread::JoinH
     let activity = bus.subscribe_typed(RoomActivity::TOPIC, SUBSCRIBER, RoomActivity::TYPE)?;
     let again = Bus::from_environment().ok();
     thread::Builder::new()
-        .name("lamp-voice-watch".into())
+        .name("pai-voice-watch".into())
         .spawn(move || run_watcher(faces, air, activity, again, say_socket))
 }
 
@@ -784,7 +784,7 @@ fn say(path: &std::path::Path, note: &str) {
     let line = note_line(note);
     let path = path.to_path_buf();
     let _ = thread::Builder::new()
-        .name("lamp-voice-watch-say".into())
+        .name("pai-voice-watch-say".into())
         .spawn(move || {
             let outcome = say_at(&path, &line);
             eprintln!("lamp-voice: a watch: {outcome}");

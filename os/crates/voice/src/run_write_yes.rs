@@ -343,7 +343,7 @@ impl Waits {
         let asked = Arc::clone(&self.asked);
         let folder = self.folder.clone();
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-run-write".into())
+            .name("pai-voice-run-write".into())
             .spawn(move || {
                 let got = crate::services::run_write_waiting(&folder);
                 let mut asked = asked.lock().unwrap_or_else(|p| p.into_inner());

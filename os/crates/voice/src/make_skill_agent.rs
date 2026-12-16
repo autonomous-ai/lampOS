@@ -1087,7 +1087,7 @@ impl Agent {
         };
         let line = waiting_line(self.one_path);
         let _ = std::thread::Builder::new()
-            .name("lamp-voice-make-waiting".into())
+            .name("pai-voice-make-waiting".into())
             .spawn(move || {
                 crate::app_make::say_waiting_at(&socket, line, WAITING_WITHIN_MS);
             });

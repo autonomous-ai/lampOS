@@ -6432,7 +6432,7 @@ fn run_queued_with(
     let pending = crate::make_skill_local::Pending::begin();
     let ended = OnEnd(Some(ended));
     let running = std::thread::Builder::new()
-        .name("lamp-voice-queued-make".into())
+        .name("pai-voice-queued-make".into())
         .spawn(move || {
             let (answer, made) = make_on_this_thread(request, work, std::sync::Weak::new());
             // Only explicitly queued work has no live turn to answer.
@@ -12803,7 +12803,7 @@ impl NoteAsk {
         // A thread that cannot be started leaves no reader: the note is
         // then incomplete ([`Self::take`]).
         if let Err(error) = std::thread::Builder::new()
-            .name("lamp-voice-note".into())
+            .name("pai-voice-note".into())
             .spawn(read)
         {
             eprintln!("lamp-voice second: the memory note could not be asked: {error}");

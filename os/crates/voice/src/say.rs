@@ -2350,7 +2350,7 @@ impl Says {
             folders: sounds.clone(),
         };
         thread::Builder::new()
-            .name("lamp-voice-say".into())
+            .name("pai-voice-say".into())
             .spawn(move || {
                 accept(
                     &listener,
@@ -3531,7 +3531,7 @@ fn accept(
         let recordings = Arc::clone(recordings);
         let mutes = mutes.clone();
         let spawned = thread::Builder::new()
-            .name("lamp-voice-say-client".into())
+            .name("pai-voice-say-client".into())
             .spawn(move || {
                 serve_client(stream, &ask, &sounds, &recordings, &mutes, observed);
                 held.fetch_sub(1, Ordering::AcqRel);
@@ -3852,7 +3852,7 @@ fn watch_for_cancel(stream: &UnixStream, rest: Vec<u8>, cancel: Cancel) -> Optio
     let answered = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let ended = Arc::clone(&answered);
     let thread = thread::Builder::new()
-        .name("lamp-voice-say-cancel".into())
+        .name("pai-voice-say-cancel".into())
         .spawn(move || {
             let _ = reader.set_read_timeout(Some(CANCEL_WATCH_EVERY));
             let mut line = rest;
