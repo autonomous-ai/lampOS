@@ -896,6 +896,8 @@ workflow change.
 
 ## On the lamp
 
+The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks. Systemd may report both setup names in either order only when the old name links directly to the new one. The updater also checks drop-ins under both names and prefixes.
+
 ### One round
 
 `lamp-update once` is one round; `lamp-update serve` one every 15 minutes
@@ -4510,6 +4512,8 @@ Recreate public app aliases through systemd. Keep the key local and reuse it
 for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
+
+Before writing the new receipt, the updater checks free bytes and free inodes for two copies of each file and directory, including empty directories. It reserves four additional inodes for staging and receipt replacement. The copy includes Keeper actions and lock directories, the factory self-test record and speaker calibration. Writers must be stopped because copying lock files does not transfer kernel locks. An unclassified `/var/lib/lampOS/settings` still blocks migration.
 
 Before switching services that require the new accounts, the updater locks
 `/etc/.pwd.lock` and checks the local name sources. It records a keyed check

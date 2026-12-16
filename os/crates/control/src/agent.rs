@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(uid_of("pai", PASSWD), Some(994));
         assert_eq!(uid_of("agen", PASSWD), None);
         assert_eq!(uid_of("nobody", PASSWD), None);
-        assert_eq!(gid_of("lamp-agents", GROUPS), Some(995));
+        assert_eq!(gid_of(GROUP, GROUPS), Some(995));
         assert_eq!(gid_of("lamp", GROUPS), None);
     }
 

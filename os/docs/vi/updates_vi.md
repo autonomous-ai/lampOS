@@ -78,6 +78,8 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Vì cả hai dịch vụ Store mặc định bật, quá trình đổi tên dừng nếu gặp `LAMP_SKILLS_STORE=off`, khai báo mâu thuẫn hoặc tệp cài đặt không nhận diện được. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên.
 
+Trình cập nhật theo dõi dịch vụ `lamp-` và `pai-` theo cùng tên bộ phận. Trước khi kiểm tra giọng nói hoặc khởi động dịch vụ mới bật, trình cập nhật xác định target đã cài. Để tiếp tục phục vụ điện thoại sau khi thiết lập xong, tệp đánh dấu, tệp dịch vụ và thuộc tính systemd đã nạp phải khớp với phiên bản đã cài. Nếu có cấu hình ghi đè lạ, dịch vụ vẫn phải khởi động lại và qua kiểm tra sức khỏe như thường lệ. Systemd có thể báo cả hai tên dịch vụ thiết lập theo thứ tự bất kỳ chỉ khi tên cũ liên kết trực tiếp tới tên mới. Trình cập nhật cũng kiểm tra cấu hình bổ sung theo cả hai tên và tiền tố.
+
 Các hàm sao chép và kiểm tra ngoại tuyến trong `crates/update/src/migration`
 chưa thay đổi quy trình cập nhật đang chạy. Phải dừng các tiến trình ghi và
 dùng thư mục tạm riêng. Các tệp mới phải độc lập, khớp từng byte, chủ sở hữu,
@@ -118,6 +120,8 @@ chạy. Dịch vụ chỉ được ghi thư mục trợ giúp và hồ sơ cập
 nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
+
+Trước khi ghi biên nhận mới, trình cập nhật kiểm tra số byte và inode còn trống cho hai bản sao của từng tệp và thư mục, kể cả thư mục rỗng. Bốn inode bổ sung dành cho vùng tạm và việc thay biên nhận. Bản sao gồm các hành động và thư mục khóa của Keeper, kết quả tự kiểm tra tại nhà máy và hiệu chuẩn loa. Phải dừng các tiến trình ghi vì sao chép tệp khóa không chuyển được khóa của nhân hệ điều hành. Nếu có `/var/lib/lampOS/settings` chưa phân loại, quá trình đổi tên vẫn bị chặn.
 
 Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
 `/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm

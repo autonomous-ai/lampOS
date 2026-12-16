@@ -4615,7 +4615,7 @@ fn a_product_reset_stops_the_agents_user_manager_and_starts_it_again() {
 /// counts, and no such user gives none.
 #[test]
 fn the_agents_manager_is_lampos_own_by_its_uid() {
-    let passwd = "root:x:0:0:root:/root:/bin/bash\nlampos-memory:x:995:995::/nonexistent:/usr/sbin/nologin\npai:x:996:996::/nonexistent:/usr/sbin/nologin\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
+    let passwd = "root:x:0:0:root:/root:/bin/bash\npai-memory:x:995:995::/nonexistent:/usr/sbin/nologin\npai:x:996:996::/nonexistent:/usr/sbin/nologin\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
     assert_eq!(
         reset::agent_manager_unit(passwd).as_deref(),
         Some("user@996.service")

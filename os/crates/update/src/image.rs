@@ -240,6 +240,17 @@ mod tests {
                 .find(|file| file.variant == variant && file.path == path)
                 .unwrap_or_else(|| panic!("{path} of {variant}"))
         };
+        let wants = format!("ENV{{SYSTEMD_WANTS}}+=\"{SPEAKER_UNIT}\"");
+        for variant in shipped().keys() {
+            let rule = of(variant, "/etc/udev/rules.d/99-lamp-device.rules");
+            assert!(
+                rule.text
+                    .lines()
+                    .any(|line| line.starts_with("SUBSYSTEM==\"sound\"") && line.contains(&wants)),
+                "{variant} must start {SPEAKER_UNIT} when the C-Media card returns"
+            );
+            of(variant, &format!("/etc/systemd/system/{SPEAKER_UNIT}"));
+        }
         let standard = of(STANDARD, "/etc/systemd/system/pai-cmedia-speaker.service");
         let pro = of("pro", "/etc/systemd/system/pai-cmedia-speaker.service");
         assert!(
