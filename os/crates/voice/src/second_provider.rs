@@ -13371,6 +13371,7 @@ async fn spoken(
                 kept_round::take_for(
                     &shared,
                     carried.request,
+                    request,
                     &kept_round::Scope::of(lease.as_ref()),
                 )
             } else {

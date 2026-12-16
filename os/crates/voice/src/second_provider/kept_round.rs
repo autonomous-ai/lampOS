@@ -258,13 +258,12 @@ fn calls(event: &net::Result<ChatEvent>) -> bool {
 pub(super) fn take_for(
     shared: &Shared,
     request: u64,
+    successor: u64,
     scope: &Scope,
 ) -> Result<Prepared, &'static str> {
-    let kept = shared
-        .kept_round
-        .lock()
-        .ok()
-        .and_then(|mut slot| slot.take_if(|kept| kept.request == request))
+    let mut slot = shared.kept_round.lock().map_err(|_| "round unavailable")?;
+    let mut kept = slot
+        .take_if(|kept| kept.request == request)
         .ok_or("none was kept for them")?;
     if kept.scope != *scope {
         return Err("it was asked in another memory scope");
@@ -290,9 +289,24 @@ pub(super) fn take_for(
     );
     let (sent, events) = mpsc::unbounded_channel();
     let log = Arc::clone(&kept.log);
-    // The forwarder holds the round: dropping the Prepared stops both.
+    // A second sound can cut this reader before the answer starts (#10730).
+    // Transfer the same round, including its original age and scope. Give
+    // each reader its own cut flag so dropping the preceding reader cannot
+    // abort the new one. Stop and forget still clear the single slot.
+    kept.request = successor;
+    kept.cut = Arc::new(AtomicBool::new(false));
+    let guard = Guard::Own {
+        abort: kept
+            .task
+            .as_ref()
+            .ok_or("round unavailable")?
+            .abort_handle(),
+        cut: Arc::clone(&kept.cut),
+    };
+    *slot = Some(kept);
+    drop(slot);
     let task = tokio::spawn(async move {
-        let mut round = replay(log, Some(Guard::Round { _round: kept }));
+        let mut round = replay(log, Some(guard));
         while let Some(event) = round.next().await {
             if sent.send(event).is_err() {
                 break;
