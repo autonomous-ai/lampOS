@@ -37,10 +37,10 @@ said once a second while the eyes look and at once when `someone` or
 
 | Field | Meaning |
 |---|---|
-| `someone` | A face seen, or a voice heard, within the last 20 s (`RoomPresence::SOMEONE_WITHIN_S`: the voice's Arrival forgave a face lost for the same 20 s, until its hello was removed, #2825) |
+| `someone` | A face seen, or a voice heard, within the last 20 s (`RoomPresence::SOMEONE_WITHIN_S`: the voice's Arrival forgave a face lost for the same 20 s, until its hello was removed, #2825), or a sure body in view holding them since; but past 5 s, once the body has been looked for and nobody found, nobody (below) |
 | `someone_now` | The same evidence within the last 5 s only (`RoomPresence::NOW_WITHIN_S`): whether someone is at the lamp now, not held through a pause. The lamp's exact reading, the one the presence goal is measured on ("How it is measured", below); never true while `someone` is false; absent from an older eyes' |
-| `nobody_s` | How long nobody has been at the lamp, in whole seconds, from the last face or voice, or from when the eyes began looking if neither came since; 0 while someone is there |
-| `by` | While someone is there, what last showed it: `face` or `voice`; absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `pai-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown) |
+| `nobody_s` | How long nobody has been at the lamp, in whole seconds, from the last face, voice or body holding them, or from when the eyes began looking if no face or voice came since; 0 while someone is there |
+| `by` | While someone is there, what last showed it: `face` or `voice` (a body holding someone leaves it as the face or voice that showed them); absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `pai-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown) |
 
 Counts and times only: no picture, no face, nobody's identity.
 
@@ -79,6 +79,35 @@ as before.
 
 A face that counts (above) contributes even at a distance and without movement.
 
+**A body in view holds someone** (16 Dec, the presence goal). A face is
+lost while someone writes head down or turns away, though they are there.
+The eyes' own body runs (`humans/bodies/tracked`, MoveNet on the NPU,
+[eyes.md](eyes.md), "The body in view") come back to them on that topic,
+as any reader's would, and a sure body (both shoulders at least 0.3 sure
+and 0.15 of the frame apart, `bodies::sure`) counts as a face would for
+`someone` and `someone_now`. It holds someone a face or voice showed and
+never begins anyone (`away::Away::body_run`): it counts only while
+`someone` holds, and for at most 10 minutes after the last face or voice
+(`away::BODY_HOLDS_AT_MOST_US`), so a coat on a chair or a poster is not
+someone all night, and the body is run only while `someone` holds, so with
+nobody there it is never looked for. It is decided once, there: the body's
+runs read the same `someone`. On the presence kit's lamp run (monitor
+material) a sure body was found on 482 of 503 runs with someone head down
+writing, and on none of the 368 with nobody at the desk.
+
+**A room seen empty ends the pause** (16 Dec). `someone`'s 20 s is held
+because the eyes can't tell a glance away from a leaving by the face alone.
+The body runs can: a run that finds no sure body to hold is the body
+looked for and nobody found. Once 3 such runs at least 1 s apart came after
+the newest evidence (`away::LOOKED_RUNS`, `LOOKED_OVER_US`), `someone` ends
+as soon as `someone_now` does, 5 s after that evidence, not 20. A glance
+away with the body in view is still held. With no body runs (no NPU, or
+`PAI_EYES_NPU` off) the pause is 20 s as before. `nobody_s` still counts
+from the newest evidence, so a reader that waits on it (the body's 120 s,
+Messages' 300 s, Light out's 600 s) acts when it did; a reader of `someone`
+alone (Who was here's spell, made skills, pai-world) sees a leaving up to
+15 s sooner, only when the eyes have seen the room empty.
+
 **Never "nobody" when it is not known.** Nothing is said while the eyes are
 not looking: the camera closed by the privacy switch, a mute or the voice
 gone, or no look for 5 s (`away::BLIND_AFTER_US`, Expression's
@@ -112,8 +141,9 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 
 **Two readings, and who reads which** (15 Dec, the presence goal). The same
 evidence is said two ways. `someone_now` is the exact reading: someone
-seen or heard in the last 5 s. `someone` holds it 20 s, so that what the
-lamp does on a leaving stays calm: a person who glances away, bends to a
+seen or heard in the last 5 s. `someone` holds it 20 s while the eyes can't
+tell a glance from a leaving (until the body runs see the room empty,
+above), so that what the lamp does on a leaving stays calm: a person who glances away, bends to a
 bag or turns to a colleague is not someone who left, and a lamp that folds
 or puts its light out 5 s after a glance acts like a machine (CLAUDE.md's
 rule 8). Every reader keeps the grace it needs; none reads `someone_now`
@@ -144,6 +174,19 @@ one cut by the picture's edge still is) or a voice still does at once. The
 cost, a real person far from the lamp the detector is unsure of now read as
 nobody, is measured by no labelled set: on the empty desk's evenings every
 such face was nobody.
+
+The body in view (16 Dec, above) changes two things for every reader.
+`someone` holds while a sure body is in view after a face or voice, so a
+standing lamp stays up, the light stays on, Messages waits and a spell goes
+on while someone writes head down or turns away, for at most 10 minutes
+past the last face or voice; nothing begins on a body alone. And once the
+body runs see the room empty, `someone` ends 5 s after the last evidence
+instead of 20: the body, Messages and Light out wait on `nobody_s`, which
+counts from that evidence as before, so they act when they did; Who was
+here ends a spell where `nobody_s` says, as before, but a spell may now end
+on a pause of 5 to 20 s in which the room was seen empty; a made skill's
+`someone` and pai-world's clearing come up to 15 s sooner after a real
+leaving. pai-seen's gate still needs a face in view.
 
 **How it is measured** (the goal "99% of the time it knows if someone is
 there", team/goals/Goals.md). Truth is a label per second, someone at the desk
@@ -178,6 +221,33 @@ lamp's desk was never missed. `someone_now` misses a face gone longer than
 5 s: on AMI, people at a meeting turned to a colleague or out of their
 close-up's frame. Standing at the desk and a back turned fully are in no
 labelled set yet; the monitor kit plays them from AVA.
+
+**On the lamp's monitor** (`lamp-vision-evals` `data/presence-20261215`:
+AMI close-ups and AVA windows played muted on a display in front of
+lamp-6baf, 1,122 scored seconds). The lamp's own recordings of
+`humans/faces/tracked` and `humans/bodies/tracked` are replayed through
+`away.rs` (`crates/eyes/examples/presence_replay.rs`, a 100 ms loop as
+`bus_out`'s; no voice, which a recording does not hold). On the block run
+with #10725's build the replay of its faces gives 1,071 seconds right, the
+same as the lamp's own `someone_now` there. On the block run with the
+body's first build (`bodies-1215-1837`, 2,579 body runs), 16 Dec:
+
+| `someone_now` | Faces only (before) | A sure body holds (now) |
+|---|---|---|
+| All, 1,122 s | 1,073 (95.63%) | 1,089 (97.06%) |
+| Head down, writing notes | 158 of 182 | 174 |
+| Turned away, standing (AVA) | 12 of 17 | 12 |
+| The 10 s after a leaving | 68 of 81 | 68 |
+| Empty chair at the whiteboard | 184 of 190 | 184 |
+| False present, of 556 | 19 | 19 |
+
+`someone` (20 s) goes from 920 to 928: no head-down second is missed, and
+one more second is held at a walk to the whiteboard. The 8 head-down
+seconds left are where that build's runs stopped with `someone`, before the
+body held it. What is left: the 5 s hold after a leaving (13), faces on the
+screen while the labels say the chair is empty (6), a back turned with no
+body found at all (5), and the office's voices on a noisy day
+(`PAI_PRESENCE_VOICE=addressed`, below).
 
 ## Who is at the desk
 
