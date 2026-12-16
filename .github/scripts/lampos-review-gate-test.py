@@ -357,30 +357,43 @@ class Readme(unittest.TestCase):
 
     def test_the_front_pages_diagrams_section_is_not_counted(self):
         # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# lampOS\n## How your robot works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
-        self.files["README.md"] = (before, after, "+z\n+### How you build for it\n+z")
+        # It is a "###" section of "## Build with the PhysicalAI SDK", and a heading below its level is part of it.
+        top = "# PhysicalAI\n## Build with the PhysicalAI SDK\n"
+        before = top + "### How your robot works\nx\n### Part 1: CLI\ny\n"
+        after = top + "### How your robot works\nx\nz\n#### How you build for it\nz\n### Part 1: CLI\ny\n"
+        self.files["README.md"] = (before, after, "+z\n+#### How you build for it\n+z")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
     def test_the_front_page_outside_that_section_is_counted(self):
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        for after in ("# lampOS\nz\n## How your robot works\nx\n## Reference\ny\n",   # above the section
-                      "# lampOS\n## How your robot works\nx\n## Reference\ny\nz\n"):  # below it
+        top = "# PhysicalAI\n## Build with the PhysicalAI SDK\n"
+        before = top + "### How your robot works\nx\n### Part 1: CLI\ny\n"
+        for after in (top + "z\n### How your robot works\nx\n### Part 1: CLI\ny\n",   # above the section
+                      top + "### How your robot works\nx\n### Part 1: CLI\ny\nz\n",   # below it, after a heading of its level
+                      top + "### How your robot works\nx\n## Part 1: CLI\ny\nz\n"):   # and after one above its level
             self.files["README.md"] = (before, after, "+z")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (3 -> 4 lines)"], after)
+            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (4 -> 5 lines)"], after)
 
     def test_the_guides_section_of_that_name_is_counted(self):
         # The exception is the front page's alone: the guide's start page is counted whole.
-        before = "# Guide\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# Guide\n## How your robot works\nx\nz\n## Reference\ny\n"
+        top = "# Guide\n## Build with the PhysicalAI SDK\n"
+        before = top + "### How your robot works\nx\n### Concepts\ny\n"
+        after = top + "### How your robot works\nx\nz\n### Concepts\ny\n"
         self.files["sdk/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (5 -> 6 lines)"])
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (6 -> 7 lines)"])
 
     def test_a_longer_part_one_is_flagged(self):
         before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
         after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
         self.files["sdk/guide/tutorials/README.md"] = (before, after, "+z")
         self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/guide/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
+
+    def test_a_longer_part_one_of_the_start_page_is_flagged(self):
+        # The start page's parts are "###" sections of "## Build with the PhysicalAI SDK" (the product owner's
+        # front page, 16 Dec 2026). Part 1 ends at the next heading of its level or above, not at one below it.
+        top = "# Guide\n## Build with the PhysicalAI SDK\n### Part 1: CLI\nx\n#### More\nx\n"
+        for rest in ("### Part 2: Code your robot\n", "## Reference\n"):
+            self.files["sdk/README.md"] = (top + rest + "y\n", top + "z\n" + rest, "+z\n-y")
+            self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md Part 1 longer (4 -> 5 lines)"], rest)
 
     def test_an_added_ros_line_is_flagged(self):
         self.files["sdk/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
