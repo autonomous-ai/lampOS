@@ -1560,12 +1560,34 @@ async fn the_camera_sends_only_the_eyes_own_frame_and_no_client_names_one() {
         data_within(&mut client, 7, quiet).await.is_none(),
         "replaced"
     );
-    // The eyes' own: sent once, as the camera made it.
-    say_image(&mut eyes, &file, (640, 480));
-    let image = data_within(&mut client, 7, WAIT)
-        .await
-        .expect("the eyes' frame");
-    assert_eq!(jpeg_of(&image), frame);
+    // A single publication can age out while the reader is descheduled.
+    // Keep supplying captures at the eyes' promised cadence until the
+    // newest one arrives. Each capture must still be sent at most once.
+    let period = pai_msgs::ImageRef::declaration().period().unwrap();
+    tokio::time::timeout(WAIT, async {
+        let mut sent = vec![say_image(&mut eyes, &file, (640, 480))];
+        let mut next = tokio::time::Instant::now() + period;
+        loop {
+            let Ok(image) = tokio::time::timeout_at(next, client.data(7)).await else {
+                sent.push(say_image(&mut eyes, &file, (640, 480)));
+                next = tokio::time::Instant::now() + period;
+                continue;
+            };
+            assert_eq!(jpeg_of(&image), frame);
+            let at = image["timestamp"]["sec"].as_f64().unwrap()
+                + image["timestamp"]["nsec"].as_f64().unwrap() / 1e9;
+            let index = sent
+                .iter()
+                .position(|stamp| (at - stamp).abs() < 2e-6)
+                .expect("a new capture from the eyes, never a duplicate");
+            sent.drain(..=index);
+            if sent.is_empty() {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("the eyes' frame");
     assert!(data_within(&mut client, 7, quiet).await.is_none(), "once");
     // A client may not publish on the eyes' topic.
     client
