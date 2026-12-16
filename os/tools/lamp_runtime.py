@@ -106,9 +106,10 @@ def legacy_voice_empty(root):
 
 
 def compare_units(before, after, manifest):
-    # The image timer is outside the updater's migration catalog.
+    # The installed image keeps this pair. Only fresh images rename it.
     mapping = manifest["unit"].copy()
     mapping.pop("lamp-journal-setup.timer", None)
+    mapping.pop("lamp-journal-setup.service", None)
     errors = []
     for field in ("enabled", "active"):
         expected = {renamed(n, mapping) for n in before[field]}
