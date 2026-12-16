@@ -201,6 +201,7 @@ impl Fence {
             // A combined show can collapse two names to one Id. Request each
             // separately and accept only the exact reviewed alias on disk.
             let dir = self.armed()?;
+            let mut failed = Vec::new();
             for unit in &concrete {
                 let states = manager.states(std::slice::from_ref(unit))?;
                 let [state] = states.as_slice() else {
@@ -229,8 +230,29 @@ impl Fence {
                 {
                     return Err("restore writer or trigger not stopped".into());
                 }
+                // systemd keeps a failed unit in memory even after its file
+                // disappears. Only reset a published candidate by its own Id.
+                if state.active == "failed"
+                    && &state.unit == unit
+                    && self.aliases.values().any(|name| name == unit)
+                    && fs::symlink_metadata(dir.join(unit)).is_ok_and(|m| m.is_file())
+                {
+                    failed.push(unit);
+                }
             }
-            return self.check_instances(manager);
+            self.check_instances(manager)?;
+            for unit in failed {
+                manager
+                    .reset_failed(unit)
+                    .map_err(|_| "cannot clear stopped candidate failure")?;
+                let states = manager.states(std::slice::from_ref(unit))?;
+                if !matches!(states.as_slice(), [s] if &s.unit == unit && s.pid == 0
+                    && s.active == "inactive" && s.sub != "auto-restart")
+                {
+                    return Err("candidate did not settle after failure reset".into());
+                }
+            }
+            return Ok(());
         }
         let mut missing: BTreeSet<_> = concrete.iter().collect();
         for state in manager.states(&concrete)? {
@@ -407,6 +429,8 @@ pub(super) mod tests {
     pub(crate) struct Manager {
         started: Vec<String>,
         stops: Vec<String>,
+        failed: BTreeSet<String>,
+        resets: Vec<String>,
         inventories: std::collections::VecDeque<String>,
         inspected: Vec<String>,
         pub(crate) restarts: Vec<String>,
@@ -451,6 +475,16 @@ pub(super) mod tests {
             self.started.push(unit.into());
             Ok(())
         }
+        fn reset_failed(&mut self, unit: &str) -> Result<(), String> {
+            self.resets.push(unit.into());
+            if self.fault == 12 {
+                return Err("refused".into());
+            }
+            if self.fault != 13 {
+                self.failed.remove(unit);
+            }
+            Ok(())
+        }
         fn stop(&mut self, unit: &str) -> Result<(), String> {
             self.started.retain(|name| name != unit);
             self.stops.push(unit.into());
@@ -475,7 +509,9 @@ pub(super) mod tests {
                         "dead"
                     }
                     .into(),
-                    active: if self.started.contains(unit) {
+                    active: if self.failed.contains(unit) {
+                        "failed"
+                    } else if self.started.contains(unit) {
                         "active"
                     } else {
                         "inactive"
@@ -522,6 +558,31 @@ pub(super) mod tests {
             );
         }
         (tmp, Fence::new(&job.root, 17, &pairs).unwrap())
+    }
+
+    #[test]
+    fn reversal_clears_only_stopped_published_candidate_failures() {
+        let (_tmp, job) = fixture();
+        let candidate = "pai-control.service";
+        let legacy = "lamp-control.service";
+        let absent = "pai-control.socket";
+        let mut m = Manager::default();
+        m.failed
+            .extend([legacy, candidate, absent].map(String::from));
+        job.hold(&mut m).unwrap();
+        job.rearm(&mut m).unwrap();
+        assert!(m.resets.is_empty());
+        fs::write(job.armed().unwrap().join(candidate), "unit").unwrap();
+        for fault in [12, 13] {
+            m.fault = fault;
+            assert!(job.rearm(&mut m).is_err());
+            job.armed().unwrap();
+        }
+        m.fault = 0;
+        job.rearm(&mut m).unwrap();
+        job.rearm(&mut m).unwrap();
+        assert_eq!(m.resets, [candidate; 3]);
+        assert_eq!(m.failed, BTreeSet::from([legacy.into(), absent.into()]));
     }
 
     #[test]

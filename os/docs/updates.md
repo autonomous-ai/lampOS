@@ -4775,6 +4775,11 @@ the job restores the legacy runtime directories after restoring accounts
 and removes the two matching links before restarting legacy services.
 A failed runtime check keeps the fence in place.
 
+During reversal, once writers and triggers are stopped, the job clears
+systemd failures for installed candidate units by their exact names before
+removing their files. It verifies each reset unit is inactive with no main
+process. Legacy failures remain untouched.
+
 The job preserves enablement links and starts the enabled product units,
 their transitive `Wants=` dependencies and independently running units in
 both directions. Failed or restarting units still get a start request with

@@ -394,6 +394,11 @@ khôi phục tài khoản rồi tạo lại các thư mục chạy cũ và gỡ 
 khớp trước khi khởi động lại dịch vụ cũ. Nếu kiểm tra thất bại, rào chắn
 ghi vẫn còn hiệu lực.
 
+Khi hoàn tác, sau khi dừng các tiến trình ghi và nguồn kích hoạt, tác vụ
+xóa trạng thái lỗi systemd theo đúng tên từng unit mới đã cài trước khi
+gỡ tệp. Tác vụ kiểm tra lại từng unit vừa đặt lại đã ngừng hoạt động và
+không còn tiến trình chính. Trạng thái lỗi của các unit cũ vẫn được giữ.
+
 Ở cả hai chiều, tác vụ giữ các liên kết kích hoạt và khởi động các unit
 đã bật, các phụ thuộc trực tiếp và gián tiếp qua `Wants=` và các unit đang
 chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
