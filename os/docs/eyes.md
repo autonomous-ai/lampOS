@@ -934,6 +934,13 @@ second row and column. In office light the camera holds it near 120.
   rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
   the looks go on lifting; one that finds none hands back to the plain
   picture.
+  - **By area means** (`dark::lifted_from`). The lifted picture is made
+    from the frame at its own size, kept from the look's one decode: each
+    of its pixels is the mean of the frame's pixels it covers (16 of a
+    1280x960 frame), times the gain. The plain picture samples one of the
+    16, so it keeps all of the camera's noise, which the gain then
+    multiplies; the mean keeps the face's light and takes out about three
+    quarters of the noise. The plain picture is unchanged.
   - A face found in the lifted picture is the look's, in the same picture's
     places: the body's aim, `eyes/near` and the hold take it as any face.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is

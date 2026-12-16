@@ -13,12 +13,18 @@
 //! lamp-vision-evals `data/dim-light-20261215`), so it is only looked at
 //! after a miss.
 //!
+//! A lifted look's picture is made from the frame at its own size by area
+//! means ([`lifted_from`]): each of its pixels the mean of the frame's pixels
+//! it covers, 16 of a 1280x960 frame, in place of the one the plain picture
+//! samples. That keeps the face's light and takes most of the camera's noise
+//! out, which the lift would otherwise multiply.
+//!
 //! The light is also said on `eyes/light` ([`LightOut`],
 //! [`pai_msgs::EyesLight`]): once each second of the clock while the eyes
 //! look, and at once when it changes much. One number; no picture.
 use crate::{
     faces::Face,
-    picture::{HEIGHT, Picture, WIDTH},
+    picture::{Frame, HEIGHT, Picture, WIDTH},
 };
 use std::{io, time::Duration, time::Instant};
 
@@ -102,6 +108,67 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
         .iter()
         .map(|value| (value * by).round().min(255.0))
         .collect();
+    Some(Picture {
+        planes,
+        filled: picture.filled,
+    })
+}
+
+/// [`lifted`], with the picture made by area means from `frame`, the frame
+/// at its own size that `picture` was shrunk from (`Picture::from_jpeg_full`):
+/// each pixel the mean of the frame's pixels it covers (4 by 4 of a 1280x960
+/// frame), times [`gain`] of the plain picture's `luma`, rounded and held at
+/// 255, in one pass. No frame, or one not larger than the picture: the
+/// plain picture lifted. On the desk recordings darkened with 3.5 times the
+/// camera's noise, the lift's seconds seen at a mean luma of 6 went from 94
+/// to 140 of 150 with the same detector; in the camera's own noise, as
+/// before (lamp-vision-evals `data/dim-detector-20261216`).
+pub fn lifted_from(frame: Option<&Frame>, picture: &Picture, luma: f32) -> Option<Picture> {
+    if !is_dark(luma) {
+        return None;
+    }
+    let (fw, fh) = picture.filled;
+    let Some(frame) = frame.filter(|frame| {
+        frame.width > fw
+            && frame.height > fh
+            && fw <= WIDTH
+            && fh <= HEIGHT
+            && frame.rgb.len() == frame.width * frame.height * 3
+    }) else {
+        return lifted(picture, luma);
+    };
+    let by = gain(luma);
+    let plane = WIDTH * HEIGHT;
+    let mut planes = vec![0.0f32; 3 * plane];
+    let row_bytes = frame.width * 3;
+    // The frame's rows that make one picture row, summed: red, green and
+    // blue of each of its columns.
+    let mut sums = vec![0u32; row_bytes];
+    for y in 0..fh {
+        let y0 = y * frame.height / fh;
+        let y1 = ((y + 1) * frame.height / fh).max(y0 + 1);
+        sums.fill(0);
+        for row in frame.rgb[y0 * row_bytes..y1 * row_bytes].chunks_exact(row_bytes) {
+            for (sum, value) in sums.iter_mut().zip(row.iter()) {
+                *sum += u32::from(*value);
+            }
+        }
+        for x in 0..fw {
+            let x0 = x * frame.width / fw;
+            let x1 = ((x + 1) * frame.width / fw).max(x0 + 1);
+            let mut rgb = [0u32; 3];
+            for column in sums[x0 * 3..x1 * 3].chunks_exact(3) {
+                rgb[0] += column[0];
+                rgb[1] += column[1];
+                rgb[2] += column[2];
+            }
+            let scale = by / ((y1 - y0) * (x1 - x0)) as f32;
+            for (plane_index, value) in [rgb[2], rgb[1], rgb[0]].into_iter().enumerate() {
+                planes[plane_index * plane + y * WIDTH + x] =
+                    (value as f32 * scale).round().min(255.0);
+            }
+        }
+    }
     Some(Picture {
         planes,
         filled: picture.filled,
@@ -252,9 +319,26 @@ impl Dark {
         at: (Instant, u64),
         find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
     ) -> Result<Looked, E> {
+        self.look_with(picture, None, luma, asking, sitter_print, at, find)
+    }
+
+    /// [`Dark::look`], a lifted look's picture made from `frame`
+    /// ([`lifted_from`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn look_with<E>(
+        &mut self,
+        picture: &Picture,
+        frame: Option<&Frame>,
+        luma: f32,
+        asking: Option<&Asking<'_>>,
+        sitter_print: bool,
+        at: (Instant, u64),
+        find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
+    ) -> Result<Looked, E> {
         let due = print_due(asking, sitter_print, at.0);
-        let (found, made) = look(
+        let (found, made) = look_with(
             picture,
+            frame,
             luma,
             due,
             at.1,
@@ -358,9 +442,25 @@ pub fn look<E>(
     counts: &mut Counts,
     find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
 ) -> (Result<Vec<Face>, E>, Made) {
+    look_with(picture, None, luma, due, now_us, lift, counts, find)
+}
+
+/// [`look`], a lifted look's picture made from `frame` by area means
+/// ([`lifted_from`]).
+#[allow(clippy::too_many_arguments)]
+pub fn look_with<E>(
+    picture: &Picture,
+    frame: Option<&Frame>,
+    luma: f32,
+    due: PrintDue,
+    now_us: u64,
+    lift: &mut Lift,
+    counts: &mut Counts,
+    find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
+) -> (Result<Vec<Face>, E>, Made) {
     let print_try = lift.following && lift.next && is_dark(luma) && lift.plain_owed(due, now_us);
     let lifted_picture = if lift.now(luma, due, now_us) {
-        lifted(picture, luma)
+        lifted_from(frame, picture, luma)
     } else {
         None
     };
@@ -1331,5 +1431,140 @@ mod tests {
         assert_eq!(said(), Some(12.4), "the first look after an open, at once");
         drop(out);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A 1280x960 frame whose pixels are 12, but for the one in each 4 by 4
+    /// block the plain picture samples (`Picture::from_rgb`'s nearest, at
+    /// 2, 2), which is 8: noise the nearest sample keeps.
+    fn speckled_frame() -> (Frame, Picture) {
+        let (width, height) = (1_280, 960);
+        let mut rgb = vec![12u8; width * height * 3];
+        for y in (2..height).step_by(4) {
+            for x in (2..width).step_by(4) {
+                rgb[(y * width + x) * 3..(y * width + x) * 3 + 3].fill(8);
+            }
+        }
+        let picture = Picture::from_rgb(&rgb, width, height).unwrap();
+        (
+            Frame {
+                rgb,
+                width,
+                height,
+                scale: 0.25,
+            },
+            picture,
+        )
+    }
+
+    #[test]
+    fn a_lifted_looks_picture_is_made_by_area_means_of_the_frame() {
+        let (frame, picture) = speckled_frame();
+        assert_eq!(picture.filled, (320, 240));
+        let light = luma(&picture);
+        assert!(
+            (light - 8.0).abs() < 1e-3,
+            "the plain picture samples the 8s"
+        );
+        assert_eq!(gain(light), 8.0);
+        // The plain picture lifted: 8 times 8.
+        let plain = lifted(&picture, light).unwrap();
+        assert_eq!(plain.planes[100 * WIDTH + 100], 64.0);
+        // By area means: (15 x 12 + 8) / 16 = 11.75, times 8 = 94, in every
+        // plane, the spare rows black.
+        let made = lifted_from(Some(&frame), &picture, light).unwrap();
+        assert_eq!(made.filled, picture.filled);
+        let plane = WIDTH * HEIGHT;
+        for index in [0, 100 * WIDTH + 100, 239 * WIDTH + 319] {
+            for p in 0..3 {
+                assert_eq!(made.planes[p * plane + index], 94.0, "{p} {index}");
+            }
+        }
+        assert!((0..3).all(|p| {
+            made.planes[p * plane + 240 * WIDTH..(p + 1) * plane]
+                .iter()
+                .all(|value| *value == 0.0)
+        }));
+        // Whole numbers held at 255, as the NPU's bytes need.
+        assert!(made.planes.iter().all(|value| value.fract() == 0.0));
+        let grey = vec![100u8; 640 * 480 * 3];
+        let held = lifted_from(
+            Some(&Frame {
+                rgb: grey.clone(),
+                width: 640,
+                height: 480,
+                scale: 0.5,
+            }),
+            &Picture::from_rgb(&grey, 640, 480).unwrap(),
+            5.0,
+        )
+        .unwrap();
+        assert_eq!(held.planes[100 * WIDTH + 100], 255.0, "100 x 8, held");
+        // Normal light: none. No frame, or one no larger than the picture:
+        // the plain picture lifted.
+        assert!(lifted_from(Some(&frame), &picture, 80.0).is_none());
+        assert_eq!(lifted_from(None, &picture, light), Some(plain.clone()));
+        let small = Frame {
+            rgb: vec![8u8; 320 * 240 * 3],
+            width: 320,
+            height: 240,
+            scale: 1.0,
+        };
+        assert_eq!(lifted_from(Some(&small), &picture, light), Some(plain));
+        // A frame of another size than the picture's: each picture pixel
+        // the mean of the frame's it covers.
+        let red: Vec<u8> = (0..640 * 360).flat_map(|_| [30u8, 10, 20]).collect();
+        let wide = Picture::from_rgb(&red, 640, 360).unwrap();
+        let made = lifted_from(
+            Some(&Frame {
+                rgb: red,
+                width: 640,
+                height: 360,
+                scale: 0.5,
+            }),
+            &wide,
+            10.0,
+        )
+        .unwrap();
+        assert_eq!(made.filled, (320, 180));
+        assert_eq!(made.planes[2 * plane], 240.0, "red, 30 x 8");
+        assert_eq!(made.planes[0], 160.0, "blue, 20 x 8");
+    }
+
+    /// A lifted look is made from the frame; a plain look is the plain
+    /// picture.
+    #[test]
+    fn the_lifted_look_is_made_from_the_frame() {
+        let (frame, picture) = speckled_frame();
+        let light = luma(&picture);
+        let mut lift = Lift::default();
+        let mut counts = Counts::new(Instant::now());
+        let asked = std::cell::RefCell::new(Vec::new());
+        let find = |looked: &Picture| -> Result<Vec<Face>, ()> {
+            asked.borrow_mut().push(looked.planes[100 * WIDTH + 100]);
+            Ok(Vec::new())
+        };
+        let (found, made) = look_with(
+            &picture,
+            Some(&frame),
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            find,
+        );
+        assert_eq!((found, made), (Ok(Vec::new()), Made::Plain));
+        let (_, made) = look_with(
+            &picture,
+            Some(&frame),
+            light,
+            PrintDue::No,
+            300_000,
+            &mut lift,
+            &mut counts,
+            find,
+        );
+        assert_eq!(made, Made::Lifted);
+        assert_eq!(*asked.borrow(), [8.0, 94.0]);
     }
 }

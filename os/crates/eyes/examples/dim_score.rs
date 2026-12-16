@@ -27,6 +27,9 @@
 //!   of frames; `mean` is the picture's luma, and `ms_pre` the luma and the
 //!   lift.
 //!
+//! - `liftedbox`: the lifted look as `lifted` makes it, its picture made by
+//!   area means of the frame, as the eyes make it (`dark::lifted_from`).
+//!
 //! `base` must come first: a variant that leaves the picture as it is
 //! (`gain` and `gamma` on a picture that is not dark) is given base's faces.
 //!
@@ -226,10 +229,14 @@ fn main() -> Result<()> {
         let base_mean = mean(&base);
         let mut base_faces: Option<String> = None;
         for variant in &variants {
-            if *variant == "lifted" {
+            if matches!(*variant, "lifted" | "liftedbox") {
                 let started = Instant::now();
                 let light = pai_eyes::dark::luma(&base);
-                let lifted = pai_eyes::dark::lifted(&base, light);
+                let lifted = if *variant == "liftedbox" {
+                    pai_eyes::dark::lifted_from(Some(&frame), &base, light)
+                } else {
+                    pai_eyes::dark::lifted(&base, light)
+                };
                 let pre = started.elapsed();
                 let (faces_json, net) = match lifted {
                     Some(lifted) => {
@@ -250,7 +257,7 @@ fn main() -> Result<()> {
                 };
                 writeln!(
                     out,
-                    "{{\"i\":{index},\"v\":\"lifted\",\"mean\":{light:.2},\"faces\":[{faces_json}],\"ms_pre\":{:.4},\"ms_net\":{:.3}}}",
+                    "{{\"i\":{index},\"v\":\"{variant}\",\"mean\":{light:.2},\"faces\":[{faces_json}],\"ms_pre\":{:.4},\"ms_net\":{:.3}}}",
                     pre.as_secs_f64() * 1e3,
                     net.as_secs_f64() * 1e3
                 )?;

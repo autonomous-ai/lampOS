@@ -5,7 +5,9 @@
 //!
 //! - every look: the picture's luma (`dark::luma`), and whether its light is
 //!   due on `eyes/light` (`dark::light_due`);
-//! - a lifted look, besides: the lifted copy (`dark::lifted`);
+//! - a lifted look, besides: the lifted copy (`dark::lifted`), and the
+//!   lifted picture made by area means of a 1280x960 frame
+//!   (`dark::lifted_from`), as the eyes make it;
 //! - saying the light on `eyes/light` (`dark::LightOut`), once a second,
 //!   here on a bus of its own in the temporary folder, with nobody listening;
 //! - a look in full light with a face in view, as the look loop makes it
@@ -72,6 +74,31 @@ fn main() {
         std::hint::black_box(dark::lifted(&dim, luma));
     });
     println!("a lifted look: luma and the lifted copy: p50 {p50:.1} us, p95 {p95:.1} us");
+
+    // The lifted picture made by area means of a 1280x960 frame, as a
+    // lifted look makes it (`dark::lifted_from`).
+    let frame_rgb: Vec<u8> = (0..1280 * 960 * 3)
+        .map(|index| ((index * 7 % 97) as u32 * 24 / 96) as u8)
+        .collect();
+    let dim_full = Picture::from_rgb(&frame_rgb, 1280, 960).expect("a picture");
+    let frame = pai_eyes::picture::Frame {
+        rgb: frame_rgb,
+        width: 1280,
+        height: 960,
+        scale: 0.25,
+    };
+    let full_luma = dark::luma(&dim_full);
+    assert!(dark::is_dark(full_luma));
+    let (p50, p95) = time(rounds, || {
+        std::hint::black_box(dark::lifted_from(
+            Some(std::hint::black_box(&frame)),
+            &dim_full,
+            full_luma,
+        ));
+    });
+    println!(
+        "a lifted look's picture by area means of a 1280x960 frame: p50 {p50:.1} us, p95 {p95:.1} us"
+    );
 
     let folder = std::env::temp_dir().join(format!("dark-cost-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
