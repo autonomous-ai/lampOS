@@ -6,6 +6,12 @@ Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tê
 `/etc/lampOS/update/key.pub` và `/usr/local/lib/lampos/lamp-update-back`.
 Không tự đổi tên thư mục cha. Trình cập nhật cần dữ liệu gốc để khôi phục.
 
+Khi đổi tên, hệ thống sao chép và kiểm tra cấu hình loa của nhà máy
+(`zz-factory-speaker.conf`) và cấu hình ghi đè cục bộ
+(`zzz-loudness-boost.conf`) cho dịch vụ mới, giữ nguyên bản gốc.
+Khi kết nối lại USB, udev khởi động `pai-cmedia-speaker.service`.
+Công cụ kiểm tra tại nhà máy chỉ dùng dịch vụ cũ nếu chưa có dịch vụ mới.
+
 Khi cài mới, địa chỉ phát hành thuộc `autonomous-ai/lampOS` hoặc
 `autonomous-ai/physical-ai` đều dùng cùng bản sao trên `cdn.autonomous.ai`.
 Tên thẻ và tệp phải hợp lệ. Đèn thử `/lampos/models/<tag>/<file>` trước,

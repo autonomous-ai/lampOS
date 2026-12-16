@@ -133,7 +133,7 @@ status "RUNNING checks"
 # "Device or resource busy" while it ran (build 10824 runs it unset, lamp-9224
 # 9 Nov): it is stopped for the run and started again at the end, pass or fail.
 voice_on=no; input_pid=""
-# Called again after the speaker step: restarting lamp-cmedia-speaker brings
+# Called again after the speaker step: restarting the speaker unit brings
 # the voice back within seconds (lamp-9224, 9 Nov).
 quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
 quiet_voice
@@ -170,7 +170,7 @@ r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u
 # the new mass-production speaker, which is quieter than the old one: lamp-321f
 # was right at 100% here plus lamp volume 100; it was 75% from 3 Nov), and
 # set first, before the inputs (4 Nov), so a run that fails on an input still
-# leaves the level set. lamp-cmedia-speaker pins the C-Media "Speaker" at step 9 at every boot, so
+# leaves the level set. The speaker unit pins the C-Media "Speaker" at step 9 at every boot, so
 # alsactl store cannot hold a level. A drop-in replaces that pin with
 # SPEAKER_LEVEL and keeps the unit's other ExecStart lines (the first PCM
 # open that makes the softvol control). Delete the drop-in for the default.
@@ -179,7 +179,10 @@ SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
 # The lamp volume (the softvol over -30..0 dB, 0-100) at the top too, kept by
 # alsactl store; LAMP_VOLUME=70 for a lamp with the old, louder speaker.
 LAMP_VOLUME=${LAMP_VOLUME:-100}
-SPK_UNIT=lamp-cmedia-speaker.service
+SPK_UNIT=pai-cmedia-speaker.service
+if [ ! -f "/etc/systemd/system/$SPK_UNIT" ]; then
+  SPK_UNIT=lamp-cmedia-speaker.service
+fi
 SPK_DROPIN=/etc/systemd/system/$SPK_UNIT.d/zz-factory-speaker.conf
 systemctl cat "$SPK_UNIT" >/dev/null 2>&1 || fail "no $SPK_UNIT: the speaker level cannot be kept"
 mkdir -p "${SPK_DROPIN%/*}"

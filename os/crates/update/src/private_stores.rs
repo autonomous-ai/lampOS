@@ -25,6 +25,7 @@ macro_rules! stores {
             ("etc/systemd/system/lamp-control.service.d/developer.conf", "etc/systemd/system/pai-control.service.d/developer.conf"),
             ("etc/systemd/system/lamp-control.service.d/agent.conf", "etc/systemd/system/pai-control.service.d/agent.conf"),
             ("etc/systemd/system/lamp-peek.service.d/monitor.conf", "etc/systemd/system/pai-peek.service.d/monitor.conf"),
+            ("etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
         ]
     };
@@ -336,6 +337,29 @@ mod tests {
                 &format!("{OLD_APP}{name}"),
                 &format!("{NEW_APP}{name}")
             ));
+        }
+    }
+
+    #[test]
+    fn speaker_overrides_keep_their_contents_and_order_without_moving_the_originals() {
+        let (_tmp, old, new) = roots();
+        let overrides = [
+            ("zz-factory-speaker.conf", "factory"),
+            ("zzz-loudness-boost.conf", "local"),
+        ];
+        for (name, data) in overrides {
+            let path = format!("etc/systemd/system/lamp-cmedia-speaker.service.d/{name}");
+            put(&old.join(path), data.as_bytes());
+        }
+        let plan = Plan::inspect(&old, KEY).unwrap();
+        prepare(&plan, &new);
+        plan.duplicate(&old, &new, KEY).unwrap();
+        plan.verify(&old, &new, KEY).unwrap();
+        for (name, data) in overrides {
+            for (root, prefix) in [(&old, "lamp"), (&new, "pai")] {
+                let path = format!("etc/systemd/system/{prefix}-cmedia-speaker.service.d/{name}");
+                assert_eq!(fs::read(root.join(path)).unwrap(), data.as_bytes());
+            }
         }
     }
 

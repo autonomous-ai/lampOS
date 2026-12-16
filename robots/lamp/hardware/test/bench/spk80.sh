@@ -1,5 +1,9 @@
 [ "$(hostname)" = lamp-dbda ] || exit 1
-D=/etc/systemd/system/lamp-cmedia-speaker.service.d; mkdir -p $D
+SPK_UNIT=pai-cmedia-speaker.service
+if [ ! -f "/etc/systemd/system/$SPK_UNIT" ]; then
+  SPK_UNIT=lamp-cmedia-speaker.service
+fi
+D=/etc/systemd/system/$SPK_UNIT.d; mkdir -p $D
 cat > $D/zz-factory-speaker.conf <<'C'
 [Service]
 ExecStart=

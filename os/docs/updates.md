@@ -3250,6 +3250,11 @@ path it doesn't know, and ignores a field it doesn't know.
   by `build-orangepi.sh`, not files in the tree), and never a drop-in a
   lamp or a person made, such as lamp-4ace's
   `pai-cmedia-speaker.service.d/30-local-gain.conf`.
+  During the rename, the migration copies and verifies the factory speaker
+  level (`zz-factory-speaker.conf`) and the later local override
+  (`zzz-loudness-boost.conf`) under the new unit, keeping the originals.
+  The USB add rule starts `pai-cmedia-speaker.service` on reconnect.
+  Factory checks use the old unit only on images without the new unit.
 - **Variants.** `lamp-update manifest --image robots/lamp` writes each
   variant merged as `apply-overrides.py` merges it: the variant's own file
   where it has one, else the standard one. On the lamp, the variant is
