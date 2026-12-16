@@ -576,6 +576,7 @@ fn a_looks_round_trip_on_a_stream_and_on_a_private_call() {
     const ROUNDS: usize = 2_000;
     let (ask, answer) = (frame(245_760), frame(53_760));
     let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
     // The stream, as faces.sock: one connection per ask.
     let path = root.0.root().join("faces.sock");
     let listener = UnixListener::bind(&path).unwrap();
