@@ -84,7 +84,7 @@ Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 | `name` | string | — | — |
 | `state` | one of `began`, `over`, `dropped` | — | — |
 | `source` | string (may be absent) | — | Who asked for it, as its datagram's `source` said (`skill:dance`). |
-| `why` | string (may be absent) | — | Why it was dropped or ended, as lamp-body's journal says it (`dropped: busy, skill`, `ended: by conversation`). |
+| `why` | string (may be absent) | — | Why it was dropped or ended, as pai-body's journal says it (`dropped: busy, skill`, `ended: by conversation`). |
 | `by` | string (may be absent) | — | Who holds the body instead, when an asker that named itself does: a skill or the conversation, never a hand. |
 | `mark` | string (may be absent) | — | For a move refused as it was read, its datagram's mark (`pai_body::moves::mark`), so its sender knows which send it was (#8999). |
 
@@ -635,7 +635,7 @@ Fields of `MoodNudge` (`crates/msgs/src/addon.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `addon` | string | — | The add-on whose proposal was kept, as `lamp-skills` named it. |
+| `addon` | string | — | The add-on whose proposal was kept, as `pai-skills` named it. |
 | `energy` | number | — | — |
 | `warmth` | number | — | — |
 | `until_us` | integer | µs | On the stamp's clock, at most `ADDON_MOOD_FOR_MS` after it. |
@@ -997,7 +997,7 @@ Fields of `ControlsState` (`crates/msgs/src/controls.rs`):
 | `event_sequence` | integer | — | — |
 | `rejected_inputs` | integer | — | — |
 | `privacy` | object, see [`PrivacySwitch`](#type-privacyswitch) (may be absent) | — | Independent chip-1 evidence; absent when its explicit opt-in is off. |
-| `no_privacy_slide` | boolean (may be absent) | — | Controls runs the privacy route for a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is read. |
+| `no_privacy_slide` | boolean (may be absent) | — | Controls runs the privacy route for a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`): no switch is wired, so none is read. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1857,7 +1857,7 @@ Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `window_s` | integer | s | The time the window stands for, in whole seconds, at most an hour: lamp-seen's is its oldest kept sample's age plus 30 s, at most 60. |
+| `window_s` | integer | s | The time the window stands for, in whole seconds, at most an hour: pai-seen's is its oldest kept sample's age plus 30 s, at most 60. |
 | `bad_share` | number | 0 to 1 | The share of the window's samples read as bad, 0 to 1. |
 | `region` | one of `neck`, `trunk`, `upper_arm`, `lower_arm`, `general` | — | — |
 
@@ -1919,7 +1919,7 @@ Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 | `for_s` | integer | s | How long `state` has held, in whole seconds. |
 | `sitting_s` | integer | s | How long this sitting has lasted, from its first face, a gap under `RoomActivity::SITTING_GAP_S` forgiven; 0 while away. |
 | `baseline` | boolean | — | Whether the sitting's baseline is in, so that leaning in and head down can be said at all. |
-| `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
+| `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`PAI_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2211,7 +2211,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** not seen on the lamp read
 
-The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat…
+The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -2487,7 +2487,7 @@ Fields of `SaidLine` (`crates/msgs/src/lib.rs`):
 | `app` | string (may be absent) | — | The computer's name (its pairing's) or the skill's, when `by` says. |
 | `request` | integer (may be absent) | — | The request this answers, as `voice/said` numbers it, if any. |
 | `cut` | boolean (may be absent) | — | A reply that was cut short (talked over, stopped, or the voice went on): `text` is what the model wrote, which the lamp may not have said in full. |
-| `scope` | one of `owner` (may be absent) | — | `owner` on a reply said while the owner was alone in view, every moment of it (`voice/src/said_scope.rs`): the only reply a computer may be told (lamp-control's `lamp.said`). |
+| `scope` | one of `owner` (may be absent) | — | `owner` on a reply said while the owner was alone in view, every moment of it (`voice/src/said_scope.rs`): the only reply a computer may be told (pai-control's `lamp.said`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2545,7 +2545,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `muted` | boolean | — | — |
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
-| `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through lamp-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
+| `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
 | `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
 
 Example values (made up from the type, not from a lamp):
@@ -2632,7 +2632,7 @@ Fields of `MicrophonePrivacy` (`crates/msgs/src/privacy.rs`):
 | `expires_at_us` | integer | µs | — |
 | `permitted` | boolean | — | — |
 | `physical_muted` | boolean (may be absent) | — | Unknown is neither permission nor evidence of a deliberate user mute. |
-| `no_slide` | boolean (may be absent) | — | A lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`): Controls said so, `observed_us` is that Controls publication, and `physical_muted` stays unknown. |
+| `no_slide` | boolean (may be absent) | — | A lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`): Controls said so, `observed_us` is that Controls publication, and `physical_muted` stays unknown. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3592,7 +3592,7 @@ Fields of `AddonAsk` (`crates/msgs/src/addon.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `proposal` | integer | — | The proposal this asks about (`AddonProposal::proposal`). |
-| `addon` | string | — | The add-on, as `lamp-skills` named it. |
+| `addon` | string | — | The add-on, as `pai-skills` named it. |
 | `why` | string | — | One of `ADDON_WHYS`. |
 | `sure` | number | 0 to 1 | How sure the add-on said it was, 0 to 1. |
 
@@ -3657,8 +3657,8 @@ Fields of `AddonProposal` (`crates/msgs/src/addon.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `proposal` | integer | µs | This proposal's number, which the judge's decision names: `lamp-skills`' monotonic clock in microseconds when it was made, so it grows and is never 0. |
-| `addon` | string | — | The add-on's skill name, as the folder it was loaded from is named: stamped by `lamp-skills`, never taken from the add-on's own words. |
+| `proposal` | integer | µs | This proposal's number, which the judge's decision names: `pai-skills`' monotonic clock in microseconds when it was made, so it grows and is never 0. |
+| `addon` | string | — | The add-on's skill name, as the folder it was loaded from is named: stamped by `pai-skills`, never taken from the add-on's own words. |
 | `version` | string | — | The add-on's version, as loaded. |
 | `act` | string | — | One of `ADDON_ACTS`. |
 | `why` | string | — | One of `ADDON_WHYS`. |
@@ -4088,7 +4088,7 @@ Fields of `ChatIn` (`crates/msgs/src/chat.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `run_id` | string | — | The run `lamp-cloud` acked it with: every piece of the reply carries it, so the app can tell them apart. |
+| `run_id` | string | — | The run `pai-cloud` acked it with: every piece of the reply carries it, so the app can tell them apart. |
 | `session_id` | string (may be absent) | — | The app's own conversation, echoed back and never read. |
 | `text` | string | — | What they wrote. |
 | `speak` | boolean (may be absent) | — | V1's `speak`, carried and ignored: the lamp never says a text's reply aloud, whatever the app asks (`docs/messages.md`). |
@@ -4403,9 +4403,9 @@ Fields of `MessageOut` (`crates/msgs/src/chat.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `from` | string | — | Who sends it: `skill:<name>`, stamped by the part that publishes it, never by the skill's own files. |
-| `text` | string | — | One line, at most `MESSAGE_TEXT_BYTES`: never a picture, and a name of anyone the lamp saw only in guard mode's named text, for someone who said yes to being named (`LAMP_GUARD_NAMES`, #2562). |
+| `text` | string | — | One line, at most `MESSAGE_TEXT_BYTES`: never a picture, and a name of anyone the lamp saw only in guard mode's named text, for someone who said yes to being named (`PAI_GUARD_NAMES`, #2562). |
 | `unnamed` | string (may be absent) | — | With a name in `text`: the same line as it reads with no name, the words guard mode says with names off. |
-| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `lamp-cloud` to check against the eyes' `tellable` as it sends (`crate::known::still_tellable`). |
+| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `pai-cloud` to check against the eyes' `tellable` as it sends (`crate::known::still_tellable`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4437,8 +4437,8 @@ Fields of `OnboardingPending` (`crates/msgs/src/onboarding.rs`):
 | `done_at_unix_ms` | integer (may be absent) | ms since 1970 | When the setup walk's done line finished playing, in Unix ms, as committed in its progress file: kept through a redo, gone after a factory reset, and absent for a walk set up before it was dated or… |
 | `walk_id` | integer (may be absent) | — | This walk's id (#5979): when it began, in Unix ms, as committed in its progress file. |
 | `steps_ended` | list of object, see [`OnboardingStepEnded`](#type-onboardingstepended) (may be absent) | — | The walk's steps that ended this walk, of `where_you_sit`, `who_you_are`, `touch` and `how_you_sound` only (and `try_skill` and `make_skill` with `walk_steps`), in the order they ended. |
-| `walk_steps` | list of string (may be absent) | — | The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2` on in the voice): its steps after Wi-Fi, in order, the ones this lamp offers. |
-| `asking` | object, see [`OnboardingStepAsked`](#type-onboardingstepasked) (may be absent) | — | The walk step Lamp is asking now, or about to ask, and when it was first asked in Unix ms (#8871, with `walk_steps` only): lamp-cloud tells the app once as `onboarding.step` with `outcome` `asked`,… |
+| `walk_steps` | list of string (may be absent) | — | The walk Lamp leads by voice (#8871, `PAI_ONBOARDING_WALK_V2` on in the voice): its steps after Wi-Fi, in order, the ones this lamp offers. |
+| `asking` | object, see [`OnboardingStepAsked`](#type-onboardingstepasked) (may be absent) | — | The walk step Lamp is asking now, or about to ask, and when it was first asked in Unix ms (#8871, with `walk_steps` only): pai-cloud tells the app once as `onboarding.step` with `outcome` `asked`,… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4724,7 +4724,7 @@ Fields of `SkillTask` (`crates/msgs/src/skills.rs`):
 |---|---|---|---|
 | `skill` | string | — | As `SkillEvent::skill`. |
 | `stage` | one of `started`, `ran`, `failed`, `held`, `told`, `dropped` | — | — |
-| `run` | string (may be absent) | — | lamp-tasks' id of the run (`task-<ms>-<pid>-<n>`, as its journal names it): with `started`, `ran` and `failed`, and only with them. |
+| `run` | string (may be absent) | — | pai-tasks' id of the run (`task-<ms>-<pid>-<n>`, as its journal names it): with `started`, `ran` and `failed`, and only with them. |
 | `engine` | string (may be absent) | — | Who has the run, as `tasks/status` names engines: with `started`, and only with it. |
 | `gate` | string (may be absent) | — | Why the answer waits, as the gate says it (`not alone`, `a voice heard`, `private`): with `held`, and only with it. |
 
@@ -4901,14 +4901,14 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `lamp_last_spoke_ms_ago` | integer (may be absent) | — | How long ago the lamp's newest words ended. |
 | `lamp_last_spoke_kind` | one of `answer`, `reminder`, `greeting`, `other` (may be absent) | — | — |
 | `conversation_open` | boolean | — | A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry. |
-| `window_left_ms` | integer | ms | What is left of the 20 s window after the lamp's newest words, as lamp-voice runs it under `LAMP_SIMPLE_CALL`: after answers and after the lamp's own reminders alike. |
+| `window_left_ms` | integer | ms | What is left of the 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after the lamp's own reminders alike. |
 | `tasks_running` | integer | — | Agent tasks working, starting or installing now. |
 | `privacy` | one of `open`, `closed`, `unknown` | — | — |
 | `muted` | boolean | — | The voice's own mute (`voice/mute`), apart from the slide. |
 | `quiet_hours` | boolean | — | The lamp's quiet hours (the owner's quiet hours from the app, off by default, in its own zone, `pai_local_time::quiet_hours`). |
 | `room` | one of `unknown`, `quiet`, `busy` | — | — |
 | `at_ms` | integer | ms | When the snapshot was made, in ms of the lamp's monotonic clock. |
-| `seq` | integer | — | The snapshot's number since lamp-world began, from 1. |
+| `seq` | integer | — | The snapshot's number since pai-world began, from 1. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5168,7 +5168,7 @@ Fields of `LampDid` (`crates/msgs/src/lamp_did.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `who` | string | — | The part, and the skill or rule that decided: "lamp-skills:sip-of-water". |
+| `who` | string | — | The part, and the skill or rule that decided: "pai-skills:sip-of-water". |
 | `what` | one of `spoke`, `moved`, `lit`, `started_task` | — | — |
 | `why` | string | — | A short fact in plain words. |
 | `at_us` | integer | µs | When, on the capture clock, in microseconds (never wall time). |
@@ -5296,7 +5296,7 @@ Fields of `SelfTest` (`crates/msgs/src/selftest.rs`):
 | `took` | number | s | How long the whole run took, in seconds. |
 | `verdict` | one of `pass`, `not_fitted`, `not_checked`, `fail` | — | The worst verdict among the parts: `fail` if any part failed, then `not_checked`, else `pass`. |
 | `parts` | list of object, see [`PartResult`](#type-partresult) | — | Every part checked, in the order they ran. |
-| `build` | string (may be absent) | — | The self-test build that ran it (its program's folder under `/opt/lampOS/selftest/`), so `lamp-health` can tell a fail written by an older rule from one this build would still give (#1399). |
+| `build` | string (may be absent) | — | The self-test build that ran it (its program's folder under `/opt/pai/selftest/`), so `pai-health` can tell a fail written by an older rule from one this build would still give (#1399). |
 | `lamp` | string (may be absent) | — | The lamp that ran it: its host name as the kernel has it (`/proc/sys/kernel/hostname`), `lamp-` and the last four of its serial or Ethernet address, given by the image's hotspot script at the first… |
 
 Example values (made up from the type, not from a lamp):
@@ -5417,7 +5417,7 @@ Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 | `running` | object, see [`UpdateBuild`](#type-updatebuild) (may be absent) | — | — |
 | `now` | string | — | — |
 | `last` | object, see [`UpdateResult`](#type-updateresult) (may be absent) | — | — |
-| `harness` | object, see [`HarnessInstall`](#type-harnessinstall) (may be absent) | — | Harness put on the lamp before its sign-in (#5197): only with `LAMP_HARNESS_AT_ONBOARDING=on` (on a product lamp, also with it unset: the build's default), else absent, so the app shows no Harness… |
+| `harness` | object, see [`HarnessInstall`](#type-harnessinstall) (may be absent) | — | Harness put on the lamp before its sign-in (#5197): only with `PAI_HARNESS_AT_ONBOARDING=on` (on a product lamp, also with it unset: the build's default), else absent, so the app shows no Harness s… |
 | `round` | object, see [`UpdateRound`](#type-updateround) (may be absent) | — | The round under way (#5473), for the app's Software update screen: only while `now` is not `idle`, else absent. |
 | `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only said by lamp-update. |
 | `refused` | object, see [`UpdateRefused`](#type-updaterefused) (may be absent) | — | The newest build the lamp refused (put back and not tried again) that is newer than the one it runs (#6266), so the app can say that an update is blocked, and why, and offer a retry. |
@@ -5606,7 +5606,7 @@ A running app's tools: its manifest name, its title as shown, when its session b
 | `title` | string | — | — |
 | `since_ms` | integer | ms | — |
 | `tools` | list of object, see [`AppTool`](#type-apptool) | — | — |
-| `phrases` | list of string (may be absent) | — | The phrases lamp-control tells this app as `phrase.heard` when a finished line holds one (`phrase_in`): the voice offers none of the app's tools in such a line's turn, so the app's phrase and its t… |
+| `phrases` | list of string (may be absent) | — | The phrases pai-control tells this app as `phrase.heard` when a finished line holds one (`phrase_in`): the voice offers none of the app's tools in such a line's turn, so the app's phrase and its to… |
 
 <a id="type-appstriggers"></a>
 
@@ -5862,9 +5862,9 @@ One face in the camera's view.
 | `yaw` | number (may be absent) | rad | How far the head is turned to one side, in radians, if that was estimated: 0 when it faces the camera, and more to the face's own left, which is counter-clockwise seen from above. |
 | `facing` | boolean (may be absent) | — | Whether the face is turned to the lamp, if that was judged. |
 | `pitch` | number (may be absent) | rad | How far the head is tipped, in radians, if that was estimated: 0 level, positive tipped down; π/2 when the marks could not be read (lost: never facing). |
-| `looking` | boolean (may be absent) | — | Whether the eyes themselves look toward the lamp, if that was read: only for the face the eyes' Blendshape V2 read ran on, with `LAMP_EYES_PITCH_GAZE=on` (#7442). |
-| `speaking` | object, see [`Speaking`](#type-speaking) (may be absent) | — | Whether the face's mouth moves as a speaking mouth does, if the eyes were asked to judge it (`LAMP_EYES_SPEAKING=on`, docs/eyes.md, "Whether a face is speaking"). |
-| `follows` | string (may be absent) | — | The passing id of the face this one is taken to be, as the eyes followed it across a new track (`f3`), only with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on` (#4885). |
+| `looking` | boolean (may be absent) | — | Whether the eyes themselves look toward the lamp, if that was read: only for the face the eyes' Blendshape V2 read ran on, with `PAI_EYES_PITCH_GAZE=on` (#7442). |
+| `speaking` | object, see [`Speaking`](#type-speaking) (may be absent) | — | Whether the face's mouth moves as a speaking mouth does, if the eyes were asked to judge it (`PAI_EYES_SPEAKING=on`, docs/eyes.md, "Whether a face is speaking"). |
+| `follows` | string (may be absent) | — | The passing id of the face this one is taken to be, as the eyes followed it across a new track (`f3`), only with the eyes' `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on` (#4885). |
 
 <a id="type-failedcall"></a>
 
@@ -6043,7 +6043,7 @@ One walk step's end (#5979): its name, its outcome as the walk keeps it (`done`,
 | `step` | string | — | — |
 | `outcome` | string | — | — |
 | `at` | integer | — | — |
-| `tries` | object, see [`OnboardingTries`](#type-onboardingtries) (may be absent) | — | An `asked` step's tries (`OnboardingStepAsked::tries`): lamp-cloud only, never on the heartbeat's ends. |
+| `tries` | object, see [`OnboardingTries`](#type-onboardingtries) (may be absent) | — | An `asked` step's tries (`OnboardingStepAsked::tries`): pai-cloud only, never on the heartbeat's ends. |
 
 <a id="type-outcome"></a>
 

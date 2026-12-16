@@ -262,7 +262,7 @@ class topics:
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
-    """The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat…"""
+    """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
     """Reserved."""
     tasks_status = Topic("tasks/status")
