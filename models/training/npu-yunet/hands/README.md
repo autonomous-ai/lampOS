@@ -29,7 +29,10 @@ The conversion's record for `pai-npu`'s `palm` and `hand` ops (docs/npu.md, "`pa
   - **hand:** the world landmarks and their Gemm are dropped, and the 7 × 7 × 672 GlobalAveragePool becomes a
     depthwise 7 × 7 Conv of 1/49 weights. The NPU's own average divides by 49 as 21/1024, 0.49 % too much: every
     landmark × 1.0049, 0.72 px off. Difference from the original: 2.3e-5.
-- **Calibration** (`make_hands_set.py` in the vision evals, seed 20261215): HaGRID 384p stills of 13 classes, split
+- **Calibration** (`make_hands_set.py` in the vision evals, seed 20261215). The `.nb` files' int16 fixed points
+  were calibrated on HaGRID pictures: HaGRID's licence (its licensor's reworking of CC BY-SA 4.0, commercial use
+  allowed, ShareAlike on adapted material) is then a question for these two files too, and the PM's ruling on HaGRID
+  (#10818) must cover them. The calibration set: HaGRID 384p stills of 13 classes, split
   by `user_id` (a quarter of the people held out), none of the gesture test sets' pictures, and person-free desk
   pictures (COCO, as the look set names them). Palm: 300 calibration and 100 held-out inputs (whole picture,
   person's region, close hand, hard: far, dim or blurred, and no hand). Hand: 300 calibration and 100 held-out
@@ -52,3 +55,27 @@ The ONNX cuts, the `.quantize` tables, each `.nb`'s `tensors.json`, the inputs' 
 `hands_npu_common.py`, which reproduce the vision evals' `tools/gestures/hands.py`), the comparison
 (`compare_hands.py`) and `probe_palm.py`, which found the palm's fault by cutting the graph stage by stage, are in
 the vision evals (`models/npu-hands/`, `npu-tools/`).
+
+## From the conversion to a lamp
+
+`convert_hands.sh` leaves each model as `<HN>/work/<label>/out/<label>.nb`, with its `.nbg_meta.json`, `.quantize`
+and `.tensors.json`. Then, for each of the two:
+
+1. **Rename** the `.nb` to the name the build pins (`pai_npu::faces::PALM_MODEL_FILE`, `HAND_MODEL_FILE`):
+   `palm_detection_mediapipe_2023feb_192_int16.nb` and `handpose_estimation_mediapipe_2023feb_224_int16.nb`, and
+   check it against `SHA256SUMS` and `SIZES` here (and so against the pins, which pai-npu checks at every load).
+2. **Pack** it for the Store (docs/npu.md, the Store's three files), with the Store's signing key:
+
+       pai-npu pack --key-file KEY --model palm_detection_mediapipe_2023feb_192_int16.nb \
+         --id palm-mediapipe-2023feb-192-i16-1 --op palm --head palm-mediapipe --licence Apache-2.0 --out palm/
+       pai-npu pack --key-file KEY --model handpose_estimation_mediapipe_2023feb_224_int16.nb \
+         --id hand-mediapipe-2023feb-224-i16-1 --op hand --head hand-mediapipe --licence Apache-2.0 --out hand/
+
+   `--board` stays the default, `VIP9000NANODI_PID0X1000003B`. Each folder then holds `lamp-model.json`,
+   `lamp-model.sig` and the model.
+3. **Upload** each folder to the Store under `npu-models/<op>/VIP9000NANODI_PID0X1000003B/`, beside `pose`'s, with a
+   `LICENSE.txt` (Apache-2.0, Google MediaPipe, as OpenCV Zoo releases the ONNX; how it was converted). The Store's
+   signing and publishing are its owner's (backend3); the request, with the manifests and licences ready, is
+   `lamp-vision-evals/store-publish-hands-npu/REQUEST.md`. Until it is published, pai-npu answers `palm` and `hand`
+   asks `unavailable` and the eyes have no hands; a lamp check passes the files by path (`--faces-palm-model`,
+   `--faces-hand-model`).
