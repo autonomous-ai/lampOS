@@ -15,7 +15,7 @@ Resample làm hai việc:
 - **Tôn trọng `timestamp` gốc**, để recording dài đúng bằng lúc ghi. Trước đây bước frame 20 Hz ở nhịp 30 Hz làm mọi animation phát nhanh gấp 1.5×.
 - **Giãn những đoạn vượt trần tốc độ** — lấy giá trị nhỏ hơn giữa `SERVO_MAX_DPS` (250 deg/s, `HAL_SERVO_MAX_DPS`; đặt 0 để tắt) và `motion.max_speed` mà body khai báo. STS3215 chỉ đạt tối đa khoảng 270 deg/s, trong khi nhiều recording được ghi vượt xa mức đó; trên Lamp thì mức khai báo 120 deg/s mới là mức có hiệu lực, và nó giãn `laugh` (+20%), `playful`, `headshake`, `acknowledge`. Không recording `music_*` nào bị ảnh hưởng nên các đoạn groove giữ nguyên nhịp.
 
-Ngưỡng này không phải để làm đẹp. Đo trên lamp-0c89 bằng cách đọc `Present_Position` trong lúc phát `greeting`: khi lệnh đòi 554 deg/s, servo bị bỏ lại **55° so với mục tiêu** — nó bão hòa, lết, rồi giật, và đó chính là tiếng ồn nghe được. Việc giãn rất chọn lọc, chỉ chạm vào những đoạn bất khả thi:
+Ngưỡng này không phải để làm đẹp. Đo trên lamp-yyyy bằng cách đọc `Present_Position` trong lúc phát `greeting`: khi lệnh đòi 554 deg/s, servo bị bỏ lại **55° so với mục tiêu** — nó bão hòa, lết, rồi giật, và đó chính là tiếng ồn nghe được. Việc giãn rất chọn lọc, chỉ chạm vào những đoạn bất khả thi:
 
 | recording | gốc | tốc độ đòi hỏi | sau resample | giãn |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ Hai hệ quả cần biết:
 ## Ổn định
 
 Tốc độ không phải cách duy nhất một recording làm hại thân máy. Từng khớp có thể
-nằm trong dải của nó mà *tổ hợp* lại đẩy trọng tâm ra ngoài đế — đo trên lamp-0c89
+nằm trong dải của nó mà *tổ hợp* lại đẩy trọng tâm ra ngoài đế — đo trên lamp-yyyy
 ngày 4/9/2026, một CSV của bên thứ ba với mọi khớp đều trong dải đã làm lật con
 máy nằm nghiêng ([#271]).
 
@@ -107,10 +107,10 @@ của mọi khớp ở 20 Hz (`hal/drivers/motors/overload.py`).
   trong 0.05 s làm recording dừng tại chỗ, ghim tư thế với torque bật (tay không rơi),
   phát tiếng "uh-oh" nhẹ đi xuống (G5 rồi E5, `play_contact_chime`) và chặn lệnh ghi
   goal trong 3 s. Sau đó chạy tiếp vào idle từ tư thế
-  đã dừng. Trên lamp-52e6 các khớp này đạt đỉnh 52 % khi chuyển động tự do, và lấy tay
+  đã dừng. Trên lamp-zzzz các khớp này đạt đỉnh 52 % khi chuyển động tự do, và lấy tay
   chặn `base_yaw` đẩy nó lên 94-100 %. `base_pitch` và `elbow_pitch` gánh trọng lượng
   tay đèn và lên 83-100 % khi chuyển động tự do, nên không có sàn cố định; chúng
-  (cùng `base_yaw`) bị giới hạn ở 60 % torque (`torque_limit`): trên lamp-52e6
+  (cùng `base_yaw`) bị giới hạn ở 60 % torque (`torque_limit`): trên lamp-zzzz
   trần 70 % làm recording tệ nhất (`shock`) trễ từ 17° lên 18°, 50 % lên 24°; 60 % cho
   lực đẩy nhẹ hơn.
 - **Envelope đã học.** Trong playback mọi khớp, kể cả các khớp gánh trọng lượng, bị giữ
@@ -182,7 +182,7 @@ tường trông như hai chuyển động không liên quan chứ không phải 
 
 Chỉ yaw chạy tới giới hạn khai báo; các khớp còn lại đi theo tầm đã đo trên
 thiết bị hoặc cố ý nhỏ. `WRIST_PITCH_MIN` / `WRIST_PITCH_MAX` khai báo ±90° còn
-cánh tay thì không có chừng đó — trên lamp-ac82, `wrist_pitch` lên tới −89.55
+cánh tay thì không có chừng đó — trên lamp-wwww, `wrist_pitch` lên tới −89.55
 khi ngẩng (bị chặn bởi soft limit chứ không phải bởi khớp) và chỉ tới −16.61 khi
 cúi — nên cổ tay chỉ ngẩng 25°, đúng bằng độ lệch mà vòng nhìn của pha quét vẫn
 đi mỗi lần chạy. Khuỷu giữ ở ±10 vì khuỷu +35.8 cùng đế hạ xuống +10.6 từng vươn

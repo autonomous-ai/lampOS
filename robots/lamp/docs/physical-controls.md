@@ -225,7 +225,7 @@ When several faces are in frame, the one whose head counts is the one **nearest 
 | `HAL_GAZE_REPOINT_SKIP_IF_FACE_S` | 3 | Decline a speech-triggered reacquire when a face was seen this recently. After the climb has found the user's face *above* the bearing, obeying the bearing means turning back down to look at nobody. |
 | `HAL_GAZE_WELL_FRAMED_EDGE` | 0.6 | How far off frame centre a face may sit and still count as "somebody is here, no need to turn". A face at the very edge is about to leave frame; treating it as well framed let the absence timer reset forever while the user drifted out of view — measured at edge 0.71–0.75 with the lamp still refusing to repoint. |
 
-The lamp image deliberately overrides `HAL_GAZE_MAX_YAW_DEG` to **60°**. This is device calibration, not a generic default: on lamp-0c89 YuNet measured a user looking directly into the camera through glasses at 55.7–59.1°. It does not relax the two-valid-sample minimum or the 60% vote, so a lone frame still cannot open the gate.
+The lamp image deliberately overrides `HAL_GAZE_MAX_YAW_DEG` to **60°**. This is device calibration, not a generic default: on lamp-yyyy YuNet measured a user looking directly into the camera through glasses at 55.7–59.1°. It does not relax the two-valid-sample minimum or the 60% vote, so a lone frame still cannot open the gate.
 
 Two of these were measured rather than chosen. `MIN_FACE_PX` exists because a device probe found three background colleagues detected at 8-18 px yielding yaw 49 / 20 / 29 — noise — beside the seated user at 78 px whose 90 was correct; the populations do not overlap, so the floor removes the class rather than tuning against it. `MIN_FACING_RATIO` exists because a trail of a stationary user read `[10,15,8,25,36,1,-,90]`, a spread no head performs, so any rule demanding every sample pass would reject them.
 
@@ -307,7 +307,7 @@ map. Only Lamp currently has this hardware; Intern v2 has no MPR121
 declaration. Configure the verified I²C bus explicitly; the
 driver does not scan buses or guess wiring. Lamp ships the configuration below
 for `orangepi_sun60`: bus **0**, address **0x5A**. Initialization and polling
-were verified on Lamp `lamp-0c4e` on 2026-09-11, including startup in the live
+were verified on Lamp `lamp-vvvv` on 2026-09-11, including startup in the live
 HAL service. Three touch-and-release sessions also produced distinct tap IDs
 and completed the real single-click action in that service. The hardware
 script specifies header pins 3/5 (TWI0). Verify
@@ -389,9 +389,9 @@ iterations, `CONFIG1` `0x5C` and autoconfig `0x7B`; 6, 10, 18 or 34), `sfi`
 (sample interval, `0x5D`; 1–128 ms, powers of two). Defaults are `6 / 10 / 1`.
 Electrode data updates every `sfi × esi_ms` ms; keep it near the 10 ms poll so
 swipes stay responsive. Charge time stays 0.5 µs. Lamp sets `ffi: 34, sfi: 10,
-esi_ms: 1`: on `lamp-a0ae` (2026-10-01, HAL stopped, 7 s per setting, no touch)
+esi_ms: 1`: on `lamp-uuuu` (2026-10-01, HAL stopped, 7 s per setting, no touch)
 the highest positive idle delta fell from 4 counts at the defaults to 0, with
-the same 10 ms update; `lamp-8e2c` had shown idle peaks of 8 against touch
+the same 10 ms update; `lamp-tttt` had shown idle peaks of 8 against touch
 threshold 6 at the defaults, causing phantom taps. Filtering does not change the
 touch delta itself. Chip debounce (`0x5B`) comes from `chip_debounce` (0–7,
 default 0), written to both DR (release) and DT (touch). The encoded value N
@@ -538,7 +538,7 @@ contacts, moving swipes, Harness ON and Automatic retain the 120 ms handoff
 window. Boot-held contacts remain ignored.
 Logs record swipe direction, displacement and verdict alongside action dispatch.
 Tests replay measured mask sequences plus synthetic gesture/lifecycle cases;
-the runtime and swipe JSON were deployed to Lamp `lamp-0c4e` on 2026-09-11.
+the runtime and swipe JSON were deployed to Lamp `lamp-vvvv` on 2026-09-11.
 Startup confirmed MPR121 ready with the configured axis, GPIO buttons and TTP223
 ready, and the Lamp mic switch ready on chip1/line9 after its JSON was installed.
 Live gesture testing is pending.

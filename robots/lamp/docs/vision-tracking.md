@@ -78,8 +78,8 @@ The camera runs **1280×720**. Every heavy vision component — the ViT tracker 
 | Path | Detector | When | Speed (A523) |
 |------|----------|------|--------------|
 | 0 | **YuNet** face detector (`face_detection_yunet_2023mar.onnx`) | target ∈ {`face`, `human face`, `khuôn mặt`, `mặt`} | ~30 ms |
-| 1 | **Local YOLOv8n** (COCO classes, `yolov8n.pt`, imgsz=448) | target maps to a COCO class | ~310–530 ms, median ~360 ms (measured on lamp-0c89, 1280x720 input) |
-| 2 | **Remote YOLOWorld** open-vocab (`{DL_BACKEND_URL}/detect/yoloworld`) | non-COCO target, or local miss (fallback) | **~0.55 s median** (334 ms min, 1.1 s p90, 2.0 s max; n=49 on lamp-0c89) |
+| 1 | **Local YOLOv8n** (COCO classes, `yolov8n.pt`, imgsz=448) | target maps to a COCO class | ~310–530 ms, median ~360 ms (measured on lamp-yyyy, 1280x720 input) |
+| 2 | **Remote YOLOWorld** open-vocab (`{DL_BACKEND_URL}/detect/yoloworld`) | non-COCO target, or local miss (fallback) | **~0.55 s median** (334 ms min, 1.1 s p90, 2.0 s max; n=49 on lamp-yyyy) |
 
 - COCO has no hand/face class, so `hand`/`face` intentionally fall through to YuNet/YOLOWorld instead of mapping to `person` (which locked onto the whole body).
 - On a local-YOLO miss the code falls back to remote YOLOWorld, **throttled** to at most one attempt per `REMOTE_FALLBACK_MIN_INTERVAL` (2.0 s) so a genuinely unseeable target doesn't hit remote every redetect.
@@ -335,7 +335,7 @@ Camera section shows:
 - `ultralytics` — local YOLOv8n inference
 - `vittrack.onnx`, `yolov8n.pt`, `face_detection_yunet_2023mar.onnx` — checked into `hal/drivers/tracking/models/`, so deploy is one rsync and the device needs no internet at boot.
 
-> **Don't export YOLO to ONNX to speed it up.** Tried and reverted. Benchmarked on lamp-0c89 at imgsz 448, interleaved: `.pt` via torch 310/360/427/526 ms (min/p50/p90/max, n=25) against `.onnx` via onnxruntime 179/245/561/607 ms — ONNX won the median, lost the tail, and a first sequential run had them the other way round. Contention with HAL's camera, voice and servo loops on four cores swamps the difference. It also saves no dependency (`ultralytics` pulls torch regardless and is what loads the `.onnx`), while costing 6 MB and baking `_LOCAL_IMGSZ` into the export.
+> **Don't export YOLO to ONNX to speed it up.** Tried and reverted. Benchmarked on lamp-yyyy at imgsz 448, interleaved: `.pt` via torch 310/360/427/526 ms (min/p50/p90/max, n=25) against `.onnx` via onnxruntime 179/245/561/607 ms — ONNX won the median, lost the tail, and a first sequential run had them the other way round. Contention with HAL's camera, voice and servo loops on four cores swamps the difference. It also saves no dependency (`ultralytics` pulls torch regardless and is what loads the `.onnx`), while costing 6 MB and baking `_LOCAL_IMGSZ` into the export.
 - `requests` (already in project)
 - **YOLOWorld API** — DL backend at `{DL_BACKEND_URL}/detect/yoloworld` (open-vocab fallback only)
 
@@ -639,7 +639,7 @@ every bearing again for each tier. `distribute_pitch` allocates against per-join
 it knows about the arm's balance.
 
 The upward half is clamped against `WRIST_PITCH_MIN`: resting near −73 there are only ~16 degrees of
-headroom, less than the ring's 25. Measured on lamp-ac82 2026-09-09, `wrist_pitch` reaches −89.6 up
+headroom, less than the ring's 25. Measured on lamp-wwww 2026-09-09, `wrist_pitch` reaches −89.6 up
 and −16.6 down without stalling, so `PITCH_TRAVEL_MIN/MAX` in `constants.py` (−33..+32) does not
 describe this arm.
 
@@ -712,7 +712,7 @@ search is a lot of conspicuous movement to perform when the user has asked the d
 **Handing the body back.** Every exit of the sweep ends in `move_and_hold` — the hit centres on
 the subject, a miss and a survey `_restore` the seed pose — and `move_and_hold` leaves the body
 with nothing playing (`_current_recording = None`, `_idle_settled`), held "until the next
-play/emotion/idle command". Nobody used to issue that command: on lamp-ac82 (2026-09-14) "Find my
+play/emotion/idle command". Nobody used to issue that command: on lamp-wwww (2026-09-14) "Find my
 keyboard" centred on the keyboard and stayed there until a HAL restart, the same
 `[preempt] dropped recording 'idle' for a direct move` signature gaze had already fixed for its
 speech reacquire. The sweep now calls `tracking/body.py: release_to_idle_later()` after it
@@ -994,7 +994,7 @@ Three further behaviours are worth stating because each was a bug first:
   pans. The cost is a YOLO person pass on those samples, as for any sample with no face.
   The body gaze reasons about is the **nearest** person box — the tallest one near enough to be the
   asker, the same `_pick_nearest` rule look-aim and the search use — not `detect()`'s most confident
-  box. On lamp-4ace (2026-10-05 13:48:51) the user's 30% box at confidence 0.78 lost to a co-worker's
+  box. On lamp-xxxx (2026-10-05 13:48:51) the user's 30% box at confidence 0.78 lost to a co-worker's
   4% box at 0.83, so the user's clipped torso never started the climb. The candidates come from the
   local YOLO only (`detect_candidates`), never the remote YOLO-World fallback `detect()` has: with
   `HAL_TRACKING_DETECT_LOCAL=false` or no local weights, gaze sees no body at all — no climb and no
@@ -1011,7 +1011,7 @@ Three further behaviours are worth stating because each was a bug first:
 - **The hold ends with the utterance.** A speech-triggered reacquire points the lamp with
   `move_and_hold`, which drops whatever recording was playing and sets `_idle_settled` — correct
   for the utterance, wrong afterwards, because nothing else re-arms idle. The lamp simply stopped
-  moving and stayed frozen until a HAL restart (measured on lamp-0c89 03/09/2026: `[preempt]
+  moving and stayed frozen until a HAL restart (measured on lamp-yyyy 03/09/2026: `[preempt]
   dropped recording 'idle' for a direct move` at 16:23:40, still motionless at 16:25:58, no further
   log). `on_speech_end` now hands the body back with `dispatch(play, idle)` — the same handover the
   tracker does when it ends — and skips it when tracking, hold/zero mode or a scene owns the body,

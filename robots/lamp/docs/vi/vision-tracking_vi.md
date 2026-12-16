@@ -78,8 +78,8 @@ Camera chạy **1280×720**. Mọi thành phần vision nặng — ViT tracker v
 | Path | Detector | Khi nào | Tốc độ (A523) |
 |------|----------|---------|---------------|
 | 0 | **YuNet** face detector (`face_detection_yunet_2023mar.onnx`) | target ∈ {`face`, `human face`, `khuôn mặt`, `mặt`} | ~30 ms |
-| 1 | **Local YOLOv8n** (COCO classes, `yolov8n.pt`, imgsz=448) | target map tới một COCO class | ~310–530 ms, trung vị ~360 ms (đo trên lamp-0c89, input 1280x720) |
-| 2 | **Remote YOLOWorld** open-vocab (`{DL_BACKEND_URL}/detect/yoloworld`) | target không thuộc COCO, hoặc local miss (fallback) | **~0.55 s trung vị** (min 334 ms, p90 1.1 s, max 2.0 s; n=49 trên lamp-0c89) |
+| 1 | **Local YOLOv8n** (COCO classes, `yolov8n.pt`, imgsz=448) | target map tới một COCO class | ~310–530 ms, trung vị ~360 ms (đo trên lamp-yyyy, input 1280x720) |
+| 2 | **Remote YOLOWorld** open-vocab (`{DL_BACKEND_URL}/detect/yoloworld`) | target không thuộc COCO, hoặc local miss (fallback) | **~0.55 s trung vị** (min 334 ms, p90 1.1 s, max 2.0 s; n=49 trên lamp-yyyy) |
 
 - COCO không có class hand/face, nên `hand`/`face` cố ý rơi xuống YuNet/YOLOWorld thay vì map tới `person` (vốn khóa vào toàn thân).
 - Khi local-YOLO miss, code fallback về remote YOLOWorld, **throttle** tối đa một lần mỗi `REMOTE_FALLBACK_MIN_INTERVAL` (2.0 s) để một target thật sự không thể thấy không gọi remote mỗi lần redetect.
@@ -334,7 +334,7 @@ Camera section hiển thị:
 - `ultralytics` — inference local YOLOv8n
 - `vittrack.onnx`, `yolov8n.pt`, `face_detection_yunet_2023mar.onnx` — đã check vào `hal/drivers/tracking/models/`, nên deploy là một lệnh rsync và thiết bị không cần internet lúc boot.
 
-> **Đừng export YOLO sang ONNX để tăng tốc.** Đã thử và đã revert. Đo trên lamp-0c89 ở imgsz 448, xen kẽ: `.pt` qua torch 310/360/427/526 ms (min/p50/p90/max, n=25) so với `.onnx` qua onnxruntime 179/245/561/607 ms — ONNX thắng trung vị, thua phần đuôi, và lần đo tuần tự đầu tiên cho kết quả ngược lại. Tranh chấp CPU với camera/voice/servo loop của HAL trên 4 nhân át mất chênh lệch. Nó cũng không tiết kiệm dependency nào (`ultralytics` vẫn kéo torch và chính nó là thứ nạp `.onnx`), trong khi tốn 6 MB và nướng cứng `_LOCAL_IMGSZ` vào bản export.
+> **Đừng export YOLO sang ONNX để tăng tốc.** Đã thử và đã revert. Đo trên lamp-yyyy ở imgsz 448, xen kẽ: `.pt` qua torch 310/360/427/526 ms (min/p50/p90/max, n=25) so với `.onnx` qua onnxruntime 179/245/561/607 ms — ONNX thắng trung vị, thua phần đuôi, và lần đo tuần tự đầu tiên cho kết quả ngược lại. Tranh chấp CPU với camera/voice/servo loop của HAL trên 4 nhân át mất chênh lệch. Nó cũng không tiết kiệm dependency nào (`ultralytics` vẫn kéo torch và chính nó là thứ nạp `.onnx`), trong khi tốn 6 MB và nướng cứng `_LOCAL_IMGSZ` vào bản export.
 - `requests` (đã có trong project)
 - **YOLOWorld API** — DL backend tại `{DL_BACKEND_URL}/detect/yoloworld` (chỉ open-vocab fallback)
 
@@ -635,7 +635,7 @@ lại toàn bộ cung cho từng tầng. `distribute_pitch` phân bổ theo tầ
 gì trong đó biết về thăng bằng của cả cánh tay.
 
 Nửa trên của vòng bị kẹp theo `WRIST_PITCH_MIN`: khi nghỉ ở khoảng −73 thì chỉ còn ~16 độ headroom, ít
-hơn 25 độ mà vòng nhìn cần. Đo trên lamp-ac82 ngày 2026-09-09, `wrist_pitch` đạt −89.6 khi lên và −16.6
+hơn 25 độ mà vòng nhìn cần. Đo trên lamp-wwww ngày 2026-09-09, `wrist_pitch` đạt −89.6 khi lên và −16.6
 khi xuống mà không hề kẹt, nên `PITCH_TRAVEL_MIN/MAX` trong `constants.py` (−33..+32) không mô tả đúng
 cánh tay này.
 
@@ -707,7 +707,7 @@ là rất nhiều chuyển động lộ liễu để thực hiện khi người 
 **Trả body về idle.** Mọi đường ra của lượt quét đều kết thúc bằng `move_and_hold` — hit thì canh
 giữa đối tượng, miss và survey thì `_restore` về pose seed — và `move_and_hold` để body không phát
 gì (`_current_recording = None`, `_idle_settled`), giữ "cho tới lệnh play/emotion/idle kế tiếp".
-Trước đây không ai gửi lệnh đó: trên lamp-ac82 (2026-09-14) "Find my keyboard" canh giữa bàn phím
+Trước đây không ai gửi lệnh đó: trên lamp-wwww (2026-09-14) "Find my keyboard" canh giữa bàn phím
 rồi đứng yên tới khi restart HAL, đúng dấu hiệu `[preempt] dropped recording 'idle' for a direct
 move` mà gaze đã sửa cho reacquire theo giọng nói. Lượt quét giờ gọi
 `tracking/body.py: release_to_idle_later()` sau khi nhả quyền sở hữu servo: tìm thấy thì giữ hướng
@@ -991,7 +991,7 @@ Ba hành vi nữa đáng nói ra vì cái nào cũng từng là một con bug:
   mọi mẫu không có mặt.
   Thân người mà gaze xét là box người **gần nhất** — box cao nhất trong số các box đủ gần để là người
   đang nói, cùng quy tắc `_pick_nearest` mà look-aim và search dùng — chứ không phải box có độ tin cậy
-  cao nhất của `detect()`. Trên lamp-4ace (05/10/2026 13:48:51), box 30% của user với độ tin cậy 0.78
+  cao nhất của `detect()`. Trên lamp-xxxx (05/10/2026 13:48:51), box 30% của user với độ tin cậy 0.78
   đã thua box 4% của một đồng nghiệp với 0.83, nên phần thân bị cắt của user không bao giờ kích hoạt
   leo tìm. Các box ứng viên chỉ lấy từ YOLO cục bộ (`detect_candidates`), không bao giờ dùng phương án
   dự phòng YOLO-World từ xa như `detect()`: với `HAL_TRACKING_DETECT_LOCAL=false` hoặc không có weights
@@ -1008,7 +1008,7 @@ Ba hành vi nữa đáng nói ra vì cái nào cũng từng là một con bug:
   sai. User được đo là *đang nhìn đi chỗ khác* là một kết luận khác (`skip`) và không bao giờ repoint.
 - **Hold kết thúc cùng câu nói.** Reacquire do speech kích hoạt ngắm đèn bằng `move_and_hold`,
   hàm này bỏ recording đang phát và set `_idle_settled` — đúng cho lúc đang nói, sai sau khi nói
-  xong, vì không ai bật lại idle nữa. Đèn đứng im luôn cho tới khi restart HAL (đo trên lamp-0c89
+  xong, vì không ai bật lại idle nữa. Đèn đứng im luôn cho tới khi restart HAL (đo trên lamp-yyyy
   03/09/2026: `[preempt] dropped recording 'idle' for a direct move` lúc 16:23:40, tới 16:25:58 vẫn
   bất động, không thêm dòng log nào). `on_speech_end` giờ trả body về bằng `dispatch(play, idle)` —
   đúng cách tracker bàn giao khi nó kết thúc — và bỏ qua khi tracking, hold/zero mode hoặc scene
