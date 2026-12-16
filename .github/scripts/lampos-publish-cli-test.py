@@ -143,6 +143,18 @@ class CliTests(unittest.TestCase):
         pinned = json.loads((SOURCE / "os/deploy/product/models.json").read_text())["models"]
         self.assertTrue(pinned)
         self.assertEqual(manifest["models"], pinned)
+        variants = json.loads((SOURCE / "os/deploy/image/shipped.json").read_bytes())["variants"]
+        journal = {
+            "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
+            "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+            "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
+            "/usr/local/libexec/pai-journal-keep",
+        }
+        self.assertEqual({(f["variant"], f["path"]) for f in manifest["image"]},
+                         {(v, path) for v in variants for path in journal})
+        for entry in manifest["image"]:
+            if entry["path"].endswith("zz-lamp-journal.conf"):
+                self.assertIn("ForwardToSyslog=no", entry["text"].splitlines())
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
     def test_real_excluded_artifact_tampering_refuses_before_execution(self):
