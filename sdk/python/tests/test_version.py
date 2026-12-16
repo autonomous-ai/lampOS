@@ -93,7 +93,6 @@ def test_every_install_line_and_the_start_script_name_one_kit():
     dev = HERE.parent
     pin = r"physical-ai-sdk(?:\[check\])?==(0\.1\.\d+(?:rc\d+)?)"
     pages = {
-        "../README.md": 1,
         "README.md": 1,
         "AGENTS.md": 1,
         "guide/python-setup.md": 5,
@@ -103,6 +102,10 @@ def test_every_install_line_and_the_start_script_name_one_kit():
     found = {page: re.findall(pin, (dev / page).read_text()) for page in pages}
     for page, count in pages.items():
         assert len(found[page]) == count, (page, found[page])
+    # The hand-written front page can use the unpinned public install command.
+    front_pins = re.findall(pin, (dev.parent / "README.md").read_text())
+    if front_pins:
+        found["../README.md"] = front_pins
     found["examples"] = re.findall(r"`physical-ai-sdk` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text())
     found["start.sh"] = re.findall(r"^ +version=(0\.1\.\d+(?:rc\d+)?)$", (dev / "start.sh").read_text(), re.M)
     assert all(found.values()), found
