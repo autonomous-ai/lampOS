@@ -1,5 +1,8 @@
 # The lamp's experience eval (first builder, 30 Nov 2026)
 
+The voice-arm reader accepts receipts saved under the former repository name
+and preserves their original bytes. New receipts use `autonomous-ai/physical-ai`.
+
 Scoring and recording were corrected on 1 Dec 2026 (`experience-score/2`).
 The pre-change files are retained as `*.before-tests-0500`. This is local tooling;
 no device run is needed to rescore saved evidence.

@@ -99,6 +99,18 @@ class ReceiptTests(unittest.TestCase):
         for world in (False, True):
             self.assertEqual(arm.receipt(candidate(world)), candidate(world))
 
+    def test_session_loads_a_kept_receipt_from_before_the_repository_rename(self):
+        original = {**candidate(), 'repo': 'autonomous-ai/lampOS'}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'receipt.json'
+            data = json.dumps(original).encode()
+            path.write_bytes(data)
+            with patch.object(arm, 'ancestry') as check:
+                session = arm.Session(path)
+            check.assert_called_once_with(original, arm.REPO)
+            self.assertEqual(session.candidate, original)
+            self.assertEqual(path.read_bytes(), data)
+
     def test_strict_schema_and_hashes(self):
         changes = [lambda v: v.update(schema='core-loop-build/1'),
                    lambda v: v.update(repo='other/lampOS'), lambda v: v.update(pr=True),

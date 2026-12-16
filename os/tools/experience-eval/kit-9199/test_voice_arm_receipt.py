@@ -33,6 +33,7 @@ class ReceiptWriterTests(unittest.TestCase):
                 self.assertEqual(value['sha256']['lamp-voice'],hashlib.sha256(binary.read_bytes()).hexdigest())
                 self.assertEqual(value['artifact_id'],123);self.assertEqual(value['pr'],9216)
                 original=(root/'receipt.json').read_bytes()
+                self.assertEqual(json.loads(original)['repo'], 'autonomous-ai/physical-ai')
                 with self.assertRaises(FileExistsError):self.write(root)
                 self.assertEqual((root/'receipt.json').read_bytes(),original)
             self.assertTrue(all(c.args[0][0]=='git' for c in run.call_args_list))
