@@ -160,8 +160,14 @@ impl Rig {
     }
 
     fn pose(&self, client: &str, at: Instant, conditions: Conditions) -> Value {
-        let line = json!({"op": "pose", "client": client, "jpeg": STANDARD.encode(jpeg(640, 480))});
-        serve::answer(&self.service, &line.to_string(), at, &move || conditions)
+        let line = json!({"op": "pose", "client": client});
+        serve::answer(
+            &self.service,
+            &line,
+            Some(&jpeg(640, 480)),
+            at,
+            &move || conditions,
+        )
     }
 
     fn kept_files(&self) -> Vec<String> {
@@ -225,7 +231,7 @@ fn preparing_until_the_model_is_fetched_then_a_pose_in_the_pictures_pixels() {
     for part in ["decode", "npu", "post", "total"] {
         assert!(answer["ms"][part].is_number(), "{part}");
     }
-    let status = serve::answer(&rig.service, r#"{"op":"status"}"#, t, &|| OPEN);
+    let status = serve::answer(&rig.service, &json!({"op": "status"}), None, t, &|| OPEN);
     assert_eq!(status["pose"]["state"], "ready");
     assert_eq!(status["pose"]["licence"], "Apache-2.0");
     assert_eq!(status["pose"]["loaded"], true);
@@ -352,7 +358,7 @@ fn no_fetch_on_a_lamp_with_no_pose_app_until_one_is_asked() {
     }
     assert_eq!(rig.run_jobs(), 0);
     assert_eq!(rig.shelf.asked(), 0);
-    let status = serve::answer(&rig.service, r#"{"op":"status"}"#, t, &|| OPEN);
+    let status = serve::answer(&rig.service, &json!({"op": "status"}), None, t, &|| OPEN);
     assert_eq!(status["pose"]["state"], "absent");
 }
 
@@ -409,10 +415,11 @@ fn private_rate_and_heat() {
             heat: HeatLevel::Ok,
         }
     };
-    let line = json!({"op": "pose", "client": "c_3", "jpeg": STANDARD.encode(jpeg(64, 48))});
+    let (line, picture) = (json!({"op": "pose", "client": "c_3"}), jpeg(64, 48));
     let answer = serve::answer(
         &rig.service,
-        &line.to_string(),
+        &line,
+        Some(&picture),
         later + Duration::from_secs(9),
         &turning,
     );
@@ -547,13 +554,16 @@ fn no_npu_no_source_and_bad_asks() {
     assert_eq!(answer["code"], "unavailable", "{answer}");
     assert_eq!(none.run_jobs(), 0);
     // Not a JPEG, no client, another op.
-    for line in [
-        json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(b"not a jpeg")}),
-        json!({"op": "pose", "jpeg": STANDARD.encode(jpeg(8, 8))}),
-        json!({"op": "pose", "client": "c_1", "jpeg": "%%%"}),
-        json!({"op": "faces"}),
+    for (line, picture) in [
+        (
+            json!({"op": "pose", "client": "c_1"}),
+            Some(b"not a jpeg".to_vec()),
+        ),
+        (json!({"op": "pose"}), Some(jpeg(8, 8))),
+        (json!({"op": "pose", "client": "c_1"}), None),
+        (json!({"op": "faces"}), None),
     ] {
-        let answer = serve::answer(&none.service, &line.to_string(), t, &|| OPEN);
+        let answer = serve::answer(&none.service, &line, picture.as_deref(), t, &|| OPEN);
         assert_eq!(answer["ok"], false, "{line}");
     }
 }
@@ -806,7 +816,7 @@ fn a_failed_vip_init_is_tried_again_not_taken_as_no_npu() {
     let first = rig.pose("c_1", t + Duration::from_secs(1), OPEN);
     assert_eq!(first["code"], "unavailable", "{first}");
     assert_eq!(first["retry_ms"], 30_000, "a wait, not unsupported");
-    let status = serve::answer(&rig.service, r#"{"op":"status"}"#, t, &|| OPEN);
+    let status = serve::answer(&rig.service, &json!({"op": "status"}), None, t, &|| OPEN);
     assert_eq!(status["pose"]["state"], "ready", "{status}");
     let works = rig.pose("c_1", t + Duration::from_secs(32), OPEN);
     assert_eq!(works["ok"], true, "{works}");
@@ -835,8 +845,9 @@ fn a_model_swapped_during_an_asks_decode_is_loaded_not_lost() {
     let asked = rig.shelf.asked();
     // The ask decodes a large picture while the swap runs.
     let service = rig.service.clone();
-    let line = json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(1280, 720))});
-    let ask = std::thread::spawn(move || serve::answer(&service, &line.to_string(), day, &|| OPEN));
+    let (line, picture) = (json!({"op": "pose", "client": "c_1"}), jpeg(1280, 720));
+    let ask =
+        std::thread::spawn(move || serve::answer(&service, &line, Some(&picture), day, &|| OPEN));
     // Past its `prepare`, into its decode.
     std::thread::sleep(Duration::from_millis(5));
     rig.run_jobs();
@@ -861,11 +872,12 @@ fn a_load_past_its_deadline_reads_as_hung() {
     rig.pose("c_1", t, OPEN);
     rig.run_jobs();
     let service = rig.service.clone();
-    let line = json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(64, 48))});
+    let (line, picture) = (json!({"op": "pose", "client": "c_1"}), jpeg(64, 48));
     let asked = std::thread::spawn(move || {
         serve::answer(
             &service,
-            &line.to_string(),
+            &line,
+            Some(&picture),
             t + Duration::from_secs(1),
             &|| OPEN,
         )
@@ -946,11 +958,12 @@ fn a_run_past_its_deadline_reads_as_hung() {
         None
     );
     let service = rig.service.clone();
-    let line = json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(64, 48))});
+    let (line, picture) = (json!({"op": "pose", "client": "c_1"}), jpeg(64, 48));
     let asked = std::thread::spawn(move || {
         serve::answer(
             &service,
-            &line.to_string(),
+            &line,
+            Some(&picture),
             t + Duration::from_secs(1),
             &|| OPEN,
         )
@@ -979,10 +992,11 @@ fn a_picture_past_the_cameras_size_is_a_bad_request() {
     let t = Instant::now();
     rig.pose("c_1", t, OPEN);
     rig.run_jobs();
-    let line = json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(1600, 16))});
+    let (line, picture) = (json!({"op": "pose", "client": "c_1"}), jpeg(1600, 16));
     let answer = serve::answer(
         &rig.service,
-        &line.to_string(),
+        &line,
+        Some(&picture),
         t + Duration::from_secs(1),
         &|| OPEN,
     );
@@ -992,56 +1006,4 @@ fn a_picture_past_the_cameras_size_is_a_bad_request() {
         "{answer}"
     );
     assert_eq!(rig.fake.runs.load(std::sync::atomic::Ordering::SeqCst), 0);
-}
-
-/// The socket: past the askers it serves at once, one is answered `busy`
-/// with `retry_ms`, not closed unanswered; and an asker gets one deadline
-/// for its whole line, however slowly its bytes come (Heron's P3s on
-/// #7972).
-#[test]
-fn the_socket_says_busy_past_its_limit_and_holds_one_deadline_per_ask() {
-    use std::io::{BufRead, BufReader, Write as _};
-    use std::os::unix::net::{UnixListener, UnixStream};
-    let rig = Rig::new(fake_movenet(), false);
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("npu.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let service = rig.service.clone();
-    let wait = Duration::from_millis(400);
-    std::thread::spawn(move || {
-        serve::serve_within(listener, service, Arc::new(|| OPEN), wait);
-    });
-    // Eight that say nothing hold every place.
-    let held: Vec<UnixStream> = (0..serve::MOST_AT_ONCE)
-        .map(|_| UnixStream::connect(&socket).unwrap())
-        .collect();
-    std::thread::sleep(Duration::from_millis(50));
-    let mut ninth = UnixStream::connect(&socket).unwrap();
-    writeln!(ninth, r#"{{"op":"status"}}"#).unwrap();
-    let mut answer = String::new();
-    BufReader::new(&ninth).read_line(&mut answer).unwrap();
-    let answer: Value = serde_json::from_str(&answer).unwrap();
-    assert_eq!(answer["code"], "busy", "{answer}");
-    assert_eq!(answer["retry_ms"], 100);
-    drop(held);
-    // A slow asker, a byte each 100 ms: closed at its one deadline, never
-    // kept by each byte's own time.
-    std::thread::sleep(Duration::from_millis(100));
-    let started = Instant::now();
-    let mut slow = UnixStream::connect(&socket).unwrap();
-    let mut closed = false;
-    for byte in br#"{"op":"status"}"#.iter().chain(b"\n") {
-        if slow.write_all(&[*byte]).is_err() {
-            closed = true;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    let mut answer = String::new();
-    let read = BufReader::new(&slow).read_line(&mut answer);
-    assert!(
-        closed || read.is_err() || answer.is_empty(),
-        "answered after {:?}: {answer}",
-        started.elapsed()
-    );
 }

@@ -119,6 +119,8 @@ mod arrival;
 pub use arrival::*;
 mod attachments;
 pub use attachments::*;
+mod npu_calls;
+pub use npu_calls::*;
 mod skill_ask;
 pub use skill_ask::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
