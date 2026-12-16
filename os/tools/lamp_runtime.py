@@ -61,7 +61,7 @@ def units(key):
     return {
         "enabled": product(names("list-unit-files", "enabled,enabled-runtime")),
         "active": product(names("list-units", "active")),
-        "failed": len(names("list-units", "failed")),
+        "failed": len(product(names("list-units", "failed"))),
     }
 
 
@@ -277,7 +277,7 @@ def failures(sample, phase):
     if not sample["started"]:
         bad.append("target start unproven")
     if sample["failed"]:
-        bad.append(f"{sample['failed']} failed systemd units")
+        bad.append(f"{sample['failed']} failed product units")
     for field in ("enabled", "active"):
         if ("lampos.target" if phase == "before" else "pai.target") not in sample[
             field

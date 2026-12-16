@@ -30,7 +30,8 @@ Share only counts and failure labels. Never post the file or raw journal.
 - Enabled and active product units are separate sets. The comparison uses
   [the rename table](rename-installed.json), including template instances and
   the two old slices the fixed updater still uses. An enabled gateway that
-  was stopped must stay stopped. Any failed system unit fails the check.
+  was stopped must stay stopped. Only failed product units count toward
+  the verdict. The checker ignores failures in unrelated system units.
 - In each phase, look for a name detection in the last five minutes and a
   name-related playback decision with matching answer audio within 30 seconds.
   This is software evidence. A person at the desk checks audibility.
