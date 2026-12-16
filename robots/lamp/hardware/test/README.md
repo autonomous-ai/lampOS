@@ -210,7 +210,7 @@ sudo python3 ring-check.py               # a set-up lamp: the ten colours, 4 s e
 sudo python3 ring-check.py --within 2    # a stricter bound
 ```
 
-- **The bound:** the hardware process's ring check (the hardware lead, #3530, 27 Oct). pai-selftest's ring allows 1 s (`DRAWN_WITHIN` in `crates/selftest/src/ring.rs`); on lamp-29e7 on 7071 it failed three runs in a row with colours late.
+- **The bound:** the hardware process's ring check (the hardware lead, #3530, 27 Oct). pai-selftest's ring allows 1 s (`DRAWN_WITHIN` in `crates/selftest/src/ring.rs`); on lamp-ssss on 7071 it failed three runs in a row with colours late.
 - **How:**
   - The script requests each of the ten colours on `light/test` at level 3 every second. It sends the earlier `lamp_msgs/Light` type. The current `pai-selftest` uses `pai_msgs/Light`.
   - It is seen on `light/drawn`, from the ring owner's own write receipts.
