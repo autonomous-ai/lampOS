@@ -178,7 +178,7 @@ impl Job {
         self.baseline.install(root, build, &mut next)?;
         host::programs::verify(root, build)?;
         approved(config, channel, records, self.release.as_bytes())?;
-        let (steps, backs) = super::skills::plan(root, &bundle, &mut next)?;
+        let (steps, backs) = super::skills::plan(root, &bundle, &build.settings, &mut next)?;
         self.baseline.save_launcher(root)?;
         self.skills = backs;
         self.skill_scratch_owned = true;
