@@ -9,8 +9,9 @@ use std::{
     path::Path,
 };
 
-// SHA-256s of os/deploy/product at ce53b5ad06^, plus lampOS/deploy/product
-// at 0fc31b4f00 where different. Keep the complete, unnormalized bytes.
+// SHA-256s of os/deploy/product at ce53b5ad06^, plus the product folder of the
+// workspace as it was at 0fc31b4f00 where different. Keep the complete,
+// unnormalized bytes.
 const PINS: &str = include_str!("original-units.txt");
 const BAD: &str = "unverified product unit inventory";
 type Triple = (&'static str, &'static str, &'static str);
