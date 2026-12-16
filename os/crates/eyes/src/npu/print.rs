@@ -18,7 +18,7 @@
 //!   cosine, the likeness differences to everyone known, the checks on the
 //!   other side of a bar, and both paths' times.
 //! - `on`: the NPU's print decides, but the CPU prints the check when the
-//!   NPU fails (any refusal, no socket, a late or malformed answer), and
+//!   NPU fails (any refusal, no pai-npu, a late or malformed answer), and
 //!   when any likeness the check decides by is within [`PRINT_BORDER`] of
 //!   a bar ([`BARS`]): to each person kept, and after a gap to the held
 //!   face's last print (`who::decision_likenesses`). The NPU's largest
@@ -26,11 +26,10 @@
 //!   held face's last print, in memory only, may be the NPU's too, which at
 //!   most doubles that, still under half of it: so no name can differ from
 //!   the CPU's.
-use super::{Breaker, Failure, MOST_TIMES, Mode, exchange, ms, percentile, through};
+use super::{Breaker, Failure, Link, MOST_TIMES, Mode, exchange, ms, percentile, through};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    path::Path,
     time::{Duration, Instant},
 };
 
@@ -112,8 +111,8 @@ pub struct PrintAnswer {
     pub took: Duration,
 }
 
-/// Asks the socket at `socket` for one aligned face's print, within `wait`.
-pub fn ask(socket: &Path, aligned: &[f32], wait: Duration) -> Result<PrintAnswer, Failure> {
+/// Asks `link` for one aligned face's print, within `wait`.
+pub fn ask(link: &Link, aligned: &[f32], wait: Duration) -> Result<PrintAnswer, Failure> {
     let began = Instant::now();
     if aligned.len() != VALUES {
         return Err(Failure::Failed(format!(
@@ -122,7 +121,7 @@ pub fn ask(socket: &Path, aligned: &[f32], wait: Duration) -> Result<PrintAnswer
         )));
     }
     let face = aligned_bytes(aligned).map_err(Failure::Failed)?;
-    let (answer, bytes) = exchange(socket, &ask_line(), &face, wait)?;
+    let (answer, bytes) = exchange(link, &ask_line(), &face, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;

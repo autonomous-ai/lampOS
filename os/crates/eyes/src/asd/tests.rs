@@ -805,9 +805,8 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
 
 #[test]
 fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes() {
-    let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-none-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let asd = Asd::start(see_through_head(), folder.join("faces.sock")).unwrap();
+    let nobody = crate::npu::stand_in::StandIn::nobody(pai_msgs::NpuAsd::NAME);
+    let asd = Asd::start(see_through_head(), nobody.link.clone()).unwrap();
     let began = Instant::now();
     for frame in 0..200u64 {
         asd.offer(Job {
@@ -832,11 +831,6 @@ fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes(
         "offers never wait"
     );
     assert!(asd.verdicts.of(1, 1_000_000 + 199 * FRAME_US).is_none());
-    assert_eq!(
-        std::fs::read_dir(&folder).unwrap().count(),
-        0,
-        "nothing written beside the socket"
-    );
 }
 
 #[test]

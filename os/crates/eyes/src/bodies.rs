@@ -1,5 +1,5 @@
 //! The body in view (`humans/bodies/tracked`, `pai_msgs::Bodies`): MoveNet
-//! on the NPU (pai-npu's `pose` op on the eyes' faces socket) on the
+//! on the NPU (pai-npu's `pose` op on the bus's private call `npu/body`) on the
 //! camera's own frames, for the eyes' presence (a person whose face is out
 //! of view: standing at the desk, a back turned) and the gestures (a wave, a
 //! raised hand). `docs/eyes.md`, "The body in view".
@@ -30,7 +30,6 @@ use crate::picture::{HEIGHT as PICTURE_HEIGHT, Picture, WIDTH as PICTURE_WIDTH};
 use pai_msgs::{Bodies, Body, Keypoint};
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -183,7 +182,7 @@ pub fn said(
     }
 }
 
-/// How long a run's ask may take on pai-npu's socket: a run is about 6 ms
+/// How long a run's ask may take of pai-npu: a run is about 6 ms
 /// on the NPU; past this it is dropped, never waited for.
 pub const WAIT: Duration = Duration::from_millis(300);
 /// A journal line at most this often, with the counts since the last.
@@ -234,7 +233,7 @@ pub fn back_off(retry: Option<Duration>, in_a_row: u32) -> Duration {
 }
 
 /// The count [`back_off`] doubles by, after a failure: one more for one with
-/// no wait said (a timeout, a socket gone, an `unavailable` with no retry);
+/// no wait said (a timeout, no pai-npu on the bus, an `unavailable` with no retry);
 /// none for a refusal that says how long to wait (`preparing`, `rate`,
 /// `busy`): pai-npu answered, so the failures after it start again from 1 s.
 /// Twelve `preparing` while MoveNet is fetched, then one slow first load,
@@ -287,10 +286,10 @@ pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) 
 }
 
 impl Worker {
-    /// The thread, asking pai-npu at `socket` and saying each run on the
-    /// bus the environment names; none when the bus is off or can't be used
-    /// (said once).
-    pub fn start(socket: PathBuf) -> Option<Self> {
+    /// The thread, asking pai-npu on `link` (`npu/body`) and saying each
+    /// run on the bus the environment names; none when the bus is off or
+    /// can't be used (said once).
+    pub fn start(link: crate::npu::Link) -> Option<Self> {
         if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -311,7 +310,7 @@ impl Worker {
         let told = shared.clone();
         std::thread::Builder::new()
             .name("bodies".to_owned())
-            .spawn(move || run(&socket, out, taken, &told))
+            .spawn(move || run(&link, out, taken, &told))
             .map_err(|error| eprintln!("pai-eyes: the body's thread: {error}"))
             .ok()?;
         eprintln!(
@@ -356,7 +355,7 @@ impl Worker {
 /// The thread: each frame made MoveNet's input, asked of pai-npu and said;
 /// a sure body and any wait after a failure told to the looks (`shared`).
 fn run(
-    socket: &std::path::Path,
+    link: &crate::npu::Link,
     mut out: pai_bus::Publisher,
     jobs: mpsc::Receiver<Job>,
     shared: &Shared,
@@ -375,7 +374,7 @@ fn run(
         match made
             .map_err(|why| (crate::npu::Failure::Failed(why), None))
             .and_then(|input| {
-                crate::npu::ask_pose(socket, &input.rgb, WAIT).map(|pose| (input, pose))
+                crate::npu::ask_pose(link, &input.rgb, WAIT).map(|pose| (input, pose))
             }) {
             Ok((input, pose)) => {
                 in_a_row = 0;
@@ -432,6 +431,7 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn a_frame_is_fitted_centred_and_its_points_go_back_to_shares_of_it() {
@@ -600,29 +600,24 @@ mod tests {
                 crate::bus_out::SOURCE,
             )
             .unwrap();
-        let socket = root.join("faces.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for (n, stream) in listener.incoming().enumerate() {
-                let Ok(stream) = stream else { continue };
-                let mut reader = BufReader::new(&stream);
-                let mut line = String::new();
-                let mut input = vec![0u8; 3 * SIDE * SIDE];
-                if reader.read_line(&mut line).is_err() || reader.read_exact(&mut input).is_err() {
-                    continue;
-                }
+        let asks = std::sync::atomic::AtomicUsize::new(0);
+        let stand_in = crate::npu::stand_in::StandIn::serving(
+            pai_msgs::NpuBody::NAME,
+            move |_, input| {
+                assert_eq!(input.len(), 3 * SIDE * SIDE);
+                let n = asks.fetch_add(1, Ordering::Relaxed);
                 let answer = if n < 12 {
-                    r#"{"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}"#
+                    serde_json::json!({"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000})
                 } else {
                     std::thread::sleep(WAIT + Duration::from_millis(200));
-                    r#"{"ok":true,"op":"pose","bytes":0,"model":"m","pose":null}"#
+                    serde_json::json!({"ok":true,"op":"pose","bytes":0,"model":"m","pose":null})
                 };
-                let _ = writeln!(&stream, "{answer}");
-            }
-        });
+                crate::npu::stand_in::Reply::Answer(answer, Vec::new())
+            },
+        );
         let shared = Arc::new(Shared::default());
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
-        let (told, asked) = (shared.clone(), socket.clone());
+        let (told, asked) = (shared.clone(), stand_in.link.clone());
         let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
         let picture = Picture {
             planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],

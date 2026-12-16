@@ -1,9 +1,11 @@
-//! `PAI_EYES_NPU` with stand-ins for the NPU: the switch, the socket's
-//! contract as pai-npu's `faces` speaks it, the decode (the same as the
-//! CPU's), the shadow agreement's sums, the fallback and a private lamp.
+//! `PAI_EYES_NPU` with stand-ins for the NPU: the switch, the call's
+//! contract as pai-npu's `npu/faces` speaks it (#10152), the decode (the
+//! same as the CPU's), the shadow agreement's sums, the fallback and a
+//! private lamp.
+use super::stand_in::{Reply, StandIn, refusal};
 use super::*;
 use std::{
-    os::unix::net::UnixListener,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -148,38 +150,25 @@ fn tensors_of_another_shape_or_size_are_refused() {
     assert!(outputs_of(&described, &bytes).is_err());
 }
 
-/// A stand-in for pai-npu's `faces` socket: checks each ask as the real
-/// one does and answers with `answer`; the frames it was sent.
+/// A stand-in for pai-npu's `npu/faces`: checks each ask as the real one
+/// does and answers with `answer`; the frames it was sent.
 fn stand_in(
-    dir: &Path,
     answer: impl Fn() -> (Value, Vec<u8>) + Send + 'static,
-) -> (PathBuf, Arc<Mutex<Vec<Vec<u8>>>>) {
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+) -> (StandIn, Arc<Mutex<Vec<Vec<u8>>>>) {
     let frames = Arc::new(Mutex::new(Vec::new()));
     let kept = frames.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            assert_eq!(asked, ask_line());
-            assert_eq!(
-                asked,
-                json!({"op": "faces", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": 245_760})
-            );
-            let mut frame = vec![0u8; 245_760];
-            reader.read_exact(&mut frame).unwrap();
-            kept.lock().unwrap().push(frame);
-            let (line, bytes) = answer();
-            let mut writer = &stream;
-            writeln!(writer, "{line}").unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+        assert_eq!(asked, &ask_line());
+        assert_eq!(
+            asked,
+            &json!({"op": "faces", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": 245_760})
+        );
+        assert_eq!(frame.len(), 245_760);
+        kept.lock().unwrap().push(frame.to_vec());
+        let (line, bytes) = answer();
+        Reply::Answer(line, bytes)
     });
-    (socket, frames)
+    (stand_in, frames)
 }
 
 #[test]
@@ -194,41 +183,25 @@ fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
     said.as_object_mut().unwrap().remove(NEXT_MS);
     said.as_object_mut().unwrap().remove(SHARES);
     assert_eq!(said, ask_line());
-    // Through the socket: the line as it is read.
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+    // Through the call: the line as it is read.
     let lines = Arc::new(Mutex::new(Vec::new()));
     let kept = lines.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let mut frame = vec![0u8; 245_760];
-            reader.read_exact(&mut frame).unwrap();
-            kept.lock()
-                .unwrap()
-                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
-            let (tensors, bytes) = as_npu_sends(&nothing());
-            let mut writer = &stream;
-            writeln!(
-                writer,
-                "{}",
-                json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()})
-            )
-            .unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+        assert_eq!(frame.len(), 245_760);
+        kept.lock().unwrap().push(asked.clone());
+        let (tensors, bytes) = as_npu_sends(&nothing());
+        Reply::Answer(
+            json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()}),
+            bytes,
+        )
     });
+    let socket = stand_in.link.clone();
     let picture = picture();
     assert!(ask_next(&socket, &picture, Duration::from_secs(5), Some(240)).is_ok());
     assert!(ask(&socket, &picture, Duration::from_secs(5)).is_ok());
     let lines = lines.lock().unwrap();
     assert_eq!(lines[0], ask_line_next(Some(240)));
     assert_eq!(lines[1], ask_line());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -294,38 +267,25 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
     // A slower look must not delay tracking when a person arrives.
     assert_eq!(next_due_in(ms(250), ms(250)), ms(250));
     assert_eq!(next_due_in(ms(600), ms(250)), ms(250));
-    // Through the socket: the asker says the due, and keeps it as the
+    // Through the call: the asker says the due, and keeps it as the
     // answer says.
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
     let lines = Arc::new(Mutex::new(Vec::new()));
     let kept = lines.clone();
     let says = Arc::new(Mutex::new(true));
     let saying = says.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let mut frame = vec![0u8; 245_760];
-            reader.read_exact(&mut frame).unwrap();
-            kept.lock()
-                .unwrap()
-                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
-            let (tensors, bytes) = as_npu_sends(&nothing());
-            let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
-            if *saying.lock().unwrap() {
-                answer[LOOKS_FIRST] = json!(true);
-                // A share: the next look no sooner than 520 ms on.
-                answer[NEXT_AFTER_MS] = json!(520);
-            }
-            let mut writer = &stream;
-            writeln!(writer, "{answer}").unwrap();
-            writer.write_all(&bytes).unwrap();
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+        assert_eq!(frame.len(), 245_760);
+        kept.lock().unwrap().push(asked.clone());
+        let (tensors, bytes) = as_npu_sends(&nothing());
+        let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
+        if *saying.lock().unwrap() {
+            answer[LOOKS_FIRST] = json!(true);
+            // A share: the next look no sooner than 520 ms on.
+            answer[NEXT_AFTER_MS] = json!(520);
         }
+        Reply::Answer(answer, bytes)
     });
+    let socket = stand_in.link.clone();
     let next = NextLook::default();
     let mut asker = faces_asker(socket, Some(next.clone()));
     let picture = picture();
@@ -345,13 +305,11 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
     let said = lines[0][NEXT_MS].as_u64().unwrap();
     assert!((150..=250).contains(&said), "{said}");
     assert_eq!(lines[0][SHARES], true);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
-    let dir = tempfile_dir();
-    let (socket, frames) = stand_in(&dir, || {
+fn the_call_takes_the_pictures_planes_attached_and_its_answer_is_decoded() {
+    let (stand_in, frames) = stand_in(|| {
         let (tensors, bytes) = as_npu_sends(&one_face());
         (
             json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()}),
@@ -359,7 +317,7 @@ fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
         )
     });
     let picture = picture();
-    let answer = ask(&socket, &picture, Duration::from_secs(5)).unwrap();
+    let answer = ask(&stand_in.link, &picture, Duration::from_secs(5)).unwrap();
     assert_eq!(
         answer.faces,
         faces::decode(&one_face(), LEAST_SCORE).unwrap()
@@ -372,45 +330,64 @@ fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
     assert_eq!(sent[0][0], picture.planes[0] as u8);
     assert_eq!(sent[0][2 * plane + 5], picture.planes[2 * plane + 5] as u8);
     assert!(sent[0][240 * 320..plane].iter().all(|value| *value == 0));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn a_refusal_a_missing_socket_and_a_silent_one_each_fail_the_ask() {
-    let dir = tempfile_dir();
-    let (socket, _) = stand_in(&dir, || {
+fn a_refusal_no_lamp_npu_and_a_silent_one_each_fail_the_ask() {
+    let (stand_in, _) = stand_in(|| {
         (
             json!({"ok": false, "code": "private", "why": "the lamp is private"}),
             Vec::new(),
         )
     });
     assert_eq!(
-        ask(&socket, &picture(), Duration::from_secs(5)),
+        ask(&stand_in.link, &picture(), Duration::from_secs(5)),
         Err(Failure::Refused("private".to_owned()))
     );
-    assert!(matches!(
-        ask(&dir.join("none.sock"), &picture(), Duration::from_secs(5)),
-        Err(Failure::Failed(_))
-    ));
-    // A socket that reads the ask and never answers: let go at the wait.
-    let silent = dir.join("silent.sock");
-    let listener = UnixListener::bind(&silent).unwrap();
-    std::thread::spawn(move || {
-        let mut held = Vec::new();
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut sink = vec![0u8; 300_000];
-            let _ = stream.read(&mut sink);
-            held.push(stream);
-        }
-    });
     let began = Instant::now();
     assert!(matches!(
-        ask(&silent, &picture(), Duration::from_millis(150)),
+        ask(
+            &StandIn::nobody(NpuFaces::NAME).link,
+            &picture(),
+            Duration::from_secs(5)
+        ),
         Err(Failure::Failed(_))
     ));
-    assert!(began.elapsed() < Duration::from_secs(2));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert!(began.elapsed() < Duration::from_secs(1), "nobody: at once");
+    // One that takes the ask and never answers: let go at the wait, and
+    // its late answer is never waited for.
+    let silent = StandIn::serving(NpuFaces::NAME, |_, _| Reply::Silent);
+    let began = Instant::now();
+    assert!(matches!(
+        ask(&silent.link, &picture(), Duration::from_millis(150)),
+        Err(Failure::Failed(_))
+    ));
+    let took = began.elapsed();
+    assert!(
+        took >= Duration::from_millis(150) && took < Duration::from_secs(1),
+        "{took:?}"
+    );
+    // An answer without its bytes, or with a size it does not have, or not
+    // an answer at all, is a failure, never a look's faces.
+    for (line, bytes) in [
+        (
+            json!({"ok": true, "op": "faces", "tensors": [], "bytes": 4}),
+            vec![],
+        ),
+        (
+            json!({"ok": true, "op": "faces", "tensors": [], "bytes": 4}),
+            vec![1, 2],
+        ),
+        (json!("not an answer"), vec![]),
+    ] {
+        let odd = StandIn::serving(NpuFaces::NAME, move |_, _| {
+            Reply::Answer(line.clone(), bytes.clone())
+        });
+        assert!(matches!(
+            ask(&odd.link, &picture(), Duration::from_secs(5)),
+            Err(Failure::Failed(_))
+        ));
+    }
 }
 
 fn face(x: f32, y: f32, size: f32, score: f32) -> Face {
@@ -911,45 +888,29 @@ fn on_mesh_falls_back_to_the_cpu_per_face_on_any_failure() {
 }
 
 #[test]
-fn the_mesh_socket_takes_the_crops_bytes_and_its_landmarks_come_back_as_numbers() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+fn the_mesh_call_takes_the_crops_bytes_and_its_landmarks_come_back_as_numbers() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            assert_eq!(
-                asked,
-                json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
-            );
-            let mut crop = vec![0u8; 196_608];
-            reader.read_exact(&mut crop).unwrap();
-            kept.lock().unwrap().push(crop);
-            // Each number an eighth of a pixel times its index, at fl 7.
-            let bytes: Vec<u8> = (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect();
-            let mut writer = &stream;
-            writeln!(
-                writer,
-                "{}",
-                json!({"ok": true, "op": "mesh", "tensors": [{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}], "bytes": bytes.len()})
-            )
-            .unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, crop| {
+        assert_eq!(
+            asked,
+            &json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+        );
+        kept.lock().unwrap().push(crop.to_vec());
+        // Each number an eighth of a pixel times its index, at fl 7.
+        let bytes: Vec<u8> = (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect();
+        Reply::Answer(
+            json!({"ok": true, "op": "mesh", "tensors": [{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}], "bytes": bytes.len()}),
+            bytes,
+        )
     });
+    let socket = stand_in.link.clone();
     let crop = crop();
     let answer = ask_mesh(&socket, &crop, Duration::from_secs(5)).unwrap();
     assert_eq!(answer.landmarks.len(), 1434);
     assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
     assert_eq!(sent.lock().unwrap()[0], crop_bytes(&crop));
     assert_eq!(crop_bytes(&[0.0, 0.5, 1.0, 1.2]), [0, 128, 255, 255]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -962,14 +923,8 @@ fn landmarks_of_another_shape_are_refused() {
     assert!(landmarks_of(described.as_array().unwrap(), &bytes[..100]).is_err());
     let two = json!([described[0], described[0]]);
     assert!(landmarks_of(two.as_array().unwrap(), &bytes).is_err());
-    assert!(
-        ask_mesh(
-            Path::new("/nonexistent/faces.sock"),
-            &[0.0; 10],
-            Duration::from_millis(10)
-        )
-        .is_err()
-    );
+    let nobody = StandIn::nobody(NpuFaces::NAME);
+    assert!(ask_mesh(&nobody.link, &[0.0; 10], Duration::from_millis(10)).is_err());
 }
 
 #[test]
@@ -1250,41 +1205,26 @@ fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
 }
 
 #[test]
-fn the_print_socket_takes_the_aligned_faces_f32_and_its_print_comes_back_of_length_one() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+fn the_print_call_takes_the_aligned_faces_f32_and_its_print_comes_back_of_length_one() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            assert_eq!(
-                asked,
-                json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
-            );
-            let mut face = vec![0u8; 150_528];
-            reader.read_exact(&mut face).unwrap();
-            kept.lock().unwrap().push(face);
-            // 3 and 4 at fl 12 in the first two numbers, the rest 0.
-            let mut values = vec![0i16; 128];
-            values[0] = 3 * 4096 / 8;
-            values[1] = 4 * 4096 / 8;
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-            let mut writer = &stream;
-            writeln!(
-                writer,
-                "{}",
-                json!({"ok": true, "op": "print", "tensors": [{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}], "bytes": bytes.len()})
-            )
-            .unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, face| {
+        assert_eq!(
+            asked,
+            &json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
+        );
+        kept.lock().unwrap().push(face.to_vec());
+        // 3 and 4 at fl 12 in the first two numbers, the rest 0.
+        let mut values = vec![0i16; 128];
+        values[0] = 3 * 4096 / 8;
+        values[1] = 4 * 4096 / 8;
+        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        Reply::Answer(
+            json!({"ok": true, "op": "print", "tensors": [{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}], "bytes": bytes.len()}),
+            bytes,
+        )
     });
+    let socket = stand_in.link.clone();
     let face = aligned_face();
     let answer = print::ask(&socket, &face, Duration::from_secs(5)).unwrap();
     assert_eq!(answer.print.len(), 128);
@@ -1308,7 +1248,6 @@ fn the_print_socket_takes_the_aligned_faces_f32_and_its_print_comes_back_of_leng
     );
     assert!(print::aligned_bytes(&[1.0, f32::NAN]).is_err());
     assert!(print::ask(&socket, &face[..10], Duration::from_secs(1)).is_err());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1398,53 +1337,30 @@ fn answer_for(op: &str, nan: bool) -> (Value, Vec<u8>) {
     )
 }
 
-/// A stand-in pai-npu at `socket` for all three ops, doing what `lamp`
-/// says at each ask; how many asks reached it.
-fn fake_lamp(socket: &Path, lamp: Arc<Mutex<Lamp>>) -> Arc<AtomicUsize> {
-    let listener = UnixListener::bind(socket).unwrap();
+/// A stand-in pai-npu for all three ops, doing what `lamp` says at each
+/// ask; how many asks reached it.
+fn fake_lamp(lamp: Arc<Mutex<Lamp>>) -> (StandIn, Arc<AtomicUsize>) {
     let asks = Arc::new(AtomicUsize::new(0));
-    let counted = asks.clone();
-    std::thread::spawn(move || {
-        let mut held = Vec::new();
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { continue };
-            counted.fetch_add(1, Ordering::SeqCst);
-            let asked = {
-                let mut reader = BufReader::new(&stream);
-                let mut line = String::new();
-                if reader.read_line(&mut line).is_err() {
-                    continue;
-                }
-                let asked: Value = serde_json::from_str(line.trim_end()).unwrap_or(Value::Null);
-                let mut body = vec![0u8; asked["bytes"].as_u64().unwrap_or(0) as usize];
-                let _ = reader.read_exact(&mut body);
-                asked
-            };
-            let op = asked["op"].as_str().unwrap_or("").to_owned();
-            let mut writer = &stream;
-            match *lamp.lock().unwrap() {
-                Lamp::Silent => {
-                    held.push(stream);
-                    continue;
-                }
-                Lamp::Garbage => {
-                    let _ = writeln!(writer, "{{not an answer");
-                }
-                Lamp::Refuses(code) => {
-                    let _ = writeln!(
-                        writer,
-                        "{}",
-                        json!({"ok": false, "code": code, "why": "stand-in"})
-                    );
-                }
-                answers => {
-                    let (line, bytes) = answer_for(&op, answers == Lamp::NotNumbers);
-                    let _ = writeln!(writer, "{line}").and_then(|()| writer.write_all(&bytes));
-                }
+    let mut stand_in = StandIn::nobody(NpuFaces::NAME);
+    serve_lamp(&mut stand_in, lamp, asks.clone());
+    (stand_in, asks)
+}
+
+/// `stand_in` serving as `lamp` says, counting its asks in `asks`.
+fn serve_lamp(stand_in: &mut StandIn, lamp: Arc<Mutex<Lamp>>, asks: Arc<AtomicUsize>) {
+    stand_in.start(move |asked, _| {
+        asks.fetch_add(1, Ordering::SeqCst);
+        let op = asked["op"].as_str().unwrap_or("").to_owned();
+        match *lamp.lock().unwrap() {
+            Lamp::Silent => Reply::Silent,
+            Lamp::Garbage => Reply::Answer(json!("{not an answer"), Vec::new()),
+            Lamp::Refuses(code) => refusal(code),
+            answers => {
+                let (line, bytes) = answer_for(&op, answers == Lamp::NotNumbers);
+                Reply::Answer(line, bytes)
             }
         }
     });
-    asks
 }
 
 /// An ask's wait for a stand-in that answers: long, as a loaded test
@@ -1456,19 +1372,15 @@ const HUNG_WAIT: Duration = Duration::from_millis(150);
 const NO_WAIT: Duration = Duration::from_millis(500);
 const TEST_COOL_OFF: Duration = Duration::from_secs(1);
 
-/// `on` for all three ops against `socket`, with the tests' wait and
+/// `on` for all three ops against `link`, with the tests' wait and
 /// cool-off.
-fn npu_at(socket: &Path) -> Npu {
-    npu_waiting(socket, TEST_WAIT)
+fn npu_at(link: &Link) -> Npu {
+    npu_waiting(link, TEST_WAIT)
 }
 
 /// As `npu_at`, with each ask's `wait`.
-fn npu_waiting(socket: &Path, wait: Duration) -> Npu {
-    let (a, b, c) = (
-        socket.to_path_buf(),
-        socket.to_path_buf(),
-        socket.to_path_buf(),
-    );
+fn npu_waiting(link: &Link, wait: Duration) -> Npu {
+    let (a, b, c) = (link.clone(), link.clone(), link.clone());
     Npu::new(
         Mode::On,
         Box::new(move |p| ask(&a, p, wait)),
@@ -1525,19 +1437,16 @@ fn breakers(npu: &Npu) -> [(u64, u64); 3] {
 
 #[test]
 fn every_op_answers_from_the_npu_when_lamp_npu_does() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
-    let mut npu = npu_at(&socket);
+    let (lamp, _) = fake_lamp(Arc::new(Mutex::new(Lamp::Answers)));
+    let mut npu = npu_at(&lamp.link);
     let (whose, _) = look(&mut npu);
     assert_eq!(whose, [true, true, true]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn with_no_socket_every_op_falls_back_at_once_and_its_breaker_opens() {
-    let dir = tempfile_dir();
-    let mut npu = npu_at(&dir.join("none.sock"));
+fn with_no_lamp_npu_every_op_falls_back_at_once_and_its_breaker_opens() {
+    let nobody = StandIn::nobody(NpuFaces::NAME);
+    let mut npu = npu_at(&nobody.link);
     for _ in 0..5 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false], "each op the CPU's");
@@ -1552,16 +1461,13 @@ fn with_no_socket_every_op_falls_back_at_once_and_its_breaker_opens() {
         ),
         "{line}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn rate_busy_and_private_fall_back_without_opening_a_breaker_and_unavailable_opens_it() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
     let lamp = Arc::new(Mutex::new(Lamp::Refuses("rate")));
-    let asks = fake_lamp(&socket, lamp.clone());
-    let mut npu = npu_at(&socket);
+    let (stand_in, asks) = fake_lamp(lamp.clone());
+    let mut npu = npu_at(&stand_in.link);
     for code in ["rate", "busy", "private"] {
         *lamp.lock().unwrap() = Lamp::Refuses(code);
         for _ in 0..4 {
@@ -1578,16 +1484,13 @@ fn rate_busy_and_private_fall_back_without_opening_a_breaker_and_unavailable_ope
     }
     assert_eq!(breakers(&npu), [(1, 0); 3]);
     assert_eq!(asks.load(Ordering::SeqCst), 36 + 9);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_once_answered() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
     let lamp = Arc::new(Mutex::new(Lamp::Silent));
-    let asks = fake_lamp(&socket, lamp.clone());
-    let mut npu = npu_waiting(&socket, HUNG_WAIT);
+    let (stand_in, asks) = fake_lamp(lamp.clone());
+    let mut npu = npu_waiting(&stand_in.link, HUNG_WAIT);
     // Three looks pay the wait on each op, then no more.
     for _ in 0..3 {
         let (whose, took) = look(&mut npu);
@@ -1619,13 +1522,12 @@ fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_on
     }
     assert_eq!(whose, [true, true, true]);
     assert_eq!(breakers(&npu), [(1, 1); 3]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_probe_that_fails_keeps_the_breaker_open_for_another_cool_off() {
-    let dir = tempfile_dir();
-    let mut npu = npu_at(&dir.join("none.sock"));
+    let nobody = StandIn::nobody(NpuFaces::NAME);
+    let mut npu = npu_at(&nobody.link);
     for _ in 0..3 {
         look(&mut npu);
     }
@@ -1635,16 +1537,13 @@ fn a_probe_that_fails_keeps_the_breaker_open_for_another_cool_off() {
     assert!(took < NO_WAIT, "{took:?}");
     assert!(npu.breaker.is_open(Instant::now()));
     assert_eq!(breakers(&npu), [(1, 0); 3], "the same opening, longer");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_malformed_or_not_a_number_answer_falls_back_for_each_op() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
     let lamp = Arc::new(Mutex::new(Lamp::Garbage));
-    fake_lamp(&socket, lamp.clone());
-    let mut npu = npu_at(&socket);
+    let (stand_in, _) = fake_lamp(lamp.clone());
+    let mut npu = npu_at(&stand_in.link);
     assert_eq!(look(&mut npu).0, [false, false, false]);
     *lamp.lock().unwrap() = Lamp::NotNumbers;
     assert_eq!(look(&mut npu).0, [false, false, false]);
@@ -1652,31 +1551,27 @@ fn a_malformed_or_not_a_number_answer_falls_back_for_each_op() {
     assert_eq!(look(&mut npu).0, [true, true, true]);
     assert_eq!(breakers(&npu), [(0, 0); 3], "two in a row, not three");
     assert_eq!(npu.agreement.failures.get("failed"), Some(&2));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_lamp_npu_stopped_and_restarted_mid_run_is_used_again_after_the_cool_off() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
-    let mut npu = npu_at(&socket);
+    let (mut stand_in, asks) = fake_lamp(Arc::new(Mutex::new(Lamp::Answers)));
+    let mut npu = npu_at(&stand_in.link);
     assert_eq!(look(&mut npu).0, [true, true, true]);
-    // Stopped: its socket gone.
-    std::fs::remove_file(&socket).unwrap();
+    // Stopped: its server gone from the bus.
+    stand_in.halt();
     for _ in 0..4 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false]);
         assert!(took < NO_WAIT, "{took:?}");
     }
     assert_eq!(breakers(&npu), [(1, 0); 3]);
-    // Started again, at the same path.
-    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
+    // Started again, on the same bus.
+    serve_lamp(&mut stand_in, Arc::new(Mutex::new(Lamp::Answers)), asks);
     assert_eq!(look(&mut npu).0, [false, false, false], "still cooling off");
     std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
     assert_eq!(look(&mut npu).0, [true, true, true]);
     assert_eq!(breakers(&npu), [(1, 1); 3]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1772,47 +1667,6 @@ fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
 }
 
 #[test]
-fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() {
-    // A listener that never takes an ask, as a stopped pai-npu: once its
-    // queue is full, a blocking connect would wait for good. Its queue is
-    // one long, as the machine's own longest (4096 on today's Linux, where
-    // std's bind asks for it) would not fill with 400 asks.
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let _listener = {
-        use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
-        let fd = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
-        rustix::net::bind(&fd, &SocketAddrUnix::new(&socket).unwrap()).unwrap();
-        rustix::net::listen(&fd, 1).unwrap();
-        UnixListener::from(fd)
-    };
-    let began = Instant::now();
-    let mut held = Vec::new();
-    let mut refused = 0;
-    for _ in 0..400 {
-        match connect_now(&socket) {
-            Ok(stream) => held.push(stream),
-            Err(_) => refused += 1,
-        }
-    }
-    assert!(refused > 0, "the queue never filled ({} held)", held.len());
-    assert!(
-        began.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        began.elapsed()
-    );
-    // An ask then fails at once too.
-    let began = Instant::now();
-    assert!(matches!(
-        ask(&socket, &picture(), Duration::from_secs(5)),
-        Err(Failure::Failed(_))
-    ));
-    assert!(began.elapsed() < Duration::from_secs(1), "not the 5 s wait");
-    assert!(connect_now(&dir.join("none.sock")).is_err());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
     use crate::who::People;
     let dir = tempfile_dir();
@@ -1883,15 +1737,12 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The body's ask on the faces socket (`humans/bodies/tracked`): pai-npu's
-/// `pose` line and the 192 by 192 input, its answer read: the person's score
-/// and 17 points in the input's pixels, none for `null`, a point off the
-/// input refused.
+/// The body's ask on `npu/body` (`humans/bodies/tracked`): pai-npu's
+/// `pose` line and the 192 by 192 input attached, its answer read: the
+/// person's score and 17 points in the input's pixels, none for `null`, a
+/// point off the input refused.
 #[test]
 fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
     let answers = Arc::new(Mutex::new(vec![
         json!({"ok": true, "op": "pose", "bytes": 0, "model": "m", "pose": {"score": 0.62, "keypoints":
             (0..17).map(|i| json!({"x": 10.0 + f64::from(i), "y": 20.0, "score": 0.5})).collect::<Vec<_>>()}}),
@@ -1902,23 +1753,15 @@ fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
         json!({"ok": false, "code": "unavailable", "why": "no model source is set on this lamp"}),
     ]));
     let given = answers.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            assert_eq!(
-                asked,
-                json!({"op": "pose", "width": 192, "height": 192, "layout": "rgb_interleaved", "bytes": 110_592})
-            );
-            let mut input = vec![0u8; 110_592];
-            reader.read_exact(&mut input).unwrap();
-            let answer = given.lock().unwrap().remove(0);
-            writeln!(&stream, "{answer}").unwrap();
-        }
+    let stand_in = StandIn::serving(NpuBody::NAME, move |asked, input| {
+        assert_eq!(
+            asked,
+            &json!({"op": "pose", "width": 192, "height": 192, "layout": "rgb_interleaved", "bytes": 110_592})
+        );
+        assert_eq!(input.len(), 110_592);
+        Reply::Answer(given.lock().unwrap().remove(0), Vec::new())
     });
+    let socket = stand_in.link.clone();
     let input = vec![0u8; 3 * POSE_SIDE * POSE_SIDE];
     let one = ask_pose(&socket, &input, Duration::from_secs(2)).unwrap();
     let (score, points) = one.person.unwrap();
@@ -1953,36 +1796,23 @@ fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
     assert!(ask_pose(&socket, &input[..10], Duration::from_secs(2)).is_err());
 }
 
-/// A stand-in pai-npu for one op: checks each ask's line and its bytes'
-/// size, keeps the bytes and answers `answer()`.
+/// A stand-in pai-npu on `npu/faces` for one op: checks each ask's line
+/// and its bytes' size, keeps the bytes and answers `answer()`.
 fn stand_in_for(
-    dir: &Path,
     expected: Value,
     size: usize,
     answer: impl Fn() -> (Value, Vec<u8>) + Send + 'static,
-) -> (PathBuf, Arc<Mutex<Vec<Vec<u8>>>>) {
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+) -> (StandIn, Arc<Mutex<Vec<Vec<u8>>>>) {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            assert_eq!(asked, expected);
-            let mut bytes = vec![0u8; size];
-            reader.read_exact(&mut bytes).unwrap();
-            kept.lock().unwrap().push(bytes);
-            let (line, bytes) = answer();
-            let mut writer = &stream;
-            writeln!(writer, "{line}").unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, bytes| {
+        assert_eq!(asked, &expected);
+        assert_eq!(bytes.len(), size);
+        kept.lock().unwrap().push(bytes.to_vec());
+        let (line, bytes) = answer();
+        Reply::Answer(line, bytes)
     });
-    (socket, sent)
+    (stand_in, sent)
 }
 
 /// The gaze's two asks, as pai-npu's `faces::gaze_ask_line` and
@@ -1999,8 +1829,7 @@ fn the_gaze_asks_send_their_bytes_and_read_their_answers() {
         gaze_mesh_ask_line(),
         json!({"op": "gaze_mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
     );
-    let dir = tempfile_dir();
-    let (socket, sent) = stand_in_for(&dir, gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
+    let (stand_in, sent) = stand_in_for(gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
         let bytes: Vec<u8> = [0.25f32, -0.5]
             .iter()
             .flat_map(|n| n.to_le_bytes())
@@ -2013,15 +1842,14 @@ fn the_gaze_asks_send_their_bytes_and_read_their_answers() {
     let patch: Vec<u8> = (0..crate::gaze::PATCH_BYTES)
         .map(|n| (n % 251) as u8)
         .collect();
-    let answer = ask_gaze(&socket, &patch, Duration::from_secs(5)).unwrap();
+    let link = stand_in.link.clone();
+    let answer = ask_gaze(&link, &patch, Duration::from_secs(5)).unwrap();
     assert_eq!(answer.angles, [0.25, -0.5]);
     assert_eq!(sent.lock().unwrap()[0], patch);
     // A patch of another size is never sent.
-    assert!(ask_gaze(&socket, &patch[1..], Duration::from_secs(5)).is_err());
+    assert!(ask_gaze(&link, &patch[1..], Duration::from_secs(5)).is_err());
     assert_eq!(sent.lock().unwrap().len(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
-    let dir = tempfile_dir();
-    let (socket, sent) = stand_in_for(&dir, gaze_mesh_ask_line(), 196_608, || {
+    let (stand_in, sent) = stand_in_for(gaze_mesh_ask_line(), 196_608, || {
         let bytes: Vec<u8> = (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect();
         (
             json!({"ok": true, "op": "gaze_mesh", "tensors": [{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}], "bytes": bytes.len()}),
@@ -2029,21 +1857,21 @@ fn the_gaze_asks_send_their_bytes_and_read_their_answers() {
         )
     });
     let crop = crop();
-    let answer = ask_gaze_mesh(&socket, &crop, Duration::from_secs(5)).unwrap();
+    let link = stand_in.link.clone();
+    let answer = ask_gaze_mesh(&link, &crop, Duration::from_secs(5)).unwrap();
     assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
     assert_eq!(sent.lock().unwrap()[0], crop_bytes(&crop));
     // The gaze's thread sends its crop already bytes: the same ask.
-    let answer = ask_gaze_mesh_bytes(&socket, &crop_bytes(&crop), Duration::from_secs(5)).unwrap();
+    let answer = ask_gaze_mesh_bytes(&link, &crop_bytes(&crop), Duration::from_secs(5)).unwrap();
     assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
     assert_eq!(sent.lock().unwrap()[1], crop_bytes(&crop));
     // A crop of another size is never sent.
-    assert!(ask_gaze_mesh_bytes(&socket, &crop_bytes(&crop)[1..], Duration::from_secs(5)).is_err());
+    assert!(ask_gaze_mesh_bytes(&link, &crop_bytes(&crop)[1..], Duration::from_secs(5)).is_err());
     assert_eq!(sent.lock().unwrap().len(), 2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A gaze answer is two finite angles within a half turn, in 8 bytes, or
-/// it is refused; so is a refusal, a missing socket and a silent one.
+/// it is refused; so is a refusal, no pai-npu on the bus and a silent one.
 #[test]
 fn a_gaze_answer_of_another_shape_or_value_is_refused() {
     let two = |a: f32, b: f32| -> Vec<u8> { [a, b].iter().flat_map(|n| n.to_le_bytes()).collect() };
@@ -2056,33 +1884,28 @@ fn a_gaze_answer_of_another_shape_or_value_is_refused() {
     let patch = vec![0u8; crate::gaze::PATCH_BYTES];
     assert!(matches!(
         ask_gaze(
-            Path::new("/nonexistent/faces.sock"),
+            &StandIn::nobody(NpuFaces::NAME).link,
             &patch,
             Duration::from_millis(10)
         ),
         Err(Failure::Failed(_))
     ));
-    let dir = tempfile_dir();
-    let (socket, _) = stand_in_for(&dir, gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
+    let (stand_in, _) = stand_in_for(gaze_ask_line(), crate::gaze::PATCH_BYTES, || {
         (
             json!({"ok": false, "code": "unavailable", "why": "loading"}),
             Vec::new(),
         )
     });
-    let refused = ask_gaze(&socket, &patch, Duration::from_secs(5)).unwrap_err();
+    let refused = ask_gaze(&stand_in.link, &patch, Duration::from_secs(5)).unwrap_err();
     assert!(
         matches!(&refused, Failure::Refused(code) if code == "unavailable"),
         "{refused:?}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
     // Silent: the ask's wait is all it costs.
-    let dir = tempfile_dir();
-    let socket = dir.join("faces.sock");
-    let _listener = UnixListener::bind(&socket).unwrap();
+    let silent = StandIn::serving(NpuFaces::NAME, |_, _| Reply::Silent);
     let began = Instant::now();
-    assert!(ask_gaze(&socket, &patch, Duration::from_millis(100)).is_err());
+    assert!(ask_gaze(&silent.link, &patch, Duration::from_millis(100)).is_err());
     assert!(began.elapsed() < Duration::from_secs(2));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The gaze is read beside the look only with `,gaze`, `on` and the NPU's

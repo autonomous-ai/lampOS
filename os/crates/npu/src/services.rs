@@ -1,8 +1,14 @@
-//! pai-npu's calls on the bus (#10152): `npu/app`, pai-control's
-//! private call for an app's `pose` (its JPEG attached, `docs/bus.md`,
-//! "Attachments") and `status`; and `npu/faces`. A `pose` or `faces` may
-//! instead reference the current published frame: the fixed reader path is
-//! supplied by this program and never selected by a caller.
+//! pai-npu's calls on the bus (#10152), each a private call, its bytes
+//! attached as a sealed memory file (`docs/bus.md`, "Attachments"):
+//! `npu/app`, pai-control's, for an app's `pose` (its JPEG attached) and
+//! `status`; `npu/faces`, the eyes', for a look's `faces`, `mesh` and
+//! `print` (the picture, crop or aligned face attached, the raw tensors back
+//! attached); `npu/asd`, the eyes', for Light-ASD's two encoders, on a
+//! thread of its own; and `npu/body`, the eyes', for their body (`pose` on
+//! a look's picture fitted into MoveNet's input, attached), on a thread of
+//! its own. A `pose` or `faces` may instead reference the current
+//! published frame: the fixed reader path is supplied by this program and
+//! never selected by a caller.
 use crate::{
     faces, image, serve,
     service::{Conditions, MOST_JPEG_BYTES, Service},
@@ -17,7 +23,7 @@ use pai_eyes::{
     npu,
     picture::Picture,
 };
-use pai_msgs::{ImageRef, NpuApp};
+use pai_msgs::{ImageRef, NpuAsd, NpuBody, NpuFaces, NpuApp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -30,6 +36,8 @@ use std::{
 
 type Check = Arc<dyn Fn() -> Conditions + Send + Sync>;
 type Answer = Result<Value, String>;
+/// A call's answer, and the bytes to attach to it.
+type Attached = (Answer, Option<Vec<u8>>);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -120,6 +128,8 @@ pub fn detect(faces: &faces::Faces, jpeg: &[u8], check: &dyn Fn() -> Conditions)
 enum Endpoint {
     Infer(Arc<Service>),
     Faces(Arc<faces::Faces>),
+    Asd(Arc<faces::Faces>),
+    Body(Arc<faces::Faces>, faces::Pose),
 }
 impl Endpoint {
     /// The answer to one call: the body, as the socket's answer line was
@@ -184,57 +194,119 @@ impl Endpoint {
                     Err(code) => refused(code),
                 })
             }
-            (Self::Faces(f), Ask::Faces { image }, None) => picture(&image)
-                .map_err(String::from)
-                .and_then(|jpeg| detect(f, &jpeg, check)),
+            (Self::Faces(f), Ask::Faces { image }, None) => Ok(match picture(&image) {
+                Ok(jpeg) => match detect(f, &jpeg, check) {
+                    Ok(mut boxes) => {
+                        boxes["ok"] = json!(true);
+                        boxes
+                    }
+                    Err(code) => refused(&code),
+                },
+                Err(code) => refused(code),
+            }),
             _ => Ok(bad(
                 "this op, its image and its attachment do not go together",
             )),
         }
     }
 
-    fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
-        let (name, stem, private, callers, most) = match &self {
-            Self::Infer(_) => (
-                NpuApp::NAME,
-                NpuApp::STEM,
-                true,
-                NpuApp::CALLERS,
-                MOST_JPEG_BYTES,
+    /// One call's answer and its attachment: a look's or Light-ASD's ask
+    /// (no `image`) is the NPU's raw tensors' ([`faces::Faces::answer`]);
+    /// every other ask is [`Self::answer`]'s, with nothing attached.
+    fn call(&self, bus: &Bus, call: &mut Request, check: &dyn Fn() -> Conditions) -> Attached {
+        match self {
+            Self::Faces(f) | Self::Asd(f) if call.body.get("image").is_none() => {
+                let asd = matches!(self, Self::Asd(_));
+                let body = call.body.clone();
+                let (line, bytes) = f.answer(&body, asd, |most| call.attachment(most), check);
+                (Ok(line), bytes)
+            }
+            Self::Body(f, pose) => {
+                let body = call.body.clone();
+                let line = faces::body_answer(f, pose, &body, |most| call.attachment(most), check);
+                (Ok(line), None)
+            }
+            Self::Asd(_) => (
+                Ok(
+                    json!({"ok": false, "code": "bad_request", "why": "op: asd_visual or asd_audio"}),
+                ),
+                None,
             ),
-            Self::Faces(_) => ("npu/faces", "pai_msgs/NpuFaces", false, EYES, 0),
-        };
-        let mut server = if private {
-            Server::bind_private(&bus, name, stem, "npu", callers)?
-        } else {
-            Server::bind(&bus, name, stem, "npu", callers)?
-        };
+            Self::Faces(_) => {
+                let attached = call.attachment(0);
+                (self.answer(bus, &call.body, attached, check), None)
+            }
+            Self::Infer(_) => {
+                let attached = call.attachment(MOST_JPEG_BYTES);
+                (self.answer(bus, &call.body, attached, check), None)
+            }
+        }
+    }
+
+    /// Its call's name, type and callers.
+    fn names(&self) -> (&'static str, &'static str, &'static [Writer]) {
+        match self {
+            Self::Infer(_) => (NpuApp::NAME, NpuApp::STEM, NpuApp::CALLERS),
+            Self::Faces(_) => (NpuFaces::NAME, NpuFaces::STEM, NpuFaces::CALLERS),
+            Self::Asd(_) => (NpuAsd::NAME, NpuAsd::STEM, NpuAsd::CALLERS),
+            Self::Body(..) => (NpuBody::NAME, NpuBody::STEM, NpuBody::CALLERS),
+        }
+    }
+
+    /// Its call bound on `bus` and served on a thread of its own: a look's
+    /// models loaded first on that thread (the gaze's on one beside it), and
+    /// Light-ASD's on its, as
+    /// VIPLite asks (each net created and destroyed on the thread that runs
+    /// it).
+    fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
+        let (name, stem, callers) = self.names();
+        let server = Server::bind_private(&bus, name, stem, "npu", callers)?;
         std::thread::Builder::new()
             .name(name.into())
-            .spawn(move || {
-                serve(&mut server, |call| {
-                    let attached = call.attachment(most);
-                    self.answer(&bus, &call.body, attached, &*check)
-                })
-            })?;
+            .spawn(move || self.serve(&bus, server, &*check))?;
         Ok(())
+    }
+
+    /// Serves `server` on this thread until the process ends.
+    fn serve(&self, bus: &Bus, mut server: Server, check: &dyn Fn() -> Conditions) {
+        match self {
+            Self::Faces(f) => {
+                // The gaze's models load on a thread of their own, never here.
+                faces::start_aside(f);
+                let _ = f.preload(Instant::now());
+            }
+            Self::Asd(f) => {
+                let _ = f.preload_asd(Instant::now());
+            }
+            Self::Infer(_) | Self::Body(..) => {}
+        }
+        serve(&mut server, |call| self.call(bus, call, check));
     }
 }
 
-/// The eyes' unit, run as `pai`: the only caller of `npu/faces`.
-const EYES: &[Writer] = &[Writer::new(faces::EYES_UNIT, "pai")];
+/// Serves `npu/faces` (or, with `asd`, `npu/asd`) on `server`, on this
+/// thread, until the process ends: its models loaded first, here. For a
+/// test's server, bound with its caller named in the kernel's place.
+pub fn serve_faces(bus: Bus, server: Server, faces: Arc<faces::Faces>, asd: bool, check: Check) {
+    let endpoint = if asd {
+        Endpoint::Asd(faces)
+    } else {
+        Endpoint::Faces(faces)
+    };
+    endpoint.serve(&bus, server, &*check);
+}
 
 /// Serves `server` on this thread until the process ends: each call
 /// answered as `answer` says, its attachment beside it; nothing kept for a
 /// retry (a read can't be replayed across a privacy or frame change). A
 /// failed receive is said once and tried again, never the thread's end.
-fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Answer) {
+fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Attached) {
     let mut said = false;
     loop {
         match server.recv(Duration::from_secs(1)) {
             Ok(Some(mut call)) => {
-                let result = answer(&mut call);
-                let _ = server.reply(call, result);
+                let (result, bytes) = answer(&mut call);
+                let _ = server.reply_attached(call, result, bytes.as_deref());
                 server.clear_replies();
             }
             Ok(None) => {}
@@ -249,14 +321,49 @@ fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Answer) {
     }
 }
 
+/// The bus's call each of the eyes' ops is asked on (`faces::OPS`): Light-ASD's
+/// on `npu/asd`, the body's on `npu/body`, every other on `npu/faces`; none for
+/// an op pai-npu does not answer.
+pub fn call_for(op: &str) -> Option<&'static str> {
+    match op {
+        faces::ASD_VISUAL_OP | faces::ASD_AUDIO_OP => Some(NpuAsd::NAME),
+        faces::POSE_OP => Some(NpuBody::NAME),
+        op if faces::OPS.contains(&op) => Some(NpuFaces::NAME),
+        _ => None,
+    }
+}
+
+/// Serves `npu/body` on `server`, on this thread, until the process ends:
+/// the eyes' body run by `pose`. For a test's server, bound with its caller
+/// named in the kernel's place.
+pub fn serve_body(
+    bus: Bus,
+    server: Server,
+    faces: Arc<faces::Faces>,
+    pose: faces::Pose,
+    check: Check,
+) {
+    Endpoint::Body(faces, pose).serve(&bus, server, &*check);
+}
+
+/// pai-npu's calls, each bound and served on a thread of its own:
+/// `npu/app` always; with `faces`, `npu/faces`, `npu/asd` when Light-ASD
+/// is served, and `npu/body` with `pose`.
 pub fn start(
     bus: Bus,
     service: Arc<Service>,
     faces: Option<Arc<faces::Faces>>,
+    pose: Option<faces::Pose>,
     check: Check,
 ) -> io::Result<()> {
     Endpoint::Infer(service).listen(bus.clone(), check.clone())?;
     if let Some(f) = faces {
+        if f.serves_asd() {
+            Endpoint::Asd(f.clone()).listen(bus.clone(), check.clone())?;
+        }
+        if let Some(pose) = pose {
+            Endpoint::Body(f.clone(), pose).listen(bus.clone(), check.clone())?;
+        }
         Endpoint::Faces(f).listen(bus, check)?;
     }
     Ok(())
@@ -446,21 +553,21 @@ mod tests {
         }
     }
 
-    /// A released build's public `npu/infer` (#10823), as it declares it.
+    /// A released build's public `npu/app` (#10823), as it declares it.
     fn released(bus: &Bus) -> io::Result<Server> {
         Server::bind(
             bus,
-            "npu/infer",
-            "pai_msgs/NpuInfer",
+            "npu/app",
+            "pai_msgs/NpuApp",
             "npu",
             &[Writer::new("pai-control.service", "pai")],
         )
     }
 
-    /// A released build's public `npu/infer`, still served or left behind
+    /// A released build's public `npu/app`, still served or left behind
     /// by one that stopped, never stops this build: `npu/app` is a name of
     /// its own. And after a rollback the released build declares its public
-    /// `npu/infer` again, which a private `npu/infer` would have refused
+    /// `npu/app` again, which a private `npu/app` would have refused
     /// (lamp-9e5f, 17 Dec), while this build's private call still refuses a
     /// public server.
     #[test]
@@ -477,8 +584,8 @@ mod tests {
         let root = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(root.path()).unwrap();
         start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
-        let after = released(&bus).expect("the released build's npu/infer after a rollback");
-        assert!(served(&bus, "npu/infer", "pai_msgs/NpuInfer"));
+        let after = released(&bus).expect("the released build's npu/app after a rollback");
+        assert!(served(&bus, "npu/app", "pai_msgs/NpuApp"));
         assert_eq!(
             Server::bind(&bus, NpuApp::NAME, NpuApp::STEM, "npu", NpuApp::CALLERS)
                 .err()
