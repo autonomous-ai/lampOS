@@ -26,6 +26,25 @@ pub struct Proof {
     faces: Option<String>,
 }
 
+impl Proof {
+    /// Compare a live service after its first boot, never a copy transaction.
+    /// Days::open reapplies the FTS5 secure-delete option. This can change
+    /// search_data with identical person rows. Report that physical change
+    /// separately. Presence, all scope receipts, tiers and face links must
+    /// still agree. Commit, backup and withdrawal always use full equality.
+    pub fn check_after_boot(&self, live: &Self) -> Result<bool, &'static str> {
+        if self.days.is_some() != live.days.is_some() {
+            return Err("days database presence changed");
+        }
+        let mut logical = live.clone();
+        logical.days.clone_from(&self.days);
+        if self != &logical {
+            return Err("per-person, tier or face proof changed across reboot");
+        }
+        Ok(self.days != live.days)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Account {
     kept: u64,

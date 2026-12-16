@@ -4711,3 +4711,11 @@ against their `lampos-lamp-voice-<sequence>` tags. Both predate robot files.
 They get the embedded lamp profile only when both files are absent in both
 layouts. A partial profile stops the run. On 17946 alone, the graph adds
 Phonon and its activation link to empty slots and withdraws them on restore.
+
+Run `guest-forward preflight` on the original 17946 or 20631 guest before
+the climb. After confirmation, both current and recovery must match the
+signed candidate updater. On reboot, report live SQLite byte changes
+separately because opening memory can rewrite the search index and global
+settings. Database presence, integrity, per-person receipts, tiers, face
+links and real product health must still pass. The retained backup, copy,
+commit and withdrawal checks still require byte equality.

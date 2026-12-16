@@ -102,7 +102,7 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
     {
         return Err("guest must have completed setup and enabled the old target".into());
     }
-    let approved = settings::originals(root, &state)?;
+    let approved = settings::originals(root, &state, Some(&guest.build))?;
     let old = Baseline {
         candidate: target(&guest.build),
         boot: boot()?,
@@ -164,9 +164,14 @@ fn verify(guest: &Guest) -> Result<(), String> {
     programs::verify(Path::new("/"), &guest.build)?;
     mounts(0, true)?;
     let health = health::verify();
-    if proof("lampos", &old.key)? != old.people || proof("pai", &old.key)? != old.people {
-        return Err("per-person proof changed across reboot".into());
+    if let Err(reason) = &health {
+        eprintln!("product health: {reason}");
     }
+    if proof("lampos", &old.key)? != old.people {
+        return Err("retained backup changed across reboot".into());
+    }
+    let physical_change = old.people.check_after_boot(&proof("pai", &old.key)?)?;
+    eprintln!("verified backup, scopes and face links; live days file changed: {physical_change}");
     health?;
     eprintln!("reboot, product health and retained per-person proofs verified");
     Ok(())
@@ -196,7 +201,7 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
             .map_err(|_| "restore baseline state".into())
     })?;
     mounts(0, false)?;
-    if inventory(&settings::originals(root, &old.state)?)? != old.inventory
+    if inventory(&settings::originals(root, &old.state, Some(&guest.build))?)? != old.inventory
         || catalog::enabled(root)? != old.enabled
         || guest.records.peek_state() != old.state
         || proof("lampos", &old.key)? != old.people
@@ -215,10 +220,17 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str).filter(|_| args.len() == 1) {
+        Some("preflight") => {
+            common::synthetic()?;
+            let records = records::Records::new(pai_update::install::RECORDS.into());
+            let _lock = records.lock().map_err(|_| "update lock unavailable")?;
+            settings::originals(Path::new("/"), &records.peek_state(), None)?;
+            Ok(())
+        }
         Some("keep") => keep(&mut Guest::open()?),
         Some("verify") => verify(&Guest::open()?),
         Some("restore") => restore(&mut Guest::open()?),
-        _ => Err("expected keep, verify or restore".into()),
+        _ => Err("expected preflight, keep, verify or restore".into()),
     }
 }
 

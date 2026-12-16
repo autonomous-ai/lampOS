@@ -169,6 +169,7 @@ const UPDATER_20631: &str = "c16c8a6c53f46760b440f232187a0b7b93ffc021f34c555f8c9
 pub fn originals(
     root: &Path,
     state: &State,
+    climbed: Option<&Manifest>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let build = state.installed.as_ref().ok_or("missing baseline")?;
     let (pins, commit, digest) = match build.sequence {
@@ -178,13 +179,18 @@ pub fn originals(
             "b217d721961dbd59b4f9538e3bf0b5f1cecc2f9be9c76ae448a2698366b0b258",
         ),
         20631 => (include_str!("20631.txt"), COMMIT_20631, UPDATER_20631),
-        _ => return pai_update::migration::catalog::originals(root),
+        _ if climbed.is_some() => return pai_update::migration::catalog::originals(root),
+        _ => return Err("unknown preflight image".into()),
     };
     let back = root.join(pai_update::own::BACK.trim_start_matches('/'));
-    if build.commit != commit
-        || manifest::sha256_hex(&regular(&back)?.ok_or("missing recovery updater")?) != digest
-    {
-        return Err("wrong legacy baseline or recovery updater".into());
+    if build.commit != commit {
+        return Err("wrong legacy baseline".into());
+    }
+    let bytes = regular(&back)?.ok_or("missing recovery updater")?;
+    match climbed {
+        Some(release) => pai_update::migration::catalog::verify_release(release, &bytes)?,
+        None if manifest::sha256_hex(&bytes) == digest => (),
+        None => return Err("wrong original recovery updater".into()),
     }
     let mut result = std::collections::BTreeMap::new();
     for row in pins.lines() {

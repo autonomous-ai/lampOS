@@ -334,3 +334,12 @@ hành, chương trình khôi phục mức 14 và mã băm của 60 và 61 tệp 
 rô-bốt. Chỉ dùng hồ sơ đèn nhúng nếu cả hai tệp đều vắng mặt ở cả hai vị
 trí. Hồ sơ thiếu một tệp sẽ chặn phép thử. Riêng bản 17946 thêm dịch vụ
 Phonon và liên kết kích hoạt ở vị trí còn trống, rồi thu hồi khi khôi phục.
+
+Chạy `guest-forward preflight` trên máy thử 17946 hoặc 20631 trước khi
+tự nâng cấp. Sau khi xác nhận, cả hai chương trình cập nhật hiện tại và
+khôi phục phải khớp bản ứng viên có chữ ký. Khi khởi động lại, báo riêng
+thay đổi byte của SQLite đang dùng vì lúc mở bộ nhớ có thể ghi lại chỉ
+mục tìm kiếm và cài đặt chung. Vẫn kiểm tra sự hiện diện và tính toàn vẹn
+của cơ sở dữ liệu, dữ liệu từng người, các tầng, liên kết khuôn mặt và
+tình trạng thực của sản phẩm. Bản sao lưu, bước sao chép, xác nhận và
+khôi phục vẫn phải khớp từng byte.

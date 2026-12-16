@@ -106,26 +106,31 @@ pub struct Guest {
     key: [u8; 32],
 }
 
+pub fn synthetic() -> Result<(), String> {
+    if !cfg!(all(target_os = "linux", target_arch = "aarch64"))
+        || fs::read_to_string("/proc/sys/kernel/hostname")
+            .unwrap_or_default()
+            .trim()
+            != GUEST
+        || !Command::new("systemd-detect-virt")
+            .arg("--quiet")
+            .status()
+            .is_ok_and(|s| s.success())
+        || fs::read_to_string("/run/pai-guest-rollback")
+            .unwrap_or_default()
+            .trim()
+            != "synthetic stores only"
+    {
+        return Err("requires the disposable synthetic guest".into());
+    }
+    Ok(())
+}
+
 impl Guest {
     pub fn open() -> Result<Self, String> {
         let guest = Path::new("/opt/pai-bench");
         let files = guest.join("build");
-        if !cfg!(all(target_os = "linux", target_arch = "aarch64"))
-            || fs::read_to_string("/proc/sys/kernel/hostname")
-                .unwrap_or_default()
-                .trim()
-                != GUEST
-            || !Command::new("systemd-detect-virt")
-                .arg("--quiet")
-                .status()
-                .is_ok_and(|s| s.success())
-            || fs::read_to_string("/run/pai-guest-rollback")
-                .unwrap_or_default()
-                .trim()
-                != "synthetic stores only"
-        {
-            return Err("requires the disposable synthetic guest".into());
-        }
+        synthetic()?;
         let release =
             fs::read(files.join(manifest::ENVELOPE)).map_err(|_| "missing signed guest release")?;
         if !pinned(option_env!("GUEST_ENVELOPE_SHA256"), &release) {
