@@ -220,6 +220,30 @@ mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
 
+### Cấp quyền Gate cho một bản dựng cố định
+
+Chỉ chạy thủ công `lampos-gate-grant.yml` trên `main` sau khi thử nghiệm
+đạt yêu cầu. Nhập ID lần chạy ARM64 thành công khi đẩy lên main, số bản
+dựng **lớn hơn 21525**, SHA-256 của toàn bộ `lampos-manifest.json` đã ký,
+thời điểm hết hạn tính bằng giây Unix trong vòng sáu giờ kể từ lúc yêu cầu
+và 1–32 mã băm chữ thường khác nhau, cách nhau bằng dấu phẩy. Mỗi mã là
+SHA-256 của chuỗi ASCII `lampos-rollout/1`, một byte 0 rồi tên máy chính xác
+của đèn. Không nhập tên máy. Người duyệt đối chiếu các mã với danh sách
+đèn đã được phép thử, kiểm tra bản dựng và hạn dùng trong bản xem trước.
+
+Môi trường `lampos-gate-approval` chỉ cho phép main, bắt buộc có người
+duyệt, cấm tự duyệt và bỏ qua kiểm tra, không chứa bí mật. Chỉ sau khi có
+bản ghi phê duyệt của người khác, `lampos-update-publish` mới dùng khóa
+sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm tra lại bản dựng đã ký
+và tải quyền phiên bản 1 lên cạnh bản kê cố định. Cả hai mã băm trỏ đến
+cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
+Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
+
+Tác vụ từ chối chạy lại hoặc ghi đè quyền đã có. Nếu không xác minh được
+tệp sau khi tải lên, kiểm tra tệp trên bản dựng đó trước khi làm tiếp.
+Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
+hay đưa bản dựng lên Stable.
+
 ### Hai bố cục sản phẩm
 
 Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.

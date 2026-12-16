@@ -4638,6 +4638,29 @@ both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
 
+### A single Gate authorization for a pinned build
+
+Run `lampos-gate-grant.yml` manually on `main` only after bench clearance.
+Give the successful ARM64 push run ID, sequence **above 21525**, SHA-256 of
+the signed `lampos-manifest.json` bytes, an absolute Unix expiry in seconds
+within six hours of dispatch, and 1–32 distinct comma-separated lowercase
+hashes. Each hash is SHA-256 of ASCII `lampos-rollout/1`, one zero byte and
+the exact lamp hostname. Never enter hostnames. The reviewer checks these
+hashes against the approved bench list and verifies the build and expiry
+in the preview before approving.
+
+Configure `lampos-gate-approval` for main only, with required reviewers,
+self-review and bypass disabled, and no secrets. The run needs a recorded
+approval from a different person. Only then does `lampos-update-publish`
+use its existing key with `LAMPOS_UPDATE_PUBLISH=on`. The job rechecks the
+signed build and uploads revision 1 beside the pinned manifest. Both hash
+slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
+The manifest stays at 1,000 bps. No Stable or CDN write occurs.
+
+Reruns and existing grants are refused. If upload verification fails, inspect
+the pinned asset before any further action. Expiry closes admission. This
+workflow cannot renew a grant, start migration or promote a release.
+
 ### Two product layouts
 
 Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
