@@ -15,7 +15,7 @@ Sit down: after 2 minutes its light softens a moment. After 25 minutes of focus 
 From the repository root, put it on a real lamp and follow its log. Ctrl-C stops following, not the program.
 
 ```sh
-pai deploy sdk/examples/showcase/focus-buddy && pai apps && pai logs focus-buddy -f
+pai deploy sdk/examples/focus-buddy && pai apps && pai logs focus-buddy -f
 ```
 
 In another terminal (venv on, same `ROBOT`), start the listener first. In a third terminal with the same environment, publish the start event.
@@ -62,7 +62,7 @@ On the full virtual lamp at `break time`, press **They leave**. After `on break`
 It never speaks, and its moves give way the moment someone talks to the lamp. When the connection to the
 lamp is lost it ends (exit code 3), and a deployed program is started again.
 Start a round now from your laptop: pai pub focus/start '{"minutes": 25}'
-Deploy it from the repository root: pai deploy sdk/examples/showcase/focus-buddy, then pai apps and
+Deploy it from the repository root: pai deploy sdk/examples/focus-buddy, then pai apps and
 pai logs focus-buddy -f."""
 import math
 import sys

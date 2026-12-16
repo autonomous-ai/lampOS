@@ -4,7 +4,7 @@ voice are no claps, and a clap heard both ways counts once."""
 
 import time
 
-from conftest import calls, published
+from program_lamp import calls, published
 
 NOD = {"gesture": "nod", "source": "skill:hello-nod", "priority": "skill"}
 

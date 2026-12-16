@@ -4,7 +4,7 @@ goodbye still said when the body drops the look."""
 
 import time
 
-from conftest import calls, moves, requests, states
+from program_lamp import calls, moves, requests, states
 
 # The voice's quiet gate (os/crates/voice/src/say.rs, quiet_for and URGENT_FROM; task_news.rs, QUIET_US):
 # a say asked "quiet" waits, before it begins, for this long with no talk since the last turn.

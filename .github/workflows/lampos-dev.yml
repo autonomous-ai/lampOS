@@ -118,33 +118,27 @@ jobs:
           python -m pip install "$KIT_ROOT/sdk/mcp[test]"
           python -m pip check
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
-      - name: Hackathon starter examples, using the installed wheel
+      - name: All examples, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
           PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
-      - name: Showcase programs, using the installed wheel and local fake lamp
-        run: |
-          cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
-      - name: Require every example and showcase test module, without skips
+      - name: Require every example test module, without skips
         run: |
           python -I - <<'PY'
           import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for suite in ('examples', 'showcase'):
-              subdir = 'examples/showcase' if suite == 'showcase' else suite
-              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir / 'tests'
-              expected = {path.name for path in folder.glob('test_*.py')}
-              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
-              cases = list(root.iter('testcase'))
-              covered = {Path(case.get('file', '')).name for case in cases}
-              assert expected and cases, f'{suite}: missing suite or no cases'
-              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
-              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
-              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
-              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          folder = Path(os.environ['KIT_ROOT']) / 'sdk/examples/tests'
+          expected = {path.name for path in folder.glob('test_*.py')}
+          root = ET.parse(Path(os.environ['RUNNER_TEMP']) / 'kit-examples.xml').getroot()
+          cases = list(root.iter('testcase'))
+          covered = {Path(case.get('file', '')).name for case in cases}
+          assert expected and cases, 'missing example suite or no cases'
+          assert expected <= covered, f'modules not run: {sorted(expected - covered)}'
+          assert not any(case.find('skipped') is not None for case in cases), 'required cases skipped'
+          assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), 'failed cases'
+          print(f'{len(cases)} cases across {len(expected)} required modules, no skips')
           PY
       - name: Keep required-suite results, including failed attempts
         if: always()
@@ -158,7 +152,6 @@ jobs:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
           path: |
             ${{ runner.temp }}/kit-examples.xml
-            ${{ runner.temp }}/kit-showcase.xml
           retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |

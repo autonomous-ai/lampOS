@@ -1,4 +1,4 @@
-"""A fake lamp for the showcase programs: the kit's own fake bridge (pai.testing.FakeBridge, the one pai sim
+"""A fake lamp for the six multi-step examples: the kit's own fake bridge (pai.testing.FakeBridge, the one pai sim
 serves, from the physical-ai-sdk installed) with the topics and services a robot's bridge serves, in the shapes a
 V2 lamp sends, a product lamp's body/limits (pai.testing.LIMITS: a real robot's, its head lifting 13 degrees
 and dipping 1), and a body that holds a request to the rules body.md gives:

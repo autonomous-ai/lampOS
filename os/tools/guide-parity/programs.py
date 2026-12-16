@@ -49,19 +49,19 @@ PROGRAMS = [
     Program("cli07", "guide/tutorials/cli/07-think-slow.md", timeout=120),
     Program("cli08", "guide/tutorials/cli/08-mirror.md"),
     # Part 4: the full programs.
-    Program("p4-hello-nod", "examples/showcase/hello-nod/main.py", timeout=20, scenario="arrive"),
+    Program("p4-hello-nod", "examples/hello-nod/main.py", timeout=20, scenario="arrive"),
     Program("p4-new-gesture", "examples/new_gesture.py"),
-    Program("p4-clap-light", "examples/showcase/clap-light/main.py", timeout=15, scenario="claps"),
-    Program("p4-see-you", "examples/showcase/see-you/main.py", scenario="stood-up"),
+    Program("p4-clap-light", "examples/clap-light/main.py", timeout=15, scenario="claps"),
+    Program("p4-see-you", "examples/see-you/main.py", scenario="stood-up"),
     Program("p4-sound-light", "examples/sound_light.py", timeout=14, scenario="room-noise"),
     Program("p4-sitting-nudge", "examples/sitting_nudge.py", timeout=60, scenario="present", args=("--minutes", "0.1")),
     Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5,
             edge="call body/gaze"),  # its own `now - last >= .5` on 0.1 s messages: 0.50 or 0.6 s a call
     Program("p4-record-replay", "examples/record_replay.py", timeout=75, scenario="present",
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
-    Program("p4-little-dance", "examples/showcase/little-dance/main.py", timeout=22, scenario="music"),
-    Program("p4-plan-evening", "examples/showcase/plan-evening/main.py", timeout=360),
-    Program("p4-focus-buddy", "examples/showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
+    Program("p4-little-dance", "examples/little-dance/main.py", timeout=22, scenario="music"),
+    Program("p4-plan-evening", "examples/plan-evening/main.py", timeout=360),
+    Program("p4-focus-buddy", "examples/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
 # Rows `pai sim` is known to differ on, each with why. Listed in every report; they do not fail an pai sim run.
