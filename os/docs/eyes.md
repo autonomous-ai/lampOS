@@ -240,7 +240,7 @@ So the loop sleeps between the moments something is due (`pace`):
   mode of 25) is not polled for frames that are not coming, and one faster
   than its mode says is read on time. It can be read the smallest read delay
   of the last 50 frames after that. The loop
-  wakes 4 ms before then (`pace::EARLY`). Counting from the capture, not from
+  wakes then (`pace::EARLY`, none before). Counting from the capture, not from
   when the last frame was read, keeps a long turn from making every later
   frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
   behind it are all read at the next turn).
@@ -255,19 +255,24 @@ So the loop sleeps between the moments something is due (`pace`):
   every turn is 5 ms apart as before (`pace::POLL`), and the same with no
   frame read yet.
 
-At 25 frames a second and four looks, the loop turns 25 to 70 times a second
+At 25 frames a second and four looks, the loop turns 23 to 28 times a second
+(looks of 10 to 86 ms; the frames that come during a long look are read
+together after it)
 (`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`). Any datagram the voice sends (a yes, a no, a
-receipt's ask) ends it, so a no is acted on as soon as it is heard, not at
-the sleep's end
-(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`).
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
+receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
+it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
+it is heard, not at the sleep's end
+(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`,
+`services::tests::a_no_on_the_service_ends_the_loops_sleep_at_once`).
 
 **What it costs:**
 
-- A frame on time is read within 5 ms of becoming readable, as before. One
-  that comes earlier than its fellows waits up to about 9 ms more.
+- A frame on time is read within 5 ms of becoming readable, as before: the
+  loop wakes when it can be read. One that comes earlier than its fellows
+  waits for the turn at the time its fellows are read.
 - The who socket and the bus's queued messages are read at each turn. A who
   ask waits up to 40 ms for its turn instead of 5, well inside its callers'
   300 ms.

@@ -80,15 +80,15 @@ fn p50(values: &mut [u64]) -> u64 {
 }
 
 #[test]
-fn after_a_frame_the_loop_wakes_just_before_the_next_can_be_read() {
+fn after_a_frame_the_loop_wakes_when_the_next_can_be_read() {
     let mut pace = Pace::new(Duration::from_millis(40));
     // No frame yet: the old pace.
     assert_eq!(pace.wait(1_000_000, None), POLL);
     // Captured at 1 s, read 3 ms later: the next can be read at 1.043 s.
     pace.framed(1_000_000, 1_003_000);
     assert_eq!(pace.next_frame_us(), Some(1_043_000));
-    assert_eq!(pace.wait(1_003_000, None), Duration::from_millis(36));
-    assert_eq!(pace.wait(1_020_000, None), Duration::from_millis(19));
+    assert_eq!(pace.wait(1_003_000, None), Duration::from_millis(40));
+    assert_eq!(pace.wait(1_020_000, None), Duration::from_millis(23));
     // Due or late: every 5 ms, as before.
     assert_eq!(pace.wait(1_039_000, None), POLL);
     assert_eq!(pace.wait(1_200_000, None), POLL);
@@ -108,7 +108,7 @@ fn a_look_due_on_a_frame_held_wakes_the_loop_for_it() {
     // Due after the next frame: the frame first.
     assert_eq!(
         pace.wait(1_003_000, Some(1_100_000)),
-        Duration::from_millis(36)
+        Duration::from_millis(40)
     );
 }
 
@@ -124,8 +124,10 @@ fn the_looks_keep_their_cadence() {
             (3.95..=4.05).contains(&rate),
             "{rate} looks a second at {look_us} us a look"
         );
+        // About a turn a frame: with no early wake (`EARLY`), 23 to 28 a
+        // second, a long look's frames read in one turn after it.
         let turns = out.turns as f64 / 20.0;
-        assert!((25.0..=70.0).contains(&turns), "{turns} turns a second");
+        assert!((20.0..=35.0).contains(&turns), "{turns} turns a second");
     }
     // Nobody there (`GLANCE_EVERY`, 600 ms): five every three seconds.
     let out = run(FRAME_US, 3_000, 600_000, 40_000, 30);

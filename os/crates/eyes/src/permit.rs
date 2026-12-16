@@ -181,13 +181,14 @@ impl Permit {
                         continue;
                     };
                     reader.apply(grant, &message.header, &subscriber.now(), arrived);
-                    ring(&reader.wake);
                 }
             })?;
         Ok(permit)
     }
 
     // One order for both transports. A queued yes cannot undo a newer no.
+    // Each grant taken wakes the loop's sleep at once ([`Permit::wait`]),
+    // from the topic and the `eyes/permit` service alike.
     pub(crate) fn apply(
         &self,
         grant: CameraPermit,
@@ -220,6 +221,7 @@ impl Permit {
             }
             receipts.push(close);
         }
+        ring(&self.wake);
         true
     }
 

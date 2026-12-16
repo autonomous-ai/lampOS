@@ -16,8 +16,8 @@
 //!   [`DELAYS`] frames, the opened mode's until [`GAPS_KNOWN`] are known
 //!   ([`Pace::interval_us`]), so a camera slower than its mode (a dim room)
 //!   is not polled for frames that are not coming. It can be read the
-//!   smallest read delay seen lately after that. The loop wakes [`EARLY`]
-//!   before then. Counting from the capture, not from
+//!   smallest read delay seen lately after that. The loop wakes then
+//!   ([`EARLY`], none before). Counting from the capture, not from
 //!   when the last frame was read, keeps a long turn (a look takes 50 to
 //!   90 ms on the lamp) from making every later frame late as well.
 //! - **A look:** while a frame is held, the loop wakes when the look is due
@@ -38,9 +38,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long before the next frame can be read the loop wakes for it: under
-/// [`POLL`], so a frame on time is read at that turn or the one after.
-pub const EARLY: Duration = Duration::from_millis(4);
+/// How long before the next frame can be read the loop wakes for it: none,
+/// it wakes when the frame can be read, so a frame on time is read at that
+/// turn, with no empty turn before it (the review).
+pub const EARLY: Duration = Duration::ZERO;
 /// A turn's sleep while something is due or late: the loop's old pace.
 pub const POLL: Duration = Duration::from_millis(5);
 /// The longest sleep between turns while the camera is open.
