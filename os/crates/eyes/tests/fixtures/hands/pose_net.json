@@ -1,6 +1,6 @@
 {
  "licence": "HaGRID test-split hands' landmarks and the pose net's chances: adapted from HaGRID (its licensor's reworking of CC BY-SA 4.0), offered under CC BY-SA 4.0 with HaGRID's attribution: models/hand-pose/LICENSE.md, SOURCE.md, HAGRID-LICENSE.txt",
- "made_by": "lamp-vision-evals/tools/gestures/export_rust.py on clf-v3.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
+ "made_by": "models/training/hand-pose/export_rust.py on clf-v4.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
  "cases": [
   {
    "id": "477750bf-f8b5-472c-b003-15ebaa727ec1",
@@ -113,9 +113,9 @@
     ]
    ],
    "chances": [
-    0.998751,
+    0.99998,
     0.0,
-    0.001249,
+    2e-05,
     0.0
    ]
   },
@@ -464,8 +464,8 @@
     ]
    ],
    "chances": [
-    0.000115,
-    0.999885,
+    3.5e-05,
+    0.999965,
     0.0,
     0.0
    ]
@@ -581,8 +581,8 @@
     ]
    ],
    "chances": [
-    0.0,
-    1.0,
+    3.8e-05,
+    0.999962,
     0.0,
     0.0
    ]
@@ -698,8 +698,8 @@
     ]
    ],
    "chances": [
-    0.000921,
-    0.999079,
+    7.2e-05,
+    0.999928,
     0.0,
     0.0
    ]
@@ -815,9 +815,9 @@
     ]
    ],
    "chances": [
-    6.4e-05,
-    1.6e-05,
-    0.999921,
+    1.8e-05,
+    0.0,
+    0.999982,
     0.0
    ]
   },
@@ -932,9 +932,9 @@
     ]
    ],
    "chances": [
+    4e-06,
     0.0,
-    0.0,
-    1.0,
+    0.999996,
     0.0
    ]
   },
@@ -1049,9 +1049,9 @@
     ]
    ],
    "chances": [
-    1e-06,
-    1e-06,
-    0.999999,
+    2e-06,
+    0.0,
+    0.999998,
     0.0
    ]
   },
@@ -1166,10 +1166,10 @@
     ]
    ],
    "chances": [
-    0.014396,
+    0.000461,
     0.0,
     0.0,
-    0.985604
+    0.999539
    ]
   },
   {
@@ -1283,10 +1283,10 @@
     ]
    ],
    "chances": [
-    0.001577,
+    0.000621,
     0.0,
     0.0,
-    0.998423
+    0.999379
    ]
   },
   {
@@ -1400,10 +1400,10 @@
     ]
    ],
    "chances": [
-    0.000514,
+    9e-06,
     0.0,
     0.0,
-    0.999486
+    0.999991
    ]
   }
  ]

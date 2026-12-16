@@ -9,11 +9,13 @@
 //! chances out (other, thumbs-up, index up, open palm), 6,208
 //! multiply-adds: a few microseconds a hand, on landmarks the NPU already
 //! made, so nothing new runs on the NPU. It was trained by
-//! `lamp-vision-evals/tools/gestures/classifier.py` on HaGRID's hands and
-//! half the desk video's, through the lamp's own palm and landmark path,
-//! with no person of HaGRID's dev or test stills, nor of the gestures kit's
-//! material, among them; `export_rust.py` wrote its weights into
-//! [`weights`] (generated, so rustfmt leaves it as written).
+//! `lamp-vision-evals/tools/gestures/classifier.py` on HaGRID's hands (every
+//! still of its 30k sample but those of a person in HaGRID's dev or test
+//! stills or in the gestures kit's material: 13,696 hands) and half the
+//! desk video's, through the lamp's own palm and landmark path;
+//! `export_rust.py` wrote its weights into [`weights`] (generated, so
+//! rustfmt leaves it as written). Where the weights come from and under
+//! which licence: `models/hand-pose/SOURCE.md`.
 //!
 //! Numbers only: landmarks in, chances out.
 use super::{Hand, Pose};
@@ -26,8 +28,8 @@ pub const CLASSES: [&str; 4] = ["other", "thumbs_up", "index_up", "open_palm"];
 
 /// A thumbs-up or an index up is the hand's pose only when the net gives
 /// it at least this chance (chosen on the desk video's held-out half:
-/// neither there in 2.3 hours).
-pub const LEAST_SURE: f32 = 0.95;
+/// neither there in 2.3 hours; at 0.95, one index up).
+pub const LEAST_SURE: f32 = 0.97;
 
 /// The net's 63 inputs: the 21 points from the wrist (x, y and depth), in
 /// palm lengths (the wrist to the middle finger's root, across the

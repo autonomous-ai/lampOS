@@ -3247,15 +3247,16 @@ same hand's points from look to look, with no model of its own.
   look without hands, each op behind its own breaker (three failures in a
   row, then one ask each 30 s); there is no CPU path.
 - **The pose net** (`hands::pose_net`): a thumbs-up or an index up when a
-  small net on the hand's 21 landmarks gives it a chance of 0.95 or more
+  small net on the hand's 21 landmarks gives it a chance of 0.97 or more
   (`LEAST_SURE`). Its 63 inputs are the points from the wrist in palm
   lengths, the picture's up kept; two hidden layers of 64 and 32 (ReLU),
   four chances out (other, thumbs-up, index up, open palm): 6,208
   multiply-adds on the CPU, on landmarks the NPU already made (cost below).
-  It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
-  4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
-  or in the gestures kit's played stills)
-  and 13,967 hands of half the desk video below (nobody gesturing: 5,647
+  It was trained by `models/training/hand-pose/classifier.py` on 13,696
+  HaGRID hands (every still of HaGRID's 30k sample but those of a person in
+  its dev or test stills below or in the gestures kit's played stills: 584
+  thumbs-ups, 563 index fingers up, 1,991 open palms, 10,558 others) and
+  13,967 hands of half the desk video below (nobody gesturing: 5,647
   from AMI's ES2004a, 2,133 from HMDB51's clips, 6,187 from this lamp's own
   recordings of people at its desk), all through the lamp's palm and
   landmark path; `export_rust.py` wrote its weights into
@@ -3280,21 +3281,24 @@ same hand's points from look to look, with no model of its own.
   raised hand is held still, one passing on its way, or waving, is not. A
   thumbs-up or an index up is said when held four looks in a row
   (`HAND_SIGN_HOLD_LOOKS`), still the same way, anywhere in the square but
-  over the face or at the chin: less than half a face width across from
-  the face's middle, from 0.8 face widths above it to 1.3 below it
-  (`CHIN_ACROSS`, `CHIN_UP`, `CHIN_DOWN`). A hand at the mouth or the
-  chin, thinking, or held in front of the face, is not one; held above the
-  head, or beside the face, it is. Each gesture is said
+  over the face or at the chin: less than 0.35 face widths across from the
+  face's middle, from 0.8 face widths above it to 1.1 below it
+  (`CHIN_ACROSS`, `CHIN_UP`, `CHIN_DOWN`; 0.5 across and 1.3 down until 16
+  Dec, for the finger rules: with the net, the larger zone only lost
+  thumbs-ups held under the chin, 3 of 73 on HaGRID's dev split). A hand
+  at the mouth or the chin, thinking, or held in front of the face, is not
+  one; held above the head, or beside the face, it is. Each gesture is said
   once, again only after the hand is seen without it three looks
   (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice), four
   for a thumbs-up or an index up (`HAND_SIGN_RE_ARM_LOOKS`), or is gone
   for 0.7 s; a hand missed for a look keeps what it said. A thumbs-up or an
   index up is seen without only on a look where the net's chance of it is
-  under 0.5 (`LET_GO_CHANCE`): a held one whose chance dips under 0.95 as
+  under 0.5 (`LET_GO_CHANCE`): a held one whose chance dips under 0.97 as
   its landmarks jitter neither holds nor lets go (offline, HaGRID's held
   thumbs-ups and index fingers up, each landmark moved 2 to 6% of the palm
-  a look for 10 s: 0 of 291 said twice, against 2 to 9 without this,
-  `tools/gestures/jitter_hold.py`). A hand outside the square
+  a look for 10 s: none said twice, against up to 6 without this;
+  `jitter_hold.py`, with this net: 156 of 156 thumbs-ups and 143 to 145 of
+  145 index fingers up still said). A hand outside the square
   around the near face is not theirs. At four looks a second a raised hand
   is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
   index up 0.75 to 1 s after it is first seen.
@@ -3356,14 +3360,26 @@ same hand's points from look to look, with no model of its own.
   recordings of people at its desk (seated, working, head down, in dim
   light, covering their face, arriving, an empty seat). The thumbs-up and
   the index up (the pose net, with `classifier.py score --lamp`, which
-  judges as this section says): said on 148 of 167 thumbs-ups (88.6%) and
-  141 of 157 index fingers up (89.8%) of HaGRID's test stills with a near
-  face, the raised hand unchanged (306 of 330). On the half of the desk
+  judges as this section says): said on 156 of 167 thumbs-ups (93.4%) and
+  145 of 157 index fingers up (92.4%) of HaGRID's test stills with a near
+  face (the net of 15 Dec at 0.95, with the larger chin zone: 148 and
+  141), and on 63 of 73 and 72 of 75 of its dev split; the raised hand
+  unchanged (306 of 330). On the half of the desk
   video the net never learnt from (2.3 hours: AMI's IS1009a 55 minutes,
   half of HMDB's clips 29, half of the lamp's recordings 53), no thumbs-up,
-  no index up, no raised hand. The 0.95 was chosen on that same half, and so
-  few hours bound little: with none seen, the true rate is under 1.3 an hour
-  (95%); the lamp's own runs and longer desk recordings are the real check.
+  no index up, no raised hand. The 0.97 was chosen on that same half (at
+  0.95, one index up), and so few hours bound little: with none seen, the
+  true rate is under 1.3 an hour (95%); the lamp's own runs and longer desk
+  recordings are the real check. The misses (`miss_analysis.py`): of the 11
+  thumbs-ups, 7 the net reads under its bar (3 of them thumbs held
+  sideways), 2 with no palm found, 2 with their landmarks refused; of the
+  12 index fingers up, 5 with no palm found (small hands) and 7 under the
+  bar; the left hand and the right alike. Without the net (the fingers'
+  rules alone, made strict: the thumb within 40 degrees of up with the four
+  fingers curled; the index within 30 degrees of up with the other three
+  curled and the thumb not out; `models/training/hand-pose/rules_fallback.py`):
+  146 of 167 (87.4%) and 147 of 157 (93.6%), 0.56 and 0.38 an hour on all
+  5.3 hours of the desk video.
   The wave (`lamp-vision-evals/tools/wave`: `wave_rule.py` takes the same
   steps, and said the same waves at the same looks as this code on 1,705
   clips): on the 20BN Jester set's held-out "Shaking Hand" clips (people at

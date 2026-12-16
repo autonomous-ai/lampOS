@@ -57,10 +57,14 @@ pub const HAND_SIGN_HOLD_LOOKS: u32 = 4;
 /// A thumbs-up or an index up whose hand is less than this many face
 /// widths across from the face's middle, and between [`CHIN_UP`] above it
 /// and [`CHIN_DOWN`] below it, is a hand at the chin or the mouth or over
-/// the face, not one.
-pub const CHIN_ACROSS: f32 = 0.5;
+/// the face, not one. With the pose net's bar, the zone was made narrower
+/// and shorter than the finger rules needed (0.5 and 1.3): HaGRID's
+/// thumbs-ups held just under the chin were lost to it (3 of 73 on its dev
+/// split, 4 of 167 on its test), and none was said on the desk video's
+/// held-out half either way.
+pub const CHIN_ACROSS: f32 = 0.35;
 /// See [`CHIN_ACROSS`].
-pub const CHIN_DOWN: f32 = 1.3;
+pub const CHIN_DOWN: f32 = 1.1;
 /// See [`CHIN_ACROSS`]: the zone's top, about the top of the head; a hand
 /// held higher, above the head, is out of it.
 pub const CHIN_UP: f32 = 0.8;

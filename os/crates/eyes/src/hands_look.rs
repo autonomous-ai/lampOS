@@ -245,8 +245,9 @@ impl HandsLook {
             )
             .flatten();
         eprintln!(
-            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures (a raised hand, a thumbs-up, an index up, a wave) {}",
+            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures (a raised hand, a thumbs-up, an index up, a wave; the thumbs-up and the index up at the pose net's bar {}) {}",
             npu::SOCKET,
+            hands::pose_net::LEAST_SURE,
             if out.is_some() {
                 "said on humans/gestures"
             } else {
