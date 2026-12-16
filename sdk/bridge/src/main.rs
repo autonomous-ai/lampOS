@@ -16,8 +16,8 @@ const USAGE: &str = "usage: pai-bridge [--port 8765] [--bind 0.0.0.0] [--bus-roo
 [--kit-flag ABSOLUTE_FILE] [--boot-id ID]
 
 Serves the lamp's bus topics and service sockets over Foxglove's WebSocket protocol
-(foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, to anyone who
-can reach it: there is no pairing and no grant.
+(foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, on loopback and
+the robot's directly connected physical LAN. No pairing or grant is required.
   --bus-root    the bus (PAI_BUS_ROOT, else /run/pai-bus)
   --run         where the lamp's runtime folders are (/run): every service socket and the
                 eyes' camera/image folder (pai-eyes-image) under it, as the product's units

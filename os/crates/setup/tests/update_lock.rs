@@ -2452,6 +2452,9 @@ fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_s
     assert!(!config.control_dropin.exists());
     assert!(units.calls.is_empty());
     drop(held);
+    // Exercise an actual enable transition, not an idempotent default On.
+    fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+    fs::write(&paths.flag, pai_update::developer::OFF).unwrap();
     let reply = change::close_before_answer(
         "{\"control\":true}",
         &config,
@@ -2539,6 +2542,11 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
     };
     let mut ears = idle();
     let began = std::time::Instant::now();
+    // Read only after the fixture has created the systemd directory whose
+    // owner Paths::new uses for unprivileged installations.
+    let paths = pai_update::developer::Paths::new(&config.control_dropin);
+    assert!(paths.enabled().unwrap());
+    assert!(!paths.flag.exists());
     for on in [true, false, true, false] {
         units.calls.clear();
         let line = json!({"control": on}).to_string();
@@ -2549,6 +2557,17 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
         assert!(reply.get("done").is_some(), "{reply}");
         let paths = pai_update::developer::Paths::new(&config.control_dropin);
         assert_eq!(paths.enabled().unwrap(), on);
+        if !on {
+            assert_eq!(
+                fs::read_to_string(&paths.flag).unwrap(),
+                pai_update::developer::OFF
+            );
+            assert!(
+                change::parse(r#"{"local_agent":true}"#, &config)
+                    .unwrap_err()
+                    .contains("turn developer access on first")
+            );
+        }
         assert_eq!(units.states[pai_update::developer::BRIDGE], on);
         assert_eq!(units.calls.first().unwrap(), "stop pai-bridge.service");
         assert!(units.calls.contains(&"restart pai-tasks.service".into()));
@@ -2622,6 +2641,11 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
                     // The request must not change the choice during installation.
                     assert_eq!(choice.exists(), !on);
                     fs::create_dir_all(&units_path).unwrap();
+                    if on {
+                        // The newly installed product has a persisted Off choice.
+                        fs::create_dir_all(choice.parent().unwrap()).unwrap();
+                        fs::write(&choice, pai_update::developer::OFF).unwrap();
+                    }
                     fs::write(units_path.join(pai_update::developer::BRIDGE), "unit").unwrap();
                     letting.borrow_mut().take();
                 }

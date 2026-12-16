@@ -165,7 +165,7 @@ def test_topics_are_listed_with_the_lamps_own_and_without_a_lamp(bridge):
     answer = said(nobody, "lamp_topics", filter="light/")
     assert "wasn't reached" in answer["note"] and any(each["topic"] == "light/state" for each in answer["topics"])
     assert said(nobody, "lamp_describe", name="voice/say")["is"] == "service"
-    assert "Connect SDK" in refused(nobody, "lamp_read", topic="air/state")
+    assert "Check the address and network with pai doctor" in refused(nobody, "lamp_read", topic="air/state")
 
 
 def test_a_lamp_that_went_away_is_reached_again_by_the_next_call(bridge):

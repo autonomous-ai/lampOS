@@ -5,7 +5,7 @@
 #   curl -LsSf .../start.sh | sh -s -- lamp-1a2b
 # It installs uv if there is none (which brings its own Python: no system Python, no sudo), then the
 # lamp kit (pai), then runs `pai hello`: the lamp you name nods once (with no name, nothing moves). The lamp
-# needs Connect SDK on in its app. Run as a file from a clone (sh sdk/start.sh), it installs
+# answers by default on its own network after setup. Run as a file from a clone (sh sdk/start.sh), it installs
 # the clone's kit, not the last release. LAMPOS_KIT names another wheel to install.
 # Writing JavaScript? Add --js (sh -s -- --js): it says whether Node is new enough. Node is never
 # installed here.
@@ -73,7 +73,7 @@ main() {
         printf 'The kit is installed. No robot answered.\n'
         printf '  To try the simulator, run this in a second terminal and leave it running:\n    "%s/pai" sim\n' "$bin"
         printf '  Copy the export ROBOT= line it prints into this terminal.\n'
-        printf '  Have one? Turn on Connect SDK in its app, then: pai doctor %s\n' "${1:-lamp-xxxx}"
+        printf '  Have one? Join the same network and run pai doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
     fi

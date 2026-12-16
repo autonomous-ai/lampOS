@@ -476,7 +476,7 @@ impl KitGate {
         })
     }
 
-    /// Whether the kit is on now. Missing, unreadable or untrusted is off.
+    /// Whether the kit is on now. On by default. Unreadable or untrusted settings close the gate.
     pub fn on(&self) -> bool {
         (self.0)()
     }
@@ -1358,7 +1358,7 @@ mod tests {
     /// A kit flag as the app writes it, owned by this user and in folders
     /// as the lamp's are, reads on; anything else off.
     #[test]
-    fn a_kit_flag_is_on_only_when_valid() {
+    fn kit_defaults_on_and_rechecks_off_and_invalid_settings() {
         use std::os::unix::fs::PermissionsExt as _;
         let root = Root::new("flag");
         let parent = root.0.join("kit-switch");
@@ -1369,12 +1369,14 @@ mod tests {
         }
         let flag = folder.join("developer.conf");
         let gate = KitGate::flag(flag.clone());
-        assert!(!gate.on(), "no file");
+        assert!(gate.on(), "default after setup");
         fs::write(&flag, pai_msgs::kit::ON).unwrap();
         fs::set_permissions(&flag, fs::Permissions::from_mode(0o644)).unwrap();
         assert!(gate.on());
         fs::write(&flag, "[Service]\nEnvironment=PAI_CONTROL=off\n").unwrap();
-        assert!(!gate.on(), "another content");
+        assert!(!gate.on(), "explicit off");
+        fs::write(&flag, "invalid").unwrap();
+        assert!(!gate.on(), "unknown content");
     }
 
     /// Condition (b): the not-private check, as pai-control's watch makes

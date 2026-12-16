@@ -466,7 +466,7 @@ def _lamp_name(address: str, port: int = 5353) -> str:
 
 
 def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
-    """The robots on this network with Connect SDK on, as (name or address, address)."""
+    """The robots answering on this network, as (name or address, address)."""
     addresses = _neighbours(_own_address())
     if not addresses:
         return []
@@ -490,7 +490,7 @@ def _robots(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(found)
     elif not found:
-        print("No robots found. Check the network and enable the SDK bridge.")
+        print("No robots found. Check that your robot has finished setup and is on the same network.")
     else:
         for row in found:
             print(f"{row['name']}  {row['kind']}  {row['address']}")
@@ -536,7 +536,7 @@ def _hello(args: argparse.Namespace) -> int:
         found = _lamps_here()
         if not found:
             mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
-            return _fail(UNREACHABLE, "no robot found. Turn on Connect SDK in the robot's app and put this computer on the "
+            return _fail(UNREACHABLE, "no robot found. Check that setup is complete and this computer is on the "
                          f"robot's Wi-Fi (a VPN can hide it){mac}. Or name it: pai hello lamp-xxxx (from its label). "
                          f"No robot: pai sim", args.json)
         if len(found) > 1:
@@ -952,10 +952,9 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     return failed()
 
 
-# The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
-_KIT_OFF_FIX = (
-    "check the address and turn on Connect SDK in the robot's app; "
-    "for pai sim or pai forward, keep it running and copy its export ROBOT line"
+_CLOSED_PORT_FIX = (
+    "check the address and make sure both devices are on the same network. "
+    "For pai sim or pai forward, keep it running and copy its export ROBOT line"
 )
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
@@ -970,7 +969,7 @@ def _port_trouble(
 ) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
-        return "refuses connections: nothing listens there", _KIT_OFF_FIX
+        return "refuses connections: nothing listens there", _CLOSED_PORT_FIX
     if isinstance(error, TimeoutError):
         return f"doesn't answer within {within:g} s", "check that the robot is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():

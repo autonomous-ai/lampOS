@@ -304,7 +304,10 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         serde_json::json!({ "refused": KIT_OFF }),
         serde_json::json!({ "done": [] }),
     );
-    // Connect SDK off: the kit is off.
+    // No app action is needed after setup. An explicit Off closes the helper.
+    assert_eq!(listed(), on);
+    fs::write(&connect_sdk, pai_msgs::kit::OFF).unwrap();
+    fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(listed(), off);
     assert!(!pai_msgs::kit::read(&connect_sdk, me).unwrap());
     // Connect SDK on, as the app's switch writes it: the kit is on.
@@ -371,9 +374,10 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
     fs::write(&connect_sdk, "[Service]\nEnvironment=PAI_CONTROL=off\n").unwrap();
     assert_eq!(listed(), off);
-    // Connect SDK off again: the kit is off.
+    // A factory reset clears the choice and restores the default.
     fs::remove_file(&connect_sdk).unwrap();
-    assert_eq!(listed(), off);
+    assert_eq!(listed()["done"][0]["on"], false);
+    assert_eq!(listed()["done"][0]["loads"], "needs air");
 }
 
 #[test]

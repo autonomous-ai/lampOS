@@ -79,11 +79,12 @@ def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     assert nods(bridge) == []
 
 
-def test_no_lamp_says_what_to_turn_on(capsys, monkeypatch):
+def test_no_lamp_points_to_the_network_and_simulator(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [])
     code, _, err = run_cli(capsys, "hello")
     assert code == 3
-    assert "Connect SDK" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
+    assert "robot's Wi-Fi" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
+    assert "Connect SDK" not in err
 
 
 def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):

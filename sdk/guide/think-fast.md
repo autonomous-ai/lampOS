@@ -1,17 +1,20 @@
 # Developer think/fast endpoint
 
-`pai-tasks serve` offers `/run/pai-tasks/think.sock` only when Tasks is
-enabled and the shared `pai_msgs::kit::on()` check accepts the app's Connect
-SDK setting: `/etc/systemd/system/pai-control.service.d/developer.conf`, a
-root-owned regular0644 file containing exactly
-`[Service]\nEnvironment=PAI_CONTROL=on\n`, in a root-owned0755 folder.
-Missing or invalid means off: no token read, HTTP client, runtime thread,
-directory or socket. The former `/etc/lampOS/kit/on` and `LAMP_TASKS_THINK`
-environment opt-in cannot enable this lane. #9438 handles app toggles and
-reader restarts; `pai-setup kit on|off` is an organiser path to the same
-choice. No new app setting or user SSH is required.
+When Tasks is enabled, `pai-tasks serve` offers `/run/pai-tasks/think.sock`
+while the shared `pai_msgs::kit::on()` check allows SDK access. Access is on
+by default after setup. The owner can turn **Connect SDK** off or restore it
+in the app. The organiser CLI (`pai-setup kit on|off`) changes the same setting.
 
-The socket is a Unix stream, owned by the Tasks service user (`lampos`), mode
+The shared check reads `/etc/systemd/system/pai-control.service.d/developer.conf`.
+An explicit choice uses a root-owned regular file (0644) in a root-owned
+directory (0755), containing `[Service]\nEnvironment=PAI_CONTROL=on\n` or the
+same line with `off`. Invalid or unreadable choices fail closed. A missing
+file means the default only when its parent passes validation and no
+`developer.pending` transition remains. With access off, this endpoint
+does not read a token, start an HTTP client or runtime thread, or create
+its directory or socket.
+
+The socket is a Unix stream, owned by the Tasks service user (`pai`), mode
 0600 in its private 0700 runtime directory. The developer bridge runs as the
 same user. Existing Tasks binding checks preserve foreign files, live sockets
 and replacements; a stale owned socket can be reclaimed under the binding

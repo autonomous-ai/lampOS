@@ -1819,7 +1819,7 @@ The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
 Mood accepts pai-voice as `root` and pai-skills as `pai`. Control and
 Addons send moves or gestures on the socket, outside these target streams.
-In developer mode the Connect SDK bridge (pai-bridge.service as `pai`)
+While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
 credential check leaves the command sockets working. Checked subscriptions
