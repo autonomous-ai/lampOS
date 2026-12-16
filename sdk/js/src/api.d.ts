@@ -1,4 +1,4 @@
-// The types of physical-ai's `api`: each topic's message as the lamp's Rust types have it, each
+// Types for `api` from @autonomous-ai/physical-ai: each topic's message as the Rust types have it, each
 // service's request and (loosely: an example may be an excerpt) its answer.
 // Made by sdk/reference/gen.py from the same sources as the reference; do not edit by hand.
 
@@ -912,7 +912,7 @@ export type SelfTest = { occasion: Occasion; started: number; took: number; verd
 
 export type ServiceCall = { started_us: number; duration_us: number; result: ServiceResult };
 
-export type ServiceResult = "Success" | "Refused" | "StorageFault" | "WriteFailed";
+export type ServiceResult = 0 | 1 | 2 | 3;
 
 /** "Turn the lamp off", on `ShutdownRequest::TOPIC`. */
 export type ShutdownRequest = { stamp: ClockStamp; source: ShutdownSource; reason: string };
