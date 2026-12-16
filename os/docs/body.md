@@ -2306,6 +2306,7 @@ on unless given `off` (since 2026-10-15; it was off unless set). With `--rest-gl
 lamp at rest takes what Expression asks of its head, so that a resting
 lamp lifts its head at a sudden sound and lets it go (the repository's
 rule 8). Without it, a lamp at rest is not stirred, exactly as before.
+A glance does not begin until 2.5 s after the last talk, call or arrival (2026-12-15): begun while the head was still at the listening pose, it took that as where the head rests and kept it there. On our test lamp, after its name was heard, the head stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
