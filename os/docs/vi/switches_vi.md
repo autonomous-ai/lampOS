@@ -847,7 +847,7 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | `PAI_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 | `PAI_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 
-Các đường dẫn, socket và móc thử nghiệm (`PAI_*_SOCKET`, `PAI_*_DIR`,
+Các đường dẫn, socket và móc thử nghiệm (`PAI_*_SOCKET`, `LAMP_APP_SOCKET`, `PAI_*_DIR`,
 `PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
 
