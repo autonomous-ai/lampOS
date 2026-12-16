@@ -1,4 +1,4 @@
-// Mirror's lamp: the lamp's own model, made small enough to be built into lamp-bridge.
+// Mirror's lamp: the lamp's own model, made small enough to be built into pai-bridge.
 //
 // The 3D lamp on the page is lamp-school's (sdk/apps/lamp-school/src/lamp/stage.ts), and it draws the lamp's own CAD
 // export: 22 MB and 459,000 triangles, pinned by its SHA-256 in sdk/apps/lamp-school/scripts/model.mjs and fetched from there
