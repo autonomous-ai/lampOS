@@ -1,4 +1,4 @@
-//! `LAMP_SIMPLE_CALL` (#8875): a person's line the voice detector opened is
+//! `PAI_SIMPLE_CALL` (#8875): a person's line the voice detector opened is
 //! shown on the ring and said on `voice/state` only once the one rule could
 //! take it as the lamp's.
 //!
@@ -8,7 +8,7 @@
 //! `voice/state` as listening, then thinking: 12 empty turns in 25 minutes
 //! on lamp-75c9 with nobody talking, and the ring lit for each. So the
 //! turn's phase is held off the ring and `voice/state` until one of the rule's own signs comes: the lamp's name
-//! heard beginning (`name/rising`, lamp-name's first sign of every hearing)
+//! heard beginning (`name/rising`, pai-name's first sign of every hearing)
 //! from [`CALL_CARRIES_US`] before the line to
 //! [`crate::attention::HEY_AT_THE_START_US`] into it, the lamp's words ended
 //! within [`crate::follows_on::WITHIN_US`] (20 s) of it, a head tap within
@@ -19,7 +19,7 @@
 //! shown, it stays shown. No line is answered or held by this: it decides
 //! what the ring shows and `voice/state` says (the first builder on #8875,
 //! 30 Nov: room noise lights no ring either). Its cost: a call outside the
-//! window lights the ring at lamp-name's rising, not at the detector's
+//! window lights the ring at pai-name's rising, not at the detector's
 //! start (kit-8875 measures it). The body keeps the turn's own phase;
 //! Expression acts on `voice/timing`, and its `voice/state` reading only
 //! says "legacy voice state differs" while a line is held.
@@ -114,7 +114,7 @@ impl QuietLine {
             self.shown_late = line.held_said;
             if line.held_said {
                 eprintln!(
-                    "lamp-voice: request {}: a call came {} ms into the line: said on voice/state (LAMP_SIMPLE_CALL, #8875)",
+                    "pai-voice: request {}: a call came {} ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)",
                     line.turn,
                     now_us.saturating_sub(line.began_us) / 1_000
                 );
@@ -123,7 +123,7 @@ impl QuietLine {
         if !line.shown && !line.held_said {
             line.held_said = true;
             eprintln!(
-                "lamp-voice: request {}: a line with no call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)",
+                "pai-voice: request {}: a line with no call yet: not said on voice/state (PAI_SIMPLE_CALL, #8875)",
                 line.turn
             );
         }

@@ -97,7 +97,7 @@ impl Backoff {
 /// any burst that failed (no connection, an HTTP refusal such as a 5xx, a
 /// refused key exchange, a server error, no answer in time), the next burst
 /// waits [`RETREAT_LEAST_S`], doubling each time to [`RETREAT_MOST_S`],
-/// with ±20 % jitter, and the part says `warn` on `lamp/health` until a
+/// with ±20 % jitter, and the part says `warn` on `robot/health` until a
 /// burst is answered.
 pub const BUSY_RUN: u32 = 3;
 /// The first wait after a run of busy bursts or a failure.
@@ -170,7 +170,7 @@ impl Retreat {
         self.until_us
     }
 
-    /// Whether to say `warn` on `lamp/health`: retreating, until a burst is
+    /// Whether to say `warn` on `robot/health`: retreating, until a burst is
     /// answered.
     pub fn warn(&self) -> bool {
         self.steps > 0

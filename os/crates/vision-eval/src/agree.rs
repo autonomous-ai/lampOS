@@ -1,4 +1,4 @@
-//! How far a replay (`lamp-eyes-replay`) agrees with what the lamp decided
+//! How far a replay (`pai-eyes-replay`) agrees with what the lamp decided
 //! on the same recording: per look (the faces, the near face, the check's
 //! likeness, its path and the name held) and per second (the answer the
 //! scorer reads). The replay is trusted to measure a change only when the

@@ -1,9 +1,9 @@
 //! #6834: a customer lamp's body, restarted by systemd, printed no exit
-//! report. lamp-body reads SIGINT and SIGTERM from a signalfd, blocked in
-//! `main`; the unplug adapter's worker (`LAMP_UNPLUG=on`, as the product
+//! report. pai-body reads SIGINT and SIGTERM from a signalfd, blocked in
+//! `main`; the unplug adapter's worker (`PAI_UNPLUG=on`, as the product
 //! unit has it) was made before that, without them blocked, so the kernel
 //! gave the process's SIGTERM to the worker, and its default ended the
-//! process: no easing back, no report. This program does what lamp-body
+//! process: no easing back, no report. This program does what pai-body
 //! does, in its order, and checks `main` still takes SIGTERM.
 use nix::{
     sys::signal::{SigSet, Signal, kill},
@@ -14,7 +14,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const CHILD: &str = "LAMP_BODY_STOP_SIGNALS_CHILD";
+const CHILD: &str = "PAI_BODY_STOP_SIGNALS_CHILD";
 
 fn main() {
     // nextest lists a binary before it runs it: name the one test, and no
@@ -36,7 +36,7 @@ fn main() {
         // Stopped from outside, as systemd does.
         println!("ready");
         std::io::stdout().flush().unwrap();
-        // lamp-body is busy with a step when it comes, and reads its
+        // pai-body is busy with a step when it comes, and reads its
         // signalfd after: the signal waits for it, pending.
         std::thread::sleep(std::time::Duration::from_secs(1));
         assert_eq!(mask.wait().unwrap(), Signal::SIGTERM);

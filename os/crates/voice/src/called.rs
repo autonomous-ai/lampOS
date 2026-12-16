@@ -14,7 +14,7 @@
 //! on the strength of a faint hearing.
 
 /// `on` for the note to be sent. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_NAME_NOTE";
+pub const ENVIRONMENT: &str = "PAI_NAME_NOTE";
 
 /// What the model is given beside what it hears. It opens as the lines
 /// about the room do, which the character file tells it nobody said.
@@ -36,7 +36,7 @@ pub const FLAG: &str = "--name-note";
 /// talk (0.928 to 0.993), and after both notes it gave, the lamp answered
 /// the table. A person who half hears their name in a meeting looks up; they
 /// answer only someone looking at them. In a quiet room nothing changes.
-pub const BUSY_ENVIRONMENT: &str = "LAMP_NAME_NOTE_BUSY";
+pub const BUSY_ENVIRONMENT: &str = "PAI_NAME_NOTE_BUSY";
 /// The provider worker's flag for that, after [`FLAG`].
 pub const BUSY_FLAG: &str = "--name-note-busy-face";
 
@@ -48,8 +48,8 @@ pub const NOTE_HEARD_AS: &str = "(For you to know, not to answer: your own ears 
 /// The provider worker's arguments for those switches in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
     arguments(
-        crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref(),
-        crate::second_provider::unless_simple(std::env::var(BUSY_ENVIRONMENT).ok()).as_deref(),
+        crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref(),
+        crate::second_provider::unless_simple(pai_env::var(BUSY_ENVIRONMENT).ok()).as_deref(),
     )
 }
 
@@ -84,7 +84,7 @@ pub fn note(heard_as: bool) -> &'static str {
 /// Whether the environment switches it on, for the coordinator, which
 /// then takes no second look at a request the model was told in.
 pub fn on() -> bool {
-    crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
+    crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
 }
 
 /// Take a leading `--name-note`, and `--name-note-busy-face` after it, off
@@ -231,20 +231,20 @@ mod tests {
     #[test]
     fn only_its_own_flag_at_the_front_turns_it_on() {
         let flags = |list: &[&str]| list.iter().map(|flag| flag.to_string()).collect::<Vec<_>>();
-        let given = flags(&[FLAG, "--bus-root", "/run/lampos-bus"]);
+        let given = flags(&[FLAG, "--bus-root", "/run/pai-bus"]);
         let (on, face, rest) = take(&given);
         assert!(on && !face);
         assert_eq!(rest, &given[1..]);
-        let given = flags(&[FLAG, BUSY_FLAG, "--bus-root", "/run/lampos-bus"]);
+        let given = flags(&[FLAG, BUSY_FLAG, "--bus-root", "/run/pai-bus"]);
         let (on, face, rest) = take(&given);
         assert!(on && face);
         assert_eq!(rest, &given[2..]);
         // Never the second without the first.
-        let given = flags(&[BUSY_FLAG, "--bus-root", "/run/lampos-bus"]);
+        let given = flags(&[BUSY_FLAG, "--bus-root", "/run/pai-bus"]);
         let (on, face, rest) = take(&given);
         assert!(!on && !face);
         assert_eq!(rest, &given[..]);
-        let given = flags(&["--bus-root", "/run/lampos-bus", FLAG]);
+        let given = flags(&["--bus-root", "/run/pai-bus", FLAG]);
         let (on, _, rest) = take(&given);
         assert!(!on);
         assert_eq!(rest, &given[..]);

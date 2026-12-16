@@ -69,7 +69,7 @@ impl Begun {
 /// before what is heard. A message with no stamp (0), one stamped after
 /// `now_us`, and one stamped more than [`WINDOW`] before it count from
 /// `now`, when it was taken up, as before. The last is a recorded session
-/// played again (`lamp-bus replay` sends each message with its recorded
+/// played again (`pai-bus replay` sends each message with its recorded
 /// stamp): every message of it then counts from its taking up, so its order
 /// holds and nothing is minutes off (the reviewer on #1657).
 pub fn sent_at(at_us: u64, now: Instant, now_us: u64) -> Instant {

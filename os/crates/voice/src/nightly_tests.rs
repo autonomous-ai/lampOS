@@ -977,7 +977,7 @@ fn a_dropped_chapter_logs_only_known_reasons_and_nothing_or_refused_lets_go() {
 /// Set in the child [`a_workers_recall_is_told_chapters_only_as_its_environment_says`]
 /// runs: the values of [`ENVIRONMENT`] and [`CHAPTERS_ENVIRONMENT`] it was
 /// started with, `-` for unset.
-const CHAPTERS_CHILD: &str = "LAMP_TEST_NIGHTLY_CHAPTERS_CHILD";
+const CHAPTERS_CHILD: &str = "PAI_TEST_NIGHTLY_CHAPTERS_CHILD";
 
 /// A route's worker runs the recall, in a cleared environment where no
 /// night starts: its [`chapters_on`] follows [`ENVIRONMENT`] and
@@ -1036,7 +1036,7 @@ fn any_quiet(memory: FakeMemory, lamp: FakeLamp, at: u64) -> (FakeNight, Logged)
 
 #[test]
 fn with_any_quiet_a_missed_night_is_sorted_at_a_daytime_quiet_window() {
-    assert_eq!(ANY_QUIET_ENVIRONMENT, "LAMP_NIGHTLY_ANY_QUIET");
+    assert_eq!(ANY_QUIET_ENVIRONMENT, "PAI_NIGHTLY_ANY_QUIET");
     let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
     let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
     assert!(matches!(night.step(), Step::Applied(_)));
@@ -1205,7 +1205,7 @@ fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
 
 #[test]
 fn the_quiet_is_20_min_unless_its_switch_sets_whole_seconds_in_range() {
-    assert_eq!(QUIET_ENVIRONMENT, "LAMP_MEMORY_NIGHTLY_QUIET_S");
+    assert_eq!(QUIET_ENVIRONMENT, "PAI_MEMORY_NIGHTLY_QUIET_S");
     assert_eq!(quiet_of(None), Some(Duration::from_secs(20 * 60)));
     assert_eq!(Bounds::default().quiet_for, QUIET_FOR);
     assert_eq!(quiet_of(Some("300")), Some(Duration::from_secs(300)));

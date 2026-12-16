@@ -1,5 +1,5 @@
-//! `LAMP_EYES_NPU` with stand-ins for the NPU: the switch, the socket's
-//! contract as lamp-npu's `faces` speaks it, the decode (the same as the
+//! `PAI_EYES_NPU` with stand-ins for the NPU: the switch, the socket's
+//! contract as pai-npu's `faces` speaks it, the decode (the same as the
 //! CPU's), the shadow agreement's sums, the fallback and a private lamp.
 use super::*;
 use std::{
@@ -34,7 +34,7 @@ fn put(outputs: &mut [Vec<f32>], level: usize, column: usize, row: usize, score:
     ]);
 }
 
-/// The ONNX order's outputs as lamp-npu sends the int16 model's: each
+/// The ONNX order's outputs as pai-npu sends the int16 model's: each
 /// `[1, C, H, W]`, its channels apart, int16 fixed point; the tensors'
 /// descriptions and their bytes.
 fn as_npu_sends(outputs: &[Vec<f32>]) -> (Vec<Value>, Vec<u8>) {
@@ -148,7 +148,7 @@ fn tensors_of_another_shape_or_size_are_refused() {
     assert!(outputs_of(&described, &bytes).is_err());
 }
 
-/// A stand-in for lamp-npu's `faces` socket: checks each ask as the real
+/// A stand-in for pai-npu's `faces` socket: checks each ask as the real
 /// one does and answers with `answer`; the frames it was sent.
 fn stand_in(
     dir: &Path,
@@ -185,7 +185,7 @@ fn stand_in(
 #[test]
 fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
     // `next_ms` (legacy scheduling, #9157): a field the line had not,
-    // which any lamp-npu reads past (`check_ask` names the fields it
+    // which any pai-npu reads past (`check_ask` names the fields it
     // checks); unsaid, the line is exactly as before.
     assert_eq!(ask_line_next(None), ask_line());
     let mut said = ask_line_next(Some(240));
@@ -241,7 +241,7 @@ fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
     next.looking(t0, Duration::from_millis(500));
     // Said 5 ms into the look: due 495 ms after the ask.
     assert_eq!(next.next_ms(t0 + Duration::from_millis(5)), Some(495));
-    // lamp-npu without looks first: the loop is as without `,asd`.
+    // pai-npu without looks first: the loop is as without `,asd`.
     assert!(next.reached(t0 + Duration::from_millis(250)));
     // With it: a quicker cadence after this look (a face moved at 250 ms)
     // waits for the due said; past it, 0.
@@ -268,13 +268,13 @@ fn look_waits_stands_aside_only_while_lamp_npu_says_looks_first() {
     assert!(asd_look_waits(true, None));
     let next = NextLook::default();
     assert!(asd_look_waits(true, Some(&next)));
-    // lamp-npu says looks first: it holds Light-ASD for the look, so the
+    // pai-npu says looks first: it holds Light-ASD for the look, so the
     // look no longer waits for Light-ASD.
     next.answered(true);
     assert!(next.kept());
     assert!(!asd_look_waits(true, Some(&next)));
     assert!(!asd_look_waits(false, Some(&next)));
-    // It stops saying so (looks first off, or a lamp-npu without it): as asked.
+    // It stops saying so (looks first off, or a pai-npu without it): as asked.
     next.answered(false);
     assert!(asd_look_waits(true, Some(&next)));
 }
@@ -498,7 +498,7 @@ fn shadow_keeps_the_cpus_faces_and_reports_every_ten_seconds() {
     assert_eq!(npu.report(start + Duration::from_secs(9)), None);
     let line = npu.report(start + REPORT_EVERY).unwrap();
     assert!(
-        line.starts_with("LAMP_EYES_NPU=shadow, last 10 s: 1 looks compared"),
+        line.starts_with("PAI_EYES_NPU=shadow, last 10 s: 1 looks compared"),
         "{line}"
     );
     assert!(line.contains("NPU p50 3.0 p95 3.0 ms"), "{line}");
@@ -552,7 +552,7 @@ fn on_uses_the_npus_faces_and_falls_back_to_the_cpu_on_any_failure() {
 #[test]
 fn a_private_lamp_gives_no_npu_faces_and_the_look_is_the_cpus() {
     // The camera closes while private, so no look is made; one under way
-    // as the lamp turns private gets lamp-npu's refusal.
+    // as the lamp turns private gets pai-npu's refusal.
     let mut on = Npu::new(
         Mode::On,
         Box::new(|_| Err(Failure::Refused("private".to_owned()))),
@@ -735,17 +735,17 @@ fn with_the_small_skip_a_face_under_the_eye_floor_is_not_meshed_and_is_counted()
         "{line}"
     );
     assert!(
-        line.ends_with("; 2 faces under MESH_LEAST_EYES_PX not meshed (LAMP_EYES_MESH_SMALL_SKIP)"),
+        line.ends_with("; 2 faces under MESH_LEAST_EYES_PX not meshed (PAI_EYES_MESH_SMALL_SKIP)"),
         "{line}"
     );
     // A minute with only faces left unmeshed is not a quiet one.
     assert!(npu.skips_mesh(3.0, 1.0));
     let line = npu.mesh_report(start + MESH_REPORT_EVERY * 2).unwrap();
     assert!(
-        line.ends_with("; 1 faces under MESH_LEAST_EYES_PX not meshed (LAMP_EYES_MESH_SMALL_SKIP)"),
+        line.ends_with("; 1 faces under MESH_LEAST_EYES_PX not meshed (PAI_EYES_MESH_SMALL_SKIP)"),
         "{line}"
     );
-    assert_eq!(MESH_SMALL_SKIP_ENVIRONMENT, "LAMP_EYES_MESH_SMALL_SKIP");
+    assert_eq!(MESH_SMALL_SKIP_ENVIRONMENT, "PAI_EYES_MESH_SMALL_SKIP");
 }
 
 #[test]
@@ -856,7 +856,7 @@ fn shadow_mesh_keeps_the_cpus_landmarks_and_reports_drift_and_mouth_each_minute(
     assert_eq!(npu.mesh_report(start + Duration::from_secs(59)), None);
     let line = npu.mesh_report(start + MESH_REPORT_EVERY).unwrap();
     assert!(
-        line.starts_with("LAMP_EYES_NPU=shadow,mesh, last minute: 1 faces compared"),
+        line.starts_with("PAI_EYES_NPU=shadow,mesh, last minute: 1 faces compared"),
         "{line}"
     );
     assert!(
@@ -1013,7 +1013,7 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
 
 #[test]
 fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
-    // `,asd` is lamp-npu's (Light-ASD's encoders, #9157): the same line in
+    // `,asd` is pai-npu's (Light-ASD's encoders, #9157): the same line in
     // both units, so the eyes take it and read the rest as before.
     let parse = |value: &str| Switch::parse(Some(value));
     assert_eq!(
@@ -1088,7 +1088,7 @@ fn print_shadow_keeps_the_cpus_print_and_reports_each_minute_naming_nobody() {
     assert_eq!(prints.report(start + Duration::from_secs(59)), None);
     let line = prints.report(start + print::REPORT_EVERY).unwrap();
     assert!(
-        line.starts_with("LAMP_EYES_NPU print=shadow, last minute: 1 faces compared"),
+        line.starts_with("PAI_EYES_NPU print=shadow, last minute: 1 faces compared"),
         "{line}"
     );
     assert!(line.contains("NPU p50 7.0 p95 7.0 ms"), "{line}");
@@ -1301,12 +1301,12 @@ fn a_print_of_another_shape_or_no_length_is_refused() {
     assert_eq!(print::unit(&[f32::NAN; 128]), None);
 }
 
-/// What the stand-in lamp-npu does with each ask, whichever op.
+/// What the stand-in pai-npu does with each ask, whichever op.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Lamp {
     Answers,
     Refuses(&'static str),
-    /// Takes the ask and never answers: a hung lamp-npu.
+    /// Takes the ask and never answers: a hung pai-npu.
     Silent,
     /// Answers with a line that is not JSON.
     Garbage,
@@ -1314,7 +1314,7 @@ enum Lamp {
     NotNumbers,
 }
 
-/// Each op's answer, as lamp-npu's `faces`, `mesh` and `print` give it, or
+/// Each op's answer, as pai-npu's `faces`, `mesh` and `print` give it, or
 /// the same shapes in f32 all NaN.
 fn answer_for(op: &str, nan: bool) -> (Value, Vec<u8>) {
     let f32_nan = |dims: Value, count: usize| {
@@ -1371,7 +1371,7 @@ fn answer_for(op: &str, nan: bool) -> (Value, Vec<u8>) {
     )
 }
 
-/// A stand-in lamp-npu at `socket` for all three ops, doing what `lamp`
+/// A stand-in pai-npu at `socket` for all three ops, doing what `lamp`
 /// says at each ask; how many asks reached it.
 fn fake_lamp(socket: &Path, lamp: Arc<Mutex<Lamp>>) -> Arc<AtomicUsize> {
     let listener = UnixListener::bind(socket).unwrap();
@@ -1543,7 +1543,7 @@ fn rate_busy_and_private_fall_back_without_opening_a_breaker_and_unavailable_ope
     }
     assert_eq!(breakers(&npu), [(0, 0); 3]);
     assert_eq!(asks.load(Ordering::SeqCst), 36, "every look asked every op");
-    // A model lamp-npu could not load (its 30 s retry): the CPU's, and
+    // A model pai-npu could not load (its 30 s retry): the CPU's, and
     // after three the breaker spares the asks.
     *lamp.lock().unwrap() = Lamp::Refuses("unavailable");
     for _ in 0..5 {
@@ -1579,7 +1579,7 @@ fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_on
         asked,
         "nothing asked while open"
     );
-    // lamp-npu answers again; after the cool-off one ask finds it (after
+    // pai-npu answers again; after the cool-off one ask finds it (after
     // another, should a loaded test machine answer past the short wait).
     *lamp.lock().unwrap() = Lamp::Answers;
     let mut whose = [false; 3];
@@ -1662,16 +1662,16 @@ fn the_breaker_says_when_it_opens_and_closes() {
     let opened = breaker.answered(Some(&failed), start).unwrap();
     assert_eq!(
         opened,
-        "LAMP_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)"
+        "PAI_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)"
     );
     assert!(!breaker.allows(start + COOL_OFF - Duration::from_millis(1)));
     assert!(breaker.allows(start + COOL_OFF));
     let closed = breaker.answered(None, start + COOL_OFF).unwrap();
     assert_eq!(
         closed,
-        "LAMP_EYES_NPU faces: the NPU answered again after 30.0 s: back on the NPU (breaker closed)"
+        "PAI_EYES_NPU faces: the NPU answered again after 30.0 s: back on the NPU (breaker closed)"
     );
-    // A refusal that shows lamp-npu alive ends a run of failures.
+    // A refusal that shows pai-npu alive ends a run of failures.
     breaker.answered(Some(&failed), start);
     breaker.answered(Some(&failed), start);
     breaker.answered(Some(&Failure::Refused("busy".to_owned())), start);
@@ -1746,7 +1746,7 @@ fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
 
 #[test]
 fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() {
-    // A listener that never takes an ask, as a stopped lamp-npu: once its
+    // A listener that never takes an ask, as a stopped pai-npu: once its
     // queue is full, a blocking connect would wait for good. Its queue is
     // one long, as the machine's own longest (4096 on today's Linux, where
     // std's bind asks for it) would not fill with 400 asks.

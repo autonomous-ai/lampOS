@@ -1,6 +1,6 @@
 # Ghi lịch sử privacy
 
-Lệnh tùy chọn `lamp-bus record-privacy DIR --seconds S [--max-mb N]` chỉ đăng ký `voice/privacy`, tên `privacy_record`, kiểu `lamp_msgs/MicrophonePrivacy`. Không đổi `record`, `recv`, `recv_with_deadline` thông thường hay chính sách hết hạn của consumer thật. Bản ghi lịch sử không cấp hoặc gia hạn quyền dùng microphone.
+Lệnh tùy chọn `pai-bus record-privacy DIR --seconds S [--max-mb N]` chỉ đăng ký `voice/privacy`, tên `privacy_record`, kiểu `pai_msgs/MicrophonePrivacy`. Không đổi `record`, `recv`, `recv_with_deadline` thông thường hay chính sách hết hạn của consumer thật. Bản ghi lịch sử không cấp hoặc gia hạn quyền dùng microphone.
 
 `S` là số nguyên bắt buộc1..21600; `N` là số nguyên1..2048 MiB, mặc định64. `DIR` chưa được tồn tại, thư mục cha phải có. Quyền thư mục0700, file0600; không append, không thu audio/journal. Exit0 chỉ có nghĩa receipt cuối hoàn chỉnh cục bộ, không phải xác nhận một arm đủ điều kiện.
 

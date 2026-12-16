@@ -25,13 +25,13 @@ impl BusPort for Inert {
 }
 #[test]
 fn inert_child() {
-    let Ok(dir) = std::env::var("LAMP_MOTOR_TEST_DIRECTORY") else {
+    let Ok(dir) = std::env::var("PAI_MOTOR_TEST_DIRECTORY") else {
         return;
     };
     let directory = PathBuf::from(dir);
-    let parent = parse_boot(&std::env::var("LAMP_MOTOR_TEST_PARENT").unwrap()).unwrap();
-    let own = parse_boot(&std::env::var("LAMP_MOTOR_TEST_WORKER").unwrap()).unwrap();
-    let mode = std::env::var("LAMP_MOTOR_TEST_MODE").unwrap();
+    let parent = parse_boot(&std::env::var("PAI_MOTOR_TEST_PARENT").unwrap()).unwrap();
+    let own = parse_boot(&std::env::var("PAI_MOTOR_TEST_WORKER").unwrap()).unwrap();
+    let mode = std::env::var("PAI_MOTOR_TEST_MODE").unwrap();
     if mode == "crash_partial" {
         let _control = pai_ipc::Endpoint::bind(directory.join("motor.c.w")).unwrap();
         std::process::exit(7);
@@ -137,10 +137,10 @@ fn fixture(mode: &str) -> (Supervisor, Controller) {
         "runtime::supervisor::tests::inert_child",
         "--nocapture",
     ])
-    .env("LAMP_MOTOR_TEST_DIRECTORY", &directory)
-    .env("LAMP_MOTOR_TEST_PARENT", boot_text(parent))
-    .env("LAMP_MOTOR_TEST_WORKER", boot_text(worker))
-    .env("LAMP_MOTOR_TEST_MODE", mode);
+    .env("PAI_MOTOR_TEST_DIRECTORY", &directory)
+    .env("PAI_MOTOR_TEST_PARENT", boot_text(parent))
+    .env("PAI_MOTOR_TEST_WORKER", boot_text(worker))
+    .env("PAI_MOTOR_TEST_MODE", mode);
     let supervisor = Supervisor::spawn_command(cmd, &directory, parent, worker).unwrap();
     let mut controller = Controller::new(parent, SystemClock.now());
     controller

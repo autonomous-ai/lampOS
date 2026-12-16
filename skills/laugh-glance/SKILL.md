@@ -15,7 +15,7 @@ with nobody in view or over a sound of its own, and keeps still at night (23:00 
 local time).
 
 It hears laughter by the ears' room sound scores (`ears/classes`, from
-lamp-ears): a score from 0 to 1 the lamp works out
+pai-ears): a score from 0 to 1 the lamp works out
 on the lamp itself, from the room microphone, keeping no sound. Without them
 it does nothing.
 

@@ -243,20 +243,20 @@ fn a_skill_turn_reaches_the_program_with_its_kinds_arguments() {
         args.lines().collect::<Vec<_>>(),
         crate::claude::args("New task t1: say hi", TurnKind::SkillTask)
     );
-    assert!(args.contains("Bash(/usr/local/lib/lampos/skill-start:*)\n-p\n"));
+    assert!(args.contains("Bash(/usr/local/lib/pai/skill-start:*)\n-p\n"));
 }
 
-/// #9646, #9647 (P3-1): the lamp's work root is `/var/lib/lampos-<engine>/work`,
+/// #9646, #9647 (P3-1): the lamp's work root is `/var/lib/pai-<engine>/work`,
 /// never the agent's config home; a session is ready only with it there.
 #[test]
 fn the_lamps_work_root_is_not_the_config_home() {
     assert_eq!(
         Config::lamp("codex").work_dir,
-        Path::new("/var/lib/lampos-codex/work")
+        Path::new("/var/lib/pai-codex/work")
     );
     assert_eq!(
         Config::lamp("claude").work_dir,
-        Path::new("/var/lib/lampos-claude/work")
+        Path::new("/var/lib/pai-claude/work")
     );
     let (dir, mut cfg) = fake(CODEX, "");
     cfg.work_dir = dir.path().join("work");
@@ -280,7 +280,7 @@ fn cwds(dir: &Path) -> Vec<String> {
 
 /// #9646, #9647 (P3-1): each turn works in a fresh folder of its own in the
 /// work root, gone once its process ended, answered or stopped; a make's
-/// turn works in its own folder, which stays (lamp-tasks removes it).
+/// turn works in its own folder, which stays (pai-tasks removes it).
 #[test]
 fn each_turn_works_in_a_fresh_folder_gone_after_it() {
     let (dir, cfg) = fake(CODEX, "");
@@ -331,7 +331,7 @@ fn each_turn_works_in_a_fresh_folder_gone_after_it() {
     }
 }
 
-/// #9646, #9647 (P2-2 on #9947): a session whose gate says no (lamp-tasks':
+/// #9646, #9647 (P2-2 on #9947): a session whose gate says no (pai-tasks':
 /// the agent's program is not lamp-update's namespaced one) is not ready,
 /// and a spoken turn is refused with nothing started.
 #[test]

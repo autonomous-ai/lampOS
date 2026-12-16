@@ -22,7 +22,7 @@ fn each_threshold_of_the_day() {
     assert!(Level::Spent.sheds());
 }
 
-/// As lamp-cloud's forwarder reads it: a value that isn't 0 to 1 is not
+/// As pai-cloud's forwarder reads it: a value that isn't 0 to 1 is not
 /// kept, a 2xx answer without the header says no day limit, a refusal
 /// without it changes nothing, and another day's reading is no limit.
 #[test]

@@ -12,7 +12,7 @@ test is part of this check. See [requested audio](requested-audio.md) and the
 ```sh
 cargo test -p pai-skills --example render_relaxing_music
 cargo run -p pai-skills --release --example render_relaxing_music
-cargo run -p pai-skills --bin lamp-skills -- pack \
+cargo run -p pai-skills --bin pai-skills -- pack \
   --out artifacts/skills/relaxing-music/packages \
   artifacts/skills/relaxing-music/staged/relaxing-music
 shasum -a 256 \
@@ -32,9 +32,9 @@ Before changing the lamp, save its effective unit/drop-in configuration,
 binary paths and SHA-256 values, skill inventory, speaker mute/volume state,
 active output caps, and microphone privacy state. Keep the known working
 configuration and artifacts available for restoration. Determine the effective
-Skills `--dir`: the checked-in lamp-4ace unit uses `/var/lib/lamp-skills`,
-whereas the installer default is `/var/lib/lampOS/skills`. Install the package
-with the existing `lamp-skills install --dir DIR PACKAGE.tar`, substituting
+Skills `--dir`: the checked-in lamp-4ace unit uses `/var/lib/pai-skills`,
+whereas the installer default is `/var/lib/pai/skills`. Install the package
+with the existing `pai-skills install --dir DIR PACKAGE.tar`, substituting
 that effective directory and the transferred package path. Verify the package
 and installed WAV hashes against the host record. Preserve an existing skill
 with the same name before any replacement.
@@ -43,13 +43,13 @@ with the same name before any replacement.
 
 | Process | Required setting |
 |---|---|
-| `lamp-voice` | `LAMP_REQUESTED_AUDIO=on`; `LAMP_VOICE_ROUTE=second`; absolute `LAMP_SKILLS_DIR=/run/lampos-skills` matching Skills' effective `--tools-dir` |
-| `lamp-skills` | `LAMP_REQUESTED_AUDIO=on` |
-| `lamp-actions` | `LAMP_REQUESTED_AUDIO=on` |
+| `pai-voice` | `PAI_REQUESTED_AUDIO=on`; `PAI_VOICE_ROUTE=second`; absolute `PAI_SKILLS_DIR=/run/pai-skills` matching Skills' effective `--tools-dir` |
+| `pai-skills` | `PAI_REQUESTED_AUDIO=on` |
+| `pai-actions` | `PAI_REQUESTED_AUDIO=on` |
 
 Only the exact value `on` enables the feature. Keep the existing second-route
 configuration, privacy controls and output caps. Confirm all three use the
-same bus: Voice's `LAMP_BUS_ROOT` defaults to `/run/lampos-bus`, matching the
+same bus: Voice's `PAI_BUS_ROOT` defaults to `/run/pai-bus`, matching the
 other services' `--bus-root`. Restart the affected services through the normal
 device procedure and record their effective settings and identities. Confirm
 normal Voice readiness and a current, known, unmuted `speaker/state` before

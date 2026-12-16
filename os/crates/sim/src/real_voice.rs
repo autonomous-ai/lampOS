@@ -1,15 +1,15 @@
-//! The real `lamp-voice` on a developer's computer (`lamp-sim run DIR --real-voice --microphone`): the
+//! The real `pai-voice` on a developer's computer (`pai-sim run DIR --real-voice --microphone`): the
 //! voice's LIVE route with one Google (Gemini) key, from `~/.config/lampos/voice-keys.toml` or the
 //! environment (`keys.rs`). This is the voice's Live route, not the route a customer lamp runs (every
 //! product lamp answers through its second route); `--real-voice=second` starts that second route on the
 //! developer's own DeepSeek, Deepgram and ElevenLabs-or-OpenAI keys ([`prepare_second`]).
 //!
-//! lamp-sim writes the voice's private files in `DIR/voice` (folder 0700, files 0600, gone with the
-//! lamp's folder) and starts `lamp-voice serve` with the least argv that starts it. The key goes into
+//! pai-sim writes the voice's private files in `DIR/voice` (folder 0700, files 0600, gone with the
+//! lamp's folder) and starts `pai-voice serve` with the least argv that starts it. The key goes into
 //! ONE file, `gemini.key` in a private folder (`key_home`: `$XDG_RUNTIME_DIR`'s memory-backed storage when there is one, else
-//! `DIR/voice/keep`), removed when the run ends or fails; it is never in an argument, in the environment lamp-voice is given,
-//! in `provider.json` (which names the file) or in anything lamp-sim prints. Without a key, one plain
-//! line says so and nothing starts. Linux only: lamp-voice's capture and speaker workers are ALSA, and
+//! `DIR/voice/keep`), removed when the run ends or fails; it is never in an argument, in the environment pai-voice is given,
+//! in `provider.json` (which names the file) or in anything pai-sim prints. Without a key, one plain
+//! line says so and nothing starts. Linux only: pai-voice's capture and speaker workers are ALSA, and
 //! its start asks `systemctl` whether the legacy services are idle (`coordinator.rs`
 //! `refuse_legacy_owners`).
 use crate::keys::Key;
@@ -28,8 +28,8 @@ use std::{
 
 /// The flag that asks for it; off unless given (a key costs money and the microphone is used).
 pub const FLAG: &str = "--real-voice";
-/// The binary, beside `lamp-control` and `lamp-body`.
-pub const PROGRAM: &str = "lamp-voice";
+/// The binary, beside `pai-control` and `pai-body`.
+pub const PROGRAM: &str = "pai-voice";
 /// Google's own Live endpoint, as `pai_gemini::GOOGLE_ENDPOINT` (`crates/gemini/src/config.rs`): the one
 /// `config.rs`'s `google_credential_file` sends an API key to. The product's `voice-provider.json` names
 /// its relay instead, whose key is never a developer's.
@@ -39,16 +39,16 @@ pub const ENDPOINT: &str = "wss://generativelanguage.googleapis.com/ws/google.ai
 pub const DEFAULT_MODEL: &str = "gemini-3.8-live";
 /// The variable that names another model.
 pub const MODEL_ENVIRONMENT: &str = "LAMPOS_VOICE_GEMINI_MODEL";
-/// The ALSA device lamp-voice plays to (`--speaker-device`); the host's default unless this names another.
-pub const SPEAKER_ENVIRONMENT: &str = "LAMP_SIM_VOICE_SPEAKER";
-/// The names `lamp-voice` reads its own keys by (`second_config.rs`): each file in `CREDENTIALS_DIRECTORY`.
+/// The ALSA device pai-voice plays to (`--speaker-device`); the host's default unless this names another.
+pub const SPEAKER_ENVIRONMENT: &str = "PAI_SIM_VOICE_SPEAKER";
+/// The names `pai-voice` reads its own keys by (`second_config.rs`): each file in `CREDENTIALS_DIRECTORY`.
 const OWN_DEEPSEEK_KEY: &str = "own_deepseek.key";
 const OWN_DEEPSEEK_URL: &str = "own_deepseek.url";
 const OWN_DEEPGRAM_KEY: &str = "own_deepgram.key";
-/// The ONLY names of lamp-sim's own environment that reach the voice, besides what [`launch`] sets by hand: a login's
+/// The ONLY names of pai-sim's own environment that reach the voice, besides what [`launch`] sets by hand: a login's
 /// basics, the locale and the sound and session variables a capture and a speaker need. Everything else stays with
-/// lamp-sim: a developer's `LAMP_*` switches (the product turns many on, a desktop run none: `docs`/K3), every
-/// `LAMPOS_VOICE_*` key, and any other secret their shell holds (a `FOO_TOKEN`). If a real lamp-voice needs another
+/// pai-sim: a developer's `LAMP_*` switches (the product turns many on, a desktop run none: `docs`/K3), every
+/// `LAMPOS_VOICE_*` key, and any other secret their shell holds (a `FOO_TOKEN`). If a real pai-voice needs another
 /// name, the first real run says so.
 const PASSED_NAMES: [&str; 19] = [
     "PATH",
@@ -60,7 +60,7 @@ const PASSED_NAMES: [&str; 19] = [
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
     // Behind a proxy, or with a custom CA store, the voice cannot reach Google without these. A proxy URL may carry a
-    // password: it is passed to lamp-voice only and never printed.
+    // password: it is passed to pai-voice only and never printed.
     "HTTPS_PROXY",
     "https_proxy",
     "HTTP_PROXY",
@@ -71,8 +71,8 @@ const PASSED_NAMES: [&str; 19] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
-    // The voice tells lamp-expression its timing only with this on (the virtual lamp sets it where expression runs).
-    "LAMP_EXPRESSION_OUT",
+    // The voice tells pai-expression its timing only with this on (the virtual lamp sets it where expression runs).
+    "PAI_EXPRESSION_OUT",
 ];
 /// And the names that start with one of these.
 const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
@@ -80,7 +80,7 @@ const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
 /// `--real-voice=second`: the voice's SECOND route, the one a customer lamp runs, on the developer's own keys.
 pub const FLAG_SECOND: &str = "--real-voice=second";
 
-/// Whether `--real-voice` (the Live route) or `--real-voice=second` was given to `lamp-sim run`.
+/// Whether `--real-voice` (the Live route) or `--real-voice=second` was given to `pai-sim run`.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG || arg == FLAG_SECOND)
 }
@@ -90,8 +90,8 @@ pub fn second_wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG_SECOND)
 }
 
-/// `--region CN`: the lamp is placed in mainland China, as the backend's ping places a customer lamp there (lamp-cloud keeps the
-/// answer in `/var/lib/lampos-cloud/region`; the voice reads it once at its second route's start). `CN` is the one value the
+/// `--region CN`: the lamp is placed in mainland China, as the backend's ping places a customer lamp there (pai-cloud keeps the
+/// answer in `/var/lib/pai-cloud/region`; the voice reads it once at its second route's start). `CN` is the one value the
 /// voice acts on (longer first-round limits), so it is the one taken.
 pub const FLAG_REGION: &str = "--region";
 
@@ -123,7 +123,7 @@ pub fn region_wanted(args: &[String]) -> Result<Option<&'static str>, String> {
     Ok(Some("CN"))
 }
 
-/// The region file the voice reads (`LAMP_REGION_FILE`, `DIR/voice/region`), written after the voice's folder is made new: a
+/// The region file the voice reads (`PAI_REGION_FILE`, `DIR/voice/region`), written after the voice's folder is made new: a
 /// start or a restart makes the folder again and removes the file, so this runs after every preparation, before the voice starts.
 pub fn write_region(dir: &Path, region: &str) -> io::Result<()> {
     write_private(&dir.join("voice"), "region", &format!("{region}\n")).map(|_| ())
@@ -136,10 +136,10 @@ pub fn write_region_or_forget_key(dir: &Path, region: &str, key_home: &Path) -> 
 }
 
 /// Why the real voice is refused off Linux, said as one line. Not a claim that macOS has no
-/// lamp-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
+/// pai-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
 fn refused_off_linux() -> String {
     format!(
-        "{FLAG} is for Linux only for now: lamp-voice builds on macOS and takes bus devices there, \
+        "{FLAG} is for Linux only for now: pai-voice builds on macOS and takes bus devices there, \
          but nothing opens a host microphone on a Mac until the Mac privacy rule is written and read twice (#6811)"
     )
 }
@@ -169,7 +169,7 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// What the voice's same-voice check needs (the second route runs it, as the product's unit does): `lamp-same-voice` beside the voice (the
+/// What the voice's same-voice check needs (the second route runs it, as the product's unit does): `pai-same-voice` beside the voice (the
 /// voice starts it as its own process) and the model, fetched once on first use into `models` from the product's pin (`models.rs`). The
 /// model's path, or why there is no check this run.
 pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
@@ -182,20 +182,20 @@ pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
     crate::models::ensure(models, crate::models::SAME_VOICE)
 }
 
-/// The program the voice starts beside itself (`lamp-voice`'s `same_voice::EXECUTABLE`; lamp-sim does not link the voice).
-pub const SAME_VOICE_PROGRAM: &str = "lamp-same-voice";
+/// The program the voice starts beside itself (`pai-voice`'s `same_voice::EXECUTABLE`; pai-sim does not link the voice).
+pub const SAME_VOICE_PROGRAM: &str = "pai-same-voice";
 
-/// What the voice is set to for the check: the three the product's lamp-voice.service sets for the check
-/// (`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, and `LAMP_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
+/// What the voice is set to for the check: the three the product's pai-voice.service sets for the check
+/// (`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`, and `PAI_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
 /// prints it makes stay in the voice's memory and are never written.
 pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
     vec![
         (
-            "LAMP_SAME_VOICE_MODEL".to_owned(),
+            "PAI_SAME_VOICE_MODEL".to_owned(),
             model.display().to_string(),
         ),
-        ("LAMP_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
-        ("LAMP_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
+        ("PAI_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
+        ("PAI_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
     ]
 }
 
@@ -210,10 +210,10 @@ pub fn no_key_line(file: Option<&Path>) -> String {
     )
 }
 
-/// Where the key's one copy lives for the run: lamp-voice reads its credential only from a file, so a
+/// Where the key's one copy lives for the run: pai-voice reads its credential only from a file, so a
 /// private copy is unavoidable, but it is kept in memory-backed storage (`$XDG_RUNTIME_DIR`, a tmpfs the
-/// user owns) when there is one, and removed when the voice or lamp-sim ends. Without one it is on the
-/// disk, in `DIR/voice/keep`, and lamp-sim says so.
+/// user owns) when there is one, and removed when the voice or pai-sim ends. Without one it is on the
+/// disk, in `DIR/voice/keep`, and pai-sim says so.
 #[derive(Debug, PartialEq, Eq)]
 pub struct KeyHome {
     pub path: PathBuf,
@@ -279,9 +279,9 @@ fn runtime_folder(
 }
 
 /// Where the lamp's bus lives for the run: `$XDG_RUNTIME_DIR/lamp-sim-bus-<name>-<hash>` (memory) when there is one, else `DIR/bus`.
-/// A lamp's bus is on tmpfs (`/run/lampos-bus`); on a disk the bus's own filesystem work inside every publish (the presence file
+/// A lamp's bus is on tmpfs (`/run/pai-bus`); on a disk the bus's own filesystem work inside every publish (the presence file
 /// rewritten once a second: truncate and rename, and a scan of the subscribers) stalls for 70-120 ms when the disk is busy, which
-/// stalled lamp-controls' loop past the privacy reading's 50 ms and the real voice with it.
+/// stalled pai-controls' loop past the privacy reading's 50 ms and the real voice with it.
 pub fn bus_root(dir: &Path, runtime: Option<&OsStr>) -> PathBuf {
     // No lamp name in it, and a runtime folder whose own path is long is not used: a Unix socket's address holds 103 bytes and the
     // socket suffix under the bus (`<topic>/subs/<subscriber>.<pid>.<n>.sock`) can use
@@ -310,7 +310,7 @@ impl Drop for BusGuard {
 /// The line said when the key's copy is on the disk.
 pub fn on_disk_line(home: &KeyHome) -> String {
     format!(
-        "the key's copy is on disk in {} until lamp-sim ends (no private runtime folder: XDG_RUNTIME_DIR)",
+        "the key's copy is on disk in {} until pai-sim ends (no private runtime folder: XDG_RUNTIME_DIR)",
         home.path.display()
     )
 }
@@ -391,7 +391,7 @@ pub struct Setup<'a> {
     pub home: &'a KeyHome,
 }
 
-/// The paths of a [`Setup`] made absolute (lamp-voice refuses a relative `--controls-mute`, `credential_file` or bus
+/// The paths of a [`Setup`] made absolute (pai-voice refuses a relative `--controls-mute`, `credential_file` or bus
 /// root): the lamp's folder, the binaries, the bus root and the key's folder. Nothing is resolved through symbolic
 /// links; a relative path is joined to the working directory.
 fn absolute_paths(setup: &Setup) -> io::Result<(PathBuf, PathBuf, PathBuf, KeyHome)> {
@@ -416,7 +416,7 @@ fn model_name_ok(model: &str) -> bool {
 }
 
 /// Whether `name` in the voice's folder belongs to its software mute record (`mute.json`, the markers a cut save leaves, and
-/// the `.recovered` names those are set aside to; see `MuteRecord` in lamp-controls). That is the lamp's privacy state.
+/// the `.recovered` names those are set aside to; see `MuteRecord` in pai-controls). That is the lamp's privacy state.
 fn mute_state(name: &std::ffi::OsStr) -> bool {
     let name = name.to_string_lossy();
     name == "mute.json" || name.starts_with(".mute.json.")
@@ -458,7 +458,7 @@ fn guard_marker_names_the_record(voice: &Path) -> bool {
 fn fresh_voice_folder(voice: &Path) -> io::Result<()> {
     match fs::symlink_metadata(voice) {
         Ok(found) if found.is_dir() => {
-            // The voice's own restart guard (`LAMP_RESTORED_MUTE=on`, see `launch`): every run saves the record MUTED with
+            // The voice's own restart guard (`PAI_RESTORED_MUTE=on`, see `launch`): every run saves the record MUTED with
             // `mute.json.restart-guard` beside it and lifts both only on a verified clean stop, so a crash leaves them. That mute is
             // the guard's, not the person's, and a virtual lamp has no hand to lift it: kept, the restarted voice found a muted
             // record, started only its serve and privacy workers and left the lamp private for good (the person's Mac, 2 Dec).
@@ -541,75 +541,73 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     Ok(launch(setup, &provider, &language, Vec::new()))
 }
 
-/// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
-/// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` and
-/// `LAMP_TOLD_DATES`, with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own lamp-memory
-/// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
+/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line, `PAI_SESSION_PERSON`,
+/// `PAI_SECOND_MEMORY_HITS`, `PAI_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
+/// `PAI_NIGHTLY_RETRY_ONCE`, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
+/// `PAI_TOLD_DATES`, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own pai-memory
+/// (the container: tools/virtual-lamp/entrypoint.sh). `PAI_MEMORY_SOCKET` is the one line that differs: where pai-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
 const MEMORY_SWITCHES: &[(&str, &str)] = &[
-    ("LAMP_SECOND_MEMORY_HITS", "on"),
-    ("LAMP_MEMORY_RULES", "on"),
-    ("LAMP_MEMORY_DAYS", "on"),
-    ("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on"),
-    ("LAMP_MEMORY_KEEP_ASKED", "on"),
-    ("LAMP_MEMORY_OBSERVE", "on"),
-    ("LAMP_MEMORY_EVENTS", "on"),
-    ("LAMP_MEMORY_THREADS", "on"),
-    ("LAMP_MEMORY_JOURNAL_RESUMES", "on"),
-    ("LAMP_MEMORY_EXCHANGE_WAIT", "on"),
-    ("LAMP_MEMORY_RENEW_BEFORE_BOUND", "on"),
-    ("LAMP_MEMORY_REMEMBER_ONCE", "on"),
-    ("LAMP_MEMORY_ROOM_NOT_ASKER", "on"),
-    ("LAMP_MEMORY_FOLLOWS_FACE", "on"),
-    ("LAMP_SESSION_PERSON", "on"),
-    ("LAMP_MEMORY_STABLE_ID", "on"),
-    ("LAMP_MEMORY_KEEP_HEARD", "on"),
-    ("LAMP_MEMORY_ABOUT_ME_TOLD", "on"),
-    ("LAMP_MEMORY_ABOUT_ME_NARROW", "on"),
-    ("LAMP_MEMORY_REPLACES", "on"),
-    ("LAMP_MEMORY_DAY_LINES_NO_WORD", "on"),
-    ("LAMP_MEMORY_DOUBT_UNDOES", "on"),
-    ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
-    ("LAMP_MEMORY_GUEST_MARKED", "on"),
-    ("LAMP_MEMORY_STRENGTH", "on"),
-    ("LAMP_MEMORY_PROFILE", "on"),
-    ("LAMP_MEMORY_NOTE_RICH", "on"),
-    ("LAMP_MEMORY_NIGHTLY", "on"),
-    ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
-    ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
-    ("LAMP_MEMORY_TIERS", "shadow"),
-    ("LAMP_MEMORY_SEMANTIC", "on"),
-    ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
-    ("LAMP_DESK_OWNER_HOLD", "on"),
-    ("LAMP_LAMP_LINES_OWNER", "on"),
-    ("LAMP_NIGHTLY_RETRY_ONCE", "on"),
-    ("LAMP_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
-    ("LAMP_MEMORY_OBSERVE_FOLDS", "on"),
-    ("LAMP_MEMORY_DONE_YES_AGAIN", "on"),
-    ("LAMP_TOLD_DATES", "on"),
-    ("LAMP_NEXT_WEEKDAY_NEXT_WEEK", "on"),
-    ("LAMP_MEMORY_ROLE", "on"),
-    ("LAMP_MEMORY_HITS_JOURNAL", "on"),
-    ("LAMP_MEMORY_HITS_TOLD", "on"),
-    ("LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
-    ("LAMP_MEMORY_NOTE_ABOUT_MOST", "640"),
-    ("LAMP_MEMORY_NIGHTLY_SUMMARY", "on"),
-    ("LAMP_NIGHTLY_ANY_QUIET", "on"),
-    ("LAMP_MEMORY_HITS_WITHIN_MS", "400"),
-    ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
-    ("LAMP_MEMORY_OVERALL_SPAN", "on"),
-    ("LAMP_MEMORY_HITS_MEANING", "on"),
-    ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),
-    ("LAMP_MEMORY_HITS_PLACES_20", "on"),
+    ("PAI_SECOND_MEMORY_HITS", "on"),
+    ("PAI_MEMORY_RULES", "on"),
+    ("PAI_MEMORY_DAYS", "on"),
+    ("PAI_MEMORY_PERSONAL_NEEDS_FACE", "on"),
+    ("PAI_MEMORY_KEEP_ASKED", "on"),
+    ("PAI_MEMORY_OBSERVE", "on"),
+    ("PAI_MEMORY_EVENTS", "on"),
+    ("PAI_MEMORY_THREADS", "on"),
+    ("PAI_MEMORY_JOURNAL_RESUMES", "on"),
+    ("PAI_MEMORY_EXCHANGE_WAIT", "on"),
+    ("PAI_MEMORY_RENEW_BEFORE_BOUND", "on"),
+    ("PAI_MEMORY_REMEMBER_ONCE", "on"),
+    ("PAI_MEMORY_ROOM_NOT_ASKER", "on"),
+    ("PAI_MEMORY_FOLLOWS_FACE", "on"),
+    ("PAI_SESSION_PERSON", "on"),
+    ("PAI_MEMORY_STABLE_ID", "on"),
+    ("PAI_MEMORY_KEEP_HEARD", "on"),
+    ("PAI_MEMORY_ABOUT_ME_TOLD", "on"),
+    ("PAI_MEMORY_ABOUT_ME_NARROW", "on"),
+    ("PAI_MEMORY_REPLACES", "on"),
+    ("PAI_MEMORY_DAY_LINES_NO_WORD", "on"),
+    ("PAI_MEMORY_DOUBT_UNDOES", "on"),
+    ("PAI_MEMORY_UNSURE_NOT_KEPT", "on"),
+    ("PAI_MEMORY_GUEST_MARKED", "on"),
+    ("PAI_MEMORY_STRENGTH", "on"),
+    ("PAI_MEMORY_PROFILE", "on"),
+    ("PAI_MEMORY_NOTE_RICH", "on"),
+    ("PAI_MEMORY_NIGHTLY", "on"),
+    ("PAI_MEMORY_NIGHTLY_PATTERNS", "on"),
+    ("PAI_MEMORY_NIGHTLY_FEELINGS", "on"),
+    ("PAI_MEMORY_TIERS", "shadow"),
+    ("PAI_MEMORY_SEMANTIC", "on"),
+    ("PAI_MEMORY_WEEKLY_CHAPTERS", "on"),
+    ("PAI_DESK_OWNER_HOLD", "on"),
+    ("PAI_LAMP_LINES_OWNER", "on"),
+    ("PAI_NIGHTLY_RETRY_ONCE", "on"),
+    ("PAI_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
+    ("PAI_MEMORY_OBSERVE_FOLDS", "on"),
+    ("PAI_MEMORY_DONE_YES_AGAIN", "on"),
+    ("PAI_TOLD_DATES", "on"),
+    ("PAI_NEXT_WEEKDAY_NEXT_WEEK", "on"),
+    ("PAI_MEMORY_ROLE", "on"),
+    ("PAI_MEMORY_HITS_JOURNAL", "on"),
+    ("PAI_MEMORY_HITS_TOLD", "on"),
+    ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
+    ("PAI_MEMORY_NOTE_ABOUT_MOST", "640"),
+    ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
+    ("PAI_NIGHTLY_ANY_QUIET", "on"),
+    ("PAI_MEMORY_HITS_WITHIN_MS", "400"),
+    ("PAI_MEMORY_LOOKUP_FOCUS", "on"),
+    ("PAI_MEMORY_OVERALL_SPAN", "on"),
+    ("PAI_MEMORY_HITS_MEANING", "on"),
+    ("PAI_MEMORY_NOTICED_IN_RANK", "on"),
+    ("PAI_MEMORY_HITS_PLACES_20", "on"),
 ];
 
-/// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.
+/// What the voice's environment gets when pai-memory runs beside the lamp: the product's switches and the socket.
 pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
-    let mut set: Vec<(String, String)> = vec![(
-        "LAMP_MEMORY_SOCKET".to_owned(),
-        socket.display().to_string(),
-    )];
+    let mut set: Vec<(String, String)> =
+        vec![("PAI_MEMORY_SOCKET".to_owned(), socket.display().to_string())];
     set.extend(
         MEMORY_SWITCHES
             .iter()
@@ -618,44 +616,44 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
     set
 }
 
-/// The product unit's switches for handing work to the lamp's agent by voice (deploy/product/lamp-voice.service: the `LAMP_TASKS_*` lines that do not need Harness's own
-/// sign-in or status, and `LAMP_TASK_NEWS`), the same values, for a virtual lamp whose real lamp-tasks serves `DIR/tasks` (`--tasks-outside`). `LAMP_TASKS_DIR` (the
-/// folder of lamp-tasks' sockets) and `LAMP_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
+/// The product unit's switches for handing work to the lamp's agent by voice (deploy/product/pai-voice.service: the `PAI_TASKS_*` lines that do not need Harness's own
+/// sign-in or status, and `PAI_TASK_NEWS`), the same values, for a virtual lamp whose real pai-tasks serves `DIR/tasks` (`--tasks-outside`). `PAI_TASKS_DIR` (the
+/// folder of pai-tasks' sockets) and `PAI_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
 const TASKS_SWITCHES: &[(&str, &str)] =
-    &[("LAMP_TASKS_AFTER_NEWS", "on"), ("LAMP_TASK_NEWS", "skill")];
+    &[("PAI_TASKS_AFTER_NEWS", "on"), ("PAI_TASK_NEWS", "skill")];
 
-/// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
+/// Whether `pai-sim run` was told the real pai-skills, pai-actions and pai-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.
 pub fn services_outside(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--services-outside")
 }
 
-/// The lamp's built-in skills for the real voice, as the product unit sets them: `LAMP_USE_SKILL=on` and the folder lamp-skills writes the skills' functions to
-/// (`DIR/skills-tools`; `/run/lampos-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the lamp-skills the container's entrypoint runs.
+/// The lamp's built-in skills for the real voice, as the product unit sets them: `PAI_USE_SKILL=on` and the folder pai-skills writes the skills' functions to
+/// (`DIR/skills-tools`; `/run/pai-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the pai-skills the container's entrypoint runs.
 pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
     vec![
-        ("LAMP_USE_SKILL".to_owned(), "on".to_owned()),
+        ("PAI_USE_SKILL".to_owned(), "on".to_owned()),
         (
-            "LAMP_SKILLS_DIR".to_owned(),
+            "PAI_SKILLS_DIR".to_owned(),
             dir.join("skills-tools").display().to_string(),
         ),
-        // The lamp's executive (lamp-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
+        // The lamp's executive (pai-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
         (
-            "LAMP_ACTIONS_DIR".to_owned(),
+            "PAI_ACTIONS_DIR".to_owned(),
             dir.join("actions").display().to_string(),
         ),
     ]
 }
 
-/// The switches of the product unit's voice for timers and reminders (deploy/product/lamp-voice.service), the same values; a test reads the unit.
+/// The switches of the product unit's voice for timers and reminders (deploy/product/pai-voice.service), the same values; a test reads the unit.
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
-    ("LAMP_SCHEDULE_TOOLS", "on"),
-    ("LAMP_SCHEDULE_SPEAK", "skill"),
-    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
+    ("PAI_SCHEDULE_TOOLS", "on"),
+    ("PAI_SCHEDULE_SPEAK", "skill"),
+    ("PAI_TIMER_ASKS_HOW_LONG", "on"),
 ];
 
-/// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
+/// Timers and reminders for the real voice: the product's switches, the pai-schedule socket (`DIR/schedule/call.sock`, the container runs pai-schedule there)
 /// and the folder where a due reminder's words wait for the Reminders skill (`DIR/schedule-delivery`).
 pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
     let mut set: Vec<(String, String)> = SCHEDULE_SWITCHES
@@ -663,24 +661,24 @@ pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
     set.push((
-        "LAMP_SCHEDULE_SOCKET".to_owned(),
+        "PAI_SCHEDULE_SOCKET".to_owned(),
         dir.join("schedule").join("call.sock").display().to_string(),
     ));
     set.push((
-        "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+        "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
         dir.join("schedule-delivery").display().to_string(),
     ));
     set
 }
 
-/// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
+/// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real pai-tasks: its sockets' folder, the Harness program that makes
 /// the part count as installed, and the product's switches.
 pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)> {
     let mut set = vec![
-        ("LAMP_TASKS_DIR".to_owned(), folder.display().to_string()),
-        ("LAMP_TASKS_NEEDS".to_owned(), harness.display().to_string()),
+        ("PAI_TASKS_DIR".to_owned(), folder.display().to_string()),
+        ("PAI_TASKS_NEEDS".to_owned(), harness.display().to_string()),
         // The one target the container's targets.json names (tools/virtual-lamp/entrypoint.sh): the lamp's OpenClaw. The product's default alias is `office`.
-        ("LAMP_TASKS_TARGET".to_owned(), "lamp".to_owned()),
+        ("PAI_TASKS_TARGET".to_owned(), "lamp".to_owned()),
     ];
     set.extend(
         TASKS_SWITCHES
@@ -690,48 +688,48 @@ pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)>
     set
 }
 
-/// The real voice's own say service as the product unit sets it (`LAMP_SAY=on`, `LAMP_SAY_SOCKET`): `DIR/say.sock` is the voice's, where lamp-control asks,
-/// and lamp-sim's stand-in does not listen there.
+/// The real voice's own say service as the product unit sets it (`PAI_SAY=on`, `PAI_SAY_SOCKET`): `DIR/say.sock` is the voice's, where pai-control asks,
+/// and pai-sim's stand-in does not listen there.
 pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
     vec![
-        ("LAMP_SAY".to_owned(), "on".to_owned()),
+        ("PAI_SAY".to_owned(), "on".to_owned()),
         (
-            "LAMP_SAY_SOCKET".to_owned(),
+            "PAI_SAY_SOCKET".to_owned(),
             dir.join("say.sock").display().to_string(),
         ),
     ]
 }
 
-/// The product unit's switches for the voice's hearing of a call, by name: each is set as `deploy/product/lamp-voice.service` has it, and one the unit no longer
-/// has (its behaviour always on) is not set. They matter only when lamp-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
+/// The product unit's switches for the voice's hearing of a call, by name: each is set as `deploy/product/pai-voice.service` has it, and one the unit no longer
+/// has (its behaviour always on) is not set. They matter only when pai-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
-    "LAMP_SECOND_NAME_CARRIES",
-    "LAMP_CALL_TAKES_NEXT_LINE",
-    "LAMP_CALL_WORDS_OVER_WAIT",
-    "LAMP_NAME_SECOND_SIGN",
-    "LAMP_NAME_SIGN_TIED",
-    "LAMP_NAME_HEY_ONLY",
-    "LAMP_SIMPLE_CALL",
-    "LAMP_NAME_GREETED_STAND_IN",
-    "LAMP_NAME_SAID_TO_A_PERSON",
-    "LAMP_NAME_SURE_OVER_A_PERSON_WORD",
-    "LAMP_NAMED_ALWAYS",
-    "LAMP_NAME_STAYS_IN_ITS_LINE",
-    "LAMP_NAME_START_USUAL",
-    "LAMP_NAME_IN_PASSING",
+    "PAI_SECOND_NAME_CARRIES",
+    "PAI_CALL_TAKES_NEXT_LINE",
+    "PAI_CALL_WORDS_OVER_WAIT",
+    "PAI_NAME_SECOND_SIGN",
+    "PAI_NAME_SIGN_TIED",
+    "PAI_NAME_HEY_ONLY",
+    "PAI_SIMPLE_CALL",
+    "PAI_NAME_GREETED_STAND_IN",
+    "PAI_NAME_SAID_TO_A_PERSON",
+    "PAI_NAME_SURE_OVER_A_PERSON_WORD",
+    "PAI_NAMED_ALWAYS",
+    "PAI_NAME_STAYS_IN_ITS_LINE",
+    "PAI_NAME_START_USUAL",
+    "PAI_NAME_IN_PASSING",
 ];
 
-/// The unit's `LAMP_NAME*` lines that are NOT a call's: what the lamp keeps of the people it names (a face's name, a note of a name, a rename). Every other `LAMP_NAME*` line
+/// The unit's `PAI_NAME*` lines that are NOT a call's: what the lamp keeps of the people it names (a face's name, a note of a name, a rename). Every other `PAI_NAME*` line
 /// of the unit is in [`NAME_SWITCHES`], and a test fails when the unit gains one in neither list.
 #[cfg(test)]
 const NAME_NOT_A_CALL: &[&str] = &[
-    "LAMP_NAMES",
-    "LAMP_NAMES_RENAME_ASKED",
-    "LAMP_NAMES_RENAME_YES",
-    "LAMP_NAME_LEARN_FIX",
-    "LAMP_NAME_NOTE",
-    "LAMP_NAME_NOTE_BUSY",
+    "PAI_NAMES",
+    "PAI_NAMES_RENAME_ASKED",
+    "PAI_NAMES_RENAME_YES",
+    "PAI_NAME_LEARN_FIX",
+    "PAI_NAME_NOTE",
+    "PAI_NAME_NOTE_BUSY",
 ];
 
 /// The `Environment=` lines of a unit file, name and value.
@@ -743,7 +741,7 @@ fn unit_environment(unit: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// How the real voice hears a call as a lamp's does: the product unit's own lines for [`NAME_SWITCHES`].
 pub fn name_environment() -> Vec<(String, String)> {
-    unit_environment(include_str!("../../../deploy/product/lamp-voice.service"))
+    unit_environment(include_str!("../../../deploy/product/pai-voice.service"))
         .filter(|(name, _)| NAME_SWITCHES.contains(name))
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect()
@@ -756,41 +754,41 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
     let session = voice.join(format!("session-{}", setup.unix_ms));
     let path = |name: &str| voice.join(name).display().to_string();
     let mut set = vec![
-        ("LAMP_BUS".to_owned(), "on".to_owned()),
+        ("PAI_BUS".to_owned(), "on".to_owned()),
         (
-            "LAMP_BUS_ROOT".to_owned(),
+            "PAI_BUS_ROOT".to_owned(),
             setup.bus_root.display().to_string(),
         ),
-        ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
-        // The stall ride-outs the product unit sets (`deploy/product/lamp-voice.service`): a virtual lamp runs the voice as a lamp
+        ("PAI_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+        // The stall ride-outs the product unit sets (`deploy/product/pai-voice.service`): a virtual lamp runs the voice as a lamp
         // does. Without them a stall of the whole voice over 50 ms (a loaded laptop, as lamp-06c1's SD flush) lapses the privacy
         // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
-        ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+        ("PAI_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
         (
-            "LAMP_LANGUAGE_FILE".to_owned(),
+            "PAI_LANGUAGE_FILE".to_owned(),
             language.display().to_string(),
         ),
-        ("LAMP_REGION_FILE".to_owned(), path("region")),
-        ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        ("PAI_REGION_FILE".to_owned(), path("region")),
+        ("PAI_THREAD_FILE".to_owned(), path("thread.json")),
         // The speech cache and the day's tally in the lamp's own folder, kept between runs (`pai_voice::sim_state`): a
         // developer's computer may not write the lamp's /var/lib.
         (
-            "LAMP_SIM_STATE_DIR".to_owned(),
+            "PAI_SIM_STATE_DIR".to_owned(),
             setup.dir.join("voice-state").display().to_string(),
         ),
-        // No LAMP_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
-        // (ring/src/linux.rs), never to lamp-sim's ring, and starts only with --ring-channel-ceiling, which lamp-sim
+        // No PAI_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
+        // (ring/src/linux.rs), never to pai-sim's ring, and starts only with --ring-channel-ceiling, which pai-sim
         // never passes: on a machine with that device it would drive real hardware (the Reviewer's P2 on #9288).
-        // The voice's moods (listening, thinking, speaking) to the sim's lamp-body, as the product unit routes them to
-        // /run/lampos-body/mood.sock: without it the body never listens or speaks, so its gaze never turns (the
+        // The voice's moods (listening, thinking, speaking) to the sim's pai-body, as the product unit routes them to
+        // /run/pai-body/mood.sock: without it the body never listens or speaks, so its gaze never turns (the
         // Reviewer's P2 on #9288).
         (
-            "LAMP_BODY_MOOD_SOCKET".to_owned(),
+            "PAI_BODY_MOOD_SOCKET".to_owned(),
             setup.dir.join("mood.sock").display().to_string(),
         ),
         // The restart guard leaves a marker beside the mute record, so a mute it restored can be told from one the person chose
         // (`fresh_voice_folder` clears the first and keeps the second).
-        ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
+        ("PAI_RESTORED_MUTE".to_owned(), "on".to_owned()),
     ];
     set.extend(extra);
     Launch {
@@ -806,18 +804,18 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             "--speaker-device".to_owned(),
             setup.speaker.to_owned(),
             // The reference (what the speaker plays, for the echo canceller) follows the capture clock, as both product units
-            // pass it (`deploy/product/lamp-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
+            // pass it (`deploy/product/pai-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
-            // `ReferenceLate` within a minute (seen on lamp-sim: ~56 s).
+            // `ReferenceLate` within a minute (seen on pai-sim: ~56 s).
             // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
             // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
-            // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`LAMP_CUT_IN_*`,
-            // `LAMP_FIRST_WORDS`), which stay out here with the other feature switches; the asker's record is always on.
+            // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`PAI_CUT_IN_*`,
+            // `PAI_FIRST_WORDS`), which stay out here with the other feature switches; the asker's record is always on.
             "--turn-taking".to_owned(),
             "duplex".to_owned(),
             // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window
             // (`V1_END_SILENCE_BLOCKS`), which made every turn here 0.6 s slower than a lamp's. The product's `--endpoint
-            // smart-turn-fast` is left out: it needs the `lamp-turn-end` worker and its pinned model beside the executable, which
+            // smart-turn-fast` is left out: it needs the `pai-turn-end` worker and its pinned model beside the executable, which
             // a laptop's binary folder does not have, and without them every pause is the silence window's anyway.
             "--end-silence-ms".to_owned(),
             "600".to_owned(),
@@ -843,7 +841,7 @@ pub enum Speech {
 }
 
 impl Speech {
-    /// `tts_provider` as lamp-voice names it.
+    /// `tts_provider` as pai-voice names it.
     fn name(self) -> &'static str {
         match self {
             Self::ElevenLabs => "elevenlabs",
@@ -926,17 +924,17 @@ fn own_keys(keys: &crate::keys::Keys) -> Result<SecondKeys<'_>, OwnFault> {
             speech_key,
         }),
         _ => Err(OwnFault::Incomplete(format!(
-            "{FLAG_SECOND} needs {} in ~/.config/lampos/voice-keys.toml (or the LAMPOS_VOICE_* variables); `lamp-sim voice-keys` says which are set",
+            "{FLAG_SECOND} needs {} in ~/.config/lampos/voice-keys.toml (or the LAMPOS_VOICE_* variables); `pai-sim voice-keys` says which are set",
             missing.join(", ")
         ))),
     }
 }
 
-/// The model the second route asks DeepSeek for: lamp-voice's own default (`second_config.rs` `DEEPSEEK_MODEL`).
+/// The model the second route asks DeepSeek for: pai-voice's own default (`second_config.rs` `DEEPSEEK_MODEL`).
 const DEEPSEEK_MODEL: &str = "deepseek-flash";
 
-/// A service address as lamp-voice takes one (`second_config.rs` `checked_url`): `https://` and a host, at most 2048 bytes, no
-/// `?`, `#` or `@`. Said here first, so a typo gets one plain line and the stand-in voice, not lamp-voice's error at its start.
+/// A service address as pai-voice takes one (`second_config.rs` `checked_url`): `https://` and a host, at most 2048 bytes, no
+/// `?`, `#` or `@`. Said here first, so a typo gets one plain line and the stand-in voice, not pai-voice's error at its start.
 pub(crate) fn service_url_ok(url: &str) -> bool {
     let host = url
         .strip_prefix("https://")
@@ -976,14 +974,14 @@ fn under_product(path: &Path, product: &Path, folder: Option<&Path>) -> bool {
     path == product || folder.is_some_and(|folder| path.starts_with(resolved(folder)))
 }
 
-/// The product's own second-route file. lamp-sim never names it: lamp-voice WRITES it when it is asked for exactly
+/// The product's own second-route file. pai-sim never names it: pai-voice WRITES it when it is asked for exactly
 /// there and nothing is, and a run on a developer's keys must never touch the product's place. Built from two
-/// pieces so that no file of lamp-sim holds the whole name (the test below looks for it).
+/// pieces so that no file of pai-sim holds the whole name (the test below looks for it).
 fn product_second_path() -> String {
-    ["/etc/lampOS", "voice/second.json"].join("/")
+    ["/etc/pai", "voice/second.json"].join("/")
 }
 
-/// The second route (`LAMP_VOICE_ROUTE=second`) on the developer's own keys: `DIR/voice` as for the Live route, and in
+/// The second route (`PAI_VOICE_ROUTE=second`) on the developer's own keys: `DIR/voice` as for the Live route, and in
 /// the key's folder (`CREDENTIALS_DIRECTORY` for the voice) one file per key, `second.json` (the route's own
 /// configuration, which names the key files and holds no key) and a `provider.json` the voice reads first. Every
 /// copy of a key is in that one folder, which a [`KeyGuard`] removes on any failure here, and the run's own guard and
@@ -1037,15 +1035,15 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
     }
     let deepgram = write_private(&home.path, OWN_DEEPGRAM_KEY, keys.deepgram.expose())?;
     let speech = write_private(&home.path, "speech.key", keys.speech_key.expose())?;
-    // The route's required fields name key files; the chat is DeepSeek's (LAMP_SECOND_CHAT=deepseek) with the
-    // developer's own key over the relay's (LAMP_OWN_KEYS=on), so `llm_*` is DeepSeek's too and is never the company's.
+    // The route's required fields name key files; the chat is DeepSeek's (PAI_SECOND_CHAT=deepseek) with the
+    // developer's own key over the relay's (PAI_OWN_KEYS=on), so `llm_*` is DeepSeek's too and is never the company's.
     let deepseek_base = keys
         .deepseek_url
         .map_or("https://api.deepseek.com", |url| url.expose().trim());
     let second = serde_json::json!({
         "llm_base_url": deepseek_base,
-        // One name for the model: lamp-voice's own default for `LAMP_SECOND_CHAT=deepseek` (the file requires a name; the chat
-        // asks this one). A test ties it to lamp-voice's `DEEPSEEK_MODEL`.
+        // One name for the model: pai-voice's own default for `PAI_SECOND_CHAT=deepseek` (the file requires a name; the chat
+        // asks this one). A test ties it to pai-voice's `DEEPSEEK_MODEL`.
         "llm_model": DEEPSEEK_MODEL,
         "llm_credential_file": deepseek,
         "deepgram_credential_file": deepgram,
@@ -1071,13 +1069,13 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
     let language = write_private(&voice, "language", "en\n")?;
     guard.disarm();
     let extra = vec![
-        ("LAMP_VOICE_ROUTE".to_owned(), "second".to_owned()),
+        ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
         (
-            "LAMP_VOICE_SECOND_CONFIG".to_owned(),
+            "PAI_VOICE_SECOND_CONFIG".to_owned(),
             second.display().to_string(),
         ),
-        ("LAMP_OWN_KEYS".to_owned(), "on".to_owned()),
-        ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
+        ("PAI_OWN_KEYS".to_owned(), "on".to_owned()),
+        ("PAI_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
         (
             "CREDENTIALS_DIRECTORY".to_owned(),
             home.path.display().to_string(),
@@ -1105,7 +1103,7 @@ pub enum SecondRoute<'a> {
     Relay(Relay<'a>),
 }
 
-/// The second route's keys: the own provider keys when all three are given (as on a lamp with `LAMP_OWN_KEYS` on, an own key
+/// The second route's keys: the own provider keys when all three are given (as on a lamp with `PAI_OWN_KEYS` on, an own key
 /// beats the relay's), else the relay key; or why neither, said before anything starts.
 pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String> {
     let own = match own_keys(keys) {
@@ -1129,12 +1127,12 @@ pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String>
         }));
     }
     Err(format!(
-        "{} (or put the team's one relay key: LAMP_RELAY_KEY=... in .env)",
+        "{} (or put the team's one relay key: PAI_RELAY_KEY=... in .env)",
         own.into_text()
     ))
 }
 
-/// DeepSeek through the relay at `base`, as lamp-voice derives it for the company's host (`second_config.rs`
+/// DeepSeek through the relay at `base`, as pai-voice derives it for the company's host (`second_config.rs`
 /// `relay_deepseek`): `…/ai` gives `…/ai/v1/deepseek`. Said in `second.json` so a relay at another address (a stand-in)
 /// is reached the same way.
 pub(crate) fn relay_deepseek(base: &str) -> String {
@@ -1159,7 +1157,7 @@ pub(crate) fn relay_elevenlabs(base: &str) -> String {
 /// The second route on a team's relay key, as a product lamp runs it: `DIR/voice` and one key folder as for
 /// [`prepare_second`], but with ONE private copy of the key (`relay.key`), named by `llm_credential_file` alone: the route's
 /// listening and speech default to it and to the relay's address. The product's switches that make the lamp's voice what it
-/// is (the relay's chat, ElevenLabs' model) are given; `LAMP_OWN_KEYS` is not (no provider key of the developer's here).
+/// is (the relay's chat, ElevenLabs' model) are given; `PAI_OWN_KEYS` is not (no provider key of the developer's here).
 pub fn prepare_second_relay(setup: &Setup, relay: &Relay) -> io::Result<Launch> {
     let (dir_abs, bin_abs, bus_abs, home_abs) = absolute_paths(setup)?;
     let setup = &Setup {
@@ -1221,14 +1219,14 @@ pub fn prepare_second_relay(setup: &Setup, relay: &Relay) -> io::Result<Launch> 
     let language = write_private(&voice, "language", "en\n")?;
     guard.disarm();
     let extra = vec![
-        ("LAMP_VOICE_ROUTE".to_owned(), "second".to_owned()),
+        ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
         (
-            "LAMP_VOICE_SECOND_CONFIG".to_owned(),
+            "PAI_VOICE_SECOND_CONFIG".to_owned(),
             second.display().to_string(),
         ),
-        ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
+        ("PAI_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
         (
-            "LAMP_SECOND_SPEECH_MODEL".to_owned(),
+            "PAI_SECOND_SPEECH_MODEL".to_owned(),
             "eleven_v4_turbo".to_owned(),
         ),
         (
@@ -1239,7 +1237,7 @@ pub fn prepare_second_relay(setup: &Setup, relay: &Relay) -> io::Result<Launch> 
     Ok(launch(setup, &provider, &language, extra))
 }
 
-/// The environment lamp-voice is given: what lamp-sim inherited (any bytes: a name or a value need not be
+/// The environment pai-voice is given: what pai-sim inherited (any bytes: a name or a value need not be
 /// Unicode), only the names in [`PASSED_NAMES`] and [`PASSED_PREFIXES`], plus exactly `launch.set`. The caller clears
 /// the command's own environment and gives it this (`env_clear`, `envs`), so nothing else leaks in.
 pub fn environment(
@@ -1269,10 +1267,10 @@ pub fn environment(
     out
 }
 
-/// The voice under a watcher shell, as lamp-sim's other parts are (it stops when `owner` is gone, even
+/// The voice under a watcher shell, as pai-sim's other parts are (it stops when `owner` is gone, even
 /// killed), that also removes `clean` (the key's folder) once the voice has ended for any reason, and
 /// gets exactly `environment` (the watcher's own `OWNER` and `CLEAN` besides). Its own process group.
-/// The watcher ends with the voice's own status, so lamp-sim's "the real voice ended" says how it did.
+/// The watcher ends with the voice's own status, so pai-sim's "the real voice ended" says how it did.
 pub fn watched_command(
     launch: &Launch,
     owner: u32,
@@ -1364,7 +1362,7 @@ pub const RESTART_MOST: std::time::Duration = std::time::Duration::from_secs(60)
 pub const STEADY: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The real voice with a few tries at starting it. On a desktop the voice's start can fail by luck: its capture worker must deliver
-/// a block within about 80 ms of its speaker's clock starting, and lamp-controls must keep its 50 ms privacy reading, which the
+/// a block within about 80 ms of its speaker's clock starting, and pai-controls must keep its 50 ms privacy reading, which the
 /// product guarantees with real-time scheduling a desktop does not have (measured: about 4 starts in 10 on an idle laptop). So a
 /// voice that ends within [`EARLY`] of its start is started again, at most [`TRIES`] times in all, with a line each; then it
 /// stops, loudly. It hides nothing: every try says its last fault line. A voice that ran past [`EARLY`] and then ended is said and
@@ -1405,12 +1403,12 @@ pub enum Poll {
     Gone(String),
 }
 
-/// The last line of `text` that is a fault of the voice: it starts with `lamp-voice` (not a JSON report) and is not empty.
+/// The last line of `text` that is a fault of the voice: it starts with `pai-voice` (not a JSON report) and is not empty.
 pub fn fault_line(text: &str) -> Option<String> {
     text.lines()
         .rev()
         .map(str::trim)
-        .find(|line| line.starts_with("lamp-voice") && !line.starts_with('{'))
+        .find(|line| line.starts_with("pai-voice") && !line.starts_with('{'))
         .map(|line| line.chars().take(300).collect())
 }
 
@@ -1627,7 +1625,7 @@ mod tests {
         assert!(said.contains("is for Linux only for now"), "{said}");
         assert!(said.contains("host microphone"), "{said}");
         assert!(said.contains("#6811"), "{said}");
-        assert!(!said.contains("has no lamp-voice"), "{said}");
+        assert!(!said.contains("has no pai-voice"), "{said}");
     }
 
     use super::*;
@@ -1638,9 +1636,9 @@ mod tests {
         let model = Path::new("/models/campplus.onnx");
         let set = same_voice_environment(model);
         let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
-        assert_eq!(get("LAMP_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
-        assert_eq!(get("LAMP_SAME_VOICE_FOR"), Some("services"));
-        assert_eq!(get("LAMP_JOIN_SAME_VOICE"), Some("on"));
+        assert_eq!(get("PAI_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
+        assert_eq!(get("PAI_SAME_VOICE_FOR"), Some("services"));
+        assert_eq!(get("PAI_JOIN_SAME_VOICE"), Some("on"));
         assert_eq!(set.len(), 3);
     }
 
@@ -1727,14 +1725,9 @@ mod tests {
 
     #[test]
     fn the_flag_is_off_unless_exact_and_needs_the_microphone_and_the_binary() {
-        assert!(!wanted(&args(&["lamp-sim", "run", "/d", "--microphone"])));
-        assert!(wanted(&args(&["lamp-sim", "run", "/d", "--real-voice"])));
-        assert!(!wanted(&args(&[
-            "lamp-sim",
-            "run",
-            "/d",
-            "--real-voice=on"
-        ])));
+        assert!(!wanted(&args(&["pai-sim", "run", "/d", "--microphone"])));
+        assert!(wanted(&args(&["pai-sim", "run", "/d", "--real-voice"])));
+        assert!(!wanted(&args(&["pai-sim", "run", "/d", "--real-voice=on"])));
         let bin = folder("bin");
         if !cfg!(target_os = "linux") {
             // Off Linux it is refused before anything else is looked at.
@@ -1742,7 +1735,7 @@ mod tests {
                 check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
             assert!(refused.contains("is for Linux only for now"), "{refused}");
             assert!(refused.contains("host microphone"), "{refused}");
-            assert!(!refused.contains("has no lamp-voice"), "{refused}");
+            assert!(!refused.contains("has no pai-voice"), "{refused}");
             let _ = fs::remove_dir_all(&bin);
             return;
         }
@@ -1751,7 +1744,7 @@ mod tests {
         let without_binary =
             check(&args(&["run", "/d", "--real-voice", "--microphone"]), &bin).unwrap_err();
         assert!(
-            without_binary.contains("needs lamp-voice")
+            without_binary.contains("needs pai-voice")
                 && without_binary
                     .contains("cargo build --release -p pai-voice --features sim-paths"),
             "{without_binary}"
@@ -1810,7 +1803,7 @@ mod tests {
             );
             assert!(
                 on_disk_line(&fallback)
-                    .contains("on disk in /lamps/desk/voice/keep until lamp-sim ends")
+                    .contains("on disk in /lamps/desk/voice/keep until pai-sim ends")
             );
         }
         let _ = (fs::remove_dir_all(&own), fs::remove_dir_all(&open));
@@ -2022,10 +2015,10 @@ mod tests {
     }
 
     /// A virtual lamp runs the voice the way a lamp does for these keys: the stall ride-outs and the duplex turn-taking with bounded
-    /// reference recovery are the product unit's own lines (`deploy/product/lamp-voice.service`), read here so the two cannot part.
+    /// reference recovery are the product unit's own lines (`deploy/product/pai-voice.service`), read here so the two cannot part.
     #[test]
     fn the_voice_gets_the_product_units_stall_rides_and_recovery() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         let dir = folder("unit-parity");
         let run = runtime("unit-parity-runtime");
         let home = key_home(&dir, Some(run.as_os_str()));
@@ -2040,7 +2033,7 @@ mod tests {
             &home,
         )
         .unwrap();
-        let key = "LAMP_PRIVACY_RIDES_STALL";
+        let key = "PAI_PRIVACY_RIDES_STALL";
         let line = unit
             .lines()
             .find_map(|line| line.strip_prefix(&format!("Environment={key}=")))
@@ -2092,13 +2085,13 @@ mod tests {
         // The voice's own parser takes exactly this argv (`serve CONFIG OUTPUT FLAGS`), whatever else changes in either program.
         let flags = &launch.args[3..];
         let options = pai_voice::options::SessionOptions::parse(flags)
-            .expect("lamp-voice parses lamp-sim's flags");
+            .expect("pai-voice parses pai-sim's flags");
         options
             .validate_serve()
-            .expect("lamp-voice serves with lamp-sim's flags");
+            .expect("pai-voice serves with pai-sim's flags");
         let voice = dir.join("voice");
         let v = |name: &str| voice.join(name).display().to_string();
-        assert_eq!(launch.program, Path::new("/bin-dir/lamp-voice"));
+        assert_eq!(launch.program, Path::new("/bin-dir/pai-voice"));
         assert_eq!(
             launch.args,
             [
@@ -2127,22 +2120,22 @@ mod tests {
         assert_eq!(
             launch.set,
             [
-                ("LAMP_BUS".to_owned(), "on".to_owned()),
-                ("LAMP_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
-                ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
-                ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
-                ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
-                ("LAMP_REGION_FILE".to_owned(), v("region")),
-                ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                ("PAI_BUS".to_owned(), "on".to_owned()),
+                ("PAI_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
+                ("PAI_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+                ("PAI_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+                ("PAI_LANGUAGE_FILE".to_owned(), v("language")),
+                ("PAI_REGION_FILE".to_owned(), v("region")),
+                ("PAI_THREAD_FILE".to_owned(), v("thread.json")),
                 (
-                    "LAMP_SIM_STATE_DIR".to_owned(),
+                    "PAI_SIM_STATE_DIR".to_owned(),
                     dir.join("voice-state").display().to_string()
                 ),
                 (
-                    "LAMP_BODY_MOOD_SOCKET".to_owned(),
+                    "PAI_BODY_MOOD_SOCKET".to_owned(),
                     dir.join("mood.sock").display().to_string()
                 ),
-                ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
+                ("PAI_RESTORED_MUTE".to_owned(), "on".to_owned()),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
@@ -2158,24 +2151,24 @@ mod tests {
             assert!(!launch.args.iter().any(|a| a == left_out), "{left_out}");
         }
         assert!(
-            !launch.set.iter().any(|(name, _)| name == "LAMP_RING_EYE"),
-            "LAMP_RING_EYE does nothing without the ring worker"
+            !launch.set.iter().any(|(name, _)| name == "PAI_RING_EYE"),
+            "PAI_RING_EYE does nothing without the ring worker"
         );
         let names: Vec<&str> = launch.set.iter().map(|(n, _)| n.as_str()).collect();
         for switch in [
-            "LAMP_SAY",
-            "LAMP_MAKE_SKILL",
-            "LAMP_ONBOARDING",
-            "LAMP_SAME_VOICE_FOR",
-            "LAMP_SERVICES",
-            "LAMP_FIRST_OUTPUT",
-            "LAMP_LIGHT_KEEP",
-            "LAMP_STALLS",
-            "LAMP_TASKS_TOLD",
-            "LAMP_VOICE_ROUTE",
-            "LAMP_VOICE_SECOND_CONFIG",
-            "LAMP_PERSON_NAME",
-            "LAMP_BUS_AUDIO",
+            "PAI_SAY",
+            "PAI_MAKE_SKILL",
+            "PAI_ONBOARDING",
+            "PAI_SAME_VOICE_FOR",
+            "PAI_SERVICES",
+            "PAI_FIRST_OUTPUT",
+            "PAI_LIGHT_KEEP",
+            "PAI_STALLS",
+            "PAI_TASKS_TOLD",
+            "PAI_VOICE_ROUTE",
+            "PAI_VOICE_SECOND_CONFIG",
+            "PAI_PERSON_NAME",
+            "PAI_BUS_AUDIO",
         ] {
             assert!(!names.contains(&switch), "{switch} must not be set");
         }
@@ -2240,14 +2233,14 @@ mod tests {
             &home,
         )
         .unwrap();
-        // What lamp-sim itself holds: switches the product sets, a route, an unrelated name, the key and the
+        // What pai-sim itself holds: switches the product sets, a route, an unrelated name, the key and the
         // model by their variables, and a value that is not Unicode (std::env::vars() would panic on it).
         let mut inherited: Vec<(OsString, OsString)> = [
-            ("LAMP_SAY", "on"),
-            ("LAMP_VOICE_ROUTE", "second"),
-            ("LAMP_ONBOARDING", "on"),
-            ("LAMP_BUS_AUDIO", "on"),
-            ("LAMP_SIM_MIC", "x"),
+            ("PAI_SAY", "on"),
+            ("PAI_VOICE_ROUTE", "second"),
+            ("PAI_ONBOARDING", "on"),
+            ("PAI_BUS_AUDIO", "on"),
+            ("PAI_SIM_MIC", "x"),
             ("LAMPOS_VOICE_GEMINI_KEY", FAKE_KEY),
             ("LAMPOS_VOICE_GEMINI_MODEL", "m"),
             ("HOME", "/h"),
@@ -2257,8 +2250,8 @@ mod tests {
             ("SSL_CERT_FILE", "/etc/ssl/test-ca.pem"),
             ("XDG_RUNTIME_DIR", "/run/user/1"),
             ("PULSE_SERVER", "unix:/p"),
-            ("LAMP_BUS", "off"),
-            ("LAMP_EXPRESSION_OUT", "on"),
+            ("PAI_BUS", "off"),
+            ("PAI_EXPRESSION_OUT", "on"),
             ("LC_CLEAN_PROBE", home.path.to_str().unwrap()),
         ]
         .iter()
@@ -2276,7 +2269,7 @@ mod tests {
         assert!(
             given
                 .iter()
-                .any(|(n, v)| n == "LAMP_EXPRESSION_OUT" && v == "on"),
+                .any(|(n, v)| n == "PAI_EXPRESSION_OUT" && v == "on"),
             "the switch expression's timing needs reaches the voice"
         );
         assert!(
@@ -2302,18 +2295,18 @@ mod tests {
             "the key reached the voice's argv or environment:\n{seen}"
         );
         for gone in [
-            "LAMP_SAY=",
-            "LAMP_VOICE_ROUTE=",
-            "LAMP_ONBOARDING=",
-            "LAMP_BUS_AUDIO=",
-            "LAMP_SIM_MIC=",
+            "PAI_SAY=",
+            "PAI_VOICE_ROUTE=",
+            "PAI_ONBOARDING=",
+            "PAI_BUS_AUDIO=",
+            "PAI_SIM_MIC=",
             "LAMPOS_VOICE_",
             "FOO_TOKEN",
             "test-not-real-other-secret",
         ] {
             assert!(!seen.contains(gone), "{gone} reached the voice:\n{seen}");
         }
-        // The names that are not switches stay (the voice needs a PATH); a switch lamp-sim sets wins over an inherited one.
+        // The names that are not switches stay (the voice needs a PATH); a switch pai-sim sets wins over an inherited one.
         for given in [
             "HOME=/h",
             "PATH=/usr/bin:/bin",
@@ -2321,15 +2314,15 @@ mod tests {
             "PULSE_SERVER=unix:/p",
             "HTTPS_PROXY=http://proxy.test-not-real.invalid:3128",
             "SSL_CERT_FILE=/etc/ssl/test-ca.pem",
-            "LAMP_BUS=on",
-            "LAMP_BUS_ROOT=/lamp/bus",
-            "LAMP_PRIVACY_CONTROLS=no-slide",
+            "PAI_BUS=on",
+            "PAI_BUS_ROOT=/lamp/bus",
+            "PAI_PRIVACY_CONTROLS=no-slide",
             "--microphone-device\nbus:mic1",
             "--controls-mute",
         ] {
             assert!(seen.contains(given), "{given} missing:\n{seen}");
         }
-        assert!(!seen.contains("LAMP_BUS=off"));
+        assert!(!seen.contains("PAI_BUS=off"));
         // The voice could read its credential while it ran, and when it ended its watcher removed the copy.
         assert_eq!(fs::read_to_string(dir.join("read-key")).unwrap(), FAKE_KEY);
         assert!(
@@ -2375,7 +2368,7 @@ mod tests {
 
     #[test]
     fn a_relative_lamp_folder_gives_only_absolute_paths() {
-        // lamp-voice refuses a relative --controls-mute, credential_file or bus root.
+        // pai-voice refuses a relative --controls-mute, credential_file or bus root.
         let relative = PathBuf::from(format!("lsm-relative-{}", std::process::id()));
         let _ = fs::remove_dir_all(&relative);
         fs::create_dir_all(&relative).unwrap();
@@ -2592,13 +2585,13 @@ mod tests {
         }
         // The environment names the second route and the credentials folder; neither it nor the argv holds a key.
         let set: std::collections::HashMap<_, _> = launch.set.iter().cloned().collect();
-        assert_eq!(set["LAMP_VOICE_ROUTE"], "second");
+        assert_eq!(set["PAI_VOICE_ROUTE"], "second");
         assert_eq!(
-            set["LAMP_VOICE_SECOND_CONFIG"],
+            set["PAI_VOICE_SECOND_CONFIG"],
             home.path.join("second.json").display().to_string()
         );
-        assert_eq!(set["LAMP_OWN_KEYS"], "on");
-        assert_eq!(set["LAMP_SECOND_CHAT"], "deepseek");
+        assert_eq!(set["PAI_OWN_KEYS"], "on");
+        assert_eq!(set["PAI_SECOND_CHAT"], "deepseek");
         assert_eq!(
             set["CREDENTIALS_DIRECTORY"],
             home.path.display().to_string()
@@ -2628,22 +2621,22 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// The DANGER TEST: lamp-voice WRITES the product's second.json (under /etc/lampOS/voice) when the second route is configured at exactly
-    /// that path and it is absent (`second_config.rs` `place_product_if_missing`). lamp-sim never names it, in the
+    /// The DANGER TEST: pai-voice WRITES the product's second.json (under /etc/pai/voice) when the second route is configured at exactly
+    /// that path and it is absent (`second_config.rs` `place_product_if_missing`). pai-sim never names it, in the
     /// files it writes, the argv and environment it builds, or its own source.
     #[test]
     fn lamp_sim_never_names_the_products_second_json() {
         let product = product_second_path();
         assert_eq!(
             product,
-            ["/etc", "lampOS", "voice", "second.json"].join("/"),
-            "the name the test looks for is lamp-voice's"
+            ["/etc", "pai", "voice", "second.json"].join("/"),
+            "the name the test looks for is pai-voice's"
         );
-        // The name is the one lamp-voice has as its `PRODUCT_PATH`.
+        // The name is the one pai-voice has as its `PRODUCT_PATH`.
         let voice_source = include_str!("../../voice/src/second_config.rs");
         assert!(
             voice_source.contains(&format!("pub const PRODUCT_PATH: &str = \"{product}\";")),
-            "lamp-voice's PRODUCT_PATH is no longer the name this test guards"
+            "pai-voice's PRODUCT_PATH is no longer the name this test guards"
         );
         let dir = folder("danger");
         let run = runtime("danger-run");
@@ -2663,7 +2656,7 @@ mod tests {
         }
         // Where the second route is configured is inside the lamp's own folder, never the product's place.
         let set: std::collections::HashMap<_, _> = launch.set.iter().cloned().collect();
-        assert_ne!(set["LAMP_VOICE_SECOND_CONFIG"], product);
+        assert_ne!(set["PAI_VOICE_SECOND_CONFIG"], product);
         // And no source file of this crate holds the whole name (this test builds it from pieces).
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         for entry in fs::read_dir(&source).unwrap() {
@@ -2727,9 +2720,9 @@ mod tests {
     #[test]
     fn the_second_routes_files_may_not_be_the_products() {
         let dir = folder("product-home");
-        // A key folder under the product's own folder (where lamp-voice would place the product's second.json).
+        // A key folder under the product's own folder (where pai-voice would place the product's second.json).
         let home = KeyHome {
-            path: PathBuf::from(["/etc", "lampOS", "voice", "mine"].join("/")),
+            path: PathBuf::from(["/etc", "pai", "voice", "mine"].join("/")),
             in_memory: false,
         };
         let why = prep_second(&dir, &home, &OWN).err().unwrap().to_string();
@@ -2843,7 +2836,7 @@ mod tests {
             voice_source.contains(&format!(
                 "pub const DEEPSEEK_MODEL: &str = \"{DEEPSEEK_MODEL}\";"
             )),
-            "lamp-voice's DEEPSEEK_MODEL is no longer the name second.json asks"
+            "pai-voice's DEEPSEEK_MODEL is no longer the name second.json asks"
         );
         let dir = folder("model-name");
         let run = runtime("model-name-run");
@@ -2859,7 +2852,7 @@ mod tests {
     fn a_key_folder_that_is_a_link_into_the_products_folder_is_the_products() {
         use std::os::unix::fs::symlink;
         let base = folder("link");
-        let product_folder = base.join("etc").join("lampOS");
+        let product_folder = base.join("etc").join("pai");
         let product = product_folder.join("voice").join("second.json");
         fs::create_dir_all(product.parent().unwrap()).unwrap();
         // A plain path outside is fine.
@@ -2936,7 +2929,7 @@ mod tests {
         ));
         let why = second_route(&keys_with(&OWN[..1])).err().unwrap();
         assert!(
-            why.contains("own.deepgram") && why.contains("LAMP_RELAY_KEY"),
+            why.contains("own.deepgram") && why.contains("PAI_RELAY_KEY"),
             "{why}"
         );
         let bad = [
@@ -3010,10 +3003,10 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
-        assert_eq!(set["LAMP_VOICE_ROUTE"], "second");
-        assert_eq!(set["LAMP_SECOND_CHAT"], "deepseek");
-        assert_eq!(set["LAMP_SECOND_SPEECH_MODEL"], "eleven_v4_turbo");
-        assert!(!set.contains_key("LAMP_OWN_KEYS"));
+        assert_eq!(set["PAI_VOICE_ROUTE"], "second");
+        assert_eq!(set["PAI_SECOND_CHAT"], "deepseek");
+        assert_eq!(set["PAI_SECOND_SPEECH_MODEL"], "eleven_v4_turbo");
+        assert!(!set.contains_key("PAI_OWN_KEYS"));
         assert!(
             launch
                 .args
@@ -3143,10 +3136,10 @@ mod tests {
 
     #[test]
     fn the_fault_line_is_the_last_voice_line_that_is_not_a_json_report() {
-        let text = "lamp-voice: first\nlamp-voice: reference ReferenceBacklog: x\n{\"kind\":\"report\"}\nlamp-sim: other\n";
+        let text = "pai-voice: first\npai-voice: reference ReferenceBacklog: x\n{\"kind\":\"report\"}\npai-sim: other\n";
         assert_eq!(
             fault_line(text).as_deref(),
-            Some("lamp-voice: reference ReferenceBacklog: x")
+            Some("pai-voice: reference ReferenceBacklog: x")
         );
         assert_eq!(fault_line("nothing\n{\"a\":1}\n"), None);
     }
@@ -3157,13 +3150,13 @@ mod tests {
         let starts = std::cell::Cell::new(0);
         let mut voice = Voice::start(|| {
             starts.set(starts.get() + 1);
-            fake("echo 'lamp-voice: reference ReferenceBacklog: test' >&2; exit 1")
+            fake("echo 'pai-voice: reference ReferenceBacklog: test' >&2; exit 1")
         })
         .unwrap();
         let first = until_poll(&mut voice);
         assert_eq!(
             first,
-            Poll::Again("the real voice did not start (try 1 of 3): lamp-voice: reference ReferenceBacklog: test".to_owned())
+            Poll::Again("the real voice did not start (try 1 of 3): pai-voice: reference ReferenceBacklog: test".to_owned())
         );
         let second = until_poll(&mut voice);
         assert!(
@@ -3189,7 +3182,7 @@ mod tests {
         let mut voice = Voice::start(|| {
             starts.set(starts.get() + 1);
             if starts.get() < 2 {
-                fake("echo 'lamp-voice: privacy freshness lost' >&2; exit 1")
+                fake("echo 'pai-voice: privacy freshness lost' >&2; exit 1")
             } else {
                 fake("sleep 30")
             }
@@ -3214,7 +3207,7 @@ mod tests {
         let mut voice = Voice::start_timed(
             || {
                 starts.set(starts.get() + 1);
-                fake("sleep 0.3; echo 'lamp-voice: reference ReferenceBacklog: late' >&2; exit 1")
+                fake("sleep 0.3; echo 'pai-voice: reference ReferenceBacklog: late' >&2; exit 1")
             },
             std::time::Duration::from_millis(100),
             std::time::Duration::from_millis(200),
@@ -3264,7 +3257,7 @@ mod tests {
         let mut voice = Voice::start(|| {
             tries.set(tries.get() + 1);
             if tries.get() == 1 {
-                fake("echo 'lamp-voice: capture fault ReferenceBacklog' >&2; exit 1")
+                fake("echo 'pai-voice: capture fault ReferenceBacklog' >&2; exit 1")
             } else {
                 fake("exit 1")
             }
@@ -3324,7 +3317,7 @@ mod tests {
         );
     }
 
-    /// What the voice's mute record leaves in its folder (`MuteRecord` in lamp-controls): the record, its two save markers, and
+    /// What the voice's mute record leaves in its folder (`MuteRecord` in pai-controls): the record, its two save markers, and
     /// the `.recovered` names a cut save's markers are set aside to. All of it is the privacy state of the lamp.
     const MUTE_FILES: [(&str, &str); 4] = [
         ("mute.json", "{\"version\":1,\"muted\":true}"),
@@ -3402,7 +3395,7 @@ mod tests {
     #[test]
     fn a_mute_the_restart_guard_left_is_not_the_persons_and_does_not_outlive_the_voice_that_crashed()
      {
-        // A crash leaves the voice's own guard: the record muted, with `mute.json.restart-guard` beside it (LAMP_RESTORED_MUTE=on).
+        // A crash leaves the voice's own guard: the record muted, with `mute.json.restart-guard` beside it (PAI_RESTORED_MUTE=on).
         // That mute was not chosen, and nothing in a virtual lamp lifts it (no hand): a restart that kept it came up deaf and
         // private for good (the person's Mac, 2 Dec: the voice never started its capture, second and speaker workers).
         let dir = folder("retry-guard");
@@ -3642,7 +3635,7 @@ mod tests {
         let mut voice = Voice::start(|| {
             starts.set(starts.get() + 1);
             if starts.get() == 1 {
-                grouped("echo 'lamp-voice: test fault' >&2; exit 1", &dir)
+                grouped("echo 'pai-voice: test fault' >&2; exit 1", &dir)
             } else {
                 fake("sleep 30")
             }
@@ -3733,23 +3726,23 @@ mod tests {
 
     #[test]
     fn the_memory_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         let product: Vec<(&str, &str)> = unit
             .lines()
             .filter_map(|line| line.strip_prefix("Environment="))
             .filter_map(|line| line.split_once('='))
             .filter(|(name, _)| {
-                (name.starts_with("LAMP_MEMORY_") && *name != "LAMP_MEMORY_SOCKET")
+                (name.starts_with("PAI_MEMORY_") && *name != "PAI_MEMORY_SOCKET")
                     || [
-                        "LAMP_SESSION_PERSON",
-                        "LAMP_SECOND_MEMORY_HITS",
-                        "LAMP_DESK_OWNER_HOLD",
-                        "LAMP_LAMP_LINES_OWNER",
-                        "LAMP_NIGHTLY_RETRY_ONCE",
-                        "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
-                        "LAMP_TOLD_DATES",
-                        "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
-                        "LAMP_NIGHTLY_ANY_QUIET",
+                        "PAI_SESSION_PERSON",
+                        "PAI_SECOND_MEMORY_HITS",
+                        "PAI_DESK_OWNER_HOLD",
+                        "PAI_LAMP_LINES_OWNER",
+                        "PAI_NIGHTLY_RETRY_ONCE",
+                        "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
+                        "PAI_TOLD_DATES",
+                        "PAI_NEXT_WEEKDAY_NEXT_WEEK",
+                        "PAI_NIGHTLY_ANY_QUIET",
                     ]
                     .contains(name)
             })
@@ -3762,7 +3755,7 @@ mod tests {
         let set = memory_environment(Path::new("/m/memory.sock"));
         assert_eq!(
             set[0],
-            ("LAMP_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
+            ("PAI_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
         );
         assert_eq!(set.len(), MEMORY_SWITCHES.len() + 1);
     }
@@ -3770,11 +3763,11 @@ mod tests {
     /// Virtual = real: the voice's call switches are the product unit's own lines, and a call switch the unit gains is not left out unseen.
     #[test]
     fn the_voices_call_switches_are_the_product_units_and_the_unit_gains_none_unseen() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         let set = name_environment();
-        assert!(set.contains(&("LAMP_SIMPLE_CALL".to_owned(), "on".to_owned())));
+        assert!(set.contains(&("PAI_SIMPLE_CALL".to_owned(), "on".to_owned())));
         for (key, _) in unit_environment(unit).filter(|(key, _)| {
-            ["LAMP_NAME", "LAMP_CALL_"]
+            ["PAI_NAME", "PAI_CALL_"]
                 .iter()
                 .any(|prefix| key.starts_with(prefix))
         }) {
@@ -3787,17 +3780,14 @@ mod tests {
 
     #[test]
     fn the_say_service_is_on_and_its_socket_is_the_lamp_s() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         assert!(
-            unit.lines().any(|line| line == "Environment=LAMP_SAY=on"),
+            unit.lines().any(|line| line == "Environment=PAI_SAY=on"),
             "the product unit's line"
         );
         let set = say_environment(Path::new("/lamp/dir"));
-        assert!(set.contains(&("LAMP_SAY".to_owned(), "on".to_owned())));
-        assert!(set.contains(&(
-            "LAMP_SAY_SOCKET".to_owned(),
-            "/lamp/dir/say.sock".to_owned()
-        )));
+        assert!(set.contains(&("PAI_SAY".to_owned(), "on".to_owned())));
+        assert!(set.contains(&("PAI_SAY_SOCKET".to_owned(), "/lamp/dir/say.sock".to_owned())));
     }
 
     #[test]
@@ -3806,34 +3796,31 @@ mod tests {
         let outside: Vec<String> = vec!["run".into(), "--services-outside".into()];
         assert!(
             !services_outside(&none),
-            "a plain real-voice run has no lamp-skills behind it"
+            "a plain real-voice run has no pai-skills behind it"
         );
         assert!(services_outside(&outside));
     }
 
     #[test]
     fn the_built_in_skills_are_offered_through_the_product_units_switch_and_folder() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         assert!(
             unit.lines()
-                .any(|line| line == "Environment=LAMP_USE_SKILL=on"),
+                .any(|line| line == "Environment=PAI_USE_SKILL=on"),
             "the product unit's line"
         );
         let set = skills_environment(Path::new("/lamp/dir"));
-        assert!(set.contains(&("LAMP_USE_SKILL".to_owned(), "on".to_owned())));
+        assert!(set.contains(&("PAI_USE_SKILL".to_owned(), "on".to_owned())));
         assert!(set.contains(&(
-            "LAMP_SKILLS_DIR".to_owned(),
+            "PAI_SKILLS_DIR".to_owned(),
             "/lamp/dir/skills-tools".to_owned()
         )));
-        assert!(set.contains(&(
-            "LAMP_ACTIONS_DIR".to_owned(),
-            "/lamp/dir/actions".to_owned()
-        )));
+        assert!(set.contains(&("PAI_ACTIONS_DIR".to_owned(), "/lamp/dir/actions".to_owned())));
     }
 
     #[test]
     fn the_schedule_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         for (name, value) in SCHEDULE_SWITCHES {
             assert!(
                 unit.lines()
@@ -3843,18 +3830,18 @@ mod tests {
         }
         let set = schedule_environment(Path::new("/lamp/dir"));
         assert!(set.contains(&(
-            "LAMP_SCHEDULE_SOCKET".to_owned(),
+            "PAI_SCHEDULE_SOCKET".to_owned(),
             "/lamp/dir/schedule/call.sock".to_owned()
         )));
         assert!(set.contains(&(
-            "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+            "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
             "/lamp/dir/schedule-delivery".to_owned()
         )));
     }
 
     #[test]
     fn the_tasks_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
         for (name, value) in TASKS_SWITCHES {
             assert!(
                 unit.lines().any(|line| line
@@ -3869,9 +3856,9 @@ mod tests {
         );
         assert_eq!(
             set[0],
-            ("LAMP_TASKS_DIR".to_owned(), "/lamp/tasks".to_owned())
+            ("PAI_TASKS_DIR".to_owned(), "/lamp/tasks".to_owned())
         );
-        assert_eq!(set[1].0, "LAMP_TASKS_NEEDS");
+        assert_eq!(set[1].0, "PAI_TASKS_NEEDS");
         assert_eq!(set.len(), TASKS_SWITCHES.len() + 3);
     }
 

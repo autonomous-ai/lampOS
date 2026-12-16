@@ -1,4 +1,4 @@
-//! `LAMP_ACTION_CLAIM_CHECKED` on the second route (#5215): a reply that
+//! `PAI_ACTION_CLAIM_CHECKED` on the second route (#5215): a reply that
 //! claims a light, volume or Schedule action in the acting part's own words,
 //! with no call of that kind in its turn, is never said as it is. The model
 //! is asked once more; a second claim with no call is said as the plain line
@@ -6,7 +6,7 @@
 //! claims nothing, go on byte for byte as without the switch.
 use super::*;
 
-/// What lamp-actions tells the voice of each call here (as `short_done.rs`'s
+/// What pai-actions tells the voice of each call here (as `short_done.rs`'s
 /// `told`).
 fn told(name: &str) -> Value {
     let short = |result: &str, say: &str| json!({"result": result, "next": crate::second_provider::probe::tools::SHORT_NEXT, "say": say});
@@ -37,7 +37,7 @@ struct Went {
 
 /// One turn: `heard` asked with round 1's `first` events and the rounds
 /// `later`, as the product runs
-/// (`LAMP_SECOND_SAY_WITH_CALL` on), the claim switch `on`.
+/// (`PAI_SECOND_SAY_WITH_CALL` on), the claim switch `on`.
 fn claimed(
     on: bool,
     heard: &str,
@@ -58,7 +58,7 @@ fn turn_as(
     turn_with(on, false, product, heard, first, later)
 }
 
-/// [`turn_as`], with the worded claims (`LAMP_ACTION_CLAIM_WORDED`) as
+/// [`turn_as`], with the worded claims (`PAI_ACTION_CLAIM_WORDED`) as
 /// `worded_on`.
 fn turn_with(
     on: bool,
@@ -84,7 +84,7 @@ fn went(
     went_doing(on, worded_on, false, product, heard, written, first, later)
 }
 
-/// [`went`], with `LAMP_ACTION_CLAIM_DOING` as `doing_on` (#7285).
+/// [`went`], with `PAI_ACTION_CLAIM_DOING` as `doing_on` (#7285).
 #[allow(
     clippy::too_many_arguments,
     reason = "a test helper: each switch and script part named at the call"
@@ -407,7 +407,7 @@ fn a_change_promised_with_no_call_is_held_and_asked_again() {
     assert!(!told_claim(&went), "{went:?}");
 }
 
-/// One turn with `LAMP_ACTION_CLAIM_DOING` as `doing_on` (#7285), the
+/// One turn with `PAI_ACTION_CLAIM_DOING` as `doing_on` (#7285), the
 /// claim check on and the product's short lines.
 fn doing(
     doing_on: bool,
@@ -424,7 +424,7 @@ const CUT_IN_WARMER: &str = "Hold on. Hey, Lamp. Make the light a little warmer.
 /// #7285, lamp-52e6 core w2 on 13417 (request 21): a story's answer cut
 /// after 5 words, then the cut-in heard whole (10 words), answered in 3
 /// words (16 characters) with `calls=none`, and said: no phrase run lists
-/// a light act told as under way. With `LAMP_ACTION_CLAIM_DOING` the reply
+/// a light act told as under way. With `PAI_ACTION_CLAIM_DOING` the reply
 /// is held and the model asked once more, and the retry's `light_warmer`
 /// answers with its own line; a second such reply is the line that it
 /// wasn't done. Off, it is said as it came, as on the lamp.
@@ -834,7 +834,7 @@ fn a_claim_beside_another_kind_of_call_is_not_said() {
 }
 
 /// One turn with the claim check on and the worded claims too
-/// (`LAMP_ACTION_CLAIM_WORDED`, #5215's open shapes).
+/// (`PAI_ACTION_CLAIM_WORDED`, #5215's open shapes).
 fn worded(
     heard: &str,
     first: Vec<net::Result<ChatEvent>>,
@@ -1095,7 +1095,7 @@ fn a_status_answer_to_a_question_is_untouched_by_the_worded_claims() {
         ),
     ] {
         let on = worded(heard, saying(answer), vec![]);
-        // Said whole, though lamp-voice may speak it in pieces at a comma.
+        // Said whole, though pai-voice may speak it in pieces at a comma.
         let words: String = on
             .said
             .iter()
@@ -1287,7 +1287,7 @@ fn a_timers_length_said_stands_only_beside_a_set_that_carried_it() {
     assert_eq!(went(true), went(false));
     assert!(went(true).notes.is_empty(), "{:?}", went(true).notes);
     // The words beside a set for five minutes: not said, the set runs and
-    // its own line is said (`LAMP_SECOND_SAY_WITH_CALL`). Without the worded
+    // its own line is said (`PAI_SECOND_SAY_WITH_CALL`). Without the worded
     // claims they are said, in its place.
     let mut beside = vec![text(claim)];
     beside.extend(set(300));
@@ -1661,7 +1661,7 @@ fn a_forget_said_done_with_no_forget_is_never_said() {
 /// forget it." just after a done forget was told it is done already, the
 /// model said "Forgotten.", and the claim check held it as a forget with no
 /// call and asked again; the next line cut that round, and the yes was
-/// never answered. With `LAMP_MEMORY_DONE_YES_AGAIN` the done forget backs
+/// never answered. With `PAI_MEMORY_DONE_YES_AGAIN` the done forget backs
 /// it: said as it came, asked once. Off, held and asked again, as on the
 /// lamp.
 #[test]
@@ -1916,7 +1916,7 @@ fn a_snooze_claimed_beside_only_a_list_is_held_and_asked_again() {
 
 /// One turn on `heard` after the lamp's last words `last` (none: no
 /// exchange before it), the claim switch on, as the product runs. A
-/// `use_skill` that names no skill is answered as lamp-skills refuses one;
+/// `use_skill` that names no skill is answered as pai-skills refuses one;
 /// the unplug tools answer as having run.
 fn unplug_turn(
     last: Option<&'static str>,

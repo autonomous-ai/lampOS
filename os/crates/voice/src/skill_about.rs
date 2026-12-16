@@ -1,5 +1,5 @@
 //! A question about a skill on the lamp, answered from the lamp's own
-//! records (`LAMP_SKILL_STATE_TOLD`). The owner, 16 Nov, on a lamp: "is my
+//! records (`PAI_SKILL_STATE_TOLD`). The owner, 16 Nov, on a lamp: "is my
 //! water reminder on or off?" was answered "I don't know if it's on or
 //! off", since nothing the model had said a skill's state, and a read-back
 //! looked among the skills the person made only. The owner's rule: whatever
@@ -18,15 +18,15 @@
 //! - **Every skill on the lamp, from its own files.** Each folder of the
 //!   skills folder and the pushed folder ([`Places`]): its `SKILL.md`'s
 //!   `description`, its `skill.toml`'s `enabled` (its `[present]`'s with
-//!   `LAMP_NUDGES_PRESENT=on`, as `lamp-skills` loads it), its name in
-//!   `lamp-skills`' `off` file, and its snooze, its `[rest]` and its last
-//!   run as `lamp-skills` keeps them on the bus (`skills/holds`, #10709).
+//!   `PAI_NUDGES_PRESENT=on`, as `pai-skills` loads it), its name in
+//!   `pai-skills`' `off` file, and its snooze, its `[rest]` and its last
+//!   run as `pai-skills` keeps them on the bus (`skills/holds`, #10709).
 //!   The model is told each skill's state in one short line, and the few
 //!   whose words come nearest to what was asked ([`nearest`]) in full:
 //!   which of them the person means is the model's to judge.
 //! - **Bounded.** At most [`LISTED_MOST`] skills listed and [`NEAREST_MOST`]
 //!   told in full, each description cut at [`DOES_MOST`] bytes, each file
-//!   read at most [`FILE_MOST`] bytes; no socket but one, lamp-control's
+//!   read at most [`FILE_MOST`] bytes; no socket but one, pai-control's
 //!   yes to the nearest skill's task, when it has one.
 //! - **Names to the owner.** A skill the person made here is named only
 //!   when the owner hears (`services::owner_hears`), as a list's names
@@ -48,12 +48,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_STATE_TOLD";
+pub const ENVIRONMENT: &str = "PAI_SKILL_STATE_TOLD";
 
-/// `lamp-skills`' own switch for a skill's `[present]` values, read here
+/// `pai-skills`' own switch for a skill's `[present]` values, read here
 /// from the voice's environment so a skill is told on or off as
-/// `lamp-skills` runs it.
-pub const PRESENT_ENVIRONMENT: &str = "LAMP_NUDGES_PRESENT";
+/// `pai-skills` runs it.
+pub const PRESENT_ENVIRONMENT: &str = "PAI_NUDGES_PRESENT";
 
 #[cfg(test)]
 thread_local! {
@@ -67,7 +67,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone.
@@ -105,8 +105,8 @@ pub const CANT_CHECK: &str =
 /// What the model is told of a question asked in a turn nobody spoke.
 pub const NOT_ASKED_ALOUD: &str = "the lamp's skills are told only when the person asks out loud";
 
-/// `lamp-skills`' state folder (the product unit's `--state-dir`).
-pub const STATE_DIR: &str = "/var/lib/lampos-skills-state";
+/// `pai-skills`' state folder (the product unit's `--state-dir`).
+pub const STATE_DIR: &str = "/var/lib/pai-skills-state";
 /// The skills turned off by voice or in the app, a name a line, in it.
 pub const OFF_FILE: &str = "off";
 
@@ -125,7 +125,7 @@ pub struct Places {
     pub installed: PathBuf,
     pub pushed: PathBuf,
     pub state: PathBuf,
-    /// The bus `lamp-skills` keeps its holds on (`skills/holds`, #10709);
+    /// The bus `pai-skills` keeps its holds on (`skills/holds`, #10709);
     /// the lamp's (`Bus::from_environment`) when none.
     pub bus: Option<PathBuf>,
 }
@@ -148,7 +148,7 @@ impl Places {
 pub enum State {
     On,
     /// On by its files and the `off` file, but `skills/holds` keeps
-    /// nothing, or says unknown: `lamp-skills` keeps it from its first turn
+    /// nothing, or says unknown: `pai-skills` keeps it from its first turn
     /// whenever it runs, and says it unknown when a keep fails, so whether
     /// it is snoozed or resting can't be told.
     OnRestUnknown,
@@ -156,7 +156,7 @@ pub enum State {
     TurnedOff,
     /// Its `skill.toml` says `enabled = false`.
     InstalledOff,
-    /// Its `skill.toml` is missing or isn't TOML: `lamp-skills` loads none.
+    /// Its `skill.toml` is missing or isn't TOML: `pai-skills` loads none.
     DoesNotLoad,
     /// Snoozed by its stop function until the next local 06:00.
     Snoozed,
@@ -196,7 +196,7 @@ impl State {
     }
 }
 
-/// A skill on the lamp, as its files and `lamp-skills`' records say it.
+/// A skill on the lamp, as its files and `pai-skills`' records say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
@@ -206,20 +206,20 @@ pub struct Skill {
     /// It hands a task to the lamp's agent (`do.task`), which waits for
     /// the owner's yes.
     pub task: bool,
-    /// When it last ran by itself, on the monotonic clock, as `lamp-skills`
+    /// When it last ran by itself, on the monotonic clock, as `pai-skills`
     /// keeps it.
     pub ran_us: Option<u64>,
 }
 
-/// A record of `lamp-skills`' that may be absent: none when it isn't
+/// A record of `pai-skills`' that may be absent: none when it isn't
 /// there, why when it is there and can't be read.
 fn read_record(path: &Path) -> Result<Option<String>, String> {
-    // As one regular file in `lamp-skills`' folder, of at most FILE_MOST (`others_file`).
+    // As one regular file in `pai-skills`' folder, of at most FILE_MOST (`others_file`).
     crate::others_file::read_text(path, FILE_MOST)
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// The names in `lamp-skills`' `off` file, a name a line; none when there
+/// The names in `pai-skills`' `off` file, a name a line; none when there
 /// is no file (no skill turned off), why when it can't be read.
 pub fn turned_off(state: &Path) -> Result<BTreeSet<String>, String> {
     Ok(read_record(&state.join(OFF_FILE))?
@@ -231,7 +231,7 @@ pub fn turned_off(state: &Path) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// What this module reads of `lamp-skills`' holds (`skills/holds`): by skill, its
+/// What this module reads of `pai-skills`' holds (`skills/holds`): by skill, its
 /// snooze, its rest and its last run, each on the monotonic clock.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -270,8 +270,8 @@ struct Rest {
     resting_until_us: u64,
 }
 
-/// `lamp-skills`' holds as it keeps them on the bus (`skills/holds`,
-/// #10709); none when nothing is kept (lamp-skills not yet at its first
+/// `pai-skills`' holds as it keeps them on the bus (`skills/holds`,
+/// #10709); none when nothing is kept (pai-skills not yet at its first
 /// turn since the lamp started) or it says them unknown (a keep failed):
 /// snoozes and rests unknown, [`State::OnRestUnknown`]. Why when the bus or
 /// the value can't be read.
@@ -294,8 +294,8 @@ fn holds(bus: Option<&Path>) -> Result<Option<Holds>, String> {
 }
 
 /// Whether `skill.toml`'s text turns the skill on, and whether it hands
-/// a task over, as `lamp-skills` loads it (none when it isn't TOML, or
-/// isn't there: `lamp-skills` loads no such skill): its top-level `enabled`
+/// a task over, as `pai-skills` loads it (none when it isn't TOML, or
+/// isn't there: `pai-skills` loads no such skill): its top-level `enabled`
 /// (true unless said), and with `present` its `[present]`'s `enabled` and
 /// `[[present.do]]` in their place.
 fn file_says(text: &str, present: bool) -> Option<(bool, bool)> {
@@ -330,9 +330,9 @@ fn made_here(card: &str) -> bool {
 }
 
 /// Every skill on the lamp at `places`, by name, its state as of `now_us`
-/// (the monotonic clock) with `present` (`LAMP_NUDGES_PRESENT`); at most
+/// (the monotonic clock) with `present` (`PAI_NUDGES_PRESENT`); at most
 /// [`LISTED_MOST`]. Why not, when the skills folder or a record of
-/// `lamp-skills`' that is there can't be read: never a guess.
+/// `pai-skills`' that is there can't be read: never a guess.
 pub fn skills(places: &Places, now_us: u64, present: bool) -> Result<Vec<Skill>, String> {
     let off = turned_off(&places.state)?;
     let holds = holds(places.bus.as_deref())?;
@@ -508,7 +508,7 @@ fn ago(ran_us: u64, now_us: u64) -> String {
 /// What the model is told after the facts.
 pub const NEXT: &str = "These are the lamp's own records: every skill on it with its state, and those whose words come nearest to what they asked in full. Answer what they asked from these alone, in a few words: on, off, snoozed or resting, what it does and what starts it, when it last ran, whether it waits for their yes. Never guess: what is not given here the lamp doesn't keep, so say so. If none is the skill they mean, say no skill on the lamp is that one (a reminder they set themselves is not a skill). Only answer: offer to change, turn on or turn off nothing. Don't call use_skill again for it.";
 
-/// The key of the about answer that tells, with `LAMP_MADE_SKILL_OFF_SAID`
+/// The key of the about answer that tells, with `PAI_MADE_SKILL_OFF_SAID`
 /// on, how a turn off is done (`made_turn::TURN_OFF_AT_ONCE`): #7562's rows
 /// on lamp-9adf, 18 Nov, "Lamp, turn off my space facts skill." was taken
 /// for a question about it, and a skill started only by its words (its
@@ -550,20 +550,20 @@ pub fn told(
     waits: impl FnOnce(&str) -> Option<Result<bool, String>>,
 ) -> Value {
     if !heard {
-        eprintln!("lamp-voice: request {request}: a skill's state not told: no one asked aloud");
+        eprintln!("pai-voice: request {request}: a skill's state not told: no one asked aloud");
         return json!({ "error": NOT_ASKED_ALOUD });
     }
     let (skills, not_named) = match heard_skills(places, now_us, present, owner_hears) {
         Ok(found) => found,
         Err(why) => {
-            eprintln!("lamp-voice: request {request}: skills' state not told: {why}");
+            eprintln!("pai-voice: request {request}: skills' state not told: {why}");
             return json!({ "error": CANT_CHECK });
         }
     };
     let nearest = nearest(asked, &skills);
     // Counts only: the journal holds no skill's name and no words.
     eprintln!(
-        "lamp-voice: request {request}: skills' state told: {} listed, {} in full",
+        "pai-voice: request {request}: skills' state told: {} listed, {} in full",
         skills.len(),
         nearest.len()
     );
@@ -613,7 +613,7 @@ pub fn told(
         told[TURNING_OFF] = json!(crate::made_turn::TURN_OFF_AT_ONCE);
     }
     if !fit(&mut told, &["skills", "nearest"]) {
-        eprintln!("lamp-voice: request {request}: skills' state not told: too long to send");
+        eprintln!("pai-voice: request {request}: skills' state not told: too long to send");
         return json!({ "error": CANT_CHECK });
     }
     told
@@ -645,17 +645,17 @@ fn fit(told: &mut Value, keys: &[&str]) -> bool {
 
 /// The key of a yes that can't be checked ([`YES_UNCHECKED_TOLD`]).
 pub const YES_UNCHECKED: &str = "waits_for_yes_unchecked";
-/// What the model is told when lamp-control or the manage helper can't
+/// What the model is told when pai-control or the manage helper can't
 /// say in time whether a skill's task waits for the owner's yes.
 pub const YES_UNCHECKED_TOLD: &str =
     "the lamp can't check right now whether its task waits for the owner's yes";
 /// The most a question about a skill waits for whether its task waits for
-/// the owner's yes, the manage helper and lamp-control together, so first
+/// the owner's yes, the manage helper and pai-control together, so first
 /// audio isn't held (#7345's P3); a yes itself waits as before.
 pub const YES_CHECK_MOST: std::time::Duration = std::time::Duration::from_millis(1_500);
 
 /// Whether the skill `name`'s task waits for the owner's yes, asked of the
-/// manage helper at `manage` and lamp-control at `control` within `most`
+/// manage helper at `manage` and pai-control at `control` within `most`
 /// together: none when it has no task; why not when either can't say in
 /// time, never a wait guessed (#7345's P2).
 pub fn task_waits(
@@ -671,7 +671,7 @@ pub fn task_waits(
     };
     let left = most.saturating_sub(started.elapsed());
     if left.is_zero() {
-        return Some(Err("no time left to ask lamp-control".into()));
+        return Some(Err("no time left to ask pai-control".into()));
     }
     Some(
         crate::skill_task_yes::agreed_within(control, &asks.name, &asks.sha256, &asks.grants, left)
@@ -778,7 +778,7 @@ fn with_lines(
     match heard_skills(places, now_us, present, owner_hears) {
         Ok((skills, not_named)) => {
             eprintln!(
-                "lamp-voice: request {request}: {} told with {} skills' lines",
+                "pai-voice: request {request}: {} told with {} skills' lines",
                 notes.what,
                 skills.len()
             );
@@ -790,7 +790,7 @@ fn with_lines(
         }
         Err(why) => {
             eprintln!(
-                "lamp-voice: request {request}: {} told without skills: {why}",
+                "pai-voice: request {request}: {} told without skills: {why}",
                 notes.what
             );
             told[SKILLS_NOTE] = json!(notes.cant_check);
@@ -801,7 +801,7 @@ fn with_lines(
     // the note fitting, the answer as it was.
     if !fit(told, &[SKILLS_ON_THE_LAMP]) {
         eprintln!(
-            "lamp-voice: request {request}: {} told without skills: too long to send",
+            "pai-voice: request {request}: {} told without skills: too long to send",
             notes.what
         );
         *told = before;
@@ -821,7 +821,7 @@ pub const MADE_CANT_CHECK: &str = "The lamp can't check its other skills right n
 /// down?" called `make_skill` for the list of those they made, and a skill
 /// added from a file was said not to be there): the list of those they
 /// made (`made`), whatever it says, and a run, a remove or a read-back
-/// (`run`, `remove`, `read_back`), or with `LAMP_MADE_SKILL_OFF_SAID` on a
+/// (`run`, `remove`, `read_back`), or with `PAI_MADE_SKILL_OFF_SAID` on a
 /// turn off or on (`turn_off`, `turn_on`, #7445), that refused, found none
 /// or found another (`error`) with no yes awaited. Never a make, a clash's
 /// choice or a yes, nor a turn that offers the person's own skills to call
@@ -900,7 +900,7 @@ pub fn with_made_here(
     if !on() {
         return;
     }
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     with_made(
         &call.args,
         told,
@@ -929,7 +929,7 @@ pub fn with_reminders_here(
     if !on() || name != LIST_REMINDERS || !answered || told.get("error").is_some() {
         return;
     }
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     with_reminders(
         told,
         &Places::product(),
@@ -943,7 +943,7 @@ pub fn with_reminders_here(
 
 /// [`told`] on the lamp, by `use_skill`'s call: the product's places, the
 /// owner's hearing as a list's
-/// (`services::owner_hears`), and a task's yes as lamp-control keeps it
+/// (`services::owner_hears`), and a task's yes as pai-control keeps it
 /// (`skill_task_yes::asks_by`).
 pub fn told_here(
     asked: &str,
@@ -951,7 +951,7 @@ pub fn told_here(
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Value {
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     told(
         asked,
         &Places::product(),
@@ -977,7 +977,7 @@ mod tests {
 
     const MINUTE: u64 = 60_000_000;
 
-    /// `value` kept on `places`' bus as `lamp-skills` keeps its holds
+    /// `value` kept on `places`' bus as `pai-skills` keeps its holds
     /// (`skills/holds`, #10709).
     fn put_holds(places: &Places, value: &Value) {
         pai_bus::Bus::new(places.bus.clone().unwrap())
@@ -1006,7 +1006,7 @@ mod tests {
         for folder in [&places.installed, &places.pushed, &places.state] {
             std::fs::create_dir_all(folder).unwrap();
         }
-        // lamp-skills running: its holds file written, nothing held.
+        // pai-skills running: its holds file written, nothing held.
         put_holds(&places, &json!({}));
         for (name, description, toml) in skills {
             let folder = places.installed.join(name);
@@ -1099,7 +1099,7 @@ mod tests {
         assert_eq!(mail.state, State::Resting(10));
         assert!(mail.task);
         assert_eq!(by_name(&skills, "dance").state, State::InstalledOff);
-        // Without `LAMP_NUDGES_PRESENT`, Comfort break's own file is off.
+        // Without `PAI_NUDGES_PRESENT`, Comfort break's own file is off.
         let without = super::skills(&places, now, false).unwrap();
         assert_eq!(
             by_name(&without, "comfort-break").state,
@@ -1185,7 +1185,7 @@ mod tests {
     }
 
     /// A skill whose task waits for the owner's yes is told so, asked of
-    /// lamp-control once; a turn nobody spoke is told nothing.
+    /// pai-control once; a turn nobody spoke is told nothing.
     #[test]
     fn a_tasks_yes_is_told_and_an_unheard_turn_gets_nothing() {
         let (root, places) = product_lamp("yes");
@@ -1219,7 +1219,7 @@ mod tests {
             2,
             false,
             || panic!("owner asked"),
-            |_| panic!("lamp-control asked"),
+            |_| panic!("pai-control asked"),
         );
         assert_eq!(unheard, json!({"error": NOT_ASKED_ALOUD}));
         let _ = std::fs::remove_dir_all(&root);
@@ -1375,7 +1375,7 @@ mod tests {
 
     /// Never a guess: with the skills folder or a record there unreadable,
     /// the model is told the lamp can't check right now; a skill whose
-    /// `skill.toml` isn't TOML is told off, as lamp-skills loads none.
+    /// `skill.toml` isn't TOML is told off, as pai-skills loads none.
     #[test]
     fn records_that_cant_be_read_are_never_guessed() {
         let (root, places) = product_lamp("unread");
@@ -1590,7 +1590,7 @@ mod tests {
     /// #7562's rows on lamp-9adf, 18 Nov: "Lamp, turn off my space facts
     /// skill." was taken for a question, and a skill started only by its
     /// words was said to have "nothing running to switch off". With
-    /// `LAMP_MADE_SKILL_OFF_SAID` on, the about answer tells how a turn
+    /// `PAI_MADE_SKILL_OFF_SAID` on, the about answer tells how a turn
     /// off is done: `turn_off` at once, never a remove, one started by
     /// their words too, nothing asked. Off, as before.
     #[test]
@@ -1708,7 +1708,7 @@ mod tests {
     }
 
     /// #7345's P2 and P3: whether a task waits for the owner's yes is never
-    /// guessed: lamp-control or the manage helper not there, or not
+    /// guessed: pai-control or the manage helper not there, or not
     /// answering within the bound, is "can't check right now", and the ask
     /// ends within [`YES_CHECK_MOST`].
     #[test]
@@ -1759,7 +1759,7 @@ mod tests {
             1,
             true,
             || true,
-            |_| Some(Err("lamp-control couldn't be reached".into())),
+            |_| Some(Err("pai-control couldn't be reached".into())),
         );
         assert!(told["nearest"][0].get("waits_for_yes").is_none(), "{told}");
         assert_eq!(told["nearest"][0][YES_UNCHECKED], YES_UNCHECKED_TOLD);

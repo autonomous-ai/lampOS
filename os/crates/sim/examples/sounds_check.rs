@@ -1,6 +1,6 @@
 //! `cargo run --release -p pai-sim --example sounds_check -- BIN_DIR [SECONDS]`: the room-sounds chain with a SYNTHETIC
-//! microphone and no host device, for a run with no key and no sound of anyone's. The real lamp-ears and lamp-name are started with the
-//! launch lamp-sim gives them (`sounds::ears`, `sounds::name`), on a fresh bus, beside the stand-in voice (which says the same
+//! microphone and no host device, for a run with no key and no sound of anyone's. The real pai-ears and pai-name are started with the
+//! launch pai-sim gives them (`sounds::ears`, `sounds::name`), on a fresh bus, beside the stand-in voice (which says the same
 //! `voice/privacy` lease a keyless virtual lamp does) and the microphone's own clock (`mic_feed`). The sound is made here, in memory:
 //! a quiet room of noise, one click, a tone, a noise burst. Nothing is recorded, written or kept, and no speech is made, so the name is
 //! checked only for silence. It prints what the topics carried and the processes' CPU and memory.
@@ -75,7 +75,7 @@ fn main() -> std::io::Result<()> {
     let bus_root = root.join("bus");
     let bus = Bus::new(&bus_root)?;
     let models =
-        std::env::var_os("LAMP_SIM_MODELS").map_or_else(|| root.join("models"), PathBuf::from);
+        std::env::var_os("PAI_SIM_MODELS").map_or_else(|| root.join("models"), PathBuf::from);
     let fetched = Instant::now();
     sounds::ensure_weights(&models).map_err(std::io::Error::other)?;
     println!(
@@ -164,10 +164,10 @@ fn main() -> std::io::Result<()> {
     );
     println!("ears/sudden at (s): {suddens:.2?}");
     println!("name/heard: {names} (a synthetic room is not the name: none expected)");
-    println!("lamp-ears: {}", cpu(ears_at, ears_end));
-    println!("lamp-name: {}", cpu(name_at, name_end));
+    println!("pai-ears: {}", cpu(ears_at, ears_end));
+    println!("pai-name: {}", cpu(name_at, name_end));
     println!(
-        "lamp-ears and lamp-name started {:.1} s before the feed began",
+        "pai-ears and pai-name started {:.1} s before the feed began",
         started.elapsed().as_secs_f64() - run.elapsed().as_secs_f64()
     );
     let _ = ears.kill();

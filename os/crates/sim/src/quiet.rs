@@ -1,4 +1,4 @@
-//! `lamp-sim run DIR --log FILE` (native-sim.sh gives it): everything lamp-sim and its parts print goes to the file, and the terminal gets
+//! `pai-sim run DIR --log FILE` (native-sim.sh gives it): everything pai-sim and its parts print goes to the file, and the terminal gets
 //! only what a person needs: the page's link, the kit's address, the log's path, and the one line of an error that stops the lamp.
 
 use std::fs::{File, OpenOptions};

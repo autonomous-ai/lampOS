@@ -1,10 +1,10 @@
 //! An installed app's tools for the model, on the voice's side (#8406,
-//! always on; docs/app-tools.md). lamp-control lists the tools
+//! always on; docs/app-tools.md). pai-control lists the tools
 //! of each running app, as checked, on `apps/tools`; on the second route,
 //! on the owner's turn, the model is given them as functions of their own,
 //! `<app>_<tool>`, beside a section of their own in the turn's notes, and
 //! a call of one is checked against the tool's schema here, told to
-//! lamp-control on `apps/call` and answered from `apps/called` within
+//! pai-control on `apps/call` and answered from `apps/called` within
 //! [`ANSWER_WITHIN`]. Nothing is added to `use_skill` or its section.
 //!
 //! What the model is told of an app is data: its title, its tools' names
@@ -60,7 +60,7 @@ pub trait Apps: Send + Sync {
     /// The running apps' tools, as checked ([`AppTools::check`]): none
     /// when `apps/tools` is old or unreadable.
     fn running(&self) -> Vec<AppsTools>;
-    /// `call` told to lamp-control, and the app's answer within `within`:
+    /// `call` told to pai-control, and the app's answer within `within`:
     /// its result, or the app's error line or the lamp's word. Blocking.
     fn call(&self, call: AppCall, within: Duration) -> Result<Value, String>;
 }
@@ -436,11 +436,11 @@ fn current_with_running() -> (Vec<Offered>, Vec<String>, Vec<AppsTools>) {
 
 /// The running apps `line` is told to as a phrase: each whose listened
 /// phrases (`apps/tools`' `phrases`) the line holds, by the one match
-/// lamp-control tells `phrase.heard` with ([`pai_msgs::phrase_in`]).
+/// pai-control tells `phrase.heard` with ([`pai_msgs::phrase_in`]).
 /// The first builder's ruling on #8386: such a line's turn offers none of
 /// that app's tools, so "end workout" is ended once, by the phrase, never
 /// again by the app's tool; the other apps' tools and the lamp's own stay.
-/// Matched here on the line itself, so no turn waits on lamp-control.
+/// Matched here on the line itself, so no turn waits on pai-control.
 pub fn told_apps(running: &[AppsTools], line: &str) -> Vec<String> {
     running
         .iter()
@@ -512,14 +512,14 @@ pub fn declared(
         if lamps.contains(&function.name) || declared.iter().any(|tool| tool.name == function.name)
         {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: the name is taken",
+                "pai-voice second: app tool {} not offered: the name is taken",
                 function.name
             );
             continue;
         }
         if declared.len() >= most {
             eprintln!(
-                "lamp-voice second: app tool {} not offered: past the {most} functions",
+                "pai-voice second: app tool {} not offered: past the {most} functions",
                 function.name
             );
             continue;
@@ -585,13 +585,13 @@ pub fn notes_for(
     }
     for app in &left_out {
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer"
+            "pai-voice second: request {request}: the app {app}'s tools not offered: they don't fit beside the apps running longer"
         );
     }
     for app in &told {
         // By name only: never the phrase, nor the line.
         eprintln!(
-            "lamp-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase"
+            "pai-voice second: request {request}: the app {app}'s tools not offered: the line was told to it as a phrase"
         );
     }
     let offered: Vec<Offered> = offered
@@ -690,13 +690,13 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         with_state(|state| state.declared.iter().any(|name| name == function)).unwrap_or(false);
     if blocked || !offered_here || narrowed_away || !declared_here {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app"
+            "pai-voice second: request {request}: app tool {function} refused: not the owner's turn, private, the care hold, an answer awaited, or narrowed to another app"
         );
         return not_now();
     }
     if let Err(why) = pai_msgs::check_args(one.tool.parameters.as_ref(), args) {
         eprintln!(
-            "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema"
+            "pai-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema"
         );
         return json!({"error": format!("{why}; nothing was sent to the app"), "not_done": true});
     }
@@ -782,7 +782,7 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         },
     };
     eprintln!(
-        "lamp-voice second: request {request}: app {} tool {}: {} in {} ms",
+        "pai-voice second: request {request}: app {} tool {}: {} in {} ms",
         one.app,
         one.tool.name,
         outcome(&told),

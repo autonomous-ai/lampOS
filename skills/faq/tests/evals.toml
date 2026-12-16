@@ -12,7 +12,7 @@
 # and the note tells the model to say it isn't on for this lamp.
 # Whether the model calls `use_skill` for each one is a played row's
 # (`calls=use_skill:1` on its `request N: tools:` journal line, not
-# `calls=none`). Not a recorded case: `lamp-skills test` runs only folders.
+# `calls=none`). Not a recorded case: `pai-skills test` runs only folders.
 
 [[ask]]
 said = "What can you do?"
@@ -237,7 +237,7 @@ holds = ["Add Lamp", "You can change my Wi-Fi from the app", "I go back to the o
 # account: asked to connect or link one, the answer is the agent section,
 # which names no Linked accounts. Which agent and text model the lamp uses
 # now are read from its own settings at answer time and told beside the
-# section (`this_lamp_now`, lamp-voice's `faq_now`), never fixed here.
+# section (`this_lamp_now`, pai-voice's `faq_now`), never fixed here.
 [[ask]]
 said = "Can I switch you to Hermes?"
 topic = "agent"

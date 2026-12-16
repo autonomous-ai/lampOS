@@ -2,7 +2,7 @@
 //! on its own queue for the account's history (#7771, the first builder's
 //! switch-on condition on #8086: "a forget's ids reach the server across a
 //! restart"). Only for a forget the voice asked with
-//! [`pai_msgs::MEMORY_HISTORY_UNSENT_FIELD`] (its `LAMP_HISTORY_FORGET=on`);
+//! [`pai_msgs::MEMORY_HISTORY_UNSENT_FIELD`] (its `PAI_HISTORY_FORGET=on`);
 //! without it nothing is kept, as before.
 //!
 //! The rows are written in the forget's own transaction (no commit of

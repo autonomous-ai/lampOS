@@ -825,7 +825,7 @@ fn the_products_pins_name_the_reset_and_its_unit_serves_the_touch_path() {
     // `controls/touch` (#711), so a pat no longer goes to the old engine's
     // Pet as well (install's head-touch test holds the rest of it).
     assert!(!pins.legacy_head);
-    let unit = include_str!("../../../../deploy/product/lamp-controls.service");
+    let unit = include_str!("../../../../deploy/product/pai-controls.service");
     let serve = unit
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -881,7 +881,7 @@ fn head_rest_names_each_pad_in_order_with_its_polarity_and_how_it_reads() {
     // (#1680).
     let mut unknown = serde_json::to_value(&measured).unwrap();
     unknown["head_rest"][0]["idle"] = json!("high");
-    let file = Path::new("/etc/lampOS/controls/controls-pins.json");
+    let file = Path::new("/etc/pai/controls/controls-pins.json");
     let bytes = serde_json::to_vec(&unknown).unwrap();
     let (read, line) = pai_controls::forward::read::<TouchPinsConfig>(file, &bytes).unwrap();
     assert_eq!(read, measured);

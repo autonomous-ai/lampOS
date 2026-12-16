@@ -15,7 +15,7 @@ impl Drop for Owner {
 }
 
 fn command() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-mood"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-mood"));
     command.env_clear().arg("serve");
     command
 }
@@ -165,8 +165,8 @@ fn stale_environment_cannot_disable_mood() {
             .tempdir_in("/tmp")
             .unwrap();
         let output = command()
-            .env("LAMP_MOOD", "off")
-            .env("LAMP_MOOD_SEEMS", "off")
+            .env("PAI_MOOD", "off")
+            .env("PAI_MOOD_SEEMS", "off")
             .args([
                 "--zone",
                 zone,

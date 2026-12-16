@@ -214,7 +214,7 @@ fn explicit_profile_roundtrips_without_hidden_defaults() {
 #[test]
 fn unknown_fields_at_every_configuration_layer_are_read_past_and_named() {
     let ours: Config = serde_json::from_str(PROFILE).unwrap();
-    let file = std::path::Path::new("/etc/lampOS/controls/controls-pins.json");
+    let file = std::path::Path::new("/etc/pai/controls/controls-pins.json");
     for (pointer, named) in [
         ("", "typo"),
         ("/profile", "profile.typo"),

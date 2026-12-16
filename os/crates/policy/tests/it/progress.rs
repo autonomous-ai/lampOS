@@ -113,12 +113,12 @@ impl Rig {
         Self::with(name, utc_offset_minutes, false)
     }
 
-    /// With `act`, as `lamp-policy --act progress`.
+    /// With `act`, as `pai-policy --act progress`.
     fn with(name: &str, utc_offset_minutes: Option<i32>, act: bool) -> Self {
         Self::all(name, utc_offset_minutes, act, false)
     }
 
-    /// With `rules`, as `lamp-policy --rules`.
+    /// With `rules`, as `pai-policy --rules`.
     fn all(name: &str, utc_offset_minutes: Option<i32>, act: bool, rules: bool) -> Self {
         Self::noting_every(name, utc_offset_minutes, act, rules, ms(1_500))
     }

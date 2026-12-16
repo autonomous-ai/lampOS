@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'README.md'
+      - '**/README.md'
       - 'skills/**'
       - 'sdk/**'
       - 'models/**'
@@ -15,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: lampos-doc-links-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   links:
@@ -34,3 +40,4 @@ jobs:
         run: |
           npm test
           npm run check
+          node check.mjs --readmes

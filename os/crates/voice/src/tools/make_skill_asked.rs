@@ -1,6 +1,6 @@
 //! A line that plainly asks the lamp to make a skill calls `make_skill`
-//! (always on, #6835 gap 3; it was `LAMP_MAKE_SKILL_ASKED`). On lamp-52e6 on 13 Nov (build
-//! 12635, the second route on deepseek-flash, `LAMP_MADE_SCRIPTS` on in all
+//! (always on, #6835 gap 3; it was `PAI_MAKE_SKILL_ASKED`). On lamp-52e6 on 13 Nov (build
+//! 12635, the second route on deepseek-flash, `PAI_MADE_SCRIPTS` on in all
 //! three units and #6755's script words in the function's description), a
 //! played ask to make a skill that checks the processor temperature and sets
 //! the light was answered "I can't read my own processor temperature, so I
@@ -10,7 +10,7 @@
 //! the ask by what it can do itself, not by what a made skill can. Now such
 //! a line's first chat round must call
 //! [`crate::made_skill::MAKE`] (`tool_choice`), and only when it is declared
-//! (`LAMP_MAKE_SKILL`); what the skill does, and whether it can, is the
+//! (`PAI_MAKE_SKILL`); what the skill does, and whether it can, is the
 //! making model's and the checker's. A line with the ask further in, a
 //! question about skills, a refusal, a make taken back, and a round after a
 //! call are asked as before.
@@ -19,7 +19,7 @@ use crate::second_provider::net::{Force, Forced, Message};
 
 /// The removed switch's name (always on since 11 Dec), kept as the label
 /// the second route's log line carries and the coordinator passes on.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_SKILL_ASKED";
+pub const ENVIRONMENT: &str = "PAI_MAKE_SKILL_ASKED";
 
 /// Always on: the switch was removed (it was on in the product). Kept for
 /// the second route's caller.
@@ -31,7 +31,7 @@ pub fn on() -> bool {
 /// exact value `on`; off unless set. It widens [`make_asked`], so it acts
 /// only where the force is installed: wherever `make_skill` is declared
 /// (offered).
-pub const TRIGGER_ENVIRONMENT: &str = "LAMP_STANDING_MAKE_ASKED";
+pub const TRIGGER_ENVIRONMENT: &str = "PAI_STANDING_MAKE_ASKED";
 
 #[cfg(test)]
 thread_local! {
@@ -44,7 +44,7 @@ pub fn trigger_on() -> bool {
     if let Some(on) = TRIGGER_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`trigger_on`] for this test's thread alone.
@@ -822,7 +822,7 @@ mod tests {
 
     /// On the wire: the first round of the played make carries a
     /// `tool_choice` for `make_skill` when it is declared, none without the
-    /// force, and none when `make_skill` isn't declared (`LAMP_MAKE_SKILL`
+    /// force, and none when `make_skill` isn't declared (`PAI_MAKE_SKILL`
     /// off).
     #[test]
     fn the_played_make_sends_a_tool_choice_for_make_skill_when_declared() {

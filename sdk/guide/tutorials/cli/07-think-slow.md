@@ -8,7 +8,7 @@ It takes seconds to minutes. You see its states, then its answer.
 ```text
   YOUR LAPTOP                YOUR ROBOT
  ┌─────────────┐   TASK    ┌──────────────────────────────────────┐
- │ pai slow "…" │──────────▶│ bridge ──▶ lamp-tasks ──▶ ITS AGENT  │
+ │ pai slow "…" │──────────▶│ bridge ──▶ pai-tasks ──▶ ITS AGENT  │
  │             │◀──────────│                │          OpenClaw   │
  └─────────────┘  STATES,  │                │          or Hermes  │
                   ANSWER   └────────────────┼─────────────────────┘
@@ -46,6 +46,6 @@ pai: think/slow failed: tasks refused or did not answer: target
 ```
 
 `target`: the robot has no agent yet. `no_harness`: Harness isn't installed. `unavailable`:
-lamp-tasks didn't answer. Nothing started. Check the robot's agents in the app, then try again.
+pai-tasks didn't answer. Nothing started. Check the robot's agents in the app, then try again.
 
 Next → [Explore in Mirror](08-mirror.md)

@@ -5,7 +5,7 @@
   work-records-stand-in.py ssh CMD              WORK_SSH: CMD run here with ROOT's shims first on PATH
   work-records-stand-in.py systemctl ARGS...    the shim's systemctl (show, restart, is-active, daemon-reload)
   work-records-stand-in.py journalctl ARGS...   the shim's journalctl: ROOT/journal.log from --since @N
-  work-records-stand-in.py serve                a lamp-tasks stand-in on ROOT/run/lampos-tasks: status, targets,
+  work-records-stand-in.py serve                a pai-tasks stand-in on ROOT/run/pai-tasks: status, targets,
                                                 prepare, confirm, work and work_list
   work-records-stand-in.py play FILE            WORK_PLAY: a clip "played"; -yes and -how add the voice's
                                                 journal and session lines a real turn would
@@ -45,22 +45,22 @@ def unit_environment(unit):
 def init(path, engine):
     os.makedirs(f'{path}/env', exist_ok=True)
     os.makedirs(f'{path}/bin', exist_ok=True)
-    for d in ('run/lampos-tasks', 'home/orangepi', 'var/tmp', 'etc/systemd/system', 'run/systemd/system', 'tmp',
-              'var/lib/lampOS/voice/sessions/s1/metadata', 'opt/lampOS/tasks/r1', 'opt/lampOS/voice/r1'):
+    for d in ('run/pai-tasks', 'home/orangepi', 'var/tmp', 'etc/systemd/system', 'run/systemd/system', 'tmp',
+              'var/lib/pai/voice/sessions/s1/metadata', 'opt/pai/tasks/r1', 'opt/pai/voice/r1'):
         os.makedirs(f'{path}/{d}', exist_ok=True)
-    base = 'LAMP_VOICE_ROUTE=second LAMP_SECOND_CHAT=deepseek'
-    # The engine chosen in the app, as lamp-tasks keeps it.
+    base = 'PAI_VOICE_ROUTE=second PAI_SECOND_CHAT=deepseek'
+    # The engine chosen in the app, as pai-tasks keeps it.
     open(f'{path}/app-engine', 'w').write(engine or 'hermes')
-    open(f'{path}/env/lamp-tasks', 'w').write(base + '\n')
-    open(f'{path}/env/lamp-voice', 'w').write('LAMP_VOICE_ROUTE=second\n')
-    for unit, part in (('lamp-tasks', 'tasks'), ('lamp-voice', 'voice')):
-        binary = f'{path}/opt/lampOS/{part}/r1/{unit}'
+    open(f'{path}/env/pai-tasks', 'w').write(base + '\n')
+    open(f'{path}/env/pai-voice', 'w').write('PAI_VOICE_ROUTE=second\n')
+    for unit, part in (('pai-tasks', 'tasks'), ('pai-voice', 'voice')):
+        binary = f'{path}/opt/pai/{part}/r1/{unit}'
         open(binary, 'w').write(f'#!/bin/sh\necho "{unit} installed 0.1.0"\n')
         os.chmod(binary, 0o755)
-        if not os.path.exists(f'{path}/opt/lampOS/{part}/current'):
-            os.symlink(f'{path}/opt/lampOS/{part}/r1', f'{path}/opt/lampOS/{part}/current')
+        if not os.path.exists(f'{path}/opt/pai/{part}/current'):
+            os.symlink(f'{path}/opt/pai/{part}/r1', f'{path}/opt/pai/{part}/current')
     open(f'{path}/journal.log', 'w').close()
-    open(f'{path}/var/lib/lampOS/voice/sessions/s1/metadata/events-1.jsonl', 'w').close()
+    open(f'{path}/var/lib/pai/voice/sessions/s1/metadata/events-1.jsonl', 'w').close()
     shims = {
         'sudo': '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -u|-p) shift 2;; -*) shift;; *) break;; esac; done\nexec "$@"\n',
         'sha256sum': '#!/bin/sh\nexec shasum -a 256 "$@"\n',
@@ -70,9 +70,9 @@ def init(path, engine):
     for name, text in shims.items():
         open(f'{path}/bin/{name}', 'w').write(text)
         os.chmod(f'{path}/bin/{name}', 0o755)
-    # A lamp's units run before any kit comes: L0 asks lamp-tasks for its engine.
+    # A lamp's units run before any kit comes: L0 asks pai-tasks for its engine.
     os.environ['WORK_ROOT'] = path
-    systemctl(['restart', 'lamp-tasks', 'lamp-voice'])
+    systemctl(['restart', 'pai-tasks', 'pai-voice'])
 
 
 def ssh(command):
@@ -86,21 +86,21 @@ def systemctl(args):
         if prop == 'Environment':
             print(' '.join(unit_environment(unit)))
         elif prop == 'MainPID':
-            print(4242 if unit == 'lamp-voice' else 4241)
+            print(4242 if unit == 'pai-voice' else 4241)
         elif prop == 'ExecStart':
-            part = 'tasks' if unit == 'lamp-tasks' else 'voice'
-            print(f'{{ path={root()}/opt/lampOS/{part}/current/{unit} ; argv[]={unit} serve ; }}')
+            part = 'tasks' if unit == 'pai-tasks' else 'voice'
+            print(f'{{ path={root()}/opt/pai/{part}/current/{unit} ; argv[]={unit} serve ; }}')
         return 0
     if args[:1] == ['restart']:
         # Each restarted unit's /proc/PID/exe: the file it was started from, as the kernel's link names it.
-        for unit, part, pid in (('lamp-tasks', 'tasks', 4241), ('lamp-voice', 'voice', 4242)):
+        for unit, part, pid in (('pai-tasks', 'tasks', 4241), ('pai-voice', 'voice', 4242)):
             if unit in args[1:]:
                 os.makedirs(f'{root()}/proc/{pid}', exist_ok=True)
                 exe = f'{root()}/proc/{pid}/exe'
                 if os.path.lexists(exe):
                     os.unlink(exe)
-                os.symlink(os.path.realpath(f'{root()}/opt/lampOS/{part}/current/{unit}'), exe)
-        if 'lamp-tasks' in args[1:]:
+                os.symlink(os.path.realpath(f'{root()}/opt/pai/{part}/current/{unit}'), exe)
+        if 'pai-tasks' in args[1:]:
             pid_file = f'{root()}/run/serve.pid'
             if os.path.exists(pid_file):
                 try:
@@ -120,12 +120,12 @@ def systemctl(args):
 
 
 def journalctl(args):
-    """lamp-voice's journal is ROOT/journal.log, another unit's ROOT/journal-UNIT.log; `-o cat` drops the time."""
+    """pai-voice's journal is ROOT/journal.log, another unit's ROOT/journal-UNIT.log; `-o cat` drops the time."""
     since = 0.0
     if '--since' in args:
         since = float(args[args.index('--since') + 1].lstrip('@'))
-    unit = args[args.index('-u') + 1] if '-u' in args else 'lamp-voice'
-    path = f'{root()}/journal.log' if unit == 'lamp-voice' else f'{root()}/journal-{unit}.log'
+    unit = args[args.index('-u') + 1] if '-u' in args else 'pai-voice'
+    path = f'{root()}/journal.log' if unit == 'pai-voice' else f'{root()}/journal-{unit}.log'
     cat = '-o' in args and args[args.index('-o') + 1] == 'cat'
     if not os.path.exists(path):
         return 0
@@ -148,8 +148,8 @@ class Lamp:
         self.next_id = 1
         self.revision = 1
         self.engine = open(f'{root()}/app-engine').read()
-        # As lamp-tasks: a record's step only with LAMP_TASKS_STEPS=on (off in the product, c0a4-16).
-        self.steps = 'LAMP_TASKS_STEPS=on' in unit_environment('lamp-tasks')
+        # As pai-tasks: a record's step only with PAI_TASKS_STEPS=on (off in the product, c0a4-16).
+        self.steps = 'PAI_TASKS_STEPS=on' in unit_environment('pai-tasks')
 
     def record(self, work_id, kind, words, began, queued, works):
         t = time.time() - began
@@ -225,8 +225,8 @@ class Lamp:
 
 def serve():
     lamp = Lamp()
-    journal('lamp-tasks', 'lamp-tasks: kept session agent:main:harness-1ac58eb4 idle')
-    run = f'{root()}/run/lampos-tasks'
+    journal('pai-tasks', 'pai-tasks: kept session agent:main:harness-1ac58eb4 idle')
+    run = f'{root()}/run/pai-tasks'
 
     def handler(route):
         class Handler(socketserver.StreamRequestHandler):
@@ -253,17 +253,17 @@ def play(path):
     name = os.path.basename(path)
     now = time.time()
     journal = open(f'{root()}/journal.log', 'a')
-    events = open(f'{root()}/var/lib/lampOS/voice/sessions/s1/metadata/events-1.jsonl', 'a')
+    events = open(f'{root()}/var/lib/pai/voice/sessions/s1/metadata/events-1.jsonl', 'a')
     if '-yes' in name:
         open(f'{root()}/task-new', 'w').write('research the best houseplants for a dark bedroom')
-        journal.write(f'{now:.6f} lamp lamp-voice[1]: lamp-voice second: request 7: tools: remember_offered=n '
+        journal.write(f'{now:.6f} lamp pai-voice[1]: pai-voice second: request 7: tools: remember_offered=n '
                       'calls=confirm_agent_task:1 prepared=n\n')
-        journal.write(f'{now:.6f} lamp lamp-voice[1]: lamp-voice: tasks: request 7: task 9 started on a yes taken in code\n')
+        journal.write(f'{now:.6f} lamp pai-voice[1]: pai-voice: tasks: request 7: task 9 started on a yes taken in code\n')
     if '-how' in name:
         time.sleep(0.2)
-        journal.write(f'{time.time():.6f} lamp lamp-voice[1]: lamp-voice second: request 8: tools: remember_offered=n '
+        journal.write(f'{time.time():.6f} lamp pai-voice[1]: pai-voice second: request 8: tools: remember_offered=n '
                       'calls=check_agent_task:1 prepared=n\n')
-        journal.write(f'{time.time():.6f} lamp lamp-voice[1]: lamp-voice: tasks: request 8: check_agent_task told work 1\n')
+        journal.write(f'{time.time():.6f} lamp pai-voice[1]: pai-voice: tasks: request 8: check_agent_task told work 1\n')
         text = 'Việc vẫn đang làm, tới bước 3 rồi.' if name.startswith('vi') else "It's still working, on step 3."
         events.write(json.dumps({'kind': 'transcript', 'turn': 8, 'role': 'output', 'text': text,
                                  'at_us': time.monotonic_ns() // 1000}) + '\n')
@@ -272,17 +272,17 @@ def play(path):
 
 def round_now(path):
     """A lamp-update round as tonight's on c0a4: a new release folder, the `current` links moved to it,
-    its journal line, and lamp-tasks restarted on it."""
-    for unit, part in (('lamp-tasks', 'tasks'), ('lamp-voice', 'voice')):
-        os.makedirs(f'{path}/opt/lampOS/{part}/r2', exist_ok=True)
-        binary = f'{path}/opt/lampOS/{part}/r2/{unit}'
+    its journal line, and pai-tasks restarted on it."""
+    for unit, part in (('pai-tasks', 'tasks'), ('pai-voice', 'voice')):
+        os.makedirs(f'{path}/opt/pai/{part}/r2', exist_ok=True)
+        binary = f'{path}/opt/pai/{part}/r2/{unit}'
         open(binary, 'w').write(f'#!/bin/sh\necho "{unit} round 14732"\n')
         os.chmod(binary, 0o755)
-        os.unlink(f'{path}/opt/lampOS/{part}/current')
-        os.symlink(f'{path}/opt/lampOS/{part}/r2', f'{path}/opt/lampOS/{part}/current')
+        os.unlink(f'{path}/opt/pai/{part}/current')
+        os.symlink(f'{path}/opt/pai/{part}/r2', f'{path}/opt/pai/{part}/current')
     os.environ['WORK_ROOT'] = path
     journal('lamp-update', 'lamp-update: installed 14732, switched to build 14732')
-    systemctl(['restart', 'lamp-tasks'])
+    systemctl(['restart', 'pai-tasks'])
 
 
 def main(argv):

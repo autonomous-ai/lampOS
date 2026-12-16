@@ -12,7 +12,7 @@
 //! other builders own are placeholders: recorded as not available, not
 //! spoken, and passed over.
 //!
-//! Off unless `LAMP_ONBOARDING=on` and `LAMP_ONBOARDING_FILE` names an
+//! Off unless `PAI_ONBOARDING=on` and `PAI_ONBOARDING_FILE` names an
 //! absolute path: then nothing here runs, no function is declared and no
 //! file is read or written.
 #[cfg(test)]
@@ -56,9 +56,9 @@ use std::{
     sync::Arc,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_ONBOARDING";
-pub const FILE_ENVIRONMENT: &str = "LAMP_ONBOARDING_FILE";
-const PRODUCT_SETUP_DONE: &str = "/var/lib/lampos-setup/done";
+pub const ENVIRONMENT: &str = "PAI_ONBOARDING";
+pub const FILE_ENVIRONMENT: &str = "PAI_ONBOARDING_FILE";
+const PRODUCT_SETUP_DONE: &str = "/var/lib/pai-setup/done";
 /// `on`: a step the model ends is nudged to report itself once answered,
 /// "who you are" falls back to the name heard, and "where you sit" takes a
 /// steady face after its guide while the head moves (row 10 try 4 on
@@ -122,7 +122,7 @@ pub(crate) const INVITE: &str = "(Say only this, nothing before or after it: \"H
 /// ([`pai_msgs::FIRST_UPDATE_FILE`]) is there and owed, a walk not yet
 /// begun waits, and says [`FIRST_UPDATE_LINE`] once if lamp-update says it
 /// is fetching a build. Off, the walk is as before.
-pub const FIRST_UPDATE_ENVIRONMENT: &str = "LAMP_FIRST_UPDATE";
+pub const FIRST_UPDATE_ENVIRONMENT: &str = "PAI_FIRST_UPDATE";
 /// The first-update file is looked at no more often than this.
 const FIRST_UPDATE_LOOK_US: u64 = 1_000_000;
 /// The walk's own line while a build with changes is fetched for the first
@@ -216,7 +216,7 @@ pub enum Step {
     RoomSounds,
     FaceExpressions,
     Preferences,
-    /// The walk's own, with `LAMP_ONBOARDING_WALK_V2` on (#8871): a skill
+    /// The walk's own, with `PAI_ONBOARDING_WALK_V2` on (#8871): a skill
     /// tried by voice ("turn blue"), done when a light call ran from the
     /// person's own line. Never in the skill file: its words are in code
     /// ([`walk_v2`]), and an older build refuses a new step there.
@@ -345,28 +345,28 @@ impl Step {
 }
 
 /// The room sounds step (#1722 item 1): asked only on a lamp with no
-/// privacy slide (`LAMP_PRIVACY_CONTROLS=no-slide`), where music and
+/// privacy slide (`PAI_PRIVACY_CONTROLS=no-slide`), where music and
 /// laughter are off until a yes. A yes (`done`) is kept as [`ROOM_SOUNDS_PATH`]
-/// for lamp-ears; no (`skipped`) or silence (`failed`) keeps only the step's
+/// for pai-ears; no (`skipped`) or silence (`failed`) keeps only the step's
 /// outcome, so it is asked once and stays off.
 pub const ROOM_SOUNDS: &str = "room_sounds";
-/// Outside the voice's 0700 folder, so that lamp-ears (`lampos`) can read
-/// it: `deploy/product/lampos.conf` makes the folder 0750 root:lampos.
-pub const ROOM_SOUNDS_PATH: &str = "/var/lib/lampOS/consent/room-sounds.json";
+/// Outside the voice's 0700 folder, so that pai-ears (`pai`) can read
+/// it: `deploy/product/pai.conf` makes the folder 0750 root:lampos.
+pub const ROOM_SOUNDS_PATH: &str = "/var/lib/pai/consent/room-sounds.json";
 /// The group, by name in `/etc/group`, that may read [`ROOM_SOUNDS_PATH`].
-pub const ROOM_SOUNDS_GROUP: &str = "lampos";
-/// The only value of `LAMP_PRIVACY_CONTROLS` that offers the step.
+pub const ROOM_SOUNDS_GROUP: &str = "pai";
+/// The only value of `PAI_PRIVACY_CONTROLS` that offers the step.
 pub const NO_SLIDE: &str = "no-slide";
 /// Retained for saved progress, consent storage and redo. New walks skip this step.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
-/// The file lamp-eyes reads (`pai_eyes::seems::FACE_EXPRESSIONS_FILE`).
-pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/lampOS/consent/face-expressions.json";
+/// The file pai-eyes reads (`pai_eyes::seems::FACE_EXPRESSIONS_FILE`).
+pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/pai/consent/face-expressions.json";
 /// [`FACE_EXPRESSIONS_PATH`] for a voice whose room sounds yes is at
 /// `room_sounds`: its sibling, so a test's folder keeps both.
 pub fn face_expressions_beside(room_sounds: &Path) -> PathBuf {
     room_sounds.with_file_name("face-expressions.json")
 }
-/// The owner's yes to seen activity for lamp-seen (#6543,
+/// The owner's yes to seen activity for pai-seen (#6543,
 /// `pai_msgs::consent::SEEN_ACTIVITY`) beside `room_sounds`: kept the same
 /// way, but given by voice at any time ([`crate::seen_yes`]), never asked
 /// at onboarding.
@@ -381,7 +381,7 @@ pub(crate) fn consent_group() -> Option<u32> {
         .ok()
         .and_then(|groups| crate::say::group_id(&groups, name));
     if id.is_none() {
-        eprintln!("lamp-voice: the group {name:?} is not known; a room sounds yes is root's alone");
+        eprintln!("pai-voice: the group {name:?} is not known; a room sounds yes is root's alone");
     }
     id
 }
@@ -604,7 +604,7 @@ pub struct Progress {
     pub sentence_given_back: bool,
     /// The name `remember_my_face` saved with the face that ended "who you
     /// are" (#4118, lamp-29e7): the owner, named by default
-    /// (`LAMP_PERSON_NAME_BY_DEFAULT`) on a lamp set up by voice, which has no
+    /// (`PAI_PERSON_NAME_BY_DEFAULT`) on a lamp set up by voice, which has no
     /// typed name. Only that save sets it, so a guest's face never does
     /// (the Reviewer-lead's P2s on #4290); a reset wipes it with the file.
     /// An older voice ignores it.
@@ -670,7 +670,7 @@ pub struct Progress {
     /// When the walk's first closing line ("All done, <Name>! …") finished
     /// playing, whole or cut, in Unix ms (#6353: the app went on while the
     /// lamp still spoke): the app is told once from it
-    /// (`pai_msgs::OnboardingPending::done_at_unix_ms`, lamp-cloud's
+    /// (`pai_msgs::OnboardingPending::done_at_unix_ms`, pai-cloud's
     /// `onboarding.done`). Set once, kept through a redo of a step or of the
     /// whole walk, so a redo never tells the app again; a reset wipes it
     /// with the file. An older build reads past it.
@@ -685,12 +685,12 @@ pub struct Progress {
     /// This walk's id, when it began in Unix ms (#5979): set as its first
     /// step is asked, kept through a redo of one step, gone with a redo of
     /// the whole walk, whose first step sets a new one. The app tells one
-    /// walk's steps from another's by it (lamp-cloud's `onboarding.step`).
+    /// walk's steps from another's by it (pai-cloud's `onboarding.step`).
     /// A reset wipes it with the file. An older build reads past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walk_id: Option<u64>,
     /// "What should I call you?" on a lamp whose eyes know nobody
-    /// (`LAMP_FACE_LEARN_LATER`, #7876): when it was last asked, its asks
+    /// (`PAI_FACE_LEARN_LATER`, #7876): when it was last asked, its asks
     /// unanswered, and whether a no or "forget my face" stopped it for good.
     /// Kept through a redo of the whole walk; a reset wipes it with the
     /// file. An older build reads past it.
@@ -1439,11 +1439,11 @@ pub struct Onboarding {
     gesture: Option<&'static str>,
     /// the onboarding nudge.
     nudge: bool,
-    /// The walk Lamp leads by voice ([`walk_v2`], `LAMP_ONBOARDING_WALK_V2`,
+    /// The walk Lamp leads by voice ([`walk_v2`], `PAI_ONBOARDING_WALK_V2`,
     /// #8871): try and make a skill after how you sound, Wi-Fi counted as
     /// step one, the state lines and the done line of what was learned.
     walk_v2: bool,
-    /// A skill may be made by voice (`LAMP_MAKE_SKILL=on`): "make a skill"
+    /// A skill may be made by voice (`PAI_MAKE_SKILL=on`): "make a skill"
     /// is offered only then.
     make_on: bool,
     /// The state lines last set ([`walk_v2::set_state`]), by what they say.
@@ -1487,7 +1487,7 @@ pub struct Onboarding {
     asked_lead_done: bool,
     /// [`harness_line::ENVIRONMENT`] (#5488).
     harness_line: bool,
-    /// The tasks part's request socket (`LAMP_TASKS_DIR`) the read below
+    /// The tasks part's request socket (`PAI_TASKS_DIR`) the read below
     /// asks; `None` with no tasks part, and always with the switch off.
     harness_socket: Option<PathBuf>,
     /// Harness's sign-in as the tasks part last said it, while the sentence
@@ -1511,7 +1511,7 @@ pub struct Onboarding {
     /// socket set): "who you are" then asks for the face, and is done when it
     /// is saved, not on a name and a yes (#3883's follow-up).
     face_kept: bool,
-    /// With a face to keep, names checked and `LAMP_FACE_NO_ASK=on`
+    /// With a face to keep, names checked and `PAI_FACE_NO_ASK=on`
     /// (`known_faces::FACE_NO_ASK_ENVIRONMENT`, the product owner's no-asks
     /// rule, 18 Nov): "who you are" keeps the face once the name is heard,
     /// with nothing asked ([`skill::WHO_YOU_ARE_NO_ASK`]); the walk never
@@ -1549,7 +1549,7 @@ pub struct Onboarding {
     giving: giving_way::GivingWayFlow,
     /// Unix milliseconds, for evidence dated by the bus (tests set their own).
     unix_clock: fn() -> u64,
-    /// A lamp with no privacy slide (`LAMP_PRIVACY_CONTROLS=no-slide`):
+    /// A lamp with no privacy slide (`PAI_PRIVACY_CONTROLS=no-slide`):
     /// only then is the room sounds step offered.
     no_slide: bool,
     /// A face `remember_my_face` saved while "who you are" was not asked
@@ -1706,7 +1706,7 @@ pub fn switched_on(switch: Option<&str>, file: Option<&str>) -> Option<PathBuf> 
         .filter(|path| path.is_absolute() && path.file_name().is_some())
 }
 
-/// A lamp with no privacy slide: `LAMP_PRIVACY_CONTROLS` exactly `no-slide`.
+/// A lamp with no privacy slide: `PAI_PRIVACY_CONTROLS` exactly `no-slide`.
 pub fn no_slide(privacy_controls: Option<&str>) -> bool {
     privacy_controls == Some(NO_SLIDE)
 }
@@ -1918,21 +1918,21 @@ impl Onboarding {
         definition: Arc<skill::Definition>,
     ) -> Option<Self> {
         let file = switched_on(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
-            std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
+            pai_env::var(ENVIRONMENT).ok().as_deref(),
+            pai_env::var(FILE_ENVIRONMENT).ok().as_deref(),
         )?;
         let mut walk = Self::with_definition(file, client, definition);
         walk.eyes = pai_bus::Bus::from_environment().ok();
-        walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
+        walk.make_on = pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
             walk.start_gate = WalkStartGate::probe();
         }
         walk.face_kept =
-            std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
+            pai_env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
         // The head pads' touches, from `--touch` Controls, only with the
         // voice's bus on.
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
             walk.touches = walk.eyes.as_ref().and_then(|bus| {
                 bus.subscribe_typed(
                     pai_msgs::TouchEvent::TOPIC,
@@ -1943,11 +1943,11 @@ impl Onboarding {
             });
         }
         walk.no_slide = no_slide(
-            std::env::var(crate::privacy_bus::ENVIRONMENT)
+            pai_env::var(crate::privacy_bus::ENVIRONMENT)
                 .ok()
                 .as_deref(),
         );
-        if std::env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
+        if pai_env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
             walk.first_update = Some(FirstUpdateHold::at(PathBuf::from(
                 pai_msgs::FIRST_UPDATE_FILE,
             )));
@@ -2373,7 +2373,7 @@ impl Onboarding {
 
     /// Memory-only context. The profile's location is trusted input, never
     /// inferred from a model or from an unverified observation. Without a
-    /// receipt source (`LAMP_PRIVACY_CONTROLS=on`; the GPIO worker sends no
+    /// receipt source (`PAI_PRIVACY_CONTROLS=on`; the GPIO worker sends no
     /// receipt) no offer can ever be made, so the step is not available.
     pub(crate) fn set_privacy_context(
         &mut self,
@@ -3083,7 +3083,7 @@ impl Onboarding {
     }
 
     /// The walk's four steps that ended, as committed, in the order they
-    /// ended (#5979): for the app, through lamp-cloud's `onboarding.step`.
+    /// ended (#5979): for the app, through pai-cloud's `onboarding.step`.
     /// Only with a walk id, and never a `later` step, which is offered
     /// again; a step ended on a build from before this has no date and is
     /// left out.
@@ -3422,7 +3422,7 @@ impl Onboarding {
         let at = (self.unix_clock)();
         self.asked_told = Some((step, at));
         eprintln!(
-            "lamp-voice: onboarding: {}: its ask began playing: told to the app as asked ({})",
+            "pai-voice: onboarding: {}: its ask began playing: told to the app as asked ({})",
             step.name(),
             if own {
                 "the walk's own line"
@@ -3748,7 +3748,7 @@ impl Onboarding {
                     // go too: a yes before it was the name's, not the
                     // face's. A new name told is read back afresh.
                     eprintln!(
-                        "lamp-voice: onboarding: who_you_are heard a no to the read-back: the name is not known"
+                        "pai-voice: onboarding: who_you_are heard a no to the read-back: the name is not known"
                     );
                     led.heard.name = false;
                     led.heard.face_answered_us = None;
@@ -3769,7 +3769,7 @@ impl Onboarding {
                 } else if names_someone {
                     if !led.heard.name {
                         eprintln!(
-                            "lamp-voice: onboarding: who_you_are heard a name; {}",
+                            "pai-voice: onboarding: who_you_are heard a name; {}",
                             if face_kept {
                                 "the face saved ends it"
                             } else {
@@ -3795,7 +3795,7 @@ impl Onboarding {
                     // and the face's no ends it done, the name only, at
                     // `FACE_SAVE_WAIT_US` after quiet (`tick`).
                     eprintln!(
-                        "lamp-voice: onboarding: who_you_are heard a no after the name: the face wait restarts"
+                        "pai-voice: onboarding: who_you_are heard a no after the name: the face wait restarts"
                     );
                     led.heard.face_answered_us = Some(now_us);
                     led.heard.name_yes = false;
@@ -3804,7 +3804,7 @@ impl Onboarding {
                     // "No" to the name the lamp checked: not known.
                     if read.refuses && led.heard.name {
                         eprintln!(
-                            "lamp-voice: onboarding: who_you_are heard a no: the name is not known"
+                            "pai-voice: onboarding: who_you_are heard a no: the name is not known"
                         );
                         led.heard.name = false;
                     }
@@ -4060,7 +4060,7 @@ impl Onboarding {
     /// (`known_faces::asks_for_the_face`), so the walk never asks it again;
     /// and whether the intro just cut was cut by a sound with no words: the
     /// voice answers such a cut-in with its fixed line
-    /// (`LAMP_CUT_IN_WORDLESS_ASKS`), and the intro is asked again
+    /// (`PAI_CUT_IN_WORDLESS_ASKS`), and the intro is asked again
     /// ([`Self::ask_cut_intro_again`]). And, while "who you are" is asked,
     /// they are kept until the person's next line ([`Self::heard`]) to read
     /// whether the lamp said the name back (#5669), never recorded.
@@ -4703,7 +4703,7 @@ impl Onboarding {
                     .push(json!({"kind":"onboarding_asked_again","step":step.name(),
                     "not":"silence","times":times,"at_us":now_us}));
                 eprintln!(
-                    "lamp-voice: onboarding: {}: nothing said in {} s: asked again, coached, time {times}",
+                    "pai-voice: onboarding: {}: nothing said in {} s: asked again, coached, time {times}",
                     step.name(),
                     gap / 1_000_000
                 );
@@ -4791,7 +4791,7 @@ impl Onboarding {
             led.heard.face_asked = true;
             led.heard.face_answered_us = Some(now_us);
             eprintln!(
-                "lamp-voice: onboarding: who_you_are: a name and a yes, no face question said: the walk asks it"
+                "pai-voice: onboarding: who_you_are: a name and a yes, no face question said: the walk asks it"
             );
             self.records
                 .push(json!({"kind":"onboarding_face_asked","at_us":now_us}));
@@ -4833,7 +4833,7 @@ impl Onboarding {
                 return None;
             }
             eprintln!(
-                "lamp-voice: onboarding: who_you_are: no face saved after the yes: done, the name only"
+                "pai-voice: onboarding: who_you_are: no face saved after the yes: done, the name only"
             );
             let (face_only, told) = (led.face_only, led.told());
             self.nudge_record(false, now_us);
@@ -5430,7 +5430,7 @@ impl Onboarding {
             self.model_refusing && matches!(outcome, Outcome::Failed | Outcome::NotAvailable);
         let outcome = if held_later {
             eprintln!(
-                "lamp-voice: onboarding: {} held as later, not {}: the model service refuses turns",
+                "pai-voice: onboarding: {} held as later, not {}: the model service refuses turns",
                 step.name(),
                 serde_json::to_value(outcome)
                     .ok()
@@ -5564,7 +5564,7 @@ impl Onboarding {
         *times = times.saturating_add(1);
         let times = *times;
         eprintln!(
-            "lamp-voice: onboarding: {} not done ({}): asked again, coached, time {times}: every walk step is needed",
+            "pai-voice: onboarding: {} not done ({}): asked again, coached, time {times}: every walk step is needed",
             step.name(),
             serde_json::to_value(outcome)
                 .ok()
@@ -5708,7 +5708,7 @@ impl Onboarding {
     /// the walk, as `next_step`'s `later` rules offer any.
     fn unconfirmed_later(&mut self, now_us: u64) {
         eprintln!(
-            "lamp-voice: onboarding: who_you_are: the name read back got no yes: later, no name kept"
+            "pai-voice: onboarding: who_you_are: the name read back got no yes: later, no name kept"
         );
         self.records.push(
             json!({"kind":"onboarding_heard","step":Step::WhoYouAre.name(),
@@ -5722,7 +5722,7 @@ impl Onboarding {
     /// later `visit`, [`skill::Definition::visit_reoffer`]), except "who you
     /// are" with nothing asked ([`Self::face_no_ask`]), whose note is the
     /// walk's own ([`skill::WHO_YOU_ARE_NO_ASK`]): the file's asks for the
-    /// face and a read-back's yes first, and an older lamp-skills refuses a
+    /// face and a read-back's yes first, and an older pai-skills refuses a
     /// new key.
     fn step_note(&self, step: Step, again: bool, visit: bool) -> String {
         if self.walk_v2
@@ -5752,12 +5752,12 @@ impl Onboarding {
         if !self.face_kept || face_only {
             return;
         }
-        // With nothing asked (`LAMP_FACE_NO_ASK`): the name only, the face
+        // With nothing asked (`PAI_FACE_NO_ASK`): the name only, the face
         // never asked for once more, and a line that promises nothing about
         // the face ([`skill::NAME_ONLY_NO_ASK`]).
         if self.face_no_ask {
             eprintln!(
-                "lamp-voice: onboarding: who_you_are done with the name only: memory waits for a face, not asked for again (LAMP_FACE_NO_ASK)"
+                "pai-voice: onboarding: who_you_are done with the name only: memory waits for a face, not asked for again (PAI_FACE_NO_ASK)"
             );
             self.owed_after = self.owed.replace(skill::NAME_ONLY_NO_ASK.to_owned());
             self.save();
@@ -5765,7 +5765,7 @@ impl Onboarding {
         }
         self.desired.face_again_names = told.into_iter().take(MOST_TOLD_IDS).collect();
         eprintln!(
-            "lamp-voice: onboarding: who_you_are done with the name only: memory waits for a face, asked for once more later"
+            "pai-voice: onboarding: who_you_are done with the name only: memory waits for a face, asked for once more later"
         );
         self.desired.face_again = true;
         // A last line the step's end owed is said after it (#5499).
@@ -5804,14 +5804,14 @@ impl Onboarding {
     fn learn_later_stopped(&mut self, why: &str) {
         if !self.desired.learn_later.stopped {
             eprintln!(
-                "lamp-voice: onboarding: \"What should I call you?\" is never asked again: {why} (LAMP_FACE_LEARN_LATER)"
+                "pai-voice: onboarding: \"What should I call you?\" is never asked again: {why} (PAI_FACE_LEARN_LATER)"
             );
         }
         self.desired.learn_later.stopped = true;
         self.save();
     }
 
-    /// "What should I call you?" once (`LAMP_FACE_LEARN_LATER`, #7876),
+    /// "What should I call you?" once (`PAI_FACE_LEARN_LATER`, #7876),
     /// the walk over and nothing of it led: the eyes know nobody, one face
     /// in view, seen saying the conversation's first line, a greeting only,
     /// the lamp's answer to it over a moment ago, and the bounds kept in the
@@ -5851,7 +5851,7 @@ impl Onboarding {
             .push(json!({"kind":"onboarding_learn_later","asked":true,
                 "unanswered":self.desired.learn_later.unanswered,"at_us":now_us}));
         eprintln!(
-            "lamp-voice: onboarding: the eyes know nobody: \"What should I call you?\" asked after the greeting (LAMP_FACE_LEARN_LATER)"
+            "pai-voice: onboarding: the eyes know nobody: \"What should I call you?\" asked after the greeting (PAI_FACE_LEARN_LATER)"
         );
         Some(learn_later::ASK.to_owned())
     }
@@ -5914,7 +5914,7 @@ impl Onboarding {
             json!({"kind":"onboarding_step","step":Step::WhoYouAre.name(),"state":"asked",
                 "face_only":true,"at_us":now_us}),
         );
-        eprintln!("lamp-voice: onboarding: who_you_are: the face asked for once more");
+        eprintln!("pai-voice: onboarding: who_you_are: the face asked for once more");
         Some(skill::FACE_AGAIN.to_owned())
     }
 
@@ -5940,7 +5940,7 @@ impl Onboarding {
         }
         self.keep_harness_read();
         eprintln!(
-            "lamp-voice: onboarding: the line about Harness: {}",
+            "pai-voice: onboarding: the line about Harness: {}",
             kept.name()
         );
         self.pending_records.push(
@@ -6142,7 +6142,7 @@ impl Onboarding {
                     "pause" if !self.voice_paused => {
                         self.fence_walk_evidence();
                         eprintln!(
-                            "lamp-voice: onboarding: paused by voice: nothing asked until they carry on"
+                            "pai-voice: onboarding: paused by voice: nothing asked until they carry on"
                         );
                         self.voice_paused = true;
                         self.desired.walk_v2_paused = true;
@@ -6158,7 +6158,7 @@ impl Onboarding {
                             && self.voice_paused
                             && self.committed.walk_v2_paused =>
                     {
-                        eprintln!("lamp-voice: onboarding: carried on by voice");
+                        eprintln!("pai-voice: onboarding: carried on by voice");
                         self.voice_paused = false;
                         self.desired.walk_v2_paused = false;
                         self.save();
@@ -6185,7 +6185,7 @@ impl Onboarding {
                     && led.step == Step::WhoYouAre
                 {
                     eprintln!(
-                        "lamp-voice: onboarding: who_you_are: {}",
+                        "pai-voice: onboarding: who_you_are: {}",
                         if held {
                             "a face save is held for the read-back's yes: the step stays open"
                         } else {
@@ -6290,7 +6290,7 @@ impl Onboarding {
                     self.desired.owner = Some(name.to_owned());
                     self.save();
                     eprintln!(
-                        "lamp-voice: onboarding: the owner's face linked to the typed name, kept as the owner"
+                        "pai-voice: onboarding: the owner's face linked to the typed name, kept as the owner"
                     );
                 }
                 continue;
@@ -6368,7 +6368,7 @@ impl Onboarding {
                 continue;
             }
             // The model's judgment of "What should I call you?"'s answer
-            // (`LAMP_FACE_LEARN_LATER`, #7876).
+            // (`PAI_FACE_LEARN_LATER`, #7876).
             if let Some(learn) = told.get("learn_later").and_then(Value::as_str) {
                 self.learn_later_told(learn);
                 continue;
@@ -6392,7 +6392,7 @@ impl Onboarding {
                     self.redo_step(step, now_us);
                 } else {
                     eprintln!(
-                        "lamp-voice: onboarding: redo of {} refused: not in the walk's order",
+                        "pai-voice: onboarding: redo of {} refused: not in the walk's order",
                         step.name()
                     );
                 }
@@ -6504,7 +6504,7 @@ impl Onboarding {
                 };
                 if let Some(line) = line {
                     eprintln!(
-                        "lamp-voice: onboarding: {} done by {}",
+                        "pai-voice: onboarding: {} done by {}",
                         step.name(),
                         by.unwrap_or_default()
                     );
@@ -6555,7 +6555,7 @@ impl Onboarding {
                 })
             {
                 eprintln!(
-                    "lamp-voice: onboarding: who_you_are: the model's done waits for the held face save"
+                    "pai-voice: onboarding: who_you_are: the model's done waits for the held face save"
                 );
                 held.heard.done_while_held = true;
                 continue;
@@ -6571,7 +6571,7 @@ impl Onboarding {
                 && self.led.as_ref().is_some_and(Led::name_unconfirmed)
             {
                 eprintln!(
-                    "lamp-voice: onboarding: who_you_are: the model's done with the name unconfirmed"
+                    "pai-voice: onboarding: who_you_are: the model's done with the name unconfirmed"
                 );
                 self.nudge_record(true, now_us);
                 self.unconfirmed_later(now_us);
@@ -6601,7 +6601,7 @@ impl Onboarding {
                             self.desired.owner = saved_name.clone();
                         }
                         eprintln!(
-                            "lamp-voice: onboarding: who_you_are: the face asked for once more was saved: {}",
+                            "pai-voice: onboarding: who_you_are: the face asked for once more was saved: {}",
                             if same {
                                 "under the name told at setup: the owner"
                             } else {
@@ -6655,7 +6655,7 @@ impl Onboarding {
                     self.save();
                 }
                 eprintln!(
-                    "lamp-voice: onboarding: a face saved before \"who you are\" was asked: kept for it"
+                    "pai-voice: onboarding: a face saved before \"who you are\" was asked: kept for it"
                 );
             } else {
                 let leading = self.led.as_ref().map(|led| {
@@ -6667,7 +6667,7 @@ impl Onboarding {
                     format!("{}{asked}", led.step.name())
                 });
                 eprintln!(
-                    "lamp-voice: onboarding: {} {:?} not taken: the step led is {}",
+                    "pai-voice: onboarding: {} {:?} not taken: the step led is {}",
                     step.name(),
                     outcome,
                     leading.as_deref().unwrap_or("none")
@@ -7428,7 +7428,7 @@ pub(crate) fn spelled_name_note(
 }
 
 /// [`spelled_name_note`] as the voice's own settings have it: the walk's
-/// file (`LAMP_ONBOARDING`, `LAMP_ONBOARDING_FILE`), its nudge (`LAMP_ONBOARDING_NUDGE`) and
+/// file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), its nudge (`PAI_ONBOARDING_NUDGE`) and
 /// the owner's language, for the second route's per-line notes.
 pub(crate) fn spelled_name_note_now(text: &str) -> Option<String> {
     spelled_name_note(text, false, crate::language::at_start(), || {
@@ -7739,7 +7739,7 @@ fn run_in(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
     let (told, answered) = answer(file, call, order);
     let said = |key: &str| call.args.get(key).and_then(Value::as_str).unwrap_or("none");
     eprintln!(
-        "lamp-voice: onboarding: {} step {} outcome {}: {}",
+        "pai-voice: onboarding: {} step {} outcome {}: {}",
         call.name,
         said("step"),
         said("outcome"),
@@ -7925,7 +7925,7 @@ pub fn face_saved(file: &Path, name: Option<&str>) {
     let line = json!({"step": Step::WhoYouAre.name(), "outcome": "done",
         "by": crate::known_faces::REMEMBER, "name": name});
     if let Err(error) = post(file, &line) {
-        eprintln!("lamp-voice: onboarding: a face saved, not noted for \"who you are\": {error}");
+        eprintln!("pai-voice: onboarding: a face saved, not noted for \"who you are\": {error}");
     }
 }
 
@@ -7981,7 +7981,7 @@ pub(crate) fn who_you_are_asked(file: &Path, order: Option<&[Step]>) -> bool {
 /// setup. The runner takes it only while it leads that step.
 pub fn face_save_held(file: &Path) {
     if let Err(error) = post(file, &json!({"face_save_held": true})) {
-        eprintln!("lamp-voice: onboarding: a face save held, not noted: {error}");
+        eprintln!("pai-voice: onboarding: a face save held, not noted: {error}");
     }
 }
 
@@ -7990,7 +7990,7 @@ pub fn face_save_held(file: &Path) {
 /// "who you are" is no longer kept open for it.
 pub fn face_save_let_go(file: &Path) {
     if let Err(error) = post(file, &json!({"face_save_held": false})) {
-        eprintln!("lamp-voice: onboarding: a held face save let go, not noted: {error}");
+        eprintln!("pai-voice: onboarding: a held face save let go, not noted: {error}");
     }
 }
 
@@ -7998,8 +7998,8 @@ pub fn face_save_let_go(file: &Path) {
 /// switched on (as `tools` passes it to its runner).
 pub(crate) fn file_from_environment() -> Option<PathBuf> {
     switched_on(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(FILE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -8007,7 +8007,7 @@ pub(crate) fn file_from_environment() -> Option<PathBuf> {
 /// asked no longer ends it (#3640).
 pub fn face_forgotten(file: &Path) {
     if let Err(error) = post(file, &json!({"face_forgotten": true})) {
-        eprintln!("lamp-voice: onboarding: a face forgotten, not noted: {error}");
+        eprintln!("pai-voice: onboarding: a face forgotten, not noted: {error}");
     }
 }
 
@@ -8017,7 +8017,7 @@ pub fn face_forgotten(file: &Path) {
 /// when the refresh read the file.
 pub fn owner_gone(file: &Path, owner: &str) {
     if let Err(error) = post(file, &json!({"face_forgotten": true, "owner": owner})) {
-        eprintln!("lamp-voice: onboarding: a face forgotten, not noted: {error}");
+        eprintln!("pai-voice: onboarding: a face forgotten, not noted: {error}");
     }
 }
 
@@ -8031,7 +8031,7 @@ pub fn owner_renamed(file: &Path, from: &str, to: &str) {
         return;
     }
     if let Err(error) = post(file, &json!({"owner_renamed": {"from": from, "to": to}})) {
-        eprintln!("lamp-voice: onboarding: the owner's face renamed, not noted: {error}");
+        eprintln!("pai-voice: onboarding: the owner's face renamed, not noted: {error}");
     }
 }
 
@@ -8044,7 +8044,7 @@ pub fn owner_linked(file: &Path, name: &str) {
         return;
     }
     if let Err(error) = post(file, &json!({"owner_linked": name})) {
-        eprintln!("lamp-voice: onboarding: the owner's face linked, not noted: {error}");
+        eprintln!("pai-voice: onboarding: the owner's face linked, not noted: {error}");
     }
 }
 
@@ -8096,8 +8096,8 @@ mod tests {
         y: -0.1,
     };
 
-    /// lamp-voice's `Outcome`, `Kept` and `Progress` as they were before
-    /// `later` (origin/lamp-voice ab8713b73b), field for field: the reader a
+    /// pai-voice's `Outcome`, `Kept` and `Progress` as they were before
+    /// `later` (origin/pai-voice ab8713b73b), field for field: the reader a
     /// lamp put back by the updater (#2810) has.
     mod before_later {
         use super::super::{BootId, Framing};
@@ -10402,7 +10402,7 @@ mod tests {
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
     }
 
-    /// `LAMP_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov): "who
+    /// `PAI_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov): "who
     /// you are" is asked with the walk's own note, which keeps the face once
     /// the name is heard and asks nothing about it. A face saved ends it
     /// done with the owner kept; a name and a yes with no face saved never
@@ -10470,7 +10470,7 @@ mod tests {
     }
 
     /// A walk over with the name only and nothing asked
-    /// (`LAMP_FACE_NO_ASK`), `LAMP_FACE_LEARN_LATER` on and the eyes
+    /// (`PAI_FACE_NO_ASK`), `PAI_FACE_LEARN_LATER` on and the eyes
     /// knowing nobody, one face in view, the walk's last words a minute
     /// gone.
     fn learning_later(name: &str) -> Room {
@@ -10512,7 +10512,7 @@ mod tests {
         room.wait(4 * S, Some(NEAR_MIDDLE))
     }
 
-    /// `LAMP_FACE_LEARN_LATER` (#7876): with the eyes knowing nobody, one
+    /// `PAI_FACE_LEARN_LATER` (#7876): with the eyes knowing nobody, one
     /// face in view seen saying a greeting, the lamp asks "What should I
     /// call you?" once, as its own line, after its answer to the greeting;
     /// not again in that conversation, nor again that day. The answer gives
@@ -13329,7 +13329,7 @@ mod tests {
     }
 
     /// #5488 review (P3 1): a tasks part that does not say at the closing
-    /// (lamp-tasks just restarted, its sign-in not read yet) leaves the
+    /// (pai-tasks just restarted, its sign-in not read yet) leaves the
     /// closing plain and keeps nothing, so the next closing reads again:
     /// signed out by then, it carries the sentence, once.
     #[test]
@@ -13676,7 +13676,7 @@ mod tests {
 
     /// The replies the three reads of #4384 probed after the hello question
     /// (Reviewer-two's six with a number word, and Reviewer-three's): each
-    /// answers the hello and the step ends done, as on lamp-voice before it.
+    /// answers the hello and the step ends done, as on pai-voice before it.
     #[test]
     fn hello_answers_with_number_words_end_the_step() {
         for (n, reply) in [

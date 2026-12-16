@@ -179,7 +179,7 @@ fn real_cli_apply_with_unknown_service_cannot_delete_any_fixture_record() {
     let id = session(&config.roots[0].path, 1, 100);
     let path = tree.0.join("records.json");
     fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_lamp-records"))
+    let output = Command::new(env!("CARGO_BIN_EXE_pai-records"))
         .args(["check", path.to_str().unwrap(), "--apply"])
         .output()
         .unwrap();
@@ -217,7 +217,7 @@ fn real_cli_sets_aside_a_newer_report_and_refuses_unknown_values_before_cleanup(
         error: None,
     };
     let run = || {
-        Command::new(env!("CARGO_BIN_EXE_lamp-records"))
+        Command::new(env!("CARGO_BIN_EXE_pai-records"))
             .arg("check")
             .arg(&config_path)
             .arg("--apply")
@@ -320,7 +320,7 @@ fn real_cli_runs_on_a_newer_builds_config_one_release_ahead() {
     let config_path = tree.0.join("records.json");
     let report_path = tree.0.join("last.json");
     let run = || {
-        Command::new(env!("CARGO_BIN_EXE_lamp-records"))
+        Command::new(env!("CARGO_BIN_EXE_pai-records"))
             .arg("check")
             .arg(&config_path)
             .arg("--apply")
@@ -336,7 +336,7 @@ fn real_cli_runs_on_a_newer_builds_config_one_release_ahead() {
     let journal = String::from_utf8(output.stderr).unwrap();
     assert!(
         journal.contains(&format!(
-            "lamp-records: {}: fields this build does not read, ignored: roots[0].min_free_bytes",
+            "pai-records: {}: fields this build does not read, ignored: roots[0].min_free_bytes",
             config_path.display()
         )),
         "{journal}"
@@ -490,7 +490,7 @@ fn real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt() {
         .subscribe_typed(Diagnostic::TOPIC, "reload", Diagnostic::TYPE)
         .unwrap();
     let mut reporter = RunningReporter::spawn(
-        Command::new(env!("CARGO_BIN_EXE_lamp-records-fixture"))
+        Command::new(env!("CARGO_BIN_EXE_pai-records-fixture"))
             .arg("report")
             .arg(&config_path)
             .arg(&result_path)

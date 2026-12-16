@@ -20,10 +20,10 @@ its first session, from the template; the PM corrects it where it must be.
 ## Branches it may push
 
 - `lamp-scholes`: this role file, its work log and finished work, rebased
-  on `origin/lamp-voice`.
+  on `origin/main`.
 - `scholes/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, `main`, or another builder's branch. It never merges.
+Never `main`, `v1`, or another builder's branch. It never merges.
 
 ## What it owns
 
@@ -59,7 +59,7 @@ Since #9348 (2 December 2026), the vision work the earlier builders had:
 
 ## It may not
 
-- Touch another builder's lamp, branch or crates; push to `lamp-voice`.
+- Touch another builder's lamp, branch or crates; push to `main`.
 - Cut a lamp's power, or move it without first saying what will move.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the

@@ -2,7 +2,7 @@
 # Tool calls' times before and after an install (the first builder on #1722,
 # 20 Oct 12:11, for #2169, #1903 and #1924): from the lamp's journal, for each
 # kind of call the voice made in each window, how long the voice waited for its
-# answer, and for a call `lamp-actions` answered, how long `lamp-actions` took
+# answer, and for a call `pai-actions` answered, how long `pai-actions` took
 # and the rest. A table of journal times only: call names and milliseconds,
 # never a word heard or said. Run it on the lamp:
 #
@@ -16,19 +16,19 @@
 # builder on #1722, 20 Oct 13:06).
 #
 # The lines it reads:
-#   lamp-voice second: request N asked for NAME; WHOM answered in M ms; ...
-#   lamp-voice provider: request N asked for NAME; WHOM answered in M ms; ...
+#   pai-voice second: request N asked for NAME; WHOM answered in M ms; ...
+#   pai-voice provider: request N asked for NAME; WHOM answered in M ms; ...
 #     (voice/src/tools.rs and provider_worker.rs; "did not answer" counts apart)
-#   lamp-actions: NAME: done in M ms   (actions/src/server.rs)
+#   pai-actions: NAME: done in M ms   (actions/src/server.rs)
 # A skill's call is the voice's `use_skill`, or the skill's own tool, answered
-# by "the executive" as `lamp-actions`' are; `lamp-skills` keeps no time of
+# by "the executive" as `pai-actions`' are; `pai-skills` keeps no time of
 # its own, so only the voice's wait is shown for it.
 #
 # The rows, each "median (fastest–slowest), n calls" in ms:
 #   waited         the voice, from asking to the answer;
-#   lamp-actions   `lamp-actions`' own "done in" for that call, matched to the
+#   pai-actions   `pai-actions`' own "done in" for that call, matched to the
 #                  voice's line by its name within a second;
-#   the rest       the voice's wait less `lamp-actions`' time: reaching the part,
+#   the rest       the voice's wait less `pai-actions`' time: reaching the part,
 #                  waiting to be taken (#2169's accept) and the answer back.
 set -euo pipefail
 
@@ -44,11 +44,11 @@ trap 'rm -rf "$T"' EXIT
 calls() { # calls FROM TO
   # shellcheck disable=SC2086 # JOURNALCTL may be a command with its words.
   $JOURNALCTL --no-pager --quiet --output=short-unix \
-    --unit lamp-voice --unit lamp-actions --since "$1" --until "$2" |
+    --unit pai-voice --unit pai-actions --since "$1" --until "$2" |
     awk '
     function after(text, mark) { return substr(text, index(text, mark) + length(mark)) }
     # The voice: the call, who answered and how long it waited.
-    /lamp-voice (second|provider): request [0-9]+ asked for [A-Za-z0-9_]+; / {
+    /pai-voice (second|provider): request [0-9]+ asked for [A-Za-z0-9_]+; / {
       rest = after($0, " asked for ")
       name = substr(rest, 1, index(rest, ";") - 1)
       rest = after(rest, "; ")
@@ -60,9 +60,9 @@ calls() { # calls FROM TO
       n++; vt[n] = $1 + 0; vname[n] = name; vms[n] = ms; vwhom[n] = whom; vok[n] = answered
       next
     }
-    # lamp-actions: the call and how long it took itself.
-    /lamp-actions: [A-Za-z0-9_]+: [a-z_ ]+ in [0-9]+ ms/ {
-      rest = after($0, "lamp-actions: ")
+    # pai-actions: the call and how long it took itself.
+    /pai-actions: [A-Za-z0-9_]+: [a-z_ ]+ in [0-9]+ ms/ {
+      rest = after($0, "pai-actions: ")
       name = substr(rest, 1, index(rest, ":") - 1)
       ms = after(rest, " in ") + 0
       m++; at[m] = $1 + 0; aname[m] = name; ams[m] = ms
@@ -81,7 +81,7 @@ calls() { # calls FROM TO
         }
         if (!best) continue
         used[best] = 1
-        print vname[i] "\tlamp-actions\t" ams[best]
+        print vname[i] "\tpai-actions\t" ams[best]
         rest = vms[i] - ams[best]; if (rest < 0) rest = 0
         print vname[i] "\tthe rest\t" rest
       }
@@ -104,7 +104,7 @@ echo "| call | | before ($1 to $2) | after ($3 to $4) |"
 echo "|---|---|---|---|"
 # Each call's rows in the order above, the calls by name.
 cut -f1,2 "$T/before" "$T/after" | sort -u |
-  awk -F'\t' '{ rank = ($2 == "waited") ? 1 : ($2 == "lamp-actions") ? 2 : ($2 == "the rest") ? 3 : 4
+  awk -F'\t' '{ rank = ($2 == "waited") ? 1 : ($2 == "pai-actions") ? 2 : ($2 == "the rest") ? 3 : 4
     print $1 "\t" rank "\t" $2 }' | sort -t$'\t' -k1,1 -k2,2n | cut -f1,3 |
   while IFS=$'\t' read -r name measure; do
     cell() { awk -F'\t' -v n="$name" -v m="$measure" '$1 == n && $2 == m { print $3 }' "$1" | summary; }

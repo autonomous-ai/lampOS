@@ -1,6 +1,6 @@
 //! An ask for the lamp to do something itself at a time, again and again,
 //! is a skill to make, never a reminder or a read now
-//! (`LAMP_SKILL_RECURRING_TOLD`). On lamp-9adf on 17 Nov the owner's spoken
+//! (`PAI_SKILL_RECURRING_TOLD`). On lamp-9adf on 17 Nov the owner's spoken
 //! "Lamp, make a skill: every morning at nine, read me my new emails",
 //! misheard without the word "skill", was answered with `service_read` (the
 //! mail read now) and `repeat_reminder` (a daily 09:00 reminder whose text
@@ -8,7 +8,7 @@
 //! read the mail. Typed in the app, the same ask made the skill.
 //!
 //! With the switch, and only while `make_skill` is declared
-//! (`LAMP_MAKE_SKILL`), the model is told so in words, in the three
+//! (`PAI_MAKE_SKILL`), the model is told so in words, in the three
 //! functions' own words: `make_skill`'s request ([`REQUEST_TOLD`]),
 //! `set_reminder` and `repeat_reminder` ([`REMINDER_TOLD`]), and
 //! `service_read` ([`READ_TOLD`]). The model judges what was meant (the
@@ -17,7 +17,7 @@
 use pai_gemini::Tool;
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_RECURRING_TOLD";
+pub const ENVIRONMENT: &str = "PAI_SKILL_RECURRING_TOLD";
 
 #[cfg(test)]
 thread_local! {
@@ -30,7 +30,7 @@ pub fn on() -> bool {
     if let Some(on) = HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`on`] for this test's thread alone.
@@ -56,7 +56,7 @@ pub(crate) fn set_on_here(on: Option<bool>) {
 /// named as never the answer, nor a question how often (#9692's N on
 /// lamp-9adf, 7 Dec 23:0x, n6: "Should it check once a day, or more
 /// often?", no skill made; a watch with no while asked is made at the
-/// lamp's least, 90 minutes, and said so: `LAMP_MAKE_NO_ASKS`), in 197
+/// lamp's least, 90 minutes, and said so: `PAI_MAKE_NO_ASKS`), in 197
 /// bytes (the reminders' and the read's own words carry "not a reminder
 /// or a read now") (#8079's quality rows, 7 Dec: "Tell me when
 /// Chainlink drops under ten dollars", heard whole on lamp-b028, and
@@ -79,7 +79,7 @@ pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at 
 pub const READ_TOLD: &str = "This reads now. When the person wants it read later or on a \
      repeat (\"every morning at nine, read me my new emails\"), call make_skill instead.";
 
-/// Where the standing asks' switch is read (`LAMP_MAKE_STANDING_TOLD`,
+/// Where the standing asks' switch is read (`PAI_MAKE_STANDING_TOLD`,
 /// #10046): only the exact value `on`; off unless set.
 ///
 /// On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row,
@@ -121,7 +121,7 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// new holes. Only the told words are kept; what they change is not yet
 /// measured by a sourced run (the lamp ROW's `#10191 make-call` line
 /// measures it, docs/second-voice.md).
-pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
+pub const STANDING_ENVIRONMENT: &str = "PAI_MAKE_STANDING_TOLD";
 
 #[cfg(test)]
 thread_local! {
@@ -134,7 +134,7 @@ pub fn standing_on() -> bool {
     if let Some(on) = STANDING_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(STANDING_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STANDING_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`standing_on`] for this test's thread alone.

@@ -1,7 +1,7 @@
 //! A run's one-run token handed over as a file (#6510 Part 1): `harness
 //! new` takes no environment, so once skill runs go through Harness the
-//! token reaches the run as `/run/lampos-tasks/runs/<run-id>` instead of
-//! `LAMP_CONTROL_TOKEN`. The file is 0600 in a 0700 folder of lamp-tasks'
+//! token reaches the run as `/run/pai-tasks/runs/<run-id>` instead of
+//! `PAI_CONTROL_TOKEN`. The file is 0600 in a 0700 folder of pai-tasks'
 //! own, made exclusively and never through a link, written in full and
 //! synced; the engine's wrapper (lamp-update) reads it once and deletes it,
 //! and [`RunTokenFile`]'s drop deletes it too however the run ends. The
@@ -18,10 +18,10 @@ use rustix::io::Errno;
 
 use crate::skill_task::RunToken;
 
-/// Where runs' token files are made: tmpfs, lamp-tasks' runtime folder.
-pub const RUNS_DIR: &str = "/run/lampos-tasks/runs";
+/// Where runs' token files are made: tmpfs, pai-tasks' runtime folder.
+pub const RUNS_DIR: &str = "/run/pai-tasks/runs";
 
-/// The longest run id a file is made for (lamp-control's own most).
+/// The longest run id a file is made for (pai-control's own most).
 const RUN_ID_MAX: usize = 64;
 
 /// A run id is a plain name: `a-z`, `0-9` and `-`, 1 to 64 bytes, so the
@@ -102,7 +102,7 @@ impl Drop for RunTokenFile {
         match rustix::fs::unlinkat(&self.dir, self.name.as_str(), rustix::fs::AtFlags::empty()) {
             Ok(()) | Err(Errno::NOENT) => {}
             Err(error) => eprintln!(
-                "lamp-tasks: run token file {}: not deleted: {error}",
+                "pai-tasks: run token file {}: not deleted: {error}",
                 self.path.display()
             ),
         }
@@ -134,10 +134,7 @@ fn open_dir(dir: &Path) -> Result<OwnedFd, String> {
         return Err(format!("runs folder {}: not a folder", dir.display()));
     }
     if stat.st_uid != rustix::process::geteuid().as_raw() {
-        return Err(format!(
-            "runs folder {}: not lamp-tasks' own",
-            dir.display()
-        ));
+        return Err(format!("runs folder {}: not pai-tasks' own", dir.display()));
     }
     if stat.st_mode as u32 & 0o077 != 0 {
         return Err(format!("runs folder {}: open to others", dir.display()));

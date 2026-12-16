@@ -1,6 +1,6 @@
 //! Report validity on the first eight-step native serve conversation
-//! (Lamp-4ace: b318 lamp-voice, e1dc relay; summary in
-//! `docs/verification/final-serve-pilot-20261012`). Trace rows use lamp-voice's
+//! (Lamp-4ace: b318 pai-voice, e1dc relay; summary in
+//! `docs/verification/final-serve-pilot-20261012`). Trace rows use pai-voice's
 //! coordinator record shapes in the order it writes them: a revoke records the
 //! old turn's `user_interrupted` finish, then admits and records the successor.
 //! The interruption pair is the run's own: turn 3 finished at 64,624,013,887 us
@@ -29,7 +29,7 @@ use pai_voice_eval::{
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lamp-voice-eval");
+const BIN: &str = env!("CARGO_BIN_EXE_pai-voice-eval");
 /// Turn 3's `user_interrupted` finish and turn 4's admission in the 4ace trace.
 const CANCEL_3: u64 = 64_624_013_887;
 const ADMIT_4: u64 = 64_624_014_040;

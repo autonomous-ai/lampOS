@@ -1,10 +1,10 @@
-//! `LAMP_CAPTURE_CORES` (#705, 18 Oct): the cores the capture worker runs on.
+//! `PAI_CAPTURE_CORES` (#705, 18 Oct): the cores the capture worker runs on.
 //! On lamp-4ace the worker took 17 % of a small core (0-5, 1794 MHz) and
 //! 7 % of a big one (6-7, 2002 MHz); unset, the scheduler picks from all
 //! eight. Linux only, and never a reason to stop the voice.
 use std::collections::BTreeSet;
 
-pub const ENVIRONMENT: &str = "LAMP_CAPTURE_CORES";
+pub const ENVIRONMENT: &str = "PAI_CAPTURE_CORES";
 
 /// A kernel cpu-list ("6-7", "6,7", "6", "0-2,6") as its cores; `None` for
 /// anything else, the empty string included.
@@ -25,9 +25,9 @@ pub fn parse(list: &str) -> Option<BTreeSet<usize>> {
 /// Pins the calling thread (and the threads it starts afterwards) to the
 /// cores this worker's environment names, logging one line. Unset, nothing.
 pub fn apply_from_environment() {
-    let value = std::env::var_os(ENVIRONMENT).map(|value| value.to_string_lossy().into_owned());
+    let value = pai_env::var_os(ENVIRONMENT).map(|value| value.to_string_lossy().into_owned());
     if let Some(line) = apply(value.as_deref()) {
-        eprintln!("lamp-voice: capture: {line}");
+        eprintln!("pai-voice: capture: {line}");
     }
 }
 
@@ -190,7 +190,7 @@ mod tests {
         }
         assert_eq!(
             line,
-            "pinned to cores 0,7 (LAMP_CAPTURE_CORES); read back 0: it did not take; \
+            "pinned to cores 0,7 (PAI_CAPTURE_CORES); read back 0: it did not take; \
              restored cores 0,1,2,3,4,5,6"
         );
         assert_eq!(*mask.borrow(), allowed);
@@ -210,7 +210,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             line,
-            "pinned to cores 0 (LAMP_CAPTURE_CORES); read back 0: it took"
+            "pinned to cores 0 (PAI_CAPTURE_CORES); read back 0: it took"
         );
     }
 }

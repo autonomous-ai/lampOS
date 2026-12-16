@@ -1,4 +1,4 @@
-# LAMP_NUDGES_PRESENT=on (#5207): 10:00, four hours without getting up:
+# PAI_NUDGES_PRESENT=on (#5207): 10:00, four hours without getting up:
 # a sip at 30 minutes and again each hour while they stay: its 30-minute
 # cooldown (the owner, 27 Nov) is held by the wellbeing lines' hour, which
 # holds the same skill too (#9053, the owner's call at 17:55 on 30 Nov: at

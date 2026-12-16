@@ -3,10 +3,10 @@ use super::{ProviderInput, VecDeque};
 
 /// The most looks one search takes, its first included: past them its look
 /// turns are no longer its own, so a look asked there is dropped as in any
-/// turn the lamp wrote (#1146). It mirrors lamp-skills' bound on a skill's
+/// turn the lamp wrote (#1146). It mirrors pai-skills' bound on a skill's
 /// `[search]` looks (`SEARCH_LOOKS_AT_MOST`, "1 to 8", in
-/// `crates/skills/src/lib.rs` on lamp-voice): a backstop for an older
-/// lamp-skills, or a skill answering `"look": true` with no `[search]`,
+/// `crates/skills/src/lib.rs` on pai-voice): a backstop for an older
+/// pai-skills, or a skill answering `"look": true` with no `[search]`,
 /// that would otherwise chain pictures with nobody speaking.
 pub(super) const SEARCH_LOOKS_AT_MOST: u32 = 8;
 
@@ -82,7 +82,7 @@ impl LookNote {
             .is_some_and(|search| search.turns.contains(&turn))
     }
 
-    /// `LAMP_LOOK_ANSWER_OUTLASTS`: the search's newest look, whose turn
+    /// `PAI_LOOK_ANSWER_OUTLASTS`: the search's newest look, whose turn
     /// `before` a line cut before any of its answer played, went again as
     /// the turn `look_turn`. That turn takes the cut one's place, the same
     /// look counted once: whether it goes on with the search, as
@@ -157,7 +157,7 @@ pub(super) fn mark_search(queue: &mut VecDeque<ProviderInput>, turn: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 on #9896): a
+    /// `PAI_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 on #9896): a
     /// search's look whose turn was cut before any of its answer played goes
     /// on in the turn sent again in its place, which is the search's as the
     /// cut one was, the look counted once; a turn that was no search's

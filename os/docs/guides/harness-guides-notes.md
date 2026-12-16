@@ -7,7 +7,7 @@ For the people who keep [harness-getting-started.md](harness-getting-started.md)
 The guide describes the lamp once a build carrying PR #5379 is on stable. Today the product keeps both pieces off:
 
 - Harness installed at onboarding: `crates/update/src/harness_install/product.rs:42` (`PRODUCT_DEFAULT = false`), `docs/switches.md:454`.
-- Sign-in from the app by an 8-digit code: `deploy/product/lamp-tasks.service:36` has no `--sign-in-by-code` and no app socket; `docs/switches.md:406`. The voice's own switches (`LAMP_TASKS_SIGN_IN`, `LAMP_TASKS_SIGN_IN_APP`) are not set in `deploy/product/lamp-voice.service`.
+- Sign-in from the app by an 8-digit code: `deploy/product/pai-tasks.service:36` has no `--sign-in-by-code` and no app socket; `docs/switches.md:406`. The voice's own switches (`PAI_TASKS_SIGN_IN`, `PAI_TASKS_SIGN_IN_APP`) are not set in `deploy/product/pai-voice.service`.
 
 Link the guide from the app only for a build whose lamps have both.
 
@@ -32,7 +32,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 |---|---|
 | The lamp repeats the task and nothing starts without a spoken yes | `docs/tasks.md:151`, `:74` |
 | "Claude Code has it, I'll tell you when it's done" | `docs/tasks.md:1735-1745` |
-| The lamp tells you at a good moment, unasked | `docs/tasks.md:1735-1745`; `LAMP_TASK_NEWS=skill`, `deploy/product/lamp-voice.service:338` |
+| The lamp tells you at a good moment, unasked | `docs/tasks.md:1735-1745`; `PAI_TASK_NEWS=skill`, `deploy/product/pai-voice.service:338` |
 | A question from the helper is told; you answer at the computer | `docs/tasks.md:1750`, `:1777` |
 | Only the named helper gets the work | `--tasks-named-only`, always on in the voice with the tasks part (`crates/voice/src/agent_tasks.rs`); `docs/tasks.md`, "Who gets the work" |
 | The lamp can't check the work | `docs/tasks.md:30-34` (completion is "unverified") |
@@ -49,36 +49,36 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | After a yes the lamp looks at once for the computers; the targets file is read again each minute | `docs/tasks.md:1237-1238`, `:986-988` |
 | The lamp says plainly when Harness or a computer is missing | `docs/tasks.md:1015-1020` (`handovers_off`: `no_harness`, `no_computer`, `not_signed_in`) |
 | The Harness window can be closed; the service keeps running; after a restart, Windows starts it again, a Mac or Linux needs Harness opened once (or `harness service install`) | Harness `cli/src/cli.ts:1721-1729`, `desktop/macos/Runner/AppDelegate.swift:55`, `desktop/lib/core/windows_status_tray.dart:11`, `cli/scripts/install.ps1:450`, `cli/src/harnessd/platform.ts:132-141` (checked by Mobile) |
-| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; held by lamp-tasks (docs/tasks.md, "Harness held at its pinned version"). Not on the page |
+| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; held by pai-tasks (docs/tasks.md, "Harness held at its pinned version"). Not on the page |
 | Sign-in is Harness's own; the lamp only passes the person's answer on | `docs/tasks.md:9-15` (Tasks implements no pairing, login or credential) |
 
 ### Left out because it is not proven
 
-- Naming a computer ("on my office computer"): only a first computer is called `office` and other names need `LAMP_TASKS_MACHINE_NAMES`, which is off in the product (`docs/switches.md:407`, `:534`).
+- Naming a computer ("on my office computer"): only a first computer is called `office` and other names need `PAI_TASKS_MACHINE_NAMES`, which is off in the product (`docs/switches.md:407`, `:534`).
 - Anything about a phone receiving work from the lamp.
 - A dated or timed promise ("in a minute") beyond what the lamp's code reads: the page says "in a minute or two", from the once-a-minute read of the targets file.
 
 ## When the developer quick start is true
 
-The pairing steps use the app's developer access setting and its *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `lamp-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and whoever takes the app (unowned (#7570)) can bring it in line once the screen ships.
+The pairing steps use the app's developer access setting and its *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `pai-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and whoever takes the app (unowned (#7570)) can bring it in line once the screen ships.
 
 ## Sources for the developer quick start
 
 | Claim | Source |
 |---|---|
 | Python 3.10 or later; SDK 0.2.0 | `sdk/python/pyproject.toml:6-10` |
-| Not on PyPI or npm; install from a checkout | `sdk/python/README.md:21-28`, `sdk/js/README.md:22-28` (`sdk/README.md` says `pip install lampos`, which the two READMEs contradict; the page follows the READMEs) |
-| `lamp fake`, its `LAMPOS_HOME`, every grant | `sdk/python/README.md:30-57` |
-| `lamp pair CODE --pin PIN`; pin checked first; kept in `~/.config/lampos/` | `sdk/python/README.md:59-72` |
+| Not on PyPI or npm; install from a checkout | `crates/tasks/script-helper/README.md:21-28`, `sdk/js/README.md:22-28` (`sdk/README.md` says `pip install lampos`, which the two READMEs contradict; the page follows the READMEs) |
+| `lamp fake`, its `LAMPOS_HOME`, every grant | `crates/tasks/script-helper/README.md:30-57` |
+| `lamp pair CODE --pin PIN`; pin checked first; kept in `~/.config/lampos/` | `crates/tasks/script-helper/README.md:59-72` |
 | The code comes with the pin and a 5-minute expiry | `docs/control.md:297-300`, `docs/develop.md:259-261` |
 | The lamp says the first 8 characters of the pin aloud | `docs/cloud.md`, "The developer door" (`control.code`, the spoken pin check) |
-| The owner turns developer access on in the app (`control.set`), then the app asks the lamp for a code (`control.code`) with the lamp's pin; the keeper's `lamp-control code --grants body,light,speak` makes the same code | `docs/cloud.md:155`, `:1955`, `:2145`, `docs/control.md:236`, `:297-300`. The app's own screens are in `ecm-sds-mobile` and were not read; `docs/develop.md:259-262` still calls the *Add a developer computer* screen pending |
-| lamp-control is installed and enabled on every lamp and runs only with `LAMP_CONTROL=on`, which the app's developer setting writes as a drop-in | `deploy/product/lamp-control.service:1-8`, `docs/switches.md:578`, `docs/control.md`, "Running the door" (PR #4526) |
+| The owner turns developer access on in the app (`control.set`), then the app asks the lamp for a code (`control.code`) with the lamp's pin; the keeper's `pai-control code --grants body,light,speak` makes the same code | `docs/cloud.md:155`, `:1955`, `:2145`, `docs/control.md:236`, `:297-300`. The app's own screens are in `ecm-sds-mobile` and were not read; `docs/develop.md:259-262` still calls the *Add a developer computer* screen pending |
+| pai-control is installed and enabled on every lamp and runs only with `PAI_CONTROL=on`, which the app's developer setting writes as a drop-in | `deploy/product/pai-control.service:1-8`, `docs/switches.md:578`, `docs/control.md`, "Running the door" (PR #4526) |
 | The owner can revoke at any time | `docs/cloud.md` (`control.revoke`), `docs/develop.md:276` |
 | The person wins | `docs/develop.md`, "What takes control back" |
 | What a program never gets | `crates/control/src/protocol.rs:118-135` (`Grant::shown`), `docs/develop.md` ("Never") |
-| A motion asked while one plays is refused `busy` with `retry_ms` | `sdk/python/README.md`, "A motion asked while another still plays" |
-| Closing the connection gives the light back | `sdk/python/README.md`, "Closing gives your light back at once" |
+| A motion asked while one plays is refused `busy` with `retry_ms` | `crates/tasks/script-helper/README.md`, "A motion asked while another still plays" |
+| Closing the connection gives the light back | `crates/tasks/script-helper/README.md`, "Closing gives your light back at once" |
 | Harness and the SDK are separate doors | `docs/tasks.md:9-15`; Mobile found nothing in the SDK or the example that calls a Harness API |
 
 ### How the example was run

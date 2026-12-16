@@ -1,5 +1,5 @@
 //! The owner's tap is the yes (#7415, the product rule of 18 Nov: nothing is
-//! asked of the person). lamp-cloud writes the seven-field record from the one
+//! asked of the person). pai-cloud writes the seven-field record from the one
 //! `apps.install` or `apps.remove` the phone sent; the helper spends it and
 //! goes on. These tests pin that: one yes per operation, every answer a plain
 //! `ok` word, no step or question between the tap and the work. A record that
@@ -33,7 +33,7 @@ fn package(version: &str, grants: &[&str], net: bool, logs: bool) -> AppPackage 
     }
 }
 
-/// What lamp-cloud writes for a tap: the key of the package it fetched.
+/// What pai-cloud writes for a tap: the key of the package it fetched.
 fn tap(op: Op, package: &AppPackage, bytes: &[u8], grants: &[&str]) -> YesKey {
     YesKey {
         op,
@@ -71,7 +71,7 @@ fn rig() -> Rig {
     }
 }
 
-/// Stages `bytes` the way lamp-cloud does and returns the install line.
+/// Stages `bytes` the way pai-cloud does and returns the install line.
 fn stage(rig: &Rig, bytes: &[u8]) -> String {
     let file = rig
         .layout

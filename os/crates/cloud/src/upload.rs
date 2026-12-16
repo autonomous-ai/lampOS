@@ -1,7 +1,7 @@
-//! A skill added from a file in the owner's app (`LAMP_SKILL_UPLOAD=on`,
+//! A skill added from a file in the owner's app (`PAI_SKILL_UPLOAD=on`,
 //! off by default; the first builder on the Queue, 3 Nov 14:33, with
 //! Backend3's rules and contract). The person picks a file on their phone,
-//! a package as `lamp-skills pack` makes it or a bare `SKILL.md`, and the
+//! a package as `pai-skills pack` makes it or a bare `SKILL.md`, and the
 //! app uploads it to the backend. The lamp is told by the kind
 //! `skills.upload.<upload_id>` ([`KIND_PREFIX`]; `upload_id` the first 16
 //! lowercase hex of the file's SHA-256) with no file inline, as V1's
@@ -17,11 +17,11 @@
 //! - **Never as the Store's**: a package carrying the Store's signature is
 //!   refused, [`FROM_THE_STORE`]; the Store has its own route.
 //! - **No code**: a `run.py`, or any file but `skill.toml` and `SKILL.md`.
-//! - **A name the lamp holds** (core, Store, pushed; lamp-voice adds those
+//! - **A name the lamp holds** (core, Store, pushed; pai-voice adds those
 //!   made or added here that are on or being put on) is refused, never
 //!   replaced.
 //!
-//! Then the two files go to lamp-voice's app-make socket
+//! Then the two files go to pai-voice's app-make socket
 //! (`pai_voice::upload_skill`), which holds them to a made skill's checks
 //! and its own (no trigger, the cap, at most five), keeps it, and asks
 //! aloud; only a spoken yes at the lamp puts it on. The kind's second
@@ -35,7 +35,7 @@
 //! `BUSY` makes the backend delete the copy the first is still fetching. A
 //! different file while one is fetched is `BUSY`, and loses only its own.
 //!
-//! What is in flight is kept in [`STATE_FILE`] in `lamp-cloud`'s state
+//! What is in flight is kept in [`STATE_FILE`] in `pai-cloud`'s state
 //! folder (0600, as its other state): each upload's id, kind, SHA-256 and
 //! [`Pending::state`], never the file's words or its name. After a restart,
 //! [`Uploads::resume`] carries each on: one being fetched is fetched again,
@@ -55,7 +55,7 @@ use serde_json::{Value, json};
 use crate::settings::Outcome;
 
 /// `on` answers the kind, with the skills page.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_UPLOAD";
+pub const ENVIRONMENT: &str = "PAI_SKILL_UPLOAD";
 /// The kind's family, as `system.info`'s `can` names it.
 pub const KIND: &str = "skills.upload";
 /// The kind the backend sends: this, then the `upload_id`.
@@ -70,25 +70,25 @@ pub const MOST_BYTES: u64 = 1_024 * 1_024;
 pub const MOST_MESSAGE_BYTES: u64 = 1_536 * 1_024 + 64 * 1_024;
 /// The longest the fetch takes.
 pub const WITHIN: Duration = Duration::from_secs(30);
-/// The longest lamp-voice is waited for: its check (`lamp-skills pack`,
+/// The longest pai-voice is waited for: its check (`pai-skills pack`,
 /// at most 20 s) and its keep.
 pub const VOICE_WAIT: Duration = Duration::from_secs(25);
-/// How often lamp-voice is asked what became of a kept skill.
+/// How often pai-voice is asked what became of a kept skill.
 pub const SETTLE_EVERY: Duration = Duration::from_secs(5);
 /// The longest a kept skill is waited for: its ask may wait an hour for a
 /// good moment (the say service's longest), then 120 s for the yes.
 pub const SETTLE_WITHIN: Duration = Duration::from_secs(2 * 3_600);
-/// After a restart, how long a hand-over lamp-voice didn't answer is tried
-/// again ([`SETTLE_EVERY`] apart): after a reboot lamp-cloud may be up
-/// before lamp-voice's socket is (Twelve's P3 on #5180).
+/// After a restart, how long a hand-over pai-voice didn't answer is tried
+/// again ([`SETTLE_EVERY`] apart): after a reboot pai-cloud may be up
+/// before pai-voice's socket is (Twelve's P3 on #5180).
 pub const RETRY_WITHIN: Duration = Duration::from_secs(60);
 
-/// The file in `lamp-cloud`'s state folder (`STATE_DIRECTORY`) that keeps
+/// The file in `pai-cloud`'s state folder (`STATE_DIRECTORY`) that keeps
 /// the uploads in flight across a restart.
 pub const STATE_FILE: &str = "uploads.json";
-/// [`Pending::state`]: being fetched, checked and handed to lamp-voice.
+/// [`Pending::state`]: being fetched, checked and handed to pai-voice.
 pub const FETCHING: &str = "fetching";
-/// [`Pending::state`]: kept by lamp-voice, waiting for the spoken yes.
+/// [`Pending::state`]: kept by pai-voice, waiting for the spoken yes.
 pub const ASKING: &str = "asking";
 
 /// An upload in flight, as [`STATE_FILE`] keeps it: never the file's words
@@ -97,7 +97,7 @@ pub const ASKING: &str = "asking";
 pub struct Pending {
     pub upload_id: String,
     pub kind: String,
-    /// The kept skill's SHA-256, as lamp-voice told it, once kept: what
+    /// The kept skill's SHA-256, as pai-voice told it, once kept: what
     /// `{"added": {"sha256"}}` asks by.
     pub sha256: Option<String>,
     /// [`FETCHING`] or [`ASKING`].
@@ -107,7 +107,7 @@ pub struct Pending {
 impl Pending {
     /// Whether it reads as one this module wrote: the kind's id, a known
     /// state, and once asking a SHA-256 of 64 lowercase hex (the kept
-    /// skill's, as lamp-voice told it).
+    /// skill's, as pai-voice told it).
     fn sound(&self) -> bool {
         id_of(&self.kind) == Some(self.upload_id.as_str())
             && match (self.state.as_str(), &self.sha256) {
@@ -123,7 +123,7 @@ impl Pending {
     }
 }
 
-/// The most bytes of each of the two files, lamp-voice's own bound
+/// The most bytes of each of the two files, pai-voice's own bound
 /// (`pai_voice::made_skill`'s 8 KiB).
 pub const MOST_FILE_BYTES: usize = 8 * 1_024;
 
@@ -131,7 +131,7 @@ pub const TOO_LONG: &str = "one of its files is longer than 8 KiB";
 /// With [`AGENT_ENVIRONMENT`] on: a bare `SKILL.md` is an agent skill's
 /// file, run by the lamp's agent (`pai_voice::upload_agent`), at most
 /// [`MOST_AGENT_BYTES`].
-pub const AGENT_ENVIRONMENT: &str = "LAMP_UPLOAD_TO_AGENT";
+pub const AGENT_ENVIRONMENT: &str = "PAI_UPLOAD_TO_AGENT";
 /// The most bytes of a bare `SKILL.md` with [`AGENT_ENVIRONMENT`] on
 /// (`pai_voice::upload_agent::MOST_BYTES`).
 pub const MOST_AGENT_BYTES: usize = 64 * 1_024;
@@ -152,7 +152,7 @@ pub const LEFT_OFF: &str = "it was kept but isn't on";
 pub const NEVER_ASKED: &str = "it was kept but never put on";
 pub const LET_GO: &str = "it is no longer kept on the lamp";
 /// What the journal says of any other reason: one that may name the skill
-/// (a name the lamp holds, lamp-voice's own refusal), told whole to the app
+/// (a name the lamp holds, pai-voice's own refusal), told whole to the app
 /// alone (El's P2 on #5080).
 pub const REFUSED_BY_ITS_CHECKS: &str =
     "refused by a check of its name or files; the app is told which";
@@ -180,7 +180,7 @@ pub fn journaled(why: &str) -> &str {
     ];
     if FIXED.contains(&why) {
         why
-    // Left off, and why (lamp-voice's words, which may name the skill):
+    // Left off, and why (pai-voice's words, which may name the skill):
     // the fixed words alone.
     } else if why.starts_with(&format!("{LEFT_OFF}: ")) {
         LEFT_OFF
@@ -191,7 +191,7 @@ pub fn journaled(why: &str) -> &str {
 
 /// Whether the switch is on.
 pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// The `upload_id` of a kind `skills.upload.<upload_id>`: 16 lowercase hex.
@@ -207,13 +207,13 @@ pub struct Uploads {
     pub base: String,
     pub key: String,
     pub device_id: String,
-    /// `lamp-skills`' folder and the pushed skills' folder: a name there is
+    /// `pai-skills`' folder and the pushed skills' folder: a name there is
     /// held.
     pub skills: PathBuf,
     pub pushed: PathBuf,
     /// The Store's key file, for [`FROM_THE_STORE`].
     pub store_key: PathBuf,
-    /// lamp-voice's app-make socket.
+    /// pai-voice's app-make socket.
     pub socket: PathBuf,
     /// HTTPS only: off only in tests, against a local port.
     pub https_only: bool,
@@ -260,7 +260,7 @@ impl Uploads {
                 base,
                 key,
                 &account.device_id,
-                Path::new("/var/lib/lampOS/skills"),
+                Path::new("/var/lib/pai/skills"),
                 Path::new(pai_skills::PUSHED_DIR),
                 Path::new(pai_skills::package::STORE_KEY),
                 Path::new(crate::make_skill::SOCKET),
@@ -292,7 +292,7 @@ impl Uploads {
             settle_within: SETTLE_WITHIN,
             retry_within: RETRY_WITHIN,
             state: None,
-            to_agent: std::env::var(AGENT_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            to_agent: pai_env::var(AGENT_ENVIRONMENT).is_ok_and(|value| value == "on"),
             busy: AtomicBool::new(false),
             done: Mutex::new(Vec::new()),
             pending: Mutex::new(Vec::new()),
@@ -314,7 +314,7 @@ impl Uploads {
         };
         if pending.iter().any(|entry| entry.kind == kind) {
             eprintln!(
-                "lamp-cloud: a skill from a file: the same upload again, joined to the one in flight"
+                "pai-cloud: a skill from a file: the same upload again, joined to the one in flight"
             );
             return Ok(());
         }
@@ -371,7 +371,7 @@ impl Uploads {
         let retry_until = Instant::now() + self.retry_within;
         for entry in carried {
             eprintln!(
-                "lamp-cloud: a skill from a file: carried on after a restart ({})",
+                "pai-cloud: a skill from a file: carried on after a restart ({})",
                 entry.state
             );
             let fetch = entry.state == FETCHING;
@@ -399,7 +399,7 @@ impl Uploads {
 
     /// The upload's thread: fetched, checked and handed on (or, `asking`
     /// with its SHA-256 after a restart, already kept), then settled and
-    /// its result kept; a hand-over lamp-voice didn't answer tried again
+    /// its result kept; a hand-over pai-voice didn't answer tried again
     /// until `retry_until` (after a restart). False if no thread could
     /// start.
     fn spawn(
@@ -415,7 +415,7 @@ impl Uploads {
             .spawn(move || {
                 let kept = match asking {
                     // Only what the state file holds: the app is told it is
-                    // on by its id and SHA-256, the rest being lamp-voice's.
+                    // on by its id and SHA-256, the rest being pai-voice's.
                     Some(sha256) => Ok(json!({
                         "upload_id": id,
                         "added": "file",
@@ -429,7 +429,7 @@ impl Uploads {
                         }
                         uploads.busy.store(false, Ordering::Release);
                         for line in journal {
-                            eprintln!("lamp-cloud: {line}");
+                            eprintln!("pai-cloud: {line}");
                         }
                         kept
                     }
@@ -439,7 +439,7 @@ impl Uploads {
                     Err(why) => Err(why),
                 };
                 eprintln!(
-                    "lamp-cloud: a skill from a file: {}",
+                    "pai-cloud: a skill from a file: {}",
                     match &result {
                         Ok(_) => "put on by a spoken yes".to_owned(),
                         Err(why) => format!("not on: {}", journaled(why)),
@@ -455,7 +455,7 @@ impl Uploads {
             .is_ok()
     }
 
-    /// `kind` kept by lamp-voice as `sha256`: now waiting for the yes.
+    /// `kind` kept by pai-voice as `sha256`: now waiting for the yes.
     fn asking(&self, kind: &str, sha256: &str) {
         if let Ok(mut pending) = self.pending.lock() {
             for entry in pending.iter_mut().filter(|entry| entry.kind == kind) {
@@ -543,7 +543,7 @@ impl Uploads {
         }
     }
 
-    /// The fetch, the checks and the hand-over, blocking: what lamp-voice
+    /// The fetch, the checks and the hand-over, blocking: what pai-voice
     /// kept, and the journal's lines, none of which names the file's words
     /// or name.
     pub fn run(&self, id: &str) -> (Result<Value, String>, Vec<String>) {
@@ -551,7 +551,7 @@ impl Uploads {
     }
 
     /// [`Self::run`], the hand-over tried again until `retry_until` while
-    /// lamp-voice doesn't answer; the file fetched once.
+    /// pai-voice doesn't answer; the file fetched once.
     fn run_until(
         &self,
         id: &str,
@@ -582,13 +582,13 @@ impl Uploads {
         if (format == "skill_md") != toml.is_none() {
             return Err(NOT_A_SKILL.into());
         }
-        // An agent skill's file (`LAMP_UPLOAD_TO_AGENT`): its own bound,
-        // lamp-voice's, which reads the line with room for it.
+        // An agent skill's file (`PAI_UPLOAD_TO_AGENT`): its own bound,
+        // pai-voice's, which reads the line with room for it.
         if toml.is_none() && self.to_agent {
             if card.len() > MOST_AGENT_BYTES {
                 return Err(AGENT_TOO_LONG.into());
             }
-        // lamp-voice's own bound on each file, so the line it reads is whole.
+        // pai-voice's own bound on each file, so the line it reads is whole.
         } else if card.len() > MOST_FILE_BYTES
             || toml
                 .as_ref()
@@ -644,29 +644,29 @@ impl Uploads {
             "version": kept["version"],
             "sha256": kept["sha256"],
             "may_use": crate::skills::may_use(&permissions),
-            // An agent skill's grants, as lamp-voice read them from the
-            // file (`LAMP_UPLOAD_TO_AGENT`); null for any other.
+            // An agent skill's grants, as pai-voice read them from the
+            // file (`PAI_UPLOAD_TO_AGENT`); null for any other.
             "grants": kept["grants"],
         });
         // The keys' names it needs, for the app to ask for in its page
-        // (`LAMP_SKILL_SECRETS`), only when lamp-voice says them.
+        // (`PAI_SKILL_SECRETS`), only when pai-voice says them.
         if let Some(secrets) = kept.get("secrets").filter(|names| names.is_array()) {
             told["secrets"] = secrets.clone();
         }
         // Its trigger phrases left out of its asks, each with why
-        // (`LAMP_MADE_SKILL_ASKS`), for the app to say: only when
-        // lamp-voice says them, absent otherwise.
+        // (`PAI_MADE_SKILL_ASKS`), for the app to say: only when
+        // pai-voice says them, absent otherwise.
         if let Some(left) = kept.get("asks_left_out").filter(|left| left.is_array()) {
             told["asks_left_out"] = left.clone();
         }
         Ok(told)
     }
 
-    /// What became of the skill `kept`, asked of lamp-voice every
+    /// What became of the skill `kept`, asked of pai-voice every
     /// [`Self::settle_every`] for at most [`Self::settle_within`]: on by a
     /// spoken yes is `success` (with `"state": "on"`), left off, let go or
     /// never asked is `failure` with why (left off: [`LEFT_OFF`] and
-    /// lamp-voice's why, [`left_off`]).
+    /// pai-voice's why, [`left_off`]).
     pub fn settle(&self, mut kept: Value) -> Result<Option<Value>, String> {
         let sha256 = kept["sha256"].as_str().unwrap_or_default().to_owned();
         let until = Instant::now() + self.settle_within;
@@ -680,7 +680,7 @@ impl Uploads {
                     kept["state"] = json!("on");
                     return Ok(Some(kept));
                 }
-                // Why it was left off, as lamp-voice says it (the audit's
+                // Why it was left off, as pai-voice says it (the audit's
                 // B2, 16 Nov), so the app shows it.
                 Some("left_off") => return Err(left_off(told.as_ref())),
                 Some("none") => return Err(LET_GO.into()),
@@ -691,7 +691,7 @@ impl Uploads {
     }
 }
 
-/// The failure of a skill left off: [`LEFT_OFF`], then why when lamp-voice
+/// The failure of a skill left off: [`LEFT_OFF`], then why when pai-voice
 /// says it (`{"state": "left_off", "why"}`, its `not_on` and the manage
 /// helper's own words), at most [`MOST_WHY_BYTES`].
 fn left_off(told: Option<&Value>) -> String {
@@ -711,7 +711,7 @@ fn left_off(told: Option<&Value>) -> String {
     }
 }
 
-/// The most bytes of lamp-voice's why a skill was left off, told to the app.
+/// The most bytes of pai-voice's why a skill was left off, told to the app.
 const MOST_WHY_BYTES: usize = 400;
 
 /// One request on a runtime of its own, never longer than [`WITHIN`]: no
@@ -861,7 +861,7 @@ pub fn files_of(
     skills: &Path,
     store_key: &Path,
 ) -> Result<(Option<String>, String), String> {
-    // A bare card, its line endings either way (lamp-voice reads CRLF;
+    // A bare card, its line endings either way (pai-voice reads CRLF;
     // Twelve's P3 on #5080).
     if bytes.starts_with(b"---\n") || bytes.starts_with(b"---\r\n") {
         let card = String::from_utf8(bytes.to_vec()).map_err(|_| NOT_A_SKILL.to_owned())?;
@@ -916,7 +916,7 @@ pub fn held(card: &str, skills: &Path, pushed: &Path) -> Option<String> {
     })
 }
 
-/// One line to lamp-voice, one line back, within [`VOICE_WAIT`].
+/// One line to pai-voice, one line back, within [`VOICE_WAIT`].
 fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     use std::io::{BufRead, BufReader, Read, Write};
     let asked = || -> std::io::Result<String> {

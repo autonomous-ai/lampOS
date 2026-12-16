@@ -26,7 +26,7 @@
 //! ends the conversation. Nothing here reads a clock or the switch: the
 //! coordinator gives it times and what it knows.
 //!
-//! With `LAMP_PRIVACY_RIDES_STALL=on` ([`STALL_SWITCH`], #5611) a lapse
+//! With `PAI_PRIVACY_RIDES_STALL=on` ([`STALL_SWITCH`], #5611) a lapse
 //! noticed in a pass held up by the voice's own stall (more than
 //! [`HELD_UP_PASS_US`] since the pass before, or since its own top) is
 //! ridden the same way, for at most
@@ -46,7 +46,7 @@
 pub const RIDE_US: u64 = 1_000_000;
 /// The switch for riding the voice's own stall (#5611): only `on`. It also
 /// reaches the privacy worker and the second worker (`worker_command`).
-pub const STALL_SWITCH: &str = "LAMP_PRIVACY_RIDES_STALL";
+pub const STALL_SWITCH: &str = "PAI_PRIVACY_RIDES_STALL";
 /// The longest stall ridden, from the pass before it: the bound the privacy
 /// worker already rides a Denied lapse for, and the speaker's and the
 /// second worker's (`DENIED_LAPSE_MOST_US`, `STALLED_CONTROL_US`). Past it
@@ -67,7 +67,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 
 /// Whether [`STALL_SWITCH`] is on in this process's environment: only `on`.
 pub fn rides_stall_from_environment() -> bool {
-    enabled(std::env::var(STALL_SWITCH).ok().as_deref())
+    enabled(pai_env::var(STALL_SWITCH).ok().as_deref())
 }
 
 /// A conversation's gap, if one is being ridden.
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn only_on_turns_the_stall_ride_on() {
-        assert_eq!(STALL_SWITCH, "LAMP_PRIVACY_RIDES_STALL");
+        assert_eq!(STALL_SWITCH, "PAI_PRIVACY_RIDES_STALL");
         assert!(enabled(Some("on")));
         for value in [None, Some("off"), Some("1"), Some("ON"), Some("on ")] {
             assert!(!enabled(value), "{value:?}");

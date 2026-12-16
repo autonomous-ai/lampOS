@@ -60,6 +60,29 @@ fn ci_command_fails_on_a_bad_name_and_succeeds_after_its_repair() {
 }
 
 #[test]
+fn renamed_crates_qualified_names_are_checked() {
+    let root = Root::new();
+    root.source(r#"pub const NAME: &str = "bad-name";"#);
+    fs::create_dir_all(root.0.join("crates/pai-env/src")).unwrap();
+    fs::write(
+        root.0.join("crates/pai-env/src/lib.rs"),
+        r#"pub const TOPIC: &str = "bad.topic";"#,
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("crates/fixture/src/main.rs"),
+        "fn run(bus: Bus) { bus.subscribe(pai_env::TOPIC, pai_fixture::NAME); }",
+    )
+    .unwrap();
+    let bad = root.scan();
+    assert!(!bad.status.success());
+    let output = String::from_utf8(bad.stdout).unwrap();
+    for value in ["bad.topic", "bad-name"] {
+        assert!(output.contains(&format!("REJECT\t{value:?}")), "{output}");
+    }
+}
+
+#[test]
 fn unresolved_runtime_values_are_reported_separately_not_certified() {
     let root = Root::new();
     root.source(r#"fn run(bus:Bus,name:&str){bus.subscribe("name/steps",name);}"#);

@@ -1,7 +1,7 @@
 //! The keeper (docs/work-split.md, task 27).
 //!
 //! [`Notify`] is what any part calls to tell systemd it is ready, alive
-//! and stopping. [`Keeper`] is what `lamp-keeper` decides from the lamp's
+//! and stopping. [`Keeper`] is what `pai-keeper` decides from the lamp's
 //! health, [`units`] how it asks and commands systemd, and [`package`] the
 //! keeper as the one service the old runtime's updater installs.
 mod keep;

@@ -11,7 +11,7 @@
 //!
 //! How it runs: round 1 is that call, not the model's, and goes the way a
 //! model's round-1 call goes (`second_provider::answer`): the rule's hold,
-//! the Policy's for a spoken turn (`LAMP_POLICY_HOLDS_ACTIONS`, which ends
+//! the Policy's for a spoken turn (`PAI_POLICY_HOLDS_ACTIONS`, which ends
 //! the turn held and runs nothing), the pause's grace, the turn's runner, a
 //! recording offered, and what the skill's answer asks for after it (a look,
 //! a search walked on). The model words its result in round 2.
@@ -52,18 +52,18 @@
 //! music?" the relaxing music. A phrase two skills give runs neither, and
 //! one that holds another installed skill's name (core and with a choice
 //! included: "light show", "dance for me") is dropped; the names still run.
-//! With `LAMP_MADE_SKILL_ASKS` on, a phrase two skills give, one of them
+//! With `PAI_MADE_SKILL_ASKS` on, a phrase two skills give, one of them
 //! made on the lamp, still runs neither, but the lamp says so, naming each
 //! ([`SHARED`], the first builder's answer 2 on #7249), so the person
 //! knows which to make again with other words.
 //!
 //! An ask never takes ordinary speech (Thirteen's P1 and P2s and the
-//! Reviewer-lead's P2 on #6842): [`ask_refused`] refuses, as lamp-skills
+//! Reviewer-lead's P2 on #6842): [`ask_refused`] refuses, as pai-skills
 //! loads a skill and again here, a phrase with a negation or a question
 //! word ("not now", "what time is it"), a stop ("stop it"), the lamp's own
 //! words for what it does itself ("turn off the light", "good night",
 //! "remind me in ten minutes", the first-round rules' phrases:
-//! `LAMP_MEMORY_KEEP_ASKED`, `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`,
+//! `PAI_MEMORY_KEEP_ASKED`, `PAI_SCHEDULE_ASKED`, `PAI_REMINDERS_ASKED`,
 //! `tools::skill_asked`), or only words said around an ask ("hey lamp").
 //! Whether a line means yes is never judged by a word list (the owner's
 //! ruling on #6842): while the lamp waits for an answer (its last words
@@ -78,27 +78,27 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Only the exact value `on`; off unless set. The second route alone.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_NAMED";
+pub const ENVIRONMENT: &str = "PAI_SKILL_NAMED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What a skill made on the lamp is known by among the functions matched
-/// ([`functions`], with `LAMP_MADE_SKILL_ASKS` on): a made skill has no
+/// ([`functions`], with `PAI_MADE_SKILL_ASKS` on): a made skill has no
 /// function of its own, so its `asks` (the tools file's `made_asks`,
 /// [`crate::tools::made_skill_asks`]) run it through the run-now path
 /// ([`call`]: `make_skill` with `run`, [`crate::made_run`]), and so does
 /// its name, held as its asks are (the owner, 19 Nov: "a skill must be
-/// called by its exact name"; lamp-skills lists one with no asks by its
+/// called by its exact name"; pai-skills lists one with no asks by its
 /// name with none).
 pub const MADE: &str = "made:";
 
 /// The removed switch of the speech hints and whole-line near matching of
 /// declared asks (always on since 11 Dec), kept as the name the
 /// coordinator passes on.
-pub const SPEECH_ENVIRONMENT: &str = "LAMP_SKILL_ASK_SPEECH";
+pub const SPEECH_ENVIRONMENT: &str = "PAI_SKILL_ASK_SPEECH";
 
 /// Always on: the switch was removed (it was on unless set `off`). Kept for
 /// the second route's key terms.
@@ -140,7 +140,7 @@ pub const RUNS: &[&[&str]] = &[
 ];
 
 /// The most words a skill's name or one of its asks is said in: an ask is
-/// at most 8 (lamp-skills' `ASK_WORDS`).
+/// at most 8 (pai-skills' `ASK_WORDS`).
 const NAME_WORDS: usize = 8;
 
 /// A heard line longer than this is never a plain ask for a skill by its
@@ -362,7 +362,7 @@ const ANSWER_WORDS: &[&str] = &[
 ];
 
 /// Why `ask`, one of a skill's `asks` (#6772), is never matched, if it is
-/// refused: lamp-skills refuses such a skill as it loads
+/// refused: pai-skills refuses such a skill as it loads
 /// (`lamp_skills`' `checked_asks`), and [`wanted`] drops the phrase all
 /// the same. Its checks are of its shape, never of what a word means (the
 /// owner's ruling on #6842: whether a line is a yes is the model's to
@@ -424,7 +424,7 @@ pub fn ask_refused(ask: &str) -> Option<&'static str> {
 /// ([`ANSWER_WORDS`], [`REFUSED_ANSWER`], #8451: "yes please", "fine
 /// thanks", "yeah sure"). Only a made skill's: a pushed or Store skill's "yes please"
 /// still loads, a yes heard judged by the model in context (the owner's
-/// ruling on #6842, lamp-skills' `it::asks`).
+/// ruling on #6842, pai-skills' `it::asks`).
 pub fn made_ask_refused(ask: &str) -> Option<&'static str> {
     ask_refused(ask).or_else(|| {
         let words = lower_words(ask);
@@ -729,7 +729,7 @@ fn given<'a>(
 }
 
 /// The call [`heard`] makes of a phrase two skills give, one of them made
-/// on the lamp (`LAMP_MADE_SKILL_ASKS` on, [`shared`]): no skill's. It
+/// on the lamp (`PAI_MADE_SKILL_ASKS` on, [`shared`]): no skill's. It
 /// runs nothing; the second route tells the model the words and each
 /// skill, by `words` and `skills`, to say so ([`shared_note`]).
 pub const SHARED: &str = "skill_named_shared";
@@ -741,7 +741,7 @@ type Shared = (String, String, Vec<String>);
 /// The phrases two or more of `functions` give ([`given`]), one of them a
 /// made skill's ([`MADE`]), that [`wanted`] dropped and so run none of
 /// them (`wanted`, as it kept them): told when heard, with
-/// `LAMP_MADE_SKILL_ASKS` on alone. A name or an ask one function gives
+/// `PAI_MADE_SKILL_ASKS` on alone. A name or an ask one function gives
 /// is never one.
 fn shared(
     functions: &[&str],
@@ -899,7 +899,7 @@ fn around_at(words: &[String], at: usize) -> Option<usize> {
 }
 
 /// The call that runs `function`: through `use_skill`, its `skill` that
-/// function, when the voice reaches skills by it (`LAMP_USE_SKILL`), else
+/// function, when the voice reaches skills by it (`PAI_USE_SKILL`), else
 /// the function itself, with no choice or yes-or-no: what the skill does
 /// when it is asked for by name alone.
 pub fn call(use_skill: bool, function: &str) -> (String, Value) {
@@ -1002,7 +1002,7 @@ fn functions(settings: &crate::tools::Settings) -> Read {
     let mut asks = crate::tools::skill_asks(settings);
     asks.retain(|function, _| functions.contains(function));
     // The skills made on the lamp that give their own words
-    // (`LAMP_MADE_SKILL_ASKS`), each by [`MADE`] and its name.
+    // (`PAI_MADE_SKILL_ASKS`), each by [`MADE`] and its name.
     let mut functions = functions;
     if crate::made_skill::asks_on() {
         for (made, phrases) in crate::tools::made_skill_asks(settings) {
@@ -1126,7 +1126,7 @@ impl Heard {
     }
 
     /// [`names_made`] over the skills made on the lamp that [`Self::heard`]
-    /// may run (`LAMP_MADE_SKILL_ASKS`, the tools file's `made_asks`), read
+    /// may run (`PAI_MADE_SKILL_ASKS`, the tools file's `made_asks`), read
     /// from the files: asked only after the lamp's question, for a line
     /// that named a made skill (`second_provider`'s
     /// `lamp_awaits_answer_for`), so never on the way of any other line.
@@ -1866,8 +1866,8 @@ mod tests {
     }
 
     /// The owner, 16 Nov ("no 'couldn't' here"), with
-    /// `LAMP_MADE_SKILL_ASKS` on: a skill made on the lamp whose own words
-    /// lamp-skills lists (`made_asks`) is run now by them, through
+    /// `PAI_MADE_SKILL_ASKS` on: a skill made on the lamp whose own words
+    /// pai-skills lists (`made_asks`) is run now by them, through
     /// `make_skill`'s `run` (`crate::made_run`, its owner's bounds held
     /// there), never by its name, and never with the switch off; a
     /// question, a no or a phrase another made skill gives too, none.
@@ -1932,13 +1932,13 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    /// The lead's live test, 19 Nov 09:06 (`LAMP_MADE_SKILL_ASKS` on): a
+    /// The lead's live test, 19 Nov 09:06 (`PAI_MADE_SKILL_ASKS` on): a
     /// made skill's phrase or its name, wrapped in the lamp's name, a
     /// greeting, a "please", a "now", a request or a filler ("um"), runs it
     /// in code, whatever the case and punctuation; one with no asks
     /// (tech-news, a trigger alone) by its name. A longer line that only
     /// holds the phrase, a no, a question, a part of the name, the switch
-    /// off, or a made skill lamp-skills doesn't list (turned off), none.
+    /// off, or a made skill pai-skills doesn't list (turned off), none.
     #[test]
     fn a_made_skills_phrase_or_name_wrapped_in_fillers_runs_it() {
         let mut tools = on_a_lamp();
@@ -2044,7 +2044,7 @@ mod tests {
         }
     }
 
-    /// The first builder's answer 2 on #7249, with `LAMP_MADE_SKILL_ASKS`
+    /// The first builder's answer 2 on #7249, with `PAI_MADE_SKILL_ASKS`
     /// on: a phrase two skills give, one of them made on the lamp, runs
     /// neither, and its call ([`SHARED`]) tells the model the words and
     /// each skill by name, to say so; never with the switch off, never for
@@ -2128,7 +2128,7 @@ mod tests {
     }
 
     /// #8022's kit-8043 ROW (lamp-52e6, 20 Nov 12:11): a skill made by
-    /// voice was kept, lamp-skills loaded it and the key terms took it 2 s
+    /// voice was kept, pai-skills loaded it and the key terms took it 2 s
     /// later, and its trigger 32 s on journaled "0 of them among the made
     /// skills the heard words are read for". Its name was one word,
     /// "applefile", as speech to text wrote the make. Its `made_asks`

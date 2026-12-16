@@ -39,15 +39,15 @@ impl Drop for Running {
 }
 
 fn command() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     // No inherited optional feature or path may take this fixture outside
     // its own folders and sockets.
     command
         .env_clear()
         .stdin(Stdio::null())
         .stdout(Stdio::null());
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     command
 }
 
@@ -271,11 +271,11 @@ fn a_normal_cli_usage_error_reaches_stderr_before_skills_exits() {
     );
     assert_eq!(running.wait().code(), Some(2));
     let said = fs::read_to_string(stderr).unwrap();
-    assert!(said.starts_with("usage: lamp-skills "), "{said:?}");
-    assert!(said.contains("lamp-skills test SKILL_DIR...\n"), "{said:?}");
+    assert!(said.starts_with("usage: pai-skills "), "{said:?}");
+    assert!(said.contains("pai-skills test SKILL_DIR...\n"), "{said:?}");
     assert!(
         said.ends_with(
-            "lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+            "pai-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
              [--kit-dir DIR] [--kit-flag FILE]\n"
         ),
         "{said:?}"

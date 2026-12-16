@@ -231,7 +231,7 @@ fn the_voices_own_provider_file_is_read_as_it_is() {
     std::fs::write(
         &file,
         json!({"endpoint": GOOGLE_ENDPOINT, "model": "gemini-3.8-live", "voice": "Kore",
-            "credential_file": key, "instruction_file": "/etc/lampOS/voice/instruction.txt",
+            "credential_file": key, "instruction_file": "/etc/pai/voice/instruction.txt",
             "resumption": "retain", "search": true})
         .to_string(),
     )

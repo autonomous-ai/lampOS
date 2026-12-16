@@ -17,7 +17,7 @@ pub struct EyesNear {
 }
 
 impl EyesNear {
-    pub const TYPE: &str = "lamp_msgs/EyesNear";
+    pub const TYPE: &str = "pai_msgs/EyesNear";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "eyes/near";
 

@@ -110,7 +110,7 @@ struct Went {
     ran: Vec<String>,
     /// Every message each chat round was asked with.
     asked: Vec<Vec<Message>>,
-    /// The calls kept for a later turn's history (`LAMP_HISTORY_KEEPS_CALLS`).
+    /// The calls kept for a later turn's history (`PAI_HISTORY_KEEPS_CALLS`).
     kept: Vec<Kept>,
 }
 

@@ -1,5 +1,5 @@
 //! The lamp's own words heard back (#2997), off unless
-//! `LAMP_SECOND_OWN_ECHO=on`. The second route only.
+//! `PAI_SECOND_OWN_ECHO=on`. The second route only.
 //!
 //! On lamp-4ace on 22 October (14:40–16:45) the journal's count
 //! (`of its N words, M in the lamp's answer`, [`super::whose_words`]) showed
@@ -126,7 +126,7 @@ pub(super) enum Echo {
 /// question or offer) and however short. The say-back's own last words
 /// heard back ("before it sends anything") are no yes; the say-back has no
 /// "yes" in it, so a person's "Yes." is never one. Checked whether or
-/// not `LAMP_SECOND_OWN_ECHO` is on, and under the private room. The
+/// not `PAI_SECOND_OWN_ECHO` is on, and under the private room. The
 /// journal's line when held, counts only.
 pub(super) fn yes_echo(line: &Line<'_>, said: Option<&Said<'_>>) -> Option<String> {
     let said = said.filter(|said| {
@@ -168,7 +168,7 @@ pub(super) fn yes_echo(line: &Line<'_>, said: Option<&Said<'_>>) -> Option<Strin
         at += longest;
     }
     Some(format!(
-        "lamp-voice second: request {}: its answer is held back: a made skill waits for a yes, and all {} of its words are the lamp's own answer to request {}, begun {} (#6066)",
+        "pai-voice second: request {}: its answer is held back: a made skill waits for a yes, and all {} of its words are the lamp's own answer to request {}, begun {} (#6066)",
         line.request,
         heard.len(),
         said.request,
@@ -256,7 +256,7 @@ pub(super) fn in_the_tail(began_us: u64, until_us: u64) -> bool {
 /// words heard back may be all of such a line, however few ("Yes.", "Send
 /// it.": too short to hold, [`HELD_LEAST`]), so a waiting write's send on it
 /// needs the asker's voice (`services::Turn::in_echo_tail`, Thirteen's
-/// option 1 on #6009). Judged whether or not `LAMP_SECOND_OWN_ECHO` is on.
+/// option 1 on #6009). Judged whether or not `PAI_SECOND_OWN_ECHO` is on.
 pub(super) fn in_tail_with_its_words(line: &Line<'_>, said: Option<&Said<'_>>) -> bool {
     let Some(said) = said.filter(|said| {
         said.request != 0 && said.request < line.request && !said.words.trim().is_empty()
@@ -339,7 +339,7 @@ pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     let of = said.request;
     if let Some(why) = guard {
         return Echo::Answered(Some(format!(
-            "lamp-voice second: request {request}: of its {n} words, {m} in the lamp's answer to request {of}, but {why}: answered as the person's (LAMP_SECOND_OWN_ECHO)"
+            "pai-voice second: request {request}: of its {n} words, {m} in the lamp's answer to request {of}, but {why}: answered as the person's (PAI_SECOND_OWN_ECHO)"
         )));
     }
     // A run at the end of a line that cut this answer as it began: its end
@@ -353,7 +353,7 @@ pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     // #8680), and its outcome is the same either way.
     if matches!(cut, Some((_, "end"))) && line.cut_it {
         return Echo::Answered(Some(format!(
-            "lamp-voice second: request {request}: of its {n} words, {m} at its end in the lamp's answer to request {of}, but it cut that answer as it began: its end is the person's, sent as heard"
+            "pai-voice second: request {request}: of its {n} words, {m} at its end in the lamp's answer to request {of}, but it cut that answer as it began: its end is the person's, sent as heard"
         )));
     }
     let when = if line.over_the_lamps_voice {
@@ -363,12 +363,12 @@ pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     };
     match cut {
         None => Echo::Held(format!(
-            "lamp-voice second: request {request}: its answer is held back: the lamp's own echo: of its {n} words, {m} in the lamp's answer to request {of}, begun {when} (LAMP_SECOND_OWN_ECHO)"
+            "pai-voice second: request {request}: its answer is held back: the lamp's own echo: of its {n} words, {m} in the lamp's answer to request {of}, begun {when} (PAI_SECOND_OWN_ECHO)"
         )),
         Some((kept, at)) => Echo::Stripped(
             kept.join(" "),
             format!(
-                "lamp-voice second: request {request}: {m} of its {n} words, the lamp's own answer to request {of} at its {at}, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)"
+                "pai-voice second: request {request}: {m} of its {n} words, the lamp's own answer to request {of} at its {at}, are taken out of what the model is sent (PAI_SECOND_OWN_ECHO)"
             ),
         ),
     }
@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(
             journal(heard).as_deref(),
             Some(
-                "lamp-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
+                "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
             )
         );
         assert!(held.contains("of its 5 words, 5 in the lamp's answer to request 3"));
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(
             journal(shuffled).as_deref(),
             Some(
-                "lamp-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
+                "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
             )
         );
         assert_eq!(
@@ -530,7 +530,7 @@ mod tests {
                 Some(&said())
             ),
             Echo::Held(
-                "lamp-voice second: request 5: its answer is held back: the lamp's own echo: of its 6 words, 6 in the lamp's answer to request 3, begun over the lamp's voice (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: its answer is held back: the lamp's own echo: of its 6 words, 6 in the lamp's answer to request 3, begun over the lamp's voice (PAI_SECOND_OWN_ECHO)".to_owned()
             )
         );
         // Two runs in order, a word dropped between, begun 1 s after the
@@ -541,7 +541,7 @@ mod tests {
                 Some(&said())
             ),
             Echo::Held(
-                "lamp-voice second: request 5: its answer is held back: the lamp's own echo: of its 5 words, 5 in the lamp's answer to request 3, begun within 1.5 s of the lamp's words (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: its answer is held back: the lamp's own echo: of its 5 words, 5 in the lamp's answer to request 3, begun within 1.5 s of the lamp's words (PAI_SECOND_OWN_ECHO)".to_owned()
             )
         );
     }
@@ -568,7 +568,7 @@ mod tests {
             ),
             Echo::Stripped(
                 "uh huh".to_owned(),
-                "lamp-voice second: request 5: 4 of its 6 words, the lamp's own answer to request 3 at its start, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: 4 of its 6 words, the lamp's own answer to request 3 at its start, are taken out of what the model is sent (PAI_SECOND_OWN_ECHO)".to_owned()
             )
         );
         // A partial echo of an answer that is no offer: the new words kept.
@@ -595,7 +595,7 @@ mod tests {
                 Some(&offer)
             ),
             Echo::Answered(Some(
-                "lamp-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3, but it answers the lamp's offer: answered as the person's (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3, but it answers the lamp's offer: answered as the person's (PAI_SECOND_OWN_ECHO)".to_owned()
             ))
         );
         // A partial echo plus new words: sent unchanged, after its words or
@@ -722,7 +722,7 @@ mod tests {
                 Some(&said())
             ),
             Echo::Answered(Some(
-                "lamp-voice second: request 5: of its 4 words, 4 in the lamp's answer to request 3, but it began after the lamp's words and their 1.5 s tail: answered as the person's (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: of its 4 words, 4 in the lamp's answer to request 3, but it began after the lamp's words and their 1.5 s tail: answered as the person's (PAI_SECOND_OWN_ECHO)".to_owned()
             ))
         );
         // A question of its own repeats it back, even within the tail.
@@ -736,7 +736,7 @@ mod tests {
                 Some(&said())
             ),
             Echo::Answered(Some(
-                "lamp-voice second: request 5: of its 7 words, 4 in the lamp's answer to request 3, but it is a question of its own: answered as the person's (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: of its 7 words, 4 in the lamp's answer to request 3, but it is a question of its own: answered as the person's (PAI_SECOND_OWN_ECHO)".to_owned()
             ))
         );
         // Over its voice too, with no question mark: a question word first.
@@ -811,12 +811,12 @@ mod tests {
         };
         let stripped = Echo::Stripped(
             "Cancel the reminder to".to_owned(),
-            "lamp-voice second: request 5: 3 of its 7 words, the lamp's own answer to request 3 at its end, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)".to_owned(),
+            "pai-voice second: request 5: 3 of its 7 words, the lamp's own answer to request 3 at its end, are taken out of what the model is sent (PAI_SECOND_OWN_ECHO)".to_owned(),
         );
         assert_eq!(
             judge(&cut, Some(&read)),
             Echo::Answered(Some(
-                "lamp-voice second: request 5: of its 7 words, 3 at its end in the lamp's answer to request 3, but it cut that answer as it began: its end is the person's, sent as heard".to_owned()
+                "pai-voice second: request 5: of its 7 words, 3 at its end in the lamp's answer to request 3, but it cut that answer as it began: its end is the person's, sent as heard".to_owned()
             ))
         );
         // A line that cut nothing: its end run taken out, as before.
@@ -893,7 +893,7 @@ mod tests {
             ),
             Echo::Stripped(
                 "set an alarm for seven thirty please".to_owned(),
-                "lamp-voice second: request 5: 3 of its 10 words, the lamp's own answer to request 3 at its start, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: 3 of its 10 words, the lamp's own answer to request 3 at its start, are taken out of what the model is sent (PAI_SECOND_OWN_ECHO)".to_owned()
             )
         );
         assert_eq!(
@@ -907,7 +907,7 @@ mod tests {
             ),
             Echo::Stripped(
                 "set an alarm for seven thirty please".to_owned(),
-                "lamp-voice second: request 5: 2 of its 9 words, the lamp's own answer to request 3 at its end, are taken out of what the model is sent (LAMP_SECOND_OWN_ECHO)".to_owned()
+                "pai-voice second: request 5: 2 of its 9 words, the lamp's own answer to request 3 at its end, are taken out of what the model is sent (PAI_SECOND_OWN_ECHO)".to_owned()
             )
         );
         // In the middle: sent as heard.

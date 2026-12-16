@@ -1,0 +1,51 @@
+# lamp-hermes-gateway: Hermes's API gateway on the lamp, which lamp-tasks hands the lamp's own tasks to (Hermes direct;
+# lampOS/docs/install.md, "Hermes on the lamp"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
+# started only while Hermes is the lamp's default agent, disabled and stopped otherwise (one agent gateway per lamp).
+# It runs only in its namespace (/usr/local/lib/lampos/hermes-gateway-ns: its own user, mount and PID namespace, as
+# Hermes's), as lampos, with only the api_server platform on 127.0.0.1:8642 and its own key; active once /health answers.
+[Unit]
+Description=lampOS Hermes API gateway (lamp-hermes-gateway)
+After=network-online.target lamp-cloud.service lamp-control.service
+Wants=lamp-control.service
+PartOf=lamp-control.service
+# Never on a Hermes whose state a cut-off pin bump carried partly into /var/lib/lampos-hermes.new: a start there
+# writes a fresh state.db over which the user's is not put back. The start is skipped, not failed, until lamp-update's
+# keeper has Harness's one-shot put that state back (lampOS/docs/install.md).
+ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lampos
+Group=lampos
+Environment=HOME=/var/lib/lampos-hermes HERMES_HOME=/var/lib/lampos-hermes/.hermes API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 PATH=/usr/bin:/bin
+WorkingDirectory=/var/lib/lampos-hermes
+# The gateway's key, lampos's 0700, under /var/lib, which its namespace hides from Hermes.
+StateDirectory=lampos-hermes-gateway
+StateDirectoryMode=0700
+# The folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, which hermes-gateway-ns shows read-only; kept
+# past a stop, so lamp-tasks' socket in it outlives a gateway restart.
+RuntimeDirectory=lampos-skill-start
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/bin/sh -c 'K=/var/lib/lampos-hermes-gateway/api-key; [ -f "$$K" ] && [ ! -L "$$K" ] && [ -s "$$K" ] || { umask 077 && rm -f -- "$$K" && od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f > "$$K.new" && mv -f -- "$$K.new" "$$K"; }'
+ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-gateway-ns gateway run --external-supervisor
+ExecStartPost=/bin/sh -c 'i=0; until /usr/bin/curl -fs -o /dev/null -m 2 http://127.0.0.1:8642/health; do i=$$((i + 1)); [ "$$i" -lt 150 ] || exit 1; sleep 1; done'
+TimeoutStartSec=180
+Restart=always
+RestartSec=10
+# Hermes's gateway exits 1 on the SIGTERM of a stop (lamp-ee17, 24 Nov): a stop is no failure, so a later start
+# (the default agent switched back to Hermes) finds it inactive, not failed.
+SuccessExitStatus=1
+StandardInput=null
+SyslogIdentifier=lamp-hermes-gateway
+Nice=10
+CPUWeight=20
+# Not measured on a lamp yet: a hard guard only, no throttle (#6226 on OpenClaw: a throttle stalled its gateway).
+MemoryMax=1500M
+TasksMax=256
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

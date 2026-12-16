@@ -1,4 +1,4 @@
-//! The lamp's microphone on the bus, as a real lamp has it: `mic1/audio` streams from the moment lamp-sim starts, one 20 ms block of
+//! The lamp's microphone on the bus, as a real lamp has it: `mic1/audio` streams from the moment pai-sim starts, one 20 ms block of
 //! 16 kHz mono S16LE every 20 ms, whatever is feeding it. The host's microphone (`mic.rs`) and the page's (`page_audio.rs`) only
 //! GIVE blocks to this feed; the feed's own clock publishes them, and a block of silence where no source has one yet. A source that
 //! is late to start (ffmpeg opening a device), stutters under load, or is not connected (no page yet) therefore never leaves a hole in
@@ -159,7 +159,7 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
                             .map_err(io::Error::other)
                     });
                 if let Err(error) = sent {
-                    eprintln!("lamp-sim: the microphone's block could not be published: {error}");
+                    eprintln!("pai-sim: the microphone's block could not be published: {error}");
                 }
                 let after_publish = Instant::now();
                 let next = after(due, after_publish);
@@ -170,7 +170,7 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
                     held_up.1 += after_publish.saturating_duration_since(due + PERIOD);
                     if held_up.0 <= 5 || held_up.0.is_power_of_two() {
                         eprintln!(
-                            "lamp-sim: the microphone's clock was held up by the host and started again from now (time {}: {} ms lost in all)",
+                            "pai-sim: the microphone's clock was held up by the host and started again from now (time {}: {} ms lost in all)",
                             held_up.0,
                             held_up.1.as_millis()
                         );

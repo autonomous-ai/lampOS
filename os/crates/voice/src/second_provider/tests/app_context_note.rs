@@ -114,7 +114,7 @@ fn an_apps_live_line_is_told_on_the_owners_turn_until_cleared() {
         let words = runtime.block_on(told(not_owner, coach_line, false));
         assert!(!hears_the_coach(&words), "{words:?}");
     }
-    // The private room (`LAMP_PRIVATE_ROOM=on`, the product's): whoever
+    // The private room (`PAI_PRIVATE_ROOM=on`, the product's): whoever
     // speaks is the owner, so the owner in the dark, no face in view, hears
     // their app's line (the Reviewer-lead's P2 on #8315).
     crate::person::set_private_room_for_test(Some(true));

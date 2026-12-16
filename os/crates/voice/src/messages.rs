@@ -7,8 +7,8 @@
 //! note that the conversation is typed. Each chat (the app's `session_id`)
 //! keeps its own few exchanges. News of work handed over that the person
 //! hasn't been told is given with the answer to their next text, once
-//! ([`Untold`]). Off unless `LAMP_MESSAGES=on`, and only where the second
-//! route's worker runs, which needs its config (`LAMP_VOICE_SECOND_CONFIG`).
+//! ([`Untold`]). Off unless `PAI_MESSAGES=on`, and only where the second
+//! route's worker runs, which needs its config (`PAI_VOICE_SECOND_CONFIG`).
 use crate::second_provider::net::{Chat, ChatEvent, Message, ToolCall};
 use crate::second_provider::{System, ToolRunner};
 use futures_util::future::BoxFuture;
@@ -129,10 +129,10 @@ impl Unasked {
 /// sent, the news is kept as told, so it is sent once and never told aloud
 /// after. A fault, or no words, sends nothing, and it is tried again a
 /// minute on, at most [`UNASKED_TRIES`] times. Nothing is tried while
-/// nothing takes `chat/out` (`listened`: `lamp-cloud` stopped), so news
+/// nothing takes `chat/out` (`listened`: `pai-cloud` stopped), so news
 /// isn't kept as told that no phone could get (the reviewer on #2311), and
 /// nothing is sent if any of it was told aloud during the round. `say`
-/// answers whether the piece reached `lamp-cloud`: one that didn't is not
+/// answers whether the piece reached `pai-cloud`: one that didn't is not
 /// kept as told, and counts as a try (the first builder, 20 Oct 04:08).
 pub async fn tell_unasked(
     model: &impl Model,
@@ -163,7 +163,7 @@ pub async fn tell_unasked(
         .await;
     let text = fitted(said.trim());
     if let Err(error) = &result {
-        eprintln!("lamp-voice second: news for the phone wasn't sent: {error}");
+        eprintln!("pai-voice second: news for the phone wasn't sent: {error}");
     }
     let tried = |unasked: &mut Unasked| {
         for item in &due {
@@ -192,7 +192,7 @@ pub async fn tell_unasked(
         text,
     });
     if !delivered {
-        eprintln!("lamp-voice second: news for the phone reached nothing; it is tried again");
+        eprintln!("pai-voice second: news for the phone reached nothing; it is tried again");
         tried(unasked);
         return;
     }
@@ -335,7 +335,7 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// The second route's worker answering texts until it ends: each text on
 /// `chat/in` in turn, its pieces on `chat/out`. A bus that can't be used is
-/// said once, and no text is taken: `lamp-cloud` then refuses them.
+/// said once, and no text is taken: `pai-cloud` then refuses them.
 pub async fn serve(
     model: impl Model + Send + Sync + 'static,
     system: System,
@@ -366,12 +366,12 @@ pub(crate) async fn serve_with(
     let (mut input, mut output, bus) = match ends {
         Ok(ends) => ends,
         Err(error) => {
-            eprintln!("lamp-voice second: texts are not taken: the bus can't be used ({error})");
+            eprintln!("pai-voice second: texts are not taken: the bus can't be used ({error})");
             return;
         }
     };
     eprintln!(
-        "lamp-voice second: texts from the Autonomous app are answered here (LAMP_MESSAGES=on)"
+        "pai-voice second: texts from the Autonomous app are answered here (PAI_MESSAGES=on)"
     );
     let mut chats = Chats::default();
     let mut unasked_looked = Instant::now();
@@ -482,7 +482,7 @@ pub async fn answer(
     messages.push(Message::user(&text.text));
     let mut reply = String::new();
     // Words go to the app only while they fit in one message, as the whole
-    // reply is cut to ([`fitted`]): past that, a `final` `lamp-cloud` can't
+    // reply is cut to ([`fitted`]): past that, a `final` `pai-cloud` can't
     // carry would leave the app with words and no end (the reviewer on
     // #1713).
     let mut sent = 0;
@@ -505,7 +505,7 @@ pub async fn answer(
         let calls = match calls {
             Ok(calls) => calls,
             Err(error) => {
-                eprintln!("lamp-voice second: a text got no answer: {error}");
+                eprintln!("pai-voice second: a text got no answer: {error}");
                 say(piece(ChatPart::Error, NOT_NOW));
                 return;
             }
@@ -784,7 +784,7 @@ mod tests {
         );
     }
 
-    /// Nothing is tried while nothing takes `chat/out` (`lamp-cloud`
+    /// Nothing is tried while nothing takes `chat/out` (`pai-cloud`
     /// stopped), so news no phone could get isn't kept as told; and news
     /// told aloud while the model wrote is not sent too (the reviewer on
     /// #2311).
@@ -1155,7 +1155,7 @@ mod tests {
 
     /// The reviewer on #1713: a reply longer than a message carries is cut
     /// to fit, with "…", and the words sent before it never pass that
-    /// either, so every piece is one `lamp-cloud` can carry.
+    /// either, so every piece is one `pai-cloud` can carry.
     #[tokio::test]
     async fn a_reply_longer_than_a_message_is_cut_to_fit() {
         // Two-byte characters, 7,000 bytes a piece: 21,000 in all.

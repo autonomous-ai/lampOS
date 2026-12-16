@@ -1,4 +1,4 @@
-//! Every outward action the lamp takes, told with its reason (`lamp/did`,
+//! Every outward action the lamp takes, told with its reason (`robot/did`,
 //! #7757): so "why did you do that?" and "why did you do that earlier?" can be
 //! answered by looking it up. One message is one action. It carries who
 //! decided, what it was, a short fact in plain words as the reason, when, and
@@ -32,7 +32,7 @@ pub enum DidOutcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LampDid {
-    /// The part, and the skill or rule that decided: "lamp-skills:sip-of-water".
+    /// The part, and the skill or rule that decided: "pai-skills:sip-of-water".
     /// A skill's name is the one name here, as `skills/events` already carries
     /// it (a skill a person made may be named anything).
     pub who: String,
@@ -45,9 +45,9 @@ pub struct LampDid {
 }
 
 impl LampDid {
-    pub const TYPE: &str = "lamp_msgs/LampDid";
+    pub const TYPE: &str = "pai_msgs/LampDid";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/did";
+    pub const TOPIC: &str = "robot/did";
     pub const MAX_WHO: usize = 96;
     pub const MAX_WHY: usize = 120;
 
@@ -87,7 +87,7 @@ mod tests {
 
     fn did() -> LampDid {
         LampDid {
-            who: "lamp-skills:sip-of-water".into(),
+            who: "pai-skills:sip-of-water".into(),
             what: DidWhat::Spoke,
             why: "sat 47 min, no drink seen".into(),
             at_us: 5_000_000,
@@ -102,7 +102,7 @@ mod tests {
         let json = serde_json::to_string(&heard).unwrap();
         assert_eq!(
             json,
-            r#"{"who":"lamp-skills:sip-of-water","what":"spoke","why":"sat 47 min, no drink seen","at_us":5000000,"outcome":"done"}"#
+            r#"{"who":"pai-skills:sip-of-water","what":"spoke","why":"sat 47 min, no drink seen","at_us":5000000,"outcome":"done"}"#
         );
         assert_eq!(serde_json::from_str::<LampDid>(&json).unwrap(), heard);
         let extra = json.replace("}", r#","words":"hello"}"#);
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn it_is_an_event_on_lamp_did() {
-        assert_eq!(LampDid::TOPIC, "lamp/did");
+        assert_eq!(LampDid::TOPIC, "robot/did");
         assert_eq!(LampDid::declaration().kind, Kind::Event);
     }
 }

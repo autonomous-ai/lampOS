@@ -40,7 +40,7 @@ pub struct ServiceCall {
 }
 
 impl ServiceCall {
-    pub const TYPE: &str = "lamp_msgs/ServiceCall";
+    pub const TYPE: &str = "pai_msgs/ServiceCall";
     pub const VERSION: u32 = 1;
     pub const MEMORY_FORGET: &str = "memory/forget_calls";
 

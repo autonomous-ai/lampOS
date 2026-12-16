@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-local-time = { path = "../local-time" }
@@ -19,5 +20,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-world"
+name = "pai-world"
 path = "src/main.rs"

@@ -1,4 +1,4 @@
-//! A PDF's text through the real child, `lamp-services --pdf-text`
+//! A PDF's text through the real child, `pai-services --pdf-text`
 //! (`mail::pdf`): read, broken, a child that aborts (as on a failed
 //! allocation) or never ends, and, on Linux, the child's memory cap.
 use pai_services::mail::pdf::{PARSE_WITHIN, PDF_CANT_READ, read_with};
@@ -25,7 +25,7 @@ fn run<F: std::future::Future>(future: F) -> F::Output {
 }
 
 fn lamp_services() -> PathBuf {
-    env!("CARGO_BIN_EXE_lamp-services").into()
+    env!("CARGO_BIN_EXE_pai-services").into()
 }
 
 /// A one-page PDF whose page says `words`, with a correct

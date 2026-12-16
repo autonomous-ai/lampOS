@@ -350,7 +350,7 @@ fn an_error_exit_in_a_producer_stall_is_begun_again_and_on_time_it_fails() {
 
 impl Producer {
     /// With `no_slide`, each state says no slide is wired and carries no
-    /// slide evidence, as Controls with `LAMP_PRIVACY_CONTROLS=no-slide`.
+    /// slide evidence, as Controls with `PAI_PRIVACY_CONTROLS=no-slide`.
     fn start(bus: &Bus, clock: String, no_slide: bool) -> Self {
         Self::start_paired(bus, clock, no_slide, false)
     }
@@ -646,13 +646,13 @@ impl Rig {
             arguments.push(GAP_RIDE_FLAG);
         }
         // A riding rig runs as the product unit will once #6672's switch is
-        // on: with `LAMP_PRIVACY_RIDES_STALL=on` beside the gap ride, so a runner held
+        // on: with `PAI_PRIVACY_RIDES_STALL=on` beside the gap ride, so a runner held
         // up 250 ms past a granting lease is ridden, closed, not exit 1
         // (train 976). `Rig::start` keeps it off, so
         // `a_lapse_of_a_granting_lease_still_ends_the_real_worker` still
         // guards the off behaviour.
         Worker::spawn_given(
-            Path::new(env!("CARGO_BIN_EXE_lamp-voice")),
+            Path::new(env!("CARGO_BIN_EXE_pai-voice")),
             &root.0.join("ipc"),
             "privacy",
             (boot, new_boot().unwrap()),

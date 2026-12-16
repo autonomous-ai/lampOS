@@ -1,14 +1,14 @@
 //! Whether a watch's answer says its condition holds (#10046): one small,
-//! bounded chat through lamp-cloud's forwarder, the same route and token
+//! bounded chat through pai-cloud's forwarder, the same route and token
 //! the lamp's agent and the think lane use, thinking off.
 //!
-//! Asked only for a watch's run marked so (`HandOver::watch`, lamp-skills'
-//! `LAMP_WATCH_HOLDS`) whose answer has words but no `holds:` head
+//! Asked only for a watch's run marked so (`HandOver::watch`, pai-skills'
+//! `PAI_WATCH_HOLDS`) whose answer has words but no `holds:` head
 //! ([`asks`]): the agent worded it as the made brief asks ("tell the owner
 //! in a sentence or two what it found"), so only its meaning says whether
 //! the watch holds. Its verdict goes in the run's answer as `holds`
-//! (lamp-skills' `task::HOLDS_FIELD`): `true` tells the watch, `false`
-//! doesn't; unsure, late or not reached, none, and lamp-skills says nothing
+//! (pai-skills' `task::HOLDS_FIELD`): `true` tells the watch, `false`
+//! doesn't; unsure, late or not reached, none, and pai-skills says nothing
 //! unasked. Never a false telling for the lamp's own fault. A judge late,
 //! not reached or answering oddly leaves that run quiet and its mark as it
 //! was; the watch's next run is judged again.
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 /// The longest the judge's chat is waited for. A watch's run already took
-/// 10 to 40 s on its agent; lamp-skills waits for the hand-over's answer.
+/// 10 to 40 s on its agent; pai-skills waits for the hand-over's answer.
 pub const MOST: Duration = Duration::from_secs(8);
 
 /// The judge's words, before the task and the answer (both as data).
@@ -29,9 +29,9 @@ pub const ASK: &str = "A watch on the web checks a condition each time it runs a
 
 /// Whether an `answer` (an ended run's, `skill_task::told_answer`) is one to
 /// judge: it has a letter or a digit (not a lone dash, not empty) and does
-/// not start with `holds:`, which says so already. Read as lamp-skills'
-/// `task::after_holds_head` reads it (lamp-tasks does not depend on
-/// lamp-skills): case, whitespace, markdown and a list or quote marker
+/// not start with `holds:`, which says so already. Read as pai-skills'
+/// `task::after_holds_head` reads it (pai-tasks does not depend on
+/// pai-skills): case, whitespace, markdown and a list or quote marker
 /// (`- `, `* `, `> `, `• `, `1. `) before the word aside, and markdown between
 /// the word and its colon (`**Holds**:`). A head whose words open with a
 /// denial ([`DENIALS`], "holds: not yet.") says nothing of the kind: judged
@@ -60,7 +60,7 @@ pub fn asks(answer: &str) -> bool {
 }
 
 /// The words that, opening what follows a `holds:` head, say it doesn't
-/// hold. Twin of lamp-skills' `task::HOLDS_DENIALS`.
+/// hold. Twin of pai-skills' `task::HOLDS_DENIALS`.
 pub const DENIALS: [&str; 19] = [
     "no", "not", "none", "nope", "false", "never", "doesn't", "isn't", "hasn't", "didn't", "don't",
     "won't", "wasn't", "aren't", "can't", "cannot", "nothing", "unclear", "unknown",
@@ -71,7 +71,7 @@ pub const DENIALS: [&str; 19] = [
 /// aside, whole words ("Notably" is not "not"), a curly apostrophe read as
 /// a straight one. A denial later in the words ("holds: SOL isn't over
 /// 70") is still read as a head: the ceiling.
-/// Twin of lamp-skills' `task::denies`.
+/// Twin of pai-skills' `task::denies`.
 fn denies(after: &str) -> bool {
     let mut words = after
         .split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '\u{2019}')))
@@ -142,17 +142,17 @@ pub fn holds_with(
     match reply {
         Ok(Ok(reply)) => verdict(&reply),
         Ok(Err(why)) => {
-            eprintln!("[lamp-tasks] a watch's answer not judged: {why}");
+            eprintln!("[pai-tasks] a watch's answer not judged: {why}");
             None
         }
         Err(_) => {
-            eprintln!("[lamp-tasks] a watch's answer not judged: late");
+            eprintln!("[pai-tasks] a watch's answer not judged: late");
             None
         }
     }
 }
 
-/// [`holds_with`] on a lamp: lamp-cloud's forwarder and its token.
+/// [`holds_with`] on a lamp: pai-cloud's forwarder and its token.
 pub fn holds(task: &str, answer: &str) -> Option<bool> {
     holds_with(
         (
@@ -188,7 +188,7 @@ mod tests {
             "1. holds: it is.",
             "• holds: it is.",
             // Reviewer 3's P2 on #10101: yes, or a word that only starts
-            // like a denial, is a head (lamp-skills' twin cases).
+            // like a denial, is a head (pai-skills' twin cases).
             "holds: yes, Solana is at $72",
             "holds: Notably, Solana is at $72.",
             "holds: Nonetheless Solana is at $72.",

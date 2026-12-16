@@ -1,0 +1,115 @@
+# lamp-52e6: deploy/lamp-4ace/pai-voice.service as lamp-4ace runs it, with this
+# lamp's name and build, as a part of pai.target (docs/keeper.md).
+[Unit]
+PartOf=pai.target
+Description=lampOS voice (pai-voice serve)
+ConditionHost=lamp-52e6
+After=network-online.target sound.target pai-cmedia-speaker.service pai-controls.service
+Wants=network-online.target pai-cmedia-speaker.service pai-controls.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=root
+Group=root
+Slice=system.slice
+WorkingDirectory=/
+UMask=0077
+ExecStart=/opt/pai/releases/e4f1d32bcf44eb446c642d65c2b033be8f64c1d72b59b9a224fed8ef0043cf80/pai-voice serve /etc/pai/voice/provider.json /var/lib/pai/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --faint-floor-db -28 --microphone mic2 --reference-clock capture --reference-recovery off --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 24 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast
+# The microphone and speaker workers may not wait behind other work on the lamp: a read held up
+# for 10 ms, or a reference 20 ms late, ends the service (by design: the echo canceller's timing
+# is then unknown). With every core busy for 40 s (2026-10-13, twelve busy loops) the service
+# ended four times at the default scheduling. Round-robin real-time, a modest priority: above
+# everything ordinary, below the kernel's own threaded interrupts (50).
+CPUSchedulingPolicy=rr
+CPUSchedulingPriority=20
+Restart=on-failure
+RestartSec=4s
+KillMode=mixed
+KillSignal=SIGTERM
+FinalKillSignal=SIGKILL
+SendSIGKILL=yes
+TimeoutStopSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-voice
+NoNewPrivileges=yes
+# The conversation's last few exchanges, kept in memory under /run so that a service that ended
+# and was started again carries on where it was (lampOS/docs/conversation-thread.md). Private to
+# root, never on disk, kept across a restart of the unit and gone at a power cycle.
+RuntimeDirectory=pai-voice
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+Environment=PAI_THREAD_FILE=/run/pai-voice/thread.json
+# Since 2026-10-14: in a busy room every answer needs a sign it was meant for the lamp (docs/attention.md).
+Environment=PAI_ATTENTION=busy-near
+# Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
+# with the room microphone 18 dB over its floor during the request is a call (docs/attention.md).
+# A stuffy room is told to the model once, beside a request, in a room that is not busy, at most every 3 h (docs/air.md).
+Environment=PAI_AIR_FACTS=on
+# The ring as the lamp's eye (task 34, #712; lampOS/docs/ring-choreography.md, "The eye"): listening, it looks toward the
+# nearest face the eyes see; at rest it blinks now and then. Take this line out and the ring is as before.
+Environment=PAI_RING_EYE=on
+# A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it
+# (lampOS/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
+Environment=PAI_SHORT_SOUNDS=quiet-room
+# Work for Claude Code on the office computer through pai-tasks.service (lampOS/docs/tasks.md, "The voice's side").
+# Whom it answered: one line per first output the rule judged, private to root on the lamp, never published
+# (lampOS/docs/attention.md, "The record of whom it answered"). Take this line out and nothing is written.
+Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
+# The lamp's voice is the second route since 19 Oct (the owner, #1712; lampOS/docs/second-voice.md, "Second only"):
+# speech to text, DeepSeek's text model and search, and the configured voice (ElevenLabs, eleven_v4_turbo) answer
+# every turn, all through the Autonomous relay; Gemini Live is not used. Live stays a per-lamp setting: a drop-in with
+# Environment=PAI_VOICE_ROUTE=gemini. It needs two files in /etc/pai/voice, both placed by install and the
+# updater, and nothing for a person to add: second.json (deploy/product/settings/second.json) and the relay key it
+# names for every service, credential (the one provider.json names; setup takes the user's). Without either the
+# voice does not start, and never falls back to Live: pai-selftest's "voice route" says which is missing.
+# With the two switches lamp-4ace's route runs with: an answer plays only when the lamp was spoken to, and its name
+# in passing is no call (#828, #864).
+Environment=PAI_VOICE_ROUTE=second
+Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
+Environment=PAI_SECOND_CHAT=deepseek
+Environment=PAI_SECOND_SEARCH=deepseek
+Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
+# DeepSeek's chat and search go through the relay, at the address the voice derives from second.json's llm_base_url
+# (second_config::relay_deepseek, #2978) with its llm_credential_file, so no deepseek.key (#1934, #1939). Not
+# PAI_SECOND_DEEPSEEK_BASE_URL here: an address the unit gives is never routed, so the relay's near route
+# (#2882) could not take the chat (Queue #3126: lamp-4ace's r11 without it, 0.39 s off the median).
+Environment=PAI_SPOKEN_TO=on
+Environment=PAI_NAME_IN_PASSING=ignored
+# Said to the lamp by name and nothing answered: the model is told the name was heard (docs/attention.md).
+Environment=PAI_SECOND_LOOK=on
+# The lamp's name heard as a request begins: the model is told so beside what it hears (docs/attention.md).
+# Off on 2026-10-14 from 08:15 until the build of a3e36ce93: a note sent in a request that was then given up reached the next request (docs/voice-review-2026-10-14.md). Mended: the note is written just before the end of its request's sound.
+Environment=PAI_NAME_NOTE=on
+Environment=PAI_NAME_NOTE_BUSY=face
+# The voice says its timing, the person's speech and its own sound on the bus, for the part that plans what the lamp shows (docs/expression.md). Nothing acts on it yet.
+Environment=PAI_EXPRESSION_OUT=on
+Environment=PAI_ACTIONS_DIR=/run/pai-actions
+Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock
+Environment=PAI_FAINT_HOLD_MS=400
+Environment=PAI_BUS=on
+# What the microphone hears also goes on the bus (mic2/audio), for the part that hears the lamp's name
+# (lampOS/docs/name.md). The one topic that carries sound; nothing on the lamp writes it down.
+Environment=PAI_BUS_AUDIO=on
+Environment=PAI_TOOLS=on
+# The model asks the lamp's clock for the time (docs/tools.md).
+Environment=PAI_CLOCK=on
+Environment=PAI_SESSION_FACT=on
+Environment=PAI_ROOM_FACTS=on
+Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
+# And tell the eyes (pai-eyes.service) they may look, while the microphone is permitted.
+Environment=PAI_EYES_PERMIT_SOCKET=/run/pai-eyes/permit.sock
+# Take a look's picture is a camera/image frame the voice keeps itself (#10242), and the eyes keep no
+# sight file (#10152): no file of the eyes' is named here, as in the product unit (#10669, the PM's
+# c7719145864).
+# Defence in depth only: this is not a mechanical stop.
+# With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
+# unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:
+# systemd sets up the namespace once, at start, and the next start hides it. Without '-' systemd fails the
+# unit at start (226/NAMESPACE), and the restart guard can leave the lamp mute (lamp-a0ae, 28 Oct).
+InaccessiblePaths=-/dev/ttyACM0
+
+[Install]
+WantedBy=pai.target

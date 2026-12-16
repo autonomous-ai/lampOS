@@ -42,13 +42,13 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   [[ ! -e $T/d/dropin ]] || { echo "FAIL $name: the drop-in was left on"; fail=1; }
 }
 
-export FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_SAY=on"
+export FAKE_ENV="PAI_VOICE_ROUTE=second PAI_SAY=on"
 
 # Said word for word, across two transcript pieces; the earlier and the heard lines are not counted.
 FAKE_OUTCOME='{"outcome":"spoken"}' FAKE_EVENTS=$(said "The rain should stop" "by four this afternoon.") \
   run word-for-word 0 "outcome spoken" "kept words 8, kept in order 8, changed 0, added 0, refused no"
 grep -q removed "$T/d/put-back" || { echo "FAIL word-for-word: the voice was not put back"; fail=1; }
-grep -qF "Environment=LAMP_ADDON_SAY=on" "$T/d/calls" || { echo "FAIL word-for-word: the switch was never put on"; fail=1; }
+grep -qF "Environment=PAI_ADDON_SAY=on" "$T/d/calls" || { echo "FAIL word-for-word: the switch was never put on"; fail=1; }
 grep -qF '"quoted": "The rain should stop by four this afternoon."' "$T/d/calls" || { echo "FAIL word-for-word: the ask was not quoted"; fail=1; }
 [[ -s $T/out/scenarios/addon-say-word-for-word.txt ]] || { echo "FAIL word-for-word: no report file"; fail=1; }
 
@@ -65,10 +65,10 @@ FAKE_OUTCOME='{"outcome":"refused","why":"add-on says need the second route"}' F
   run refused 0 "outcome refused (add-on says need the second route)" "refused yes"
 
 # Not on the second route, the switch already set, or no say service: nothing changed.
-FAKE_ENV="LAMP_VOICE_ROUTE=live LAMP_SAY=on" FAKE_OUTCOME= FAKE_EVENTS= run live 3 "not on the second route"
+FAKE_ENV="PAI_VOICE_ROUTE=live PAI_SAY=on" FAKE_OUTCOME= FAKE_EVENTS= run live 3 "not on the second route"
 [[ ! -e $T/d/put-back ]] || { echo "FAIL live: it put back what it never changed"; fail=1; }
-FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_SAY=on LAMP_ADDON_SAY=on" FAKE_OUTCOME= FAKE_EVENTS= run already 3 "already set"
-FAKE_ENV="LAMP_VOICE_ROUTE=second" FAKE_OUTCOME= FAKE_EVENTS= run no-say 3 "say service is off"
+FAKE_ENV="PAI_VOICE_ROUTE=second PAI_SAY=on PAI_ADDON_SAY=on" FAKE_OUTCOME= FAKE_EVENTS= run already 3 "already set"
+FAKE_ENV="PAI_VOICE_ROUTE=second" FAKE_OUTCOME= FAKE_EVENTS= run no-say 3 "say service is off"
 
 # A kept text over 300 bytes is refused here, before the lamp is touched.
 TEXT=$(printf 'a%.0s' $(seq 301)) FAKE_OUTCOME= FAKE_EVENTS= run too-long 2 "1 to 300 bytes"

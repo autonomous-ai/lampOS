@@ -36,7 +36,7 @@
 //! Whole words, any case, **English only for now**: a line in another
 //! language reads as nothing, so a Vietnamese lamp keeps the model's call
 //! until the owner has reviewed the map and its words are added.
-//! `lamp-skills` does what the call then carries.
+//! `pai-skills` does what the call then carries.
 
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
@@ -256,7 +256,7 @@ pub fn may_be_stop(call: &ToolCall) -> bool {
 pub fn scoped(call: &ToolCall, skills: &[Tool], heard: Option<&str>) -> Option<(ToolCall, String)> {
     // The seen reactions' remarks are not read (#10682): their kinds are
     // the reactions' names, which say what the lamp saw, and this journal
-    // does not hide them as lamp-skills' does (the privacy read on #8375).
+    // does not hide them as pai-skills' does (the privacy read on #8375).
     if !may_be_stop(call) || call.name == crate::seen_yes::REMARKS {
         return None;
     }
@@ -583,7 +583,7 @@ mod tests {
     }
 
     /// kit-10682 (#10682): the seen reactions' `seen_remarks` offers its
-    /// kinds, each a reaction's own name, which lamp-skills' journal hides
+    /// kinds, each a reaction's own name, which pai-skills' journal hides
     /// and this one does not; the words are never read for it, so no line
     /// here names what the lamp saw, and its call is as the model sent it.
     #[test]

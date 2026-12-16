@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._catalog import catalog
+from ._compat import current
 from ._version import DISTRIBUTION, __version__
 
 
@@ -20,7 +21,7 @@ def add(command: Callable[[str, Callable[[argparse.Namespace], int], str], argpa
 def _info(args: argparse.Namespace) -> int:
     from .cli import FAILED, OK, _fail, _print_json
 
-    name = args.name.strip("/")
+    name = current(args.name.strip("/"))
     topics, services = catalog()["topics"], catalog()["services"]
     if name in topics:
         kind, entry, lines = "topic", topics[name], _topic(name, topics[name])

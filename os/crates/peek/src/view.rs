@@ -405,7 +405,7 @@ fn page(title: &str, refresh: Option<u32>, nav: bool, body: &str) -> String {
         format!("<meta http-equiv=\"refresh\" content=\"{seconds}\">")
     });
     let nav = if nav {
-        "<p><a href=\"/\">lamp-peek</a> · <a href=\"/cam\">camera</a> · \
+        "<p><a href=\"/\">pai-peek</a> · <a href=\"/cam\">camera</a> · \
          <a href=\"/bus\">bus</a> · <a href=\"/status\">status</a></p>"
     } else {
         ""

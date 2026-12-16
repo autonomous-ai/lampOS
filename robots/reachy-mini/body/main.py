@@ -12,7 +12,6 @@ import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from lampos import schema
 
 from motion import MAX_DPS, MOVES, Attention, peak_head_dps
 
@@ -23,13 +22,14 @@ TOPICS = {
     "humans/faces/tracked": 1.2,
     "mood/state": 2.5,
 }
-SOCKET = Path("/run/lampos-body/mood.sock")
+GESTURE_PATTERN = r"^[a-z][a-z0-9_-]{0,63}$"
+SOCKET = Path("/run/pai-body/mood.sock")
 
 
 async def tap(topic, attention):
     """Use the product bus directly, including its expiry and subscription handling."""
     proc = await asyncio.create_subprocess_exec(
-        "lamp-bus",
+        "pai-bus",
         "tap",
         topic,
         "--name",
@@ -49,7 +49,7 @@ async def tap(topic, attention):
                     )
             except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
                 continue
-        raise RuntimeError(f"lost lamp-bus tap for {topic}")
+        raise RuntimeError(f"lost pai-bus tap for {topic}")
     finally:
         if proc.returncode is None:
             with suppress(ProcessLookupError):
@@ -84,7 +84,7 @@ def request(raw):
     if not isinstance(msg, dict):
         return None
     name = msg.get("gesture")
-    if not isinstance(name, str) or not re.fullmatch(schema.gesture_pattern(), name):
+    if not isinstance(name, str) or not re.fullmatch(GESTURE_PATTERN, name):
         return None
     result = {"name": name}
     if isinstance(msg.get("source"), str):
@@ -95,13 +95,13 @@ def request(raw):
 async def report(ask, state):
     payload = json.dumps(dict(ask, state=state))
     process = await asyncio.create_subprocess_exec(
-        "lamp-bus",
+        "pai-bus",
         "pub",
         "body/gesture",
         "event",
         payload,
         "--type",
-        "lamp_msgs/BodyGesture",
+        "pai_msgs/BodyGesture",
         stdout=asyncio.subprocess.DEVNULL,
     )
     if await process.wait():

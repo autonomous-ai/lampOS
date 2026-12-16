@@ -9,7 +9,7 @@ names `VIP9000NANODI_PID0X1000003B`.
 The binary takes the eyes' fixed input: 320×256, B, G, R. Before the binary
 leaves the build machine, the recipe checks it against the float model.
 
-Nothing here runs on a lamp or ships in the image, and nothing in `crates/`
+Nothing here runs on a lamp or ships in the image, and nothing in `os/crates/`
 depends on it. The Python makes no network call and holds no credential, and
 no picture is kept in the repository. That is the training exception in
 `docs/joining.md`. The scripts run on an x86-64 Linux host, not the office

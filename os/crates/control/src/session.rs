@@ -89,7 +89,7 @@ pub trait Parts {
     fn asking(&mut self, _connection: Option<u64>) {}
     /// The installed app the request in hand came from, by the app
     /// socket's cgroup (its id and title), or none: an app's exact `say`
-    /// names it to the voice (#8386's stopgap, `LAMP_APP_MEMORY`).
+    /// names it to the voice (#8386's stopgap, `PAI_APP_MEMORY`).
     fn asking_app(&mut self, _app: Option<(&str, &str)>) {}
     /// How many of `client`'s `say`s the voice said whole (`done` with
     /// `how: finished`) since it was last asked, taken: a skill's `run`
@@ -438,10 +438,10 @@ impl Quiet {
     }
 
     /// Why a skill run's say or sound is refused at `wall_s`, if it is
-    /// (#7625): the lamp's quiet hours exactly as lamp-skills and the told
+    /// (#7625): the lamp's quiet hours exactly as pai-skills and the told
     /// path read them (`pai_local_time::quiet_window`, the owner's setting
     /// from the app, off unless set: never refused then), never a window of
-    /// lamp-control's own.
+    /// pai-control's own.
     fn refuses_run(&mut self, client: &str, wall_s: u64) -> Option<String> {
         let window = pai_local_time::quiet_window()?;
         let label = format!("{window} local, a skill's run");
@@ -470,7 +470,7 @@ impl Quiet {
         };
         let last = self.journaled.get(client).copied();
         if last.is_none_or(|last| wall_s.saturating_sub(last) >= 12 * 3_600) {
-            eprintln!("lamp-control: {client}'s say or sound refused: {why}");
+            eprintln!("pai-control: {client}'s say or sound refused: {why}");
             self.journaled.insert(client.to_owned(), wall_s);
         }
         Some(why)
@@ -585,7 +585,7 @@ impl Door {
     }
 
     /// The owner's language read from `file` (the product's
-    /// `/etc/lampOS/setup/language`) for the welcome's and the hello's
+    /// `/etc/pai/setup/language`) for the welcome's and the hello's
     /// `lamp`, at each: `language` is `en` without it.
     pub fn with_language_file(mut self, file: PathBuf) -> Self {
         self.language_file = Some(file);
@@ -622,7 +622,7 @@ impl Door {
         lamp
     }
 
-    /// The quiet hours held on the door (lamp-control's `serve` always
+    /// The quiet hours held on the door (pai-control's `serve` always
     /// wires them; a door without, as in tests, holds none).
     pub fn with_quiet_hours(mut self, quiet: Quiet) -> Self {
         self.quiet = Some(quiet);
@@ -630,7 +630,7 @@ impl Door {
     }
 
     /// The quiet hours a skill's run is held to, as its hello's `limits`
-    /// says them: the lamp's own (lamp-skills' and the told path's). Paired
+    /// says them: the lamp's own (pai-skills' and the told path's). Paired
     /// computers aside: a run speaks for itself only by day; at night its
     /// answer goes by the told path, which keeps the quiet hours (#7625).
     /// `serve` always gives its door a clock; one without holds nothing.
@@ -707,7 +707,7 @@ impl Door {
         if let Some(path) = &self.apps_owed
             && let Err(why) = crate::apps_owed::keep(path, &change)
         {
-            eprintln!("lamp-control: {why}: it is told now, but not again after a restart");
+            eprintln!("pai-control: {why}: it is told now, but not again after a restart");
         }
         self.app_changes.push(change);
     }
@@ -748,7 +748,7 @@ impl Door {
     }
 
     /// A skill run's `service.read` and `service.write` sent on to
-    /// lamp-services' tools socket at `socket` .
+    /// pai-services' tools socket at `socket` .
     pub fn with_skill_services(mut self, socket: PathBuf) -> Self {
         self.services = Some(crate::services::Services::new(socket));
         self
@@ -1327,10 +1327,10 @@ impl Door {
         }
         if let Op::ServiceRead { service, args } | Op::ServiceWrite { service, args } = &op {
             // Its grant is held (above); and it is a skill run's, by the run
-            // socket, whose run is still going: sent on to lamp-services,
+            // socket, whose run is still going: sent on to pai-services,
             // which answers off the door's lock.
             // A fixed write's run (#6824) names its run,
-            // so lamp-services holds it to the owner's kept yes, once; its
+            // so pai-services holds it to the owner's kept yes, once; its
             // write naming no content of its own is given the skill's
             // (`FixedWrite::covers`), so the run's words never carry it.
             let run = self
@@ -1361,8 +1361,8 @@ impl Door {
                 line = crate::services::Services::fixed_write(&line, &run);
             }
             // A run minted for the owner's named ask (#8475): named so here,
-            // by lamp-control alone, never from the run's own args, so
-            // lamp-services may send its write with no yes when the voice's
+            // by pai-control alone, never from the run's own args, so
+            // pai-services may send its write with no yes when the voice's
             // record names its skill. Any other run's line has no mark.
             if asked_aloud {
                 line = crate::services::Services::asked_aloud(&line, &run_id);
@@ -1565,7 +1565,7 @@ impl Door {
                     Ok(path) => path,
                     Err(error) => {
                         self.app_pushes.not_installed();
-                        eprintln!("lamp-control: app.push: staging the package: {error}");
+                        eprintln!("pai-control: app.push: staging the package: {error}");
                         return refuse(
                             ErrorCode::Refused,
                             "the lamp could not keep the package".to_owned(),
@@ -2294,7 +2294,7 @@ fn refused_by_lease(re: u64, refusal: Refusal) -> Outcome {
 
 /// What a refusal for a missing grant says. For `camera` and `microphone` it adds the honest way out: only the
 /// owner can add them, with a new pairing code that names them or by changing the computer's grants
-/// (`set_grants`, `lamp-control grants`, #6277); a developer's own edit of the pairing file is no way.
+/// (`set_grants`, `pai-control grants`, #6277); a developer's own edit of the pairing file is no way.
 pub(crate) const APP_DOES_NOT_GRANT_HINT: &str = "only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer";
 
 fn not_granted(missing: &[String]) -> String {
@@ -2571,7 +2571,7 @@ mod tests {
         );
     }
 
-    /// Grants this build does not know (a newer lamp-control's, kept in the file) are cleared by a change of grants,
+    /// Grants this build does not know (a newer pai-control's, kept in the file) are cleared by a change of grants,
     /// saved even when the known list is the same: "exactly that list", and none comes back with an update.
     #[test]
     fn a_change_of_grants_clears_the_ones_this_build_does_not_know() {
@@ -2748,43 +2748,43 @@ mod tests {
             );
             head.to_owned()
         };
-        assert_eq!(shape(&lines[0]), "lamp-control: -: pair: ok, to the door");
+        assert_eq!(shape(&lines[0]), "pai-control: -: pair: ok, to the door");
         assert_eq!(
             shape(&lines[1]),
-            format!("lamp-control: {who}: hello: ok, to the door")
+            format!("pai-control: {who}: hello: ok, to the door")
         );
         assert_eq!(
             shape(&lines[2]),
             format!(
-                "lamp-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by light/request"
+                "pai-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by light/request"
             )
         );
         assert_eq!(
             shape(&lines[3]),
             format!(
-                "lamp-control: {who}: say ({}, exact): ok, to the voice, by say.sock",
+                "pai-control: {who}: say ({}, exact): ok, to the voice, by say.sock",
                 door.journal.said(said)
             )
         );
         assert_eq!(
             shape(&lines[4]),
-            format!("lamp-control: {who}: subscribe (phrase.heard): ok, to the door")
+            format!("pai-control: {who}: subscribe (phrase.heard): ok, to the door")
         );
         assert_eq!(
             shape(&lines[5]),
-            format!("lamp-control: {who}: gesture (nod): refused: no_grant")
+            format!("pai-control: {who}: gesture (nod): refused: no_grant")
         );
         assert_eq!(
             shape(&lines[6]),
-            format!("lamp-control: {who}: a frame it couldn't read: refused: bad_request")
+            format!("pai-control: {who}: a frame it couldn't read: refused: bad_request")
         );
         assert_eq!(
             lines[7],
-            format!("lamp-control: {who}: lease l_9 lost (hand)")
+            format!("pai-control: {who}: lease l_9 lost (hand)")
         );
         assert_eq!(
             lines[8],
-            format!("lamp-control: {who}: event phrase.heard sent")
+            format!("pai-control: {who}: event phrase.heard sent")
         );
         assert_eq!(lines.len(), 9);
         // Nothing a command carried is in any line.
@@ -3012,7 +3012,7 @@ mod tests {
         assert!(!later.close);
     }
 
-    /// The PM's conditions on lamp-control seeing `camera/image`'s folder
+    /// The PM's conditions on pai-control seeing `camera/image`'s folder
     /// (Queue c7688637392, ruling 1, and #10669's c7719145864, ruling 1: a
     /// snapshot is a stream of one frame): a `camera.stream` or a
     /// `camera.snapshot` without the `camera` grant is refused before it
@@ -3318,7 +3318,7 @@ mod tests {
         );
         // One window for the whole lamp (the first builder's condition on
         // #7625): every minute of the day, a run is held exactly when
-        // lamp-skills and the told path count the lamp's quiet hours
+        // pai-skills and the told path count the lamp's quiet hours
         // (`pai_local_time::quiet_hours`).
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
         let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
@@ -3607,19 +3607,19 @@ mod tests {
         let who = format!("{client} (a name the door doesn't write)");
         assert!(
             lines[0].starts_with(&format!(
-                "lamp-control: {who}: microphone.stream (on): ok, to the ears, by mic1/audio, "
+                "pai-control: {who}: microphone.stream (on): ok, to the ears, by mic1/audio, "
             )),
             "{lines:?}"
         );
         assert!(
             lines[1].starts_with(&format!(
-                "lamp-control: {who}: microphone.stream (off): ok, to the ears, by mic1/audio, "
+                "pai-control: {who}: microphone.stream (off): ok, to the ears, by mic1/audio, "
             )),
             "{lines:?}"
         );
         assert_eq!(
             lines[2],
-            format!("lamp-control: {who}: event microphone.ended sent")
+            format!("pai-control: {who}: event microphone.ended sent")
         );
         session.set_remote();
         let far = door.handle(
@@ -4699,7 +4699,7 @@ mod tests {
     }
 
     /// #6824: a run minted for a skill's fixed write names
-    /// its run beside its write, so lamp-services holds it to the owner's
+    /// its run beside its write, so pai-services holds it to the owner's
     /// kept yes, once; any other run's write goes as before.
     #[test]
     fn a_fixed_writes_run_names_its_run_to_lamp_services() {
@@ -4738,7 +4738,7 @@ mod tests {
     }
 
     /// #8475 (the first builder's P1 on #8550): a run minted for the
-    /// owner's named ask names its own run to lamp-services as
+    /// owner's named ask names its own run to pai-services as
     /// `asked_aloud_run` beside its write; any other run's line carries no
     /// mark, even when the run's script puts one in its own args, where it
     /// stays as the args' and never the line's. Fails on the old
@@ -4787,7 +4787,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A skill's fixed write as lamp-control holds it for its run.
+    /// A skill's fixed write as pai-control holds it for its run.
     fn arrival_write() -> crate::runs::FixedWrite {
         crate::runs::FixedWrite::of(&json!({"service": "gmail-app", "action": "send_mail",
             "to": ["boss@work.test"], "subject": "In", "text": "I'm at my desk."}))
@@ -4797,9 +4797,9 @@ mod tests {
     /// The Reviewer-lead's P2 on #6824 and #6879: a fixed write's run is
     /// never told its write in words. Its `service_write` names the service
     /// alone (or its action too) and is given the skill's write, held from
-    /// the mint, beside its run's id: lamp-services sends that only as the
+    /// the mint, beside its run's id: pai-services sends that only as the
     /// owner's kept yes has it, once a run. A write naming any content of
-    /// its own goes as asked, so lamp-services still refuses a changed one;
+    /// its own goes as asked, so pai-services still refuses a changed one;
     /// another run's contentless write is given nothing.
     #[test]
     fn a_fixed_writes_contentless_call_is_given_the_skills_write() {
@@ -4982,7 +4982,7 @@ mod tests {
     }
 
     /// #8180: a make's tried run's `service.write` goes on to
-    /// lamp-services live, as its real run's, and with linked services off
+    /// pai-services live, as its real run's, and with linked services off
     /// it is off, as any run's: no stub answers it.
     #[test]
     fn a_tried_runs_write_is_sent_live_as_a_runs() {
@@ -5011,7 +5011,7 @@ mod tests {
             run_door(&[service("gmail", protocol::Access::Write)], Some(socket));
         door.mark_tried("r1");
         let outcome = door.handle(&mut session, &write_frame("gmail"), &mut fake, S, 1);
-        let answered = outcome.later.expect("sent on to lamp-services").reply();
+        let answered = outcome.later.expect("sent on to pai-services").reply();
         assert!(!answered.to_string().contains("\"tried\""), "{answered}");
         let line = served.join().unwrap();
         assert_eq!(line["name"], "service_write", "{line}");

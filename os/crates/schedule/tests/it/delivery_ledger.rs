@@ -829,7 +829,7 @@ fn a_reopened_ledger_ahead_of_its_store_refences_but_never_readmits_an_acknowled
     );
 }
 
-/// A set under its own request id, as lamp-actions makes one (random).
+/// A set under its own request id, as pai-actions makes one (random).
 fn set_as(engine: &mut Engine<Disk>, at: u64, request_id: &str) -> u64 {
     engine.tick(&now(at)).unwrap();
     let response = engine
@@ -1578,7 +1578,7 @@ fn an_abandoned_attempts_record_is_written_as_schema_2_only_while_kept() {
     assert_eq!(disk.writes(), writes);
 }
 
-/// #8708 (`LAMP_OFFLINE_RINGS`): a reminder rung with no link from the
+/// #8708 (`PAI_OFFLINE_RINGS`): a reminder rung with no link from the
 /// generic line, "You have a reminder.", is marked "rung, not told", so its
 /// words are told once when the link is back. The mark is the ledger's, so
 /// it survives a restart and a retried attempt, and goes when the item is
@@ -1846,7 +1846,7 @@ fn missing(kept: &serde_json::Value, read: &serde_json::Value, path: &str) -> Op
 }
 
 /// Writes this build's delivery ledger to the path in
-/// `LAMP_SCHEDULE_DELIVERY_FIXTURE`: three timers at three stages, one said
+/// `PAI_SCHEDULE_DELIVERY_FIXTURE`: three timers at three stages, one said
 /// with its acknowledgement planned, one tried again after an attempt given
 /// up with nothing proven (abandoned, schema 2, since 2026-11-04; retired as
 /// its voice's exit before) after it rang offline from the generic line, its
@@ -1854,10 +1854,10 @@ fn missing(kept: &serde_json::Value, read: &serde_json::Value, path: &str) -> Op
 /// prepared. Run by hand when the ledger's shape changes, keeping the ones
 /// kept.
 #[test]
-#[ignore = "writes a delivery ledger fixture: run by hand with LAMP_SCHEDULE_DELIVERY_FIXTURE set"]
+#[ignore = "writes a delivery ledger fixture: run by hand with PAI_SCHEDULE_DELIVERY_FIXTURE set"]
 fn write_a_delivery_ledger_fixture() {
     let target =
-        std::env::var_os("LAMP_SCHEDULE_DELIVERY_FIXTURE").expect("LAMP_SCHEDULE_DELIVERY_FIXTURE");
+        std::env::var_os("PAI_SCHEDULE_DELIVERY_FIXTURE").expect("PAI_SCHEDULE_DELIVERY_FIXTURE");
     let mut engine = engine(Disk::default());
     let ids: Vec<u64> = (1..=3)
         .map(|seconds| set(&mut engine, 0, When::After { seconds }))

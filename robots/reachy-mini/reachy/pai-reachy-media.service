@@ -1,0 +1,19 @@
+[Unit]
+Description=Borrow Reachy Mini audio and camera from Pollen
+After=reachy-mini-daemon.service
+Requires=reachy-mini-daemon.service
+PartOf=pai.target
+StopWhenUnneeded=yes
+ConditionPathExists=/var/lib/pai-setup/done
+ConditionPathExists=/etc/pai/parts/voice
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/pai/robots/reachy-mini/media.py release
+ExecStop=/usr/bin/python3 /opt/pai/robots/reachy-mini/media.py acquire
+TimeoutStartSec=125
+TimeoutStopSec=65
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes

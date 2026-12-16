@@ -67,8 +67,8 @@ use its own `cargo` executable. The evaluator creates the per-query output
 with exclusive creation, so use a new filename when repeating the run.
 
 ```sh
-/Users/autonomous/.cargo/bin/cargo build -p pai-memory --bin lamp-memory-eval --release
-target/release/lamp-memory-eval \
+/Users/autonomous/.cargo/bin/cargo build -p pai-memory --bin pai-memory-eval --release
+target/release/pai-memory-eval \
   /private/tmp/lamp-fourth-research/longmemeval_s_cleaned.json \
   --units both --repeats 3 \
   --machine 'Fourth host: macOS 26.6.2 x86_64 Intel i7-10700K, 16 logical CPUs, 64 GiB; not the lamp' \
@@ -213,8 +213,8 @@ rank ties, corpus isolation and output-file protection. Focused Clippy and
 format checks passed. From `os/`, the focused Cargo commands were:
 
 ```sh
-/Users/autonomous/.cargo/bin/cargo test -p pai-memory --bin lamp-memory-eval --test retrieval
-/Users/autonomous/.cargo/bin/cargo clippy -p pai-memory --bin lamp-memory-eval --test retrieval -- -D warnings
+/Users/autonomous/.cargo/bin/cargo test -p pai-memory --bin pai-memory-eval --test retrieval
+/Users/autonomous/.cargo/bin/cargo clippy -p pai-memory --bin pai-memory-eval --test retrieval -- -D warnings
 ```
 
 A separate Python calculator reread the public labels and the 1,778
@@ -278,7 +278,7 @@ with SQLite. The first snapshot call durably creates it, costing 75.343 ms;
 repeats retrieve that same frozen snapshot. This remains below the current
 voice's 300 ms initial-fetch allowance on this machine. The voice's Days
 client calls this operation (`session_open`, `crates/voice/src/remember.rs`)
-when `LAMP_MEMORY_DAYS=on`, as the product sets it. None of these figures
+when `PAI_MEMORY_DAYS=on`, as the product sets it. None of these figures
 promises a bound on the lamp or when another client stalls the sequential
 socket loop.
 
@@ -290,7 +290,7 @@ before expecting the voice's initial cached note to contain imported facts.
 The model-pending row means a prepared job had not received a result; no
 model inference, worker contention or network delay was simulated.
 
-The native release `lamp-memory` binary is 3,267,704 bytes on this x86_64
+The native release `pai-memory` binary is 3,267,704 bytes on this x86_64
 Mac, and the evaluator 2,839,096 bytes. These include bundled SQLite; no
 before/after binary-size comparison or ARM64 size estimate is claimed.
 The attempted ARM64 build failed with E0463 (target `core` unavailable).

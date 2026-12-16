@@ -1,5 +1,5 @@
 //! Nightly summaries (#9395, behind the voice's
-//! `LAMP_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
+//! `PAI_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
 //! per known person, rewritten by the voice's night thread after that
 //! person's day was applied, from the previous summary and the person's
 //! current nightly items (what pass B already checked and kept), never from
@@ -19,7 +19,7 @@
 //! person's own scope: the room, a rules scope and an unknown speaker are
 //! `bad_person`. A summary is never searched or listed; `summary` reads it,
 //! and a rich session note asked with `nightly_summary` (the voice's
-//! `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`) holds the person's own first, as
+//! `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`) holds the person's own first, as
 //! `"about"` (`Days::session_open_rich`). No model is called here and
 //! nothing is spoken or shown. The contract is `docs/memory-days.md`, "Nightly summaries".
 use crate::{
@@ -44,11 +44,11 @@ pub const ABOUT_ME_LINES: usize = 6;
 /// and a line from the first things they told about themselves sat as far
 /// down as 17th (memory-builder `score-v2/ABOUTME-FIX.md:46-47`).
 pub const ABOUT_ME_MORE_LINES: usize = 24;
-/// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
+/// `PAI_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
 /// `about_me` answers up to [`ABOUT_ME_MORE_LINES`]. The voice tells them
 /// while they fit its bytes (`remember::ABOUT_ME_BYTES`), cutting only the
 /// tail. Off unless [`Days::enable_about_me_more`].
-pub const ABOUT_ME_MORE_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
+pub const ABOUT_ME_MORE_SWITCH: &str = "PAI_MEMORY_ABOUT_ME_MORE";
 
 /// Whether [`ABOUT_ME_MORE_SWITCH`]'s value turns it on: exactly `on`.
 pub fn about_me_more_set(value: Option<&str>) -> bool {
@@ -61,7 +61,7 @@ pub const ABOUT_ME_THREAD_LINES: usize = 12;
 /// claim, a kept text) and a 4,096-byte summary stay well within the 40,960
 /// bytes the voice reads of the answer (`remember::HITS_ANSWER_BYTES`).
 pub const ABOUT_ME_FACT_LINES: usize = 24;
-/// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
+/// `PAI_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
 /// answers up to [`ABOUT_ME_FACT_LINES`] of the person's own nightly `fact`
 /// observations they said, with no end day (never a `plan` or `maybe`, by
 /// the night's label or by the claim's own words, [`Strength::of`]; kind
@@ -82,7 +82,7 @@ pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// and 2 of 13 beside a 1,500-byte summary (25 and 5), memory-builder
 /// `score-v2/aboutme14/sim3b.py`. Off unless
 /// [`Days::enable_about_me_threads`].
-pub const ABOUT_ME_THREADS_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
+pub const ABOUT_ME_THREADS_SWITCH: &str = "PAI_MEMORY_ABOUT_ME_THREADS";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -90,7 +90,7 @@ pub const SUMMARY_INPUT_BYTES: usize = 32 * 1024;
 /// A summary's cites at most.
 pub const SUMMARY_CITES: usize = 32;
 /// The kinds a summary is made from; feelings only when the voice sends
-/// `feelings:true` (its `LAMP_MEMORY_NIGHTLY_FEELINGS`).
+/// `feelings:true` (its `PAI_MEMORY_NIGHTLY_FEELINGS`).
 const FROM: &str = "('episode','fact','profile','ahead')";
 const FROM_FEELINGS: &str = "('episode','fact','profile','ahead','feeling')";
 
@@ -311,7 +311,7 @@ impl Days {
             }))
     }
 
-    /// `about_me` (#9774, the voice's `LAMP_MEMORY_ABOUT_ME_TOLD`): a known
+    /// `about_me` (#9774, the voice's `PAI_MEMORY_ABOUT_ME_TOLD`): a known
     /// person's own current summary ([`Self::summary`]'s, or null) and up to
     /// [`ABOUT_ME_LINES`] ([`ABOUT_ME_MORE_LINES`] with
     /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
@@ -1041,7 +1041,7 @@ mod tests {
         opened["snapshot"]["note"].as_str().unwrap().to_owned()
     }
 
-    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`: on, a known person's rich note
+    /// `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`: on, a known person's rich note
     /// holds their own summary first, as `"about"`; off, the note is the
     /// same bytes as with no summary at all. Never the room's, never
     /// another person's.
@@ -1170,7 +1170,7 @@ mod tests {
         assert!(on.contains("\"kind\":\"feeling\""), "{on}");
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388): 24 lines, newest first, whose
+    /// `PAI_MEMORY_ABOUT_ME_MORE` (#9388): 24 lines, newest first, whose
     /// first six are the six without it; off, six.
     #[test]
     fn about_me_more_answers_twenty_four_lines_the_first_six_as_before() {
@@ -1217,7 +1217,7 @@ mod tests {
             on.iter().all(|line| line.starts_with("Mai kept thing")),
             "{on:?}"
         );
-        // Exactly `on`, as every lamp-memory switch.
+        // Exactly `on`, as every pai-memory switch.
         assert!(about_me_more_set(Some("on")));
         for value in [Some("On"), Some("1"), Some(""), Some("on "), None] {
             assert!(!about_me_more_set(value), "{value:?}");
@@ -1314,7 +1314,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774): off, no thread line; on, the
+    /// `PAI_MEMORY_ABOUT_ME_THREADS` (#9774): off, no thread line; on, the
     /// person's own thread lines after the others, newest first, at most
     /// [`ABOUT_ME_THREAD_LINES`], never another person's, an inactive one or
     /// an app's fact.
@@ -1376,7 +1376,7 @@ mod tests {
         assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 3.");
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (te1211e about-me ROW): off, no fact
+    /// `PAI_MEMORY_ABOUT_ME_THREADS` (te1211e about-me ROW): off, no fact
     /// line; on, the person's own fact lines, kind `fact`, after the others
     /// and before the thread lines, newest first, at most
     /// [`ABOUT_ME_FACT_LINES`], never another person's, an inactive one, an

@@ -1,4 +1,4 @@
-//! `lamp-services --run-calls` (the linked-service memory plan, slice 4):
+//! `pai-services --run-calls` (the linked-service memory plan, slice 4):
 //! the last [`KEPT`] calls across all skill runs on the lamp's agent, read
 //! or write, for the voice's `run_calls_since` (the voice's own call on the
 //! tools socket, never offered to its model). One ring for every run: a
@@ -92,8 +92,8 @@ impl RunCall {
 }
 
 /// Whether `run` is a run id kept: 1 to [`RUN_MOST`] bytes of letters,
-/// digits, `-`, `_` and `.`, as lamp-control's `runs::plain` takes them
-/// (its own run ids, and lamp-tasks' `task-<ms>-<pid>-<n>`).
+/// digits, `-`, `_` and `.`, as pai-control's `runs::plain` takes them
+/// (its own run ids, and pai-tasks' `task-<ms>-<pid>-<n>`).
 pub fn run_ok(run: &str) -> bool {
     (1..=RUN_MOST).contains(&run.len())
         && run
@@ -276,7 +276,7 @@ mod tests {
     /// A call keeps only its run, skill, tool, service, action, status, its
     /// number and time: no content field at all; an action of free words is
     /// `other`, and a call with no fit run id keeps nothing; a dotted run id,
-    /// as lamp-control's `plain` allows, is kept.
+    /// as pai-control's `plain` allows, is kept.
     #[test]
     fn a_call_keeps_no_content() {
         let calls = RunCalls::default();

@@ -1,6 +1,6 @@
 # Motor protocol, calibration and read-only inspection
 
-`lamp-body` implements packet handling, calibration mathematics and a finite
+`pai-body` implements packet handling, calibration mathematics and a finite
 Linux read-only inspection for Lamp's five Feetech STS3215 joints. The opt-in
 [finite guarded writer](motor-runtime-contract.md) is a separate library API;
 this document describes the read-only inspector. It has no
@@ -163,7 +163,7 @@ It owns the port for one finite pass and always attempts explicit cleanup.
 The CLI accepts only these options, or `--help` alone:
 
 ```text
-lamp-body-inspect --device /dev/EXPLICIT_SERVO_ALIAS --unit-id PROVISIONED_UNIT --lock-directory /home/WORKER/private-motor-locks [--status-faults abort|report]
+pai-body-inspect --device /dev/EXPLICIT_SERVO_ALIAS --unit-id PROVISIONED_UNIT --lock-directory /home/WORKER/private-motor-locks [--status-faults abort|report]
 ```
 
 `--status-faults report` is for a lamp on which a servo holds a latched status
@@ -371,7 +371,7 @@ was built in isolated source snapshot
 `aec49f01943060d7c8f7a98b46282b86ab8e172f6a58a4dff08203f7b42723af`
 on lamp-4ace's ARM64 Linux board. `cargo test --locked -p pai-body` passed
 57 tests (0 failed, 0 ignored); package formatting, strict clippy with all targets,
-and the release `lamp-body-inspect` build also passed. This includes the three
+and the release `pai-body-inspect` build also passed. This includes the three
 Linux-only policy tests that were absent from the 54-test host run.
 
 Exact commands, logs and identities are in `artifacts/motor-inspection-aec49f01/`.
@@ -381,8 +381,8 @@ checks. The current Lamp remains under its stationary motor inhibit.
 
 ## Supervised motor process
 
-The separate opt-in `lamp-body-worker` now wraps the existing guarded control
-core and Linux owner. It is not activated by `lamp-voice`, and the read-only
+The separate opt-in `pai-body-worker` now wraps the existing guarded control
+core and Linux owner. It is not activated by `pai-voice`, and the read-only
 inspector remains read-only. See [motor worker](motor-worker.md) for provisioning,
 priority cancellation, finite lifetimes, receipts, supervision and verification
 limits. No physical motion or serial I/O was used to implement this layer.

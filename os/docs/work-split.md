@@ -1,5 +1,7 @@
 # The builders: the running list
 
+> This record uses the names from the builds it describes. See [the installed names](install.md) for current commands. The updater keeps its original names.
+
 Since 2026-10-14 four sessions build lampOS at once, at the product
 owner's request: "keep a running list of todos on github so that once
 it's done it reads that list for new tasks and continue working. you

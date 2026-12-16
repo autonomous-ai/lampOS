@@ -399,7 +399,7 @@ fn remove_files(folder: &Path, client: &str) {
     ] {
         match std::fs::remove_file(&file) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                eprintln!("lamp-control: removing a revoked computer's notes: {error}");
+                eprintln!("pai-control: removing a revoked computer's notes: {error}");
             }
             _ => {}
         }
@@ -411,7 +411,7 @@ fn remove_files(folder: &Path, client: &str) {
 /// what the note held (nine's P3 on #6022).
 fn guarded(step: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(step)).unwrap_or_else(|_| {
-        eprintln!("lamp-control: notes: a write panicked");
+        eprintln!("pai-control: notes: a write panicked");
         Err(Error::new(
             ErrorCode::Refused,
             "the lamp could not keep the note",
@@ -423,7 +423,7 @@ fn guarded(step: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
 /// old.
 fn save(folder: &Path, client: &str, room: &BTreeMap<String, Value>) -> Result<(), Error> {
     let failed = |error: std::io::Error| {
-        eprintln!("lamp-control: notes: {error}");
+        eprintln!("pai-control: notes: {error}");
         Error::new(ErrorCode::Refused, "the lamp could not keep the note")
     };
     let file = Notes::path(folder, client).expect("a safe id");
@@ -505,7 +505,7 @@ fn read_file(file: &Path) -> BTreeMap<String, Value> {
         .filter(|room: &BTreeMap<String, Value>| room.keys().all(|key| valid_key(key).is_ok()));
     parsed.unwrap_or_else(|| {
         let aside = file.with_extension("json.bad");
-        eprintln!("lamp-control: a computer's notes file can't be read; set aside");
+        eprintln!("pai-control: a computer's notes file can't be read; set aside");
         let _ = std::fs::rename(file, aside);
         BTreeMap::new()
     })

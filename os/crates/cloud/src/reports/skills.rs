@@ -5,10 +5,10 @@
 //! files. Read only with the person's yes, at a health report.
 //!
 //! - **On, and kept but not on**, by [`Source`]: read from the skills folder
-//!   with `lamp-skills`' own loader and its off file, as the skills page
+//!   with `pai-skills`' own loader and its off file, as the skills page
 //!   reads them. A made skill's maker is the one on its own card
 //!   (`made_by`, [`pai_skills::usage::made_by`]), so nothing else is asked.
-//! - **Runs**, by [`Source`], and by Store package: `lamp-skills`' running
+//! - **Runs**, by [`Source`], and by Store package: `pai-skills`' running
 //!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`), made
 //!   skills' split by the same card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
@@ -120,7 +120,7 @@ impl Outcome {
     }
 }
 
-/// Runs since `lamp-skills`' file began.
+/// Runs since `pai-skills`' file began.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Runs {
     pub by_source: BTreeMap<Source, u64>,
@@ -133,7 +133,7 @@ pub struct Runs {
 pub struct Reading {
     pub on: BTreeMap<Source, u32>,
     pub kept_off: BTreeMap<Source, u32>,
-    /// `None` when `lamp-skills`' totals can't be read.
+    /// `None` when `pai-skills`' totals can't be read.
     pub runs: Option<Runs>,
     /// Made-skill asks by voice; `None` when the voice did not answer.
     pub asks: Option<BTreeMap<Outcome, u64>>,
@@ -151,7 +151,7 @@ pub struct Reading {
 /// Where the lamp's skills and their counts are read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places {
-    /// `lamp-skills`' folder.
+    /// `pai-skills`' folder.
     pub folder: PathBuf,
     /// Its off file, in its `--state-dir`.
     pub off: PathBuf,
@@ -162,7 +162,7 @@ pub struct Places {
     /// The manage helper's socket, which deletes the counts after a no
     /// (`crate::skills::forget_counts`).
     pub manage: PathBuf,
-    /// Whether add-ons run here (`LAMP_ADDONS=on`): an add-on is not on
+    /// Whether add-ons run here (`PAI_ADDONS=on`): an add-on is not on
     /// without it.
     pub addons: bool,
     /// The system's zone files (`/etc/localtime`, `/etc/timezone`), read at
@@ -288,7 +288,7 @@ fn off_names(path: &Path) -> BTreeSet<String> {
 }
 
 /// The voice's `counts`, within [`VOICE_WITHIN`]; nothing when it is not
-/// there (its app-make socket needs `LAMP_MAKE_SKILL=on`) or
+/// there (its app-make socket needs `PAI_MAKE_SKILL=on`) or
 /// does not answer. Said nowhere: an absent socket is the usual case.
 fn ask_voice(socket: &Path) -> Option<Value> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;

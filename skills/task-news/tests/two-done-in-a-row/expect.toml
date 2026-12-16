@@ -3,7 +3,7 @@
 # runs, each its own look, sway and say, never one. Both stay in `settled`
 # (60 s, 70 s) and are not told again. Tasks 6 and 8 come into it in one
 # message at 70 s, nobody in view: two runs again, without the look. 4 and
-# 5 leave at 160 s, 6 and 8 at 190 s: nothing. (lamp-skills makes the second
+# 5 leave at 160 s, 6 and 8 at 190 s: nothing. (pai-skills makes the second
 # of a skill's item runs wait for the first, never lets it go: tested in
 # crates/skills/tests/it/skills.rs.)
 [[expect]]

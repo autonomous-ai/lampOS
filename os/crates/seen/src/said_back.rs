@@ -11,7 +11,7 @@
 //!   forget (`memory/forgot` turns the opt-in off), so the person hears the
 //!   lamp stopped looking. A lamp whose on line was never said says no off
 //!   line.
-//! - **The default (#7767).** With `LAMP_NOTICING_BY_DEFAULT` on, the
+//! - **The default (#7767).** With `PAI_NOTICING_BY_DEFAULT` on, the
 //!   default's yes ([`Kept::by_default`], no file, nobody's yes) is owed no
 //!   line and needs none: the gate, posture and the more doings take it as
 //!   said (the first builder's 18 Nov 18:38: no told line, no gating of the
@@ -20,7 +20,7 @@
 //!   (19 Nov 13:55, "say so in one line"). The app's off still hears it.
 //! - Once the voice has begun a line (`{"event":"begun"}`) it counts as
 //!   said, and what it was (on, for which yes, or off) is kept in
-//!   `lamp-seen`'s own state folder ([`Store::set_said`]), never beside the
+//!   `pai-seen`'s own state folder ([`Store::set_said`]), never beside the
 //!   yes in the consent folder, so a restart says neither again. A person
 //!   talking over it doesn't bring it back. A record left over after the yes
 //!   was removed means nothing: the gate reads the yes.
@@ -36,14 +36,14 @@
 //! - The gate opens no earlier than the on line for the kept yes has begun
 //!   ([`SaidBack::said_on`]), so the ring's camera mark never comes before
 //!   the lamp said it would look. With no say service it never opens.
-//! - **Posture's line.** With `LAMP_SEEN_POSTURE` on
+//! - **Posture's line.** With `PAI_SEEN_POSTURE` on
 //!   ([`SaidBack::with_posture`]), the on line owed is [`POSTURE_ON_LINE`],
 //!   which names posture too, and the record keeps that it did. A yes whose
 //!   plain [`ON_LINE`] was said before posture was switched on is owed the
 //!   posture line once. Posture sends no frame until it has begun for the
 //!   kept yes ([`SaidBack::said_posture`]); activity needs either line. A
 //!   forget then a new yes owes it again, as any new yes does.
-//! - **Tiredness, desk work and celebrating.** With `LAMP_SEEN_MORE_DOINGS`
+//! - **Tiredness, desk work and celebrating.** With `PAI_SEEN_MORE_DOINGS`
 //!   on ([`SaidBack::with_more`]), the on line owed is [`MORE_ON_LINE`]
 //!   ([`POSTURE_MORE_ON_LINE`] with posture on too), which names all the
 //!   lamp then reads: drinks, meals and breaks, yawns and stretches, desk
@@ -65,10 +65,10 @@ use std::time::Duration;
 /// wording on #6543).
 pub const ON_LINE: &str = "I'll look now and then to see if you're eating, drinking or slouching. I keep none of the pictures.";
 /// Said instead of [`ON_LINE`] when posture is switched on
-/// (`LAMP_SEEN_POSTURE`): the same line with posture named. Awaiting the
+/// (`PAI_SEEN_POSTURE`): the same line with posture named. Awaiting the
 /// PM's wording (docs/seen.md); this constant is the one place to change it.
 pub const POSTURE_ON_LINE: &str = "I'll look now and then to see if you're eating, drinking or slouching, and now and then how you're sitting, so I can remind you to sit back. I keep none of the pictures.";
-/// Said instead of [`ON_LINE`] with `LAMP_SEEN_MORE_DOINGS` on: every
+/// Said instead of [`ON_LINE`] with `PAI_SEEN_MORE_DOINGS` on: every
 /// reading the lamp then makes named. Awaiting the PM's wording, as
 /// [`POSTURE_ON_LINE`]'s; this constant is the one place to change it.
 pub const MORE_ON_LINE: &str = "I'll look now and then to see if you're eating, drinking, taking a break or slouching, if you yawn or stretch, what you're working on at the desk, and if you're celebrating. I keep none of the pictures.";
@@ -167,7 +167,7 @@ pub struct SaidBack {
     withdrawn: bool,
     /// Posture is switched on: the on line owed names it.
     posture: bool,
-    /// `LAMP_SEEN_MORE_DOINGS` is on: the on line owed names tiredness,
+    /// `PAI_SEEN_MORE_DOINGS` is on: the on line owed names tiredness,
     /// desk work and celebrating.
     more: bool,
 }
@@ -182,7 +182,7 @@ impl SaidBack {
         }
     }
 
-    /// The same, with `LAMP_SEEN_MORE_DOINGS` on or not: on, the on line
+    /// The same, with `PAI_SEEN_MORE_DOINGS` on or not: on, the on line
     /// owed is [`MORE_ON_LINE`] (or [`POSTURE_MORE_ON_LINE`]).
     pub fn with_more(self, more: bool) -> Self {
         Self { more, ..self }
@@ -254,7 +254,7 @@ impl SaidBack {
         let last = self.last(store);
         if opted_in && kept.by_default {
             // The default's on, a yes nobody gave, is said by nobody: no
-            // told line under `LAMP_NOTICING_BY_DEFAULT` (#7767, the first
+            // told line under `PAI_NOTICING_BY_DEFAULT` (#7767, the first
             // builder's 18 Nov 18:38).
             return None;
         }
@@ -313,8 +313,8 @@ fn said_by_the_voice(kept: &Kept) -> bool {
     kept.no && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
 }
 
-/// The voice's say service on its socket (`LAMP_SAY_SOCKET`,
-/// `/run/lampos-say/say.sock` if unset). Each ask runs on a thread of its
+/// The voice's say service on its socket (`PAI_SAY_SOCKET`,
+/// `/run/pai-say/say.sock` if unset). Each ask runs on a thread of its
 /// own, so the gate and the frames never wait for it.
 pub struct SayService {
     pub socket: PathBuf,
@@ -333,7 +333,7 @@ struct Asking {
 }
 
 impl SayService {
-    pub const DEFAULT_SOCKET: &str = "/run/lampos-say/say.sock";
+    pub const DEFAULT_SOCKET: &str = "/run/pai-say/say.sock";
 
     pub fn new(socket: PathBuf) -> Self {
         Self {
@@ -590,7 +590,7 @@ mod tests {
             0,
             on(7),
         );
-        // Switched on (a restart with LAMP_SEEN_MORE_DOINGS=on).
+        // Switched on (a restart with PAI_SEEN_MORE_DOINGS=on).
         let mut back = SaidBack::default().with_more(true);
         assert!(back.said_on(&yes(7), &store), "activity's gate stays open");
         assert!(!back.said_more(true, &yes(7), &store), "nothing said yet");
@@ -676,7 +676,7 @@ mod tests {
             on(7),
         );
         assert_eq!(voice.asked, [ON_LINE]);
-        // Posture switched on (a restart with LAMP_SEEN_POSTURE=on).
+        // Posture switched on (a restart with PAI_SEEN_POSTURE=on).
         let mut back = SaidBack::with_posture(true);
         assert!(back.said_on(&yes(7), &store), "activity's gate stays open");
         assert!(!back.said_posture(&yes(7), &store), "no posture frame yet");

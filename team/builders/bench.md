@@ -11,10 +11,10 @@ The memory benchmark builder. How it works is in
 
 ## Branches it may push
 
-- `lamp-bench`: its log and finished work, based on `origin/lamp-voice`.
+- `lamp-bench`: its log and finished work, based on `origin/main`.
 - `bench/*`: one branch per task while it is made.
 
-Never `lamp-voice`, `main`, or another builder's branch.
+Never `main`, `v1`, or another builder's branch.
 
 ## What it owns
 
@@ -37,7 +37,7 @@ The first builder accepts or corrects these boundaries before work starts.
 - Build and test on its host, using fabricated people and local fixtures.
 - Use the existing company relay only within the assigned run budget;
   create no account, key, or spending arrangement.
-- Commit and push its own branches and open pull requests into `lamp-voice`.
+- Commit and push its own branches and open pull requests into `main`.
 - Propose work as `bench-P<n>` in its log and on the Queue; make no issue
   or label itself. Add or remove status labels only on its assigned issues.
 

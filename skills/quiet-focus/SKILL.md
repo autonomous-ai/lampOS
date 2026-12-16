@@ -46,7 +46,7 @@ picture, never speaks of your body or looks, and keeps nothing about you,
 only, in memory, when it last spoke; off is one line with its name. It does not listen to what you
 say.
 
-An installable skill: its owner puts it on the lamp (`lamp-skills install`)
+An installable skill: its owner puts it on the lamp (`pai-skills install`)
 and takes it off. Not in the product yet.
 
 If asked about it, the lamp says something like: "When you've been deep in

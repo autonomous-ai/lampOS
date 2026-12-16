@@ -1,10 +1,10 @@
-//! `lamp-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N]
+//! `pai-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N]
 //! [--json]` (the first builder on #1722, 21 Oct 05:49): what
 //! older recordings say of each sound the body-moving rule let go
 //! (#2371), so its bar comes straight from the lamp's own records.
 //!
 //! Each `SESSIONS` is one session folder (with `metadata/`) or a folder of
-//! them (`/var/lib/lampOS/voice/sessions`). For each
+//! them (`/var/lib/pai/voice/sessions`). For each
 //! `input_let_go_body_moving` (and `input_kept_body_moving`, with `on`) it
 //! prints the sound's level against the asker's, `would_keep`, and whether a
 //! played line was sounding at its onset, from the scenes' `#PLAY_US` lines

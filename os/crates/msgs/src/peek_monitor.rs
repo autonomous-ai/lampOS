@@ -1,26 +1,26 @@
-//! Whether lamp-peek runs in monitor mode (`peek/monitor`, #9211): the voice
-//! and lamp-tasks hand a turn's words to lamp-peek's own socket only while it
-//! does, and lamp-tasks reads its tasks' steps only then. Only the mode goes
+//! Whether pai-peek runs in monitor mode (`peek/monitor`, #9211): the voice
+//! and pai-tasks hand a turn's words to pai-peek's own socket only while it
+//! does, and pai-tasks reads its tasks' steps only then. Only the mode goes
 //! on the bus: the words never do (`pai_ipc::monitor`). It was a file,
-//! `monitor` in lamp-peek's runtime folder, until it moved onto the bus
+//! `monitor` in pai-peek's runtime folder, until it moved onto the bus
 //! (#10152, "everything talks over topics").
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// lamp-peek's mode. Past its lifespan, or none at all, is no monitor mode:
-/// lamp-peek stopped, or an older one that never says it.
+/// pai-peek's mode. Past its lifespan, or none at all, is no monitor mode:
+/// pai-peek stopped, or an older one that never says it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeekMonitor {
     pub on: bool,
 }
 
 impl PeekMonitor {
-    pub const TYPE: &str = "lamp_msgs/PeekMonitor";
+    pub const TYPE: &str = "pai_msgs/PeekMonitor";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "peek/monitor";
 
-    /// The newest replaces the last. At lamp-peek's start and every five
+    /// The newest replaces the last. At pai-peek's start and every five
     /// seconds while it runs, and it means nothing after fifteen.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -38,7 +38,7 @@ impl PeekMonitor {
     }
 }
 
-/// lamp-peek's mode topic.
+/// pai-peek's mode topic.
 pub fn peek_monitor_topics() -> Vec<(&'static str, Declaration)> {
     vec![(PeekMonitor::TOPIC, PeekMonitor::declaration())]
 }

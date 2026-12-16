@@ -9,7 +9,7 @@
 //! file is the name alone, `NAME\n`, as before, and memory's id is
 //! [`person_id`] of the name.
 
-/// How often the eyes ask whose the near face is (`lamp-eyes`'
+/// How often the eyes ask whose the near face is (`pai-eyes`'
 /// `who::RECOGNISE_EVERY`): a print takes a tenth of a second or more on
 /// the lamp. Each check rewrites or renews the known file and its face.
 pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
@@ -22,9 +22,9 @@ pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(
 pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
 /// The eyes' file of names that may be said to others: `tellable` beside
-/// the known file (`lamp-eyes`, `who::tellable_of`), the names of those who
+/// the known file (`pai-eyes`, `who::tellable_of`), the names of those who
 /// said yes, one a line, kept current by the eyes. Read by
-/// guard mode in `lamp-skills`, and by `lamp-cloud` as it sends guard
+/// guard mode in `pai-skills`, and by `pai-cloud` as it sends guard
 /// mode's named text (#1997, #2562).
 pub fn tellable_of(known: &std::path::Path) -> std::path::PathBuf {
     known.with_file_name("tellable")
@@ -73,11 +73,11 @@ pub fn still_tellable(known: Option<&std::path::Path>, named: &[String]) -> bool
 
 /// Where the stable id is switched on, for the eyes and the voice alike.
 /// `on` only.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_STABLE_ID";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_STABLE_ID";
 
 /// Whether the stable id is on.
 pub fn stable_ids() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The memory's person id for a name: `p-` and the first 16 hex digits of
@@ -94,7 +94,7 @@ pub fn person_id(name: &str) -> String {
 }
 
 /// The `speakers` row a guest's room line carries (#8639, the voice's
-/// `LAMP_MEMORY_GUEST_MARKED`): judged at the line's end, the known
+/// `PAI_MEMORY_GUEST_MARKED`): judged at the line's end, the known
 /// person's own face in the eyes' looks through the line and a face not
 /// theirs seen speaking it (the voice's `second_provider::guest_seen`).
 /// Never a [`person_id`] ([`is_person_id`] refuses it), so it never mixes

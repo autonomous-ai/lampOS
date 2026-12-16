@@ -63,7 +63,7 @@ pub fn start(root: &Path) {
                 if let Err(error) = read(&root) {
                     close();
                     eprintln!(
-                        "lamp-voice history: the privacy switch could not be read ({}); nothing is sent until it is",
+                        "pai-voice history: the privacy switch could not be read ({}); nothing is sent until it is",
                         error.kind()
                     );
                 }
@@ -71,7 +71,7 @@ pub fn start(root: &Path) {
             }
         });
     if started.is_err() {
-        eprintln!("lamp-voice history: no thread reads the privacy switch; nothing is sent");
+        eprintln!("pai-voice history: no thread reads the privacy switch; nothing is sent");
     }
 }
 

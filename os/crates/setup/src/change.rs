@@ -1,30 +1,30 @@
 //! A name or the time zone changed after setup, without a reset (#1959,
 //! `docs/setup.md`, "Changed after setup").
 //!
-//! `lamp-cloud` runs as `lampos` with no write access, so it asks root's
-//! helper, `lamp-setup change`, one line each way on a socket systemd holds
-//! (`lamp-setup-change.socket`). The helper checks every request itself,
+//! `pai-cloud` runs as `lampos` with no write access, so it asks root's
+//! helper, `pai-setup change`, one line each way on a socket systemd holds
+//! (`pai-setup-change.socket`). The helper checks every request itself,
 //! whoever connects, and writes with setup's own writers ([`crate::serve::Files`]),
 //! so a change leaves the files as a setup with the new value would.
 //!
 //! What reads each value, and how it follows:
-//! - the person's name (`/etc/lampOS/person/name`): the voice reads it again
+//! - the person's name (`/etc/pai/person/name`): the voice reads it again
 //!   at each hello and each new session, so nothing restarts;
-//! - the lamp's name in the app (`/etc/lampOS/setup/display-name`):
-//!   `lamp-cloud` reads it at each answer. It never changes what the lamp
+//! - the lamp's name in the app (`/etc/pai/setup/display-name`):
+//!   `pai-cloud` reads it at each answer. It never changes what the lamp
 //!   answers to: the wake word stays "Lamp";
-//! - the zone (`/etc/localtime`, `/etc/timezone`, `/etc/lampOS/zone.env`):
+//! - the zone (`/etc/localtime`, `/etc/timezone`, `/etc/pai/zone.env`):
 //!   the voice, memory, Expression and skills follow `/etc/localtime` at each
-//!   reading. `lamp-schedule` takes `LAMP_ZONE` from `zone.env` at start, so
+//!   reading. `pai-schedule` takes `PAI_ZONE` from `zone.env` at start, so
 //!   it is restarted, once the lamp is quiet ([`wait_for_quiet`]). Reminders
 //!   already set keep the zone they were set in;
-//! - the owner's approximate place (`/etc/lampOS/person/place`, beside the
+//! - the owner's approximate place (`/etc/pai/person/place`, beside the
 //!   name, #4333, `docs/owner-place.md`): rounded here again to about a
 //!   kilometre ([`pai_msgs::owner_place::fit`]) and kept root's, 0600; the
 //!   voice reads it again for each question that needs a place, so nothing
-//!   restarts and a clear holds from the next question. `lamp-cloud` sends
-//!   it only with `LAMP_OWNER_PLACE=on`;
-//! - the owner's language (`/etc/lampOS/setup/language`, #4473): one code,
+//!   restarts and a clear holds from the next question. `pai-cloud` sends
+//!   it only with `PAI_OWNER_PLACE=on`;
+//! - the owner's language (`/etc/pai/setup/language`, #4473): one code,
 //!   root's, 0644, as setup writes it. The voice reads it at start, so once
 //!   it changed the voice is restarted when it rests between turns (5 s, at
 //!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
@@ -34,29 +34,29 @@
 //!   existing Control-only path. Control is restarted so
 //!   its local product sockets remain available with the network door shut;
 //! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
-//!   lamp-peek's drop-in ([`MONITOR_DROPIN`], `LAMP_PEEK=monitor`), as
+//!   pai-peek's drop-in ([`MONITOR_DROPIN`], `PAI_PEEK=monitor`), as
 //!   developer access: on is written, answered, then [`PEEK_UNIT`] is
 //!   restarted once no update is at work ([`restart_peek_when_unlocked`]);
 //!   off stops it before the answer ([`close_before_answer`]), so no page is
-//!   left open once the app says off. `lamp-cloud` sends it only with
+//!   left open once the app says off. `pai-cloud` sends it only with
 //!   the monitor's ask;
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`pai_msgs::chosen_voice`]'s rules; an empty
 //!   one removes the file. The voice reads them at start, so it restarts as
-//!   for a new language. The reset's plan wipes both. `lamp-cloud` sends
-//!   them only with `LAMP_CHOSEN_VOICE=on`;
+//!   for a new language. The reset's plan wipes both. `pai-cloud` sends
+//!   them only with `PAI_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
-//!   `docs/onboarding.md`): face expressions for lamp-eyes and room sounds
-//!   for lamp-ears, each a file in [`Config::consent`] as the voice's
+//!   `docs/onboarding.md`): face expressions for pai-eyes and room sounds
+//!   for pai-ears, each a file in [`Config::consent`] as the voice's
 //!   onboarding keeps it, with `"by":"app"` ([`pai_msgs::consent`]),
 //!   `root:lampos` 0640 (the folder's group; 0600 with none). Off removes
 //!   it, or keeps a no where a missing file is on (#7767, slice 6:
-//!   `LAMP_NOTICING_BY_DEFAULT=on`, or the old nos kept, [`apply_or`]).
-//!   lamp-eyes reads its yes every 2 s, so nothing restarts; lamp-ears
+//!   `PAI_NOTICING_BY_DEFAULT=on`, or the old nos kept, [`apply_or`]).
+//!   pai-eyes reads its yes every 2 s, so nothing restarts; pai-ears
 //!   reads room sounds' only at start, so a new yes there restarts it once
 //!   no update is at work ([`restart_ears_when_unlocked`]); an off is
-//!   followed within 2 s as it is. `lamp-cloud` sends them only with
+//!   followed within 2 s as it is. `pai-cloud` sends them only with
 //!   the app's `consent.set`, room sounds only on a lamp with no slide. Each
 //!   is a compare-and-set: it names the key's revision the app last saw
 //!   (`if`, [`pai_msgs::consent::rev`]), and applies only while that is
@@ -80,9 +80,9 @@
 //!   raises and removes under it, so no yes checked before a stop lands
 //!   after it. A `request_id` more than a day past the lamp's now
 //!   ([`pai_msgs::consent::REQUEST_AHEAD_MOST_MS`]) is no send time: a yes
-//!   is refused, an off raises the mark only to the lamp's now. `lamp-cloud`
+//!   is refused, an off raises the mark only to the lamp's now. `pai-cloud`
 //!   sends it. With
-//!   `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`), where a
+//!   `PAI_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`), where a
 //!   missing file is on, an off keeps a no (`"by":"app"`) in place of the
 //!   removal, under the same lock and mark ([`apply_or`]). Each write
 //!   holds the consent folder too, after the mark's lock, with a fresh
@@ -91,16 +91,16 @@
 //!   `docs/ring-choreography.md`, "The person's look"): red, dim or off, kept
 //!   whole in [`Config::privacy_light`] (`pai_msgs::privacy_light::PATH`),
 //!   root's, 0600, in the light folder that stays 0700; and read back with
-//!   `{"privacy_light_get": true}`, since `lamp-cloud` cannot read that
+//!   `{"privacy_light_get": true}`, since `pai-cloud` cannot read that
 //!   folder. The voice's privacy ring worker looks at the file every 100 ms,
-//!   so nothing restarts. Both lines are taken only from lamp-cloud's own
+//!   so nothing restarts. Both lines are taken only from pai-cloud's own
 //!   process, by its peer credentials ([`privacy_light_refused`]). The
-//!   reset's plan wipes the folder, so a reset gives red. `lamp-cloud` sends
-//!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide;
+//!   reset's plan wipes the folder, so a reset gives red. `pai-cloud` sends
+//!   them only with `PAI_PRIVACY_LIGHT=on` on a lamp with a slide;
 //! - the owner's Loudness boost (`speaker_boost`,
 //!   `docs/setup.md`): [`pai_msgs::speaker_boost::DROPIN`] on the image's
 //!   speaker unit, root's, 0644, exactly its text, written or removed as
-//!   lamp-peek's drop-in is; once answered, lamp-update's lock, then
+//!   pai-peek's drop-in is; once answered, lamp-update's lock, then
 //!   `daemon-reload` and a `start` of the unit, so the card takes its level
 //!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
 //!   boot and each return of the card. The reset's plan removes it.
@@ -109,16 +109,16 @@ use pai_update::quiet::{Heard, QUIET, Quiet};
 use serde_json::{Value, json};
 use std::{fs, io, path::Path, time::Duration};
 
-/// The switch on `lamp-cloud`: `on` takes the kinds below from the app.
+/// The switch on `pai-cloud`: `on` takes the kinds below from the app.
 /// Anything else, and they are refused as kinds this lamp lacks.
-pub const ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
+pub const ENVIRONMENT: &str = "PAI_SETTINGS_CHANGE";
 
 /// The longest name kept, in characters: setup's and the voice's own bound.
 pub const NAME_MOST: usize = 64;
 /// The longest request line read, in bytes.
 pub const LINE_MOST: usize = 4_096;
 /// How long a zone change waits for the lamp to be quiet before it leaves
-/// `lamp-schedule` on the old zone until its next start.
+/// `pai-schedule` on the old zone until its next start.
 pub const QUIET_MOST: Duration = Duration::from_secs(30 * 60);
 /// How long the voice rests, nobody heard and nothing said, before it is
 /// restarted to take a person's key saved or removed (`keys.set`,
@@ -128,35 +128,35 @@ pub const QUIET_MOST: Duration = Duration::from_secs(30 * 60);
 /// flight is still waited out, so none is cut.
 pub const KEY_CHANGE_QUIET: Duration = Duration::from_secs(1);
 /// The unit restarted after a zone change.
-pub const SCHEDULE_UNIT: &str = "lamp-schedule.service";
+pub const SCHEDULE_UNIT: &str = "pai-schedule.service";
 /// The unit restarted after a new room sounds yes from the app.
-pub const EARS_UNIT: &str = "lamp-ears.service";
+pub const EARS_UNIT: &str = "pai-ears.service";
 /// The unit restarted after the owner's developer setting changed.
-pub const CONTROL_UNIT: &str = "lamp-control.service";
-/// lamp-control's drop-in while developer access is on.
-pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
+pub const CONTROL_UNIT: &str = "pai-control.service";
+/// pai-control's drop-in while developer access is on.
+pub const CONTROL_DROPIN: &str = "/etc/systemd/system/pai-control.service.d/developer.conf";
 /// One authoritative setting for Connect SDK and the kit.
 pub const CONTROL_DROPIN_TEXT: &str = pai_msgs::kit::ON;
 /// The unit started and stopped with the owner's dev monitor (#5883).
-pub const PEEK_UNIT: &str = "lamp-peek.service";
-/// lamp-peek's drop-in while the dev monitor is on.
-pub const MONITOR_DROPIN: &str = "/etc/systemd/system/lamp-peek.service.d/monitor.conf";
+pub const PEEK_UNIT: &str = "pai-peek.service";
+/// pai-peek's drop-in while the dev monitor is on.
+pub const MONITOR_DROPIN: &str = "/etc/systemd/system/pai-peek.service.d/monitor.conf";
 /// What it holds, exactly.
-pub const MONITOR_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_PEEK=monitor\n";
-/// lamp-peek's kept turns, with the words heard and said, kept only in
+pub const MONITOR_DROPIN_TEXT: &str = "[Service]\nEnvironment=PAI_PEEK=monitor\n";
+/// pai-peek's kept turns, with the words heard and said, kept only in
 /// monitor mode (#9211, docs/peek.md): removed at the owner's Off, once
-/// lamp-peek has stopped, with the `.new` a rewrite may leave beside it.
-pub const MONITOR_KEPT: &str = "/var/lib/lampos-peek/turns.jsonl";
-/// Said when lamp-peek stopped but its kept turns could not be removed:
-/// lamp-peek removes them at its next start without the drop-in.
+/// pai-peek has stopped, with the `.new` a rewrite may leave beside it.
+pub const MONITOR_KEPT: &str = "/var/lib/pai-peek/turns.jsonl";
+/// Said when pai-peek stopped but its kept turns could not be removed:
+/// pai-peek removes them at its next start without the drop-in.
 pub const MONITOR_KEPT_STAYS: &str =
-    "the dev monitor is off, but its kept turns stay until lamp-peek next starts";
+    "the dev monitor is off, but its kept turns stay until pai-peek next starts";
 
-/// lamp-control's second drop-in, while the owner's local agent switch is on:
+/// pai-control's second drop-in, while the owner's local agent switch is on:
 /// the one user the lamp's coding agents run as, and the group and folder its
 /// socket needs. Its text is [`pai_msgs::local_agent::DROPIN_TEXT`], fixed:
 /// no request names a user.
-pub const AGENT_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/agent.conf";
+pub const AGENT_DROPIN: &str = "/etc/systemd/system/pai-control.service.d/agent.conf";
 
 /// One change, checked.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,12 +171,12 @@ pub enum Change {
     OwnerPlace(Option<pai_msgs::owner_place::Place>),
     /// The owner's language: one of [`crate::serve::LANGUAGES`].
     Language(&'static str),
-    /// The owner's developer setting: lamp-control on or off.
+    /// The owner's developer setting: pai-control on or off.
     Control(bool),
     /// The owner's switch for the local agent (`docs/control.md`, "The local
-    /// agent"): lamp-control's socket for the one fixed user, on or off.
+    /// agent"): pai-control's socket for the one fixed user, on or off.
     LocalAgent(bool),
-    /// The owner's dev monitor: lamp-peek in monitor mode or off (#5883).
+    /// The owner's dev monitor: pai-peek in monitor mode or off (#5883).
     Monitor(bool),
     /// The owner's Auto update (#8769): on removes the off mark, off writes
     /// it. Nothing restarts: lamp-update reads it at its next round.
@@ -214,9 +214,9 @@ pub enum Change {
     PrivacyLightGet,
 }
 
-/// The user lamp-cloud runs as (`User=lampos` in its unit): its uid is half
+/// The user pai-cloud runs as (`User=pai` in its unit): its uid is half
 /// of [`privacy_light_asker_may`]'s check.
-pub const PRIVACY_LIGHT_ASKER_USER: &str = "lampos";
+pub const PRIVACY_LIGHT_ASKER_USER: &str = "pai";
 
 /// Whether `line` asks for the privacy light: a JSON object with a key
 /// that begins `privacy_light`, whatever its value or other keys, so a line
@@ -229,8 +229,8 @@ pub fn is_privacy_light(line: &str) -> bool {
     })
 }
 
-/// Whether `peer` is lamp-cloud's own process (the first builder's rule on
-/// #8696): the kernel's uid is `lampos_uid` and its cgroup is lamp-cloud's
+/// Whether `peer` is pai-cloud's own process (the first builder's rule on
+/// #8696): the kernel's uid is `lampos_uid` and its cgroup is pai-cloud's
 /// unit where the system's manager puts it ([`crate::keys::from_asker`]),
 /// both. No peer, or no uid known for `lampos`, is never it.
 pub fn privacy_light_asker_may(peer: Option<&crate::keys::Peer>, lampos_uid: Option<u32>) -> bool {
@@ -240,7 +240,7 @@ pub fn privacy_light_asker_may(peer: Option<&crate::keys::Peer>, lampos_uid: Opt
 }
 
 /// Whether the helper refuses `line` before answering it: a privacy light
-/// line on a socket from any peer but lamp-cloud's own process
+/// line on a socket from any peer but pai-cloud's own process
 /// ([`privacy_light_asker_may`]). Root running the helper by hand
 /// (`socket` false) may, as for every change: it can write the file anyway.
 pub fn privacy_light_refused(
@@ -328,7 +328,7 @@ pub fn fit_name(name: &str) -> Result<String, &'static str> {
     Ok(name.to_owned())
 }
 
-/// The one line `lamp-cloud` sends, checked against `config`: exactly
+/// The one line `pai-cloud` sends, checked against `config`: exactly
 /// `{"person_name": s}`, `{"display_name": s}`, `{"timezone": s}`,
 /// `{"language": s}`, `{"voice": s}`, `{"character": s}` (`""` clears
 /// either; or `{"character": {"text": s, "energy"?: 1..5}}`, #6893, or
@@ -383,12 +383,12 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         "language" => crate::serve::language(text.ok_or(crate::serve::LANGUAGE_REFUSED)?)
             .map(Change::Language)
             .ok_or_else(|| crate::serve::LANGUAGE_REFUSED.into()),
-        // Checked again here, whatever lamp-cloud sent (#5394).
+        // Checked again here, whatever pai-cloud sent (#5394).
         "voice" => pai_msgs::chosen_voice::fit_voice(text.ok_or("voice must be text")?)
             .map(Change::Voice)
             .map_err(Into::into),
         // `{"text", "energy"?}` (#6893), or the words alone as an older
-        // lamp-cloud sends them.
+        // pai-cloud sends them.
         "character" => {
             // The level alone, no `text` (#7566): the words are kept.
             if let Some(asked) = given.as_object()
@@ -408,14 +408,14 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
                 pai_msgs::chosen_voice::fit_character(words.ok_or("character must be text")?)?;
             Ok(Change::Character(words, energy))
         }
-        // Rounded again here, whatever lamp-cloud sent: root's copy of the
+        // Rounded again here, whatever pai-cloud sent: root's copy of the
         // rule is the one that writes.
         "owner_place" if given.is_null() => Ok(Change::OwnerPlace(None)),
         "owner_place" => Ok(Change::OwnerPlace(Some(pai_msgs::owner_place::fit(given)?))),
         "control" => Ok(Change::Control(
             given.as_bool().ok_or("control must be true or false")?,
         )),
-        // The agent's socket is lamp-control's, which runs only while
+        // The agent's socket is pai-control's, which runs only while
         // developer access is on: turning the agent on with it off is
         // refused in words, and nothing is written.
         "local_agent" => {
@@ -439,11 +439,11 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
                 .as_bool()
                 .ok_or("speaker_boost must be true or false")?,
         )),
-        // Checked again here, whatever lamp-cloud sent.
+        // Checked again here, whatever pai-cloud sent.
         "quiet_hours" => pai_local_time::QuietWindow::parse(text.ok_or(QUIET_HOURS_REFUSED)?)
             .map(Change::QuietHours)
             .map_err(|_| QUIET_HOURS_REFUSED.into()),
-        // Checked again here, whatever lamp-cloud sent (#5500).
+        // Checked again here, whatever pai-cloud sent (#5500).
         "consent" => {
             let why = "consent holds one of face_expressions, room_sounds or seen_activity, true or false";
             let asked = given
@@ -460,7 +460,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
             let rev = pai_msgs::consent::fit_rev(rev)?;
             Ok(Change::Consent(key, yes, rev.to_owned()))
         }
-        // Checked again here, whatever lamp-cloud sent (#6543): a yes only
+        // Checked again here, whatever pai-cloud sent (#6543): a yes only
         // with an id above the mark and within a day of the lamp's now; an
         // off whatever its id. `apply` checks a yes again under the lock.
         "desk_noticing" => {
@@ -485,7 +485,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
             }
             Ok(Change::DeskNoticing(allow, id))
         }
-        // Checked again here, whatever lamp-cloud sent (#8696).
+        // Checked again here, whatever pai-cloud sent (#8696).
         "privacy_light" => text
             .and_then(pai_msgs::privacy_light::Look::named)
             .map(Change::PrivacyLight)
@@ -501,15 +501,15 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
 pub struct Done {
     /// The reply's `data`.
     pub data: Value,
-    /// `lamp-schedule` must take the new zone: `zone.env` changed.
+    /// `pai-schedule` must take the new zone: `zone.env` changed.
     pub restart_schedule: bool,
     /// The voice must take the new language: the language file changed.
     pub restart_voice: bool,
-    /// lamp-control must follow its drop-in: it was written or removed.
+    /// pai-control must follow its drop-in: it was written or removed.
     pub restart_control: bool,
-    /// lamp-ears must take a new room sounds yes, read only at its start.
+    /// pai-ears must take a new room sounds yes, read only at its start.
     pub restart_ears: bool,
-    /// lamp-peek must follow its drop-in: the dev monitor was turned on.
+    /// pai-peek must follow its drop-in: the dev monitor was turned on.
     pub restart_peek: bool,
     /// The speaker's pin must be run again: the Loudness boost's drop-in
     /// was written or removed.
@@ -536,7 +536,7 @@ pub fn apply(change: &Change, config: &Config) -> io::Result<Done> {
     apply_or(change, config, pai_msgs::consent::noticing_by_default())
 }
 
-/// [`apply`] with `LAMP_NOTICING_BY_DEFAULT` given (#7767): `by_default`
+/// [`apply`] with `PAI_NOTICING_BY_DEFAULT` given (#7767): `by_default`
 /// changes only the app's yeses (`consent` and desk noticing), whose off
 /// then keeps a no (`"by":"app"`), as it does with the switch off once the
 /// old nos are kept ([`pai_msgs::consent::OLD_NOS_DONE`], slice 6), and
@@ -795,7 +795,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // The journal says only how long the words are, never them.
         // The energy is worked out once, here, and kept: it never restarts
         // the voice, which the words alone shape (#6893). A derived level is
-        // the keyword table's. For movement lamp-cloud publishes
+        // the keyword table's. For movement pai-cloud publishes
         // the model's in its place (#7314).
         // A level the owner chose stays through a save of words alone; only
         // a derived one is derived again (the first builder's 18:36 on
@@ -1007,7 +1007,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         // Kept whole (beside, then renamed), root's, 0600: only the voice's
-        // ring worker (root) reads it, and lamp-cloud asks here for it.
+        // ring worker (root) reads it, and pai-cloud asks here for it.
         Change::PrivacyLight(look) => {
             let path = &config.privacy_light;
             if let Some(folder) = path.parent()
@@ -1159,7 +1159,7 @@ pub fn answer(line: &str, config: &Config, enabled: bool) -> (Value, Option<Done
 /// puts its build back when a unit it watches restarts within its watch.
 /// So the lock is taken before anything is written, waited for as turning
 /// developer access off waits for it ([`CLOSE_LOCK_MOST`], under
-/// lamp-cloud's wait for the reply): the change before it holds it until
+/// pai-cloud's wait for the reply): the change before it holds it until
 /// the voice has restarted (#5394), so one made meanwhile waits and then
 /// applies. Still held then, the change is refused with [`STILL_APPLYING`]
 /// and nothing is written. Otherwise the lock is given back with the
@@ -1206,7 +1206,7 @@ pub use pai_keeper::restart::Power;
 /// turns before it restarts all the same: the keeper's own bound.
 pub const REST_MOST: Duration = QUIET;
 
-/// What `lamp-skills` (`keys::TURN_OFF_UNIT`) may ask the helper: the
+/// What `pai-skills` (`keys::TURN_OFF_UNIT`) may ask the helper: the
 /// turn-off its unplug sends after a confirmed fold and a spoken yes
 /// (#5747), exactly the app's shutdown request, and nothing else.
 pub fn turn_off_asker_may(line: &str) -> bool {
@@ -1262,7 +1262,7 @@ pub fn restart_when_rested(
     ears: &mut impl Ears,
     restart: impl FnOnce() -> Result<(), String>,
 ) -> String {
-    when_rested(ears, "lampos.target", restart)
+    when_rested(ears, "pai.target", restart)
 }
 
 /// [`restart_when_rested`] for any `unit`, named in what it says: the
@@ -1310,7 +1310,7 @@ pub const UPDATE_LOOK_EVERY: Duration = Duration::from_secs(10);
 /// through a restart of its own: a round restarts and watches the lamp's
 /// units, and puts its build back when one it restarted changes process
 /// within its watch (`updates.md` step 9, `MainPID`), so a zone's
-/// `lamp-schedule` restart or a voice restart for new keys must never fall
+/// `pai-schedule` restart or a voice restart for new keys must never fall
 /// in it. While an update holds the lock, the quiet is waited for again
 /// [`UPDATE_LOOK_EVERY`] later, or once `most` is spent if that comes
 /// first. At most `most` in all; why not.
@@ -1346,7 +1346,7 @@ pub fn quiet_and_unlocked(
     }
 }
 
-/// lamp-update's lock alone, with no quiet: for lamp-control, whose restart
+/// lamp-update's lock alone, with no quiet: for pai-control, whose restart
 /// makes no sound but must still never fall in a round's watch. Looked for
 /// every `every`, at most `most`; why not.
 pub fn unlocked(
@@ -1374,7 +1374,7 @@ pub const STILL_HELD: &str = "an update was installing all along";
 
 /// How long turning developer access off, and a change that restarts the
 /// voice, wait for lamp-update's lock before they refuse: under
-/// lamp-cloud's 10 s wait for this helper (`pai_cloud::settings::WAIT`),
+/// pai-cloud's 10 s wait for this helper (`pai_cloud::settings::WAIT`),
 /// so the app hears the result, never a timeout.
 pub const CLOSE_LOCK_MOST: Duration = Duration::from_secs(8);
 /// How often it looks for the lock meanwhile.
@@ -1386,13 +1386,13 @@ pub const CLOSE_LOCK_EVERY: Duration = Duration::from_secs(1);
 pub const STILL_APPLYING: &str = "the lamp is still applying a change; try again in a moment";
 /// The refusal while an update holds the lock past [`CLOSE_LOCK_MOST`].
 pub const CLOSE_INSTALLING: &str = "an update is installing: try again in a few minutes";
-/// Said when the drop-in is gone but lamp-control did not stop (or, for the
+/// Said when the drop-in is gone but pai-control did not stop (or, for the
 /// local agent, did not restart).
 pub const CLOSE_MAY_STAY_OPEN: &str = "the door may stay open until the lamp next restarts";
 
 /// What the local agent's switch is refused with while the lamp lacks the
 /// agent's group, user or socket folder and they were not made: a unit that
-/// names the group or the folder does not start, and lamp-control (the
+/// names the group or the folder does not start, and pai-control (the
 /// developer door too) would be down. The owner's tap makes all three first
 /// ([`make_agent_account`]), so this is only said where that was not run.
 pub const AGENT_NOT_READY: &str =
@@ -1482,7 +1482,7 @@ impl Accounts for System {
         let path = path.to_string_lossy();
         Self::run(
             "/usr/bin/install",
-            &["-d", "-m", "0755", "-o", "lampos", "-g", "lampos", &path],
+            &["-d", "-m", "0755", "-o", "pai", "-g", "pai", &path],
         )
     }
 }
@@ -1544,11 +1544,11 @@ pub fn make_agent_account(
     }
 }
 
-/// Said when lamp-peek's drop-in is gone but it did not stop (#5883).
+/// Said when pai-peek's drop-in is gone but it did not stop (#5883).
 pub const MONITOR_MAY_STAY_OPEN: &str =
     "the dev monitor is off, but its page may stay open until the lamp next restarts";
 
-/// systemd, as the change helper drives it for lamp-control. Injected for tests.
+/// systemd, as the change helper drives it for pai-control. Injected for tests.
 pub trait Systemd {
     /// `systemctl` with `args`; why not, when it failed.
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String>;
@@ -1636,16 +1636,16 @@ impl Ears for Clock {
 }
 
 /// Developer access changed (installed-versus-legacy chosen under the updater
-/// lock), or developer access turned off while lamp-control's drop-in is there, the
+/// lock), or developer access turned off while pai-control's drop-in is there, the
 /// local agent turned off while its drop-in is there, or the dev monitor
-/// (#5883) turned off while lamp-peek's drop-in is there: the door is closed
+/// (#5883) turned off while pai-peek's drop-in is there: the door is closed
 /// before the app is told. lamp-update's lock first, at most
 /// [`CLOSE_LOCK_MOST`], else refused with nothing changed; then, holding it,
 /// the drop-in removed (developer off also the agent's), `daemon-reload` and
-/// `restart` of its unit (lamp-control: with the drop-in gone it starts with
+/// `restart` of its unit (pai-control: with the drop-in gone it starts with
 /// the door shut and serves only the owner's side, so no computer can reach
 /// the lamp and the voice's yes records, skill runs and apps keep working;
-/// lamp-peek, for the dev monitor, is stopped, and only once it stopped its
+/// pai-peek, for the dev monitor, is stopped, and only once it stopped its
 /// kept turns removed, [`MONITOR_KEPT`], #9211: never before, since its stop
 /// writes the turns over since its last look), and only then the reply,
 /// which this returns for the caller to write. A restart or stop that failed
@@ -1728,13 +1728,13 @@ pub fn close_before_answer(
                     ],
                     "developer access",
                     CONTROL_UNIT,
-                    "lamp-control",
+                    "pai-control",
                     CLOSE_MAY_STAY_OPEN,
                     // A restart, never a stop: with the drop-in gone the unit
-                    // starts again with the door shut (no `LAMP_CONTROL=on`:
+                    // starts again with the door shut (no `PAI_CONTROL=on`:
                     // nothing listens on the network), and goes on serving
                     // what the product needs of it (the voice's yes records,
-                    // lamp-tasks' mints, the run socket, the apps' socket).
+                    // pai-tasks' mints, the run socket, the apps' socket).
                     true,
                 )
             }
@@ -1742,23 +1742,23 @@ pub fn close_before_answer(
                 vec![config.agent_dropin.as_path()],
                 "the local agent",
                 CONTROL_UNIT,
-                "lamp-control",
+                "pai-control",
                 CLOSE_MAY_STAY_OPEN,
                 // Always restarted, as developer access off is: what the
-                // product needs of lamp-control goes on without the door.
+                // product needs of pai-control goes on without the door.
                 true,
             ),
             Ok(Change::Monitor(false)) if there(&config.monitor_dropin) => (
                 vec![config.monitor_dropin.as_path()],
                 "the dev monitor",
                 PEEK_UNIT,
-                "lamp-peek",
+                "pai-peek",
                 MONITOR_MAY_STAY_OPEN,
                 false,
             ),
             _ => return None,
         };
-    // The dev monitor's kept turns (#9211): removed only once lamp-peek
+    // The dev monitor's kept turns (#9211): removed only once pai-peek
     // stopped.
     let kept_new = config.monitor_kept.with_extension("jsonl.new");
     let after: Vec<&Path> = if unit == PEEK_UNIT {
@@ -1785,7 +1785,7 @@ pub fn close_before_answer(
         }
     }
     // A restart only when every removal worked: a drop-in left in place
-    // would start lamp-control with the door open again at once (Heron on
+    // would start pai-control with the door open again at once (Heron on
     // #7998), so then it is stopped, as before, and stays down until its
     // next start.
     let (verb, did) = if restart && failed.is_none() {
@@ -1811,7 +1811,7 @@ pub fn close_before_answer(
             None,
         ));
     }
-    // Never before the stop: lamp-peek writes the turns over since its last
+    // Never before the stop: pai-peek writes the turns over since its last
     // look as it stops. A stop that failed leaves them to its next start.
     let mut kept_failed = None;
     if stopped.is_ok() {
@@ -1863,7 +1863,7 @@ pub fn restart_control_when_unlocked(
         Ok(lock) => lock,
         Err(why) => {
             return format!(
-                "no lock within {} min ({why}); lamp-control follows the developer setting when it next starts",
+                "no lock within {} min ({why}); pai-control follows the developer setting when it next starts",
                 QUIET_MOST.as_secs() / 60
             );
         }
@@ -1872,8 +1872,8 @@ pub fn restart_control_when_unlocked(
         .systemctl(&["daemon-reload"])
         .and_then(|()| systemd.systemctl(&["restart", CONTROL_UNIT]))
     {
-        Ok(()) => "lamp-control restarted on the developer setting".into(),
-        Err(why) => format!("lamp-control's restart failed: {why}"),
+        Ok(()) => "pai-control restarted on the developer setting".into(),
+        Err(why) => format!("pai-control's restart failed: {why}"),
     }
 }
 
@@ -1889,7 +1889,7 @@ pub fn restart_peek_when_unlocked(
         Ok(lock) => lock,
         Err(why) => {
             return format!(
-                "no lock within {} min ({why}); lamp-peek follows the dev monitor when it next starts",
+                "no lock within {} min ({why}); pai-peek follows the dev monitor when it next starts",
                 QUIET_MOST.as_secs() / 60
             );
         }
@@ -1898,8 +1898,8 @@ pub fn restart_peek_when_unlocked(
         .systemctl(&["daemon-reload"])
         .and_then(|()| systemd.systemctl(&["restart", PEEK_UNIT]))
     {
-        Ok(()) => "lamp-peek restarted on the dev monitor".into(),
-        Err(why) => format!("lamp-peek's restart failed: {why}"),
+        Ok(()) => "pai-peek restarted on the dev monitor".into(),
+        Err(why) => format!("pai-peek's restart failed: {why}"),
     }
 }
 
@@ -1932,10 +1932,10 @@ pub fn follow_speaker_boost_when_unlocked(
     }
 }
 
-/// After a new room sounds yes from the app was kept and answered: lamp-ears
+/// After a new room sounds yes from the app was kept and answered: pai-ears
 /// starts its classifier only at its start, so it is restarted, holding
 /// lamp-update's lock alone ([`unlocked`], every [`UPDATE_LOOK_EVERY`], at
-/// most [`QUIET_MOST`]), as lamp-control is: its restart makes no sound, but
+/// most [`QUIET_MOST`]), as pai-control is: its restart makes no sound, but
 /// a round's watch must never see it. `try-restart`: an ears not running
 /// reads the yes when it next starts. What happened, for the journal.
 pub fn restart_ears_when_unlocked(
@@ -1947,14 +1947,14 @@ pub fn restart_ears_when_unlocked(
         Ok(lock) => lock,
         Err(why) => {
             return format!(
-                "no lock within {} min ({why}); lamp-ears takes the room sounds yes when it next starts",
+                "no lock within {} min ({why}); pai-ears takes the room sounds yes when it next starts",
                 QUIET_MOST.as_secs() / 60
             );
         }
     };
     match systemd.systemctl(&["try-restart", EARS_UNIT]) {
-        Ok(()) => "lamp-ears restarted on the room sounds yes".into(),
-        Err(why) => format!("lamp-ears' restart failed: {why}"),
+        Ok(()) => "pai-ears restarted on the room sounds yes".into(),
+        Err(why) => format!("pai-ears' restart failed: {why}"),
     }
 }
 

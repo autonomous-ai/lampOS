@@ -11,11 +11,11 @@
 #                       -- COMMAND...
 #
 #   --ssh       where ssh reaches the lamp (an alias, or user@host)
-#   --model     the voice's CAM++ here (LAMP_SAME_VOICE_MODEL; its sha256 is
+#   --model     the voice's CAM++ here (PAI_SAME_VOICE_MODEL; its sha256 is
 #               printed, to check against docs/same-voice.md's pin)
 #   --plays     the round's log that COMMAND writes: the night kit's
 #               night/<round>.json, whose rows give start, end and voice
-#   --lamp-bus  lamp-bus on the lamp (lamp-bus)
+#   --lamp-bus  pai-bus on the lamp (pai-bus)
 #   --seconds   the recording's hard end on the lamp (1800)
 #   --stage     where on the lamp each run makes a folder of its own for its
 #               recording, mic2-voice-table.XXXXXX (/dev/shm: memory, so a
@@ -26,7 +26,7 @@
 #
 # In order:
 #   1. the lamp's clock against this one's, by `date` over ssh;
-#   2. a folder of this run's own made under STAGE, and `lamp-bus record`
+#   2. a folder of this run's own made under STAGE, and `pai-bus record`
 #      of mic2/audio into it started on the lamp, and seen to grow;
 #   3. COMMAND, here;
 #   4. the recorder stopped and the clocks read again, their offset the mean
@@ -44,7 +44,7 @@
 # is built here once (cargo, release); SAME_VOICE_PAIRS names another binary.
 set -uo pipefail
 
-ssh_target='' model='' plays='' lamp_bus=lamp-bus seconds=1800 stage=/dev/shm
+ssh_target='' model='' plays='' lamp_bus=pai-bus seconds=1800 stage=/dev/shm
 while [[ $# -gt 0 ]]; do
   case $1 in
     --ssh) ssh_target=$2; shift 2 ;;

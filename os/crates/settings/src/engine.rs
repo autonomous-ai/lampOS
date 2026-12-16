@@ -325,7 +325,7 @@ mod tests {
     /// #1505: settings as a later build saves them, with a field this build
     /// doesn't know. The same state without it reopens; with it, it is
     /// refused today (`invalid_state`). No fix yet, and no unit starts
-    /// lamp-settings on a lamp: whoever makes it read one release forward
+    /// pai-settings on a lamp: whoever makes it read one release forward
     /// flips this to a plain test (Tests).
     #[test]
     #[should_panic(expected = "invalid_state")]

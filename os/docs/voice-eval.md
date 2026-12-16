@@ -1,15 +1,15 @@
-# Automated voice acceptance runner (`lamp-voice-eval`)
+# Automated voice acceptance runner (`pai-voice-eval`)
 
 Status 2026-10-11 (voice-evaluation workstream, Agent 2): the runner, evaluator,
 reports, evaluator self-test, fake runtime and trace import are implemented and
 tested offline. The physical runner is implemented and exercised end to end
-against a fake `lamp-voice` over its real relay and cue socket, but **has not run
+against a fake `pai-voice` over its real relay and cue socket, but **has not run
 on a Lamp or played any audio**. There are no physical attempts yet, so there is
 **no positive V2 overlap/interruption cohort**; none may be derived from the fake
 runtime. Ranked, reproducible defects are in [voice defects](voice-eval-defects.md).
 
 A long-lived [serve-session runner](voice-eval-serve.md) carries one
-conversation of up to 20 context-linked turns in a single `lamp-voice serve`
+conversation of up to 20 context-linked turns in a single `pai-voice serve`
 runtime. Each stimulus is armed before readiness and started by one original
 expiring grant. It is also tested offline only.
 
@@ -17,9 +17,9 @@ expiring grant. It is also tested offline only.
 a repeatable runner: pre-registered scenarios, stimuli started from actual
 runtime/playback events with bounded deadlines, an append-only attempt ledger,
 and reports that keep software, simulated and acoustic evidence apart. It reuses
-`lamp-sound-fixtures` (catalog, verified cache, rendering), `lamp-observer` (iMac
-playback; room recording through the signed bundle), `lamp-voice` (`TurnDetector`,
-VAD, `CueSink`, trace vocabulary) and `lamp-ipc` (clock).
+`pai-sound-fixtures` (catalog, verified cache, rendering), `pai-observer` (iMac
+playback; room recording through the signed bundle), `pai-voice` (`TurnDetector`,
+VAD, `CueSink`, trace vocabulary) and `pai-ipc` (clock).
 
 ## One command per suite
 
@@ -50,10 +50,10 @@ never pool groups.
 | Stratum | What produced it | What it can show |
 |---|---|---|
 | `fake_timing` | Fake runtime, declared speech intervals | Turn-policy consequences: false/missed interruptions, splits, unwanted responses, provider-fault handling, voice/ring state. Not level- or acoustics-sensitive. |
-| `fake_signal` | Fake runtime, lamp-voice VAD on the exact cached digital mixes | The same, plus what the VAD/detector does with the real stimulus waveform. No room, loudspeaker, microphone or AEC; host VAD numerics can differ from native ARM64. |
-| `physical_fixture` | `lamp-voice directed-fixture` on the Lamp | Real capture/echo path with the cached Gemini reply. Only the first turn has a reply (with the diagnostic `--fixture-at-ms N`, only its own turn N ms after `listening_ready`; see microphone-experiments.md). |
-| `physical_gemini` | `lamp-voice directed` | Conversation with event-triggered follow-ups and interruptions through the optional cue socket. |
-| `imported_trace` | An existing lamp-voice `events.jsonl` | Retained trials scored with declared turn attribution. |
+| `fake_signal` | Fake runtime, pai-voice VAD on the exact cached digital mixes | The same, plus what the VAD/detector does with the real stimulus waveform. No room, loudspeaker, microphone or AEC; host VAD numerics can differ from native ARM64. |
+| `physical_fixture` | `pai-voice directed-fixture` on the Lamp | Real capture/echo path with the cached Gemini reply. Only the first turn has a reply (with the diagnostic `--fixture-at-ms N`, only its own turn N ms after `listening_ready`; see microphone-experiments.md). |
+| `physical_gemini` | `pai-voice directed` | Conversation with event-triggered follow-ups and interruptions through the optional cue socket. |
+| `imported_trace` | An existing pai-voice `events.jsonl` | Retained trials scored with declared turn attribution. |
 
 | Source | Meaning |
 |---|---|
@@ -188,11 +188,11 @@ Rules:
 - Traces map `turn_taking_availability` (`prospective_input_available`) to
   `input_availability`, and `provider_ready`, `provider_unavailable` and
   `provider_terminal` to `provider_link`.
-- The fake runtime reports both before `listening_ready`, as lamp-voice does.
+- The fake runtime reports both before `listening_ready`, as pai-voice does.
 - Live physical sessions need the cue kinds proposed in
   [the cue contract](voice-eval-directed-cues.md#proposed-readiness-cues).
   Without them a physical `next_turn_ready` step is `trigger_unavailable`.
-  With the proposed lamp-voice cue sink, `tests/it/physical_loopback.rs` runs a
+  With the proposed pai-voice cue sink, `tests/it/physical_loopback.rs` runs a
   physical follow-up through the real relay on those cues.
 - Existing plans keep their `turn_completed` triggers and hashes.
 
@@ -301,7 +301,7 @@ lines are explicit failures. Bounds (`physical/protocol.rs`):
 failure, and a file that changes length while relaying is reported. A final
 record without a newline is reported as cut off, not parsed.
 
-The relay starts `lamp-voice` in its own process group. A hard-deadline stop, an
+The relay starts `pai-voice` in its own process group. A hard-deadline stop, an
 early relay error and a closed runner transport all kill that group, so workers
 stop with the coordinator. If the runner transport closes before the runtime
 ends, the relay stops the runtime and reports it rather than leaving the
@@ -380,7 +380,7 @@ recording.
 
 **Target diagnostics.** The target's certified diagnostics beside the trace
 (`render-audio/` and `capture-audio/`) are verified against the trace:
-- lamp-voice's own certifier checks each stream's identity and finish receipt;
+- pai-voice's own certifier checks each stream's identity and finish receipt;
 - each PCM and record file must match the completion marker's hash and the
   certified frame counts.
 
@@ -391,10 +391,10 @@ ALSA accepted, which is not proof of audibility.
 
 Tests: `tests/it/recording_import.rs`, which uses root's real receipt examples
 with digests adapted to generated WAVs, and `tests/it/target_audio.rs`, which
-uses directories written by lamp-voice's `Recorder`.
+uses directories written by pai-voice's `Recorder`.
 
 A `user_interrupted` cancellation is caused by a later turn's admission stamped
-within 20 ms of it. lamp-voice revokes the old reply and then admits its
+within 20 ms of it. pai-voice revokes the old reply and then admits its
 successor in one step, so the admission follows the revoke by microseconds
 (older traces stamped it just before). The speech candidate is not the causal
 time: in duplex it precedes the revoke by the whole yield (470 ms on Lamp-4ace).
@@ -445,7 +445,7 @@ readable. Attempts without ring requests are counted as ring-unchecked.
 See [directed cue lifecycle](voice-eval-directed-cues.md).
 
 Latency rows are labeled `simulated` (fake profile; restates configured delays),
-`software` (lamp-voice host clock), `runner` (start-request lateness) or
+`software` (pai-voice host clock), `runner` (start-request lateness) or
 `ACOUSTIC` (annotations). The endpoint boundary states the silence wait from the
 runtime's own `local_endpoint` records (`includes_silence_wait_ms`), for example
 1,200 ms on every Lamp-4ace endpoint, with counts when values differ or are not
@@ -572,20 +572,20 @@ process launch to complete output for the two supplied timing exports
 
 ## Waiting answers held and cut, per route: `waiting-cuts` (#1866)
 
-    journalctl -u lamp-voice --since '<test start>' -o short-iso \
-      | sudo lamp-voice-eval waiting-cuts [--since ...] [--until ...] [--sessions DIR] [--json]
+    journalctl -u pai-voice --since '<test start>' -o short-iso \
+      | sudo pai-voice-eval waiting-cuts [--since ...] [--until ...] [--sessions DIR] [--json]
 
 Counts, per run and per route, the waiting answers a new sound waited for,
 let go, stopped or was cut by (with words or without), short follow-ups
 kept, stops, and their times. It reads the journal on stdin and the session
-records (`--sessions`, default `/var/lib/lampOS/voice/sessions`): the
+records (`--sessions`, default `/var/lib/pai/voice/sessions`): the
 journal alone does not carry the wait's decisions, the words or the route.
 `--since`/`--until` filter the journal's own stamps. Only counts and
 numbers are printed. What each count means: `group-talk.md`, "Counting it".
 
 ## The body-moving rule's levels: `motion-voice` (#2371)
 
-    sudo lamp-voice-eval motion-voice /var/lib/lampOS/voice/sessions \
+    sudo pai-voice-eval motion-voice /var/lib/pai/voice/sessions \
         --plays scenes/*.txt [--offset-us N] [--json]
 
 For archived sessions, this lists each `input_let_go_body_moving` and
@@ -611,8 +611,8 @@ the sound's level, the asker's, how far under it is in decibels,
 Builders without the lamp make test cases from what it did. `export` takes a
 window of a lamp's session and keeps only what holds no words:
 
-    lamp-voice-eval export --since 17:13:00 --until 17:16:00 --out NEW_DIR \
-        --sessions /var/lib/lampOS/voice/sessions --journal journal.json
+    pai-voice-eval export --since 17:13:00 --until 17:16:00 --out NEW_DIR \
+        --sessions /var/lib/pai/voice/sessions --journal journal.json
 
 with the journal as `journalctl -o json --since 17:10 --until 17:20 >
 journal.json`. Times are the lamp's local wall time (`--zone system` unless
@@ -637,15 +637,15 @@ on a copy of its sessions and journal.
   why is left out). Every other line is left out and counted by part: one
   of lampOS's units (`deploy/product/*.service`), else `other`, so no other
   program's name or tag is written.
-- **The bus** (`--bus FILE`, repeatable: `lamp-bus record` files, such as
-  `lamp-bus record DIR humans/faces/tracked voice/state` makes): only
+- **The bus** (`--bus FILE`, repeatable: `pai-bus record` files, such as
+  `pai-bus record DIR humans/faces/tracked voice/state` makes): only
   `humans/faces/tracked` and `voice/state`. A face keeps its box, confidence,
   yaw and whether it faced the lamp; its passing id becomes the export's own
   (`f1`, `f2`, ...), and every other field is left out and counted. A state
   keeps one of `resting`, `listening`, `thinking`, `speaking`. Every other
   topic is left out and counted. The eyes write no face boxes to the journal,
   so a recording is the only source of faces: start one before the minutes
-  you want (`lamp-bus record /tmp/rec humans/faces/tracked voice/state
+  you want (`pai-bus record /tmp/rec humans/faces/tracked voice/state
   --seconds 3600`).
 - **Wall time.** The voice's `at_us` is the monotonic clock the journal also
   writes, so the journal's own pairs give the boot's offset; without a
@@ -653,8 +653,8 @@ on a copy of its sessions and journal.
   the lamp, in the same boot). `summary.json` says which.
 - **One boot.** The monotonic clock starts again at every boot, and the
   sessions folder keeps sessions from earlier boots, whose times repeat.
-  A session's folder is named by lamp-voice's systemd `INVOCATION_ID`. A
-  session is read when the journal's lamp-voice lines for the offset's boot
+  A session's folder is named by pai-voice's systemd `INVOCATION_ID`. A
+  session is read when the journal's pai-voice lines for the offset's boot
   name it (`_SYSTEMD_INVOCATION_ID`), **or** when its last event, mapped to
   the wall, is within a minute of its files' modification time (keep it when
   copying: `tar` does). Either is enough: a lamp's journal is volatile and
@@ -674,7 +674,7 @@ order, each with `at_us`, `wall` and `source`), `summary.json` (counts by
 kind, and by kind and plain-word value, such as
 `turn_finished.outcome=user_interrupted`), `left-out.json` (what was left
 out, counted, never what it said) and a skill's `tests/` case in `case/`, each
-topic as `lamp-bus record` writes it: `voice_state.jsonl`, and
+topic as `pai-bus record` writes it: `voice_state.jsonl`, and
 `humans_faces_tracked.jsonl` when `--bus` held faces. The case's files share
 one start, timed by the monotonic `at_us` the voice's trace and the bus both
 carry. That assumes each publisher stamps `CLOCK_MONOTONIC`: true of
@@ -698,7 +698,7 @@ built state stops there, while the bus still published the voice's state.
 
 `stretch_breaks_cases_rebuilt_from_the_export_replay_the_same` exports
 Stretch break's own recorded cases through `--bus` and replays `case/` with
-`lamp-skills`: it makes the same calls at the same times as the recordings
+`pai-skills`: it makes the same calls at the same times as the recordings
 did (#1119's "done when").
 
 `a_session_full_of_words_exports_none_of_them` fills every text field, a
@@ -726,8 +726,8 @@ The goal topics `goals/set` and `goals/state` are counted by name in
 
 ## What a played test's arms cost: `cost`
 
-`lamp-voice-eval cost JOURNAL --prices FILE --arm NAME FROM TO...` prints what
-each arm of a played test cost, from `journalctl -u lamp-voice` alone (the first
+`pai-voice-eval cost JOURNAL --prices FILE --arm NAME FROM TO...` prints what
+each arm of a played test cost, from `journalctl -u pai-voice` alone (the first
 builder on #1722, 19 Oct 21:18: `cost-night1.py` as a subcommand). An arm is a
 stretch of the journal by the lamp's time of day, `HH:MM` or `HH:MM:SS`, as
 `score`'s arms are, and may run past midnight.
@@ -742,10 +742,10 @@ stretch of the journal by the lamp's time of day, `HH:MM` or `HH:MM:SS`, as
     `first answer audio`. Live's is any line that begins `request N`, not a
     sound's `a sound (request N)`, a reminder's `reminder request N` or a
     picture's `went with request N`. Live's answer begins with its first
-    sound, which it said only with `LAMP_NAME_SIGNAL` (removed on 11 Dec as
+    sound, which it said only with `PAI_NAME_SIGNAL` (removed on 11 Dec as
     measured worse; older journals still have it), or its answer judged
     played (`its answer is played: …`), which it says whenever attention
-    judges, as with `LAMP_SPOKEN_TO`, and it counts unless it is held back.
+    judges, as with `PAI_SPOKEN_TO`, and it counts unless it is held back.
     Either counts them; with neither, Live's answered reads 0;
   - DeepSeek's prompt, cached and completion tokens from each `chat answer`.
     One with "the cache not said" is priced as all uncached, the dearer, and one
@@ -775,9 +775,9 @@ stretch of the journal by the lamp's time of day, `HH:MM` or `HH:MM:SS`, as
 
 ## Whether the end of speech worked: `endpoint`
 
-`lamp-voice-eval endpoint SESSION [--since-us N]` reads the voice's own
+`pai-voice-eval endpoint SESSION [--since-us N]` reads the voice's own
 records under `SESSION` (every `events-*.jsonl`, at any depth: a session's
-folder is `/var/lib/lampOS/voice/sessions/<the unit's InvocationID>`) and
+folder is `/var/lib/pai/voice/sessions/<the unit's InvocationID>`) and
 prints two lines: the end-of-speech worker's states in time order
 (`endpoint_worker`: loading, ready, recovering, failed, closed), and the ends
 of speech by their basis (`local_endpoint`'s `endpoint`: `model_complete`,
@@ -794,25 +794,25 @@ clock (`at_us`): only the ends from it on are counted, while a worker state
 set before it still holds. Counts and states only, no words.
 
 Run it after each arm of a played test (the first builder on #1722, 20 Oct
-2026 07:20; nothing here runs it for you yet): from 19 Oct lamp-4ace's `lamp-turn-end` was the 14 Oct build,
+2026 07:20; nothing here runs it for you yet): from 19 Oct lamp-4ace's `pai-turn-end` was the 14 Oct build,
 refused its new options and failed, so every end of speech waited its whole
 600 ms, on every arm of every played test, and no table said so.
 `arm-hour.sh --preflight` checks the same worker before an arm hour.
 
 ## The routes' table from the journal: `score`
 
-`lamp-voice-eval score JOURNAL --arm NAME FROM TO [--arm NAME FROM TO]...
+`pai-voice-eval score JOURNAL --arm NAME FROM TO [--arm NAME FROM TO]...
 [--scenes DIR --date YYYY-MM-DD --utc-offset +HH:MM]` prints one Markdown
 table, a row a measure and a column an arm of a played
 test (the first builder on #1722, 19 Oct 18:44: tonight's Deepgram,
 Deepgram with Flux and the prepared round, and Live). `JOURNAL` is
-`journalctl -u lamp-voice` text in any of its usual forms; an arm is the
+`journalctl -u pai-voice` text in any of its usual forms; an arm is the
 stretch of it between two times of day (`HH:MM` or `HH:MM:SS`, `TO`
 before `FROM` runs past midnight), read by each line's first `HH:MM:SS`.
 The journal's lines are placed by their time of day alone, so take the
-run's stretch only (`journalctl -u lamp-voice --since … --until …`), and
+run's stretch only (`journalctl -u pai-voice --since … --until …`), and
 give the arms by the lamp's clock: a lamp whose zone is UTC
-(`timedatectl`) needs its arms in UTC. Only the voice's own lines (`lamp-voice second:` and `lamp-voice
+(`timedatectl`) needs its arms in UTC. Only the voice's own lines (`pai-voice second:` and `pai-voice
 provider:`) are read, and of them only counts, reasons and times: no words
 a person said reach the table (`score::tests::no_words_said_reach_the_table`).
 
@@ -821,8 +821,8 @@ a person said reach the table (`score::tests::no_words_said_reach_the_table`).
   session, a room not known to be busy), held and why (nobody spoke to the
   lamp, a busy room, a short sound, a word or two, said to someone else),
   answered (the second route's `first answer audio`; Live's answer begun,
-  by its `first sound`, said only with the since-removed `LAMP_NAME_SIGNAL`, or `its answer is
-  played`, said whenever attention judges as with `LAMP_SPOKEN_TO`, and not
+  by its `first sound`, said only with the since-removed `PAI_NAME_SIGNAL`, or `its answer is
+  played`, said whenever attention judges as with `PAI_SPOKEN_TO`, and not
   held back; counted by the matcher `cost` shares, `src/voice_lines.rs`),
   declined by the model (`called
   not_for_me`; Live's `the model said it was not for it`, not the one said
@@ -835,7 +835,7 @@ a person said reach the table (`score::tests::no_words_said_reach_the_table`).
   the line before (`of sound go first` alone, not a carry that only lends
   its time), and words cut short answered in a held line's place. The
   answered, declined and unanswered rows count a request once, and a
-  request is known by its process (`lamp-voice[PID]`) and number, which
+  request is known by its process (`pai-voice[PID]`) and number, which
   start again with the service (Jarvis on #1899).
 - **A row a route doesn't log prints "—"** in an arm of that route alone:
   Live logs no chat or voice failures, no word counts, no carried sound or
@@ -891,8 +891,8 @@ a person said reach the table (`score::tests::no_words_said_reach_the_table`).
 When Lamp returns, the operator first performs the readiness checks in the
 [handoff](../HANDOFF.md): thermal state, mixer readings, physical privacy,
 motor inhibit, exclusive ownership (stop installed services) and a rollback
-plan. `lamp-voice-eval` does not stop or restore services, change mixers, move
-motors or open SSH by itself; `lamp-voice` still refuses to run while legacy
+plan. `pai-voice-eval` does not stop or restore services, change mixers, move
+motors or open SSH by itself; `pai-voice` still refuses to run while legacy
 owners are active, and such an attempt is retained as failed.
 
 1. Build natively on the Lamp with the pinned toolchain:
@@ -904,8 +904,8 @@ owners are active, and such an attempt is retained as failed.
 ```json
 {
   "lamp_command": ["/usr/bin/ssh", "-S", "/private/tmp/lamp-4ace-voice-ssh", "-o", "BatchMode=yes",
-    "orangepi@172.168.20.159", "/home/orangepi/.local/share/lampOS-build/BUILD/lamp-voice-eval",
-    "lamp-session", "--runtime", "/home/orangepi/.local/share/lampOS-build/BUILD/lamp-voice"],
+    "orangepi@172.168.20.159", "/home/orangepi/.local/share/lampOS-build/BUILD/pai-voice-eval",
+    "lamp-session", "--runtime", "/home/orangepi/.local/share/lampOS-build/BUILD/pai-voice"],
   "lamp_work_root": "/home/orangepi/.local/share/lampOS-build/voice-eval-runs",
   "fixture_reply": "/home/orangepi/.local/share/lampOS-build/reply-fixture-76x62xf9/reply.wav",
   "fixture_sha256": "d5bd0d6f880434b81846accf5181b9bf5ab28ac91479827aa9f73ddf8b52e144",
@@ -935,7 +935,7 @@ owners are active, and such an attempt is retained as failed.
 4. Dry run (the default) prints which attempts would run or be withheld:
    `cargo run --release -p pai-voice-eval -- physical-run --config FILE --cache .cache/acoustic --manifest M... --out NEW_DIR --scenario fixed-reply-echo-only`
 5. Add `--execute` for the authorized run. Each attempt starts one finite
-   `lamp-session` (fresh private work directory, cue socket, `lamp-voice`, hard
+   `lamp-session` (fresh private work directory, cue socket, `pai-voice`, hard
    kill at `seconds + allowance`), maps clocks by ping/pong during the session,
    starts the room recorder and waits for its `ready.json`, starts each stimulus
    on its trigger, joins playback within a bound (cancelling through the
@@ -953,12 +953,12 @@ addressed Lamp or that echo was rejected.
 
 ## Measured behavior of the runner itself
 
-On the local loopback (debug build, one host, fake lamp-voice over the real relay
+On the local loopback (debug build, one host, fake pai-voice over the real relay
 and cue socket), intended stimulus start to runner start request was 166.5 ms
 (n=1) when stimulus timing was computed after the trigger, and 2.6/3.8/4.7 ms
 (n=3) after moving it before the session. Clock-map uncertainty was about
 ±1.1 ms. These are runner software boundaries on one host; real SSH,
-`lamp-observer` stream preparation and acoustic output add delay that the player
+`pai-observer` stream preparation and acoustic output add delay that the player
 report and room audio must measure.
 
 ## Current offline results (simulation only)
@@ -968,7 +968,7 @@ The table below retains Agent 2's reported simulation baseline through
 recording-provenance fixes and does not qualify the combined source.
 
 `fake-run --repetitions 3` (seed 1, 126 attempts per profile, self-test 21/21)
-against the lamp-voice directed policy at 23bde487. These describe what the
+against the pai-voice directed policy at 23bde487. These describe what the
 current turn policy does with declared speech; they are not Lamp measurements.
 
 | Profile | Outcome | Main findings |
@@ -992,7 +992,7 @@ owners and exact reproduction commands.
   estimates of clip boundaries.
 - **P3: fault injection for physical provider tests.** Optional, test-only
   provider delays, stalls and disconnects for the recovery and delay scenarios.
-- **P4 implemented for serve:** the serve runner arms `lamp-observer`'s
+- **P4 implemented for serve:** the serve runner arms `pai-observer`'s
   prepared player before readiness and starts it with one expiring grant
   enforced at the first source copy. Finite directed runs keep their
   single-phase player.

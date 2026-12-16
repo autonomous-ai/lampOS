@@ -15,5 +15,5 @@ hound.workspace = true
 workspace = true
 
 [[bin]]
-name = "lamp-sound-fixtures"
+name = "pai-sound-fixtures"
 path = "src/main.rs"

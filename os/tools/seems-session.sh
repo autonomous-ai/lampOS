@@ -7,22 +7,22 @@ set -euo pipefail
 
 STRETCH=${STRETCH:-180}
 STRETCHES=${STRETCHES:-stretches.tsv}
-SEEMS_LOG=${SEEMS_LOG:-/var/lib/lampos-eyes/seems.log}
+SEEMS_LOG=${SEEMS_LOG:-/var/lib/pai-eyes/seems.log}
 DIR=${DIR:-/run/seems-session}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 DROPINS=${DROPINS:-/run/systemd/system}
-MEASURE=${MEASURE:-$(command -v lamp-seems-measure || echo /opt/lampOS/eyes/current/lamp-seems-measure)}
+MEASURE=${MEASURE:-$(command -v pai-seems-measure || echo /opt/pai/eyes/current/pai-seems-measure)}
 off() {
   "$SYSTEMCTL" stop seems-session-mood.service seems-session-off.timer 2>/dev/null || true
-  rm -f "$DROPINS/lamp-eyes.service.d/zz-seems-session.conf" "$DROPINS/lamp-mood.service.d/zz-seems-session.conf"
-  rmdir "$DROPINS/lamp-eyes.service.d" "$DROPINS/lamp-mood.service.d" 2>/dev/null || true
+  rm -f "$DROPINS/pai-eyes.service.d/zz-seems-session.conf" "$DROPINS/pai-mood.service.d/zz-seems-session.conf"
+  rmdir "$DROPINS/pai-eyes.service.d" "$DROPINS/pai-mood.service.d" 2>/dev/null || true
   "$SYSTEMCTL" daemon-reload
-  "$SYSTEMCTL" restart lamp-eyes.service
-  # Mood as it was: running, or stopped as on a lamp without LAMP_MOOD.
+  "$SYSTEMCTL" restart pai-eyes.service
+  # Mood as it was: running, or stopped as on a lamp without PAI_MOOD.
   if [ "$(cat "$DIR/mood-was" 2>/dev/null)" = active ]; then
-    "$SYSTEMCTL" restart lamp-mood.service
+    "$SYSTEMCTL" restart pai-mood.service
   else
-    "$SYSTEMCTL" stop lamp-mood.service
+    "$SYSTEMCTL" stop pai-mood.service
   fi
   rm -f "$SEEMS_LOG"
   rm -rf "$DIR"

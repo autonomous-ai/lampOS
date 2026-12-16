@@ -1,6 +1,6 @@
 //! The owner's approximate place, as the app gives it (#4333,
-//! `docs/owner-place.md`). One copy of its rules, read by `lamp-cloud`,
-//! which shapes the app's request, by root's helper (`lamp-setup change`),
+//! `docs/owner-place.md`). One copy of its rules, read by `pai-cloud`,
+//! which shapes the app's request, by root's helper (`pai-setup change`),
 //! which writes the file, and by the voice, which tells the model the place
 //! for a question that needs one.
 //!
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Where the place is kept: beside the person's name, root's, 0600.
-pub const FILE: &str = "/etc/lampOS/person/place";
+pub const FILE: &str = "/etc/pai/person/place";
 
 /// The longest area name kept, in characters: the person's name's bound.
 pub const NAME_MOST: usize = 64;

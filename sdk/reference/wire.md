@@ -3,7 +3,7 @@
 Python has the library. Any other language talks to the lamp's bridge itself: one WebSocket,
 JSON messages. This page is all of it. A whole program: [hello.mjs](../examples/hello.mjs), in
 Node 22 or newer with no packages. From `dev`, use your lamp's name, or
-`127.0.0.1:8765` for the [virtual lamp](../../os/sdk/README.md#try-it-without-a-lamp-the-virtual-lamp):
+`127.0.0.1:8765` for the [virtual lamp](../../os/docs/simulator-lamp.md):
 
 ```sh
 export ROBOT=lamp-1a2b.local
@@ -40,11 +40,11 @@ one byte that says what it is; every integer in it is little-endian.
 Three text messages, in this order:
 
 ```json
-{"op": "serverInfo", "name": "lamp-bridge", "capabilities": ["clientPublish", "services"],
+{"op": "serverInfo", "name": "pai-bridge", "capabilities": ["clientPublish", "services"],
  "supportedEncodings": ["json"], "metadata": {}, "sessionId": "1"}
 {"op": "advertise", "channels": [
   {"id": 1, "topic": "room/presence", "encoding": "json",
-   "schemaName": "lamp_msgs/RoomPresence", "schemaEncoding": "jsonschema", "schema": "{}",
+   "schemaName": "pai_msgs/RoomPresence", "schemaEncoding": "jsonschema", "schema": "{}",
    "lamp_kind": "latest"}]}
 {"op": "advertiseServices", "services": [{"id": 6, "name": "voice/say", "type": "voice/say"}]}
 ```

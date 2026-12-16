@@ -1,4 +1,4 @@
-//! The apps' three folders, made by `lamp-apps-manage folders` (#7920): it
+//! The apps' three folders, made by `pai-apps-manage folders` (#7920): it
 //! takes no argument, reads nothing and makes exactly those three paths.
 use pai_apps::{folders::make, layout::Layout};
 use std::{cell::RefCell, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
@@ -95,7 +95,7 @@ fn the_real_folders_command_refuses_any_argument() {
         vec![""],
         vec!["a", "b"],
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_lamp-apps-manage"))
+        let out = Command::new(env!("CARGO_BIN_EXE_pai-apps-manage"))
             .arg("folders")
             .args(&extra)
             .env_clear()

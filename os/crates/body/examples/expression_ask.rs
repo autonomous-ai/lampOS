@@ -7,10 +7,10 @@
 //!        [--out-ms N] [--hold-ms N] [--back-ms N] [--times K] [--every-ms N]
 //!
 //! It moves nothing by itself: a body moves only if it runs with
-//! `LAMP_EXPRESSION_BODY=on`, is in a mood other than rest, and finds the
+//! `PAI_EXPRESSION_BODY=on`, is in a mood other than rest, and finds the
 //! requests sound. Prints one line of JSON when each move begins, is at
 //! its farthest and is over, with the machine's clock, to set beside what
-//! the joints did (`lamp-bus record … body/joint_states`).
+//! the joints did (`pai-bus record … body/joint_states`).
 use pai_bus::Bus;
 use pai_msgs::{BodyOffsets, EXPRESSION_LEASE_US, ExpressionBody, ExpressionLease};
 use std::{f64::consts::PI, path::PathBuf, thread, time::Duration};

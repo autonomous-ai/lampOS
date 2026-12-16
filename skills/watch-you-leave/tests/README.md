@@ -2,17 +2,17 @@
 
 **How they were made.** Not on a lamp: no lamp has said `room/stood_up` with
 its side yet. Each case's `.jsonl` files were written by a script in the
-format `lamp-bus record` writes: `room/stood_up` as the eyes say it (an event
+format `pai-bus record` writes: `room/stood_up` as the eyes say it (an event
 good for 5 s, `sitting_s` and the side of the picture the sitter left by, or
 none from the middle), `voice/state` and `body/hand`, each kept until
 replaced. Each `expect.toml` sets the local time of the case's first message
 (`clock`). Re-recording a case on a lamp, with its owner's yes, replaces the
 written one.
 
-**Run** with `lamp-skills test skills/watch-you-leave` (or `cargo test
+**Run** with `pai-skills test skills/watch-you-leave` (or `cargo test
 -p pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1669 (e)) |
+| Case | What it holds | Result (pai-skills, #1669 (e)) |
 |---|---|---|
 | `watches-them-go-left` | The sitter leaves by the picture's left at 10 s | Pass: one `watch-left` at 10 s |
 | `watches-them-go-right` | The same by the right | Pass: one `watch-right` at 10 s |

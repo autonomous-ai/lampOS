@@ -1091,7 +1091,7 @@ impl Runtime {
             }
         }
         if let Some(event) = self.session.as_mut().and_then(|s| s.tick(now_us)) {
-            eprintln!("lamp-eyes: required-face {event:?}");
+            eprintln!("pai-eyes: required-face {event:?}");
         }
         if !self.commit_stall_said
             && self
@@ -1100,7 +1100,7 @@ impl Runtime {
         {
             self.commit_stall_said = true;
             eprintln!(
-                "lamp-eyes: required-face {:?}",
+                "pai-eyes: required-face {:?}",
                 Event::Stalled {
                     reason: StallReason::Storage
                 }
@@ -1414,13 +1414,13 @@ impl Runtime {
                 print.as_deref(),
                 gallery.as_ref(),
             ) {
-                eprintln!("lamp-eyes: required-face {event:?}");
+                eprintln!("pai-eyes: required-face {event:?}");
             }
             for size in session.take_size_observations().into_iter().flatten() {
                 // Geometry already qualified this same decoded native frame.
                 if let Some(native) = native {
                     eprintln!(
-                        "lamp-eyes: required-face size stage={:?} native_eye_pixels={:.3} capture_us={} native={}x{}",
+                        "pai-eyes: required-face size stage={:?} native_eye_pixels={:.3} capture_us={} native={}x{}",
                         size.distance,
                         size.native_eye_pixels,
                         size.captured_at_us,

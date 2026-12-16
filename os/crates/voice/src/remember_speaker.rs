@@ -494,10 +494,10 @@ mod tests {
             assert_eq!(answer, json!({"ok": true, "remembered": "Kesh"}), "{words}");
             assert_eq!(requests.len(), 1, "{words}");
         }
-        // Past setup, with `LAMP_NAME_LEARN_FIX` off, a name alone keeps its
+        // Past setup, with `PAI_NAME_LEARN_FIX` off, a name alone keeps its
         // face as before; with it on, see
         // `remember_speaker_past_setup_with_name_learn_fix_a_name_alone_keeps_no_face`
-        // and, with `LAMP_FACE_NO_ASK` too,
+        // and, with `PAI_FACE_NO_ASK` too,
         // `remember_speaker_with_no_ask_and_name_learn_fix_keeps_the_speaker_unasked`.
         let (answer, requests) = own_name_exchange(
             "I'm Kesh.",
@@ -510,8 +510,8 @@ mod tests {
         assert_eq!(requests.len(), 1);
     }
 
-    /// Heron's P1 on #7622: with `LAMP_NAME_LEARN_FIX` on (the product,
-    /// #7331) and `LAMP_FACE_NO_ASK` off, past setup a new face needs the
+    /// Heron's P1 on #7622: with `PAI_NAME_LEARN_FIX` on (the product,
+    /// #7331) and `PAI_FACE_NO_ASK` off, past setup a new face needs the
     /// speaker's leave: a bare name keeps no face and the lamp asks first;
     /// their own ask for the face, or a yes to the lamp's face question,
     /// keeps it.
@@ -532,7 +532,7 @@ mod tests {
         }
         // Heron's HOLD on #7622: a line keeping the face out keeps nothing
         // and asks nothing, at setup (the step ends with the name only) or
-        // past it, with `LAMP_FACE_NO_ASK` or without, never the face
+        // past it, with `PAI_FACE_NO_ASK` or without, never the face
         // question it just refused.
         let kept_out = [
             both,
@@ -614,7 +614,7 @@ mod tests {
     }
 
     /// The first builder's P2 on #7622: past setup, with
-    /// `LAMP_NAME_LEARN_FIX`, a known face's "Call me Jay." reaches the eyes
+    /// `PAI_NAME_LEARN_FIX`, a known face's "Call me Jay." reaches the eyes
     /// and their held rename (`known_as`, told nothing changed), never
     /// `ASK_FACE_FIRST`. A face the eyes don't know saying it, while they
     /// know another in view, is still asked first.
@@ -647,11 +647,11 @@ mod tests {
     }
 
     /// The first builder's ruling on #7622 (18 Nov 23:10): with
-    /// `LAMP_FACE_NO_ASK`, the speaker-bound proof replaces the ask, even
-    /// with `LAMP_NAME_LEARN_FIX` on as in the product. A face seen saying
+    /// `PAI_FACE_NO_ASK`, the speaker-bound proof replaces the ask, even
+    /// with `PAI_NAME_LEARN_FIX` on as in the product. A face seen saying
     /// "I'm X" is kept with nothing asked; a silent face while another voice
     /// says it, a TV or off-camera voice, or a parent naming a child keeps
-    /// nothing and asks nothing. Off (`LAMP_FACE_NO_ASK`), the lamp asks
+    /// nothing and asks nothing. Off (`PAI_FACE_NO_ASK`), the lamp asks
     /// first, as Heron's P1 wants.
     #[test]
     fn remember_speaker_with_no_ask_and_name_learn_fix_keeps_the_speaker_unasked() {
@@ -722,14 +722,14 @@ mod tests {
             assert!(requests.is_empty(), "{words}: {requests:?}");
             assert_eq!(answer["error"], known_faces::NOT_KEPT_NO_ASK, "{words}");
         }
-        // `LAMP_FACE_NO_ASK` off: a bare name is asked first, as before.
+        // `PAI_FACE_NO_ASK` off: a bare name is asked first, as before.
         let (answer, requests) =
             own_name_exchange_with("I'm Ada.", "Ada", false, product(false), kept);
         assert!(requests.is_empty(), "{requests:?}");
         assert_eq!(answer["error"], known_faces::ASK_FACE_FIRST, "{answer}");
     }
 
-    /// `LAMP_FACE_NO_ASK` (the first builder 18:50; Thirteen's and Heron's
+    /// `PAI_FACE_NO_ASK` (the first builder 18:50; Thirteen's and Heron's
     /// HOLDs on #7787): a face is kept unasked only with speaking-face
     /// proof. "I'm Ada" from the face seen saying it is kept, and the model
     /// says the one line and asks nothing; another person's name ("this is
@@ -814,7 +814,7 @@ mod tests {
         assert_eq!(answer, json!({"ok": true, "remembered": "Ada"}));
     }
 
-    /// `LAMP_FACE_LEARN_LATER` (#7876): the answer to the walk's "What
+    /// `PAI_FACE_LEARN_LATER` (#7876): the answer to the walk's "What
     /// should I call you?" past setup is an ordinary line, proven by this
     /// route unchanged. Said by the face in view, it is kept and the model
     /// says the one line; the eyes refusing (two faces, none), nothing is
@@ -861,7 +861,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_FACE_NO_ASK` at setup (the Reviewer-lead's HOLD and the first
+    /// `PAI_FACE_NO_ASK` at setup (the Reviewer-lead's HOLD and the first
     /// builder's ruling on #7810): the walk's first save keeps a face
     /// unasked only on the same speaking-face proof as past setup. The face
     /// seen saying its own name is kept with no face question, and the model

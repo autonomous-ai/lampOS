@@ -1,0 +1,39 @@
+# lampOS controls: reads the lamp's button and the touch pads on its head and says on the bus what a hand did
+# (a tap, a hold, a pat; lampOS/docs/controls.md). Acting since 2026-10-14 17:15 (--enable), for the owner's hand-stop test; without it nothing it says may be acted on.
+# Its own process and unit: with it stopped the lamp talks and moves as before.
+# Its two settings files hold no secret and sit beside the build, because /etc/pai is readable by root alone and this runs as orangepi.
+[Unit]
+Description=lampOS controls (pai-controls)
+After=local-fs.target
+ConditionHost=lamp-4ace
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+ExecStart=/opt/pai/controls/e16ef23448578827603acd8471914a833aac6ba9169858f8fd854874a2c7ad01/pai-controls serve --config /opt/pai/controls/e16ef23448578827603acd8471914a833aac6ba9169858f8fd854874a2c7ad01/controls.json --pins /opt/pai/controls/e16ef23448578827603acd8471914a833aac6ba9169858f8fd854874a2c7ad01/controls-pins.json --bus-root /run/pai-bus --enable --touch
+Restart=on-failure
+RestartSec=5s
+SyslogIdentifier=pai-controls
+# Real-time round-robin at 30, above the voice's 20 (#2602): Controls' one loop also reads the privacy switch. At
+# ordinary priority it shared its core with the voice's real-time workers (Nine's ps on lamp-75c9, 21 Oct).
+# A coincident scheduling gap still needs measurement. Both touch and privacy-only loops rest for at least their
+# thread CPU work, without sleeping again for blocked time (health: slow_steps, longest_gap_us, long_gaps).
+# The kernel's real-time throttling stays as it is.
+CPUSchedulingPolicy=rr
+CPUSchedulingPriority=30
+# The strip child keeps RR 30 too: a hand must still be read while the voice is busy.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The touch strip's device claim (strip_worker::claim_root): a folder of the
+# service's own, never the world-writable /run/lock. Kept across a stop, so
+# calibrate-touch (run with the service stopped) takes the same claim.
+RuntimeDirectory=pai-controls
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

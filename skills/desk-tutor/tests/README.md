@@ -10,10 +10,10 @@ a trigger. A case says when the model calls it with `[[call_tool]]` in
 
 A replayed call is a fresh run each time. What the program does with a call
 while the last run is still under way (#1036, #1051: the look and the note
-again, the pose held again, nothing more lit) is tested in `lamp-skills`'
+again, the pose held again, nothing more lit) is tested in `pai-skills`'
 own tests, not in a case.
 
-What its call does is in `lamp-skills`' own tests:
+What its call does is in `pai-skills`' own tests:
 `a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps`
 calls a skill of Desk tutor's shape twice while the page is lit. Both calls
 are answered with the look and the note. The light is set once and given

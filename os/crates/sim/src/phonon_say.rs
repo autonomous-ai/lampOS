@@ -1,12 +1,12 @@
 //! Phonon in the stand-in voice (the virtual lamp's own voice when no key runs the real one): a line the
-//! stand-in is asked to say is made by `lamp-phonon` on its socket (docs/phonon.md, the same wire the real
+//! stand-in is asked to say is made by `pai-phonon` on its socket (docs/phonon.md, the same wire the real
 //! voice uses: one request line, then frames of 24 kHz samples), and its sound is put on `speaker1/play` in
 //! 10 ms blocks at the clock's pace, as the real voice writes it. The page's speaker (`page_audio.rs`) plays
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
-//! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! no relay key) or lamp-sim started its own `lamp-phonon` (phonon_run.rs: the native bundle, on by default).
-//! `LAMP_SIM_SPEAKER=silent` leaves it out: none of its sound goes to this computer or a page.
+//! Off unless `PAI_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
+//! no relay key) or pai-sim started its own `pai-phonon` (phonon_run.rs: the native bundle, on by default).
+//! `PAI_SIM_SPEAKER=silent` leaves it out: none of its sound goes to this computer or a page.
 //!
 //! In the container, where the stand-in is not heard, a line asked while Phonon is not up YET (it has never
 //! served: the model is still being fetched) is not said and the asker is told so ([`NOT_READY`]), never a silent
@@ -29,10 +29,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The socket of `lamp-phonon`: set, Phonon is the stand-in's voice when it is up.
-pub const SOCKET_ENVIRONMENT: &str = "LAMP_SIM_PHONON_SOCKET";
+/// The socket of `pai-phonon`: set, Phonon is the stand-in's voice when it is up.
+pub const SOCKET_ENVIRONMENT: &str = "PAI_SIM_PHONON_SOCKET";
 /// The voice's name (one of `pai_msgs::phonon::VOICES`); anything else, or none: the first, Freya.
-pub const VOICE_ENVIRONMENT: &str = "LAMP_SIM_PHONON_VOICE";
+pub const VOICE_ENVIRONMENT: &str = "PAI_SIM_PHONON_VOICE";
 /// Why a line is not said while the voice is still on its way.
 pub const NOT_READY: &str = "not ready: downloading the voice";
 /// Samples in a block: 10 ms at 24 kHz, as the real voice's blocks.
@@ -44,7 +44,7 @@ const FIRST_WITHIN: Duration = Duration::from_secs(5);
 /// How long one read of its answer may stall after that.
 const STALL: Duration = Duration::from_secs(4);
 
-/// The socket and voice to speak through: the container's, as its environment names them, else the one lamp-sim started. None when silent.
+/// The socket and voice to speak through: the container's, as its environment names them, else the one pai-sim started. None when silent.
 fn chosen(
     silent: bool,
     socket: Option<std::ffi::OsString>,
@@ -114,14 +114,14 @@ impl Phonon {
             }),
             Err(error) => {
                 eprintln!(
-                    "lamp-sim: Phonon cannot publish its sound ({error}); the stand-in speaks as before"
+                    "pai-sim: Phonon cannot publish its sound ({error}); the stand-in speaks as before"
                 );
                 None
             }
         }
     }
 
-    /// Whether the voice is still on its way: `lamp-phonon` has never served, and the container has not given it up.
+    /// Whether the voice is still on its way: `pai-phonon` has never served, and the container has not given it up.
     pub fn not_ready(&self) -> bool {
         if !self.waits || self.served.load(Ordering::Relaxed) {
             return false;
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(chosen(false, None, None, None), None);
     }
 
-    /// A stand-in for `lamp-phonon`: reads the request line, answers `reply`.
+    /// A stand-in for `pai-phonon`: reads the request line, answers `reply`.
     fn serving(socket: &std::path::Path, reply: Vec<u8>) -> std::thread::JoinHandle<String> {
         let listener = UnixListener::bind(socket).unwrap();
         std::thread::spawn(move || {

@@ -1,5 +1,5 @@
 //! A photo or a text the owner sent from the app (`attachments/arrived`,
-//! #7659, `LAMP_ATTACHMENTS`). `lamp-cloud` fetches it from the backend and
+//! #7659, `PAI_ATTACHMENTS`). `pai-cloud` fetches it from the backend and
 //! keeps it in [`AttachRef::DIR`]; this message says where, never what: a
 //! path, an id, a kind and a size, as [`crate::ImageRef`] says where a
 //! picture is. No bytes and no name go on the bus.
@@ -28,11 +28,11 @@ pub struct AttachRef {
 }
 
 impl AttachRef {
-    pub const TYPE: &str = "lamp_msgs/AttachRef";
+    pub const TYPE: &str = "pai_msgs/AttachRef";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "attachments/arrived";
-    /// The folder `lamp-cloud` keeps them in: tmpfs, so gone at a reboot.
-    pub const DIR: &str = "/run/lampos-attachments";
+    /// The folder `pai-cloud` keeps them in: tmpfs, so gone at a reboot.
+    pub const DIR: &str = "/run/pai-attachments";
     pub const PHOTO: &str = "photo";
     pub const TEXT: &str = "text";
     /// A photo: a JPEG the app already made small (a written look's own
@@ -109,7 +109,7 @@ mod tests {
 
     fn photo() -> AttachRef {
         AttachRef {
-            path: "/run/lampos-attachments/0123456789abcdef".into(),
+            path: "/run/pai-attachments/0123456789abcdef".into(),
             id: "0123456789abcdef".into(),
             kind: "photo".into(),
             mime: "image/jpeg".into(),
@@ -126,7 +126,7 @@ mod tests {
         let text = serde_json::to_string(&photo).unwrap();
         assert_eq!(
             text,
-            r#"{"path":"/run/lampos-attachments/0123456789abcdef","id":"0123456789abcdef","kind":"photo","mime":"image/jpeg","bytes":2048,"sent_at":1763000000000}"#
+            r#"{"path":"/run/pai-attachments/0123456789abcdef","id":"0123456789abcdef","kind":"photo","mime":"image/jpeg","bytes":2048,"sent_at":1763000000000}"#
         );
         assert_eq!(serde_json::from_str::<AttachRef>(&text).unwrap(), photo);
         let declaration = AttachRef::declaration();
@@ -143,7 +143,7 @@ mod tests {
         let bad = [
             AttachRef {
                 id: "0123456789ABCDEF".into(),
-                path: "/run/lampos-attachments/0123456789ABCDEF".into(),
+                path: "/run/pai-attachments/0123456789ABCDEF".into(),
                 ..photo()
             },
             AttachRef {
@@ -151,7 +151,7 @@ mod tests {
                 ..photo()
             },
             AttachRef {
-                path: "/run/lampos-attachments/fedcba9876543210".into(),
+                path: "/run/pai-attachments/fedcba9876543210".into(),
                 ..photo()
             },
             AttachRef {

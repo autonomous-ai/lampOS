@@ -1,4 +1,4 @@
-//! `LAMP_SERVICE_REDO` (the connector records plan, PR 1d): a write redone
+//! `PAI_SERVICE_REDO` (the connector records plan, PR 1d): a write redone
 //! from its record fills every saved detail, applies only the change, and
 //! still needs its read-back and a send; the records link both ways;
 //! a sent mail becomes a follow-up, a created event is refused, someone
@@ -457,7 +457,7 @@ fn names_no_draft_function(told: &str) {
 /// The tester's lamp, 11 Nov: a saved draft "changed" was saved again
 /// beside it. A saved draft's record keeps its id in Drafts (the save's
 /// `draft_id`) as its result id; a redo of it is refused, nothing prepared
-/// or linked. While lamp-services lists `update_draft` the refusal gives
+/// or linked. While pai-services lists `update_draft` the refusal gives
 /// that way; otherwise (draft edits not listed) it names
 /// no action the lamp doesn't have.
 #[test]
@@ -577,7 +577,7 @@ fn a_saved_draft_with_no_draft_id_is_refused() {
 }
 
 /// `from_record`'s description names a saved draft's change only when
-/// lamp-services' `tools.json` lists `update_draft`, and still fits the link's most.
+/// pai-services' `tools.json` lists `update_draft`, and still fits the link's most.
 #[test]
 fn the_field_names_draft_edits_only_when_listed() {
     assert!(DESCRIPTION.ends_with(TOLD_LAST));

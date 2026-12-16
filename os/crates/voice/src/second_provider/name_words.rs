@@ -1,5 +1,5 @@
-//! What the words of a line began with, beside lamp-name's hearing at its
-//! start, counted in the journal and nothing else (`LAMP_NAME_WORDS_SHADOW=on`,
+//! What the words of a line began with, beside pai-name's hearing at its
+//! start, counted in the journal and nothing else (`PAI_NAME_WORDS_SHADOW=on`,
 //! #9697). A shadow: no verdict reads it, and no word is written down.
 //!
 //! Why: on lamp-52e6's recording of 30 Nov, heylamp-7 heard 340 of 400
@@ -11,24 +11,24 @@
 //! counts it on a lamp. For each line the one rule judged that had a hearing
 //! at its start (from 0.3 s before its first sound to
 //! [`crate::attention::HEY_AT_THE_START_US`], 2.5 s, after it), one line:
-//! the hearing's band ([`Band`]: under lamp-name's bar, or at it), its
+//! the hearing's band ([`Band`]: under pai-name's bar, or at it), its
 //! score, what the words began with ([`Began`]), and whether the line was
 //! answered.
 
 /// The switch, in the second worker's environment: `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS_SHADOW";
+pub const ENVIRONMENT: &str = "PAI_NAME_WORDS_SHADOW";
 
 /// Whether the switch is on, from its value.
 pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// lamp-name's hearing at a line's start.
+/// pai-name's hearing at a line's start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Band {
-    /// Said on `name/near` only: 0.5 up to lamp-name's bar.
+    /// Said on `name/near` only: 0.5 up to pai-name's bar.
     Near,
-    /// Said on `name/heard`: at lamp-name's bar or over, today's call.
+    /// Said on `name/heard`: at pai-name's bar or over, today's call.
     Bar,
 }
 
@@ -156,9 +156,9 @@ static RAW: std::sync::Mutex<Option<(u64, Began)>> = std::sync::Mutex::new(None)
 
 /// Notes what `heard` began with for `request`: its own words as the speech
 /// to text wrote them, before a first word is made the name on a near
-/// hearing (`LAMP_NAME_NEAR`), before the name is put in for a line with no
+/// hearing (`PAI_NAME_NEAR`), before the name is put in for a line with no
 /// words, and before an earlier line's words are put before them. The count
-/// is of the words alone: a word mended by lamp-name's hearing is no second
+/// is of the words alone: a word mended by pai-name's hearing is no second
 /// sign beside that hearing (Reviewer 1 on #9714).
 pub fn raw(request: u64, heard: &str) {
     if let Ok(mut raw) = RAW.lock() {
@@ -175,7 +175,7 @@ pub fn raw_began(request: u64) -> Option<Began> {
         .map(|(_, began)| began)
 }
 
-/// The hearing at a line's start: lamp-name's own (`name/heard`, `named`, its
+/// The hearing at a line's start: pai-name's own (`name/heard`, `named`, its
 /// score) if it counted for the line's start, else its best near hearing
 /// there (`name/near`, `near`). None when it heard neither.
 pub fn hearing(named: Option<f32>, near: Option<f32>) -> Option<(Band, f32)> {
@@ -187,7 +187,7 @@ pub fn hearing(named: Option<f32>, near: Option<f32>) -> Option<(Band, f32)> {
 /// The journal's line for `request`: counts and a score, no words.
 pub fn line(request: u64, (band, score): (Band, f32), began: Began, answered: bool) -> String {
     format!(
-        "lamp-voice second: request {request}: name words shadow: band={} score={score:.3} began={} answered={} ({ENVIRONMENT})",
+        "pai-voice second: request {request}: name words shadow: band={} score={score:.3} began={} answered={} ({ENVIRONMENT})",
         band.as_str(),
         began.as_str(),
         if answered { "yes" } else { "no" },
@@ -263,7 +263,7 @@ mod tests {
                 began_with("Hey Lamp, call my wife"),
                 false
             ),
-            "lamp-voice second: request 7: name words shadow: band=near score=0.615 began=greeting_lamp answered=no (LAMP_NAME_WORDS_SHADOW)"
+            "pai-voice second: request 7: name words shadow: band=near score=0.615 began=greeting_lamp answered=no (PAI_NAME_WORDS_SHADOW)"
         );
         let said = line(
             8,
@@ -273,7 +273,7 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 8: name words shadow: band=bar score=1.000 began=greeting_another_name answered=yes (LAMP_NAME_WORDS_SHADOW)"
+            "pai-voice second: request 8: name words shadow: band=bar score=1.000 began=greeting_another_name answered=yes (PAI_NAME_WORDS_SHADOW)"
         );
         assert!(!said.to_lowercase().contains("lynn") && !said.contains("swordfish"));
     }

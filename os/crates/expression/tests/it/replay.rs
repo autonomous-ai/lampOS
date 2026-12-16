@@ -342,7 +342,7 @@ fn anchor_record() -> Value {
     payload.as_object_mut().unwrap().remove("kind");
     bus(
         "voice/timing",
-        "lamp_msgs/VoiceTiming",
+        "pai_msgs/VoiceTiming",
         payload,
         1,
         10_000,
@@ -354,8 +354,8 @@ fn anchor_record() -> Value {
 fn actual_bus_declarations_import_on_the_shared_anchor_not_private_header_clocks() {
     let files = Files::new();
     let legacy = files.write("legacy.jsonl", &[
-        json!({"topic":"voice/state","declaration":{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}}),
-        bus("voice/state", "lamp_msgs/VoiceState", json!({"state":"thinking"}), 98, 10_001, 9_999_999_999),
+        json!({"topic":"voice/state","declaration":{"type":"pai_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}}),
+        bus("voice/state", "pai_msgs/VoiceState", json!({"state":"thinking"}), 98, 10_001, 9_999_999_999),
     ]);
     let typed = files.write("timing.jsonl", &[anchor_record()]);
     let imported = replay::import_bus(&[legacy, typed], CLOCK).unwrap();
@@ -387,7 +387,7 @@ fn old_bus_recordings_require_an_explicit_clock_anchor() {
         "old.jsonl",
         &[bus(
             "voice/state",
-            "lamp_msgs/VoiceState",
+            "pai_msgs/VoiceState",
             json!({"state":"thinking"}),
             1,
             10_000,
@@ -414,7 +414,7 @@ fn duplicate_old_boots_and_dropped_bus_sequences_are_reported_not_resurrected() 
     let legacy = |sequence, wall| {
         bus(
             "voice/state",
-            "lamp_msgs/VoiceState",
+            "pai_msgs/VoiceState",
             json!({"state":"listening"}),
             sequence,
             wall,
@@ -480,17 +480,17 @@ fn bus_import_rejects_clock_conflicts_bad_declarations_encoding_and_wall_reversa
     let mut bad_base64 = anchor_record();
     bad_base64["payload_b64"] = "not+base64!?".into();
     let mut wrong_type = anchor_record();
-    wrong_type["header"]["type"] = "lamp_msgs/VoiceState".into();
+    wrong_type["header"]["type"] = "pai_msgs/VoiceState".into();
     let mut wrong_kind = anchor_record();
     wrong_kind["header"]["kind"] = "event".into();
     for (index, rows) in [
-        vec![anchor_record(),bus("voice/timing","lamp_msgs/VoiceTiming",unknown_clock,2,10_020,0)],
-        vec![json!({"topic":"voice/state","declaration":{"type":"lamp_msgs/JointState","version":1,"kind":"latest"}})],
+        vec![anchor_record(),bus("voice/timing","pai_msgs/VoiceTiming",unknown_clock,2,10_020,0)],
+        vec![json!({"topic":"voice/state","declaration":{"type":"pai_msgs/JointState","version":1,"kind":"latest"}})],
         vec![bad_base64],
         vec![wrong_type],
         vec![wrong_kind],
         vec![json!({"header":anchor_record()["header"]})],
-        vec![anchor_record(),bus("voice/state","lamp_msgs/VoiceState",json!({"state":"thinking"}),1,10_000,0),bus("voice/state","lamp_msgs/VoiceState",json!({"state":"listening"}),2,9_999,1)],
+        vec![anchor_record(),bus("voice/state","pai_msgs/VoiceState",json!({"state":"thinking"}),1,10_000,0),bus("voice/state","pai_msgs/VoiceState",json!({"state":"listening"}),2,9_999,1)],
     ].into_iter().enumerate() {
         let path = files.write(&format!("invalid-{index}.jsonl"), &rows);
         assert!(replay::import_bus(&[path],CLOCK).is_err(), "case {index}");
@@ -506,7 +506,7 @@ fn unsupported_bus_topics_are_reported_and_ties_keep_input_file_order() {
             anchor_record(),
             bus(
                 "voice/state",
-                "lamp_msgs/VoiceState",
+                "pai_msgs/VoiceState",
                 json!({"state":"listening"}),
                 1,
                 10_001,
@@ -514,7 +514,7 @@ fn unsupported_bus_topics_are_reported_and_ties_keep_input_file_order() {
             ),
             bus(
                 "battery/state",
-                "lamp_msgs/Battery",
+                "pai_msgs/Battery",
                 json!({"charge":1}),
                 1,
                 10_001,
@@ -526,7 +526,7 @@ fn unsupported_bus_topics_are_reported_and_ties_keep_input_file_order() {
         "b.jsonl",
         &[bus(
             "room/state",
-            "lamp_msgs/RoomState",
+            "pai_msgs/RoomState",
             json!({"state":"quiet"}),
             1,
             10_001,
@@ -553,7 +553,7 @@ fn earlier_legacy_wall_times_map_backwards_from_the_anchor_without_underflow() {
         &[
             bus(
                 "voice/state",
-                "lamp_msgs/VoiceState",
+                "pai_msgs/VoiceState",
                 json!({"state":"thinking"}),
                 1,
                 9_999,
@@ -591,7 +591,7 @@ fn bus_file_count_and_imported_time_horizon_are_bounded_before_replay() {
             anchor_record(),
             bus(
                 "voice/state",
-                "lamp_msgs/VoiceState",
+                "pai_msgs/VoiceState",
                 json!({"state":"thinking"}),
                 1,
                 10_000 + replay::MAX_DURATION_US / 1_000 + 1,
@@ -616,7 +616,7 @@ fn cli_import_and_replay_keep_stdout_as_jsonl_and_default_to_shadow() {
             anchor_record(),
             bus(
                 "light/command",
-                "lamp_msgs/Light",
+                "pai_msgs/Light",
                 json!({"on":true,"colour":"warm","level":3}),
                 1,
                 10_001,
@@ -624,7 +624,7 @@ fn cli_import_and_replay_keep_stdout_as_jsonl_and_default_to_shadow() {
             ),
         ],
     );
-    let imported = Command::new(env!("CARGO_BIN_EXE_lamp-expression"))
+    let imported = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
         .args(["import", "--clock-id", CLOCK])
         .arg(path)
         .output()
@@ -638,7 +638,7 @@ fn cli_import_and_replay_keep_stdout_as_jsonl_and_default_to_shadow() {
     let input = files.0.join("imported.jsonl");
     fs::write(&input, imported.stdout).unwrap();
     for enabled in [false, true] {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-expression"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-expression"));
         command.args([
             "replay",
             "--clock-id",

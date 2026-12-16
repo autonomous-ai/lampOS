@@ -11,7 +11,7 @@ publish.workspace = true
 # JSON record and the run's verdict out. It runs on the station, never on a
 # lamp, and opens no device.
 [[bin]]
-name = "lamp-station"
+name = "pai-station"
 path = "src/main.rs"
 
 [dependencies]

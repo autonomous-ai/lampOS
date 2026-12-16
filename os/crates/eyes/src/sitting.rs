@@ -1,16 +1,16 @@
-//! A sitting kept across a short restart of lamp-eyes (`docs/eyes.md`,
+//! A sitting kept across a short restart of pai-eyes (`docs/eyes.md`,
 //! "A sitting kept across a restart").
 //!
 //! `room/activity`'s `sitting_s` is counted in memory from the sitting's
 //! first face ([`crate::activity::Judge`]), on CLOCK_MONOTONIC, which runs on
 //! through a restart of the program and begins again only at a boot. Each
-//! update restarts lamp-eyes, so without this every nudge that waits on
+//! update restarts pai-eyes, so without this every nudge that waits on
 //! `sitting_s` (a sip of water after 30 minutes, rest your eyes after 45, a
 //! comfort break after 90) began its wait again at each update.
 //!
 //! The sitting is written to one small file, [`PATH`]: on tmpfs, made at
-//! boot by the product's tmpfiles (`deploy/product/lampos.conf`), so neither a
-//! stop nor a restart of lamp-eyes removes it and a reboot does. It holds the
+//! boot by the product's tmpfiles (`deploy/product/pai.conf`), so neither a
+//! stop nor a restart of pai-eyes removes it and a reboot does. It holds the
 //! boot, when it was written, when the sitting began, when and where its
 //! sitter's face was last seen, its baseline, and what was said: a box, a
 //! pitch and times, never a print, a yawn or a picture. It is taken back at
@@ -33,7 +33,7 @@ use std::{
 /// Where the product keeps the sitting: `lampos`'s folder, 0700, made at
 /// boot by the product's tmpfiles, apart from the eyes' runtime folder, which
 /// a restart empties (and whose frames must not outlive it).
-pub const PATH: &str = "/run/lampos-eyes-kept/sitting.json";
+pub const PATH: &str = "/run/pai-eyes-kept/sitting.json";
 /// While a sitting goes on, it is written again at most this often, so the
 /// file says the sitter was seen within this long; at once when it begins,
 /// ends or changes otherwise (its baseline, or what is said).
@@ -162,7 +162,7 @@ impl Keeper {
             Err(error) if !self.faulted => {
                 self.faulted = true;
                 eprintln!(
-                    "lamp-eyes: the sitting not kept in {}: {error}",
+                    "pai-eyes: the sitting not kept in {}: {error}",
                     self.file.display()
                 );
             }
@@ -179,20 +179,20 @@ pub fn at_start(now_us: u64) -> (Option<Keeper>, Option<Sitting>) {
     let file = PathBuf::from(PATH);
     let folder_there = file.parent().is_some_and(Path::is_dir);
     let Some(boot) = pai_bus::kernel_boot_id().filter(|_| folder_there) else {
-        eprintln!("lamp-eyes: a sitting is not kept across a restart: no {PATH} folder or boot id");
+        eprintln!("pai-eyes: a sitting is not kept across a restart: no {PATH} folder or boot id");
         return (None, None);
     };
     let keeper = Keeper::new(file, boot.to_owned());
     let kept = match keeper.read(now_us) {
         Ok(kept) => kept,
         Err(error) => {
-            eprintln!("lamp-eyes: the kept sitting not read: {error}");
+            eprintln!("pai-eyes: the kept sitting not read: {error}");
             None
         }
     };
     if let Some(sitting) = &kept {
         eprintln!(
-            "lamp-eyes: a sitting of {} s kept from before the restart, its sitter seen {} s ago: taken back if the first look finds them",
+            "pai-eyes: a sitting of {} s kept from before the restart, its sitter seen {} s ago: taken back if the first look finds them",
             now_us.saturating_sub(sitting.from_us) / 1_000_000,
             now_us.saturating_sub(sitting.last_face_us) / 1_000_000
         );

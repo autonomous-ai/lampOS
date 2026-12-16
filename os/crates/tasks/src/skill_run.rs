@@ -1,38 +1,38 @@
-//! A skill's `run` step (#8158): its script run by lamp-tasks itself, with
+//! A skill's `run` step (#8158): its script run by pai-tasks itself, with
 //! no agent and no Harness, in the fence a gateway agent's skill run gets
 //! (`crate::gateway::FENCE_TEXT`, #7133), so a made skill speaks within
 //! seconds rather than after an agent starts (43 to 53 s on lamp-c0a4).
 //!
-//! - **The hand-over**: lamp-skills' line is a task's
+//! - **The hand-over**: pai-skills' line is a task's
 //!   ([`crate::skill_task::HandOver`]) with `op` `skill_run`. It is checked
 //!   whole as a task's is, and its token minted from the owner's yes for the
-//!   folder as it is, exactly as a task's ([`answer`]): lamp-control names
+//!   folder as it is, exactly as a task's ([`answer`]): pai-control names
 //!   the skill's own grants and nothing else.
 //! - **Its fence** ([`DirectRunner`]): `unshare` with
 //!   [`crate::gateway::fence_args`] and [`fence_text`]: a user (root mapped),
 //!   network (only `lo`), mount and PID namespace of its own; a fresh
 //!   `/tmp`; every path of [`HIDDEN`] covered by an empty tmpfs, so nothing
-//!   of `/var` (every part's state, lamp-tasks' own among it), `/run` (every
-//!   part's socket, lamp-control's admin socket among them), `/home` or
+//!   of `/var` (every part's state, pai-tasks' own among it), `/run` (every
+//!   part's socket, pai-control's admin socket among them), `/home` or
 //!   `/opt` is there; only the skill's own folder, the run's own folder and
-//!   lamp-control's `control.sock` alone ([`CONTROL_EDITS`], `crate::skill_task::CONTROL_SOCKET`) are shown
+//!   pai-control's `control.sock` alone ([`CONTROL_EDITS`], `crate::skill_task::CONTROL_SOCKET`) are shown
 //!   again. The script then runs in a user namespace of its own (no
 //!   capability over these mounts), as the caller's uid, with an
 //!   environment of `PATH`, `HOME` (its run's folder), the socket, the SDK
-//!   and its one-run token only, read from a pipe. Never as lamp-skills,
+//!   and its one-run token only, read from a pipe. Never as pai-skills,
 //!   never with any of its rights.
 //! - **No fence** ([`Unfenced`]): in the virtual lamp's container alone,
 //!   where Docker refuses the fence's `unshare`, and only while that lamp
 //!   holds no relay key.
 //! - **`net`**: the way out a net task gets today, with the same check
 //!   (`crate::skill_task::Tokens::net_agreed`, [`NET_SWITCH`] on):
-//!   lamp-control agrees for the owner's kept yes naming it, or, with
-//!   `LAMP_MADE_CODE_ON_AT_ONCE` on (the product's), for a made skill's
+//!   pai-control agrees for the owner's kept yes naming it, or, with
+//!   `PAI_MADE_CODE_ON_AT_ONCE` on (the product's), for a made skill's
 //!   folder as it is with no yes (#8180, `pai_control::task_yes`). Its own
 //!   egress socket `skill-<run id>` ([`crate::egress::Grant`], the public
 //!   web on ports 80 and 443 only) on fd 5 of its fence, which
 //!   [`crate::gateway::FENCE_NET_EDITS`] relay to (`HTTPS_PROXY`
-//!   `127.0.0.1:3128`), lamp-tasks' relay alone shown again under `/opt`
+//!   `127.0.0.1:3128`), pai-tasks' relay alone shown again under `/opt`
 //!   ([`RELAY_EDITS`]). Not agreed: refused before any token. Keys are
 //!   never given ([`NO_KEYS_HERE`]).
 //! - **Its bounds**: its own cgroup ([`crate::run_cgroup`], #8180: a real
@@ -40,15 +40,15 @@
 //!   without it), and its own caps ([`CAPS_EDIT`]: [`SCRIPT_MEMORY_KB`] of
 //!   address space, [`SCRIPT_CPU_SECS`] of CPU, niceness [`SCRIPT_NICE`],
 //!   no core file, each process; [`SCRIPT_PROCESSES`] for the whole run),
-//!   never lamp-tasks' whole budget; [`RUN_WITHIN`] from
+//!   never pai-tasks' whole budget; [`RUN_WITHIN`] from
 //!   its start (its whole process group killed then), at most [`MOST_OUTPUT`] bytes of output (none of it
 //!   kept or journaled: past it, the run is ended), one at a time across
-//!   the lamp (beside, never behind, an agent's task). lamp-skills never
+//!   the lamp (beside, never behind, an agent's task). pai-skills never
 //!   hands a failed one over again for that trigger.
-//! - **Success**: the script exited 0 within its bound, and lamp-control
+//! - **Success**: the script exited 0 within its bound, and pai-control
 //!   says at least one of its run's `say`s was said whole (the admin
 //!   `end`'s `said`, `crate::skill_task::Tokens::end_said`). Anything else
-//!   is `run_failed` with the reason, for lamp-skills to journal (and, for a
+//!   is `run_failed` with the reason, for pai-skills to journal (and, for a
 //!   run the person's words started, to say its one fixed line).
 use crate::protocol::refusal;
 use crate::skill_task::{
@@ -69,11 +69,11 @@ pub const RUN_WITHIN: Duration = Duration::from_secs(30);
 /// The most bytes a run step's script may write (stdout and stderr
 /// together) before it is ended. None of it is kept.
 pub const MOST_OUTPUT: usize = 64 * 1024;
-/// Where lamp-tasks makes each run's own folder (`run-<run id>`), under its
+/// Where pai-tasks makes each run's own folder (`run-<run id>`), under its
 /// own state folder; hidden from the run with all of `/var`.
-pub const PROJECT: &str = "/var/lib/lampos-tasks/runs";
+pub const PROJECT: &str = "/var/lib/pai-tasks/runs";
 /// What a run step's fence covers with an empty tmpfs (those that are
-/// there): lamp-tasks.service's namespace shows all of these, where the
+/// there): pai-tasks.service's namespace shows all of these, where the
 /// gateway's showed none. The skill's folder, the run's folder and
 /// `crate::skill_task::CONTROL_SOCKET` alone are shown again.
 pub const HIDDEN: [&str; 8] = [
@@ -81,10 +81,10 @@ pub const HIDDEN: [&str; 8] = [
 ];
 /// The program the fence is started with.
 pub const UNSHARE: &str = "/usr/bin/unshare";
-/// What lamp-tasks says of a run step whose script ended well but said
+/// What pai-tasks says of a run step whose script ended well but said
 /// nothing aloud.
 pub const SAID_NOTHING: &str = "its script ended well but nothing it asked lamp.say for was said";
-/// What a run step granted `net` is told when lamp-control doesn't agree
+/// What a run step granted `net` is told when pai-control doesn't agree
 /// to net for its folder as it is: a net task's words.
 pub const NO_NET_YES: &str = "the owner's yes for this skill's folder as it is doesn't name net, so its run doesn't reach the internet";
 /// What a run step whose skill names keys is told: none is given.
@@ -94,30 +94,32 @@ pub const NO_KEYS_HERE: &str =
 pub const OFF: &str = "a skill's run steps are not run on this lamp";
 
 /// What [`fence_text`] changes in the gateway's fence, each found exactly
-/// once (a test holds it): lamp-control's `control.sock` bound to a staging
+/// once (a test holds it): pai-control's `control.sock` bound to a staging
 /// file in the fresh `/tmp` before anything is hidden, and moved back,
-/// alone, into an otherwise empty `/run/lampos-control` once the hidden
-/// paths are covered (`$so` is under `/run`). Nothing else of the fence
+/// alone, into an otherwise empty `/run/pai-control` once the hidden
+/// paths are covered (`$so` is under `/run`). Only this socket gets a
+/// second name for previously installed scripts. Nothing else of the fence
 /// changes.
 pub const CONTROL_EDITS: [(&str, &str); 2] = [
     (
         "mount -n --bind \"$k\" \"$t2\" || no \"the skill's folder\"\n",
         concat!(
             "mount -n --bind \"$k\" \"$t2\" || no \"the skill's folder\"\n",
-            "t3=$(mktemp /tmp/lampos-sock.XXXXXX) && mount -n --bind \"$so\" \"$t3\" || no \"lamp-control's socket\"\n",
+            "t3=$(mktemp /tmp/lampos-sock.XXXXXX) && mount -n --bind \"$so\" \"$t3\" || no \"pai-control's socket\"\n",
         ),
     ),
     (
         "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         concat!(
-            "mkdir -p \"${so%/*}\" && touch \"$so\" && mount -n --move \"$t3\" \"$so\" && rm -f \"$t3\" || no \"lamp-control's socket back\"\n",
+            "mkdir -p \"${so%/*}\" && touch \"$so\" && mount -n --move \"$t3\" \"$so\" && rm -f \"$t3\" || no \"pai-control's socket back\"\n",
+            "mkdir /run/lampos-control && ln -s \"$so\" /run/lampos-control/control.sock || no \"legacy control socket\"\n",
             "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         ),
     ),
 ];
 
 /// What [`fence_text`] changes too for a run granted `net`, the same way
-/// as [`CONTROL_EDITS`]: lamp-tasks' own program
+/// as [`CONTROL_EDITS`]: pai-tasks' own program
 /// ([`crate::gateway::RELAY`], which [`crate::gateway::FENCE_NET_EDITS`]
 /// start the run's relay with) bound to a staging file before `/opt` is
 /// hidden, and moved back alone once it is. Nothing else of `/opt` is
@@ -127,13 +129,13 @@ pub const RELAY_EDITS: [(&str, &str); 2] = [
         "mount -n --bind \"$k\" \"$t2\" || no \"the skill's folder\"\n",
         concat!(
             "mount -n --bind \"$k\" \"$t2\" || no \"the skill's folder\"\n",
-            "t4=$(mktemp /tmp/lampos-relay.XXXXXX) && mount -n --bind /opt/lampOS/tasks/current/lamp-tasks \"$t4\" || no \"lamp-tasks' relay\"\n",
+            "t4=$(mktemp /tmp/lampos-relay.XXXXXX) && mount -n --bind /opt/pai/tasks/current/pai-tasks \"$t4\" || no \"pai-tasks' relay\"\n",
         ),
     ),
     (
         "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         concat!(
-            "mkdir -p /opt/lampOS/tasks/current && touch /opt/lampOS/tasks/current/lamp-tasks && mount -n --move \"$t4\" /opt/lampOS/tasks/current/lamp-tasks && rm -f \"$t4\" || no \"lamp-tasks' relay back\"\n",
+            "mkdir -p /opt/pai/tasks/current && touch /opt/pai/tasks/current/pai-tasks && mount -n --move \"$t4\" /opt/pai/tasks/current/pai-tasks && rm -f \"$t4\" || no \"pai-tasks' relay back\"\n",
             "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         ),
     ),
@@ -150,7 +152,7 @@ pub const SCRIPT_MEMORY_KB: u64 = 768 * 1024;
 /// gateways keep only their low priority); past it the kernel ends it.
 pub const SCRIPT_CPU_SECS: u64 = 30;
 /// The script's niceness (`nice -n`): a gateway agent's unit's `Nice=10`,
-/// so a busy script yields the CPU to the voice and lamp-tasks' own work.
+/// so a busy script yields the CPU to the voice and pai-tasks' own work.
 pub const SCRIPT_NICE: u32 = 10;
 
 /// The most processes and threads the whole run may hold at once
@@ -171,10 +173,10 @@ pub const SCRIPT_PROCESSES: u64 = 64;
 /// fence's `/bin/sh` is dash on a lamp, whose flag for it is `-p` where
 /// bash's is `-u`. It is set in the fence's own user namespace, just before
 /// the script's nested one is made, so the kernel counts it per namespace
-/// (Linux 5.14 and later): the run's own processes, never lamp-tasks' or
+/// (Linux 5.14 and later): the run's own processes, never pai-tasks' or
 /// any other of `lampos`'s. These are a second line of defence: the run's
 /// real total is its own cgroup's (`crate::run_cgroup`, #8180:
-/// `memory.max`, `cpu.max` and `pids.max` in lamp-tasks.service's
+/// `memory.max`, `cpu.max` and `pids.max` in pai-tasks.service's
 /// delegated cgroup).
 pub const CAPS_EDIT: (&str, &str) = (
     "\nexec unshare --user --map-user=\"$u\"",
@@ -227,24 +229,24 @@ pub fn fence_args(grant: &crate::skill_start::Grant, hidden: &[&Path]) -> Vec<st
 pub const PLACE_FDS: &str = "exec 3<&0 4>&1 0</dev/null 1>&2; exec \"$0\" \"$@\"";
 
 /// `off`: a run step's script runs with no fence ([`Unfenced`]).
-pub const FENCE_SWITCH: &str = "LAMP_TASKS_RUN_FENCE";
+pub const FENCE_SWITCH: &str = "PAI_TASKS_RUN_FENCE";
 /// Beside [`FENCE_SWITCH`]: the virtual lamp's voice keys file.
-pub const KEY_FILE_ENV: &str = "LAMP_TASKS_RUN_KEY_FILE";
+pub const KEY_FILE_ENV: &str = "PAI_TASKS_RUN_KEY_FILE";
 /// `1` in the virtual lamp's image, never set on a lamp.
 pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
 /// Why a run step with no fence is refused on a lamp holding a relay key.
 pub const KEY_HELD: &str = "this virtual lamp holds a relay key, and a skill's script without its fence could read it, so its run steps are off";
 /// Why it is refused when [`KEY_FILE_ENV`] names no file to look at.
 pub const KEY_NOT_NAMED: &str =
-    "LAMP_TASKS_RUN_KEY_FILE names no keys file, so no run step runs without its fence";
+    "PAI_TASKS_RUN_KEY_FILE names no keys file, so no run step runs without its fence";
 /// What a variable that carries a relay key is named: the voice's
-/// (`lamp-sim`'s) and the forwarder's.
-const KEY_VARIABLES: [&str; 2] = ["LAMPOS_VOICE_", "LAMP_RELAY_KEY"];
+/// (`pai-sim`'s) and the forwarder's.
+const KEY_VARIABLES: [&str; 2] = ["LAMPOS_VOICE_", "PAI_RELAY_KEY"];
 
 /// A run step with no namespace fence, for the virtual lamp in a container
 /// alone (docs/tasks.md): Docker's default rules refuse the fence's
 /// `unshare`, and the container is then the boundary. Its script runs as
-/// lamp-tasks' own user and reaches whatever that user does in the
+/// pai-tasks' own user and reaches whatever that user does in the
 /// container, the network included; it keeps its one-run token, its clean
 /// environment, its memory, CPU time and niceness caps, its 30 s and its
 /// output cap. No process cap (`RLIMIT_NPROC` would count the whole
@@ -263,8 +265,8 @@ pub struct Unfenced {
 pub const UNFENCED_TEXT: &str = concat!(
     "ulimit -c 0 && ulimit -v 786432 && ulimit -t 30 || { echo \"the script's caps were not set\" >&2; exit 1; }\n",
     "cd \"$1\" || exit 1\n",
-    "exec nice -n 10 env -i PATH=\"$SCRIPT_PATH\" HOME=\"$1\" LAMP_CONTROL_SOCKET=\"$2\" PYTHONPATH=\"$3\" ",
-    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export LAMP_CONTROL_TOKEN=\"$t\"; ",
+    "exec nice -n 10 env -i PATH=\"$SCRIPT_PATH\" HOME=\"$1\" PAI_CONTROL_SOCKET=\"$2\" PYTHONPATH=\"$3\" ",
+    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export PAI_CONTROL_TOKEN=\"$t\"; export LAMP_CONTROL_SOCKET=$PAI_CONTROL_SOCKET LAMP_CONTROL_TOKEN=$PAI_CONTROL_TOKEN; ",
     "printf \"started\\n\" >&4 || exit 1; exec 4>&-; exec \"$@\"' run \"$4\" \"$5\"\n",
 );
 
@@ -284,9 +286,9 @@ impl Unfenced {
     /// [`Unfenced::asked`] of this process's environment.
     pub fn from_env() -> Option<Self> {
         Self::asked(
-            std::env::var(FENCE_SWITCH).ok().as_deref(),
-            std::env::var(CONTAINER_ENV).ok().as_deref(),
-            std::env::var_os(KEY_FILE_ENV),
+            pai_env::var(FENCE_SWITCH).ok().as_deref(),
+            pai_env::var(CONTAINER_ENV).ok().as_deref(),
+            pai_env::var_os(KEY_FILE_ENV),
         )
     }
 
@@ -429,7 +431,7 @@ impl DirectRunner {
     ) -> Result<(crate::egress::Served, std::os::fd::OwnedFd), String> {
         let refused = |why: String| Err(crate::skill_task::net_refused(&why));
         let Some(grant) = &self.egress else {
-            return refused(format!("{NET_SWITCH} is off in lamp-tasks"));
+            return refused(format!("{NET_SWITCH} is off in pai-tasks"));
         };
         let socket = format!("{RUN_FOLDER_PREFIX}{}", run.run);
         let served = match grant.open(&socket, until) {
@@ -448,7 +450,7 @@ impl DirectRunner {
             }
         };
         eprintln!(
-            "[lamp-tasks] skill run {}: granted net: its egress socket {socket}.sock made, its fence relays to it alone",
+            "[pai-tasks] skill run {}: granted net: its egress socket {socket}.sock made, its fence relays to it alone",
             run.run
         );
         Ok((served, fd))
@@ -658,7 +660,7 @@ impl Runner for DirectRunner {
         let at = *started_at.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(at) = at {
             eprintln!(
-                "[lamp-tasks] skill run {}: its script started {} ms into its run",
+                "[pai-tasks] skill run {}: its script started {} ms into its run",
                 run.run,
                 at.as_millis()
             );
@@ -698,10 +700,10 @@ impl Runner for DirectRunner {
     }
 }
 
-/// lamp-tasks' answer to a `run` step's hand-over, `hand` checked: its
+/// pai-tasks' answer to a `run` step's hand-over, `hand` checked: its
 /// token minted as a task's, held to exactly the skill's grants (`net`
-/// only as lamp-control agrees, as a net task's: the owner's yes naming
-/// it, or a made skill's with `LAMP_MADE_CODE_ON_AT_ONCE` on, #8180), the script
+/// only as pai-control agrees, as a net task's: the owner's yes naming
+/// it, or a made skill's with `PAI_MADE_CODE_ON_AT_ONCE` on, #8180), the script
 /// run through `runner` within [`RUN_WITHIN`], the token ended and its
 /// said count read ([`Tokens::end_said`]): `{"ok":true,"id":0,"said":N}`
 /// for a run that ended well and said something; one a cancel stopped
@@ -715,7 +717,7 @@ pub fn answer(
     if keys_named {
         return refusal("bad_request", NO_KEYS_HERE);
     }
-    // `net` gets its way out only with lamp-control agreeing for this
+    // `net` gets its way out only with pai-control agreeing for this
     // folder as it is, as a net task's: the owner's yes naming it, or a
     // made skill under its separate policy (#8180). Refusal prevents token creation.
     let net = hand.grants.iter().any(|grant| grant == NET_GRANT);
@@ -724,13 +726,13 @@ pub fn answer(
     }
     let handed = Instant::now();
     let run_id = crate::skill_task::run_id();
-    // Asked for the owner's named ask (#8475): lamp-control marks the run.
+    // Asked for the owner's named ask (#8475): pai-control marks the run.
     let minted = match tokens.mint_for(&hand.skill, &run_id, hand.asked_aloud) {
         Ok(minted) => minted,
         Err(why) => return refusal("no_token", &why),
     };
-    // The token names lamp-control's grants, never `net`, which is
-    // lamp-tasks' own.
+    // The token names pai-control's grants, never `net`, which is
+    // pai-tasks' own.
     let asked: std::collections::BTreeSet<&String> = hand
         .grants
         .iter()
@@ -754,7 +756,7 @@ pub fn answer(
     run.net = net;
     drop(minted);
     eprintln!(
-        "[lamp-tasks] skill run {run_id}: {} handed over, token minted in {} ms",
+        "[pai-tasks] skill run {run_id}: {} handed over, token minted in {} ms",
         hand.skill,
         handed.elapsed().as_millis()
     );
@@ -764,7 +766,7 @@ pub fn answer(
     // own, what a ROW reads (#8158's latency).
     if let Ok(into_run) = &ran {
         eprintln!(
-            "[lamp-tasks] skill run {run_id}: hand-over to script start {} ms",
+            "[pai-tasks] skill run {run_id}: hand-over to script start {} ms",
             to_runner.as_millis() as u64 + into_run
         );
     }
@@ -776,7 +778,7 @@ pub fn answer(
     let stopped = run.cancelled();
     crate::skill_task::tell_run_ended(&hand.skill, &run_id, ran.is_ok() && said > Some(0));
     eprintln!(
-        "[lamp-tasks] skill run {run_id}: ended in {} ms, {}, said {}",
+        "[pai-tasks] skill run {run_id}: ended in {} ms, {}, said {}",
         handed.elapsed().as_millis(),
         match &ran {
             Ok(_) => "its script exited 0".to_owned(),
@@ -790,7 +792,7 @@ pub fn answer(
         (Ok(_), Some(_)) => refusal("run_failed", SAID_NOTHING),
         (Ok(_), None) => refusal(
             "run_failed",
-            "its script ended well but lamp-control couldn't say whether anything was said",
+            "its script ended well but pai-control couldn't say whether anything was said",
         ),
         (Err(why), _) if !began => refusal("not_started", &why),
         (Err(why), _) => refusal("run_failed", &why),

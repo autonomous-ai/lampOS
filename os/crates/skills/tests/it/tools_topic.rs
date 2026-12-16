@@ -31,11 +31,11 @@ fn the_tools_file_is_said_at_the_start_and_an_old_holds_file_removed() {
     fs::write(root.join("tools/holds.json"), "{}").unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let _child = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env_clear()
-            .env("LAMP_SKILLS_ANY_ASKER", "on")
-            .env("LAMP_SKILLS_ASK", "skip")
-            .env("LAMP_SKILLS_DAILY_FILE", root.join("state/daily.json"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
+            .env("PAI_SKILLS_ASK", "skip")
+            .env("PAI_SKILLS_DAILY_FILE", root.join("state/daily.json"))
             .arg("--trust-clock")
             .args(["--zone", "UTC", "--boot-id", "tools-host"])
             .arg("--dir")

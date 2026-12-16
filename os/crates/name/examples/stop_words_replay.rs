@@ -1,5 +1,5 @@
 //! Offline: played "Stop." lines over the lamp's own voice, heard by
-//! `lamp-name`'s stop model on each stage of the echo canceller (#828, the
+//! `pai-name`'s stop model on each stage of the echo canceller (#828, the
 //! Stop words row). It runs only when named, on this machine's files: it
 //! opens no device and no connection, and the sound never leaves the Mac.
 //!
@@ -11,7 +11,7 @@
 //!
 //! - `MODELS_DIR` holds the three name models and `stop.onnx`, with `stop.onnx`
 //!   checked against its pinned SHA-256.
-//! - A `BUNDLE` is a `lamp-audio replay-aec … --linear-output` output (its
+//! - A `BUNDLE` is a `pai-audio replay-aec … --linear-output` output (its
 //!   `operations.jsonl` and `segment-001-<source>.wav`), or a recording that
 //!   tool reads (`events.jsonl`, `capture-audio/`, `render-audio/`), as a
 //!   folder or a `.tar`. A recording is replayed first with `--lamp-audio`,
@@ -26,10 +26,10 @@
 //!   lists the requests played too); a line without one is a stop line.
 //!
 //! For each source, `pre_aec` (the microphone before the canceller, what
-//! `LAMP_STOP_WORDS_SOURCE=raw` takes), `aec_linear` (the canceller's linear
+//! `PAI_STOP_WORDS_SOURCE=raw` takes), `aec_linear` (the canceller's linear
 //! stage, `linear`; 64 samples, 4 ms, ahead of the others) and `aec_only`
 //! (its output, `processed`, what `mic2/audio` carries and the lamp's
-//! `lamp-name` hears), the same whole replay is given to the product's own
+//! `pai-name` hears), the same whole replay is given to the product's own
 //! listener 20 ms at a time: `Hearer` with the stop model, under `Quiet`
 //! as the product unit runs it, and `Stops` at each bar,
 //! with its 1 s hold-off. A stop is at the time the lamp read the newest
@@ -58,7 +58,7 @@ type Result<T> = std::result::Result<T, String>;
 
 /// The canceller's stages, in the order they come from the microphone.
 const SOURCES: [&str; 3] = ["pre_aec", "aec_linear", "aec_only"];
-/// 20 ms, as the voice puts it on the bus and `lamp-name check` gives it.
+/// 20 ms, as the voice puts it on the bus and `pai-name check` gives it.
 const BLOCK: usize = 320;
 const RATE: u64 = 16_000;
 /// A stop this near before a line's start is not counted false.
@@ -281,7 +281,7 @@ fn find(root: &Path, is: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     None
 }
 
-/// `lamp-audio replay-aec RECORDING OUT --linear-output`, run from the
+/// `pai-audio replay-aec RECORDING OUT --linear-output`, run from the
 /// workspace: it writes only to a fresh leaf under the workspace's
 /// `artifacts/`.
 fn replay_recording(recording: &Path, options: &Options, scratch: &mut Scratch) -> Result<PathBuf> {
@@ -312,7 +312,7 @@ fn replay_recording(recording: &Path, options: &Options, scratch: &mut Scratch) 
         .map_err(|error| format!("{}: {error}", lamp_audio.display()))?;
     if !done.status.success() {
         return Err(format!(
-            "lamp-audio replay-aec {} failed ({}):\n{}",
+            "pai-audio replay-aec {} failed ({}):\n{}",
             recording.display(),
             done.status,
             String::from_utf8_lossy(&done.stderr).trim_end()
@@ -432,7 +432,7 @@ fn hear_bundle<M: Models>(quiet: &mut Quiet<M>, bundle: &Bundle) -> Result<Heard
     })
 }
 
-/// The stop model's score at each step, as `lamp-name` gives it sound,
+/// The stop model's score at each step, as `pai-name` gives it sound,
 /// each at the time the lamp read the step's newest sample.
 fn scores<M: Models>(
     quiet: &mut Quiet<M>,
@@ -698,7 +698,7 @@ mod tests {
         samples
     }
 
-    /// A replay folder as `lamp-audio replay-aec --linear-output` writes
+    /// A replay folder as `pai-audio replay-aec --linear-output` writes
     /// what this reads; one folder per test, by its own prefix.
     fn bundle(test: &str, sources: &[(&str, Vec<i16>)], plays: &str) -> (Scratch, Bundle) {
         let mut scratch = Scratch::default();

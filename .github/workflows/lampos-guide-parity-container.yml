@@ -11,8 +11,19 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'sdk/**'
-      - 'os/sdk/**'
+      - 'sdk/guide/tutorials/**'
+      - 'sdk/examples/**'
+      - 'sdk/python/src/**'
+      - 'sdk/python/vendor/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/setup.py'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
+      - 'os/crates/tasks/script-helper/**'
+      - 'os/tools/sim-control/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       # The virtual lamp itself (lamp-sim): #10272 changed it, this check never ran, and every train after it failed
@@ -68,13 +79,13 @@ jobs:
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).
           LAMP_SIM_SPEAKER=silent nohup bash os/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
           python - <<'EOF'
-          import sys, time, lamp
+          import sys, time, pai
           for _ in range(120):
               try:
-                  with lamp.connect("127.0.0.1:8765", timeout=3) as here:
+                  with pai.connect("127.0.0.1:8765", timeout=3) as here:
                       if {"body/joint_states", "light/state", "voice/state"} <= {t["topic"] for t in here.topics()}:
                           sys.exit(0)
-              except lamp.LampError:
+              except pai.LampError:
                   pass
               time.sleep(1)
           sys.exit("the virtual lamp did not come up in two minutes")

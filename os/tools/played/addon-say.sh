@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # An add-on's quoted say on a lamp (#2530 part 2c, #2675; docs/addons.md): the voice's side of a say the judge and
-# the policy kept. It asks the say service for one quoted line, as lamp-skills does for a kept say, on the second
-# route with LAMP_ADDON_SAY=on, and compares the words the lamp said with the kept text. Run from the played kit:
+# the policy kept. It asks the say service for one quoted line, as pai-skills does for a kept say, on the second
+# route with PAI_ADDON_SAY=on, and compares the words the lamp said with the kept text. Run from the played kit:
 #
 #   LAMP_HOST=<lamp> os/tools/played/addon-say.sh LABEL ["the kept text"]
 #
-# - The switch: a /run drop-in on lamp-voice (zz-addon-say-check.conf, Environment=LAMP_ADDON_SAY=on), the voice
+# - The switch: a /run drop-in on pai-voice (zz-addon-say-check.conf, Environment=PAI_ADDON_SAY=on), the voice
 #   restarted with it; on any exit the drop-in is removed and the voice restarted without it. Nothing else changes.
 # - The say: {"skill":"addon-say-check","quoted":TEXT} on the voice's say socket, and its outcome (spoken, dropped,
 #   expired or refused, with why).
@@ -22,7 +22,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
 OUT=${PLAYED_OUT:-$HOME/lamp-played}/scenarios
 WAIT=${ADDON_SAY_WAIT:-90}
-DROPIN=/run/systemd/system/lamp-voice.service.d/zz-addon-say-check.conf
+DROPIN=/run/systemd/system/pai-voice.service.d/zz-addon-say-check.conf
 LABEL=${1:-}
 TEXT=${2:-The rain should stop by four this afternoon.}
 
@@ -46,23 +46,23 @@ fi
 lamp() { "$LAMP_SSH" "$@" </dev/null; }
 
 # The voice as it runs: active, on the second route, with the say service.
-env=$(lamp 'systemctl show -p ActiveState -p Environment lamp-voice') || { echo "addon-say.sh: no answer from the lamp" >&2; exit 3; }
-[[ $env == *ActiveState=active* ]] || { echo "addon-say.sh: lamp-voice is not active; nothing changed" >&2; exit 3; }
-[[ $env == *LAMP_VOICE_ROUTE=second* ]] || { echo "addon-say.sh: lamp-voice is not on the second route; nothing changed" >&2; exit 3; }
-[[ $env == *LAMP_SAY=on* ]] || { echo "addon-say.sh: lamp-voice's say service is off (LAMP_SAY); nothing changed" >&2; exit 3; }
-[[ $env == *LAMP_ADDON_SAY=* ]] && { echo "addon-say.sh: LAMP_ADDON_SAY is already set on lamp-voice; nothing changed" >&2; exit 3; }
-socket=$(sed -n 's/.*LAMP_SAY_SOCKET=\([^ ]*\).*/\1/p' <<<"$env")
-socket=${socket:-/run/lampos-say/say.sock}
+env=$(lamp 'systemctl show -p ActiveState -p Environment pai-voice') || { echo "addon-say.sh: no answer from the lamp" >&2; exit 3; }
+[[ $env == *ActiveState=active* ]] || { echo "addon-say.sh: pai-voice is not active; nothing changed" >&2; exit 3; }
+[[ $env == *PAI_VOICE_ROUTE=second* ]] || { echo "addon-say.sh: pai-voice is not on the second route; nothing changed" >&2; exit 3; }
+[[ $env == *PAI_SAY=on* ]] || { echo "addon-say.sh: pai-voice's say service is off (PAI_SAY); nothing changed" >&2; exit 3; }
+[[ $env == *PAI_ADDON_SAY=* ]] && { echo "addon-say.sh: PAI_ADDON_SAY is already set on pai-voice; nothing changed" >&2; exit 3; }
+socket=$(sed -n 's/.*PAI_SAY_SOCKET=\([^ ]*\).*/\1/p' <<<"$env")
+socket=${socket:-/run/pai-say/say.sock}
 
 put_back() {
-  lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice" \
-    && echo "addon-say.sh: drop-in removed, lamp-voice restarted without it" \
-    || echo "addon-say.sh: putting lamp-voice back FAILED: remove $DROPIN, daemon-reload and restart lamp-voice by hand" >&2
+  lamp "sudo -n rm -f $DROPIN && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice" \
+    && echo "addon-say.sh: drop-in removed, pai-voice restarted without it" \
+    || echo "addon-say.sh: putting pai-voice back FAILED: remove $DROPIN, daemon-reload and restart pai-voice by hand" >&2
 }
 trap put_back EXIT
-lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\nEnvironment=LAMP_ADDON_SAY=on\n' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice" \
+lamp "sudo -n mkdir -p ${DROPIN%/*} && printf '[Service]\nEnvironment=PAI_ADDON_SAY=on\n' | sudo -n tee $DROPIN >/dev/null && sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice" \
   || { echo "addon-say.sh: the drop-in could not be put on (sudo -n)" >&2; exit 4; }
-echo "addon-say.sh: lamp-voice restarted with LAMP_ADDON_SAY=on"
+echo "addon-say.sh: pai-voice restarted with PAI_ADDON_SAY=on"
 
 # Ready: the socket there again, then a settle for the voice's own first steps.
 for _ in $(seq 60); do
@@ -88,7 +88,7 @@ sleep 2
 mkdir -p "$OUT"
 events=$(mktemp)
 trap 'rm -f "$events"; put_back' EXIT
-lamp 'S=$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/lampOS/voice/sessions/$S/metadata/events-*.jsonl"' >"$events"
+lamp 'S=$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/pai/voice/sessions/$S/metadata/events-*.jsonl"' >"$events"
 
 report=$(python3 - "$start" "$TEXT" "$outcome" "$events" <<'PY'
 import json, re, sys

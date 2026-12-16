@@ -30,7 +30,7 @@ Use `pai_robot_file::RobotFile::read_robot(dir)` to check the pair and the
 directory name against the id (lowercase ASCII letters, digits, hyphen and
 underscore, starting with a letter or digit). `read(path)` takes the path
 to a relocated TOML file and reads its sibling. `installed()` reads
-`/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md`. Only a legacy
+`/etc/pai/robot.toml` and `/etc/pai/ROBOT.md`. Only a legacy
 installation missing both returns None. An incomplete pair fails.
 Use `parse(toml, words)` for already bounded inputs. The returned
 `words` preserves the exact text. The old `describe` key is rejected.
@@ -56,9 +56,9 @@ default = "codex"
 ```
 
 The choices are `codex`, `claude`, `hermes` and `openclaw`. This table creates
-no part marker and installs no software. At startup, lamp-tasks reads the
+no part marker and installs no software. At startup, pai-tasks reads the
 installed file. It honors an available agent chosen in the app first, then
 the robot preference if eligible, then the existing build order. If the
 file is missing or unreadable, the build order still applies after the app
-choice. Lamp omits this table and keeps Hermes first. Restart lamp-tasks
+choice. Lamp omits this table and keeps Hermes first. Restart pai-tasks
 after changing the file.

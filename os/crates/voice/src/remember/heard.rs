@@ -1,5 +1,5 @@
 //! A kept fact as it was heard (#2176, row 10), with
-//! `LAMP_MEMORY_KEEP_HEARD=on`.
+//! `PAI_MEMORY_KEEP_HEARD=on`.
 //!
 //! The model writes the sentence `remember` keeps, and nothing checked it
 //! against what was said: on lamp-06c1 on 20 Oct "please remember that my
@@ -32,7 +32,7 @@ use std::{sync::OnceLock, time::Instant};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Only the exact value `on`. Off, `remember` keeps the model's text.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_HEARD";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_KEEP_HEARD";
 static ON: OnceLock<bool> = OnceLock::new();
 
 /// The memory's own cap on a kept text (`pai_memory::store::TEXT_BYTES`).
@@ -53,7 +53,7 @@ pub fn on() -> bool {
     if ON_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -68,7 +68,7 @@ pub(crate) fn set_on_for_test(on: bool) {
 /// "your last turn" ([`done_last_turn`]). And a done forget's yes backs the
 /// "Forgotten." its turn says, so the action-claim check never asks it
 /// again (`second_provider`, lamp-06c1 req 467). Off, both as before.
-pub const DONE_YES_AGAIN_ENVIRONMENT: &str = "LAMP_MEMORY_DONE_YES_AGAIN";
+pub const DONE_YES_AGAIN_ENVIRONMENT: &str = "PAI_MEMORY_DONE_YES_AGAIN";
 static DONE_YES_AGAIN: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -88,7 +88,7 @@ pub fn done_yes_again_on() -> bool {
         return true;
     }
     *DONE_YES_AGAIN
-        .get_or_init(|| std::env::var(DONE_YES_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(DONE_YES_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`done_yes_again_on`] on or off for the calling test's thread alone.
@@ -339,7 +339,7 @@ pub fn words_for(request: u64, lease: Option<&crate::memory_scope::ScopeLease>) 
 pub const YES_ALONE: &str = "Nothing was kept: they only said yes or no, and no offer of yours to keep something was waiting for their yes. Ask what they would like kept, if anything. Never say it was kept.";
 
 /// The journal's line for it: no words of it.
-pub const YES_ALONE_LINE: &str = "lamp-voice provider: a remember in a line that was only a yes, with no offer before it, was not kept (skipped=1)";
+pub const YES_ALONE_LINE: &str = "pai-voice provider: a remember in a line that was only a yes, with no offer before it, was not kept (skipped=1)";
 
 /// What the model is told for a `remember` or `forget` whose line was only
 /// a yes, with no offer waiting, just after the scope's last memory write
@@ -353,7 +353,7 @@ pub const DONE_ALREADY_CHANGED: &str = "It is done already (changed): your last 
 pub const DONE_ALREADY_FORGOTTEN: &str = "It is done already (forgotten): your last turn forgot it. Just confirm briefly that it is forgotten; do not ask again what to forget.";
 
 /// The journal's line for it: no words of it.
-pub const DONE_ALREADY_LINE: &str = "lamp-voice provider: a memory call in a line that was only a yes, after a done write: told it is done already (skipped=1)";
+pub const DONE_ALREADY_LINE: &str = "pai-voice provider: a memory call in a line that was only a yes, after a done write: told it is done already (skipped=1)";
 
 /// What the model is told instead of running a `remember` in heard line
 /// `request` that was only a yes with no offer before it, with the switch
@@ -707,7 +707,7 @@ pub const DONE_ALREADY_TOLD: &str =
     "(For you to know: they only said yes, just after your last turn's memory write was done.";
 
 /// The journal's line for it: no words of it.
-pub const DONE_ALREADY_TOLD_LINE: &str = "lamp-voice provider: a line that was only a yes, after a done write: the model is told before it answers that it is done already";
+pub const DONE_ALREADY_TOLD_LINE: &str = "pai-voice provider: a line that was only a yes, after a done write: the model is told before it answers that it is done already";
 
 /// NFC, lower case, đ as d: `pai_memory::search::text`.
 fn fold(value: &str) -> String {
@@ -925,7 +925,7 @@ pub fn told(mut told: Value, kept: &str) -> Value {
 
 /// What the model is told for its `remember` call `model`: [`told`] when
 /// `as_heard`, the heard line, was sent instead. With `replaces`
-/// (`LAMP_MEMORY_REPLACES`), a correction sent so went without its
+/// (`PAI_MEMORY_REPLACES`), a correction sent so went without its
 /// `replaces` ([`call_with`]): the old fact stays, and the answer says
 /// `not_replaced` with its id, so the model doesn't say it changed (the
 /// reviewer-lead's P3 at #2590's merge).
@@ -954,19 +954,19 @@ pub fn answered(
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_MEMORY_DONE_YES_AGAIN` is off: the code's default;
-    /// the product's `lamp-voice.service` sets it on with the rest of the
+    /// Unset, `PAI_MEMORY_DONE_YES_AGAIN` is off: the code's default;
+    /// the product's `pai-voice.service` sets it on with the rest of the
     /// memory stack (#9390).
     #[test]
     fn done_yes_again_unset_is_off() {
         assert!(
-            std::env::var_os(DONE_YES_AGAIN_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_MEMORY_DONE_YES_AGAIN"
+            pai_env::var_os(DONE_YES_AGAIN_ENVIRONMENT).is_none(),
+            "the test run sets PAI_MEMORY_DONE_YES_AGAIN"
         );
         assert!(!done_yes_again_on());
     }
 
-    /// Unset, `LAMP_MEMORY_DONE_IN_PLACE` is off: the product leaves it unset
+    /// Unset, `PAI_MEMORY_DONE_IN_PLACE` is off: the product leaves it unset
     /// until the merged all-on memory corpus shows a gain with 0 privacy
     /// leaks (the lead, 5 Dec).
     #[test]
@@ -1488,7 +1488,7 @@ mod tests {
             answered(error.clone(), &dark, fallback.as_ref(), true),
             error
         );
-        // `LAMP_MEMORY_REPLACES` off: as before, the heard line's answer.
+        // `PAI_MEMORY_REPLACES` off: as before, the heard line's answer.
         assert_eq!(
             answered(kept.clone(), &dark, fallback.as_ref(), false),
             super::told(kept, "They said: it's green now")
@@ -1851,7 +1851,7 @@ mod tests {
     /// between that was itself only a yes, answered as done already, keeps
     /// the done write the yes's last turn: told it is done already, never
     /// asked again. The same for a done forget's repeated yes. With
-    /// `LAMP_MEMORY_DONE_YES_AGAIN` only; off, as before.
+    /// `PAI_MEMORY_DONE_YES_AGAIN` only; off, as before.
     #[test]
     fn a_yes_said_again_after_a_done_yes_is_still_told_it_is_done() {
         use super::super::MemoryDone;
@@ -1956,7 +1956,7 @@ mod tests {
     /// ("Kept: Lily visits on Saturday after all…"); request 3 was thrown
     /// away with no answer; "Yes. Please keep that." (request 4) is told it
     /// is changed already, never [`YES_ALONE`]: the turn between answered
-    /// the done write's own words. With `LAMP_MEMORY_DONE_IN_PLACE` only.
+    /// the done write's own words. With `PAI_MEMORY_DONE_IN_PLACE` only.
     #[test]
     fn a_yes_after_a_done_write_answered_in_a_later_requests_place_is_done_already() {
         use super::super::MemoryDone;
@@ -2049,7 +2049,7 @@ mod tests {
     /// #8570 F3 (lamp-06c1, 26 Nov, S8 req 147): the model wrote "441" for
     /// a line the STT spelled "four four one". The number was heard, so the
     /// model's own words are kept, as when the STT gave digits (25 Nov).
-    /// With `LAMP_MEMORY_NUMBERS_RECALL_FIT` only; off, the heard line is
+    /// With `PAI_MEMORY_NUMBERS_RECALL_FIT` only; off, the heard line is
     /// kept, as before.
     #[test]
     fn digits_heard_as_number_words_keep_the_models_words() {

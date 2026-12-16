@@ -1,5 +1,5 @@
 //! A skill's light asked of the ring on `light/request` (#940,
-//! `docs/skills.md`), with `LAMP_LIGHT_REQUESTS=on`. The skill never touches
+//! `docs/skills.md`), with `PAI_LIGHT_REQUESTS=on`. The skill never touches
 //! the person's light: it asks from `skill:<name>` at skill priority, asks
 //! again while its run keeps the light, and gives it back by asking with a
 //! time already passed. The ring shows it over the person's light until
@@ -22,7 +22,7 @@ use std::{
 };
 
 /// The switch, off unless `on`, as the ring's.
-pub const REQUESTS_ENVIRONMENT: &str = "LAMP_LIGHT_REQUESTS";
+pub const REQUESTS_ENVIRONMENT: &str = "PAI_LIGHT_REQUESTS";
 /// A skill's light is asked again this often while its run keeps it...
 pub const GLOW_EVERY: Duration = Duration::from_secs(10);
 /// ...and each ask holds this long, so a late one still comes before the
@@ -234,7 +234,7 @@ fn outranked(bus: &Bus) -> Option<Subscriber> {
         &format!("skills_glow_{number}"),
         LightOutranked::TYPE,
     )
-    .map_err(|error| eprintln!("lamp-skills: light/outranked not subscribed to: {error}"))
+    .map_err(|error| eprintln!("pai-skills: light/outranked not subscribed to: {error}"))
     .ok()
 }
 
@@ -249,7 +249,7 @@ fn reached(bus: &Bus) -> Option<Subscriber> {
         &format!("skills_seen_{number}"),
         LightReached::TYPE,
     )
-    .map_err(|error| eprintln!("lamp-skills: light/reached not subscribed to: {error}"))
+    .map_err(|error| eprintln!("pai-skills: light/reached not subscribed to: {error}"))
     .ok()
 }
 
@@ -293,7 +293,7 @@ fn heard(outranked: Option<&mut Subscriber>, source: &str, by: &mut Vec<String>)
             continue;
         };
         if told.source == source && !by.contains(&told.by) {
-            eprintln!("lamp-skills: {source}'s light is outranked by {}", told.by);
+            eprintln!("pai-skills: {source}'s light is outranked by {}", told.by);
             by.push(told.by);
         }
     }
@@ -386,7 +386,7 @@ impl Glow {
                         let asked = locked(&again).clone();
                         let until_us = pai_ipc::monotonic_us() + GLOW_HOLDS_US;
                         if let Err(error) = ask_ring(&glows, &source, &asked, until_us) {
-                            eprintln!("lamp-skills: {source}'s light not asked again: {error}");
+                            eprintln!("pai-skills: {source}'s light not asked again: {error}");
                         }
                     }
                     heard(told.as_mut(), &source, &mut by);
@@ -510,7 +510,7 @@ fn ask_ring(
     let published = locked(&glows.out).publish_json(pai_ipc::monotonic_us(), &request)?;
     if published.delivered == 0 {
         eprintln!(
-            "lamp-skills: {source}'s light/request taken by no subscriber ({} dropped)",
+            "pai-skills: {source}'s light/request taken by no subscriber ({} dropped)",
             published.dropped
         );
     }

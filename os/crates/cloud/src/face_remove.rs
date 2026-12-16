@@ -1,4 +1,4 @@
-//! `lamp-cloud face-remove NAME`: the app's "Remove" of a person entirely
+//! `pai-cloud face-remove NAME`: the app's "Remove" of a person entirely
 //! (`face.remove` with `"entirely": true`, [`crate::faces::remove`]), run by
 //! hand on the lamp, so a builder can check a whole person's removal with no
 //! app (A8, #2192). The same two steps the app's remove takes: the eyes'
@@ -11,7 +11,7 @@
 //! (known, or from a photo waiting for a yes) is refused and nothing is
 //! asked to forget, so a mistyped name never forgets a by-name id. Run as
 //! root (memory's main socket is 0600 to `lampos-memory`) or as `lampos`
-//! with `LAMP_MEMORY_FORGET_SOCKET` naming memory's narrow socket, when a
+//! with `PAI_MEMORY_FORGET_SOCKET` naming memory's narrow socket, when a
 //! lamp opens one; anyone else is refused before any socket is touched.
 //! Memory's socket is checked first: one this user can't open is refused
 //! before the eyes are asked anything, so the face never goes while memory
@@ -20,19 +20,19 @@ use crate::faces::{self, Eyes};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-/// The eyes' request socket on a product lamp (`lamp-eyes --who-socket`).
-pub const WHO_SOCKET: &str = "/run/lampos-eyes/who.sock";
-/// Memory's own socket on a product lamp (`lamp-memory --socket`), which
+/// The eyes' request socket on a product lamp (`pai-eyes --who-socket`).
+pub const WHO_SOCKET: &str = "/run/pai-eyes/who.sock";
+/// Memory's own socket on a product lamp (`pai-memory --socket`), which
 /// takes `forget_person` from root.
-pub const MEMORY_SOCKET: &str = "/run/lampos-memory/memory.sock";
-pub const USAGE: &str = "usage: lamp-cloud face-remove NAME";
+pub const MEMORY_SOCKET: &str = "/run/pai-memory/memory.sock";
+pub const USAGE: &str = "usage: pai-cloud face-remove NAME";
 
 /// Root, or the user named `lampos` in `passwd` (`/etc/passwd`'s text).
 pub fn may_run(uid: u32, passwd: &str) -> bool {
     uid == 0
         || passwd.lines().any(|line| {
             let mut fields = line.split(':');
-            fields.next() == Some("lampos")
+            fields.next() == Some("pai")
                 && fields.nth(1).and_then(|id| id.parse::<u32>().ok()) == Some(uid)
         })
 }
@@ -73,7 +73,7 @@ pub fn command(arguments: &[String]) -> (String, u8) {
     if !may_run(rustix::process::getuid().as_raw(), &passwd) {
         return ("refused: run as root or lampos".to_owned(), 1);
     }
-    command_at(&eyes_from(|name| std::env::var(name).ok()), arguments)
+    command_at(&eyes_from(|name| pai_env::var(name).ok()), arguments)
 }
 
 /// [`command`] on `eyes`: one line, `removed: {…}` with the app's answer and
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn only_root_and_lampos_may_run_it() {
-        let passwd = "root:x:0:0::/root:/bin/sh\nlampos:x:998:998::/:/usr/sbin/nologin\nlamposx:x:997:997::/:/bin/false\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
+        let passwd = "root:x:0:0::/root:/bin/sh\npai:x:998:998::/:/usr/sbin/nologin\nlamposx:x:997:997::/:/bin/false\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
         assert!(may_run(0, passwd));
         assert!(may_run(998, passwd));
         assert!(
@@ -183,8 +183,8 @@ mod tests {
             }
         );
         let given = eyes_from(|name| match name {
-            "LAMP_EYES_WHO_SOCKET" => Some("/x/who.sock".to_owned()),
-            "LAMP_MEMORY_FORGET_SOCKET" => Some("forget.sock".to_owned()),
+            "PAI_EYES_WHO_SOCKET" => Some("/x/who.sock".to_owned()),
+            "PAI_MEMORY_FORGET_SOCKET" => Some("forget.sock".to_owned()),
             _ => None,
         });
         assert_eq!(given.socket, PathBuf::from("/x/who.sock"));

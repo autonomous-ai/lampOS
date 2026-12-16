@@ -25,10 +25,10 @@ and its showcase add-on, `daniel-auto/lamp-devin-add-on`.
 
 ## Branches it may push
 
-- `lamp-devin-local-tester`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-devin-local-tester`: finished work, rebased on `origin/main`.
 - `devin-local-tester/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -36,7 +36,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Deploy folders: `deploy/lamp-a0ae/`
 - Log: `os/docs/work-log-devin-local-tester.md`
 - Tasks: the `builder:devin-local-tester` issues, in the order of the Queue
-  issue ([#4710](https://github.com/autonomous-ai/lampOS/issues/4710))
+  issue ([#4710](https://github.com/autonomous-ai/physical-ai/issues/4710))
 
 ## It may
 
@@ -50,7 +50,7 @@ Never `lamp-voice`, and never another builder's branch.
 
 ## It may not
 
-- Touch another builder's lamp, branch or crates; push to `lamp-voice`.
+- Touch another builder's lamp, branch or crates; push to `main`.
 - Cut a lamp's power, or move it without first saying what will move.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the

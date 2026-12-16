@@ -5,7 +5,7 @@ use crate::protocol::{Error, ErrorCode};
 use serde_json::Value;
 
 /// The legacy error text is part of the wire response.
-pub const OFF: &str = "reports are not sent from this lamp yet (LAMP_DOCTOR_REPORT)";
+pub const OFF: &str = "reports are not sent from this lamp yet (PAI_DOCTOR_REPORT)";
 
 fn refuse(re: u64, code: ErrorCode, why: &str) -> Value {
     crate::protocol::refused(Some(re), &Error::new(code, why))

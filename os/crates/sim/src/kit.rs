@@ -1,5 +1,5 @@
 //! The developer kit's door (`sdk/bridge`: `pai` and `import pai`) beside the lamp, when asked
-//! (`lamp-sim run DIR --kit`), as the container's entrypoint starts it. The bridge looks for each
+//! (`pai-sim run DIR --kit`), as the container's entrypoint starts it. The bridge looks for each
 //! part's socket under a lamp's `/run`; on a desktop that is `DIR/kit-run`, links into the lamp's
 //! folder. It asks no pairing, so it listens on loopback only, and it may not deploy programs
 //! there: any local process could then run code as this user.
@@ -11,8 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The binary, beside `lamp-control` and `lamp-body`.
-pub const PROGRAM: &str = "lamp-bridge";
+/// The binary, beside `pai-control` and `pai-body`.
+pub const PROGRAM: &str = "pai-bridge";
 /// The kit's own port, a real lamp's.
 pub const PORT: u16 = 8765;
 /// The refusal the kit is given for `apps/deploy`: the bridge says the folder's name.
@@ -21,19 +21,19 @@ const NO_APPS: &str =
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
 const LINKS: [(&str, &str); 7] = [
-    ("lampos-say/say.sock", "say.sock"),
-    ("lampos-body/mood.sock", "mood.sock"),
-    ("lampos-body/gaze.sock", "gaze.sock"),
-    ("lampos-schedule/call.sock", "schedule/call.sock"),
-    ("lampos-skills-manage/manage.sock", "manage.sock"),
-    ("lampos-actions", "actions"),
-    ("lampos-skills", "skills-tools"),
+    ("pai-say/say.sock", "say.sock"),
+    ("pai-body/mood.sock", "mood.sock"),
+    ("pai-body/gaze.sock", "gaze.sock"),
+    ("pai-schedule/call.sock", "schedule/call.sock"),
+    ("pai-skills-manage/manage.sock", "manage.sock"),
+    ("pai-actions", "actions"),
+    ("pai-skills", "skills-tools"),
 ];
 /// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
 /// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
-const IMAGE_FOLDER: &str = "lampos-eyes-image";
+const IMAGE_FOLDER: &str = "pai-eyes-image";
 /// The eyes' own runtime folder under the bridge's `/run`, where `eyes/who` asks (kit_stand_ins.rs `who`).
-const EYES_FOLDER: &str = "lampos-eyes";
+const EYES_FOLDER: &str = "pai-eyes";
 
 /// The port `--kit` (8765) or `--kit=PORT` asks for; `None` without the flag.
 pub fn wanted(args: &[String]) -> Result<Option<u16>, String> {
@@ -58,7 +58,7 @@ pub fn wanted(args: &[String]) -> Result<Option<u16>, String> {
 pub fn ready(bin: &Path, port: u16) -> Result<(), String> {
     if !bin.join(PROGRAM).is_file() {
         return Err(format!(
-            "--kit needs {PROGRAM} in {} (build it: cargo build --release -p lamp-bridge)",
+            "--kit needs {PROGRAM} in {} (build it: cargo build --release -p pai-bridge)",
             bin.display()
         ));
     }
@@ -92,19 +92,19 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
     }
     private.create(run.join(EYES_FOLDER))?;
     symlink(crate::eyes::image_folder(dir), run.join(IMAGE_FOLDER))?;
-    // The stand-in brain's folder, or the real lamp-tasks' (`--tasks-outside`): `tasks/call`.
-    symlink(crate::tasks::folder(dir), run.join("lampos-tasks"))?;
+    // The stand-in brain's folder, or the real pai-tasks' (`--tasks-outside`): `tasks/call`.
+    symlink(crate::tasks::folder(dir), run.join("pai-tasks"))?;
     Ok(run)
 }
 
-/// lamp-actions for the kit's `actions/call` (the lights among them), if it is beside lamp-sim: its program and arguments, its folder made
-/// private. `RUN/lampos-actions` leads there.
+/// pai-actions for the kit's `actions/call` (the lights among them), if it is beside pai-sim: its program and arguments, its folder made
+/// private. `RUN/pai-actions` leads there.
 pub fn actions(
     bin: &Path,
     bus_root: &Path,
     dir: &Path,
 ) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("lamp-actions");
+    let program = bin.join("pai-actions");
     if !program.is_file() {
         return Ok(None);
     }
@@ -127,15 +127,15 @@ pub fn actions(
 /// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
 
-/// lamp-expression as `lamp-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
-/// when there is none beside lamp-sim.
+/// pai-expression as `pai-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
+/// when there is none beside pai-sim.
 pub fn expression(
     bin: &Path,
     bus_root: &Path,
     dir: &Path,
     clock_id: &str,
 ) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("lamp-expression");
+    let program = bin.join("pai-expression");
     if !program.is_file() {
         return Ok(None);
     }
@@ -163,7 +163,7 @@ pub fn expression(
     Ok(Some((program, given)))
 }
 
-/// The bridge's arguments: loopback only, this lamp's bus and run folder, the kit's switch this lamp's lamp-control
+/// The bridge's arguments: loopback only, this lamp's bus and run folder, the kit's switch this lamp's pai-control
 /// reads (`kit_flag`, `kit_skills::control_flag`: `camera/jpeg` reads the camera only while it is on), the sim's boot id
 /// for the ring's camera mark (`light/mark`, which the ring stand-in says it drew on that id), and no deploys.
 pub fn arguments(
@@ -231,10 +231,13 @@ mod tests {
         run_folder(&dir).unwrap();
         let run = run_folder(&dir).unwrap();
         for (at, to) in [
-            ("lampos-say/say.sock", "say.sock"),
-            ("lampos-skills-manage/manage.sock", "manage.sock"),
-            ("lampos-tasks", "tasks"),
-            ("lampos-eyes-image", "run/lampos-eyes-image"),
+            ("pai-say/say.sock", "say.sock"),
+            ("pai-body/mood.sock", "mood.sock"),
+            ("pai-body/gaze.sock", "gaze.sock"),
+            ("pai-schedule/call.sock", "schedule/call.sock"),
+            ("pai-skills-manage/manage.sock", "manage.sock"),
+            ("pai-tasks", "tasks"),
+            ("pai-eyes-image", "run/pai-eyes-image"),
         ] {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
@@ -265,7 +268,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = dir.join("bus");
         assert!(actions(&dir, &bus, &dir).unwrap().is_none());
-        std::fs::write(dir.join("lamp-actions"), b"").unwrap();
+        std::fs::write(dir.join("pai-actions"), b"").unwrap();
         let (_, given) = actions(&dir, &bus, &dir).unwrap().unwrap();
         assert_eq!(given[1], dir.join("actions").display().to_string());
         assert!(dir.join("actions").is_dir());
@@ -283,7 +286,7 @@ mod tests {
         );
         assert_eq!(given[..4], ["--bind", "127.0.0.1", "--port", "8765"]);
         assert!(given.last().unwrap().starts_with("/dev/null/off"));
-        // The kit's switch lamp-control reads, and the sim's boot id for the ring's camera mark.
+        // The kit's switch pai-control reads, and the sim's boot id for the ring's camera mark.
         let line = given.join(" ");
         assert!(
             line.contains("--kit-flag /d/kit-switch/on/developer.conf"),

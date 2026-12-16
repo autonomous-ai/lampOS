@@ -1,0 +1,21 @@
+# lamp-update-writer: puts a checked copy of the confirmed lamp-update at the settings writer's fixed path
+# (lampOS/docs/updates.md, "The writer's one-shot unit", #3689). Written and started by a round of lamp-update,
+# whose own sandbox cannot write /usr/local/lib/lampos; never enabled. Outside lampos.target, as lamp-update is.
+[Unit]
+Description=lampOS updates, the settings writer refreshed (lamp-update-writer)
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/opt/lampOS/update/current/lamp-update writer-refresh
+StandardInput=null
+SyslogIdentifier=lamp-update-writer
+TimeoutStartSec=120
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadWritePaths=/usr/local/lib/lampos /var/lib/lampos-update
+ReadOnlyPaths=-/etc/lampOS/update
+ProtectHome=yes
+PrivateTmp=yes

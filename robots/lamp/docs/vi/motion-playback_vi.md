@@ -1,5 +1,7 @@
 # Phát chuyển động (Motion Playback)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Recording servo trong `hal/recordings/` được biến thành chuyển động như thế nào.
 Source: `hal/drivers/motors/animation_service.py`, còn luật tính nhịp nằm ở
 `hal/drivers/motors/recording_timing.py`.
@@ -51,7 +53,7 @@ từng thân máy**, thiếu một trong hai là gate nằm im:
 | ngưỡng | `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm |
 | hình học | `ROBOT.md` `urdf_ref` → URDF trong thư mục device | `urdf/lamp.urdf` |
 
-Presence-driven như mọi bound khác trong [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md): thân máy
+Presence-driven như mọi bound khác trong [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/SAFETY-SPEC.md): thân máy
 không khai gì thì không bị giới hạn, còn thân máy khai ngưỡng nhưng không có
 `urdf_ref` dùng được sẽ ghi log rằng không chấm được tư thế rồi cho qua, chứ không
 fail-closed. Reachy Mini hiện không khai cái nào nên không bị ảnh hưởng.
@@ -129,7 +131,7 @@ của mọi khớp ở 20 Hz (`hal/drivers/motors/overload.py`).
 Frame recording gửi trong lúc goal bị chặn sẽ bị bỏ, không xếp hàng lại. Ngưỡng
 (`contact.load`/`hold_s`/`pause_s`, `load`, `hold_s`, `retry_s`, `torque_limit`) do
 device quản lý trong `robots/lamp/servo_overload.json`; hành vi đầy đủ nằm ở phần
-fail-safe của [`docs/vi/safety_vi.md`](../../../../docs/vi/safety_vi.md).
+fail-safe của [`docs/vi/safety_vi.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/safety_vi.md).
 
 ## Giữ tư thế sau aim
 

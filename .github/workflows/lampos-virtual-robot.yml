@@ -1,0 +1,41 @@
+name: lampOS robots beyond the lamp
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/lampos-virtual-robot.yml'
+      - 'robots/**/robot.toml'
+      - 'os/Cargo.*'
+      - 'os/crates/robot-file/**'
+      - 'os/crates/update/**'
+      - 'os/crates/health/**'
+      - 'os/crates/skills/**'
+      - 'os/crates/ears/**'
+      - 'os/crates/sim/**'
+      - 'os/deploy/**'
+      - 'skills/**'
+      - 'os/tools/virtual-lamp/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virtual-robot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voice-ears:
+    name: Virtual robot (voice and ears only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the virtual robot from this checkout
+        run: |
+          docker buildx build --load --target robot-test --build-arg JOBS=4 \
+            -f os/tools/virtual-lamp/Dockerfile -t lampos-robot:test .
+      - name: Check startup, health, skills and a spoken reply offline
+        run: timeout 120 docker run --rm --init --network none lampos-robot:test

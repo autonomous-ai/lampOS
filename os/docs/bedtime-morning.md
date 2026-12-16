@@ -11,11 +11,11 @@ The earlier presentation rules below document historical behavior and
 the generic routine tests.
 
 The product installer includes the [core skill](../../skills/bedtime-morning/skill.toml)
-at `/var/lib/lampOS/skills/bedtime-morning/`, enabled with `enabled = true`
+at `/var/lib/pai/skills/bedtime-morning/`, enabled with `enabled = true`
 since #5753, after its nights on lamp-06c1 (#2803, #2804). Before that it
 shipped `enabled = false`, turned on by editing the installed `skill.toml`.
 A person who turns it off (the app's `skills.off`, or `[stop]`) keeps it
-off through an install or update round (`/var/lib/lampos-skills-state/off`,
+off through an install or update round (`/var/lib/pai-skills-state/off`,
 [skills.md](skills.md), #2585).
 It copies every file of each product skill's folder but its `tests/`
 (`install::PRODUCT_SKILLS`). Those in `install::PRODUCT_SKILLS_OFF` are
@@ -36,32 +36,32 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| (Expression, always) | Expression accepts leased rest intents. While lamp-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
-| `LAMP_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
+| (Expression, always) | Expression accepts leased rest intents. While pai-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
+| `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
 a separately approved rollout. Turning on Expression's request intake alone
 removes the old autonomous schedule without creating a skill run. Timed
 Skills behavior also needs a configured local zone or offset, a synchronized
-clock, and a durable daily file (`LAMP_SKILLS_DAILY_FILE` or
+clock, and a durable daily file (`PAI_SKILLS_DAILY_FILE` or
 `--daily-state`). Actions requires an explicit persistent caps directory
-(`LAMP_OUTPUT_CAPS_DIR` or `--caps-dir`; the option wins when both are given)
+(`PAI_OUTPUT_CAPS_DIR` or `--caps-dir`; the option wins when both are given)
 and `--bus-root` when caps are enabled; these are absolute paths without dot
 components. Its caps directory is separate from the volatile runtime
 `--dir` and from other stores.
 
 The [product units](install.md) supply
-`LAMP_SKILLS_DAILY_FILE=/var/lib/lampos-skills-state/daily.json` to Skills and
-`LAMP_OUTPUT_CAPS_DIR=/var/lib/lampos-output-caps` to Actions, as
+`PAI_SKILLS_DAILY_FILE=/var/lib/pai-skills-state/daily.json` to Skills and
+`PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps` to Actions, as
 `Environment=` lines: an older binary from the channel ignores them, where it
 would exit 2 on an option it doesn't know (#2157). Their respective
-`StateDirectory=lampos-skills-state` and `StateDirectory=lampos-output-caps`
-declarations use mode 0700 and the service user `lampos`. Systemd creates
+`StateDirectory=pai-skills-state` and `StateDirectory=pai-output-caps`
+declarations use mode 0700 and the service user `pai`. Systemd creates
 these durable directories when the services start. The paths do not enable
 the new features. Since #940 Expression takes the
 rest asked for Night sleep, with
 Expression's built-in sleep as the fallback for one release. Since #5753
-they also turn on `LAMP_OUTPUT_CAPS` in Actions, Skills and the voice, and
+they also turn on `PAI_OUTPUT_CAPS` in Actions, Skills and the voice, and
 the manifest is enabled: the evening glow, the morning hum and the night's
 ceilings run on a product lamp. It still advertises no tool.
 
@@ -103,7 +103,7 @@ excluding its end.
 
 Evening and morning each have one daily chance and require Voice to
 have reported resting for 30 seconds. They retain the process's existing
-`LAMP_SKILLS_ASK` mode. The product unit currently sets `skip`, so it does not
+`PAI_SKILLS_ASK` mode. The product unit currently sets `skip`, so it does not
 ask Policy. With `policy`, their `nudge` declaration becomes an `unprompted`
 request: Policy may refuse it, including silent rest, because its existing
 question judges speaking up and its fallback refuses known absence and
@@ -221,7 +221,7 @@ greeting is the welcome back.
 - **When it applies.** Only the morning after a night a routine rested
   (the rest manager's `rested_day`, kept in `rested` across a restart), 06:00
   to 11:00, on a day the morning has not yet been claimed in the daily
-  journal, with this skill enabled and `LAMP_SKILL_ROUTINES` on, and able
+  journal, with this skill enabled and `PAI_SKILL_ROUTINES` on, and able
   to act (an ask mode, a journal). Otherwise Welcome back behaves exactly as
   before. A later face that morning, after Welcome back's five minutes
   away, is greeted by it as always.
@@ -269,7 +269,7 @@ Bedtime's rest step says so:
 `resettle = { most = 3, after = "30s", during = { from = "23:00", to = "06:00" } }`.
 
 - **What wakes it.** Expression ends a routine rest itself when its gate
-  shuts. Its journal says why, once (`lamp-expression: ended a skill's
+  shuts. Its journal says why, once (`pai-expression: ended a skill's
   rest: the voice is no longer resting: it is listening`). The skill's
   cancel of that already ended episode is then a no-op, not a refusal (row
   7's "rest episode was already spent").
@@ -321,11 +321,11 @@ manual or privacy sleep.
 
 ### The second voice route
 
-With `LAMP_VOICE_ROUTE=second`, the authored morning still asks the local
+With `PAI_VOICE_ROUTE=second`, the authored morning still asks the local
 Say service for `cue = "hum"`. Say makes the fixed quiet PCM and sends it
 through the ordinary guarded speaker path; it opens no speech-to-text,
 chat or speech-synthesis request. The evening and bedtime defaults contain
-no spoken line. This skill needs `LAMP_SAY=on` for its presentation, in
+no spoken line. This skill needs `PAI_SAY=on` for its presentation, in
 addition to the routine controls above.
 
 An authored replacement such as `say = { text = "Good morning.",
@@ -335,15 +335,15 @@ text model and the answer to speech synthesis, without speech to text.
 The model is asked to say the exact words; this does not establish that a
 live model or a physical speaker produced them exactly.
 
-`LAMP_SCHEDULE_SPEAK` controls due reminders from Schedule, including
+`PAI_SCHEDULE_SPEAK` controls due reminders from Schedule, including
 `say = { from = "schedule" }`. It does not gate this skill's local hum or
 its own `note`/`text` presentation. Neither feature relaxes Say's existing
 quiet, privacy, readiness, expiry or complete-playback checks. A `spoken`
 receipt still requires the entire admitted sound or answer to finish.
 
-`lamp-skills list` validates the on-disk definitions independently of the
+`pai-skills list` validates the on-disk definitions independently of the
 running service's switches. It can list an enabled routine that the service
-excludes while `LAMP_SKILL_ROUTINES` is off; the list alone is not evidence
+excludes while `PAI_SKILL_ROUTINES` is off; the list alone is not evidence
 that the routine is active.
 
 ## Local windows and daily chances
@@ -367,7 +367,7 @@ using their existing raw-clock behavior; ordinary and disabled skills add
 no kernel-clock queries.
 
 When enabled schedules first lack a configured, trusted local clock, Skills
-logs `lamp-skills: scheduled skills are waiting for a configured, trusted local clock`.
+logs `pai-skills: scheduled skills are waiting for a configured, trusted local clock`.
 It logs once per such interval, not on every tick. A trusted sample or disabling
 all schedules resets that diagnostic. Ordinary and disabled schedules stay
 silent. An already-admitted Rest has the bounded monotonic continuation
@@ -379,7 +379,7 @@ subscribe to an external publisher of that name. The engine refuses a
 scheduled sample more than two minutes old. Clock triggers use the same
 conditions and Policy gate as sensor triggers.
 
-Named daily chances use `LAMP_SKILLS_DAILY_FILE` (or `--daily-state PATH`) in a dedicated private directory
+Named daily chances use `PAI_SKILLS_DAILY_FILE` (or `--daily-state PATH`) in a dedicated private directory
 (mode 0700). The ledger is mode 0600, bounded to 128 skill/trigger pairs and
 1 MiB, and locked to one process. Schema 2 keeps exact claimed dates in a
 fixed bitmap covering the supported clock range, including local-zone and

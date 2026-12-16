@@ -1,7 +1,7 @@
 //! A push on the lamp's body during a skill's search (#2904): the voice
-//! learns of it as lamp-skills does, from `body/hand`, and the search ends
+//! learns of it as pai-skills does, from `body/hand`, and the search ends
 //! for the voice too, as a spoken stop ends it. On lamp-c0a4 on 22 Oct
-//! (#2835, 12:42) a push ended look-for-things' run in lamp-skills within
+//! (#2835, 12:42) a push ended look-for-things' run in pai-skills within
 //! 211 ms, but the voice wasn't told: the pushed look's picture still went
 //! to the model, which called `look_for` again 4 s later, and the base
 //! turned again.
@@ -127,7 +127,7 @@ impl SearchPushed {
     /// search they end, and the push holds no look of theirs.
     pub fn asked(&mut self, request: u64, at_us: u64) -> Option<&'static str> {
         self.newest = self.newest.max(request);
-        // Words heard end a search, as lamp-skills ends it on them.
+        // Words heard end a search, as pai-skills ends it on them.
         if self
             .search
             .as_ref()
@@ -167,7 +167,7 @@ fn skill_of(name: &str, args: &Value) -> Option<String> {
         .flatten()
 }
 
-/// The body's word on a push, read from `body/hand` as lamp-skills reads
+/// The body's word on a push, read from `body/hand` as pai-skills reads
 /// it: each push once, by when it began (`since_us`, the body's clock).
 #[derive(Default)]
 pub struct HandIn {
@@ -184,9 +184,9 @@ impl HandIn {
         }
     }
 
-    /// With `LAMP_BUS=on` and a bus that can be used; else nothing.
+    /// With `PAI_BUS=on` and a bus that can be used; else nothing.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         pai_bus::Bus::from_environment().ok().map(Self::on)
@@ -266,7 +266,7 @@ pub fn read_from(pushed: Arc<Mutex<SearchPushed>>, root: &Path) -> Option<Reader
                         .hand(now)
                 {
                     eprintln!(
-                        "lamp-voice second: {WHY}: the search ended; no look for {} s unless the person asks again, and the next request is told",
+                        "pai-voice second: {WHY}: the search ended; no look for {} s unless the person asks again, and the next request is told",
                         QUIET_US / 1_000_000
                     );
                 }

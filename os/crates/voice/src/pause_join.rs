@@ -1,5 +1,5 @@
 //! A line cut at a thinking pause, joined when the person goes on
-//! (`LAMP_ENDPOINT_PAUSE_JOIN=on`, #4449).
+//! (`PAI_ENDPOINT_PAUSE_JOIN=on`, #4449).
 //!
 //! At a thinking pause Smart Turn scores 0.92 to 0.99, so the 400 ms commit
 //! ends a line the person has not finished ("I need a gift for my sister."
@@ -13,7 +13,7 @@
 //! the grace enters ordinary admission immediately. A follow-up triggered
 //! by [`decide_by`] can still join the first line. If admitted, it cuts the
 //! first line short before any of its answer was heard, so the second
-//! route's own join (`LAMP_JOIN_CUT_WORDS`) asks the two as one line when
+//! route's own join (`PAI_JOIN_CUT_WORDS`) asks the two as one line when
 //! one person said both, and the first answer is dropped and leaves the
 //! thread. Not joined (another person), the first line's words are still
 //! answered, first, in the second's answer ([`EARLIER_LINE`]). With nothing

@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
+pub const ENVIRONMENT: &str = "PAI_REQUESTED_AUDIO";
 pub const REFRESH: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy)]
@@ -29,7 +29,7 @@ pub(crate) fn intent(name: &str, args: &Value) -> Option<Intent> {
         "volume_up" | "volume_unmute" if nothing => Some(Intent::Audible),
         "volume_down" if nothing => Some(Intent::Observe),
         "volume_level" => Some(Intent::Observe),
-        // lamp-control's step and mute (the app calls beside `volume_to`):
+        // pai-control's step and mute (the app calls beside `volume_to`):
         // the voice's own changes, with the same intents.
         "volume_step" => match args.get("step").and_then(Value::as_str) {
             Some("up") => Some(Intent::Audible),
@@ -111,7 +111,7 @@ impl Service {
         let root = root.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "LAMP_REQUESTED_AUDIO=on requires --bus-root",
+                "PAI_REQUESTED_AUDIO=on requires --bus-root",
             )
         })?;
         let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
@@ -119,7 +119,7 @@ impl Service {
     }
 
     pub fn from_environment(root: Option<&Path>) -> io::Result<Option<Self>> {
-        Self::configured(std::env::var_os(ENVIRONMENT).as_deref(), root)
+        Self::configured(pai_env::var_os(ENVIRONMENT).as_deref(), root)
     }
 
     pub(crate) fn start(&mut self) -> io::Result<()> {
@@ -142,7 +142,7 @@ impl Service {
             return;
         }
         let why = why.into();
-        eprintln!("lamp-actions: requested audio unavailable until restart: {why}");
+        eprintln!("pai-actions: requested audio unavailable until restart: {why}");
         self.failed = Some(why);
         self.state.volume_raw = None;
         self.state.muted = self.logical_muted;

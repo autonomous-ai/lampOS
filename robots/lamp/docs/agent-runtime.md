@@ -1,7 +1,9 @@
 # Lamp agent runtime
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Lamp defaults to **Hermes**, declared as `gateway.default: hermes` in
-[`ROBOT.md`](../ROBOT.md).
+[`ROBOT.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/robots/lamp/ROBOT.md).
 
 Runtime selection follows this priority:
 

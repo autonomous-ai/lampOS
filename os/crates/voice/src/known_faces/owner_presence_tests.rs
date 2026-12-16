@@ -3,7 +3,7 @@ use super::*;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 
-const CHILD: &str = "LAMP_OWNER_PRESENCE_TEST_CHILD";
+const CHILD: &str = "PAI_OWNER_PRESENCE_TEST_CHILD";
 
 fn isolated(name: &str, run: impl FnOnce()) {
     if std::env::var(CHILD).ok().as_deref() == Some(name) {
@@ -151,7 +151,7 @@ const PERSON: &str = "p-0123456789abcdef";
 const OTHER: &str = "p-fedcba9876543210";
 fn trust_fixture() {
     // Only this process/thread's transport fixture: production still requires
-    // the lampos UID and lamp-eyes.service. A separate test refuses the host.
+    // the lampos UID and pai-eyes.service. A separate test refuses the host.
     owner_presence::TRUST_TEST_PEER.with(|trust| trust.set(true));
 }
 fn target_reply(request: Value, present: bool) -> Value {

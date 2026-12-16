@@ -1,5 +1,5 @@
 #!/bin/zsh
-# A name said after a pause (21 Oct 03:1x, #2355 LAMP_SECOND_OPEN_NAME): "Hey Lamp, my name is" then 0.4, 0.6 or 0.8 s of quiet,
+# A name said after a pause (21 Oct 03:1x, #2355 PAI_SECOND_OPEN_NAME): "Hey Lamp, my name is" then 0.4, 0.6 or 0.8 s of quiet,
 # then "<Name>. Please remember it.", then "Lamp, what's my name?". At 21:25 on 20 Oct the name after the pause was refused as an
 # interruption and the lamp answered "my name is" alone. Prints, per round, whether the lamp's first answer and its answer to
 # "what's my name?" have the name; then asks it to forget each name (the room's memory). PLAYS SOUND IN THE ROOM. About 3 minutes.

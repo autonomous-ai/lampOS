@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "lamp-memory-bench"
+name = "pai-memory-bench"
 path = "src/main.rs"
 
 [dependencies]

@@ -15,7 +15,7 @@ from pathlib import Path
 REQUIRED_SERVICES = (
     "voice/say", "body/mood", "body/gaze", "actions/call", "actions/tools",
     "skills/call", "skills/tools", "schedule/call", "memory/call", "eyes/who",
-    "tasks/call", "think/fast", "think/slow", "lamp/socket",
+    "tasks/call", "think/fast", "think/slow", "robot/socket",
 )
 # These requests do not change settings, stores, volume, reminders or files.
 # voice/say speaks; body/mood nods; lamp_help can speak its product notes.
@@ -31,7 +31,7 @@ REQUESTS = {
     "memory/call": {"op": "status"},
     "eyes/who": {"list": True},
     "tasks/call": {"op": "status"},
-    "lamp/socket": {"path": "/run/lampos-tasks/request.sock", "line": {"op": "status"},
+    "robot/socket": {"path": "/run/pai-tasks/request.sock", "line": {"op": "status"},
                     "lines": 1, "timeout_ms": 5000},
 }
 PROMPT = "Reply with the single word OK. Do not use tools, change files, or contact anyone."
@@ -63,7 +63,7 @@ def successful(service, reply):
         return isinstance(reply.get("store_id"), str) and type(reply.get("items")) is int
     if service == "tasks/call":
         return isinstance(reply.get("store_id"), str) and isinstance(reply.get("summary"), dict)
-    if service == "lamp/socket":
+    if service == "robot/socket":
         lines = reply.get("lines")
         return (reply.get("timed_out") is not True and isinstance(lines, list)
                 and len(lines) == 1 and successful("tasks/call", lines[0]))
@@ -259,11 +259,11 @@ def main(argv=None):
     # Reserve output before any live request. An existing report must never be overwritten.
     output = args.report.open("x", encoding="utf-8") if args.report else None
     client = None
-    logger = logging.getLogger("lamp")
+    logger = logging.getLogger("pai")
     was_disabled = logger.disabled
     logger.disabled = True  # Bridge status text can contain payloads; report classified failures only.
     try:
-        package = importlib.import_module("lamp")
+        package = importlib.import_module("pai")
         client = package.connect(args.host, port=args.port, timeout=args.timeout)
         result = run(client, observe_seconds=args.observe_seconds, timeout=args.timeout,
                      slow_timeout=args.slow_timeout, live_topics=args.live_topic, limited_live=args.limited_live)

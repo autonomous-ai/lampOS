@@ -16,6 +16,7 @@
 
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check_ext4.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/check_product.sh"
 
 DEVICE_TYPE="lamp"
 # 12G: Harness, Hermes (2.4 GB) and OpenClaw come on the image (#7274), and OpenClaw's
@@ -193,7 +194,7 @@ Restart=on-failure
 RestartSec=5
 OVR
 
-# ── radio scripts: build-orangepi.sh's, which lamp-setup runs (crates/setup/src/wifi.rs) ──
+# ── radio scripts: build-orangepi.sh's, which pai-setup runs (crates/setup/src/wifi.rs) ──
 echo "[stage] radio scripts"
 
 cat > /usr/local/bin/device-ap-mode <<'EOFSCRIPT'
@@ -479,7 +480,7 @@ run_install /work/install-1.log
 # install makes: the file's size and SHA-256, or its archive's and then the member's. A second
 # install then finds each one pinned and records it as its own.
 if grep -q 'could not be had' /work/install-1.log; then
-  [ -d "${V2_INPUT}/models" ] || err "install could not fetch every model: give LAMPOS_MODELS_DIR (gh release download models-2026-10-16 -R autonomous-ai/lampOS -D <dir>)"
+  [ -d "${V2_INPUT}/models" ] || err "install could not fetch every model: give LAMPOS_MODELS_DIR (gh release download models-2026-10-16 -R autonomous-ai/physical-ai -D <dir>)"
   log "Placing the models install could not fetch, from models/"
   while IFS=$'\t' read -r path file bytes sha a_bytes a_sha member; do
     dest="${MNT}${path}"
@@ -517,15 +518,7 @@ INSTALLED=$(jq -r '.installed | select(. != null) | "build \(.sequence) (\(.comm
 [ -n "$INSTALLED" ] || err "state.json records no installed build"
 [ "$(jq -r '.systemd_owed // false' "$STATE")" = false ] || err "install still owes systemd its enable"
 log "lampOS installed: ${INSTALLED}"
-for f in /etc/lampOS/setup/serve.json /etc/lampOS/setup/reset-plan.json /etc/lampOS/update/key.pub \
-         /opt/lampOS/setup/current/lamp-setup /opt/lampOS/update/current/lamp-update; do
-  [ -e "${MNT}${f}" ] || err "missing after install: ${f}"
-done
-[ ! -e "${MNT}/var/lib/lampos-setup/done" ] || err "setup's marker is there: the lamp would skip setup"
-[ ! -e "${MNT}/etc/lampOS/body/lamp.env" ] || err "a lamp.env is there: the body's poses are each lamp's own"
-for unit in lamp-setup.service lampos-setup-done.path lamp-update.service; do
-  [ -L "${MNT}/etc/systemd/system/multi-user.target.wants/${unit}" ] || err "${unit} is not enabled"
-done
+check_setup_files "$MNT"
 for unit in hal os-server bootstrap openclaw hermes-gateway led-boot led-shutdown; do
   for dir in etc/systemd/system lib/systemd/system usr/lib/systemd/system; do
     [ ! -e "${MNT}/${dir}/${unit}.service" ] || err "V1's ${unit}.service is on the image (${dir})"
@@ -539,7 +532,7 @@ done
 # by lamp-update's own installs, as lamp-update's switches on a product lamp want them
 # (`lamp-update agents-preinstall`), so a new lamp's app shows them installed from setup.
 # Run under pivot_root in a mount namespace, not chroot: the kernel refuses a user namespace
-# to a chrooted process, and the Hermes and OpenClaw installs try theirs as lampos first.
+# to a chrooted process, and the Hermes and OpenClaw installs try theirs as pai first.
 # A build of lampOS from before #7274 has no agents-preinstall: the image is made without them.
 UPDATE_BIN=/opt/lampOS/update/current/lamp-update
 if chroot "${MNT}" "${UPDATE_BIN}" --help 2>&1 | grep -q 'agents-preinstall'; then
@@ -561,21 +554,18 @@ if chroot "${MNT}" "${UPDATE_BIN}" --help 2>&1 | grep -q 'agents-preinstall'; th
   ' agents "${MNT}" "${UPDATE_BIN}" 2>&1 | tee /work/agents.log \
     || err "the lamp's agents were not put on the image (/work/agents.log)"
   for f in /usr/local/bin/harness /usr/local/bin/hermes /usr/local/bin/openclaw \
-           /etc/systemd/system/lamp-openclaw-gateway.service; do
+           /etc/systemd/system/pai-openclaw-gateway.service; do
     # Inside the image's root: harness is a link to an absolute path there.
     chroot "${MNT}" test -e "$f" || err "missing after the agents' install: ${f}"
   done
-  # Installed, never signed in: nothing of a person's is on the image.
-  for f in /var/lib/lampos-tasks/.harness/auth /var/lib/lampos-tasks/.harness/connections; do
-    [ ! -e "${MNT}${f}" ] || err "a sign-in is on the image: ${f}"
-  done
+  check_no_sign_in "$MNT"
   # Harness's ask stays, as on every lamp: a round reads its pin from it. Hermes's and
   # OpenClaw's are taken away once answered.
   for f in hermes-ask.json openclaw-ask.json; do
     [ ! -e "${MNT}/var/lib/lampos-update/${f}" ] || err "an install ask is left on the image: ${f}"
   done
-  log "The lamp's agents: $(du -sh "${MNT}/var/lib/lampos-tasks" "${MNT}/var/lib/lampos-hermes" \
-    "${MNT}/var/lib/lampos-openclaw" 2>/dev/null | awk '{printf "%s %s; ", $2, $1}')"
+  log "The lamp's agents: $(du -sh "${MNT}/var/lib/pai-tasks" "${MNT}/var/lib/pai-hermes" \
+    "${MNT}/var/lib/pai-openclaw" 2>/dev/null | awk '{printf "%s %s; ", $2, $1}')"
 else
   log "Phase 4b skipped: this lampOS build's lamp-update has no agents-preinstall (#7274)"
 fi

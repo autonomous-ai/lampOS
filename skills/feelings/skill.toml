@@ -3,8 +3,8 @@
 # names the feeling in mood/state's `felt` (docs/mood.md, "What it felt"):
 # glad at a smile, a glad line or a kindly touch, lively at a surely lively
 # voice, low beside someone low. A bang and the air are no feeling, so they
-# show nothing here. Written to lamp-skills' schema (docs/skills.md, "The
-# schema, as lamp-skills reads it").
+# show nothing here. Written to pai-skills' schema (docs/skills.md, "The
+# schema, as pai-skills reads it").
 needs = ["eyes", "body", "light"]
 # A core skill (docs/skills.md, "Core and installable skills"), installed
 # disabled until its lamp check (install::PRODUCT_SKILLS_OFF). It waits for fresh mood/state.
@@ -64,7 +64,7 @@ equals = "resting"
 for = "5s"                # nothing heard or said for 5 s, as Welcome back waits (#1140)
 
 [[while]]                 # not over someone at work, head down (#1678): the working light stays as it is.
-topic = "room/activity"   # Without the eyes' room/activity (LAMP_ACTIVITY off) the topic
+topic = "room/activity"   # Without the eyes' room/activity (PAI_ACTIVITY off) the topic
 field = "state"           # says nothing and it runs as before.
 not_equals = "head_down"
 unknown = "holds"

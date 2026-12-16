@@ -1,7 +1,7 @@
-//! `lamp-cloud`: the lamp on the company broker, so the Autonomous app sees
+//! `pai-cloud`: the lamp on the company broker, so the Autonomous app sees
 //! it online and its page can ask it things (#1396). It keeps V1's wire:
 //! `info` and `data` commands on `fa_channel`, replies on `fd_channel`, and
-//! the backend's 15 s HTTP ping beside them. Off unless `LAMP_CLOUD=on`.
+//! the backend's 15 s HTTP ping beside them. Off unless `PAI_CLOUD=on`.
 //! See `docs/cloud.md`.
 pub mod account;
 pub mod air;

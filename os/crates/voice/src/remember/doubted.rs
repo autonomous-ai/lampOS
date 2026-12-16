@@ -20,11 +20,11 @@ use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
 /// The switch, in the voice service's environment: `on` only.
-pub const UNDOES_ENVIRONMENT: &str = "LAMP_MEMORY_DOUBT_UNDOES";
+pub const UNDOES_ENVIRONMENT: &str = "PAI_MEMORY_DOUBT_UNDOES";
 
 /// Whether [`UNDOES_ENVIRONMENT`] is `on`.
 pub fn undoes_on() -> bool {
-    std::env::var(UNDOES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(UNDOES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A doubt takes back only a keep at most this old: rounds of one answer
@@ -36,7 +36,7 @@ pub const UNDO_WITHIN: Duration = Duration::from_secs(30);
 pub const UNDONE_NOTE: &str = "(For you to know: what you kept just before is taken back, since your words doubt what you heard. It is kept again only when they say yes to your question; if they say it differently, keep what they say then. Never say it is kept.)";
 
 /// The id of a `remember`'s answer as the model was told it, when it kept
-/// something new: `remembered`, with an `id` (`LAMP_MEMORY_REPLACES`), and
+/// something new: `remembered`, with an `id` (`PAI_MEMORY_REPLACES`), and
 /// no note (kept already), `replaced`, `not_replaced` or `held`. Only such
 /// a keep is taken back: forgetting one kept before, or one that replaced
 /// another, would lose what the person said earlier.
@@ -68,11 +68,11 @@ pub const SKIPPED: &str = "a remember was not run: its own round's words doubt w
 /// to ask about a word it doubts (`super::REMEMBER_DESCRIBED_UNSURE`). The
 /// doubt comes from what the model says about the words it
 /// heard. "Forget everything" and its "sure?" are untouched.
-pub const UNSURE_ENVIRONMENT: &str = "LAMP_MEMORY_UNSURE_NOT_KEPT";
+pub const UNSURE_ENVIRONMENT: &str = "PAI_MEMORY_UNSURE_NOT_KEPT";
 
 /// Whether [`UNSURE_ENVIRONMENT`] is `on`.
 pub fn unsure_not_kept_on() -> bool {
-    std::env::var(UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The one true line the person hears of a keep not kept for doubt, with
@@ -197,7 +197,7 @@ const INVITES: &[&str] = &[
 
 /// Words before an [`ASKED_DOUBTS`] in its sentence that make the lamp
 /// the one saying it.
-const LAMP_SAYS: &[&str] = &[
+const PAI_SAYS: &[&str] = &[
     "i'll",
     "i will",
     "me to",
@@ -246,7 +246,7 @@ fn has_words(words: &str, marker: &str) -> bool {
 
 /// Whether the [`ASKED_DOUBTS`] phrase `ask` at byte `at` of `said` (lower
 /// case) asks the person for their own words: its sentence has none of
-/// [`INVITES`], none of [`LAMP_SAYS`] before it, and what follows neither
+/// [`INVITES`], none of [`PAI_SAYS`] before it, and what follows neither
 /// opens with [`NEW_TOPIC`] (or [`LATER`] after "again") nor sends it on
 /// ("to your sister").
 fn asks_for_their_words(said: &str, at: usize, ask: &str) -> bool {
@@ -260,7 +260,7 @@ fn asks_for_their_words(said: &str, at: usize, ask: &str) -> bool {
         .find(|word| !word.is_empty());
     let later = ask.ends_with("again") && first.is_some_and(|word| LATER.contains(&word));
     !INVITES.iter().any(|marker| has_words(sentence, marker))
-        && !LAMP_SAYS
+        && !PAI_SAYS
             .iter()
             .any(|marker| has_words(&said[from..at], marker))
         && !first.is_some_and(|word| NEW_TOPIC.contains(&word))
@@ -765,7 +765,7 @@ mod tests {
     #[test]
     fn the_undone_note_never_says_kept() {
         assert!(UNDONE_NOTE.contains("Never say it is kept"));
-        assert_eq!(UNDOES_ENVIRONMENT, "LAMP_MEMORY_DOUBT_UNDOES");
+        assert_eq!(UNDOES_ENVIRONMENT, "PAI_MEMORY_DOUBT_UNDOES");
     }
 
     #[test]

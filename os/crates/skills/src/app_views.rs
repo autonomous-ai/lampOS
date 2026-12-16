@@ -1,7 +1,7 @@
 //! An app's `ops` and `views` (#7415, `docs/apps.md` "App views"): the screens the phone draws from small JSON an app's
 //! own op returns. This module only READS and CHECKS the manifest's part of them: the shape of a view, the op rule and
-//! each kind's own fields. lamp-control's `app_view` (the answers' limits, the bounds) is a later piece, and the switch
-//! `LAMP_APP_VIEWS` with it. A manifest without either field is read and written back byte for byte as before: both
+//! each kind's own fields. pai-control's `app_view` (the answers' limits, the bounds) is a later piece, and the switch
+//! `PAI_APP_VIEWS` with it. A manifest without either field is read and written back byte for byte as before: both
 //! are left out when empty.
 use super::app_package::Choice;
 use serde::{Deserialize, Serialize};

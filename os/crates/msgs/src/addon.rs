@@ -1,5 +1,5 @@
 //! A partner's add-on suggests what the lamp might do (`addon/proposal`,
-//! `docs/addons.md`): a skill of kind `addon` proposes, `lamp-skills` writes
+//! `docs/addons.md`): a skill of kind `addon` proposes, `pai-skills` writes
 //! the proposal on its behalf and stamps who it is, and a judge keeps or
 //! drops it. A proposal is never an order: nothing here reaches a speaker,
 //! a light or a motor by itself.
@@ -72,15 +72,15 @@ pub struct AddonMood {
     pub for_ms: u32,
 }
 
-/// An add-on's proposal, as `lamp-skills` writes it.
+/// An add-on's proposal, as `pai-skills` writes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddonProposal {
     /// This proposal's number, which the judge's decision names:
-    /// `lamp-skills`' monotonic clock in microseconds when it was made, so
+    /// `pai-skills`' monotonic clock in microseconds when it was made, so
     /// it grows and is never 0.
     pub proposal: u64,
     /// The add-on's skill name, as the folder it was loaded from is named:
-    /// stamped by `lamp-skills`, never taken from the add-on's own words.
+    /// stamped by `pai-skills`, never taken from the add-on's own words.
     pub addon: String,
     /// The add-on's version, as loaded.
     pub version: String,
@@ -110,7 +110,7 @@ pub struct AddonProposal {
 }
 
 impl AddonProposal {
-    pub const TYPE: &str = "lamp_msgs/AddonProposal";
+    pub const TYPE: &str = "pai_msgs/AddonProposal";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "addon/proposal";
 
@@ -197,7 +197,7 @@ impl AddonProposal {
     }
 }
 
-/// A skill's name, as `lamp-skills` names folders.
+/// A skill's name, as `pai-skills` names folders.
 fn addon_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -233,7 +233,7 @@ pub struct AddonDecision {
 }
 
 impl AddonDecision {
-    pub const TYPE: &str = "lamp_msgs/AddonDecision";
+    pub const TYPE: &str = "pai_msgs/AddonDecision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "addon/decision";
     pub const CHOICES: [&str; 2] = ["kept", "dropped"];
@@ -268,7 +268,7 @@ impl AddonDecision {
 }
 
 /// An add-on's say, past the judge's rules, put to the policy (#2530 part
-/// 2, `addon/ask`): written only by the add-ons' judge (`lamp-addons`), and
+/// 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`), and
 /// answered by a [`crate::Decision`] with `about` `addon` naming the
 /// `proposal`. It carries no words: the note stays with the judge, and the
 /// decision model is shown only why and how sure, as a skill's ask is.
@@ -276,7 +276,7 @@ impl AddonDecision {
 pub struct AddonAsk {
     /// The proposal this asks about ([`AddonProposal::proposal`]).
     pub proposal: u64,
-    /// The add-on, as `lamp-skills` named it.
+    /// The add-on, as `pai-skills` named it.
     pub addon: String,
     /// One of [`ADDON_WHYS`].
     pub why: String,
@@ -285,7 +285,7 @@ pub struct AddonAsk {
 }
 
 impl AddonAsk {
-    pub const TYPE: &str = "lamp_msgs/AddonAsk";
+    pub const TYPE: &str = "pai_msgs/AddonAsk";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "addon/ask";
     /// The `about` of the decision that answers it.
@@ -318,14 +318,14 @@ impl AddonAsk {
 }
 
 /// A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the
-/// add-ons' judge (`lamp-addons`), read only by Mood. It moves energy both
+/// add-ons' judge (`pai-addons`), read only by Mood. It moves energy both
 /// ways and warmth up only, each by [`ADDON_MOOD_AT_MOST`] at most,
 /// inside Mood's own bounds, until `until_us`, fading over its last minute.
 /// The newest replaces the last. Manner only, as the mood itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MoodNudge {
     pub stamp: ClockStamp,
-    /// The add-on whose proposal was kept, as `lamp-skills` named it.
+    /// The add-on whose proposal was kept, as `pai-skills` named it.
     pub addon: String,
     pub energy: f32,
     pub warmth: f32,
@@ -334,7 +334,7 @@ pub struct MoodNudge {
 }
 
 impl MoodNudge {
-    pub const TYPE: &str = "lamp_msgs/MoodNudge";
+    pub const TYPE: &str = "pai_msgs/MoodNudge";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mood/nudge";
 

@@ -38,7 +38,7 @@ fn folder() -> Folder {
 }
 
 fn run(args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_lamp-voice-eval"))
+    let out = Command::new(env!("CARGO_BIN_EXE_pai-voice-eval"))
         .arg("motion-voice")
         .args(args)
         .output()

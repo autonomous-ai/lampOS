@@ -16,7 +16,7 @@ use pai_tasks::skill_start::{Kernel, undumped_may};
 
 /// Set in the environment of this test binary when it is re-run as the
 /// caller: "0" non-dumpable, "1" dumpable.
-const ROLE: &str = "LAMP_TASKS_USERNS_CALLER";
+const ROLE: &str = "PAI_TASKS_USERNS_CALLER";
 
 /// The caller, when this binary runs as one: sets its dumpable flag, says
 /// so on stdout, then waits to be looked at. Run as a plain test it does
@@ -81,7 +81,7 @@ fn leaf(pid: u32) -> u32 {
 /// Where the caller runs.
 #[derive(Clone, Copy, Debug)]
 enum Place {
-    /// This process's own user namespace (lamp-tasks').
+    /// This process's own user namespace (pai-tasks').
     Own,
     /// A map-root user namespace of its own (`unshare --map-root-user`).
     MapRoot,
@@ -182,7 +182,7 @@ fn a_launcher_is_judged_by_its_status_owner_on_the_real_kernel() {
     } else {
         println!("traced case skipped: no strace");
     }
-    // lamp-tasks' own namespace: the same.
+    // pai-tasks' own namespace: the same.
     assert_eq!(check(Place::Own, false, false), Ok(()));
     assert_eq!(check(Place::Own, true, false), dumpable);
     // A map-root namespace: non-dumpable is taken; there a dumpable

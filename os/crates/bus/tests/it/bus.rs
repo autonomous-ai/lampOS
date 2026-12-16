@@ -623,7 +623,7 @@ fn invalid_topic_and_subscriber_names_are_refused_before_anything_is_created() {
         // What the rule before this one took: a dot, a hyphen, a digit first.
         "room.state",
         "light.wanted",
-        "lamp-body/pose",
+        "pai-body/pose",
         "2d/pose",
     ] {
         let refused = [
@@ -645,7 +645,7 @@ fn invalid_topic_and_subscriber_names_are_refused_before_anything_is_created() {
         "../x",
         "A",
         "a b",
-        "lamp-body",
+        "pai-body",
         "_a",
         "2a",
         long.as_str(),
@@ -734,7 +734,7 @@ fn a_message_over_the_limit_is_refused_and_nothing_is_sent_or_kept() {
     assert_eq!(publisher.totals(), Totals::default());
     // A frame goes by reference, and the count did not move for the three
     // refused: this is the publisher's first message.
-    let reference = json!({"file": "/run/lampos-eyes-image/camera.jpg", "bytes": 61_234});
+    let reference = json!({"file": "/run/pai-eyes-image/camera.jpg", "bytes": 61_234});
     assert_eq!(publisher.publish_json(2, &reference).unwrap(), ONE);
     let message = subscriber.recv(WAIT).unwrap().unwrap();
     assert_eq!((message.header.seq, message.gap), (1, 0));
@@ -1214,7 +1214,7 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     let bus = root.bus();
     let topic = "body/joint_states";
     assert!(bus.declaration(topic).unwrap().is_none());
-    let joints = Declaration::new("lamp_msgs/JointState", 1, Kind::Latest)
+    let joints = Declaration::new("pai_msgs/JointState", 1, Kind::Latest)
         .every(Duration::from_millis(50))
         .lasting(Duration::from_millis(5_000));
     let mut body = bus.publisher_declared(topic, &joints, "body").unwrap();
@@ -1225,7 +1225,7 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     let file = root.0.join(topic).join("declaration");
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        "{\"type\":\"lamp_msgs/JointState\",\"version\":1,\"kind\":\"latest\",\
+        "{\"type\":\"pai_msgs/JointState\",\"version\":1,\"kind\":\"latest\",\
          \"period_ms\":50,\"lifespan_ms\":5000}\n"
     );
     assert_eq!(mode(&file), 0o660);
@@ -1249,9 +1249,9 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     // What it sends says what it is and how long it lasts, in the datagram
     // and in the value kept.
     let mut follow = bus
-        .subscribe_typed(topic, "f", "lamp_msgs/JointState")
+        .subscribe_typed(topic, "f", "pai_msgs/JointState")
         .unwrap();
-    assert_eq!(follow.expects(), Some("lamp_msgs/JointState"));
+    assert_eq!(follow.expects(), Some("pai_msgs/JointState"));
     assert_eq!(follow.declaration(), Some(&joints));
     assert_eq!(
         body.publish_json(1, &json!({"position": [0.1]})).unwrap(),
@@ -1260,7 +1260,7 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     let message = follow.recv(WAIT).unwrap().expect("the joints");
     assert_eq!(
         message.header.type_name.as_deref(),
-        Some("lamp_msgs/JointState")
+        Some("pai_msgs/JointState")
     );
     assert_eq!(message.header.expires_ms, Some(5_000));
     assert_eq!(message.header.kind, Kind::Latest);
@@ -1273,7 +1273,7 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     drop(body);
     assert_eq!(bus.declaration(topic).unwrap(), Some(joints.clone()));
     let newer =
-        Declaration::new("lamp_msgs/JointState", 2, Kind::Latest).every(Duration::from_millis(100));
+        Declaration::new("pai_msgs/JointState", 2, Kind::Latest).every(Duration::from_millis(100));
     let mut body = bus.publisher_declared(topic, &newer, "body").unwrap();
     assert_eq!(bus.declaration(topic).unwrap(), Some(newer.clone()));
     assert_eq!(
@@ -1303,7 +1303,7 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     // What cannot be a declaration is refused before anything is written.
     for wrong in [
         Declaration::new("joint_state", 1, Kind::Latest),
-        Declaration::new("lamp_msgs/JointState", 1, Kind::Latest).every(Duration::ZERO),
+        Declaration::new("pai_msgs/JointState", 1, Kind::Latest).every(Duration::ZERO),
     ] {
         let error = bus.publisher_declared("x/y", &wrong, "body").err().unwrap();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{error}");
@@ -1313,8 +1313,8 @@ fn a_declaration_is_written_when_its_publisher_is_made_and_every_message_names_t
     fs::create_dir_all(root.0.join("x/y")).unwrap();
     fs::write(root.0.join("x/y/declaration"), b"not json").unwrap();
     assert!(bus.declaration("x/y").is_err());
-    assert!(bus.subscribe_typed("x/y", "f", "lamp_msgs/Speech").is_ok());
-    let speech = Declaration::new("lamp_msgs/Speech", 1, Kind::Event);
+    assert!(bus.subscribe_typed("x/y", "f", "pai_msgs/Speech").is_ok());
+    let speech = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
     let _voice = bus.publisher_declared("x/y", &speech, "voice").unwrap();
     assert_eq!(bus.declaration("x/y").unwrap(), Some(speech));
 }
@@ -1324,11 +1324,11 @@ fn two_publishers_that_disagree_about_a_topic_are_not_both_made() {
     let root = Root::new();
     let bus = root.bus();
     let topic = "light/state";
-    let light = Declaration::new("lamp_msgs/Light", 1, Kind::Latest);
+    let light = Declaration::new("pai_msgs/Light", 1, Kind::Latest);
     let ring = bus.publisher_declared(topic, &light, "ring").unwrap();
     let before = root.contents();
 
-    let other_type = Declaration::new("lamp_msgs/Rgb", 1, Kind::Latest);
+    let other_type = Declaration::new("pai_msgs/Rgb", 1, Kind::Latest);
     let error = bus
         .publisher_declared(topic, &other_type, "actions")
         .err()
@@ -1336,19 +1336,19 @@ fn two_publishers_that_disagree_about_a_topic_are_not_both_made() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     let text = error.to_string();
     assert!(
-        text.contains("topic light/state is already declared as lamp_msgs/Light (latest)")
-            && text.contains("this publisher says lamp_msgs/Rgb (latest)")
+        text.contains("topic light/state is already declared as pai_msgs/Light (latest)")
+            && text.contains("this publisher says pai_msgs/Rgb (latest)")
             && text.contains("two programs disagree"),
         "{text}"
     );
-    let other_kind = Declaration::new("lamp_msgs/Light", 1, Kind::Event);
+    let other_kind = Declaration::new("pai_msgs/Light", 1, Kind::Event);
     let error = bus
         .publisher_declared(topic, &other_kind, "actions")
         .err()
         .expect("refused");
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     assert!(
-        error.to_string().contains("lamp_msgs/Light (event)"),
+        error.to_string().contains("pai_msgs/Light (event)"),
         "{error}"
     );
     // The one refused left nothing: not its declaration, not an entry.
@@ -1393,7 +1393,7 @@ fn two_publishers_that_disagree_about_a_topic_are_not_both_made() {
             .map(|n| {
                 let (bus, topic, together) = (bus.clone(), topic.clone(), Arc::clone(&together));
                 thread::spawn(move || {
-                    let mine = Declaration::new(&format!("lamp_msgs/T{n}"), 1, Kind::Event);
+                    let mine = Declaration::new(&format!("pai_msgs/T{n}"), 1, Kind::Event);
                     together.wait();
                     bus.publisher_declared(&topic, &mine, "p")
                         .map(|publisher| (publisher, mine))
@@ -1429,21 +1429,21 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     let bus = root.bus();
     // A topic that is declared: the subscriber is told at once, and leaves
     // nothing behind.
-    let joints = Declaration::new("lamp_msgs/JointState", 3, Kind::Latest);
+    let joints = Declaration::new("pai_msgs/JointState", 3, Kind::Latest);
     let _body = bus
         .publisher_declared("body/joint_states", &joints, "body")
         .unwrap();
     let before = root.contents();
     let error = bus
-        .subscribe_typed("body/joint_states", "f", "lamp_msgs/Faces")
+        .subscribe_typed("body/joint_states", "f", "pai_msgs/Faces")
         .err()
         .expect("refused");
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     let text = error.to_string();
     assert!(
         text.contains(
-            "topic body/joint_states is declared to carry lamp_msgs/JointState (version 3)"
-        ) && text.contains("this subscriber expects lamp_msgs/Faces"),
+            "topic body/joint_states is declared to carry pai_msgs/JointState (version 3)"
+        ) && text.contains("this subscriber expects pai_msgs/Faces"),
         "{text}"
     );
     assert_eq!(root.contents(), before);
@@ -1455,7 +1455,7 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     assert!(error.to_string().starts_with("type \"faces\""), "{error}");
     assert_eq!(root.contents(), before);
     // The type it carries, and no type at all, are taken.
-    let right = bus.subscribe_typed("body/joint_states", "f", "lamp_msgs/JointState");
+    let right = bus.subscribe_typed("body/joint_states", "f", "pai_msgs/JointState");
     assert!(right.is_ok());
     assert!(bus.subscribe("body/joint_states", "f").is_ok());
 
@@ -1463,10 +1463,10 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     // is not refused, and what then comes with another type in its header
     // is passed over and counted.
     let mut early = bus
-        .subscribe_typed("voice/heard", "f", "lamp_msgs/Speech")
+        .subscribe_typed("voice/heard", "f", "pai_msgs/Speech")
         .unwrap();
     assert!(early.declaration().is_none());
-    let faces = Declaration::new("lamp_msgs/Faces", 1, Kind::Latest);
+    let faces = Declaration::new("pai_msgs/Faces", 1, Kind::Latest);
     let mut eyes = bus
         .publisher_declared("voice/heard", &faces, "eyes")
         .unwrap();
@@ -1495,7 +1495,7 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     // way: its messages are what the subscriber is given.
     drop(eyes);
     fs::remove_file(root.0.join("voice/heard/declaration")).unwrap();
-    let speech = Declaration::new("lamp_msgs/Speech", 1, Kind::Latest);
+    let speech = Declaration::new("pai_msgs/Speech", 1, Kind::Latest);
     let mut voice = bus
         .publisher_declared("voice/heard", &speech, "voice")
         .unwrap();
@@ -1504,10 +1504,7 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
         ONE
     );
     let message = early.recv(WAIT).unwrap().expect("the speech");
-    assert_eq!(
-        message.header.type_name.as_deref(),
-        Some("lamp_msgs/Speech")
-    );
+    assert_eq!(message.header.type_name.as_deref(), Some("pai_msgs/Speech"));
     assert_eq!((message.gap, message.publisher_restarted), (0, false));
     assert_eq!(early.declaration(), Some(&speech));
     let statistics = early.statistics();
@@ -1519,7 +1516,7 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     let path = sockets(&root.0.join("voice/heard/subs")).remove(0);
     let stranger = UnixDatagram::unbound().unwrap();
     let now = unix_ms();
-    let typed = |name: &str| format!(",\"type\":\"lamp_msgs/{name}\"");
+    let typed = |name: &str| format!(",\"type\":\"pai_msgs/{name}\"");
     let send = |seq, extra: &str| {
         stranger
             .send_to(&by_hand("voice/heard", seq, now, extra), &path)
@@ -1594,7 +1591,7 @@ fn a_publisher_is_listed_while_it_shows_itself_alive_and_not_after() {
     };
     assert_eq!(names(follow.sources().unwrap()), ["body", "voice"]);
     // One that declared its topic is there from the start.
-    let state = Declaration::new("lamp_msgs/RoomState", 1, Kind::Latest);
+    let state = Declaration::new("pai_msgs/RoomState", 1, Kind::Latest);
     let declared = bus
         .publisher_declared("room/state", &state, "voice")
         .unwrap();
@@ -1684,7 +1681,7 @@ fn a_subscriber_is_told_once_that_the_source_has_gone_and_once_that_it_is_back()
 
     // A publisher that declares its topic shows itself before it speaks:
     // the source is back, said once.
-    let state = Declaration::new("lamp_msgs/RoomState", 1, Kind::Latest);
+    let state = Declaration::new("pai_msgs/RoomState", 1, Kind::Latest);
     let mut voice = bus
         .publisher_declared("room/state", &state, "voice")
         .unwrap();
@@ -1780,7 +1777,7 @@ fn a_topic_that_promised_a_period_is_late_after_twice_that_and_on_time_with_the_
     let bus = root.bus().rescan_every(Duration::ZERO);
     let period = Duration::from_millis(80);
     let topic = "body/joint_states";
-    let joints = Declaration::new("lamp_msgs/JointState", 1, Kind::Event).every(period);
+    let joints = Declaration::new("pai_msgs/JointState", 1, Kind::Event).every(period);
     // One subscriber is there before the topic is declared, one after.
     let mut early = bus.subscribe(topic, "e").unwrap();
     assert!(early.declaration().is_none());
@@ -1854,7 +1851,7 @@ fn a_subscriber_that_has_not_read_is_not_told_that_its_topic_went_quiet() {
     // The period is declared, and the messages are made by hand: no
     // publisher has an entry to speak for the topic, so only they say that
     // it has a source.
-    let audio = Declaration::new("lamp_msgs/Audio", 1, Kind::Event).every(period);
+    let audio = Declaration::new("pai_msgs/Audio", 1, Kind::Event).every(period);
     drop(bus.publisher_declared(topic, &audio, "mic").unwrap());
     assert!(bus.publishers(topic).unwrap().is_empty());
     let mut busy = bus.subscribe(topic, "b").unwrap();
@@ -2024,12 +2021,12 @@ fn a_subscriber_keeps_statistics_of_what_came_and_what_did_not() {
     let root = Root::new();
     let bus = root.bus();
     let mut follow = bus
-        .subscribe_typed("servos", "f", "lamp_msgs/JointState")
+        .subscribe_typed("servos", "f", "pai_msgs/JointState")
         .unwrap();
     assert_eq!(follow.statistics(), Statistics::default());
     let path = sockets(&root.0.join("servos/subs")).remove(0);
     let stranger = UnixDatagram::unbound().unwrap();
-    let joints = ",\"type\":\"lamp_msgs/JointState\"";
+    let joints = ",\"type\":\"pai_msgs/JointState\"";
     let send = |seq, age_ms: u64, extra: &str| {
         let extra = format!("{joints}{extra}");
         stranger
@@ -2060,7 +2057,7 @@ fn a_subscriber_keeps_statistics_of_what_came_and_what_did_not() {
     // One of another type, then one missed, then one that had expired.
     stranger
         .send_to(
-            &by_hand("servos", 7, unix_ms(), ",\"type\":\"lamp_msgs/Faces\""),
+            &by_hand("servos", 7, unix_ms(), ",\"type\":\"pai_msgs/Faces\""),
             &path,
         )
         .unwrap();
@@ -2158,4 +2155,42 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     assert_eq!(live.recv(WAIT).unwrap().expect("heard").header.seq, 2);
     assert_eq!(sockets(&subs).len(), 1);
     assert_eq!(publisher.subscribers().len(), 1);
+}
+
+#[test]
+fn both_robot_topic_spellings_share_one_typed_bus_directory() {
+    for (suffix, message) in [
+        ("health", "Health"),
+        ("online", "Online"),
+        ("did", "LampDid"),
+        ("pause", "Pause"),
+        ("selftest", "SelfTest"),
+        ("shutdown_request", "ShutdownRequest"),
+    ] {
+        let old = format!("lamp/{suffix}");
+        let new = format!("robot/{suffix}");
+        let old_type = format!("lamp_msgs/{message}");
+        let new_type = format!("pai_msgs/{message}");
+        for (topic, ty, read, expected) in [
+            (&old, &old_type, &new, &new_type),
+            (&new, &new_type, &old, &old_type),
+        ] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus.subscribe_typed(read, "reader", expected).unwrap();
+            let mut publisher = bus
+                .publisher_declared(topic, &Declaration::new(ty, 1, Kind::Latest), "writer")
+                .unwrap();
+            publisher.publish_json(1, &json!(42)).unwrap();
+            let received = sub.recv(WAIT).unwrap().unwrap();
+            assert_eq!(received.header.topic, new);
+            assert_eq!(received.header.type_name.as_ref(), Some(&new_type));
+            assert_eq!(received.json().unwrap(), json!(42));
+            assert_eq!(
+                bus.declaration(&old).unwrap(),
+                bus.declaration(&new).unwrap()
+            );
+            assert!(!root.0.join(&old).exists());
+        }
+    }
 }

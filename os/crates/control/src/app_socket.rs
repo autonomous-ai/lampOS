@@ -1,8 +1,8 @@
 //! An installed app's socket (#7415 piece 3b, `docs/apps.md`, "The app
 //! socket"): the door's WebSocket `/v1` on a unix socket with no TLS, for the
-//! apps `lamp-apps-manage` installed. The peer is known by its cgroup
+//! apps `pai-apps-manage` installed. The peer is known by its cgroup
 //! (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`): the unit
-//! `lamp-app@<name>.service` in `lampos-apps.slice` and nothing below it, never
+//! `pai-app@<name>.service` in `pai-apps.slice` and nothing below it, never
 //! a name the app says. Its grants are its installed manifest's; the owner's
 //! pairing has no part in it.
 //!
@@ -18,14 +18,14 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
 
-/// Where it listens unless `--app-socket` or `LAMP_APP_SOCKET` says another place.
-pub const SOCKET: &str = "/run/lampos-apps/apps.sock";
-pub const ENVIRONMENT: &str = "LAMP_APP_SOCKET";
+/// Where it listens unless `--app-socket` or `PAI_APP_SOCKET` says another place.
+pub const SOCKET: &str = "/run/pai-apps/apps.sock";
+pub const ENVIRONMENT: &str = "PAI_APP_SOCKET";
 /// The slice every app's unit is in, and the unit's name begins and ends so.
-pub const SLICE: &str = "/lampos.slice/lampos-apps.slice/";
-pub const UNIT_PREFIX: &str = "lamp-app@";
+pub const SLICE: &str = "/pai.slice/pai-apps.slice/";
+pub const UNIT_PREFIX: &str = "pai-app@";
 /// The unit of an app whose manifest says `net: true` (lamp-apps' `net_unit`).
-pub const NET_UNIT_PREFIX: &str = "lamp-app-net@";
+pub const NET_UNIT_PREFIX: &str = "pai-app-net@";
 /// At most this many connections an app, and at once in all.
 pub const MOST_EACH: usize = 4;
 pub const MOST: usize = 32;
@@ -35,7 +35,7 @@ pub const PANEL_LINES: usize = 6;
 pub const PANEL_LINE: usize = 80;
 
 /// The app a cgroup's text says, and whether its unit is the `net` one:
-/// `lamp-app@<name>.service` or `lamp-app-net@<name>.service` directly in
+/// `pai-app@<name>.service` or `pai-app-net@<name>.service` directly in
 /// [`SLICE`], with nothing under it, and `<name>` an app's name.
 pub fn app_of_cgroup(cgroup: &str) -> Option<(String, bool)> {
     cgroup.lines().find_map(|line| {

@@ -1,0 +1,38 @@
+name: Stable install comparison
+on:
+  # Workspace paths runs on every PR without a path filter. Do not wait
+  # behind its runner or load any files produced by that workflow.
+  workflow_run:
+    workflows: ['Workspace paths']
+    types: [requested]
+
+concurrency:
+  group: stable-install-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  compare:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/workspace-paths.yml'
+    name: Compare units and settings with signed stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Trusted code only. The PR merge tree is data in a separate bare repo.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/scripts
+            os/crates/update
+          persist-credentials: false
+      - run: python3 -IB .github/scripts/stable-install-test.py
+      - name: Verify stable and update the PR file list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB .github/scripts/stable-install.py

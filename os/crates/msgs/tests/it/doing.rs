@@ -1,6 +1,6 @@
 //! `humans/doing`, `humans/doing_seen` and `humans/posture` (#6543): what
 //! the person at the desk was seen doing and how they sat, from pictures
-//! sent to be labelled. Declared now; `lamp-seen` publishes them later.
+//! sent to be labelled. Declared now; `pai-seen` publishes them later.
 use pai_bus::Kind;
 use pai_msgs::{
     DoingSeen, HumanDoing, HumanDoingMore, HumanPosture, declaration_of, doing_topics, first_topics,
@@ -20,14 +20,14 @@ fn doing_and_posture_are_kept_and_a_sighting_is_an_event_apart_from_the_first_to
         assert_eq!(kept.version, 1);
     }
     assert_eq!(HumanDoing::LASTS, Duration::from_secs(90));
-    assert_eq!(HumanDoing::declaration().type_name, "lamp_msgs/HumanDoing");
+    assert_eq!(HumanDoing::declaration().type_name, "pai_msgs/HumanDoing");
     assert_eq!(
         HumanPosture::declaration().type_name,
-        "lamp_msgs/HumanPosture"
+        "pai_msgs/HumanPosture"
     );
     assert_eq!(
         HumanDoingMore::declaration().type_name,
-        "lamp_msgs/HumanDoingMore"
+        "pai_msgs/HumanDoingMore"
     );
     let seen = DoingSeen::declaration();
     assert_eq!(seen.kind, Kind::Event);

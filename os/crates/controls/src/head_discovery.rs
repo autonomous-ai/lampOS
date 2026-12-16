@@ -285,7 +285,7 @@ pub fn run(
     let (probes, mut lines): Chip = match lines_from {
         Some(path) => {
             eprintln!(
-                "lamp-controls: head lines from a test input: {}, not the chip (--lines-from, a test flag no product unit passes)",
+                "pai-controls: head lines from a test input: {}, not the chip (--lines-from, a test flag no product unit passes)",
                 path.display()
             );
             let pads = HEAD_CANDIDATES

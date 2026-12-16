@@ -288,7 +288,7 @@ pub struct TurnRecord {
 }
 
 impl TurnRecord {
-    pub const TYPE: &str = "lamp_msgs/TurnRecord";
+    pub const TYPE: &str = "pai_msgs/TurnRecord";
     pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "voice/turn_record";
 
@@ -417,7 +417,7 @@ pub struct TurnAccounting {
 }
 
 impl TurnAccounting {
-    pub const TYPE: &str = "lamp_msgs/TurnAccounting";
+    pub const TYPE: &str = "pai_msgs/TurnAccounting";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/turn_accounting";
 
@@ -572,7 +572,7 @@ pub const MOST_BUILD: u32 = 10_000_000;
 /// from [`Category`] with counts, the failed calls as cases, the route, the
 /// build and the diagnosis's version. There is no free-text field, and
 /// anything else is refused whole ([`Report::from_value`]). `day` and `build`
-/// are the lamp's: lamp-control sets both before it reads an app's report, so
+/// are the lamp's: pai-control sets both before it reads an app's report, so
 /// what an app sent for them is overwritten.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

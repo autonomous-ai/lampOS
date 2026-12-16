@@ -838,8 +838,8 @@ fn a_forget_from_the_app_drops_the_waiting_write_with_the_summary_off() {
 
 /// Jarvis's P3 on #6073: with the running summary off, memory's forget of
 /// a person from the app also drops the service records the voice holds
-/// of theirs (`LAMP_SERVICE_RECORDS`), mail text included, so nothing of
-/// them is told after it (`LAMP_SERVICE_RECORDS_TOLD`).
+/// of theirs (`PAI_SERVICE_RECORDS`), mail text included, so nothing of
+/// them is told after it (`PAI_SERVICE_RECORDS_TOLD`).
 #[test]
 fn a_forget_from_the_app_drops_the_held_service_records_with_the_summary_off() {
     use crate::service_records as records;
@@ -879,9 +879,9 @@ fn a_forget_from_the_app_drops_the_held_service_records_with_the_summary_off() {
 }
 
 /// With the running summary off, memory's forget of a person from the app
-/// also ends the role they asked the lamp to play (`LAMP_MEMORY_ROLE`) and
+/// also ends the role they asked the lamp to play (`PAI_MEMORY_ROLE`) and
 /// drops the mail contacts planned for their waiting write
-/// (`LAMP_SERVICE_CONTACTS`), as [`memory_forgot_from`] does with it on.
+/// (`PAI_SERVICE_CONTACTS`), as [`memory_forgot_from`] does with it on.
 #[test]
 fn a_forget_from_the_app_ends_the_role_and_planned_contacts_with_the_summary_off() {
     use crate::remember::role;
@@ -981,7 +981,7 @@ fn a_forget_from_the_app_drops_the_notes_and_any_in_the_making() {
         Some(&tom),
         now,
     );
-    // Their role (`LAMP_MEMORY_ROLE`), and another person's beside it.
+    // Their role (`PAI_MEMORY_ROLE`), and another person's beside it.
     let mai = crate::remember::person_id("Mai");
     crate::remember::role::hold(&tom, Some("Harry Potter".into()));
     crate::remember::role::hold(&mai, Some("Ron".into()));
@@ -1114,7 +1114,7 @@ fn told_after_note(
     (note, lines)
 }
 
-/// #6218 (`LAMP_HISTORY_AFTER_NOTE`): only a job whose note was kept folds
+/// #6218 (`PAI_HISTORY_AFTER_NOTE`): only a job whose note was kept folds
 /// its exchanges; a failed, empty, dropped or forgotten one folds none, and
 /// those stay told in full beside a note that does not hold them.
 #[test]

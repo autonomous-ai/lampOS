@@ -36,13 +36,13 @@
 //! use std::time::Duration;
 //!
 //! let bus = Bus::from_environment()?;
-//! let joints = Declaration::new("lamp_msgs/JointState", 1, Kind::Latest)
+//! let joints = Declaration::new("pai_msgs/JointState", 1, Kind::Latest)
 //!     .every(Duration::from_millis(50))
 //!     .lasting(Duration::from_millis(500));
 //! let mut body = bus.publisher_declared("body/joint_states", &joints, "body")?;
 //! body.publish_json(98_123_456, &serde_json::json!({"position": [0.1]}))?;
 //!
-//! let mut follow = bus.subscribe_typed("body/joint_states", "follow", "lamp_msgs/JointState")?;
+//! let mut follow = bus.subscribe_typed("body/joint_states", "follow", "pai_msgs/JointState")?;
 //! // In the subscriber's loop: a message if there is one, then what has
 //! // changed about the topic since it last asked.
 //! if let Some(message) = follow.recv(Duration::from_millis(100))? {
@@ -66,9 +66,9 @@
 //! use pai_bus::{Bus, Writer};
 //! use std::time::Duration;
 //!
-//! const VOICE: &[Writer] = &[Writer::new("lamp-voice.service", "root")];
+//! const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 //! let bus = Bus::from_environment()?;
-//! let mut grant = bus.subscribe_from("voice/camera_permit", "eyes", "lamp_msgs/CameraPermit", VOICE)?;
+//! let mut grant = bus.subscribe_from("voice/camera_permit", "eyes", "pai_msgs/CameraPermit", VOICE)?;
 //! if let Some(message) = grant.recv(Duration::from_millis(100))? {
 //!     println!("{}", message.json()?);
 //! }
@@ -78,6 +78,7 @@
 pub mod action;
 pub mod caller;
 mod clock;
+pub mod compat;
 mod declare;
 pub mod files;
 #[cfg(test)]
@@ -104,7 +105,7 @@ pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, N
 pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
 use std::{
-    env, io,
+    io,
     os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -112,9 +113,9 @@ use std::{
 
 /// Where the topics are when nothing else is said: memory, not a disk, and
 /// empty after a restart of the lamp.
-pub const DEFAULT_ROOT: &str = "/run/lampos-bus";
+pub const DEFAULT_ROOT: &str = "/run/pai-bus";
 /// The environment variable that says otherwise.
-pub const ROOT_VARIABLE: &str = "LAMP_BUS_ROOT";
+pub const ROOT_VARIABLE: &str = "PAI_BUS_ROOT";
 
 /// How long a publisher may go without showing itself alive before it is
 /// taken for dead, unless the `Bus` is told another.
@@ -183,9 +184,9 @@ impl Bus {
         })
     }
 
-    /// The bus under `LAMP_BUS_ROOT`, or under `/run/lampos-bus`.
+    /// The bus under `PAI_BUS_ROOT`, or under `/run/pai-bus`.
     pub fn from_environment() -> io::Result<Self> {
-        match env::var_os(ROOT_VARIABLE) {
+        match pai_env::var_os(ROOT_VARIABLE) {
             Some(root) if !root.is_empty() => Self::new(root),
             _ => Self::new(DEFAULT_ROOT),
         }
@@ -385,6 +386,7 @@ impl Bus {
     /// set: it is the last thing known, and the caller decides what an old
     /// value is worth.
     pub fn latest(&self, topic: &str) -> io::Result<Option<Message>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         let kept = wire::kept(&self.root.join(topic).join("latest"), topic)?;
         Ok(kept.map(|(header, payload)| Message {
@@ -398,6 +400,7 @@ impl Bus {
 
     /// What the topic was declared to carry, if a publisher declared it.
     pub fn declaration(&self, topic: &str) -> io::Result<Option<Declaration>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         declare::read(&self.root.join(topic).join("declaration"))
     }
@@ -405,6 +408,7 @@ impl Bus {
     /// The publishers of the topic that have shown themselves alive within
     /// the lease. Looking removes the entry of one that has not.
     pub fn publishers(&self, topic: &str) -> io::Result<Vec<Source>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
@@ -415,6 +419,7 @@ impl Bus {
     /// dropped for is not listed; one that has gone may be, until its
     /// publisher next drops. Looking removes the entry of a dead publisher.
     pub fn drops(&self, topic: &str) -> io::Result<Vec<Drops>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         live::drops(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
@@ -422,6 +427,7 @@ impl Bus {
     /// The topic's subscribers, by socket, and whether each has a process
     /// behind it.
     pub fn subscribers(&self, topic: &str) -> io::Result<Vec<Listener>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         Ok(listeners(&self.root, &self.root.join(topic).join("subs")))
     }

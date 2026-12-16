@@ -430,7 +430,7 @@ mod tests {
     /// non-blocking, whichever way the relay writes them.
     #[test]
     fn a_full_blocking_pipe_or_socket_is_never_waited_on_nor_made_nonblocking() {
-        const CHILD: &str = "LAMP_IPC_FULL_JOURNAL_TEST_CHILD";
+        const CHILD: &str = "PAI_IPC_FULL_JOURNAL_TEST_CHILD";
         const CASE: &str = "log_relay::tests::a_full_blocking_pipe_or_socket_is_never_waited_on_nor_made_nonblocking";
         if std::env::var_os(CHILD).as_deref() != Some(std::ffi::OsStr::new("1")) {
             // Nothing reads the full pipe/socket until write_now returns.

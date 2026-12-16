@@ -3,7 +3,7 @@
 //! This is the one part of `--faces` that keeps anything about a person, so it is the only one that needs its own word. With it, the real
 //! voice's `remember_my_face` and `forget_my_face` work as they do on a lamp: the person asks, the lamp takes a few prints of the one face
 //! in front of it (128 numbers each, never a picture: no camera frame is written anywhere), and says who it is. Without it nothing is kept.
-//! The prints are in `DIR/faces/people.json` (0600), on the developer's own computer, and `lamp-sim forget-faces DIR` removes them (and the
+//! The prints are in `DIR/faces/people.json` (0600), on the developer's own computer, and `pai-sim forget-faces DIR` removes them (and the
 //! rest of `DIR/faces`) with one command. The pictures are read from `sight.jpg`, which the camera already keeps and removes as it always has.
 use pai_eyes::who::{
     Ask, NEAR_ENOUGH, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of, plain_name,
@@ -15,8 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The voice's name for the eyes' request socket (`lamp-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice).
-pub const ENVIRONMENT: &str = "LAMP_EYES_WHO_SOCKET";
+/// The voice's name for the eyes' request socket (`pai-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice).
+pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 
 /// The voice's environment without the eyes' socket, for a run where recognition did not start: told of a socket nothing serves, the voice
 /// would offer `remember_my_face`, `forget_my_face` and "who is there" and each would fail.
@@ -29,12 +29,12 @@ pub fn folder(dir: &Path) -> PathBuf {
     dir.join("faces")
 }
 
-/// The request socket the voice is told (`LAMP_EYES_WHO_SOCKET`); the voice reads the known file beside it.
+/// The request socket the voice is told (`PAI_EYES_WHO_SOCKET`); the voice reads the known file beside it.
 pub fn socket_of(dir: &Path) -> PathBuf {
     folder(dir).join("who.sock")
 }
 
-/// `lamp-sim forget-faces DIR`: removes every print, name and file `--faces=who` kept. Nothing else of the lamp's folder is touched.
+/// `pai-sim forget-faces DIR`: removes every print, name and file `--faces=who` kept. Nothing else of the lamp's folder is touched.
 pub fn forget_all(dir: &Path) -> std::io::Result<bool> {
     let folder = folder(dir);
     match std::fs::remove_dir_all(&folder) {
@@ -388,12 +388,12 @@ mod tests {
     fn a_voice_whose_recognition_did_not_start_is_not_told_of_a_socket() {
         let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
         let mut set = vec![
-            pair("LAMP_BUS", "on"),
+            pair("PAI_BUS", "on"),
             pair(ENVIRONMENT, "/d/faces/who.sock"),
-            pair("LAMP_SAY", "on"),
+            pair("PAI_SAY", "on"),
         ];
         not_told(&mut set);
-        assert_eq!(set, vec![pair("LAMP_BUS", "on"), pair("LAMP_SAY", "on")]);
+        assert_eq!(set, vec![pair("PAI_BUS", "on"), pair("PAI_SAY", "on")]);
     }
 
     #[test]

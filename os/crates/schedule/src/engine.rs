@@ -640,7 +640,7 @@ impl<P: Persistence> Engine<P> {
     }
 
     /// [`Self::open`] with `offset_minutes`, the lamp's UTC offset east when
-    /// setup ran (`LAMP_UTC_OFFSET_MINUTES` in `zone.env`), for the fallback
+    /// setup ran (`PAI_UTC_OFFSET_MINUTES` in `zone.env`), for the fallback
     /// from a zone this build doesn't know.
     pub fn open_with_offset(
         persistence: P,
@@ -774,7 +774,7 @@ impl<P: Persistence> Engine<P> {
                 stored::Read::Newer(schema) => {
                     // Validate before moving anything. The retained database
                     // is named by its schema and the second it was set aside,
-                    // as lamp-tasks names its own (`newer-<schema>-<unix
+                    // as pai-tasks names its own (`newer-<schema>-<unix
                     // seconds>`), so a health reader can tell the newest.
                     if !valid_id(new_store_id) {
                         return Err(storage("invalid new store identity"));

@@ -110,7 +110,7 @@ fn who_may_write_and_take() {
         state: None,
     };
     let yes = five("remove", "demo", json!([]));
-    // Only lamp-cloud records the owner's yes: not the voice (no spoken yes to
+    // Only pai-cloud records the owner's yes: not the voice (no spoken yes to
     // an app exists), not the helper, not anyone else.
     for peer in [Peer::Helper, Peer::Resume, Peer::Other, Peer::Voice] {
         let got = run(&mut yeses, &live, &place, RECORD, yes.clone(), peer);
@@ -174,30 +174,28 @@ fn a_bad_request_is_refused() {
 #[test]
 fn the_peer_is_known_by_its_cgroup() {
     let line = |path: &str| format!("0::{path}\n");
-    assert_eq!(peer_of_cgroup(&line(LAMP_CLOUD)), Peer::Cloud);
+    assert_eq!(peer_of_cgroup(&line(PAI_CLOUD)), Peer::Cloud);
     assert_eq!(
         peer_of_cgroup(&line(
-            "/lampos.slice/lampos-parts.slice/lamp-apps-manage@12-3.service"
+            "/pai.slice/pai-parts.slice/pai-apps-manage@12-3.service"
         )),
         Peer::Helper
     );
     // The boot start's unit, exactly: its own peer, never the helper's.
     assert_eq!(
-        peer_of_cgroup(&line(
-            "/lampos.slice/lampos-parts.slice/lamp-apps-start.service"
-        )),
+        peer_of_cgroup(&line("/pai.slice/pai-parts.slice/pai-apps-start.service")),
         Peer::Resume
     );
     for other in [
-        "/lampos.slice/lampos-parts.slice/lamp-apps-start.service/x",
-        "/lampos.slice/lampos-parts.slice/lamp-apps-start@1.service",
-        "/lampos.slice/lampos-parts.slice/lamp-apps-start.servic",
-        "/lampapps.slice/lamp-apps-start.service",
-        "/lampos.slice/lampos-parts.slice/lamp-apps-manage@12.service/x",
-        "/lampos.slice/lampos-parts.slice/lamp-apps-manage@.service",
-        "/lampos.slice/lampos-parts.slice/lamp-apps-manage@A.service",
-        "/lampapps.slice/lamp-apps-manage@1.service",
-        "/user.slice/lamp-cloud.service",
+        "/pai.slice/pai-parts.slice/pai-apps-start.service/x",
+        "/pai.slice/pai-parts.slice/lamp-apps-start@1.service",
+        "/pai.slice/pai-parts.slice/lamp-apps-start.servic",
+        "/lampapps.slice/pai-apps-start.service",
+        "/pai.slice/pai-parts.slice/pai-apps-manage@12.service/x",
+        "/pai.slice/pai-parts.slice/pai-apps-manage@.service",
+        "/pai.slice/pai-parts.slice/pai-apps-manage@A.service",
+        "/lampapps.slice/pai-apps-manage@1.service",
+        "/user.slice/pai-cloud.service",
     ] {
         assert_eq!(peer_of_cgroup(&line(other)), Peer::Other, "{other}");
     }
@@ -270,7 +268,7 @@ fn settings_are_checked_whole_kept_and_read_back() {
         json!({"name": "x", "loud": 4, "on": false, "mode": "b"})
     );
     assert_eq!(got["apps"]["demo"]["socket"], json!(false));
-    // Only lamp-cloud reads or writes them.
+    // Only pai-cloud reads or writes them.
     for peer in [Peer::Voice, Peer::Helper, Peer::Resume, Peer::Other] {
         let got = run(&mut yeses, &live, &place, STATE, json!({}), peer);
         assert_eq!(got, json!({"refused": "not the cloud"}), "{peer:?}");

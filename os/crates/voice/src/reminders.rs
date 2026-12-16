@@ -39,7 +39,7 @@ fn cut_by_a_line(settlement: &ToWorker) -> Option<&PreparedToken> {
 /// Whether a reminder the person stopped over its ring (a spoken stop, the
 /// head or the button), once some of it played, is held, not rung once more
 /// 5 s later (Seventh's P3 on #5258): always. Its switch,
-/// `LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026 (the owner:
+/// `PAI_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026 (the owner:
 /// features ship on); the coordinator's reader is kept returning true.
 pub fn ring_stop_ends_it() -> bool {
     true
@@ -52,7 +52,7 @@ mod transport;
 #[cfg(test)]
 pub(crate) use consumer::roundtrip_tests::RoundtripFixture;
 
-pub const SPEAK_VARIABLE: &str = "LAMP_SCHEDULE_SPEAK";
+pub const SPEAK_VARIABLE: &str = "PAI_SCHEDULE_SPEAK";
 
 /// Whether Schedule speech is on: `on`, or `skill`, where a due reminder
 /// also waits for a skill's `from: schedule` ask (#939, (c);
@@ -80,18 +80,18 @@ pub(crate) fn clear_clips_without_speech(
     let gone = clips.clear();
     if gone > 0 {
         eprintln!(
-            "lamp-voice: the offline ring clips were cleared ({gone} files): Schedule speech is off"
+            "pai-voice: the offline ring clips were cleared ({gone} files): Schedule speech is off"
         );
     }
     gone
 }
-pub const LEDGER_VARIABLE: &str = "LAMP_SCHEDULE_DELIVERY_DIR";
+pub const LEDGER_VARIABLE: &str = "PAI_SCHEDULE_DELIVERY_DIR";
 /// The removed switch's name (#5560), kept only for `process.rs`'s code
 /// that still names it; it is read nowhere. Always on: a delivery ledger
 /// fenced ahead of the store is re-fenced to it at the voice's start, and
 /// while one still can't be, a timer or reminder is not set and the model
 /// is told it couldn't be.
-pub const REFENCE_VARIABLE: &str = "LAMP_LEDGER_REFENCE";
+pub const REFENCE_VARIABLE: &str = "PAI_LEDGER_REFENCE";
 /// The file, in the delivery directory, the consumer keeps while its ledger
 /// refuses every item.
 pub const CANNOT_RING_FILE: &str = "cannot-ring";
@@ -277,7 +277,7 @@ pub(crate) fn when_not_heard(name: &str, request: u64, heard: bool) -> Option<se
         return None;
     }
     eprintln!(
-        "lamp-voice: request {request}: {name} refused, its line gave no length or time; the model is told to ask"
+        "pai-voice: request {request}: {name} refused, its line gave no length or time; the model is told to ask"
     );
     Some(serde_json::json!({
         "error": format!("Nothing was set: the person's words gave no length or time for it, so it may have been lost in hearing. Never choose one. Ask only this, in a few words: \"{ask}\", and set it from their answer.")
@@ -344,7 +344,7 @@ impl OverdueWait {
         }
         if self.told.as_ref() != Some(&offer.token) {
             eprintln!(
-                "lamp-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp"
+                "pai-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp"
             );
             self.told = Some(offer.token.clone());
         }
@@ -408,7 +408,7 @@ impl TalkPause {
             Some((token, since)) if *token == offer.token => *since,
             _ => {
                 eprintln!(
-                    "lamp-voice: a {} waits for a pause in the talk, {} s at most",
+                    "pai-voice: a {} waits for a pause in the talk, {} s at most",
                     if offer.late_line() {
                         "late reminder"
                     } else {
@@ -457,7 +457,7 @@ pub(crate) struct Offer {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub timer: bool,
     /// Rung already with no link from the generic line, "You have a
-    /// reminder.", its own words never told (`LAMP_OFFLINE_RINGS`, #8708):
+    /// reminder.", its own words never told (`PAI_OFFLINE_RINGS`, #8708):
     /// not rung offline again, and said in its own words once the link is
     /// back. The consumer's ledger keeps the mark across a restart. Sent
     /// only when true.
@@ -571,7 +571,7 @@ pub(crate) enum ToWorker {
     RingStopped { token: PreparedToken },
     /// The ring `token` was rung with no link from the generic line, "You
     /// have a reminder.", played whole, and its own words were never told
-    /// (`LAMP_OFFLINE_RINGS`, #8708): it is kept "rung, not told" and
+    /// (`PAI_OFFLINE_RINGS`, #8708): it is kept "rung, not told" and
     /// offered again, said in its words once the link is back.
     RungOffline { token: PreparedToken },
     /// The link is back after a ring was sent as [`Self::RungOffline`]: the
@@ -579,7 +579,7 @@ pub(crate) enum ToWorker {
     /// Reviewer-lead's P2 on #8800).
     LinkBack {},
 }
-/// The soonest ring not yet due (`LAMP_OFFLINE_RINGS`, #8632): its Schedule
+/// The soonest ring not yet due (`PAI_OFFLINE_RINGS`, #8632): its Schedule
 /// identity and when it is due on the machine's monotonic clock, as the
 /// consumer read it. Never its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -596,7 +596,7 @@ pub(crate) enum FromWorker {
     Offer {
         offer: Offer,
     },
-    /// With `LAMP_OFFLINE_RINGS=on` (#8632), each time it changes: the
+    /// With `PAI_OFFLINE_RINGS=on` (#8632), each time it changes: the
     /// soonest timer or reminder set and not yet due, for the link's check
     /// before it rings ([`crate::offline_rings::asks_link_check`]). None
     /// when nothing is set.
@@ -733,7 +733,7 @@ impl Receipt {
     /// join. A skill's say must not infer success from playback after a reset
     /// invalidated the receipt. This does not claim the worker durably Acked it.
     /// This ring is the generic offline line, "You have a reminder.", not
-    /// the reminder's own words (`LAMP_OFFLINE_RINGS`, #8708): played whole
+    /// the reminder's own words (`PAI_OFFLINE_RINGS`, #8708): played whole
     /// or mostly heard, it is settled as [`ToWorker::RungOffline`], so its
     /// words are told once the link is back.
     pub fn untold(&mut self) {
@@ -892,7 +892,7 @@ pub(crate) struct Reminders {
     unadmitted: Option<ToWorker>,
     sent: bool,
     failed: bool,
-    /// `LAMP_SCHEDULE_SPEAK=skill`: a due reminder waits for a skill to ask.
+    /// `PAI_SCHEDULE_SPEAK=skill`: a due reminder waits for a skill to ask.
     by_skill: bool,
     /// The attempt last said to be owed while the microphones are off
     /// ([`Self::owed_while_muted`]), so the journal says it once for each.
@@ -909,7 +909,7 @@ pub(crate) struct Reminders {
     /// A [`ToWorker::RingStopped`] still to be sent.
     stop_owed: Option<PreparedToken>,
     /// The soonest ring not yet due, as the consumer last told it
-    /// (`LAMP_OFFLINE_RINGS`, #8632).
+    /// (`PAI_OFFLINE_RINGS`, #8632).
     upcoming: Option<Upcoming>,
     /// A ring was sent as [`ToWorker::RungOffline`]: the consumer is told
     /// once the link is back ([`Self::link_ready`]), and whether that is
@@ -919,7 +919,7 @@ pub(crate) struct Reminders {
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
-        let value = std::env::var(SPEAK_VARIABLE);
+        let value = pai_env::var(SPEAK_VARIABLE);
         if !speaking(value.as_deref()) {
             return Ok(None);
         }
@@ -947,7 +947,7 @@ impl Reminders {
     }
 
     /// The second route answered a line as a stop over the lamp's answer
-    /// (`LAMP_SPOKEN_STOP_ENDS`): if that line cut a ring within
+    /// (`PAI_SPOKEN_STOP_ENDS`): if that line cut a ring within
     /// [`STOP_FOR_THE_CUT_US`], the ring is held, not rung once more
     /// (the Reviewer-lead's P2 on #5351).
     /// `request` is the stop's own request: a ring a known line cut is held
@@ -981,7 +981,7 @@ impl Reminders {
         }
     }
 
-    /// Whether a due reminder waits for a skill's ask (`LAMP_SCHEDULE_SPEAK=skill`).
+    /// Whether a due reminder waits for a skill's ask (`PAI_SCHEDULE_SPEAK=skill`).
     pub fn by_skill(&self) -> bool {
         self.by_skill
     }
@@ -996,7 +996,7 @@ impl Reminders {
         if let Err(error) = self.poll_inner(now_us) {
             // Due reminders stay pending until the voice restarts: say so.
             eprintln!(
-                "lamp-voice: Schedule consumer failed ({error}); due reminders wait for a restart"
+                "pai-voice: Schedule consumer failed ({error}); due reminders wait for a restart"
             );
             self.failed = true;
             self.offer = None;
@@ -1149,7 +1149,7 @@ impl Reminders {
             self.link_back_owed = true;
         }
     }
-    /// The soonest ring not yet due (`LAMP_OFFLINE_RINGS`, #8632), none
+    /// The soonest ring not yet due (`PAI_OFFLINE_RINGS`, #8632), none
     /// once the consumer failed.
     pub fn upcoming(&self) -> Option<Upcoming> {
         self.upcoming.filter(|_| !self.failed)
@@ -1182,7 +1182,7 @@ impl Reminders {
             return Some(false);
         }
         eprintln!(
-            "lamp-voice: a reminder is due while the microphones are off: it waits until they open"
+            "pai-voice: a reminder is due while the microphones are off: it waits until they open"
         );
         self.owed_told = Some(offer.token);
         Some(true)
@@ -1230,24 +1230,24 @@ impl Reminders {
 }
 
 /// Internal child entry. It opens no model provider, microphone, speaker or
-/// actuator. With `LAMP_OFFLINE_RINGS=on` it renders the reminders' offline
+/// actuator. With `PAI_OFFLINE_RINGS=on` it renders the reminders' offline
 /// clips through the speech service, on a thread of its own
 /// (`crate::ring_clips`, #8708): it is the one process that reads their
 /// words, and its packets to the voice still carry none.
 pub fn run_consumer() -> io::Result<()> {
-    if !speaking(std::env::var(SPEAK_VARIABLE).as_deref()) {
+    if !speaking(pai_env::var(SPEAK_VARIABLE).as_deref()) {
         return Err(io::Error::other("Schedule speech is disabled"));
     }
     scheduling::background()?;
-    let ledger = std::env::var_os(LEDGER_VARIABLE)
+    let ledger = pai_env::var_os(LEDGER_VARIABLE)
         .map(PathBuf::from)
         .ok_or_else(|| {
             io::Error::other("Schedule speech needs an explicit persistent delivery directory")
         })?;
-    let socket = std::env::var_os("LAMP_SCHEDULE_SOCKET")
+    let socket = pai_env::var_os("PAI_SCHEDULE_SOCKET")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/run/lampos-schedule/call.sock"));
-    let root = std::env::var_os(pai_bus::ROOT_VARIABLE)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-schedule/call.sock"));
+    let root = pai_env::var_os(pai_bus::ROOT_VARIABLE)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
     consumer::run(&ledger, &socket, &root)

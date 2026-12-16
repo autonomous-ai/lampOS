@@ -1,11 +1,11 @@
-//! With services enabled, lamp-cloud reports rejected logins on
+//! With services enabled, pai-cloud reports rejected logins on
 //! `account/state` so the voice can remove the owner's saved voice print.
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// What `lamp-cloud` knows of the lamp's login. A reader that finds it past
-/// its lifespan, or none at all, goes on as before: `lamp-cloud` stopped, or
+/// What `pai-cloud` knows of the lamp's login. A reader that finds it past
+/// its lifespan, or none at all, goes on as before: `pai-cloud` stopped, or
 /// an older one, is never read as signed out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountState {
@@ -17,7 +17,7 @@ pub struct AccountState {
 }
 
 impl AccountState {
-    pub const TYPE: &str = "lamp_msgs/AccountState";
+    pub const TYPE: &str = "pai_msgs/AccountState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "account/state";
 

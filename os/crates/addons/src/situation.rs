@@ -9,7 +9,7 @@ use pai_msgs::{
 };
 
 /// Who writes `light/command` when a person sets the light: the actions part
-/// (by voice, or a skill's light a person asked to keep) and `lamp-cloud`
+/// (by voice, or a skill's light a person asked to keep) and `pai-cloud`
 /// (the app). Its header's `source` says which.
 pub const PERSONS_LIGHT_SOURCES: [&str; 2] = ["actions", "cloud"];
 
@@ -120,7 +120,7 @@ impl Watcher {
         self.privacy_closed = Some(Reading::new(!privacy.permitted, at_us));
     }
 
-    /// `lamp/pause`.
+    /// `robot/pause`.
     pub fn pause(&mut self, pause: &Pause) {
         self.paused = Some(pause.paused);
     }

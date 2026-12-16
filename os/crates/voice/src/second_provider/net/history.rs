@@ -2,7 +2,7 @@
 //! [`crate::history_forget`]): each waiting delete, one at a time, to
 //! `<base>/history/turns/delete` on the lamp's own cloud API, with the
 //! lamp's key in `x-api-key`, on the second route's HTTPS client. Runs on
-//! the worker's runtime only with `LAMP_HISTORY_FORGET=on`.
+//! the worker's runtime only with `PAI_HISTORY_FORGET=on`.
 //!
 //! A call is done, and waits no more, when the server answers 2xx: its
 //! `deleted` and `missing` (`missing` is already gone, or never saved),
@@ -135,7 +135,7 @@ pub async fn task_while(
     let client = match http_client() {
         Ok(client) => client,
         Err(_) => {
-            eprintln!("lamp-voice history: no HTTPS client; forgets wait on the lamp");
+            eprintln!("pai-voice history: no HTTPS client; forgets wait on the lamp");
             return;
         }
     };
@@ -154,20 +154,20 @@ pub async fn task_while(
                 wait = pace.first;
                 let _ = queue.change(|pending| pending.done(&call));
                 eprintln!(
-                    "lamp-voice history: a forget reached the account's history ({}, {how})",
+                    "pai-voice history: a forget reached the account's history ({}, {how})",
                     told(&call)
                 );
             }
             Outcome::Dropped(why) => {
                 let _ = queue.change(|pending| pending.done(&call));
                 eprintln!(
-                    "lamp-voice history: a forget was refused for good ({}, {why}); let go",
+                    "pai-voice history: a forget was refused for good ({}, {why}); let go",
                     told(&call)
                 );
             }
             Outcome::Kept(why) => {
                 eprintln!(
-                    "lamp-voice history: a forget is kept to try again in {} ms ({}, {why})",
+                    "pai-voice history: a forget is kept to try again in {} ms ({}, {why})",
                     wait.as_millis(),
                     told(&call)
                 );

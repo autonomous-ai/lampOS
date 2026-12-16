@@ -1,5 +1,7 @@
 # Status LED — Specification
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Status LEDs give users visual feedback about what Lamp is doing internally.
 Without them, users cannot tell whether Lamp is booting, updating, disconnected from its AI brain, or otherwise impaired.
 

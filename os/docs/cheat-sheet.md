@@ -1,8 +1,8 @@
 # Cheat sheet: drive a lamp from Python or JavaScript
 
 One page, side by side. Install and a first program: [develop.md](develop.md).
-Every call, grant and refusal: the SDK READMEs ([Python](../sdk/python/README.md),
-[JavaScript](../sdk/js/README.md)). Angles are degrees, right and up positive.
+Every call, grant and refusal: the SDK READMEs ([Python](../crates/tasks/script-helper/README.md),
+[JavaScript](../../sdk/js/README.md)). Angles are degrees, right and up positive.
 The lamp is the person's: a refusal (`no_grant`, `rate`, `busy`, `private`,
 `quiet_hours`...) is normal, so catch it.
 

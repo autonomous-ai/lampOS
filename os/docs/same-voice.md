@@ -1,5 +1,7 @@
 # The same voice (#829)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Whether two things said to the lamp are the same voice. The question
 comes from two people at the lamp: when B follows up on A's question
 ("And what about tomorrow?"), or A and B go on talking to each other after
@@ -13,7 +15,7 @@ evidence is with pull request #864, `docs/verification/two-people-20261015/`).
 
 ## What exists
 
-`crates/same-voice` (`lamp-same-voice`), built by the fourth builder on 15
+`crates/same-voice` (`pai-same-voice`), built by the fourth builder on 15
 October 2026: a library, a command to measure with, and since 16 October
 the voice's child (below, "In the voice"). Nothing on the lamp runs it
 until its model is put there and the voice is told where.
@@ -28,7 +30,7 @@ until its model is put there and the voice is told where.
   that size and SHA-256, from our own release `models-2026-11-04` (with
   its licence, `3dspeaker_speech_campplus_sv_en_voxceleb_16k.LICENSE.txt`,
   beside it), at
-  `/opt/lampOS/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
+  `/opt/pai/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
   beside the voice's binary, so `lamp-update install` places it where
   missing ([install.md](install.md)). A round fetches models only with
   `LAMP_UPDATE_MODELS=on`, which the product's `lamp-update.service` sets
@@ -40,16 +42,16 @@ until its model is put there and the voice is told where.
   hash-pinned setting every build carries from updater 11, read by
   lamp-update when its environment doesn't set `LAMP_UPDATE_MODELS`; one
   set there, `off` included, wins.
-  The voice reads the model only when `LAMP_SAME_VOICE_MODEL` names it,
-  which the product's `lamp-voice.service` does at that path since
-  4 November, with `LAMP_SAME_VOICE_FOR=services` ("For the services
+  The voice reads the model only when `PAI_SAME_VOICE_MODEL` names it,
+  which the product's `pai-voice.service` does at that path since
+  4 November, with `PAI_SAME_VOICE_FOR=services` ("For the services
   only", below).
 - **The front end:** 80 Kaldi filter banks a frame, computed in Rust as
   `torchaudio.compliance.kaldi.fbank` computes them with no dither, with
   the utterance's mean taken off each band, as 3D-Speaker does.
-- **The run:** tract 0.23.8, pinned as in `lamp-name`, with the number of
+- **The run:** tract 0.23.8, pinned as in `pai-name`, with the number of
   frames left open, so a clip of any length runs.
-- `lamp-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
+- `pai-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
   pair of clips and how long each took.
 - `cargo run --release -p pai-voice-eval --example same_voice_pairs --
   MODEL.onnx INDEX.tsv [--end-silence-ms 600] [--pairs]` reads the bars on
@@ -61,7 +63,7 @@ until its model is put there and the voice is told where.
   question), the same voice in two clips, and another voice. It also gives
   how many fall on each side of `DIFFERENT_BELOW` and `SAME_FROM`, and the
   bar with the fewest pairs on the wrong side. Numbers only. In place of
-  the index it takes a microphone's recording (`--bus`, `lamp-bus record
+  the index it takes a microphone's recording (`--bus`, `pai-bus record
   DIR mic2/audio`'s `mic2_audio.jsonl`), cut by when each line was played
   (`--plays`, `start_unix_ms<TAB>end_unix_ms<TAB>voice` or the night
   kit's round `.json`, whose `rows` give `start`, `end` in Unix seconds
@@ -76,7 +78,7 @@ until its model is put there and the voice is told where.
   is when a block was published, not when it was heard, so one constant
   `--offset-ms` can't take out a delay that varies.
   `tools/mic2-voice-table.sh` does the whole run from the computer that
-  plays a night-kit round: `lamp-bus record` of `mic2/audio` on the lamp
+  plays a night-kit round: `pai-bus record` of `mic2/audio` on the lamp
   over ssh, the round, the clocks' offset from `date` before and after,
   then this table at 300 and 600 ms end silence. The recording is removed
   from the lamp and from that computer at the end.
@@ -110,19 +112,19 @@ below).
 
 ## In the voice (#829, 16 October)
 
-With `LAMP_SPOKEN_TO=on`, a line said within 45 s of the lamp's last words
+With `PAI_SPOKEN_TO=on`, a line said within 45 s of the lamp's last words
 is taken for the conversation going on, whoever says it. On lamp-4ace on
 16 October at 06:07, right after the lamp answered Daniel's "Hey Lamp, how
 much is one hundred dollars in euros?", Samantha said "Anyway, if we drop
 the trip we save almost half." to him. It rode on his conversation, and
 only the model's own silence left it unanswered. With the model's path in
-the voice's environment, `LAMP_SAME_VOICE_MODEL=/absolute/path.onnx` (the
+the voice's environment, `PAI_SAME_VOICE_MODEL=/absolute/path.onnx` (the
 worker's `--same-voice-model PATH`, after `--spoken-to`), a line in a voice
 plainly not the conversation's is no part of it
 (`crates/voice/src/same_voice.rs`):
 
-- **Its own process.** The provider worker starts `lamp-same-voice serve
-  MODEL`, installed beside `lamp-voice`, as it starts, so the model loads
+- **Its own process.** The provider worker starts `pai-same-voice serve
+  MODEL`, installed beside `pai-voice`, as it starts, so the model loads
   while the link opens. The child reads each line's sound on standard input
   and answers its print on standard output, one line of JSON
   (`pai_same_voice::serve`). It takes one line at a time: a line asked for
@@ -150,7 +152,7 @@ plainly not the conversation's is no part of it
   `the_child_takes_the_ordinary_policy_a_little_below_ordinary_priority`,
   and `tests/priority.rs`'s
   `the_spawned_child_does_not_keep_the_voices_real_time_class`: the real
-  `lamp-same-voice serve`, started from a thread at round-robin priority
+  `pai-same-voice serve`, started from a thread at round-robin priority
   20 where the machine allows a test that, is read while it waits to open
   a model that is a FIFO nobody writes. Where a test may not take a
   real-time class, as on GitHub's runners, it shows only the child
@@ -257,8 +259,8 @@ pass as the same and go on, so more talk between people is answered, the
 case #829 was made for. That set's count of pairs of two at or over 0.30 is
 not recountable (only its summary is kept): between about 220 (at 0.455,
 its 7.5% equal error) and 1,269 (at 0.25) of 2,966. The 0.29 top for other
-voices on 21 October is two synthetic voices in one room. Without `LAMP_SAME_VOICE_MODEL`, or
-with it for the services alone (`LAMP_SAME_VOICE_FOR=services`, the
+voices on 21 October is two synthetic voices in one room. Without `PAI_SAME_VOICE_MODEL`, or
+with it for the services alone (`PAI_SAME_VOICE_FOR=services`, the
 product's since 4 November), nothing changes.
 
 **The bar was 0.45 before**, the equal-error bar of lamp-4ace's labelled set
@@ -339,9 +341,9 @@ speakers, both judged right.)
   the earlier 0.45, about 1 in 13). With a line under 1.5 s, at 0.45 it
   was most of them: 31 of 38 on the older recordings (below). Before, one
   false "another voice" held one line; now it holds every unnamed line
-  after it until the lamp speaks. **So before `LAMP_SAME_VOICE_MODEL`
+  after it until the lamp speaks. **So before `PAI_SAME_VOICE_MODEL`
   goes on anywhere for the conversation** (not for the services alone,
-  `LAMP_SAME_VOICE_FOR=services`), #829's battery on lamp-4ace gets a TV line and a
+  `PAI_SAME_VOICE_FOR=services`), #829's battery on lamp-4ace gets a TV line and a
   raised-voice line between a call and its follow-up. If those end the
   conversation, the fallback is to end it only when the other voice was
   near the lamp (`set_near`) or a second face is in view.
@@ -429,7 +431,7 @@ speakers, both judged right.)
       `remarks::question_tests::a_question_is_a_question_mark_or_a_question_word_first`;
       `room_told::tests::a_conversation_is_over_only_by_another_voice_until_talk_or_the_lamp`.
   - **Off the lamp, on the battery's lines** (made with `say` in its two
-    voices, 16 kHz, the real model, `lamp-same-voice pairs`): against
+    voices, 16 kHz, the real model, `pai-same-voice pairs`): against
     Daniel's "Hey Lamp, … Hanoi", Samantha's umbrella line (1.58 s) has a
     cosine of 0.13, her "Okay, I will book the car for eight." (2.14 s)
     0.16 and her "Yes, I read it this morning…" (3.07 s) 0.12. Daniel's
@@ -557,18 +559,18 @@ speakers, both judged right.)
   journal line. One that ends 3 times in a row before it is ready
   (`MOST_UNREADY`: a missing program or model, a broken file) is not
   started again, and the journal says once that the check is off.
-- **Shipped in the voice's folder.** `lamp-same-voice` is an
+- **Shipped in the voice's folder.** `pai-same-voice` is an
   `optional` binary in `deploy/package-binaries.json`, so a published build
-  carries it, and `lamp-update install` puts it beside `lamp-voice` when the
+  carries it, and `lamp-update install` puts it beside `pai-voice` when the
   build carries it (`install::BESIDE_IF_CARRIED`; a build from before it
   still installs, and install says once that it was left out). The voice
-  starts it only when `LAMP_SAME_VOICE_MODEL` is set, which the product's
-  `lamp-voice.service` does since 4 November, for the linked services
-  alone (`LAMP_SAME_VOICE_FOR=services`). A round carries a voice folder's files
+  starts it only when `PAI_SAME_VOICE_MODEL` is set, which the product's
+  `pai-voice.service` does since 4 November, for the linked services
+  alone (`PAI_SAME_VOICE_FOR=services`). A round carries a voice folder's files
   forward and replaces the build's own, but adds none the old folder lacks
   (`round::wants_of`), so a lamp installed before this gets the binary at
   its next `lamp-update install`, not from a round; until then, a lamp that
-  sets the model copies it beside `lamp-voice` by hand, or the check is off
+  sets the model copies it beside `pai-voice` by hand, or the check is off
   after its three starts.
 
 Tests: `same_voice::tests` (which lines are judged and when, the
@@ -603,7 +605,7 @@ read 0.11 to 0.29. The conversation's voice had taken in the second person:
 going on, and once one of theirs was let out before its print was back,
 their voice was the conversation's too.
 
-With `LAMP_SAME_VOICE_CALLER_ONLY=on` on the second route
+With `PAI_SAME_VOICE_CALLER_ONLY=on` on the second route
 (`Voices::callers_only`), the conversation's voice is its caller's only:
 the prints of lines let out for themselves (the name, a call, a face turned
 to it). A line let out only as the conversation going on is judged against
@@ -658,11 +660,11 @@ alike to the asker").
 
 Shown in tests only (`like_asker_is_against_the_line_that_began_the_conversation_alone`,
 `like_asker_is_told_only_in_a_conversation_and_high_in_the_askers_voice`):
-no unit in `deploy/` sets `LAMP_ADDRESSED` yet, and the product's
-`LAMP_SAME_VOICE_MODEL` comes with `LAMP_SAME_VOICE_FOR=services`, whose
+no unit in `deploy/` sets `PAI_ADDRESSED` yet, and the product's
+`PAI_SAME_VOICE_MODEL` comes with `PAI_SAME_VOICE_FOR=services`, whose
 prints the Policy's `like_asker` never reads (below), so no lamp says it.
 
-## For the services only (`LAMP_SAME_VOICE_FOR=services`, 4 November)
+## For the services only (`PAI_SAME_VOICE_FOR=services`, 4 November)
 
 The linked services judge a line by its print ([services.md](services.md)):
 a read is said in full only for a line in the conversation's voice
@@ -675,15 +677,15 @@ voice (`VoiceAsk::Alike` against the line that prepared the write, or
 `VoiceAsk::Owner` with the owner's enrolled print, at 0.55 or over), so the
 lamp's own short "Yes." or "Send it." heard back never sends. It needs the model, and
 until now the model came with every conversation rule that reads a print.
-`LAMP_SAME_VOICE_FOR=services`, beside `LAMP_SAME_VOICE_MODEL`, makes the
+`PAI_SAME_VOICE_FOR=services`, beside `PAI_SAME_VOICE_MODEL`, makes the
 prints for the services alone:
 
 - **Where it starts.** On the second route as the only voice, and only
   while the linked services are on (its worker is given the services'
-  folder): then the child starts whatever `LAMP_SPOKEN_TO` and the other
+  folder): then the child starts whatever `PAI_SPOKEN_TO` and the other
   rules say. With no services it is not started, and the journal says so.
 - **The same-caller gate's own prints** (#9697, the PM's ruling of 12
-  Dec). With `LAMP_SIMPLE_CALL`, where the services' child is not started
+  Dec). With `PAI_SIMPLE_CALL`, where the services' child is not started
   (the private room, or no service on), a child starts for the same-caller
   gate alone (`Printing::ForTheGate`): every heard line is printed and only
   the gate reads the prints (`Heeding::gate_prints_only`). The services'
@@ -703,7 +705,7 @@ prints for the services alone:
   lamp has. So a heard line is printed only while the owner has at least
   one service linked; with none, the child is asked nothing for any line,
   the owner's or a guest's, and uses no CPU on them. The voice asks
-  `lamp-services` `services_connected` on the folder's socket, which it
+  `pai-services` `services_connected` on the folder's socket, which it
   already may (`services::Linked`): once at start, then as a line begins,
   at most once a second, on a thread of its own. A link whose token is
   expired with no refresh counts as none. The answer decides when the
@@ -712,10 +714,10 @@ prints for the services alone:
   one a write is prepared in, is printed, with no restart; after the last
   unlink, the next line is not. The journal says each change once. The
   owner's enrolled print and its forgetting are as before. With
-  `LAMP_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
+  `PAI_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
   these prints, every heard line is printed, linked or not. In the private
-  room (`LAMP_PRIVATE_ROOM=on`) or with no services the child is not
-  started, as no line is held to a voice there; with `LAMP_JOIN_SAME_VOICE`
+  room (`PAI_PRIVATE_ROOM=on`) or with no services the child is not
+  started, as no line is held to a voice there; with `PAI_JOIN_SAME_VOICE`
   (on in the product unit) one starts for the join of cut words alone (`Printing::ForTheJoin`): its
   prints are in RAM only, never written, and the services' judge, the
   owner's enrolled print and a write's wait see none of them
@@ -733,19 +735,19 @@ prints for the services alone:
   the conversation's and ends nothing (`Voices::for_services_only`).
 - **What reads nothing.** Every conversation decision reads
   `Heeding::voices`, and so sees no print, exactly as without a model:
-  #829's conversation check (`voice_going_on_in`, `LAMP_SPOKEN_TO`),
-  joining a cut line (`same_speaker`, `LAMP_JOIN_CUT_WORDS`; with
-  `LAMP_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
-  `LAMP_FOLLOW_UPS=on` so does `LAMP_SAID_TO_ME`'s window, for another voice
+  #829's conversation check (`voice_going_on_in`, `PAI_SPOKEN_TO`),
+  joining a cut line (`same_speaker`, `PAI_JOIN_CUT_WORDS`; with
+  `PAI_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
+  `PAI_FOLLOW_UPS=on` so does `PAI_SAID_TO_ME`'s window, for another voice
   than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):
   the two conversation decisions that do, every heard line then printed, linked or
   not, so those prints also reach the services' judge and the owner's
   enrolled print (`owner_voice::offer`); in the private
   room the join's own prints reach neither, #8003), a line
   kept unjudged, the Policy's `like_asker` (`addressed.rs`),
-  the memory that follows a face (`LAMP_MEMORY_FOLLOWS_FACE`), and
-  `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
-  `LAMP_SAME_VOICE_CALLER_ONLY` shapes only which prints are the
+  the memory that follows a face (`PAI_MEMORY_FOLLOWS_FACE`), and
+  `PAI_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
+  `PAI_SAME_VOICE_CALLER_ONLY` shapes only which prints are the
   conversation's voice.
 - **Any other value** (`Services`, `everything`, empty) fails closed, said
   once in the journal: the coordinator passes no model, so no print is made
@@ -759,19 +761,19 @@ Shown in tests only (`the_services_alone_start_the_same_voice_for_themselves`,
 `prints_for_the_services_alone_feed_their_judge_and_no_conversation_rule`,
 `a_late_other_voice_ends_no_conversation_for_the_services_alone`,
 `the_prints_are_for_the_services_only_with_services_exactly`). The
-product's `lamp-voice.service` sets it, beside `LAMP_SAME_VOICE_MODEL` at
+product's `pai-voice.service` sets it, beside `PAI_SAME_VOICE_MODEL` at
 CAM++'s pinned path, since 4 November ([services.md](services.md)); a lamp whose voice
-folder lacks the model or `lamp-same-voice` has the check off after its
+folder lacks the model or `pai-same-voice` has the check off after its
 three starts (`MOST_UNREADY`), and no read is said in full.
 
-## The owner's voice print (`LAMP_SAME_VOICE_FOR=services`, 4 November)
+## The owner's voice print (`PAI_SAME_VOICE_FOR=services`, 4 November)
 
 On lamp-9adf a "send" line's 1.8 s print against the preparing line's 1.8 s
 print scored the owner's own voice 0.37-0.70 against `SAME_FROM`, 0.70, so
 their sends were refused. With the prints for the services only, the lamp
 can learn the owner's voice from several of their lines, once they say yes,
 and hold a send to that print (`crates/voice/src/owner_voice.rs`). Nothing
-of it runs without `LAMP_SAME_VOICE_FOR=services` and the services on (the
+of it runs without `PAI_SAME_VOICE_FOR=services` and the services on (the
 second route calls `owner_voice::enable` where it starts the services'
 prints).
 
@@ -822,15 +824,15 @@ a send, and the rules below are otherwise as they were.
   November: most owners are alone with the lamp, so the print need not be
   strict). It is their mean, each made unit length first. Not made within 15 minutes of the yes
   (`LEARN_WITHIN`), what was gathered is dropped, never kept.
-- **Kept on the lamp only,** beside the faces: `/var/lib/lampos-eyes/owner-voice.json`
+- **Kept on the lamp only,** beside the faces: `/var/lib/pai-eyes/owner-voice.json`
   (the eyes' `people.json` folder, 0700), its own file, root's, mode 0600,
   written whole through `owner-voice.json.new` and renamed
-  (`owner_voice::Store`). The folder is `lampos`'s, who can unlink or swap
+  (`owner_voice::Store`). The folder is `pai`'s, who can unlink or swap
   the file though not read it, so it is opened without following a link or
   waiting on a FIFO (`O_NOFOLLOW | O_NONBLOCK`) and its type, owner and mode
   are checked on the open file (`fstat`). A file that is not a regular
   root-owned 0600 one is never read and is removed, so a copy chowned to
-  `lampos` (as systemd's `StateDirectory=` does) is not left readable; the
+  `pai` (as systemd's `StateDirectory=` does) is not left readable; the
   journal says only a fixed reason ("the kept file was not its owner's 0600:
   removed"). Nothing else on the lamp names it, so no list sends, uploads,
   shares or backs it up, and its path and the lamp's store are private to
@@ -857,7 +859,7 @@ a send, and the rules below are otherwise as they were.
   Most owners are alone with the lamp, so a lower bar keeps the owner from
   being refused while still turning away a clearly different voice: CAM++
   cosine for one speaker usually runs above 0.6, for two 0.2-0.4.
-- **The journal** says "lamp-voice: owner print: …": the ask, the answer,
+- **The journal** says "pai-voice: owner print: …": the ask, the answer,
   a line not seen said by the owner alone, "N lines, S s: kept", and the send's
   cosine. Never a print.
 
@@ -866,7 +868,7 @@ Shown in tests only (`owner_voice::tests`,
 `the_owner_is_asked_to_learn_their_voice_once_after_a_send`,
 `two_lines_and_three_seconds_make_a_print`,
 `a_services_likeness_of_0_6_passes_and_0_4_is_refused`). The product's
-`lamp-voice.service` sets `LAMP_SAME_VOICE_FOR=services` since 4 November
+`pai-voice.service` sets `PAI_SAME_VOICE_FOR=services` since 4 November
 ("For the services only", above); played check: see the PR's Lamp check.
 
 ## Not shown

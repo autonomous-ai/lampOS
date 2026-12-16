@@ -1,4 +1,4 @@
-//! The first update after a setup (#6284, `LAMP_FIRST_UPDATE`, off unless
+//! The first update after a setup (#6284, `PAI_FIRST_UPDATE`, off unless
 //! set): just before its marker starts the lamp, setup writes
 //! [`pai_msgs::FIRST_UPDATE_FILE`], beside the marker, holding when it was
 //! written. While it is there, lamp-update starts a round at once and the
@@ -18,8 +18,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// The switch, in `lamp-setup`'s unit.
-pub const ENVIRONMENT: &str = "LAMP_FIRST_UPDATE";
+/// The switch, in `pai-setup`'s unit.
+pub const ENVIRONMENT: &str = "PAI_FIRST_UPDATE";
 
 /// Whether the switch is on, as `var` gives it: `on` exactly.
 pub fn on(var: Option<&str>) -> bool {
@@ -82,7 +82,7 @@ mod tests {
     #[test]
     fn the_file_sits_beside_the_marker_under_the_products_name() {
         assert_eq!(
-            beside(Path::new("/var/lib/lampos-setup/done")),
+            beside(Path::new("/var/lib/pai-setup/done")),
             Path::new(pai_msgs::FIRST_UPDATE_FILE)
         );
         assert_eq!(

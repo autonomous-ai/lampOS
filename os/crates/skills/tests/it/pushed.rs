@@ -1,4 +1,4 @@
-//! Skills a paired computer pushed over lamp-control (#3869): the
+//! Skills a paired computer pushed over pai-control (#3869): the
 //! developer folder, loaded after the skills folder and held to the
 //! protocol's grants.
 use pai_skills::{PUSHED_FROM, Pushed, load_all_with, load_each_with};
@@ -301,7 +301,7 @@ fn a_pushed_skill_never_joins_a_lamp_skills_apart_group() {
     assert!(pushed_one.is_ok(), "{pushed_one:?}");
 }
 
-/// Piece B: the manage helper's `install_pushed`, as `lamp-control` keeps
+/// Piece B: the manage helper's `install_pushed`, as `pai-control` keeps
 /// the push in flight (`push/push.json` beside `push/package.tar`).
 mod install {
     use super::*;
@@ -538,7 +538,7 @@ mod install {
         );
     }
 
-    /// One line asked of the manage helper, as lamp-control asks it.
+    /// One line asked of the manage helper, as pai-control asks it.
     fn ask(lamp: &Lamp, state: &Path, line: &str) -> serde_json::Value {
         ask_as(lamp, state, line, pai_skills::package::Asker::Control)
     }
@@ -596,7 +596,7 @@ mod install {
         assert_eq!(listed["done"][0]["name"], "desk-wave", "{listed}");
         assert_eq!(listed["done"][0]["sha256"], sha);
         // As control.md shows it: a time in UTC, and the list itself, which
-        // lamp-control answers as `skills` (lamp-75c9, 30 Oct 13:23).
+        // pai-control answers as `skills` (lamp-75c9, 30 Oct 13:23).
         let at = listed["done"][0]["pushed_at"].as_str().unwrap();
         assert!(
             at.len() == 20 && at.ends_with('Z') && at.as_bytes()[10] == b'T',
@@ -795,7 +795,7 @@ mod install {
         assert!(install(&lamp, &after).is_ok());
     }
 
-    /// Reviewer-two on #3504: only lamp-control asks the pushed requests,
+    /// Reviewer-two on #3504: only pai-control asks the pushed requests,
     /// and it asks nothing else; the app keeps its own, by their units.
     #[test]
     fn only_lamp_control_asks_for_pushed_skills_and_nothing_else() {
@@ -814,11 +814,11 @@ mod install {
         assert!(ask(&lamp, &state, r#"{"list_pushed_by": "c_1"}"#)["done"].is_array());
         assert_eq!(asker_of(&format!("0::{CONTROL}\n")), Some(Asker::Control));
         assert_eq!(
-            asker_of("0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"),
+            asker_of("0::/pai.slice/pai-parts.slice/pai-cloud.service\n"),
             Some(Asker::App)
         );
         assert_eq!(
-            asker_of("0::/lampos.slice/lampos-parts.slice/lamp-control.service.d\n"),
+            asker_of("0::/pai.slice/pai-parts.slice/pai-control.service.d\n"),
             None
         );
     }
@@ -1400,5 +1400,36 @@ fn the_asks_of_a_skill_are_grants_asked_in_the_protocols_order() {
             .map(|(grant, _)| *grant)
             .collect();
         assert_eq!(names, *asks, "row {at}");
+    }
+}
+
+#[test]
+fn both_pause_spellings_load_one_native_trigger_and_grant() {
+    for (topic, grant) in [("robot/pause", "lamp/pause"), ("lamp/pause", "robot/pause")] {
+        let folders = folders();
+        skill(
+            &folders.pushed,
+            "paused",
+            &format!(
+                r#"[[trigger]]
+topic = "{topic}"
+field = "paused"
+equals = true
+[ask]
+policy = "unprompted"
+[permissions]
+topics = ["{grant}"]
+speak = true
+[[do]]
+say = "Paused."
+"#
+            ),
+        );
+        let yes = BTreeSet::new();
+        let (loaded, errors) = load_all_with(&folders.skills, pushed(&folders, &yes));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].permissions.topics, ["robot/pause"]);
+        assert_eq!(loaded[0].triggers[0].topic, "robot/pause");
     }
 }

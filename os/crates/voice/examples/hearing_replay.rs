@@ -1,4 +1,4 @@
-//! Offline: a `lamp-audio replay-aec` output heard as the voice hears it
+//! Offline: a `pai-audio replay-aec` output heard as the voice hears it
 //! (#828).
 //!
 //! Local files only. It opens no device and no connection, and it is not a
@@ -10,8 +10,8 @@
 //!
 //! For each replayed capture block (`capture_pair` in `operations.jsonl`),
 //! one replayed signal (`segment-001-<signal>.wav`, the AEC-only output by
-//! default; `aec_linear` is what `LAMP_VAD_INPUT=linear` scores, and
-//! `aec_linear_gated` is `LAMP_VAD_INPUT=linear-gated`: the linear output on a
+//! default; `aec_linear` is what `PAI_VAD_INPUT=linear` scores, and
+//! `aec_linear_gated` is `PAI_VAD_INPUT=linear-gated`: the linear output on a
 //! block the AEC-only evidence admits, judged by this replay's `Hearing`, the
 //! AEC-only output elsewhere; a recording keeps no reference trust, so the
 //! gate reads every block's evidence where the device takes only trusted

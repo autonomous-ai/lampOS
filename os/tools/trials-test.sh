@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for trials.sh with no lamp: stand-ins for systemctl, journalctl and
-# lamp-bus keep the lamp's side in a temporary directory. A restart gives the
+# pai-bus keep the lamp's side in a temporary directory. A restart gives the
 # unit a new process whose environment is its drop-ins' Environment= lines and
 # whose command line is the last ExecStart= among its unit and drop-ins; the
 # journal is one file of "unit<TAB>line", and a topic's messages a file each.
@@ -17,10 +17,10 @@ mkdir -p "$T/bin" "$T/units" "$T/proc" "$T/pids" "$T/state" "$T/skills" "$T/memo
 
 # Each unit's own command line, as systemctl show prints ExecStart.
 cat >"$T/argv" <<EOF
-lamp-skills.service /opt/lampOS/skills/x/lamp-skills --dir $T/skills --bus-root /run/lampos-bus --tools-dir /run/lampos-skills
-lamp-memory.service /opt/lampOS/memory/x/lamp-memory --dir $T/memory --socket /run/lampos-memory/memory.sock
-lamp-eyes.service /opt/lampOS/eyes/x/lamp-eyes --known-file $T/eyes/known
-lamp-expression.service /opt/lampOS/expression/x/lamp-expression serve --enable --head-touch --bus-root /run/lampos-bus --zone system
+pai-skills.service /opt/pai/skills/x/pai-skills --dir $T/skills --bus-root /run/pai-bus --tools-dir /run/pai-skills
+pai-memory.service /opt/pai/memory/x/pai-memory --dir $T/memory --socket /run/pai-memory/memory.sock
+pai-eyes.service /opt/pai/eyes/x/pai-eyes --known-file $T/eyes/known
+pai-expression.service /opt/pai/expression/x/pai-expression serve --enable --head-touch --bus-root /run/pai-bus --zone system
 EOF
 
 cat >"$T/bin/systemctl" <<'EOF'
@@ -112,15 +112,15 @@ tail -n +"$((${after:-0} + 1))" "$FAKE/journal" | while IFS=$'\t' read -r unit l
 done
 EOF
 
-# lamp-bus: each pub is recorded, and then the behaviour's line comes when
+# pai-bus: each pub is recorded, and then the behaviour's line comes when
 # $FAKE/answer names it ("unit<TAB>line"). A topic's messages are the file
 # $FAKE/bus/<topic, / as _>: hz succeeds while it is there, latest prints it.
-cat >"$T/bin/lamp-bus" <<'EOF'
+cat >"$T/bin/pai-bus" <<'EOF'
 #!/usr/bin/env bash
 file=$FAKE/bus/${2//\//_}
 case $1 in
   pub)
-    echo "lamp-bus $*" >>"$FAKE/calls"
+    echo "pai-bus $*" >>"$FAKE/calls"
     # $FAKE/pub-fails: the next pub fails, once.
     [[ -e $FAKE/pub-fails ]] && { rm -f "$FAKE/pub-fails"; exit 1; }
     if [[ -e $FAKE/answer ]]; then cat "$FAKE/answer" >>"$FAKE/journal"; rm -f "$FAKE/answer"; fi
@@ -131,7 +131,7 @@ case $1 in
     fi
     ;;
   hz) [[ -e $file ]] ;;
-  # As lamp-bus prints it: the bus's header, new with every send, then the
+  # As pai-bus prints it: the bus's header, new with every send, then the
   # value (bus main.rs line()).
   latest) [[ -e $file ]] && printf '{"topic":"%s","seq":%s} %s\n' "$2" "$RANDOM" "$(cat "$file")" ;;
   *) exit 2 ;;
@@ -149,7 +149,7 @@ fi
 exec "$@"
 EOF
 
-# lamp-memory's socket, as the thread row's setup sends to it: each line
+# pai-memory's socket, as the thread row's setup sends to it: each line
 # recorded, and answered as the memory answers it, with ids to carry on.
 cat >"$T/bin/socat" <<'EOF'
 #!/usr/bin/env bash
@@ -174,11 +174,11 @@ cat >"$T/bin/fake-call" <<'EOF'
 #!/usr/bin/env bash
 echo "call $1 $2" >>"$FAKE/calls"
 if [[ -e $FAKE/answer ]]; then cat "$FAKE/answer" >>"$FAKE/journal"; rm -f "$FAKE/answer"; fi
-# As lamp-bus's pub: a second line at the call whose arguments hold match.
+# As pai-bus's pub: a second line at the call whose arguments hold match.
 if [[ -e $FAKE/answer2 ]] && [[ $* == *"$(cut -f1 "$FAKE/answer2")"* ]]; then
   cut -f2- "$FAKE/answer2" >>"$FAKE/journal"; rm -f "$FAKE/answer2"
 fi
-# A part's socket other than lamp-skills' answers as root's helper does;
+# A part's socket other than pai-skills' answers as root's helper does;
 # $FAKE/send-refused: it refuses the next line, once.
 if [[ $1 == */call.sock ]]; then
   echo '{"ok":true}'
@@ -192,11 +192,11 @@ chmod +x "$T/bin/"*
 
 export TRIALS_THEN_WAIT=0
 export PATH="$T/bin:$PATH" FAKE=$T TRIALS_UNIT_DIR=$T/units TRIALS_ASIDE_DIR=$T/run TRIALS_PROC=$T/proc TRIALS_SUDO= \
-  LAMP_BUS_BIN=$T/bin/lamp-bus TRIALS_CALL=$T/bin/fake-call TRIALS_WAIT=2 TRIALS_ETC=$T/etc
+  LAMP_BUS_BIN=$T/bin/pai-bus TRIALS_CALL=$T/bin/fake-call TRIALS_WAIT=2 TRIALS_ETC=$T/etc
 # The lamp's settings, for the settings row: a person's name with a quote in
 # it, and the zone.
-mkdir -p "$T/etc/lampOS/person"
-printf 'Saved "Name"\n' >"$T/etc/lampOS/person/name"
+mkdir -p "$T/etc/pai/person"
+printf 'Saved "Name"\n' >"$T/etc/pai/person/name"
 echo Asia/Ho_Chi_Minh >"$T/etc/timezone"
 
 pass=0 fail=0
@@ -210,11 +210,11 @@ reset() {
   rm -rf "$T/units"/* "$T/calls" "$T/journal" "$T/answer" "$T/env-ignored" "$T/restarts" \
     "$T/restarts-before-failing" "$T/bus" "$T/state"/* "$T/pub-fails" "$T/skills"/* "$T/answer2" \
     "$T/memory-sent" "$T/eyes" "$T/answer-all" "$T"/bus-[0-9]* "$T/marked" \
-    "$T/send-refused" "$T/units"/lamp-setup-change* "$T/out"
+    "$T/send-refused" "$T/units"/pai-setup-change* "$T/out"
   mkdir -p "$T/bus"
   # Mood isn't running on the stand-in lamp unless a test says so.
-  echo inactive >"$T/state/lamp-mood.service"
-  echo inactive >"$T/state/lamp-trial-mood.service"
+  echo inactive >"$T/state/pai-mood.service"
+  echo inactive >"$T/state/pai-trial-mood.service"
   : >"$T/calls"
 }
 dry() { "$SCRIPT" "$1" --dry; }
@@ -344,25 +344,25 @@ for row in $ROWS; do
   has "$row: put back after a refused switch" "$T/out" "put back: drop-ins removed"
 done
 
-# smoky and dusty pause lamp-air, whose own readings would cross the
-# trial's, and start it again at the end; a lamp-air that wasn't running is
+# smoky and dusty pause pai-air, whose own readings would cross the
+# trial's, and start it again at the end; a pai-air that wasn't running is
 # left stopped. The trial waits, then says one ordinary reading before the
 # smoke, so the rise has a reading to rise from.
 reset
 answer smoky
-"$SCRIPT" smoky >"$T/out" 2>&1; check "smoky pauses lamp-air" 0 $?
+"$SCRIPT" smoky >"$T/out" 2>&1; check "smoky pauses pai-air" 0 $?
 wait
-has "smoky: lamp-air stopped" "$T/calls" "systemctl stop lamp-air.service"
-has "smoky: lamp-air started again" "$T/calls" "systemctl start lamp-air.service"
-has "smoky: said started again" "$T/out" "put back: lamp-air.service started again"
+has "smoky: pai-air stopped" "$T/calls" "systemctl stop pai-air.service"
+has "smoky: pai-air started again" "$T/calls" "systemctl start pai-air.service"
+has "smoky: said started again" "$T/out" "put back: pai-air.service started again"
 [[ $(grep -n 'pm2_5":40.0' "$T/calls" | head -1 | cut -d: -f1) -lt $(grep -n 'pm2_5":300.0' "$T/calls" | head -1 | cut -d: -f1) ]] && ok ||
   bad "smoky: the ordinary reading doesn't come before the smoke"
 reset
-echo inactive >"$T/state/lamp-air.service"
-TRIALS_WAIT=1 "$SCRIPT" dusty >"$T/out" 2>&1; check "dusty with lamp-air not running fails without its proof" 1 $?
-has "dusty: lamp-air left as it is" "$T/out" "pause: lamp-air.service (not running: left as it is)"
-hasnt "dusty: lamp-air not stopped" "$T/calls" "systemctl stop lamp-air.service"
-hasnt "dusty: lamp-air not started" "$T/calls" "systemctl start lamp-air.service"
+echo inactive >"$T/state/pai-air.service"
+TRIALS_WAIT=1 "$SCRIPT" dusty >"$T/out" 2>&1; check "dusty with pai-air not running fails without its proof" 1 $?
+has "dusty: pai-air left as it is" "$T/out" "pause: pai-air.service (not running: left as it is)"
+hasnt "dusty: pai-air not stopped" "$T/calls" "systemctl stop pai-air.service"
+hasnt "dusty: pai-air not started" "$T/calls" "systemctl start pai-air.service"
 
 # settings installs root's helper's two units for the trial (the socket's
 # group root), saves the old name and zone, sends the two changes, then sends
@@ -372,31 +372,31 @@ reset
 answer settings
 "$SCRIPT" settings >"$T/out" 2>&1; check "settings passes" 0 $?
 wait
-has "settings: the name sent" "$T/calls" 'call /run/lampos-setup-change/change.sock {"person_name":"Trial"}'
-has "settings: the zone sent" "$T/calls" 'call /run/lampos-setup-change/change.sock {"timezone":"Asia/Bangkok"}'
-has "settings: the old zone sent back" "$T/calls" 'call /run/lampos-setup-change/change.sock {"timezone":"Asia/Ho_Chi_Minh"}'
-has "settings: the old name sent back, escaped" "$T/calls" 'call /run/lampos-setup-change/change.sock {"person_name":"Saved \"Name\""}'
+has "settings: the name sent" "$T/calls" 'call /run/pai-setup-change/change.sock {"person_name":"Trial"}'
+has "settings: the zone sent" "$T/calls" 'call /run/pai-setup-change/change.sock {"timezone":"Asia/Bangkok"}'
+has "settings: the old zone sent back" "$T/calls" 'call /run/pai-setup-change/change.sock {"timezone":"Asia/Ho_Chi_Minh"}'
+has "settings: the old name sent back, escaped" "$T/calls" 'call /run/pai-setup-change/change.sock {"person_name":"Saved \"Name\""}'
 hasnt "settings: the saved name never printed" "$T/out" "Saved"
-has "settings: the helper stopped" "$T/calls" "systemctl stop lamp-setup-change.socket"
-ls "$T/units"/lamp-setup-change* >/dev/null 2>&1 && bad "settings: the units are left" || ok
+has "settings: the helper stopped" "$T/calls" "systemctl stop pai-setup-change.socket"
+ls "$T/units"/pai-setup-change* >/dev/null 2>&1 && bad "settings: the units are left" || ok
 reset
 touch "$T/send-refused"
 "$SCRIPT" settings >"$T/out" 2>&1; check "settings refused" 1 $?
 has "settings: says refused" "$T/out" "refused it"
-ls "$T/units"/lamp-setup-change* >/dev/null 2>&1 && bad "settings: the units are left after a refusal" || ok
+ls "$T/units"/pai-setup-change* >/dev/null 2>&1 && bad "settings: the units are left after a refusal" || ok
 
 # guard: a text asked for from the empty room fails the trial before it is
 # turned off, and it is still put back.
 reset
 answer guard
-printf '%s\t%s\n' lamp-skills.service "lamp-skills: guard-mode Done: text: sent on messages/out: Someone came to your desk." >"$T/journal"
+printf '%s\t%s\n' pai-skills.service "pai-skills: guard-mode Done: text: sent on messages/out: Someone came to your desk." >"$T/journal"
 "$SCRIPT" guard >"$T/out" 2>&1; check "guard with a text from the empty room fails" 1 $?
 wait
 has "guard: says the check failed" "$T/out" "FAIL: the then failed"
 hasnt "guard: not turned off after the failure" "$T/calls" '"turn":"off"'
 has "guard: put back after it" "$T/out" "put back: drop-ins removed"
 
-# light-out: --zone added to lamp-skills' own command line and carried,
+# light-out: --zone added to pai-skills' own command line and carried,
 # nobody_s kept up every second until the end, then someone said back; an
 # earlier copy of the skill put back as it was.
 reset
@@ -405,14 +405,14 @@ echo "the lamp's own" >"$T/skills/light-out/skill.toml"
 cp "$T/skills/light-out/skill.toml" "$T/before.toml"
 # Triggered once nobody_s has been said twice, whatever the setup took.
 (for _ in $(seq 1 100); do [[ $(grep -c 'someone":false' "$T/calls" 2>/dev/null) -ge 2 ]] && break; sleep 0.1; done
- printf '%s\t%s\n' lamp-skills.service "$(field light-out "first example")" >>"$T/journal") &
-printf '%s\t%s\t%s\n' '"someone":true' lamp-skills.service "$(field light-out example)" >"$T/answer2"
+ printf '%s\t%s\n' pai-skills.service "$(field light-out "first example")" >>"$T/journal") &
+printf '%s\t%s\t%s\n' '"someone":true' pai-skills.service "$(field light-out example)" >"$T/answer2"
 TRIALS_WAIT=10 "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out with an earlier copy" 0 $?
 wait
-has "light-out: --zone carried" "$T/out" "on: lamp-skills.service has +--zone system"
-[[ $(grep -c 'lamp-bus pub room/presence latest {"someone":false' "$T/calls") -ge 2 ]] && ok ||
+has "light-out: --zone carried" "$T/out" "on: pai-skills.service has +--zone system"
+[[ $(grep -c 'pai-bus pub room/presence latest {"someone":false' "$T/calls") -ge 2 ]] && ok ||
   bad "light-out: nobody_s not kept up: $(grep -c 'someone":false' "$T/calls")"
-has "light-out: someone said back after" "$T/calls" 'lamp-bus pub room/presence latest {"someone":true,"nobody_s":0}'
+has "light-out: someone said back after" "$T/calls" 'pai-bus pub room/presence latest {"someone":true,"nobody_s":0}'
 cmp -s "$T/skills/light-out/skill.toml" "$T/before.toml" && ok || bad "light-out: the lamp's own copy not put back"
 after=$(grep -c 'someone":false' "$T/calls"); sleep 2
 [[ $(grep -c 'someone":false' "$T/calls") == "$after" ]] && ok || bad "light-out: still publishing after the end"
@@ -420,15 +420,15 @@ after=$(grep -c 'someone":false' "$T/calls"); sleep 2
 # ends (the first builder, #1722, 20 Oct 00:28): no Done until someone is
 # said back, after Triggered; the trial says so, and Done passes.
 reset
-printf '%s\t%s\n' lamp-skills.service "$(field light-out "first example")" >"$T/answer"
-printf '%s\t%s\t%s\n' '"someone":true' lamp-skills.service "$(field light-out example)" >"$T/answer2"
+printf '%s\t%s\n' pai-skills.service "$(field light-out "first example")" >"$T/answer"
+printf '%s\t%s\t%s\n' '"someone":true' pai-skills.service "$(field light-out example)" >"$T/answer2"
 "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: Done after someone is back" 0 $?
-has "light-out: began said" "$T/out" "began: lamp-skills: light-out Triggered"
-first=$(grep -n 'began: ' "$T/out" | cut -d: -f1); back=$(grep -n 'then: lamp-bus pub room/presence latest {"someone":true' "$T/out" | cut -d: -f1); at_pass=$(grep -n "PASS: light-out" "$T/out" | cut -d: -f1)
+has "light-out: began said" "$T/out" "began: pai-skills: light-out Triggered"
+first=$(grep -n 'began: ' "$T/out" | cut -d: -f1); back=$(grep -n 'then: pai-bus pub room/presence latest {"someone":true' "$T/out" | cut -d: -f1); at_pass=$(grep -n "PASS: light-out" "$T/out" | cut -d: -f1)
 [[ -n $first && -n $back && -n $at_pass && $first -lt $back && $back -lt $at_pass ]] && ok || bad "light-out: not Triggered, then someone back, then PASS: $first $back $at_pass"
 # Triggered but never Done: FAIL, said.
 reset
-printf '%s\t%s\n' lamp-skills.service "$(field light-out "first example")" >"$T/answer"
+printf '%s\t%s\n' pai-skills.service "$(field light-out "first example")" >"$T/answer"
 TRIALS_WAIT=1 "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: Triggered, no Done" 1 $?
 has "light-out: no Done said" "$T/out" "FAIL: light-out: no line matching /light-out Done"
 # Never Triggered: FAIL on the first line, and someone isn't said back early.
@@ -451,7 +451,7 @@ else
   bad "light-out: no trial copy seen"
 fi
 [[ ! -e $T/skills/light-out ]] && ok || bad "light-out: the trial's copy left behind"
-# A lamp whose lamp-skills has a --zone already gets no second one.
+# A lamp whose pai-skills has a --zone already gets no second one.
 reset
 sed -i.bak 's|--dir |--zone Asia/Ho_Chi_Minh --dir |' "$T/argv"
 TRIALS_WAIT=1 "$SCRIPT" light-out >"$T/out" 2>&1
@@ -464,8 +464,8 @@ reset
 answer scenes
 "$SCRIPT" scenes >"$T/out" 2>&1; check "scenes with its build said" 0 $?
 wait
-want=$( (command -v sha256sum >/dev/null && sha256sum "$T/builds/lamp-skills.service" || shasum -a 256 "$T/builds/lamp-skills.service") | cut -c1-12)
-has "the build said, path and sha256" "$T/out" "build: lamp-skills.service runs $T/builds/lamp-skills.service (sha256 $want)"
+want=$( (command -v sha256sum >/dev/null && sha256sum "$T/builds/pai-skills.service" || shasum -a 256 "$T/builds/pai-skills.service") | cut -c1-12)
+has "the build said, path and sha256" "$T/out" "build: pai-skills.service runs $T/builds/pai-skills.service (sha256 $want)"
 
 # nudges: the trial's copy of rest-your-eyes waits 30 s and has no hours;
 # a near face kept up, then none said after; gone after.
@@ -476,15 +476,15 @@ TRIALS_WAIT=2 "$SCRIPT" nudges >"$T/out" 2>&1
 wait
 if [[ -e $T/nudge.toml ]]; then
   has "nudges: the trial's copy waits 30 s" "$T/nudge.toml" 'for = "30s"'
-  hasnt "nudges: no 45 minutes" "$T/nudge.toml" 'for = "45m"'
+  hasnt "nudges: no 30 minutes" "$T/nudge.toml" 'for = "30m"'
   hasnt "nudges: no [active] hours" "$T/nudge.toml" "[active]"
   hasnt "nudges: no [quiet] hours" "$T/nudge.toml" "[quiet]"
   has "nudges: its trigger kept" "$T/nudge.toml" 'topic = "humans/faces/tracked"'
 else
   bad "nudges: no trial copy seen"
 fi
-has "nudges: a face kept up" "$T/calls" 'lamp-bus pub humans/faces/tracked latest {"faces":[{"id":"trial"'
-has "nudges: no face said after" "$T/calls" 'lamp-bus pub humans/faces/tracked latest {"faces":[]}'
+has "nudges: a face kept up" "$T/calls" 'pai-bus pub humans/faces/tracked latest {"faces":[{"id":"trial"'
+has "nudges: no face said after" "$T/calls" 'pai-bus pub humans/faces/tracked latest {"faces":[]}'
 [[ ! -e $T/skills/rest-your-eyes ]] && ok || bad "nudges: the trial's copy left behind"
 
 # scenes: the call's line, and its answer printed.
@@ -495,7 +495,7 @@ wait
 has "scenes: the call's line" "$T/calls" '{"op":"call","name":"light_scene","args":{"scene":"movie"}}'
 has "scenes: the answer printed" "$T/out" 'answered: {"ok":true}'
 
-# forget: the memory store set aside with lamp-memory stopped, and put back
+# forget: the memory store set aside with pai-memory stopped, and put back
 # exactly, whatever the trial did to it.
 reset
 echo "kept" >"$T/memory/days.json"
@@ -504,10 +504,10 @@ echo "kept" >"$T/memory/days.json"
 TRIALS_WAIT=2 "$SCRIPT" forget >"$T/out" 2>&1; check "forget without its line" 1 $?
 wait
 [[ $(cat "$T/memory/days.json") == kept && ! -e $T/memory/new.json ]] && ok || bad "forget: the memory store not put back"
-has "forget: lamp-memory stopped for the copy" "$T/calls" "systemctl stop lamp-memory.service"
+has "forget: pai-memory stopped for the copy" "$T/calls" "systemctl stop pai-memory.service"
 has "forget: the lines to play" "$T/out" 'PLAY: "Forget that."'
 
-# thread: a made-up thread seeded over lamp-memory's socket (an exchange,
+# thread: a made-up thread seeded over pai-memory's socket (an exchange,
 # its conversation's end with the exchange's id, the thread with the job
 # and the id, for the made-up person), the eyes paused, the person's name
 # kept fresh in the known file while the line is played, and the file gone
@@ -526,8 +526,8 @@ has "thread: the exchange, the person's" "$T/memory-sent" "{\"op\":\"append\",\"
 has "thread: the conversation's end cites the exchange" "$T/memory-sent" '"source_ids":[7]}'
 has "thread: the thread with the job" "$T/memory-sent" '"job":"j3","observations":[{'
 has "thread: a thread, citing the exchange" "$T/memory-sent" '"category":"thread","source_ids":[7]'
-has "thread: lamp-eyes paused" "$T/calls" "systemctl stop lamp-eyes.service"
-has "thread: lamp-eyes started again" "$T/calls" "systemctl start lamp-eyes.service"
+has "thread: pai-eyes paused" "$T/calls" "systemctl stop pai-eyes.service"
+has "thread: pai-eyes started again" "$T/calls" "systemctl start pai-eyes.service"
 [[ $(cat "$T/known-seen" 2>/dev/null) == "Trial Person" ]] && ok || bad "thread: the known file wasn't kept: $(cat "$T/known-seen" 2>/dev/null)"
 [[ ! -e $T/eyes/known ]] && ok || bad "thread: the known file was left"
 has "thread: the line to play" "$T/out" 'PLAY: "Hey Lamp, good morning."'
@@ -542,14 +542,14 @@ no_dropin "thread after a failed setup"
 
 # The memory store's copy is kept in a 0700 folder under the set-aside
 # place, and gone after: even when the runner can't remove it alone, as
-# the person's memories under lamp-memory's own 0700 folder.
+# the person's memories under pai-memory's own 0700 folder.
 reset
 rm -rf "$T/memory"; mkdir -p "$T/memory/private"
 echo "theirs" >"$T/memory/private/days.json"
 chmod 0500 "$T/memory/private"
 # The folder's mode, read once it is there, whatever the setup took.
-(for _ in $(seq 1 100); do ls -d "$T/run"/lampos-trial-* >/dev/null 2>&1 && break; sleep 0.05; done
- for d in "$T/run"/lampos-trial-*; do stat -f '%Lp' "$d" 2>/dev/null || stat -c '%a' "$d"; done >"$T/aside-mode") &
+(for _ in $(seq 1 100); do ls -d "$T/run"/pai-trial-* >/dev/null 2>&1 && break; sleep 0.05; done
+ for d in "$T/run"/pai-trial-*; do stat -f '%Lp' "$d" 2>/dev/null || stat -c '%a' "$d"; done >"$T/aside-mode") &
 TRIALS_SUDO=$T/bin/fake-sudo TRIALS_WAIT=2 "$SCRIPT" forget >"$T/out" 2>&1; check "forget with a folder the runner can't write" 1 $?
 wait
 [[ $(cat "$T/aside-mode" 2>/dev/null) == 700 ]] && ok || bad "the set-aside folder wasn't 0700: $(cat "$T/aside-mode" 2>/dev/null)"
@@ -559,12 +559,12 @@ chmod -R u+w "$T/memory"
 
 # A unit that wasn't running is stopped again, not left running.
 reset
-echo inactive >"$T/state/lamp-cloud.service"
+echo inactive >"$T/state/pai-cloud.service"
 answer reports
-"$SCRIPT" reports >"$T/out" 2>&1; check "reports with lamp-cloud stopped before" 0 $?
+"$SCRIPT" reports >"$T/out" 2>&1; check "reports with pai-cloud stopped before" 0 $?
 wait
-has "reports: lamp-cloud stopped again" "$T/out" "lamp-cloud.service stopped again, as it was"
-[[ $(cat "$T/state/lamp-cloud.service") == inactive ]] && ok || bad "reports: lamp-cloud left running"
+has "reports: pai-cloud stopped again" "$T/out" "pai-cloud.service stopped again, as it was"
+[[ $(cat "$T/state/pai-cloud.service") == inactive ]] && ok || bad "reports: pai-cloud left running"
 
 # No fresh message on the bus is no pass.
 reset
@@ -574,26 +574,26 @@ TRIALS_WAIT=1 "$SCRIPT" activity >"$T/out" 2>&1; check "activity with no fresh m
 reset
 touch "$T/pub-fails"
 TRIALS_WAIT=1 "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: a failed pub" 1 $?
-has "a failed pub is said" "$T/out" "FAIL: the cause: lamp-bus pub room/presence failed"
+has "a failed pub is said" "$T/out" "FAIL: the cause: pai-bus pub room/presence failed"
 has "put back after a failed pub" "$T/out" "put back: drop-ins removed"
 # A failed after-step leaves the put back incomplete: said, exit 3.
 reset
-printf '%s\t%s\n' lamp-skills.service "$(field light-out example)" >"$T/answer"
-# A lamp-bus whose pub of someone back fails.
-cat >"$T/bin/lamp-bus.after" <<'EOF'
+printf '%s\t%s\n' pai-skills.service "$(field light-out example)" >"$T/answer"
+# A pai-bus whose pub of someone back fails.
+cat >"$T/bin/pai-bus.after" <<'EOF'
 #!/usr/bin/env bash
 case $1 in
   pub)
-    echo "lamp-bus $*" >>"$FAKE/calls"
+    echo "pai-bus $*" >>"$FAKE/calls"
     [[ $* == *'"someone":true'* ]] && exit 1
     if [[ -e $FAKE/answer ]]; then cat "$FAKE/answer" >>"$FAKE/journal"; rm -f "$FAKE/answer"; fi
     ;;
   *) exit 2 ;;
 esac
 EOF
-chmod +x "$T/bin/lamp-bus.after"
-LAMP_BUS_BIN=$T/bin/lamp-bus.after "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: a failed after-step" 3 $?
-has "a failed after-step is said" "$T/out" "FAIL: the after: lamp-bus pub room/presence failed"
+chmod +x "$T/bin/pai-bus.after"
+LAMP_BUS_BIN=$T/bin/pai-bus.after "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: a failed after-step" 3 $?
+has "a failed after-step is said" "$T/out" "FAIL: the after: pai-bus pub room/presence failed"
 has "a failed after-step: PUT BACK FAILED" "$T/out" "PUT BACK FAILED"
 no_dropin "after a failed after-step"
 
@@ -641,20 +641,20 @@ printf '{"on":true,"colour":"orange","level":3}\n' >"$T/bus/light_state"
 answer mood
 "$SCRIPT" mood >"$T/out" 2>&1; check "mood passes" 0 $?
 wait
-has "mood: Mood started" "$T/calls" "systemd-run --unit=lamp-trial-mood"
+has "mood: Mood started" "$T/calls" "systemd-run --unit=pai-trial-mood"
 has "mood: as Expression's user" "$T/calls" "--uid=$(id -un)"
 has "mood: system zone" "$T/calls" "serve --zone system --bus-root"
-has "mood: Mood stopped after" "$T/calls" "systemctl stop lamp-trial-mood"
+has "mood: Mood stopped after" "$T/calls" "systemctl stop pai-trial-mood"
 has "mood: the light as it was" "$T/out" 'the light as it was: {"on":true,"colour":"orange","level":3}'
-grep -lx 'lamp-expression serve --head-touch --bus-root /run/lampos-bus --zone system' \
+grep -lx 'pai-expression serve --head-touch --bus-root /run/pai-bus --zone system' \
   <(for f in "$T"/proc/*/cmdline; do tr '\0' ' ' <"$f" | sed 's/^[^ ]*\///; s/ $//'; echo; done) >/dev/null && ok ||
   bad "mood: Expression never ran without --enable"
-[[ -e $T/units/lamp-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: the shadow drop-in is left" || ok
+[[ -e $T/units/pai-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: the shadow drop-in is left" || ok
 # Run once more, Expression is back on its own line, with --enable.
-tr '\0' ' ' <"$T/proc/$(cat "$T/pids/lamp-expression.service")/cmdline" | grep -q -- "--enable" && ok ||
+tr '\0' ' ' <"$T/proc/$(cat "$T/pids/pai-expression.service")/cmdline" | grep -q -- "--enable" && ok ||
   bad "mood: Expression not put back with --enable"
 
-# The breath in either key order: Mood writes "phase" first, lamp-bus
+# The breath in either key order: Mood writes "phase" first, pai-bus
 # latest prints the keys sorted (#1670, 21 Oct); the plain pace never passes.
 lines_into proofs proofs_of mood
 for m in '{"breath":{"phase":0.42,"pace":1.15}}' '{"breath":{"pace":1.0195297,"phase":0.9976621}}'; do
@@ -714,11 +714,11 @@ has "mood: says the light changed" "$T/out" "the light changed"
 
 # Mood already running: refused before anything changes, nothing started.
 reset
-echo active >"$T/state/lamp-mood.service"
+echo active >"$T/state/pai-mood.service"
 "$SCRIPT" mood >"$T/out" 2>&1; check "mood refused with Mood running" 3 $?
-has "mood: says Mood already runs" "$T/out" "Mood already runs (lamp-mood.service): nothing done"
+has "mood: says Mood already runs" "$T/out" "Mood already runs (pai-mood.service): nothing done"
 hasnt "mood: no second Mood" "$T/calls" "systemd-run"
-[[ -e $T/units/lamp-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: a shadow drop-in written though refused" || ok
+[[ -e $T/units/pai-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: a shadow drop-in written though refused" || ok
 no_dropin "mood refused"
 
 echo "trials-test: $pass passed, $fail failed"

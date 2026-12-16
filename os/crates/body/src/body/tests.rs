@@ -756,7 +756,7 @@ fn a_servo_capped_at_50_runs_at_its_cap_and_the_start_goes_on() {
 
 /// Without the fix the same lamp stopped before moving, the read back
 /// naming the cap, as lamp-5ee8's did (`profile read back as …`): the test
-/// above is the one that fails on lamp-voice before #7946. Here, a servo with
+/// above is the one that fails on pai-voice before #7946. Here, a servo with
 /// the usual cap runs at the 60 asked, and nothing is said.
 #[test]
 fn a_servo_with_the_usual_cap_runs_at_what_is_asked() {
@@ -1988,7 +1988,7 @@ fn a_standing_pose_is_taken_only_inside_its_caps() {
     assert_eq!(head_share(1.0), 1.0);
 }
 
-/// Held by `lamp-control`'s lease (#3504): a lamp spoken to stands, and
+/// Held by `pai-control`'s lease (#3504): a lamp spoken to stands, and
 /// while held it stays up after its awake time, as with someone in front
 /// of it; let go, it folds. A hold never stands a folded lamp up by itself.
 #[test]
@@ -3245,7 +3245,7 @@ fn a_hot_seat_cool_for_under_five_minutes_stays_seated() {
 /// at step 122133 (16:22:19, offset 27011, "elbow_pitch sat down hot for
 /// the second time in an hour"), then cooled to 51 by the file's end. Each
 /// entry is a change: steps after 95122, shoulder, elbow.
-const LAMP_74FF_WARMTH: &[(u64, u8, u8)] = &[
+const PAI_74FF_WARMTH: &[(u64, u8, u8)] = &[
     (0, 52, 61),
     (3500, 52, 62),
     (5000, 52, 61),
@@ -3358,30 +3358,30 @@ const LAMP_74FF_WARMTH: &[(u64, u8, u8)] = &[
 /// How far [`lamp_74ff_replay`] lifts 74ff's elbow (#8828): its journal sat
 /// it down at 62, the stop then; lifted by the stop's rise, the seat tests
 /// that replay it still meet the stop (69) where 74ff met its own.
-const LAMP_74FF_LIFT: u8 = Standing::TEMPERATURE - 62;
+const PAI_74FF_LIFT: u8 = Standing::TEMPERATURE - 62;
 
-/// [`LAMP_74FF_WARMTH`] played from `from` (a step is 20 ms), shoulder and
-/// elbow, the elbow SYNTHETICALLY [`LAMP_74FF_LIFT`] warmer. Its last read,
+/// [`PAI_74FF_WARMTH`] played from `from` (a step is 20 ms), shoulder and
+/// elbow, the elbow SYNTHETICALLY [`PAI_74FF_LIFT`] warmer. Its last read,
 /// 51 and so 58, never gets under [`StrainGuard::COOL`] (50): SYNTHETIC from
 /// there, the elbow cools a degree a minute as 74ff's did (62 to 51 in 12
 /// min) down to 48. The heats, and when the elbow first reads under 50.
 fn lamp_74ff_replay(from: Duration) -> (Vec<(Duration, usize, u8)>, Duration) {
-    lamp_74ff_replay_lifted(from, LAMP_74FF_LIFT)
+    lamp_74ff_replay_lifted(from, PAI_74FF_LIFT)
 }
 
-/// [`LAMP_74FF_WARMTH`] played from `from` with the elbow `lift` warmer, and
+/// [`PAI_74FF_WARMTH`] played from `from` with the elbow `lift` warmer, and
 /// the cooling tail after it (as [`lamp_74ff_replay`]).
 fn lamp_74ff_replay_lifted(from: Duration, lift: u8) -> (Vec<(Duration, usize, u8)>, Duration) {
-    let mut heats: Vec<_> = LAMP_74FF_WARMTH
+    let mut heats: Vec<_> = PAI_74FF_WARMTH
         .iter()
         .flat_map(|(step, shoulder, elbow)| {
             let at = from + TICK * *step as u32;
             [(at, 1, *shoulder), (at, 2, *elbow + lift)]
         })
         .collect();
-    let last = from + TICK * LAMP_74FF_WARMTH.last().unwrap().0 as u32;
+    let last = from + TICK * PAI_74FF_WARMTH.last().unwrap().0 as u32;
     // Synthetic cooling tail, past the journal's end.
-    let last_elbow = LAMP_74FF_WARMTH.last().unwrap().2 + lift;
+    let last_elbow = PAI_74FF_WARMTH.last().unwrap().2 + lift;
     let mut under = None;
     for (to, minutes) in (48..last_elbow).rev().zip(1u64..) {
         let at = last + Duration::from_secs(60 * minutes);
@@ -3393,16 +3393,16 @@ fn lamp_74ff_replay_lifted(from: Duration, lift: u8) -> (Vec<(Duration, usize, u
     (heats, under.expect("cools under COOL"))
 }
 
-/// lamp-74ff's elbow standing as it did on 16 Nov (`LAMP_74FF_WARMTH` from
+/// lamp-74ff's elbow standing as it did on 16 Nov (`PAI_74FF_WARMTH` from
 /// 6 s on, and `then`), under the strain guard with the seat's cooling:
 /// what each step said, and each line its seat would say (`SeatSay`, out
-/// of the quiet hours). The elbow is [`LAMP_74FF_LIFT`] warmer, as
+/// of the quiet hours). The elbow is [`PAI_74FF_LIFT`] warmer, as
 /// [`lamp_74ff_replay`] plays it.
 fn lamp_74ff(
     then: Vec<(Duration, usize, u8)>,
     ends: Duration,
 ) -> (BodyReport, SeatSeen, Vec<&'static str>) {
-    lamp_74ff_lifted(LAMP_74FF_LIFT, then, ends)
+    lamp_74ff_lifted(PAI_74FF_LIFT, then, ends)
 }
 
 /// [`lamp_74ff`] with the elbow `lift` warmer: 0 is 74ff's own journal.
@@ -3414,7 +3414,7 @@ fn lamp_74ff_lifted(
     let (mut lamp, mut clock) = folded(ends);
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
-    let (first, second) = (LAMP_74FF_WARMTH[0].1, LAMP_74FF_WARMTH[0].2 + lift);
+    let (first, second) = (PAI_74FF_WARMTH[0].1, PAI_74FF_WARMTH[0].2 + lift);
     (lamp.servos[1].temperature, lamp.servos[2].temperature) = (first, second);
     lamp.heats = lamp_74ff_replay_lifted(Duration::from_secs(6), lift)
         .0
@@ -3515,7 +3515,7 @@ fn lamp_74ff_hot_seat_at_16_22_stands_again_after_five_cool_minutes() {
 fn a_hot_seat_after_standing_by_itself_within_the_hour_stays_seated() {
     let (_, under) = lamp_74ff_replay(Duration::from_secs(6));
     let stands = under + StrainGuard::COOL_FOR;
-    let warm: Vec<_> = (49..=61u8 + LAMP_74FF_LIFT)
+    let warm: Vec<_> = (49..=61u8 + PAI_74FF_LIFT)
         .zip(1u32..)
         .map(|(to, n)| (stands + Duration::from_secs(10) * n, 2, to))
         .collect();
@@ -4261,7 +4261,7 @@ fn gesture_run(
 
 /// 75c9's servos' own stored limits, read on 10 Nov 2026 (`own_ranges` of its
 /// exit report), by `Joint::index`: yaw, shoulder, elbow, roll, pitch.
-const LAMP_75C9_RANGES: [(u16, u16); 5] = [
+const PAI_75C9_RANGES: [(u16, u16); 5] = [
     (820, 3_268),
     (0, 4_095),
     (0, 4_095),
@@ -4323,7 +4323,7 @@ fn gesture_run_glancing(
 }
 
 /// [`gesture_run_over`], with the app's reach on for a lamp whose servos
-/// store `ranges` (`LAMP_75C9_RANGES`) when given.
+/// store `ranges` (`PAI_75C9_RANGES`) when given.
 fn gesture_run_app(
     clip: &'static Clip,
     ask_at: Duration,
@@ -6066,7 +6066,7 @@ fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_dropped_until_the_map_c
         20,
         |_| {},
         None,
-        Some(LAMP_75C9_RANGES),
+        Some(PAI_75C9_RANGES),
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(
@@ -6100,7 +6100,7 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
         20,
         |_| {},
         None,
-        Some(LAMP_75C9_RANGES),
+        Some(PAI_75C9_RANGES),
     );
     assert_eq!(
         (report.gestures, report.gestures_dropped),
@@ -6131,7 +6131,7 @@ fn with_the_app_reach_the_head_pitches_up_to_its_own_range_not_the_floor() {
         20,
         |_| {},
         None,
-        Some(LAMP_75C9_RANGES),
+        Some(PAI_75C9_RANGES),
     );
     assert_eq!(
         (report.gestures, report.gestures_dropped),
@@ -6162,7 +6162,7 @@ fn with_the_app_reach_the_arm_is_still_held_by_the_anti_tip_rule() {
             20,
             |_| {},
             None,
-            Some(LAMP_75C9_RANGES),
+            Some(PAI_75C9_RANGES),
         )
     };
     let (report, _, seen) = run(lean_clip!("tips", 3, -800));
@@ -6187,7 +6187,7 @@ fn with_the_app_reach_a_move_past_it_is_dropped_whole() {
         20,
         |_| {},
         None,
-        Some(LAMP_75C9_RANGES),
+        Some(PAI_75C9_RANGES),
     );
     // Asked (counted), then dropped whole at its start: no step of it was played.
     assert_eq!(report.gestures_dropped, 1, "{report:?}");
@@ -6216,7 +6216,7 @@ fn with_the_switch_on_and_the_ranges_unread_a_move_past_todays_reach_is_dropped_
         |_| {},
         None,
         Knobs {
-            ranges: Some((LAMP_75C9_RANGES, false)),
+            ranges: Some((PAI_75C9_RANGES, false)),
             ..Knobs::default()
         },
     );
@@ -6259,7 +6259,7 @@ fn with_the_app_reach_a_ninety_degree_sway_is_dropped_until_the_map_covers_the_y
         24,
         |_| {},
         None,
-        Some(LAMP_75C9_RANGES),
+        Some(PAI_75C9_RANGES),
     );
     let rested = seen
         .iter()
@@ -6308,7 +6308,7 @@ fn a_move_over_a_resting_lamp_wakes_a_base_that_has_gone_to_sleep() {
         |_| {},
         None,
         Knobs {
-            ranges: Some((LAMP_75C9_RANGES, true)),
+            ranges: Some((PAI_75C9_RANGES, true)),
             resting: true,
             then: Some((Duration::from_secs(24), clip)),
             ..Knobs::default()
@@ -6361,7 +6361,7 @@ fn a_move_turns_the_base_over_a_rest_glance_that_does_not() {
         |_| {},
         None,
         Knobs {
-            ranges: Some((LAMP_75C9_RANGES, true)),
+            ranges: Some((PAI_75C9_RANGES, true)),
             resting: true,
             glancing: true,
             ..Knobs::default()
@@ -6408,8 +6408,8 @@ fn an_uncalibrated_head_joint_keeps_todays_reach_under_the_app_reach() {
 /// today's reach until the map covers them.
 #[test]
 fn the_mapped_app_reach_keeps_todays_roll_and_yaw() {
-    let wide = app_reach_of(&LAMP_75C9_RANGES, None, None, 150);
-    let mapped = app_reach_mapped(&LAMP_75C9_RANGES, None, None, 150);
+    let wide = app_reach_of(&PAI_75C9_RANGES, None, None, 150);
+    let mapped = app_reach_mapped(&PAI_75C9_RANGES, None, None, 150);
     let today = crate::moves::Reach::today(150);
     for joint in [1, 2] {
         assert_eq!(
@@ -6462,7 +6462,7 @@ fn with_the_mapped_app_reach_a_yaw_move_past_a_configured_reach_below_250_is_dro
     };
     let knobs = || Knobs {
         yaw: Some(150.0),
-        ranges: Some((LAMP_75C9_RANGES, true)),
+        ranges: Some((PAI_75C9_RANGES, true)),
         ..Knobs::default()
     };
     let (report, _, steps) =
@@ -6512,7 +6512,7 @@ fn with_the_app_reach_an_uncalibrated_base_still_drops_a_sway_past_todays_reach(
             [0, 0, 0, 0, 0],
         ],
     };
-    let mut ranges = LAMP_75C9_RANGES;
+    let mut ranges = PAI_75C9_RANGES;
     ranges[0] = (0, 4_095);
     let (report, _, _) = gesture_run_app(
         &SWAY,
@@ -7440,7 +7440,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
     );
 }
 
-/// Held by lamp-control's lease: under presence no shift at
+/// Held by pai-control's lease: under presence no shift at
 /// rest, even with nothing else asked of it (usage: "While held, no shift
 /// at rest"). With the switch off (`run_at_rest`'s `Limits` leave
 /// `presence` false) it shifts while held as before #7301, exactly as an
@@ -8211,7 +8211,7 @@ fn held_at_1755(arm: [u16; 2], folded_arm: Option<[u16; 2]>) -> (Lamp, BodyRepor
 }
 
 /// #2396, a seated lamp (no --stand) resting on its stop at 1755 with the
-/// measured --home 1760: woken (lamp-body's default), its head is brought
+/// measured --home 1760: woken (pai-body's default), its head is brought
 /// home and it runs; with --wake off its start refuses the live 1755.
 #[test]
 fn a_seated_lamp_at_1755_with_home_1760_wakes_home_and_without_waking_is_refused() {
@@ -8997,7 +8997,7 @@ fn a_head_moved_and_held_or_pressed_past_its_bound_stays_held_while_the_hand_doe
 /// counts by a hand that then lets go and leaves it there, nothing on it
 /// after. Its own weight there is over `STALL_LOAD`, and away from where its
 /// hold began that alone renewed the hold on every step: held, and said a
-/// hand on `body/hand`, until lamp-body was restarted. Those readings are a
+/// hand on `body/hand`, until pai-body was restarted. Those readings are a
 /// hand holding it still too, so a push is never said without end: held
 /// still for `HAND_STILL_STEPS` it is let go within its ease.
 #[test]
@@ -11117,7 +11117,7 @@ fn a_lasting_miss_ends_a_playing_gesture_and_says_so() {
 }
 
 /// A nod asked at 1 s of a folded lamp at rest, with `count` servo reads
-/// missed on purpose (`Asked::missed_by_test`, what `lamp-body --miss-from`
+/// missed on purpose (`Asked::missed_by_test`, what `pai-body --miss-from`
 /// asks) asked once, at `at`; and when the nod played, first and last.
 fn nod_with_test_misses(count: u8, at: Duration) -> (Fates, Duration, Duration) {
     let mut nod = once(Duration::from_secs(1), false);
@@ -11232,7 +11232,7 @@ fn a_gesture_asked_of_a_folded_lamp_stands_it_up_and_then_plays() {
     assert!(steps.iter().filter(|s| s.1 < 1.0).all(|s| s.2.is_none()));
 }
 
-/// Paused (`lamp/pause`), the same gesture is dropped and said, and the
+/// Paused (`robot/pause`), the same gesture is dropped and said, and the
 /// lamp stays folded.
 #[test]
 fn a_paused_lamp_drops_a_gesture_and_says_so() {
@@ -11882,7 +11882,7 @@ fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
     );
 }
 
-/// lamp-4ace's standing pose and folded arm (`deploy/lamp-4ace/lamp-body.service`).
+/// lamp-4ace's standing pose and folded arm (`deploy/lamp-4ace/pai-body.service`).
 fn lamp_4ace_standing() -> Standing {
     Standing::new(
         [2_048, 2_047],
@@ -12266,7 +12266,7 @@ fn a_joint_that_really_warms_still_stops_after_its_hot_steps() {
 
 /// A low first read does not hide real heat: the servo really at 70, only
 /// its first read 40. 70 stays, so after `temperature_steps` reads it is
-/// the good reading, and heat stops the run as on lamp-voice.
+/// the good reading, and heat stops the run as on pai-voice.
 #[test]
 fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
@@ -12282,7 +12282,7 @@ fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
 }
 
 /// A jump that stays is not dropped for ever: 45, then 70 from 1.5 s, and
-/// a steady 150, each end on heat as on lamp-voice.
+/// a steady 150, each end on heat as on pai-voice.
 #[test]
 fn a_jump_that_stays_becomes_the_reading_and_stops_on_heat() {
     for to in [70, 150] {
@@ -13161,9 +13161,9 @@ fn a_joint_flapping_between_67_and_71_stops_on_heat() {
         "{report:?}"
     );
     // The exit report as the body prints it reads back through
-    // `lamp-body exit-report`: a renamed field fails here.
+    // `pai-body exit-report`: a renamed field fails here.
     let line = format!(
-        "lamp-body[1]: {{\"port\":{{}},\"body\":{}}}",
+        "pai-body[1]: {{\"port\":{{}},\"body\":{}}}",
         serde_json::to_string(&report).unwrap()
     );
     let Some(crate::exit_report::Found::Read(summary)) = crate::exit_report::summary(&line) else {
@@ -13210,7 +13210,7 @@ fn a_cool_joint_glitching_within_the_flap_window_runs_ten_minutes() {
 
 /// A sensor whose reads are all 4 to 10 from a stale good one is still
 /// unreadable: last good 60, then 64 and 70 by turns (a joint really at
-/// 70), ends on `BadTemperature` within about a second, as on lamp-voice;
+/// 70), ends on `BadTemperature` within about a second, as on pai-voice;
 /// a flap holds only next to its good value. So does the 60/64 flap after
 /// a last good 55, which never reads 55 again.
 #[test]
@@ -13244,7 +13244,7 @@ fn reads_within_the_flap_window_of_a_stale_good_one_still_stop() {
 /// never repeat within 2 are bad reads, though the 60 comes back. A joint
 /// really near 70 read as 64 to 70 at random with its last good 60 again
 /// one read in 8, or as 64 and 70 by turns with 60 once in 3, 6, 8, 11 or
-/// 12, ends on `BadTemperature` within about 3 s, as on lamp-voice.
+/// 12, ends on `BadTemperature` within about 3 s, as on pai-voice.
 #[test]
 fn lone_flaps_around_a_good_value_that_returns_still_stop() {
     let mut seed: u32 = 0x5eed_1e57;
@@ -13985,14 +13985,14 @@ struct Flags {
     load: [u16; 2],
 }
 
-const LAMP_4ACE: Flags = Flags {
+const PAI_4ACE: Flags = Flags {
     stand: [1_772, 2_043, 2_015, 2_657, 2_602],
     folded: [2_048, 2_047],
     home: [1_950, 2_043, 2_015],
     load: [950, 950],
 };
 
-const LAMP_52E6: Flags = Flags {
+const PAI_52E6: Flags = Flags {
     stand: [1_772, 2_035, 2_035, 2_657, 2_602],
     folded: [2_053, 2_069],
     home: [1_771, 2_035, 2_035],
@@ -14111,7 +14111,7 @@ fn largest_arm_step(arm: &[[u16; 2]]) -> u16 {
 /// `ARM_GOAL_STEP` a write, and the run ends as asked.
 #[test]
 fn a_standing_session_never_moves_an_arm_goal_more_than_a_step_a_write() {
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let nod = [Duration::from_secs(8)];
         let (report, arm) = standing_session(flags, 400, 300, &[], &nod, |lamp| {
             lamp.wall = Some((1, 2_609.0));
@@ -14135,7 +14135,7 @@ fn a_standing_session_never_moves_an_arm_goal_more_than_a_step_a_write() {
 /// write except the hold where the hand put it, and no `Window` stop.
 #[test]
 fn a_nod_right_after_a_hand_lets_go_of_the_arm_does_not_stop_the_lamp() {
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let ms = Duration::from_millis;
         let nod = [ms(25_200)];
         let (report, _) = standing_session(flags, 45, 5, &[], &nod, |lamp| {
@@ -14155,7 +14155,7 @@ fn a_nod_right_after_a_hand_lets_go_of_the_arm_does_not_stop_the_lamp() {
 /// elbow. With each lamp's flags it eases there, and no `Window` stop.
 #[test]
 fn a_hold_let_go_by_the_rise_eases_and_does_not_stop_the_lamp() {
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let ms = Duration::from_millis;
         let talk = [(ms(23_500), ms(26_000))];
         let (report, _) = standing_session(flags, 45, 5, &talk, &[], |lamp| {
@@ -14176,7 +14176,7 @@ fn a_hold_let_go_by_the_rise_eases_and_does_not_stop_the_lamp() {
 /// folds.
 #[test]
 fn a_hold_let_go_by_the_fold_eases_and_does_not_stop_the_lamp() {
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let ms = Duration::from_millis;
         let (report, _) = standing_session(flags, 45, 20, &[], &[], |lamp| {
             let pose = f32::from(flags.stand[4]);
@@ -14976,7 +14976,7 @@ fn spoken_to_run(
     moods_run(arbitration, false, clip, by, moods)
 }
 
-/// The same under `LAMP_GESTURE_PAUSE=on` (#2602).
+/// The same under `PAI_GESTURE_PAUSE=on` (#2602).
 fn paused_run(
     arbitration: bool,
     clip: &'static Clip,
@@ -15122,7 +15122,7 @@ fn a_skill_gesture_eases_out_on_the_very_step_the_listening_mood_is_read() {
     assert_ne!(seen[read].3, played[read].3);
 }
 
-/// Under `LAMP_GESTURE_PAUSE=on` (#2602), the same stretch pauses as the
+/// Under `PAI_GESTURE_PAUSE=on` (#2602), the same stretch pauses as the
 /// lamp listens and ends the moment it answers (`thinking`), with the
 /// arbitration switch on or off, eased out as above; the conversation's
 /// own gesture plays on.
@@ -15747,7 +15747,7 @@ fn assert_reading_gesture_safe(
 #[test]
 fn a_reading_lamp_keeps_its_lean_through_a_gesture() {
     let ms = Duration::from_millis;
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let (report, steps, arm) = reading_session(
             flags,
             20,
@@ -15792,7 +15792,7 @@ fn a_reading_lamp_keeps_its_lean_through_a_gesture() {
 #[test]
 fn a_speaking_lamp_still_lets_its_lean_go_for_a_gesture() {
     let ms = Duration::from_millis;
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let (report, steps, arm) = reading_session(
             flags,
             20,
@@ -15823,7 +15823,7 @@ fn a_speaking_lamp_still_lets_its_lean_go_for_a_gesture() {
 #[test]
 fn a_gesture_asked_as_the_reading_lean_eases_in_holds_it_where_it_was() {
     let ms = Duration::from_millis;
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         let (report, steps, arm) = reading_session(
             flags,
             16,
@@ -15861,7 +15861,7 @@ fn a_gesture_asked_as_the_reading_lean_eases_in_holds_it_where_it_was() {
 #[test]
 fn a_reading_lamp_makes_the_whole_of_a_gestures_pitch() {
     let ms = Duration::from_millis;
-    for (name, flags) in [("lamp-4ace", &LAMP_4ACE), ("lamp-52e6", &LAMP_52E6)] {
+    for (name, flags) in [("lamp-4ace", &PAI_4ACE), ("lamp-52e6", &PAI_52E6)] {
         for (clip, up, down) in [
             (&crate::clips::CURIOUS, 50, 180),
             (&crate::clips::ACKNOWLEDGE, 24, 0),
@@ -15889,7 +15889,7 @@ fn a_reading_lamp_makes_the_whole_of_a_gestures_pitch() {
 
 /// What `body/gesture` says of a run of [`skill_run`]'s kind: each
 /// gesture's name and what became of it, step by step, through the same
-/// [`crate::bus_out::GestureSaid`] that lamp-body's journal reads.
+/// [`crate::bus_out::GestureSaid`] that pai-body's journal reads.
 fn gestures_said(
     seconds: u64,
     mut ask: impl FnMut(Duration) -> Asked,
@@ -16770,7 +16770,7 @@ fn unplug_released_stands_through_the_ordinary_rise_unless_paused() {
     }
 }
 
-/// `LAMP_GESTURE_PAUSE` (#2602) is on for the exact value `on` only.
+/// `PAI_GESTURE_PAUSE` (#2602) is on for the exact value `on` only.
 #[test]
 fn the_gesture_pause_is_on_for_on_only() {
     assert!(super::gesture_pause_from(Some("on")));
@@ -17309,7 +17309,7 @@ fn the_ranges_waited_for_are_the_starts_own_bounds() {
 
 /// lamp-52e6's own stored limits, read without moving (body.md's 52e6
 /// table), by `Joint::index`: yaw, shoulder, elbow, roll, pitch.
-const LAMP_52E6_RANGES: [(u16, u16); 5] = [
+const PAI_52E6_RANGES: [(u16, u16); 5] = [
     (809, 3_239),
     (2_047, 3_799),
     (0, 4_095),
@@ -17359,14 +17359,14 @@ fn without_own_ranges_the_servos_limits_change_nothing() {
 #[test]
 fn with_own_ranges_all_five_are_read_and_a_lamp_inside_them_runs_as_before() {
     let writes = |limits: Limits| {
-        let (mut lamp, mut clock) = ranged(LAMP_52E6_RANGES, Duration::from_secs(8));
+        let (mut lamp, mut clock) = ranged(PAI_52E6_RANGES, Duration::from_secs(8));
         let news = script(&clock.time);
         let report = run(&mut lamp, &mut clock, limits, Some(HOME), news, |_| {});
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         (report.own_ranges, lamp.goals)
     };
     let (read, goals) = writes(own());
-    assert_eq!(read, Some(LAMP_52E6_RANGES));
+    assert_eq!(read, Some(PAI_52E6_RANGES));
     assert_eq!(goals, writes(Limits::FOLDED).1);
 }
 
@@ -17378,11 +17378,11 @@ fn with_own_ranges_and_a_pitch_window_the_pitch_limits_are_read_once() {
         pitch_window: (1_740, 2_040),
         ..own()
     };
-    let (mut lamp, mut clock) = ranged(LAMP_52E6_RANGES, Duration::from_secs(2));
+    let (mut lamp, mut clock) = ranged(PAI_52E6_RANGES, Duration::from_secs(2));
     let news = script(&clock.time);
     let report = run(&mut lamp, &mut clock, limits, Some(HOME), news, |_| {});
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.own_ranges, Some(LAMP_52E6_RANGES));
+    assert_eq!(report.own_ranges, Some(PAI_52E6_RANGES));
     let pitch = Joint::WristPitch.id();
     let reads = lamp.limit_reads.iter().filter(|id| **id == pitch).count();
     assert_eq!(reads, 1, "{:?}", lamp.limit_reads);
@@ -17396,7 +17396,7 @@ fn with_own_ranges_a_stored_range_past_the_encoder_or_upside_down_is_refused() {
         (Joint::BaseYaw, (809, 5_000)),
         (Joint::WristPitch, (3_000, 2_000)),
     ] {
-        let mut ranges = LAMP_52E6_RANGES;
+        let mut ranges = PAI_52E6_RANGES;
         ranges[joint.index()] = range;
         let (mut lamp, mut clock) = ranged(ranges, Duration::from_secs(2));
         let news = script(&clock.time);
@@ -17417,7 +17417,7 @@ fn with_own_ranges_a_stored_range_past_the_encoder_or_upside_down_is_refused() {
 /// start, writing nothing, and says which.
 #[test]
 fn with_own_ranges_a_home_outside_them_is_refused() {
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     // Home's yaw, 2015, is 10 inside this low end: inside the servo, not
     // inside its margin.
     ranges[Joint::BaseYaw.index()] = (2_005, 3_239);
@@ -17441,7 +17441,7 @@ fn with_own_ranges_a_head_goal_outside_them_ends_the_run_on_the_window() {
     for goal in [0, 828, 3_220, 4_095] {
         assert_eq!(bus.goal_refused(Joint::BaseYaw, goal), None, "{goal}");
     }
-    bus.windows = LAMP_52E6_RANGES.map(own_window);
+    bus.windows = PAI_52E6_RANGES.map(own_window);
     let (low, high) = (829, 3_219);
     for goal in [low, 2_015, high] {
         assert_eq!(bus.goal_refused(Joint::BaseYaw, goal), None, "{goal}");
@@ -17470,8 +17470,8 @@ fn with_own_ranges_a_head_goal_outside_them_ends_the_run_on_the_window() {
 fn with_own_ranges_a_joint_resting_near_its_stop_still_takes_hold() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
-    bus.windows = LAMP_52E6_RANGES.map(own_window);
-    bus.ranges = LAMP_52E6_RANGES;
+    bus.windows = PAI_52E6_RANGES.map(own_window);
+    bus.ranges = PAI_52E6_RANGES;
     assert_eq!(bus.hold_refused(Joint::WristRoll, 2_410), None);
     assert!(matches!(
         bus.goal_refused(Joint::WristRoll, 2_410),
@@ -17500,7 +17500,7 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
         torque_on: true,
         ..own()
     };
-    let (mut lamp, mut clock) = ranged(LAMP_52E6_RANGES, Duration::from_secs(1));
+    let (mut lamp, mut clock) = ranged(PAI_52E6_RANGES, Duration::from_secs(1));
     lamp.may_take_hold = true;
     lamp.servos[ROLL].torque = 0;
     lamp.servos[ROLL].position = 2_410.0;
@@ -17524,8 +17524,8 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
 fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
-    bus.windows = LAMP_52E6_RANGES.map(own_window);
-    bus.ranges = LAMP_52E6_RANGES;
+    bus.windows = PAI_52E6_RANGES.map(own_window);
+    bus.ranges = PAI_52E6_RANGES;
     let hold = [2_000, 2_410, 2_015];
     assert!(bus.send_goals(hold, None).is_err());
     assert!(matches!(
@@ -17541,7 +17541,7 @@ fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not
 /// at 2060 by a hand while its goal stays home: past the inset window,
 /// inside the servo, and within `REST_SLACK` of its goal.
 fn roll_near_its_stop(cancel_at: Duration) -> (Lamp, Clock) {
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     ranges[Joint::WristRoll.index()] = (1_065, 2_064);
     let (mut lamp, clock) = ranged(ranges, cancel_at);
     lamp.servos[ROLL].position = 2_044.0;
@@ -17601,7 +17601,7 @@ fn with_own_ranges_a_joint_arrived_near_a_stop_rests_there() {
 fn with_own_ranges_a_goal_back_toward_the_window_is_taken() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     ranges[Joint::WristRoll.index()] = (1_065, 2_064);
     bus.windows = ranges.map(own_window);
     bus.ranges = ranges;
@@ -17671,13 +17671,13 @@ fn own_ranges_check_every_pose_and_leave_a_full_turn_alone() {
     let up = standing(1, 10);
     let window = Limits::FOLDED.pitch_window;
     assert_eq!(
-        outside_own_ranges(&LAMP_52E6_RANGES, Some(HOME), window, Some(up)),
+        outside_own_ranges(&PAI_52E6_RANGES, Some(HOME), window, Some(up)),
         None
     );
     // A fold rests on its stop, which may lie past the stored limit: up to
     // `Standing::FOUND_SLACK` (80) under it is taken, as lamp-52e6's factory
     // fold at 2038 under its 2047 (#3504); one count more is refused.
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     ranges[Joint::BasePitch.index()] = (2_130, 3_799);
     assert_eq!(
         outside_own_ranges(&ranges, Some(HOME), window, Some(up)),
@@ -17691,14 +17691,14 @@ fn own_ranges_check_every_pose_and_leave_a_full_turn_alone() {
         ..up
     };
     assert_eq!(
-        outside_own_ranges(&LAMP_52E6_RANGES, Some(HOME), window, Some(factory)),
+        outside_own_ranges(&PAI_52E6_RANGES, Some(HOME), window, Some(factory)),
         None
     );
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     ranges[Joint::WristRoll.index()] = (1_065, 2_050);
     let why = outside_own_ranges(&ranges, None, window, Some(up)).unwrap();
     assert!(why.starts_with("stand wrist_roll 2044"), "{why}");
-    let mut ranges = LAMP_52E6_RANGES;
+    let mut ranges = PAI_52E6_RANGES;
     ranges[Joint::WristPitch.index()] = (1_451, 2_040);
     let why = outside_own_ranges(&ranges, None, window, None).unwrap();
     assert!(why.starts_with("pitch window wrist_pitch 2030"), "{why}");
@@ -18861,7 +18861,7 @@ fn limp_base_turned_by_hand(goal_turns_torque_on: bool) {
 }
 
 /// While its holder has the base limp, a gesture asked (a move or a nod
-/// from lamp-control, the voice or a skill) is dropped and said: played,
+/// from pai-control, the voice or a skill) is dropped and said: played,
 /// it would be a no-op on the base, then a jerk when its torque came back.
 #[test]
 fn a_gesture_asked_while_the_base_is_limp_is_dropped_and_said() {
@@ -18947,7 +18947,7 @@ fn a_standing_lamp_held_looks_from_home_where_it_was_asked() {
 }
 
 /// An ask, and the source of a `"replace": true` when it says one (a
-/// paired computer's is `control:<client>`, through lamp-control).
+/// paired computer's is `control:<client>`, through pai-control).
 type ReplaceAsk = (Duration, &'static Clip, Priority, Option<&'static str>);
 
 /// Fates said, as `(name, why)`.
@@ -19245,15 +19245,15 @@ fn a_replace_that_would_tip_from_the_pose_it_begins_in_is_refused() {
     assert!(seen.iter().all(|step| step.1 != Some("past_the_line")));
 }
 
-/// Only lamp-control's replace is honoured, with or without arbitration:
+/// Only pai-control's replace is honoured, with or without arbitration:
 /// one from `control:<client>` (or the unit-prefixed form,
-/// `lamp-control/control:<client>`) ends a skill's motion; the same mark
+/// `pai-control/control:<client>`) ends a skill's motion; the same mark
 /// from a skill or another part is taken as absent, dropped as today.
 #[test]
 fn only_lamp_controls_replace_interrupts_and_any_other_askers_is_as_before() {
     let ms = Duration::from_millis;
     for arbitration in [true, false] {
-        for source in ["control:c_1", "lamp-control/control:c_1"] {
+        for source in ["control:c_1", "pai-control/control:c_1"] {
             let asks = vec![
                 (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
                 (
@@ -19344,7 +19344,7 @@ fn a_held_look_at_rest_with(short: (usize, f32)) -> Vec<(Duration, String)> {
                 let line = br#"{"look":{"yaw":5,"pitch":5,"from":"home"}}"#;
                 assert_eq!(looking.ask(line, true, reach, start + at), None);
             }
-            // Held, lamp-body passes nothing of Expression's.
+            // Held, pai-body passes nothing of Expression's.
             Asked {
                 held: true,
                 aim: looking.aim(),
@@ -19356,7 +19356,7 @@ fn a_held_look_at_rest_with(short: (usize, f32)) -> Vec<(Duration, String)> {
             let at = seen_at.get();
             let mut looking = stepping.borrow_mut();
             looking.applied(glimpse.look_aimed);
-            // As lamp-body does: the goals the pose wants, and where the
+            // As pai-body does: the goals the pose wants, and where the
             // joints read.
             if let Some(line) = looking.step(
                 Ok(()),
@@ -19396,7 +19396,7 @@ fn answered_there_clamped_at(said: &[(Duration, String)], yaw: f64, pitch: f64) 
 }
 
 /// The local leader's check of #4580 on lamp-75c9 (stable 10579, 7 Nov, run
-/// twice, lamp-body restarted between): a computer's look from home on a
+/// twice, pai-body restarted between): a computer's look from home on a
 /// resting lamp, no hand on it, ended `cut_short` ("not there in time:
 /// something holds the head") after 5 s. The head's pitch stopped 17 counts
 /// short of its goal (step 1501: goal 1743, position 1760, load 80), inside
@@ -19422,7 +19422,7 @@ fn a_look_held_on_a_resting_lamp_whose_base_stops_short_is_answered_where_it_sto
 // #5693: powered up away from its default pose, the lamp may never stand.
 
 /// lamp-52e6's poses with the product unit's options
-/// (`deploy/product/lamp-body.service`, `--torque on` from `BODY_POSES`,
+/// (`deploy/product/pai-body.service`, `--torque on` from `BODY_POSES`,
 /// `--wake`, `--give-way`, `--limp`, `--refused-let-go`, `--rest-glance` and
 /// `--look-at-name` at their defaults, all on): powered up with every joint
 /// at `found` (yaw, shoulder, elbow, roll, pitch, by `Joint::index`), torque
@@ -19456,7 +19456,7 @@ struct PoweredUp {
 
 /// [`powered_up_with`], with what systemd would have heard.
 fn powered_up(found: [u16; 5], prepare: impl FnOnce(&mut Lamp)) -> PoweredUp {
-    powered_up_on(&LAMP_52E6, found, prepare, Duration::from_secs(160))
+    powered_up_on(&PAI_52E6, found, prepare, Duration::from_secs(160))
 }
 
 /// [`powered_up`] on a lamp with `flags`' poses, the run cancelled at
@@ -19537,8 +19537,8 @@ fn powered_up_tuned(
                     .all(|(at, pose)| at.abs_diff(pose) <= 30);
         },
     );
-    // What the journal would say: the start line (`lamp-body: it may stand`,
-    // or `lamp-body: it will not stand this run: <why>` since #5693) and the
+    // What the journal would say: the start line (`pai-body: it may stand`,
+    // or `pai-body: it will not stand this run: <why>` since #5693) and the
     // exit report's stop and standing_refused.
     eprintln!(
         "#5693 found {found:?}: stop {:?}; standing_refused {:?}; lowered {:?}; woke {}; stood {}",
@@ -19774,7 +19774,7 @@ fn arm_goals_written(lamp: &Lamp) -> Vec<(u8, u16)> {
 
 /// lamp-52e6's poses, the arm's torque on, all five read at `found`.
 fn fold_plan_at(found: [u16; 5]) -> Option<Result<Fold, NoFold>> {
-    let flags = &LAMP_52E6;
+    let flags = &PAI_52E6;
     let up = Standing::new(flags.folded, flags.stand, 100, 6, 90, flags.load).unwrap();
     let found = found.map(|position| Sample {
         position,
@@ -19844,7 +19844,7 @@ fn a_fold_path_over_the_anti_tip_bound_is_refused_and_nothing_moves() {
 /// (#5693, `RECOVER_REACH`).
 #[test]
 fn a_fold_that_would_tip_waits_for_a_hand_and_then_stands() {
-    let flags = &LAMP_52E6;
+    let flags = &PAI_52E6;
     let up = Standing::new(flags.folded, flags.stand, 100, 6, 90, flags.load).unwrap();
     // Shoulder and elbow both at 3,000 fold together now (#5693, V1's shape
     // keeps the centre of gravity inside); the elbow up over a folded
@@ -20101,7 +20101,7 @@ fn a_wrapped_arm_is_held_asked_for_and_stands_once_a_hand_folds_it() {
         [2_035, 3_441, 218, 2_035, 2_478],
         [2_035, 183, 1_095, 2_035, 1_771],
     ] {
-        let folded = LAMP_52E6.folded;
+        let folded = PAI_52E6.folded;
         let powered = powered_up(found, |lamp| {
             // A hand folds the arm from 20 s, over a few seconds.
             lamp.hands = vec![
@@ -20232,7 +20232,7 @@ fn a_seam_crossing_read_is_not_a_bad_read() {
 
 /// lamp-dbda's poses (its `lamp.env`, 13 Nov 2026): home pitch 2,020 at
 /// its window's edge, folded 2,031/2,047, stand 2,643/2,576.
-const LAMP_DBDA: Flags = Flags {
+const PAI_DBDA: Flags = Flags {
     stand: [1_772, 2_066, 2_078, 2_643, 2_576],
     folded: [2_031, 2_047],
     home: [2_020, 2_066, 2_078],
@@ -20329,7 +20329,7 @@ fn arm_goals_never_jump(lamp: &Lamp) -> Result<(), String> {
 fn each_dbda_pose_recovers_or_holds_for_a_hand() {
     for (found, wrapped) in DBDA_POSES {
         let powered = powered_up_on(
-            &LAMP_DBDA,
+            &PAI_DBDA,
             found,
             |lamp| {
                 for (index, joint) in ARM.iter().enumerate() {
@@ -20340,9 +20340,9 @@ fn each_dbda_pose_recovers_or_holds_for_a_hand() {
                 if wrapped.contains(&true) {
                     let (from, until) = (Duration::from_secs(30), Duration::from_secs(70));
                     lamp.hands
-                        .push((from, until, 1, f32::from(LAMP_DBDA.folded[0])));
+                        .push((from, until, 1, f32::from(PAI_DBDA.folded[0])));
                     lamp.hands
-                        .push((from, until, 2, f32::from(LAMP_DBDA.folded[1])));
+                        .push((from, until, 2, f32::from(PAI_DBDA.folded[1])));
                 }
             },
             Duration::from_secs(400),
@@ -20350,7 +20350,7 @@ fn each_dbda_pose_recovers_or_holds_for_a_hand() {
         let lamp = &powered.lamp;
         let report = &powered.report;
         assert!(
-            arm_let_go_only_when_down(lamp, LAMP_DBDA.folded),
+            arm_let_go_only_when_down(lamp, PAI_DBDA.folded),
             "{found:?}: {:?}",
             lamp.registers
         );
@@ -20412,7 +20412,7 @@ fn from_a_grid_of_poses_the_arm_is_never_dropped_nor_stepped_far() {
         let lamp = &powered.lamp;
         let report = &powered.report;
         assert!(
-            arm_let_go_only_when_down(lamp, LAMP_52E6.folded),
+            arm_let_go_only_when_down(lamp, PAI_52E6.folded),
             "{found:?}: {:?}",
             lamp.registers
         );
@@ -20486,7 +20486,7 @@ fn a_wrapped_arm_let_go_just_after_the_seam_is_not_driven_the_long_way() {
         for held_for in releases {
             let found = [2_035, 3_441, 218, 2_035, 2_478];
             let powered = powered_up_on(
-                &LAMP_52E6,
+                &PAI_52E6,
                 found,
                 |lamp| {
                     lamp.hand_is_load = hand_is_load;
@@ -20540,7 +20540,7 @@ fn a_wrapped_arm_carried_across_the_seam_after_ten_minutes_is_not_driven_the_lon
         for held_for in [0.30f32, 0.40, 0.6, 1.0] {
             let found = [2_035, 3_441, 218, 2_035, 2_478];
             let powered = powered_up_on(
-                &LAMP_52E6,
+                &PAI_52E6,
                 found,
                 |lamp| {
                     lamp.hand_is_load = hand_is_load;
@@ -20585,7 +20585,7 @@ fn a_seam_hold_lost_on_the_wire_lands_on_the_next_read() {
         for held_for in [0.30f32, 0.35, 0.40, 0.45, 0.6] {
             let found = [2_035, 3_441, 218, 2_035, 2_478];
             let powered = powered_up_on(
-                &LAMP_52E6,
+                &PAI_52E6,
                 found,
                 |lamp| {
                     lamp.hand_is_load = hand_is_load;
@@ -20628,7 +20628,7 @@ fn a_flagged_elbow_across_the_seam_is_not_held_at_its_old_goal() {
         for held_for in [0.40f32, 0.6] {
             let found = [2_035, 3_441, 218, 2_035, 2_478];
             let powered = powered_up_on(
-                &LAMP_52E6,
+                &PAI_52E6,
                 found,
                 |lamp| {
                     lamp.weak_is_slow = false;
@@ -20680,15 +20680,15 @@ fn a_found_folded_lamp_whose_wake_stops_ends_held_and_does_not_loop() {
 /// of 252 against the unit's `--recover-load 250`. The fold ended on that
 /// load, the hold where it lay was refused (61 from its last goal, over
 /// `ARM_GOAL_STEP`), so the elbow went on pressing at 252 (52 C and
-/// rising), and lamp-body exited; systemd's three restarts each ended on
+/// rising), and pai-body exited; systemd's three restarts each ended on
 /// `Window` and the unit failed for good. An arm that meets its rest within
 /// `ARM_LET_GO_NEAR` of folded is folded: it stops pushing, and the lamp
 /// wakes and stands.
 #[test]
 fn a_fold_that_meets_its_rest_short_of_folded_stops_pushing_and_stands() {
-    let rest = f32::from(LAMP_52E6.folded[1]) + 61.0;
+    let rest = f32::from(PAI_52E6.folded[1]) + 61.0;
     let powered = powered_up_tuned(
-        &LAMP_52E6,
+        &PAI_52E6,
         [2_035, 2_657, 2_900, 2_035, 1_771],
         |lamp| lamp.floor = Some((2, rest, 252)),
         Duration::from_secs(160),
@@ -20725,7 +20725,7 @@ fn a_raised_lamp_turned_away_faces_front_before_its_arm_comes_down() {
         })
         .expect("the arm folds");
     let at = lamp.goal_positions[first_down];
-    let home = LAMP_52E6.home;
+    let home = PAI_52E6.home;
     assert!(at[YAW].abs_diff(home[2]) <= 15, "yaw at {}", at[YAW]);
     assert!(at[ROLL].abs_diff(home[1]) <= 15, "roll at {}", at[ROLL]);
     // And the arm had not moved while they turned.
@@ -20778,15 +20778,15 @@ fn pressed_on_its_rest(lamp: &Lamp, rest: f32) -> Duration {
 /// the lamp stands when spoken to.
 #[test]
 fn found_folded_pressing_on_its_rest_short_of_folded_it_stops_pushing_and_stands() {
-    let rest = f32::from(LAMP_52E6.folded[1]) + 61.0;
-    let found = [2_035, LAMP_52E6.folded[0] + 12, rest as u16, 2_035, 1_771];
+    let rest = f32::from(PAI_52E6.folded[1]) + 61.0;
+    let found = [2_035, PAI_52E6.folded[0] + 12, rest as u16, 2_035, 1_771];
     let powered = powered_up(found, |lamp| {
         lamp.floor = Some((2, rest, 256));
         for (index, servo) in lamp.servos.iter_mut().enumerate() {
             servo.torque = 1;
             servo.goal = match index {
-                1 => LAMP_52E6.folded[0],
-                2 => LAMP_52E6.folded[1],
+                1 => PAI_52E6.folded[0],
+                2 => PAI_52E6.folded[1],
                 _ => servo.position as u16,
             };
         }
@@ -20866,7 +20866,7 @@ fn a_held_arm_that_heats_is_let_down_slowly() {
     );
 }
 
-/// The product unit's limits (`deploy/product/lamp-body.service`).
+/// The product unit's limits (`deploy/product/pai-body.service`).
 fn unit_limits() -> Limits {
     Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
@@ -21844,7 +21844,7 @@ fn a_built_in_clip_at_level_five_plays_larger_than_at_level_one() {
 }
 
 /// A gesture only an energy level above 1 starts of itself (`lively`, the
-/// voice's fill, a lively skill's run, #6893) is dropped while lamp-control
+/// voice's fill, a lively skill's run, #6893) is dropped while pai-control
 /// holds the body; the same nod not marked plays under the lease, as today.
 #[test]
 fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
@@ -21870,7 +21870,7 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
         );
         if lively {
             assert_eq!(report.gestures, 0, "{report:?}");
-            assert_eq!(fates, [("nod", "dropped: lamp-control holds it")]);
+            assert_eq!(fates, [("nod", "dropped: pai-control holds it")]);
         } else {
             assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
         }
@@ -21883,7 +21883,7 @@ enum RestScene {
     /// Talk at 0 to 2 s and 60 to 62 s, a 120 s window (Sixth's trace on
     /// #7344), and a new line at 200 s.
     Talk,
-    /// lamp-control's lease held all run, talk at 0 to 2 s, a 5 s window.
+    /// pai-control's lease held all run, talk at 0 to 2 s, a 5 s window.
     Lease,
     /// A face in front of it all run, nobody speaking.
     Company,
@@ -22115,7 +22115,7 @@ fn a_kept_down_lamps_long_thinking_moves_nothing() {
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
     // The elbow warms a degree each 0.1 s to one over the body's heat stop
-    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on lamp-voice
+    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on pai-voice
     // and lifted its own such climbs to 53 to 70), then cools a degree a
     // second from 62.
     let stop = Standing::TEMPERATURE;
@@ -22379,7 +22379,7 @@ fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
 /// #7689 (b): kept still for someone (`quiet`, the voice's care hold), a
 /// standing lamp spoken to plays a plain nod and holds every other gesture,
 /// said only `held`: a laugh, a lively nod, and a paired computer's or an
-/// app's (`replace`, from lamp-control). Without it, each plays as before.
+/// app's (`replace`, from pai-control). Without it, each plays as before.
 #[test]
 fn kept_still_for_someone_it_only_nods_and_says_held() {
     for (quiet, clip, lively, replace) in [
@@ -22484,10 +22484,8 @@ fn a_gesture_under_way_ends_as_the_lamp_begins_to_keep_still() {
 #[test]
 fn the_reach_map_shadow_changes_no_goal() {
     let map: &'static crate::reach_map::ReachMap = Box::leak(Box::new(
-        crate::reach_map::ReachMap::parse(include_str!(
-            "../../../../sdk/js/examples/twin/reach-map-4ace.json"
-        ))
-        .unwrap(),
+        crate::reach_map::ReachMap::parse(include_str!("../../fixtures/reach-map-4ace.json"))
+            .unwrap(),
     ));
     let run_with = |reach_map: Option<&'static crate::reach_map::ReachMap>| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(25));
@@ -22893,7 +22891,7 @@ fn held_pose_run(
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     if app {
-        for (servo, range) in lamp.servos.iter_mut().zip(LAMP_75C9_RANGES) {
+        for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
             servo.range = range;
         }
     }
@@ -22978,7 +22976,7 @@ fn on_the_app_reach_a_holders_look_pitches_past_todays_reach() {
 }
 
 /// A held look from home on a standing lamp with the reach map `map` holding (`None`: no map), asked at 12 s, the lease's
-/// answer driven as lamp-body drives it (`Glimpse::wanted`, `look_aimed`): every answer, and the standing rest's pitch goal.
+/// answer driven as pai-body drives it (`Glimpse::wanted`, `look_aimed`): every answer, and the standing rest's pitch goal.
 fn map_held_look(
     map: Option<&'static crate::reach_map::ReachMap>,
     pitch_deg: f32,
@@ -23160,7 +23158,7 @@ fn far_look_fold_run_with(
     let (mut lamp, mut clock) = folded(Duration::from_secs(34));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
-    for (servo, range) in lamp.servos.iter_mut().zip(LAMP_75C9_RANGES) {
+    for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
         servo.range = range;
     }
     let limits = Limits {

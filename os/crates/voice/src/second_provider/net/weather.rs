@@ -531,7 +531,7 @@ pub struct Answered {
 /// that place's midnight, at most [`MOST_PLACES`] of them.
 pub struct Weather {
     here: Option<String>,
-    /// The owner's place from the app (`LAMP_OWNER_PLACE=on`, #4333), read
+    /// The owner's place from the app (`PAI_OWNER_PLACE=on`, #4333), read
     /// at each call that names no place: kept, it goes over `here`.
     owner_place: Option<std::path::PathBuf>,
     /// The lamp's own country's code ("VN"), whose places a name finds

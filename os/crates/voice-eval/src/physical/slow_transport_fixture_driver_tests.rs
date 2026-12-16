@@ -42,10 +42,10 @@ impl Drop for Private {
 fn config() -> PhysicalConfig {
     PhysicalConfig {
         lamp_command: [
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "lamp-session",
             "--runtime",
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "--runtime-prefix-arg",
             "fake-lamp-voice",
             "--runtime-prefix-arg",
@@ -117,7 +117,7 @@ impl Harness {
         if recorder {
             config.room_recorder = Some(
                 [
-                    "/unused/lamp-voice-eval",
+                    "/unused/pai-voice-eval",
                     "fake-room-recorder",
                     "--out",
                     "{out}",
@@ -459,7 +459,7 @@ fn malformed_or_unbounded_wrappers_fail_before_mutating_configuration() {
         (3, "18446744073709551615"),
         (3, "18446744073709"),
         (4, "not-a-delimiter"),
-        (5, "/other/lamp-voice-eval"),
+        (5, "/other/pai-voice-eval"),
         (6, "fake-slow-transport"),
         (8, "/unused/lamp-live"),
     ] {

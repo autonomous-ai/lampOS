@@ -20,7 +20,7 @@
 //! and what the model said. It is the one probe that prints the model's own
 //! words, because nothing else shows whether the picture was used: choose a
 //! picture and a question that are fit to appear in a log. With
-//! `LAMP_PROBE_INSTRUCTION_FILE` set, the session is told that file's text in
+//! `PAI_PROBE_INSTRUCTION_FILE` set, the session is told that file's text in
 //! place of the one-sentence instruction, as a skill's note would be (Desk
 //! tutor's "never guess" check, #941).
 //!

@@ -29,17 +29,17 @@ The order was changed on 2026-10-13 when the product owner asked why the bus was
 
 | Step | What | In a line |
 |---|---|---|
-| 0 | The bus | Publish and subscribe with no process in the middle (`lamp-bus`). Being built. |
+| 0 | The bus | Publish and subscribe with no process in the middle (`pai-bus`). Being built. |
 | 1 | The sensors on the bus | `mic1` from a driver of its own, a copy of `mic2`, the camera's newest frame, `servos`, `people`. |
 | 2 | The lamp outlives the provider | No exit for a refused quota, a stalled link, a dead worker. First fix written. |
 | 3 | The executive and the tools | `lamp-exec`; V1's 21 commands as the Live model's tools; one checked route for every action. |
-| 4 | Memory, and who is there | `lamp-memory` (being built); faces recognised, one memory for each person. |
-| 5 | One task, out and back | `lamp-tasks` through Harness on the lamp. |
+| 4 | Memory, and who is there | `pai-memory` (being built); faces recognised, one memory for each person. |
+| 5 | One task, out and back | `pai-tasks` through Harness on the lamp. |
 | 6 | Questions and interruptions around a task | The agent's question asked at a pause; stopping speech never cancels work. |
 | 7 | The situation, and attention with eyes and both microphones | `lamp-situation`; whether someone is facing the lamp when they speak; how near a voice is. |
 | 8 | Decisions, goals and the owner's feedback | `lamp-decide` with Jev behind it; what the owner teaches, corrects and approves. |
-| 9 | Controls | `lamp-controls`: touch pad, button, privacy switch. |
-| 10 | Schedules | `lamp-schedule`: reminders and timers. |
+| 9 | Controls | `pai-controls`: touch pad, button, privacy switch. |
+| 10 | Schedules | `pai-schedule`: reminders and timers. |
 | 11 | The second speech route | Deepgram, a text answer, speech synthesis. |
 | 12 | The surround | Starting at power-up, setup, network, configuration, updates, reset, the operator's pages, V1's data. |
 
@@ -50,7 +50,7 @@ The page opens by saying what V2 must show that V1 could not. Each is a test the
 | The proof | In the build | When | Same, or how it differs |
 |---|---|---|---|
 | Camera-off or a stalled consumer does not disable unrelated sensing or erase fresh context. | The bus and the sensors on it: the camera switched off, or a subscriber stalled, and the others counted | Steps 0 and 1 | Same. |
-| No duplicate task, stale movement, or false “done” claim in fault replays. | `lamp-exec` and `lamp-tasks`: faults played back, and no task sent twice, no stale movement, no "done" that was not | Steps 3, 5 and 6 | Same. |
+| No duplicate task, stale movement, or false “done” claim in fault replays. | `lamp-exec` and `pai-tasks`: faults played back, and no task sent twice, no stale movement, no "done" that was not | Steps 3, 5 and 6 | Same. |
 | Exhaust Gemini Live and keep controls, light, task records and a working fallback available. | Voice with the provider exhausted: controls, light and task records kept | Step 2; a working second route at step 11 | Same, in two parts as the page itself says: staying up first, a useful fallback after. |
 | The same Lamp workflow completes through two engines without changing the core. | The same task through two engines | Step 8 | Same. |
 
@@ -82,9 +82,9 @@ The page says of its own drawing: "Logical responsibilities, not a process count
 | Voice router & conversation adapter | Voice | Running on lamp-4ace for the Live route; the second route at step 11 | Same. |
 | Text response / request shaping | With the second route; on the Live route the model's own tool call carries the request | Steps 3 and 11 | Same. |
 | Behavior / operation runners | Body for motion; the light as a service behind the executive | Gestures and gaze running on lamp-4ace; steps 3 and 7 | Same. |
-| Task controller & Harness adapter | `lamp-tasks` | Step 5 | Differs: Harness itself runs on the lamp, signed in to the owner's account, so nothing of V1's pairing is ported (decision 14). |
+| Task controller & Harness adapter | `pai-tasks` | Step 5 | Differs: Harness itself runs on the lamp, signed in to the owner's account, so nothing of V1's pairing is ported (decision 14). |
 | Harness + agent engines | The Harness service on the lamp, and the engines on the owner's computers | Installed 2026-10-13; no task sent yet | Same in who owns it. The lamp is one of the account's machines. |
-| Memory & scheduler | `lamp-memory` and `lamp-schedule`, two processes | Memory being built (step 4); step 10 | Differs: memory across days and for each person (decision 12). |
+| Memory & scheduler | `pai-memory` and `pai-schedule`, two processes | Memory being built (step 4); step 10 | Differs: memory across days and for each person (decision 12). |
 | Supervisor & operations | systemd units, a stated readiness for each capability, and the surround | Units running on lamp-4ace; steps 2 and 12 | Same. |
 
 ## Its three kinds of service
@@ -93,7 +93,7 @@ The page says of its own drawing: "Logical responsibilities, not a process count
 |---|---|---|---|
 | Quick call | A request from `lamp-exec` to the component that owns the thing, over a local socket, with one answer | Step 3 | Same. |
 | Device operation | The same, with an id, progress, an end and a request to stop: following someone, a fade, a gesture | Gestures running on lamp-4ace without ids; steps 3 and 7 | Same. |
-| Agent task | `lamp-tasks` | Step 5 | Same, through Harness's own commands. |
+| Agent task | `pai-tasks` | Step 5 | Same, through Harness's own commands. |
 
 ## Its twenty topics
 
@@ -108,7 +108,7 @@ Names as on the page. The publisher is the process that owns the thing published
 | co2 | Nothing | When a lamp has the sensor | lamp-4ace has none that the build knows of. |
 | gemini/transcript | Voice | Step 1 | Same. |
 | deepgram/transcript | The second route | Step 11 | Same. |
-| input.physical | `lamp-controls` | Step 9 | Same. |
+| input.physical | `pai-controls` | Step 9 | Same. |
 | control.privacy_state | Voice's authority core, as a mirror | Step 1; the switch at step 9 | Same. |
 | perception.speech_candidate | Voice's detector | Step 1 | Same. |
 | people | Eyes: every face, its marks, whether it faces the lamp | Step 1 (one face is published today, by other means) | Same. |
@@ -119,7 +119,7 @@ Names as on the page. The publisher is the process that owns the thing published
 | conversation.transcript | Voice: each exchange it took part in | Step 1 | Same. Memory subscribes to it and is never called by Voice. |
 | body.state | Body, and Voice for the ring and the speaker | Step 1 | Same. |
 | situation.revision | `lamp-situation` | Step 7 | Same. |
-| execution.outcome | `lamp-exec` and `lamp-tasks` | Steps 3 and 5 | Same. |
+| execution.outcome | `lamp-exec` and `pai-tasks` | Steps 3 and 5 | Same. |
 
 ## Its nine walkthroughs
 
@@ -128,11 +128,11 @@ Names as on the page. The publisher is the process that owns the thing published
 | Fast conversation | Voice | Running on lamp-4ace | Same. |
 | A quick device call | The Live model's tool call, `lamp-exec`, the light | Step 3 | Differs: the command comes as the model's tool call. On the Live route a transcript is never a command (decision 4). |
 | An ongoing operation | "Follow me": `people`, `identities` and `servos` into a behaviour in Body, started and stopped through `lamp-exec` | Step 7 | Same. |
-| A long agent task | `lamp-tasks` | Step 5 | Same, with a spoken yes before it is sent (decision 7). |
-| An agent asks a question | `lamp-tasks` to Voice, as a note to speak from | Step 6 | Same. |
-| Interrupt speech | `lamp-controls` and Voice; the task goes on | Steps 6 and 9 | Same. |
+| A long agent task | `pai-tasks` | Step 5 | Same, with a spoken yes before it is sent (decision 7). |
+| An agent asks a question | `pai-tasks` to Voice, as a note to speak from | Step 6 | Same. |
+| Interrupt speech | `pai-controls` and Voice; the task goes on | Steps 6 and 9 | Same. |
 | Gemini reaches its limit | Voice stays up and says it is down | Step 2; the second route at step 11 | Differs at launch: an honest "voice is down" first, the second route later (decision 9). |
-| A computer disconnects | `lamp-tasks`: unknown is a real outcome | Steps 5 and 6 | Same. |
+| A computer disconnects | `pai-tasks`: unknown is a real outcome | Steps 5 and 6 | Same. |
 | Several consumers at once | The bus | Steps 0 and 1 | Same. |
 
 ## Its four classes of speech
@@ -141,7 +141,7 @@ Names as on the page. The publisher is the process that owns the thing published
 |---|---|---|---|
 | Casual answer or conversation | Voice | Running on lamp-4ace | Same. |
 | Task acceptance, action confirmation or completion | A neutral "on it" in the native voice; "sent" and "done" from the receipt | Step 5 | The page left the policy open; decision 8 settles it this way. |
-| “I need one detail” / pending question | `lamp-tasks` to Voice | Step 6 | Same. |
+| “I need one detail” / pending question | `pai-tasks` to Voice | Step 6 | Same. |
 | Strict consistency for all speech | Not built | Not planned | Differs: holding every answer until its meaning is checked would slow all of them. |
 
 ## Reflex, behaviour, task
@@ -150,7 +150,7 @@ Names as on the page. The publisher is the process that owns the thing published
 |---|---|---|---|
 | ReflexShort, immediate reaction. | Local code beside the hardware: Voice stops for a voice over it, Body gives way to a load | Running on lamp-4ace; the switch and the tap at step 9 | Same. |
 | BehaviorBounded coordinated activity. | Body | Gestures, standing and turning to a face running on lamp-4ace; following at step 7 | Same. |
-| Agentic taskOpen-ended goal. | `lamp-tasks` | Step 5 | Same. |
+| Agentic taskOpen-ended goal. | `pai-tasks` | Step 5 | Same. |
 
 ## What it brings from V1's command shortcut
 
@@ -175,7 +175,7 @@ Names as on the page. The publisher is the process that owns the thing published
 |---|---|---|---|
 | The OS client pairs with one computer. It can address agents/sessions exposed by that peer. | Harness on the lamp reaches every machine of the account | Installed | Differs (decision 14). |
 | Negotiated operations include turn send/stop, ordinary question answers, status/recap and Store workflows. | Harness's own verbs: start, list, show, wait, close | Step 5 | Differs in form, same in caution: nothing is assumed that Harness does not offer. |
-| Result records are durable; the current stream replay cursor is in memory. | `lamp-tasks` keeps what it sent and what it has said, on disk | Step 5 | Same. |
+| Result records are durable; the current stream replay cursor is in memory. | `pai-tasks` keeps what it sent and what it has said, on disk | Step 5 | Same. |
 | Host permission dialogs are desktop-only notices. Current voice paths refuse submission/answers while such a dialog is active. | Said once, never answered by voice | Step 6 | Same. |
 | V1 direct remote-Hermes support is a separate route from Harness. | Not used | Not planned | Same. |
 
@@ -184,9 +184,9 @@ Names as on the page. The publisher is the process that owns the thing published
 | On the page | In the build | When | Same, or how it differs |
 |---|---|---|---|
 | Current situation | `lamp-situation` | Step 7 | Same. |
-| Conversation journal | `lamp-memory` | Step 4 | Same. |
-| Persona & durable memory | The character file; `lamp-memory` for what it is told to keep | Character running on lamp-4ace; step 4 | Same. |
-| Execution records | `lamp-exec` and `lamp-tasks` | Steps 3 and 5 | Same. |
+| Conversation journal | `pai-memory` | Step 4 | Same. |
+| Persona & durable memory | The character file; `pai-memory` for what it is told to keep | Character running on lamp-4ace; step 4 | Same. |
+| Execution records | `lamp-exec` and `pai-tasks` | Steps 3 and 5 | Same. |
 | Configuration, trust & calibration | Files written whole by the surround; today by hand | Step 12 | Same. |
 | Engine working state | Stays on the owner's computers | Nothing to build | Same. |
 
@@ -200,7 +200,7 @@ Each row is also a test: the thing is made to fail on the lamp and what the othe
 | Deepgram, text model or Gemini TTS unavailable | The second route | Step 11 | Same. |
 | Jev timeout, malformed reply or stale decision | `lamp-decide`: the rules alone decide | Step 8 | Same. |
 | Slow camera or inference consumer | The bus: a slow subscriber loses its own messages and nobody else's | Steps 0 and 1 | Same. |
-| Agent host disconnects after dispatch | `lamp-tasks` | Steps 5 and 6 | Same. |
+| Agent host disconnects after dispatch | `pai-tasks` | Steps 5 and 6 | Same. |
 | Speaker/motor/ring worker loses authority or stalls | Voice and Body: one writer for each, restarted alone | Partly running on lamp-4ace; step 2 | Same. |
 | Disk full, telemetry backlog or corrupt config | Bounded records in each component | Records running on lamp-4ace; step 12 | Same. |
 | Restart or OTA during active work | The hand-over rule: body at rest before anything is switched | By hand today; step 12 | Same. |
@@ -232,24 +232,24 @@ Each row is also a test: the thing is made to fail on the lamp and what the othe
 | B02 Motion holds, contact, overload and deterministic limits | Body | Running on lamp-4ace | Same. |
 | B03 Lamp utility and user light state | The light as a service: the owner's light apart from the face the lamp shows while it talks | Step 3 | Same. |
 | B04 Scenes and expressive actions | Body's gestures; the scenes as tools | Six gestures running on lamp-4ace; step 3 | Same. |
-| B05 Physical buttons/touch and tap-to-talk | `lamp-controls` | Step 9 | Same. |
-| B06 Physical privacy switch | `lamp-controls`, onto the authority core | Step 9 | Same. |
-| B07 Sleep, wake, shutdown and reset gestures | `lamp-controls` and the surround | Steps 9 and 12 | Same. |
+| B05 Physical buttons/touch and tap-to-talk | `pai-controls` | Step 9 | Same. |
+| B06 Physical privacy switch | `pai-controls`, onto the authority core | Step 9 | Same. |
+| B07 Sleep, wake, shutdown and reset gestures | `pai-controls` and the surround | Steps 9 and 12 | Same. |
 | B08 Ambient life and local reactions | Body and Voice; what to do unprompted through `lamp-decide` | Small ones running on lamp-4ace; step 8 | Same. Saying hello first is allowed once it has been heard to behave. |
 | B09 Music, volume, mute and Bluetooth | Volume and mute as tools; music and Bluetooth not built | Step 3; the rest deferred | As the page has it. |
 | A01 Swappable engine and model | Harness and the engines on the owner's computers | A second engine at step 8 | Same. |
-| A02 Goals, progress, steering and cancellation | `lamp-tasks` | Steps 5 and 6 | Same. |
-| A03 Task continuity and truthful uncertainty | `lamp-tasks` | Step 5 | Same. |
-| A04 Persona, durable memory and engine migration | The character file and `lamp-memory`; V1's facts moved across | Steps 4 and 12 | Same. |
+| A02 Goals, progress, steering and cancellation | `pai-tasks` | Steps 5 and 6 | Same. |
+| A03 Task continuity and truthful uncertainty | `pai-tasks` | Step 5 | Same. |
+| A04 Persona, durable memory and engine migration | The character file and `pai-memory`; V1's facts moved across | Steps 4 and 12 | Same. |
 | A05 Conversation and external-history continuity | What Voice carries across a new session, and the journal | Carried for ten minutes: running on lamp-4ace; step 4 | Same. |
-| A06 Per-person history, wellbeing, habits and suggestions | `lamp-memory`, one store for each person | Step 4; habits and nudges deferred | As the page has it. |
-| A07 Schedules and delayed initiative | `lamp-schedule` | Step 10 | Same. |
+| A06 Per-person history, wellbeing, habits and suggestions | `pai-memory`, one store for each person | Step 4; habits and nudges deferred | As the page has it. |
+| A07 Schedules and delayed initiative | `pai-schedule` | Step 10 | Same. |
 | A08 Skills, tool schemas and action authority | `lamp-exec` and the tools | Step 3 | Same. |
 | A09 Fast device intents and Jev command selection | The tools; `lamp-decide` | Steps 3 and 8 | Differs on the Live route (decision 4). |
 | A10 Jev skill preloading | Not built | Deferred | As the page has it. |
 | I01 Web/MQTT conversation, files and device commands | Not built | Deferred, with the operator's pages | As the page has it. |
 | I02 Runtime-owned messaging sessions | Not built | Deferred | As the page has it. |
-| I03 Harness tasks, results, voice mode and Jev chooser | `lamp-tasks` | Step 5 | Differs (decision 14): no pairing; the agent named, or else the one in focus. |
+| I03 Harness tasks, results, voice mode and Jev chooser | `pai-tasks` | Step 5 | Differs (decision 14): no pairing; the agent named, or else the one in focus. |
 | I04 Buddy desktop tools/events and Jev suggestions | Not built | Deferred | As the page has it. |
 | I05 Connectors, MCP and later FO authorization | On the owner's computers | Deferred | As the page has it. |
 | I06 Remote perception service | Not built | Deferred | As the page has it. |
@@ -262,7 +262,7 @@ Each row is also a test: the thing is made to fail on the lamp and what the othe
 | O07 OTA, version provenance, staged rollout and rollback | The surround | Step 12 | Same. |
 | O08 Provider limits, watchdogs and degraded operation | Voice | Step 2 | Same. The page calls it the first release blocker and so does the build. |
 | O09 Metrics, tracing and support logs | Each component's bounded record; the bus's recorder | Records running on lamp-4ace; steps 0 and 12 | Same. |
-| O10 Retention, forgetting and whole-device reset | `lamp-memory` forgets on being told; reset in the surround | Steps 4 and 12 | Same. |
+| O10 Retention, forgetting and whole-device reset | `pai-memory` forgets on being told; reset in the surround | Steps 4 and 12 | Same. |
 | D01 Safe local simulation and isolated state | Host tests and fixtures in each crate | Running on lamp-4ace on the builder's machine | Same. |
 | D02 Contract tests, fault replay and latency gates | A gate at each step, and failure tests written by the page's author | Each step | Same. |
 | D03 Operator UI, API docs and diagnosis | The surround | Step 12 | Same. |
@@ -286,12 +286,12 @@ Taken as targets. The last column is what the lamp does today.
 
 | The page's target | In the build | When | On the lamp today |
 |---|---|---|---|
-| Recognized touch → local feedback | `lamp-controls` | Step 9 | Not measured: nothing reads the touch pad yet. |
+| Recognized touch → local feedback | `pai-controls` | Step 9 | Not measured: nothing reads the touch pad yet. |
 | Speech-stop request → local output revocation | Voice | Running on lamp-4ace | Not measured to the writer. A played "Lamp, stop" was heard within 0.1 s with the head still. |
 | End of utterance → first useful Live audio | Voice | Running on lamp-4ace | First sound 1.3 s after the lamp decides a person has stopped, about 1.9 s after their last word. A matched V1 number has not been taken. |
 | Decision overhead | Voice | Running on lamp-4ace | Holds: no decision model on ordinary chat. |
 | Forced Live terminal failure → degraded/fallback state | Voice | Step 2 | Not met today: the service ends and systemd restarts it in about four seconds. |
-| Task/operation correctness | `lamp-exec` and `lamp-tasks` | Steps 3 and 5 | Nothing to measure yet. |
+| Task/operation correctness | `lamp-exec` and `pai-tasks` | Steps 3 and 5 | Nothing to measure yet. |
 
 ## Its eleven tests
 
@@ -303,9 +303,9 @@ The page's author writes these as failure tests without reading the code under t
 | Privacy changed during capture, inference, upload, queued audio and body motion | Voice's authority tests (host); on the lamp with the switch | Running on the host; step 9 | Same. |
 | Live audio with late, missing, duplicated and reordered transcripts and tool calls | `lamp-exec`: one request, carried out once | Step 3 | Same. |
 | Quota failure mid-answer, no terminal marker, STT outage, shared quota exhaustion | Voice | Step 2; the second route at step 11 | Same. |
-| Remote admission with lost acknowledgement; reconnect and restart | `lamp-tasks` | Step 5 | Same. |
-| Task question answered while another conversation is active; permission notice | `lamp-tasks` and Voice | Step 6 | Same. |
-| Touch or stop during speech while a remote task continues | `lamp-controls`, Voice, `lamp-tasks` | Steps 6 and 9 | Same. |
+| Remote admission with lost acknowledgement; reconnect and restart | `pai-tasks` | Step 5 | Same. |
+| Task question answered while another conversation is active; permission notice | `pai-tasks` and Voice | Step 6 | Same. |
+| Touch or stop during speech while a remote task continues | `pai-controls`, Voice, `pai-tasks` | Steps 6 and 9 | Same. |
 | Stale person track, conflicting identity, ownership change during a gesture, lost motor feedback | Eyes, Body | Steps 4 and 7 | Same. |
 | Control frozen while a heartbeat lives; supervisor killed; a stalled teardown | Each process killed and frozen on the lamp, the others counted | Each step | Same. |
 | Cold boot, missing calibration, disk pressure, interrupted config write, update, reset, cutover | The surround | Step 12 | Same. |
@@ -317,8 +317,8 @@ The first reading of the page took its text and not the words inside its ten dra
 
 | On the page | In the build | When | Same, or how it differs |
 |---|---|---|---|
-| Owner feedback: teach ("when I do X, do Y"), correct ("I meant this instead"), approve (thumbs up or down) | What is taught and corrected is kept by `lamp-memory` for that person and applied by `lamp-exec` and `lamp-decide`; a thumbs up or down comes by voice or by the touch pad | Steps 4, 8 and 9 | Was missing from the build's plan until this reading. The page keeps training a model apart from this, and so does the build. |
-| Goals: what to achieve, priorities, constraints | Kept by `lamp-memory` as the owner's standing wishes ("do not interrupt me before ten"), read by `lamp-decide` and checked by `lamp-exec` | Step 8 | Was missing from the build's plan until this reading. |
+| Owner feedback: teach ("when I do X, do Y"), correct ("I meant this instead"), approve (thumbs up or down) | What is taught and corrected is kept by `pai-memory` for that person and applied by `lamp-exec` and `lamp-decide`; a thumbs up or down comes by voice or by the touch pad | Steps 4, 8 and 9 | Was missing from the build's plan until this reading. The page keeps training a model apart from this, and so does the build. |
+| Goals: what to achieve, priorities, constraints | Kept by `pai-memory` as the owner's standing wishes ("do not interrupt me before ten"), read by `lamp-decide` and checked by `lamp-exec` | Step 8 | Was missing from the build's plan until this reading. |
 | The servos topic carries state; movement is asked for through a service | Body publishes `servos`; `lamp-exec` asks Body to move | Steps 1 and 3 | Same. |
 | Final writers behind one local authority: privacy, stop, ownership, limits, expiry | One writer for each piece of hardware, inside Voice and Body | Running on lamp-4ace | Same. |
 

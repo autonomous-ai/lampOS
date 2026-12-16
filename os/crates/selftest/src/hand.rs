@@ -2,7 +2,7 @@
 //! strip and touch the head and the button, and `controls/touch_state` is
 //! watched for the whole time given: each source feeling the hand, and
 //! which electrodes did. The strip's are the bits of its `active_mask`
-//! (`E0` to `E11`, as lamp-controls names them); the head's are its pad
+//! (`E0` to `E11`, as pai-controls names them); the head's are its pad
 //! names.
 //! Never at first boot or when asked at home: nobody is told to touch then.
 use crate::{Check, listen};
@@ -17,17 +17,17 @@ use std::{
 pub const GIVEN: Duration = Duration::from_secs(20);
 /// How often the touch state is read while waiting.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
-/// lamp-controls' item in the lamp's health for the head pads' lines
+/// pai-controls' item in the lamp's health for the head pads' lines
 /// (#1798, `pai_controls::touch_pins::HEAD_ITEM`).
 pub const HEAD_PADS_ITEM: &str = "head pads";
-/// The head's touch source, as lamp-controls names it.
+/// The head's touch source, as pai-controls names it.
 const HEAD: &str = "head";
 /// How old the `head pads` item may be, the health's own age and the
-/// item's together: lamp-controls says it each second (the reviewer's P3 2
+/// item's together: pai-controls says it each second (the reviewer's P3 2
 /// on #2246: an old warning must not fail a head fixed since).
 pub const HEALTH_FRESH: Duration = Duration::from_secs(3);
 
-/// Why the head can't feel a hand, as lamp-controls' `head pads` item says.
+/// Why the head can't feel a hand, as pai-controls' `head pads` item says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeadUnread {
     /// The item's words, for the part's reason.
@@ -72,12 +72,12 @@ impl Felt {
     }
 }
 
-/// Why the head can't feel a hand, from lamp-controls' `head pads` item in
+/// Why the head can't feel a hand, from pai-controls' `head pads` item in
 /// the lamp's health when it isn't well and is fresh ([`HEALTH_FRESH`],
 /// #1798): no pad on the lines its pins name, a pad touched since Controls
-/// started and left out, or lines it couldn't probe. `lamp/health` keeps an
+/// started and left out, or lines it couldn't probe. `robot/health` keeps an
 /// item's words, not its values, so the kind is read from the words
-/// lamp-controls' `HeadLines::health` uses, which a test pins.
+/// pai-controls' `HeadLines::health` uses, which a test pins.
 pub fn head_unread(health: &listen::Heard<Health>) -> Option<HeadUnread> {
     let Ok(Some(seen)) = health else {
         return None;
@@ -95,7 +95,7 @@ pub fn head_unread(health: &listen::Heard<Health>) -> Option<HeadUnread> {
     })
 }
 
-/// Judges what was felt. A head not felt while lamp-controls says it can't
+/// Judges what was felt. A head not felt while pai-controls says it can't
 /// feel one (`head_unread`) fails with that reason when it is a fault, and
 /// stays `not_checked` with it when the lines were only not probed: pads
 /// that don't read are said, not taken for nobody touching (#1798).
@@ -106,7 +106,7 @@ pub fn by_hand(felt: &Felt, head_unread: Option<&HeadUnread>) -> PartResult {
             part,
             Verdict::NotChecked,
             &format!(
-                "nothing was said on {}: is lamp-controls running with touch?",
+                "nothing was said on {}: is pai-controls running with touch?",
                 TouchState::TOPIC
             ),
         );
@@ -200,7 +200,7 @@ impl Check for ByHand<'_> {
 mod tests {
     use super::*;
 
-    /// A source as lamp-controls says it: the strip with its mask and no
+    /// A source as pai-controls says it: the strip with its mask and no
     /// names, the head with its pad names, the button with neither.
     fn source(
         kind: &str,
@@ -231,7 +231,7 @@ mod tests {
             "latest": [], "event_sequence": 0, "rejected_inputs": 0
         }))
         .unwrap();
-        assert_eq!(state.check(), Ok(()), "a fixture lamp-controls could send");
+        assert_eq!(state.check(), Ok(()), "a fixture pai-controls could send");
         state
     }
 
@@ -268,17 +268,17 @@ mod tests {
         assert!(
             by_hand(&Felt::default(), None)
                 .reason
-                .contains("lamp-controls")
+                .contains("pai-controls")
         );
     }
 
-    /// #1798: a head not felt while lamp-controls' `head pads` item says
+    /// #1798: a head not felt while pai-controls' `head pads` item says
     /// it can't read fails, with the item's words, nobody touching or not:
     /// lines probed and bare (lamp-52e6's old 37 and 96), or a pad left out.
     /// Lines only not probed are an unknown, `not_checked` with the words
     /// (the reviewer's P3 1). An item older than [`HEALTH_FRESH`] is not
     /// taken (P3 2). A well item leaves "not felt" as it was, and a head
-    /// that was felt passes whatever it says. Each item is lamp-controls'
+    /// that was felt passes whatever it says. Each item is pai-controls'
     /// own, from its `HeadLines::health`.
     #[test]
     fn a_head_not_felt_that_its_pads_cant_read_fails_and_says_why() {

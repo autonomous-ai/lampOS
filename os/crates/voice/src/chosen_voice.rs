@@ -1,5 +1,5 @@
 //! The voice and the character the owner chose in the app (#5394,
-//! `docs/chosen-voice.md`), with `LAMP_CHOSEN_VOICE=on`: root's helper keeps
+//! `docs/chosen-voice.md`), with `PAI_CHOSEN_VOICE=on`: root's helper keeps
 //! them in [`pai_msgs::chosen_voice::VOICE_FILE`] and
 //! [`pai_msgs::chosen_voice::CHARACTER_FILE`], and the voice reads them at
 //! start (the helper restarts it once it rests after a change). Off, or with
@@ -39,7 +39,7 @@ fn read(path: &Path) -> Option<String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => {
             eprintln!(
-                "lamp-voice: {} could not be read ({error}): left out",
+                "pai-voice: {} could not be read ({error}): left out",
                 path.display()
             );
             None
@@ -50,7 +50,7 @@ fn read(path: &Path) -> Option<String> {
 /// Says `why` once a process, never the value.
 fn say_once(said: &AtomicBool, why: &str) {
     if !said.swap(true, Ordering::Relaxed) {
-        eprintln!("lamp-voice: {why}");
+        eprintln!("pai-voice: {why}");
     }
 }
 

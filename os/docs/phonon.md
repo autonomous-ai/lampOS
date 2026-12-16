@@ -1,8 +1,10 @@
 # Phonon: a voice that runs on the lamp (#8754, built, off until a person chooses it)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Phonon is a third choice on the app's Voice page, beside the lamp's own
 voice and a person's own ElevenLabs voice. It is Gradium's Phonon 31m
-text-to-speech model, run on the lamp's CPU by `lamp-phonon`. It needs no
+text-to-speech model, run on the lamp's CPU by `pai-phonon`. It needs no
 key, and once the model is on the lamp the speech never leaves it.
 
 - **Model:** `gradium/phonon-31m-en`, 31 M parameters, English only,
@@ -25,7 +27,7 @@ Through the keys helper, as a person's own voice is (`docs/own-keys.md`),
 but with no key and no check against a service:
 
 - **Only where it is installed:** the helper offers and takes Phonon only
-  when `lamp-phonon.service` is in `/etc/systemd/system`,
+  when `pai-phonon.service` is in `/etc/systemd/system`,
   `/usr/lib/systemd/system` or `/lib/systemd/system`. The product's install
   doesn't carry it yet, so on a product lamp nothing below appears:
   `keys.get` has no Phonon offer, and `keys.set` for `phonon` is refused
@@ -37,7 +39,7 @@ but with no key and no check against a service:
   `{"service":"phonon","name":"On this lamp","kind":"voice","runs":"lamp","models":[],"base_url":false,"fields":["voice_id"],"voices":["Freya", …]}`.
   It also reports `"phonon"` as the chosen voice's name, or `null`.
 - **`keys.set`** `{"service":"phonon","voice_id":"Toby"}` keeps the name
-  (any case) in `/etc/lampOS/voice/own/phonon.voice` (0600). A key, any
+  (any case) in `/etc/pai/voice/own/phonon.voice` (0600). A key, any
   other field, a voice not offered, a lamp in another language
   (`unavailable`) or a lamp without the unit (`not_on_this_lamp`) is
   refused, and nothing is kept or removed.
@@ -45,25 +47,25 @@ but with no key and no check against a service:
   voice comes back.
 - **One own voice at a time:** choosing Phonon removes a person's own
   ElevenLabs or Gemini key and voice, and keeping either of those removes
-  Phonon's choice and restarts `lamp-phonon.service`, which then stays
+  Phonon's choice and restarts `pai-phonon.service`, which then stays
   stopped. A refused key keeps Phonon. Choosing Phonon removes the
   other voices first and writes its choice last, so a removal that fails
   is refused with the old voice left and never both voices chosen. `keys.get` says `in_use.voice`
   `"phonon"` while it is chosen on a lamp where it speaks.
 - After a change the helper waits for a quiet moment, restarts
-  `lamp-phonon.service` (which starts only while the choice exists), then
+  `pai-phonon.service` (which starts only while the choice exists), then
   the voice.
 
 ## How it speaks
 
-`lamp-phonon serve` reads the choice as its credential (`own_phonon.voice`,
+`pai-phonon serve` reads the choice as its credential (`own_phonon.voice`,
 the choice alone, never the keys beside it). The first time it starts, it
 fetches the model and voices from their pinned Hugging Face commits into
-`/var/lib/lampos-phonon/phonon-31m-en/`. Each file is written as `.part`
+`/var/lib/pai-phonon/phonon-31m-en/`. Each file is written as `.part`
 and renamed only when its size and SHA-256 match the pins in
 `pai_msgs::phonon`. Kept files are hashed again at every start. Then it
 loads the model, says one unheard warm-up word, and serves
-`/run/lampos-phonon/phonon.sock`.
+`/run/pai-phonon/phonon.sock`.
 
 The voice (`Voice::Phonon` in `second_provider/services.rs`) asks it one
 sentence per connection: a JSON line `{"say": text, "voice": name}`, with
@@ -80,7 +82,7 @@ comes.
   the service stopped or crashed, or it failed before its first sound), the
   lamp's one voice says that sentence as it is, with no notice. The first
   time, the journal says so once. The next sentence asks Phonon again.
-- **One sentence at a time:** `lamp-phonon` makes one sentence at a time
+- **One sentence at a time:** `pai-phonon` makes one sentence at a time
   for every asker, the speech cache's lines (below) included. A reply's
   piece waits for the sentences ahead of it as long as they take at
   Phonon's pace: 1.5 s for each one's first sound and 1 s for each started
@@ -104,7 +106,7 @@ comes.
 - Phonon is never "near" and never at another address. While Phonon
   speaks, the lamp's one voice is not warmed: neither its connection as a
   line begins (always on otherwise) nor its socket as an answer
-  begins (`LAMP_SECOND_SPEECH_SOCKET`). Before, a test lamp on #8768
+  begins (`PAI_SECOND_SPEECH_SOCKET`). Before, a test lamp on #8768
   journalled "the speech connection opened ahead" at every line, a request
   to the lamp's ElevenLabs voice that Phonon never needed. While Phonon is
   chosen but not up (its socket not there: stopped, or fetching or loading
@@ -112,13 +114,13 @@ comes.
   one voice says every sentence, so it is warmed both ways again, and a
   fallback no longer pays a cold connection (about 400 ms on a lamp).
 - **Every other line the lamp says itself** (the test lamp's row on #8768):
-  the say service's lines (`/run/lampos-say/say.sock`: a Store app's or a
+  the say service's lines (`/run/pai-say/say.sock`: a Store app's or a
   paired computer's exact words, a notice) and the cached fixed lines
   (`say/tts_cache.rs`: the shutdown's, the sleep line, the owner's fixed
   lines, the offline rings' clips) are rendered by the speech cache in the
   voice's main process, apart from the route's worker. It reads the
-  choice the same way (`LAMP_OWN_KEYS`, `own_phonon.voice`, the lamp in
-  English), so while Phonon is chosen it asks `lamp-phonon` on its socket
+  choice the same way (`PAI_OWN_KEYS`, `own_phonon.voice`, the lamp in
+  English), so while Phonon is chosen it asks `pai-phonon` on its socket
   for them too; one journal line, "the speech cache keeps its lines in
   Phonon on the lamp, voice <name>". Before, every such line was the
   lamp's own ElevenLabs voice. A say line plays as Phonon makes it, frame
@@ -140,16 +142,16 @@ comes.
   the lamp's own voice, never left unsaid, and kept, if at all, under the
   lamp's key; the next line asks Phonon again. Two lines in a row Phonon
   fails give way to the lamp's own for 10 minutes (`GIVE_WAY_FOR`), so a
-  busy or failing `lamp-phonon` costs at most two lines their whole bound;
+  busy or failing `pai-phonon` costs at most two lines their whole bound;
   one journal line, "Phonon on the lamp failed two lines in a row (<why>);
   the lamp's own voice for the next 600 s, then it again". Only a
-  `lamp-phonon` that answered and then failed counts here: a refusal, a
+  `pai-phonon` that answered and then failed counts here: a refusal, a
   stall or a break mid-answer. No first sound within 1.5 s means
-  `lamp-phonon` is busy making another asker's sentence (a reply's; it
+  `pai-phonon` is busy making another asker's sentence (a reply's; it
   makes one at a time): the line is said in the lamp's own voice, counts
   as no failure, and the next line asks Phonon again, so replies and say
   lines close together never give way for ten minutes. One not up yet, its socket not there
-  or the connection refused, counts as no failure: `lamp-phonon` and the
+  or the connection refused, counts as no failure: `pai-phonon` and the
   voice start together and Phonon loads its model (about 1.7 s on a lamp)
   before it serves, so the lines in those seconds are said in the lamp's
   own voice, no while of giving way starts, and the first line once it
@@ -180,13 +182,13 @@ comes.
   Phonon's voice yet plays the lamp's kept one where nothing may wait
   (the shutdown's, the sleep line), and is kept in Phonon's voice the next
   time the say service asks for it. The lines warmed at start fall back the
-  same way, so a lamp whose `lamp-phonon` was still fetching its model
+  same way, so a lamp whose `pai-phonon` was still fetching its model
   keeps them in the lamp's voice until then. The app's voice preview in a named voice (#7485) is
   always the lamp's own service, never Phonon.
 
 ## Headroom and the big cores
 
-`lamp-phonon` runs as its own process in `lampos-voice.slice`, held to two
+`pai-phonon` runs as its own process in `pai-voice.slice`, held to two
 cores' time (`CPUQuota=200%`) and to `MemoryHigh=450M` / `MemoryMax=600M`.
 The rest of the voice keeps its real-time threads and its own `MemoryMin`.
 A crash or a hang there never takes the voice down: the voice falls back
@@ -197,9 +199,9 @@ those with the highest `cpuinfo_max_freq` under
 `/sys/devices/system/cpu/cpu*/cpufreq`. Every thread it starts later, the
 model's included, stays on them. The journal names the cores it picked,
 for example `on the fastest cores [6, 7] (2002 MHz)`. With no cpufreq, or
-with every core as fast, it stays on every core. `LAMP_PHONON_PIN=all`
+with every core as fast, it stays on every core. `PAI_PHONON_PIN=all`
 turns pinning off. The model's tensor work uses one thread by default
-(`LAMP_PHONON_THREADS`, 1 to 4), beside its own two generation threads
+(`PAI_PHONON_THREADS`, 1 to 4), beside its own two generation threads
 (the flow LM and the decoder).
 
 ## Measured
@@ -240,46 +242,46 @@ test lamps: the first audio no slower than today's voice, under 1× real
 time, headroom kept for the rest of the voice, and barge-in stopping it.
 To measure a lamp with the model kept:
 
-    sudo -u lampos /opt/lampOS/phonon/current/lamp-phonon bench --state /var/lib/lampos-phonon
+    sudo -u pai /opt/pai/phonon/current/pai-phonon bench --state /var/lib/pai-phonon
 
 ## How a lamp gets it
 
-The product's install (`deploy/product/lamp-phonon.service`, `lamp-update
-install`) carries `lamp-phonon`, and a round adds the unit to a lamp that
+The product's install (`deploy/product/pai-phonon.service`, `lamp-update
+install`) carries `pai-phonon`, and a round adds the unit to a lamp that
 lacks it. It stays idle until a person chooses "On this lamp" on the app's
 Voice page: the unit's `ConditionPathExists=` waits for
-`/etc/lampOS/voice/own/phonon.voice`, so a lamp nobody chose it on fetches
+`/etc/pai/voice/own/phonon.voice`, so a lamp nobody chose it on fetches
 no model and runs nothing. Choosing it writes that file and restarts
-`lamp-phonon` and `lamp-voice`; the model is fetched and checked once,
-then kept under `/var/lib/lampos-phonon/`.
+`pai-phonon` and `pai-voice`; the model is fetched and checked once,
+then kept under `/var/lib/pai-phonon/`.
 
 ## Trying it on a test lamp without the app
 
-On a lamp whose build predates the product unit, with `LAMP_OWN_KEYS=on`
-in `lamp-voice.service` (the product's since #8367):
+On a lamp whose build predates the product unit, with `PAI_OWN_KEYS=on`
+in `pai-voice.service` (the product's since #8367):
 
-1. Install the unit: copy `deploy/units/lamp-phonon.service` to
-   `/etc/systemd/system/`, replace `@LAMP_USER@` with `lampos` and
-   `@PHONON_SHA256@` with the folder of the installed `lamp-phonon` (or
+1. Install the unit: copy `deploy/units/pai-phonon.service` to
+   `/etc/systemd/system/`, replace `@LAMP_USER@` with `pai` and
+   `@PHONON_SHA256@` with the folder of the installed `pai-phonon` (or
    point `ExecStart=` at the binary), then `systemctl daemon-reload` and
-   `systemctl enable lamp-phonon.service`. From then on the app's Voice
+   `systemctl enable pai-phonon.service`. From then on the app's Voice
    page offers "On this lamp" too, and choosing it there does steps 2
    and 3's restarts itself.
 2. Choose a voice, as root's keys helper would keep it (the helper itself
-   answers only `lamp-cloud`):
+   answers only `pai-cloud`):
 
-       echo Freya | sudo install -m 0600 /dev/stdin /etc/lampOS/voice/own/phonon.voice
-       sudo systemctl restart lamp-phonon.service lamp-voice.service
+       echo Freya | sudo install -m 0600 /dev/stdin /etc/pai/voice/own/phonon.voice
+       sudo systemctl restart pai-phonon.service pai-voice.service
 
    Any name from `pai_msgs::phonon::VOICES` works, in any case.
-3. Check the journal: `lamp-phonon` says which cores it picked, that the
-   model was fetched or checked, and that it is warm. `lamp-voice` says
-   `the voice is Phonon on the lamp, voice Freya`. Until `lamp-phonon` is
+3. Check the journal: `pai-phonon` says which cores it picked, that the
+   model was fetched or checked, and that it is warm. `pai-voice` says
+   `the voice is Phonon on the lamp, voice Freya`. Until `pai-phonon` is
    warm, the lamp speaks in its own voice.
-4. Put it back: `sudo rm /etc/lampOS/voice/own/phonon.voice`, then
-   `sudo systemctl restart lamp-phonon.service lamp-voice.service`. The
-   unit's condition then keeps `lamp-phonon` stopped. To free the space,
-   remove `/var/lib/lampos-phonon/`.
+4. Put it back: `sudo rm /etc/pai/voice/own/phonon.voice`, then
+   `sudo systemctl restart pai-phonon.service pai-voice.service`. The
+   unit's condition then keeps `pai-phonon` stopped. To free the space,
+   remove `/var/lib/pai-phonon/`.
 
 This is the same file and the same restarts the app's `keys.set` makes, so
 it tests the voice's path as the app would use it.

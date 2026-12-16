@@ -1,6 +1,6 @@
 //! `express`'s feelings: the `feelings` skill's own (#3691), so the lamp has
 //! one set of feelings (docs/control.md, "Routing"). Each is that skill's
-//! `[[do]]`: its move, compiled in from `skills/feelings/moves` (lamp-control's
+//! `[[do]]`: its move, compiled in from `skills/feelings/moves` (pai-control's
 //! unit reads no skills folder, Nine on #3997), and its light, one step
 //! warmer and one dimmer than the person's own, for as long and with the
 //! breath the skill gives it. The skill's triggers, waits, caps and quiet
@@ -292,7 +292,7 @@ mod tests {
         }
     }
 
-    /// The light is what lamp-skills makes of the skill's own, for every
+    /// The light is what pai-skills makes of the skill's own, for every
     /// light a person may have on (`pai_skills::glow::relative`).
     #[test]
     fn the_light_is_the_skills_relative_light() {

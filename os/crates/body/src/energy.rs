@@ -16,9 +16,9 @@
 //! this one off (level 1) those minutes still come.
 //! How often clips start of themselves per level is [`GESTURE`]: read by the
 //! voice (a small fill on an answer with no gesture of its own), Expression
-//! (the pause nod's gap) and lamp-skills (a `lively` trigger's cooldown and
+//! (the pause nod's gap) and pai-skills (a `lively` trigger's cooldown and
 //! rearm, the music sway's). The body drops such a new clip while
-//! lamp-control holds it (`crate::body::Asked::lively`).
+//! pai-control holds it (`crate::body::Asked::lively`).
 
 use crate::clips::Clip;
 use std::sync::OnceLock;
@@ -637,7 +637,7 @@ mod tests {
 
     /// The value after `flag` on the product unit's command line.
     fn unit_value(flag: &str) -> f32 {
-        let unit = include_str!("../../../deploy/product/lamp-body.service");
+        let unit = include_str!("../../../deploy/product/pai-body.service");
         let line = unit
             .lines()
             .find(|line| line.starts_with("ExecStart="))

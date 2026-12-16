@@ -11,7 +11,7 @@
 //! conversation going on (no name, no call, nobody turned to the lamp, not
 //! said close to it: `Attention::played_on_the_conversation_alone`) is held
 //! unless it answers the lamp's own question, or the same-voice check
-//! (`LAMP_SAME_VOICE_MODEL`) found it in the voice of the conversation the
+//! (`PAI_SAME_VOICE_MODEL`) found it in the voice of the conversation the
 //! lamp answered. Without that model only the reply to the lamp's question
 //! goes on. A line ending in `?` is no exception: office talk asks too. A
 //! face turned to the lamp still lets a line out, and a quiet room is as

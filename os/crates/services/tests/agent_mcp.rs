@@ -1,6 +1,6 @@
-//! `lamp-services mcp` over its stdio protocol (`LAMP_AGENT_SERVICES`):
+//! `pai-services mcp` over its stdio protocol (`PAI_AGENT_SERVICES`):
 //! initialize, tools/list and tools/call, each call one connection to a
-//! stand-in for lamp-control's control socket (WebSocket `/v1` on a unix
+//! stand-in for pai-control's control socket (WebSocket `/v1` on a unix
 //! socket), `hello` with the run's token and then the run's op.
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -61,10 +61,10 @@ fn the_agents_mcp_server_speaks_mcp_over_stdio_and_reaches_lamp_control_with_the
         .unwrap();
     let listener = runtime.block_on(async { tokio::net::UnixListener::bind(&socket).unwrap() });
     let seen = runtime.spawn(control(listener, 3));
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-services"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pai-services"))
         .arg("mcp")
-        .env("LAMP_CONTROL_SOCKET", &socket)
-        .env("LAMP_CONTROL_TOKEN", TOKEN)
+        .env("PAI_CONTROL_SOCKET", &socket)
+        .env("PAI_CONTROL_TOKEN", TOKEN)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

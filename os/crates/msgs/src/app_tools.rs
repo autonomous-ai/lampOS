@@ -1,8 +1,8 @@
 //! An installed app's tools for the model (#8406).
-//! lamp-control keeps the tools each running app's manifest names, as
+//! pai-control keeps the tools each running app's manifest names, as
 //! checked (`apps/tools`, the newest kept); the voice offers them to the
 //! model on the second route as functions of their own, and a call the
-//! model makes goes to lamp-control (`apps/call`), which hands it to the
+//! model makes goes to pai-control (`apps/call`), which hands it to the
 //! app and tells the voice its answer (`apps/called`). All three are local
 //! to the lamp; none carries audio, a transcript or a person's name.
 //!
@@ -337,7 +337,7 @@ pub struct AppsTools {
     pub title: String,
     pub since_ms: u64,
     pub tools: Vec<AppTool>,
-    /// The phrases lamp-control tells this app as `phrase.heard` when a
+    /// The phrases pai-control tells this app as `phrase.heard` when a
     /// finished line holds one ([`phrase_in`]): the voice offers none of
     /// the app's tools in such a line's turn, so the app's phrase and its
     /// tool never both act on one line (#8386). None, and left out of the
@@ -347,9 +347,9 @@ pub struct AppsTools {
 }
 
 /// The most phrases told of one app on `apps/tools`: a client's own cap
-/// (lamp-control's `PHRASES_MAX`).
+/// (pai-control's `PHRASES_MAX`).
 pub const MOST_PHRASES: usize = 16;
-/// The longest phrase told, in characters (lamp-control's
+/// The longest phrase told, in characters (pai-control's
 /// `PHRASE_MAX_CHARS`).
 pub const PHRASE_MOST_CHARS: usize = 64;
 
@@ -363,7 +363,7 @@ fn phrase_match_words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether the finished line `heard` holds `phrase`, as lamp-control
+/// Whether the finished line `heard` holds `phrase`, as pai-control
 /// matches it before it tells an app `phrase.heard` (one match for both
 /// sides): some run of whole heard words spells the phrase's words, their
 /// letters joined, so "goodnight" holds "good night" and the other way
@@ -391,7 +391,7 @@ pub fn phrase_in(heard: &str, phrase: &str) -> bool {
 }
 
 /// The tools of the apps running now, each with a session open, the newest
-/// kept (`apps/tools`, from lamp-control).
+/// kept (`apps/tools`, from pai-control).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppTools {
@@ -399,12 +399,12 @@ pub struct AppTools {
 }
 
 impl AppTools {
-    pub const TYPE: &str = "lamp_msgs/AppTools";
+    pub const TYPE: &str = "pai_msgs/AppTools";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/tools";
     pub const MAX_APPS: usize = 8;
 
-    /// Said by lamp-control at each change and at least every 5 s while
+    /// Said by pai-control at each change and at least every 5 s while
     /// apps run; a reading older than 30 s is a dead publisher's, and the
     /// voice offers none.
     pub fn declaration() -> Declaration {
@@ -483,7 +483,7 @@ pub fn call_id_ok(call: &str) -> bool {
 }
 
 impl AppCall {
-    pub const TYPE: &str = "lamp_msgs/AppCall";
+    pub const TYPE: &str = "pai_msgs/AppCall";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/call";
 
@@ -507,7 +507,7 @@ impl AppCall {
 }
 
 /// An app's answer to a call, or the lamp's word for why there is none
-/// (`apps/called`, from lamp-control, once a call): exactly one of
+/// (`apps/called`, from pai-control, once a call): exactly one of
 /// `result`, a JSON object, and `error`, one plain line.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -521,12 +521,12 @@ pub struct AppCalled {
 }
 
 impl AppCalled {
-    pub const TYPE: &str = "lamp_msgs/AppCalled";
+    pub const TYPE: &str = "pai_msgs/AppCalled";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/called";
 
     /// The lamp's own words for a call with no answer of the app's.
-    pub const LAMP_WORDS: [&str; 7] = [
+    pub const PAI_WORDS: [&str; 7] = [
         "timeout",
         "too_long",
         "busy",
@@ -753,7 +753,7 @@ mod tests {
         );
     }
 
-    /// #8386: the phrase match both lamp-control and the voice read.
+    /// #8386: the phrase match both pai-control and the voice read.
     #[test]
     fn a_phrase_is_in_a_line_as_lamp_control_tells_it() {
         assert!(phrase_in("Hey Lamp, end workout.", "end workout"));

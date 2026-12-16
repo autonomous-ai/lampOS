@@ -1101,20 +1101,20 @@ struct Lamp {
     provider_refused: Option<crate::provider_worker::Fault>,
     /// The microphone starts only this long after it is asked to (#1567).
     capture_after: Option<Duration>,
-    /// `LAMP_START_OFFLINE`, for this run's thread (#830).
+    /// `PAI_START_OFFLINE`, for this run's thread (#830).
     start_offline: Option<bool>,
     /// Run as the service does (`Lifetime::Serve`), ended by `mute_at`,
     /// not after `seconds`: starting offline is only for a service.
     serve: bool,
     /// Each answer's samples by their index in it; 1,000 throughout without.
     reply_shape: Option<fn(u64) -> i16>,
-    /// `LAMP_LISTEN_GAPS`, for this run's thread (#828).
+    /// `PAI_LISTEN_GAPS`, for this run's thread (#828).
     listen_gaps: bool,
     /// `directed-fixture --fixture-at-ms` (diagnostic only).
     fixture_at_ms: Option<u64>,
-    /// `LAMP_SECOND_EARLY_FINALIZE`: a line's words asked for at a pause.
+    /// `PAI_SECOND_EARLY_FINALIZE`: a line's words asked for at a pause.
     early_finalize: bool,
-    /// `LAMP_SECOND_UNFINISHED_WAIT`: a due end held while the words so far
+    /// `PAI_SECOND_UNFINISHED_WAIT`: a due end held while the words so far
     /// end unfinished.
     unfinished_wait: bool,
     /// The provider tells this end of each line's words so far as it starts.
@@ -1580,7 +1580,7 @@ fn question_with_a_pause(block: u64) -> f32 {
 }
 
 /// Jarvis on #2102 (P3 2): through the coordinator, a line's pause reaches
-/// the provider as `Paused` with `LAMP_SECOND_EARLY_FINALIZE`: once at
+/// the provider as `Paused` with `PAI_SECOND_EARLY_FINALIZE`: once at
 /// 150 ms of the pause in the line, once as its last quiet begins, and
 /// before its end. Off, none goes.
 #[test]
@@ -1618,7 +1618,7 @@ fn a_lines_pause_reaches_the_provider_only_with_the_switch() {
 }
 
 /// The Reviewer-lead on #3045 (P3): through the coordinator, the provider's
-/// `WordsEnd` reaches the detector only with `LAMP_SECOND_UNFINISHED_WAIT`,
+/// `WordsEnd` reaches the detector only with `PAI_SECOND_UNFINISHED_WAIT`,
 /// and the endpoint record's quiet includes the hold. An uncertain verdict
 /// ends on the 1.2 s window, held 1.3 s more; the model's incomplete wait
 /// (1.5 s) is not held again (El's P2).
@@ -1906,15 +1906,15 @@ fn complete_verdict_ends_early_but_resumed_speech_keeps_the_turn() {
     );
 }
 
-/// The installed pair: `LAMP_ENDPOINT_WORKER` and `LAMP_SMART_TURN_MODEL`.
+/// The installed pair: `PAI_ENDPOINT_WORKER` and `PAI_SMART_TURN_MODEL`.
 /// Synthetic tones are not speech, so only provenance is asserted.
 #[test]
-#[ignore = "requires a built lamp-turn-end and the pinned model"]
+#[ignore = "requires a built pai-turn-end and the pinned model"]
 fn real_worker_session_records_verdict_provenance() {
     let _one = one_session();
     require_real_process_clock();
-    let worker = std::env::var_os("LAMP_ENDPOINT_WORKER").expect("LAMP_ENDPOINT_WORKER");
-    let model = std::env::var_os("LAMP_SMART_TURN_MODEL").expect("LAMP_SMART_TURN_MODEL");
+    let worker = std::env::var_os("PAI_ENDPOINT_WORKER").expect("PAI_ENDPOINT_WORKER");
+    let model = std::env::var_os("PAI_SMART_TURN_MODEL").expect("PAI_SMART_TURN_MODEL");
     let endpoint = EndpointRig::process(
         WorkerCommand::smart_turn(worker.into(), model.into()),
         Limits::default(),
@@ -2497,7 +2497,7 @@ fn duplex_missing_model_session_ends_on_the_unchanged_silence_fallback() {
 /// window, no `--early-end-ms`), as the reviewer found it on #809: a
 /// confident verdict ends the turn 400 ms into a pause at a comma, and the
 /// person goes on 100 ms later. The rest is a new request. With
-/// `LAMP_CUT_KEEPS_NAME=on` its Start says it goes on with the first, so
+/// `PAI_CUT_KEEPS_NAME=on` its Start says it goes on with the first, so
 /// the busy-room rule keeps the first part's name; without the switch the
 /// Start and the record are as they were.
 #[test]
@@ -2616,7 +2616,7 @@ fn two_lines(block: u64) -> f32 {
 /// #829, the first builder at 14:23: on lamp-4ace in the busy office at
 /// 14:21, the answer to the person at the desk was awaited, and "¿Qué?"
 /// from across the room was taken as a new request and replaced it. With
-/// `LAMP_ASKER_FIRST=on`, speech well under the asker's takes no turn while
+/// `PAI_ASKER_FIRST=on`, speech well under the asker's takes no turn while
 /// the answer is awaited, and the record says so once, with both levels.
 /// The asker a little quieter than before still takes it; 8 dB down, which
 /// leaning back from 30 to 60 cm can be, they do not (the reviewer's P3 on
@@ -3339,7 +3339,7 @@ fn a_speaker_lapse_mid_answer_cuts_it_and_the_next_question_is_answered() {
 }
 
 /// #830, the first builder's 07:26: "listening with no link" never printed
-/// on lamp-4ace. With `LAMP_START_OFFLINE=on`, a service whose link is down
+/// on lamp-4ace. With `PAI_START_OFFLINE=on`, a service whose link is down
 /// past the startup budget keeps listening, says so once, and becomes ready
 /// when the link comes; without it, it ends at the budget, as before.
 #[test]
@@ -3405,7 +3405,7 @@ fn a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes(
 /// provider said the first session was refused (`unavailable`, quota) a
 /// second after boot, and 25 s later the voice ended, "voice input never
 /// became ready", until systemd gave up. A refused session is a link that is
-/// not up yet. With `LAMP_START_OFFLINE=on` the service keeps listening past
+/// not up yet. With `PAI_START_OFFLINE=on` the service keeps listening past
 /// the budget, says so once and becomes ready on the session that comes
 /// later; asking again is the provider worker's, after its refusal pause
 /// (`RecoveryPolicy::refusal_pause`). Without the switch the budget covers
@@ -3492,7 +3492,7 @@ fn slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice() {
 
 /// #828, listening gaps, through the coordinator's own loop: the answer's
 /// first sentence is 2.2 s, then 120 ms quiet, then the next. With
-/// `LAMP_LISTEN_GAPS=on` the next sentence's first chunk waits until 250 ms
+/// `PAI_LISTEN_GAPS=on` the next sentence's first chunk waits until 250 ms
 /// after the first quiet one, once (`listen_gap`), while the speaker writes
 /// zeros. Off, nothing waits. The speaker is handed the same samples either
 /// way: the gap is the speaker's zeros, never samples of its own.

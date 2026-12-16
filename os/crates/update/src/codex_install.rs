@@ -30,17 +30,17 @@ pub const NAME: &str = "codex";
 /// The pinned version (npm's latest on 7 Dec).
 pub const VERSION: &str = "0.174.0";
 /// Codex's folder, `lampos`'s, 0700.
-pub const PLACE: &str = "/var/lib/lampos-codex";
+pub const PLACE: &str = "/var/lib/pai-codex";
 /// Its npm folder.
-pub const PREFIX: &str = "/var/lib/lampos-codex/npm";
+pub const PREFIX: &str = "/var/lib/pai-codex/npm";
 /// The work root: each spoken turn's fresh folder in it, the one folder of
 /// it the namespace shows read-write, for that turn
 /// ([`crate::tap_install::Engine::work`]).
-pub const WORK: &str = "/var/lib/lampos-codex/work";
+pub const WORK: &str = "/var/lib/pai-codex/work";
 /// Its `CODEX_HOME`.
-pub const HOME: &str = "/var/lib/lampos-codex/home";
+pub const HOME: &str = "/var/lib/pai-codex/home";
 /// Its config, root's, 0644.
-pub const CONFIG: &str = "/var/lib/lampos-codex/home/config.toml";
+pub const CONFIG: &str = "/var/lib/pai-codex/home/config.toml";
 /// The `codex` Harness finds on `lampos`'s login `PATH`.
 pub const WRAPPER: &str = "/usr/local/bin/codex";
 /// The npm project.
@@ -53,7 +53,7 @@ pub const LOCKFILE_SHA256: &str =
 
 /// [`CONFIG`]: the lamp's forwarder as Codex's one provider, with no key.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Codex on the lamp's model route (#9646). Written by lamp-update. No key is in it: the forwarder's local
-# token is given by /usr/local/lib/lampos/codex-ns in LAMP_HERMES_TOKEN, named by env_key.
+# token is given by /usr/local/lib/pai/codex-ns in PAI_HERMES_TOKEN, named by env_key.
 model = "deepseek-flash"
 model_provider = "lampos"
 check_for_update_on_startup = false
@@ -62,7 +62,7 @@ check_for_update_on_startup = false
 name = "lampOS"
 base_url = "http://127.0.0.1:7741/v1/deepseek"
 wire_api = "responses"
-env_key = "LAMP_HERMES_TOKEN"
+env_key = "PAI_HERMES_TOKEN"
 
 [analytics]
 enabled = false
@@ -70,30 +70,30 @@ enabled = false
 
 /// [`NS`], the namespace script [`WRAPPER`] runs
 /// ([`crate::tap_install::ns_text`]), root's, 0755.
-pub const NS: &str = "/usr/local/lib/lampos/codex-ns";
+pub const NS: &str = "/usr/local/lib/pai/codex-ns";
 /// [`WRAPPER`]: [`NS`] in its own user, mount and PID namespace, as
 /// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: codex in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
-# Installed on the app's tap only (os/docs/install.md, "Codex and Claude Code on the lamp"). Codex runs as its
-# caller (lampos) only inside /usr/local/lib/lampos/codex-ns, its own user, mount and PID namespace, as Hermes's: it sees
-# its own folder, lamp-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets
-# Hermes's gateway shows, and is given only lamp-cloud's forwarder token. It is never run any other way.
-unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
-exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/codex-ns "$@"
+# lampOS: codex in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.
+# Installed on the app's tap only (lampOS/docs/install.md, "Codex and Claude Code on the lamp"). Codex runs as its
+# caller (lampos) only inside /usr/local/lib/pai/codex-ns, its own user, mount and PID namespace, as Hermes's: it sees
+# its own folder, pai-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets
+# Hermes's gateway shows, and is given only pai-cloud's forwarder token. It is never run any other way.
+unset PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/codex-ns "$@"
 "#;
 /// What [`NS`] runs Codex with, after the forwarder's token is given as
 /// [`crate::hermes_install::TOKEN_ENV`] (its config's `env_key`): its own
 /// `CODEX_HOME` and OpenClaw's Node first on `PATH`.
-pub const RUN_LINES: &str = "export CODEX_HOME=/var/lib/lampos-codex/home PATH=/var/lib/lampos-openclaw/node/bin:$PATH\nunset OPENAI_API_KEY\n";
+pub const RUN_LINES: &str = "export CODEX_HOME=/var/lib/pai-codex/home PATH=/var/lib/pai-openclaw/node/bin:$PATH\nunset OPENAI_API_KEY\n";
 /// Codex's program, run by [`NS`].
-pub const PROGRAM: &str = "/var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js";
+pub const PROGRAM: &str = "/var/lib/pai-openclaw/node/bin/node /var/lib/pai-codex/npm/node_modules/@openai/codex/bin/codex.js";
 /// The wrapper before #9646 gave Codex a namespace: still this installer's,
 /// so a round has the one-shot write [`WRAPPER_TEXT`] over it. Its bytes
 /// are what that build wrote, kept as they were ("with OpenClaw on"
 /// included): `tap_install::wrapper_ours` matches byte for byte.
 pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: Codex on the lamp, installed on the app's tap only (#9646; os/docs/install.md, "Codex and Claude Code on
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
@@ -138,9 +138,14 @@ pub const ENGINE: Engine = Engine {
     lockfile_sha256: LOCKFILE_SHA256,
     wrapper: WRAPPER,
     wrapper_text: WRAPPER_TEXT,
-    old_wrappers: &[OLD_WRAPPER_TEXT],
+    // Build 21365 changed a comment. Accept its exact bytes during refresh.
+    old_wrappers: &[
+        OLD_WRAPPER_TEXT,
+        include_str!("../tests/fixtures/21233/codex.fixture"),
+        include_str!("tap_install/codex-21365.sh"),
+    ],
     ns: NS,
-    token_env: "LAMP_HERMES_TOKEN",
+    token_env: "PAI_HERMES_TOKEN",
     reads: crate::openclaw_install::NODE_DIR,
     run_lines: RUN_LINES,
     program: PROGRAM,

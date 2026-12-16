@@ -185,7 +185,7 @@ fn a_folder_reached_through_a_link_is_the_eyes_folder_and_no_other() {
     let real = scratch.folder("eyes-image");
     let frame = test_frame(640, 480);
     std::fs::write(real.join(FILE), &frame).unwrap();
-    // A virtual lamp's `kit-run/lampos-eyes-image`, a link to its folder.
+    // A virtual lamp's `kit-run/pai-eyes-image`, a link to its folder.
     let linked = scratch.0.join("kit-run-image");
     std::os::unix::fs::symlink(&real, &linked).unwrap();
     let named_real = said(&real.join(FILE), (640, 480), 5);
@@ -239,7 +239,7 @@ fn a_progressive_frame_is_not_a_camera_frame() {
 
 #[test]
 fn the_capture_time_is_the_stamp_never_after_its_message() {
-    let file = Path::new("/run/lampos-eyes-image/camera.jpg");
+    let file = Path::new("/run/pai-eyes-image/camera.jpg");
     let message = said(file, (1_280, 960), 5);
     assert_eq!(
         message.captured_unix_us(),

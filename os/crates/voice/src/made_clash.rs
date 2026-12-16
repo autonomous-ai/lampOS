@@ -149,7 +149,7 @@ fn trigger_tables(table: &toml::Table) -> Vec<&toml::Table> {
 
 /// Whether two skills that clash ([`shared`]) do the same thing, by their
 /// [`signature`]s, so a make may replace the other with no question
-/// (`LAMP_MAKE_NO_ASKS`, #7938): the very same triggers, each with its
+/// (`PAI_MAKE_NO_ASKS`, #7938): the very same triggers, each with its
 /// condition and its window (the time of day and the days it may fire),
 /// and the same kinds of steps. A shared topic, condition, time source or
 /// output alone never makes two skills the same: on lamp-9adf a daily brief
@@ -223,7 +223,7 @@ pub fn found(keeping: &Keeping, made: &Made) -> Vec<Clash> {
 }
 
 /// Of [`found`], those that do the same thing as `made` ([`same_thing`]):
-/// the only ones a make replaces with no question (`LAMP_MAKE_NO_ASKS`,
+/// the only ones a make replaces with no question (`PAI_MAKE_NO_ASKS`,
 /// #7938). The others clash and are left on beside it.
 pub fn same_found(keeping: &Keeping, made: &Made) -> Vec<Clash> {
     found_where(keeping, made, |mine, theirs| {
@@ -575,7 +575,7 @@ pub fn asked(
             made_skill::spoken_name(&before.name)
         });
     eprintln!(
-        "lamp-voice: request {request}: a made skill {} clashes with {} ({}): not put on, the person is asked",
+        "pai-voice: request {request}: a made skill {} clashes with {} ({}): not put on, the person is asked",
         made.name,
         others.join(", "),
         shares
@@ -653,7 +653,7 @@ pub fn waiting_note(request: u64, now: Instant) -> Option<String> {
 /// P3 on #6614).
 fn let_go(waiting: &Waiting, why: &str) {
     eprintln!(
-        "lamp-voice: a made skill's clash: {why}; {} not put on, dropped",
+        "pai-voice: a made skill's clash: {why}; {} not put on, dropped",
         waiting.name
     );
     made_skill::forget_unput(&waiting.keeping.directory, &waiting.sha256);
@@ -896,7 +896,7 @@ fn remove_said(socket: &Path, name: &str) -> Result<(), NotOff> {
         Some(Some(answer)) if answer.get("done").is_some() => Ok(()),
         Some(Some(answer)) => {
             eprintln!(
-                "lamp-voice: the skills helper didn't remove {name}: {}",
+                "pai-voice: the skills helper didn't remove {name}: {}",
                 answer["refused"].as_str().unwrap_or_default()
             );
             Err(NotOff::Refused(format!(
@@ -987,7 +987,7 @@ fn not_all_removed(
 }
 
 /// The person's choice `answer` at `now`. Only the owner's line answers
-/// (`owners`, as for a yes: `LAMP_PRIVATE_ROOM` on, any heard line), only a
+/// (`owners`, as for a yes: `PAI_PRIVATE_ROOM` on, any heard line), only a
 /// later heard line than the one that made it, never one held as the
 /// lamp's own echo, within [`CLASH_WITHIN`]; a replace or a keep only on
 /// the route with the echo judge, once the question was said whole and
@@ -1050,7 +1050,7 @@ pub fn chosen(
             None
         };
         if let Some(why) = why {
-            eprintln!("lamp-voice: request {request}: a made skill's clash wasn't answered: {why}");
+            eprintln!("pai-voice: request {request}: a made skill's clash wasn't answered: {why}");
             return Took::Refused(json!({
                 "error": format!("only the lamp's owner can choose, out loud: {why}"),
                 "next": NOT_THEIRS
@@ -1058,7 +1058,7 @@ pub fn chosen(
         }
         if choice != "cancel" && !said_whole_before(waiting, request) {
             eprintln!(
-                "lamp-voice: request {request}: a made skill's clash wasn't answered: its question was not heard whole"
+                "pai-voice: request {request}: a made skill's clash wasn't answered: its question was not heard whole"
             );
             // Asked again: the line after it is the one that may choose.
             waiting.answer_line = None;
@@ -1097,7 +1097,7 @@ pub fn chosen(
         Took::Refused(told) => return told,
         Took::NotPlain(waiting, why) => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill's clash: a replace not taken: {why}: nothing replaced, the clash dropped (#7683)"
+                "pai-voice: request {request}: a made skill's clash: a replace not taken: {why}: nothing replaced, the clash dropped (#7683)"
             );
             let_go(&waiting, "a replace not plainly chosen");
             let new = made_skill::spoken_name(&waiting.name);
@@ -1170,7 +1170,7 @@ pub fn chosen(
                     }
                     Err(NotOff::Refused(why)) => {
                         eprintln!(
-                            "lamp-voice: request {request}: a made skill's clash: {} on, {other} not removed: {why}",
+                            "pai-voice: request {request}: a made skill's clash: {} on, {other} not removed: {why}",
                             waiting.name
                         );
                         still_on.push((other.clone(), why));
@@ -1178,7 +1178,7 @@ pub fn chosen(
                     // Kept in `made.json`: it may still be on.
                     Err(NotOff::Unsure(why)) => {
                         eprintln!(
-                            "lamp-voice: request {request}: a made skill's clash: {} on, {other} may still be on: {why}",
+                            "pai-voice: request {request}: a made skill's clash: {} on, {other} may still be on: {why}",
                             waiting.name
                         );
                         unsure.push((other.clone(), why));
@@ -1187,7 +1187,7 @@ pub fn chosen(
             }
             if !removed.is_empty() {
                 eprintln!(
-                    "lamp-voice: request {request}: a made skill's clash: {} removed for {}",
+                    "pai-voice: request {request}: a made skill's clash: {} removed for {}",
                     removed.join(", "),
                     waiting.name
                 );
@@ -1221,7 +1221,7 @@ pub fn chosen(
         _ => match (hands.put_on)(&waiting.keeping, &waiting.sha256) {
             Ok(_) => {
                 eprintln!(
-                    "lamp-voice: request {request}: a made skill's clash: {} kept beside {}",
+                    "pai-voice: request {request}: a made skill's clash: {} kept beside {}",
                     waiting.name,
                     waiting.others.join(", ")
                 );

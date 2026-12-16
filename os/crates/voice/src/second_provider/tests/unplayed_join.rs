@@ -1,7 +1,7 @@
 //! The first builder on #2602 (23 Oct 02:43), lamp-4ace's request 29 then
 //! 30: "Hey Lamp, what time is it in London right now?" got the text
 //! "Twenty past eight in…", never played, and "And in Saigon?" was joined to
-//! it (`LAMP_JOIN_CUT_WORDS`). The thread kept the unplayed text as the
+//! it (`PAI_JOIN_CUT_WORDS`). The thread kept the unplayed text as the
 //! lamp's words, so the model took London as answered and said only
 //! Saigon's time. A line joined into a later one had none of its answer
 //! heard: that answer leaves the thread ([`Engine::unsaying_joined`]).
@@ -601,7 +601,7 @@ async fn a_piece_dropped_by_the_caps_keeps_its_exchange() {
 /// the lamp's words ended". The journal's times showed it did begin 37 s
 /// after 23's words (the kit waited too long, 08:53), so the hold was
 /// right; this pins the let-go path. Here, each line judged by the
-/// worker's own rule (`LAMP_NAME_OR_FOLLOW_UP`): request 1 calls the lamp
+/// worker's own rule (`PAI_NAME_OR_FOLLOW_UP`): request 1 calls the lamp
 /// and is answered "Eight and two.", its speech held; request 2 is joined
 /// to it (1 unsaid) and its answer is a search never finished; request 3
 /// cuts it, is not joined (two voices), and is answered and played. The

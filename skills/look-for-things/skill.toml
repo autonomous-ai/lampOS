@@ -3,7 +3,7 @@
 # since a person asked, and a search a person asks for may look at several
 # places (CLAUDE.md's rule 8: the exhaustive is for when someone asks). Each
 # call is one look: the head down over the desk (#1011's reading pose),
-# turned toward the place (lamp-body's toward), the voice's look for the
+# turned toward the place (pai-body's toward), the voice's look for the
 # model, which says what it sees and calls again for the next place only
 # while the thing is not yet seen. The eyes find faces only, so the finding
 # is the model's.
@@ -61,7 +61,7 @@ look = true             # the camera's picture for the model: its grant is camer
 say = "Say in a few words what you see as you go, as \"Not on the desk...\". If you see what they are looking for, call look_for with found. If not, call look_for once more with the next place: left, then right, then far_left, then far_right. Never look toward a person."
 
 # A place to one side: the same pose, its base turned toward it, a quarter
-# of the picture across, or the whole half-picture (lamp-body turns 70% of
+# of the picture across, or the whole half-picture (pai-body turns 70% of
 # it, within its gaze's reach). The later pose takes the place of the one
 # above.
 [[do]]

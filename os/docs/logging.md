@@ -1,7 +1,7 @@
 # Shared operational logging
 
 `pai_bus::logging` gives a part an explicitly constructed logger and
-`lamp-bus logs` follows all participating parts on one event topic. No existing
+`pai-bus logs` follows all participating parts on one event topic. No existing
 runtime starts using it automatically. `Logger::default()` and
 `Logger::disabled()` perform no I/O, create no worker and admit no records.
 No global log facade, environment switch, service, deployment file or existing
@@ -28,7 +28,7 @@ health reports, voice evidence, conversation memory and recordings.
 ## Schema and identity
 
 The canonical `Log` and `LogLevel` types live in
-[`crates/bus/src/logging.rs`](../crates/bus/src/logging.rs), and `lamp-msgs`
+[`crates/bus/src/logging.rs`](../crates/bus/src/logging.rs), and `pai-msgs`
 re-exports them. This is a deliberate transport-metadata exception to the
 normal message ownership rule: msgs already depends on bus, and the bus CLI
 must use the exact schema without introducing a dependency cycle or a second
@@ -37,7 +37,7 @@ topic; `first_topics()` retains its original seventeen entries.
 
 | Property | Contract |
 |---|---|
-| Topic / type / version | `logs` / `lamp_msgs/Log` / 1 |
+| Topic / type / version | `logs` / `pai_msgs/Log` / 1 |
 | Kind | Event, with no period or lifespan |
 | `part` | Bus source name, `[a-z][a-z0-9_]{0,31}`, equal to header source |
 | `level` | `debug < info < warn < error < fatal` |
@@ -139,10 +139,10 @@ I/O. The worker has no stderr fallback that could recursively log a failure.
 ## Following and capturing
 
 ```text
-lamp-bus logs
-lamp-bus logs --part voice --level warn --seconds 30
-lamp-bus --root /private/tmp/lbus logs --level debug --count 5 --seconds 10
-lamp-bus record /private/tmp/log-capture logs --seconds 60 --max-mb 8
+pai-bus logs
+pai-bus logs --part voice --level warn --seconds 30
+pai-bus --root /private/tmp/lbus logs --level debug --count 5 --seconds 10
+pai-bus record /private/tmp/log-capture logs --seconds 60 --max-mb 8
 ```
 
 `logs` defaults to `info` and above. `--part` selects one source; omitted, all
@@ -173,10 +173,10 @@ by the logger or by `logs`, and no record is delivered when nobody listens;
 
 ### Kept for the next morning: `keep-logs`
 
-`lamp-bus keep-logs DIR` is the opt-in, bounded writer that keeps the stream
+`pai-bus keep-logs DIR` is the opt-in, bounded writer that keeps the stream
 on disk (`crates/bus/src/logging/keep.rs`, #699). Nothing starts it.
 
-    lamp-bus keep-logs /var/lib/lampos/logs --level info --file-kb 2048 --files 10
+    pai-bus keep-logs /var/lib/pai/logs --level info --file-kb 2048 --files 10
 
 - **What a line is.** One JSON object per validated log at `--level` or
   above (info): `at_unix_ms` (the log's `created_unix_ms`), `level`,
