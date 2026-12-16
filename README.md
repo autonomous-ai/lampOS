@@ -24,10 +24,7 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 
 <a id="1-set-up"></a>
 
-## No robot? Use the simulator
-
-<details open>
-<summary><b>CLI</b></summary>
+## Set up your robot
 
 Install the CLI:
 
@@ -35,14 +32,35 @@ Install the CLI:
 curl -LsSf https://autonomous.ai/pai | sh
 ```
 
-Start a simulator:
+<details open>
+<summary><b>No robot? Use the simulator</b></summary>
 
 ```sh
 pai sim --background     # a simulated robot, no hardware
 pai mirror               # watch it in your browser
 ```
 
-Try it:
+</details>
+
+<details>
+<summary><b>Have a robot? Connect it</b></summary>
+
+On the same network:
+
+```sh
+pai robots                     # find it
+export ROBOT=lamp-1a2b.local
+pai doctor                     # check the connection
+```
+
+On a Mac, allow your terminal under Privacy & Security > Local Network.
+
+</details>
+
+## Write your first program
+
+<details open>
+<summary><b>CLI</b></summary>
 
 ```sh
 pai say "Hello, world"
@@ -61,8 +79,6 @@ Install the Python SDK:
 ```sh
 pip install physical-ai-sdk    # in a virtual environment
 ```
-
-Start a simulator as in CLI, then:
 
 ```python
 import pai
@@ -83,8 +99,6 @@ Install the JavaScript SDK:
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
 
-Install the CLI and start a simulator as in CLI, then:
-
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
 
@@ -95,18 +109,6 @@ robot.close();
 ```
 
 </details>
-
-## Have a robot? Connect it
-
-On the same network:
-
-```sh
-pai robots                     # find it
-export ROBOT=lamp-1a2b.local
-pai doctor                     # check the connection
-```
-
-Then run the same commands. On a Mac, allow your terminal under Privacy & Security > Local Network.
 
 ## Key concepts
 
