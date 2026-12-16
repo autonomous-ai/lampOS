@@ -153,6 +153,16 @@ json.dump(files, sys.stdout)
 // original and the reviewed installed bytes independently of the live tree.
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
+        // #10529 removes the speaker self-test and stall switches and the
+        // adjacent stall comments. Pin both mapped 21233 units and their replacements.
+        "product/pai-voice.service" => Some((
+            "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
+            "c75d304cfe1d11d3caf23a239a8fc137dcd40182db6f298bd0269c79e15f2cbf",
+        )),
+        "lamp-4ace/pai-voice.service" => Some((
+            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
+            "60c205a151074d59d1ad2e190e4220ee9911cf8f7fb164cfebd18fa810b28931",
+        )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((

@@ -2163,7 +2163,6 @@ mod tests {
             "PAI_SERVICES",
             "PAI_FIRST_OUTPUT",
             "PAI_LIGHT_KEEP",
-            "PAI_STALLS",
             "PAI_TASKS_TOLD",
             "PAI_VOICE_ROUTE",
             "PAI_VOICE_SECOND_CONFIG",
