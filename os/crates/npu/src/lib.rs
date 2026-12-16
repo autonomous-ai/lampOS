@@ -23,8 +23,6 @@ pub mod vip;
 /// The switch, in pai-npu.service's and pai-control.service's
 /// environment: `on`, or off.
 pub const SWITCH: &str = "PAI_NPU";
-/// The service's socket, pai-control's way in.
-pub const SOCKET: &str = "/run/pai-npu/npu.sock";
 /// The service's own state: the models it keeps.
 pub const STATE: &str = "/var/lib/pai-npu";
 /// The A733's NPU, as a model's manifest names it.

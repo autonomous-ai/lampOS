@@ -99,9 +99,8 @@ ReadWritePaths=/run/pai-bus
 ReadWritePaths=-/run/pai-apps
 # A pushed app's package staged for the apps' helper (lampos's, made by pai-apps-folders.service); `-` as above.
 ReadWritePaths=-/var/lib/pai-apps-staging
-# `pose` (#7415, docs/npu.md): forwarded to pai-npu's /run/pai-npu/npu.sock (lampos's, 0700).
-# Connecting needs no
-# ReadWritePaths= (as the body's and the voice's sockets).
+# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/infer (#10152), the app's JPEG
+# attached as a sealed memory file; the bus root is already writable here (--bus-root).
 ProtectHome=yes
 PrivateTmp=yes
 CapabilityBoundingSet=

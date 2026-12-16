@@ -69,6 +69,8 @@ pai-voice = { path = "../voice" }
 # catalog, so a new service can't be missed (#6432).
 pai-services = { path = "../services" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+# `npu/infer`'s stand-in pai-npu, named in the kernel's place (tests only).
+pai-bus = { path = "../bus", features = ["test-seam"] }
 
 [lints]
 workspace = true

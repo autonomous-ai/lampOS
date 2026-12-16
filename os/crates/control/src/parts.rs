@@ -517,9 +517,9 @@ impl Lamp {
         self
     }
 
-    /// `pose` through pai-npu's socket at `path`.
-    pub fn posing(mut self, path: PathBuf) -> Self {
-        self.npu = Some(crate::npu::Npu::new(path));
+    /// `pose` through pai-npu's `npu/infer` on the bus.
+    pub fn posing(mut self, npu: crate::npu::Npu) -> Self {
+        self.npu = Some(npu);
         self
     }
 
@@ -2460,11 +2460,11 @@ mod tests {
             off.reply("c_1", 1, &pose, 0).unwrap_err().code,
             ErrorCode::Off
         );
-        let dir = dir("pose");
-        let path = dir.join("npu.sock");
-        let _ = std::fs::remove_file(&path);
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let unwatched = Lamp::new(None, None, None, "boot".into(), quiet()).posing(path.clone());
+        let (_bus, npu, served) = crate::npu::tests::stand_in(vec![
+            json!({"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":12.5}}),
+            json!({"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}),
+        ]);
+        let unwatched = Lamp::new(None, None, None, "boot".into(), quiet()).posing(npu.clone());
         let mut unwatched = unwatched;
         assert_eq!(
             unwatched.reply("c_1", 1, &pose, 0).unwrap_err().code,
@@ -2473,21 +2473,7 @@ mod tests {
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
         let mut lamp = Lamp::new(None, None, None, "boot".into(), quiet())
             .watching(watch.clone())
-            .posing(path);
-        let served = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for answer in [
-                r#"{"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":12.5}}"#,
-                r#"{"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}"#,
-            ] {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                writeln!(stream, "{answer}").unwrap();
-                asked.push(serde_json::from_str::<Value>(&line).unwrap());
-            }
-            asked
-        });
+            .posing(npu);
         let later = |reply: Result<Reply, Error>| match reply.unwrap() {
             Reply::Later(run) => run(),
             Reply::Now(now) => panic!("answered at once: {now}"),
@@ -2503,7 +2489,7 @@ mod tests {
         let asked = served.join().unwrap();
         assert_eq!(
             asked[0],
-            json!({"op": "pose", "client": "c_1", "jpeg": "AAAA"})
+            (json!({"op": "pose", "client": "c_1"}), vec![0, 0, 0])
         );
         // Private: refused at the ask, nothing sent.
         watch

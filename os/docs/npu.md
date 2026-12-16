@@ -1,6 +1,6 @@
 # The NPU service (`pai-npu`)
 
-[Camera and inference services](eyes-npu-services.md) describes the bus calls available alongside the sockets.
+[Camera and inference services](eyes-npu-services.md) describes the bus calls.
 
 The lamp's NPU has one owner: `pai-npu` (`crates/npu`), the only process that
 opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
@@ -56,27 +56,46 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 
 ## Ops and answers
 
-The socket is `/run/pai-npu/npu.sock`, in the unit's own runtime folder
-(0700, `pai`'s): only pai-control and the lamp's own parts reach it, and an
-app only through pai-control's grant check. One JSON line asked, one
-answered (`crates/npu/src/serve.rs`).
+pai-control asks on the bus's private call `npu/infer`
+(`pai_msgs::NpuInfer`, `pai_msgs/NpuInferRequest` and `…Reply`;
+bus.md, "Private calls"), #10152's step for `npu.sock`, which is gone.
+The call's body is the ask, and the app's JPEG goes beside it as an
+attachment: a sealed memory file, never base64 and never a path
+(bus.md, "Attachments"). The answer is the call's reply
+(`crates/npu/src/serve.rs`, `crates/npu/src/services.rs`).
 
-- `{"op":"pose","client":"c_…","jpeg":"<base64>"}` →
+- `{"op":"pose","client":"c_…"}`, the JPEG attached →
   `{"ok":true,"pose":{"score","keypoints":[{"x","y","score"}…17]}|null,
   "width","height","model","ms":{"decode","npu","post","total"}}`, or
   `{"ok":false,"code","why","retry_ms"?}`, `code` one of `private`, `rate`,
-  `busy`, `preparing`, `unavailable`, `bad_request`.
-- Past 8 askers at once, one is answered `busy` (`retry_ms` 100) before its
-  line is read, then its line is read and dropped, so it reads the answer
-  rather than a closed socket; pai-control reads that answer even when its
-  own write was cut short. An asker has one 5 s deadline for its whole line,
-  however slowly its bytes come.
+  `busy`, `preparing`, `unavailable`, `bad_request`. A pose with no JPEG
+  attached, or one over 150 KiB, is `bad_request`.
 - `{"op":"status"}` → the ops it answers, its board, and for `pose` the
-  model's state (`absent`, `preparing`, `ready`, `unavailable` with why),
-  whether it is loaded, and the kept model's id, head and licence.
+  model's state (`absent`, `preparing`, `ready`, `unavailable`), whether it
+  is loaded, and the kept model's id, head and licence.
+- **Only pai-control asks, only pai-npu answers.** pai-npu takes a call
+  only from `pai-control.service` run as `pai`, as the kernel names the
+  caller (`NpuInfer::CALLERS`; anyone else is answered `not allowed` and
+  nothing of it runs), and pai-control takes the reply only from
+  `pai-npu.service` run as `pai` (`pai_msgs::NPU_SERVER`). The request
+  reaches only the service's own socket, and the reply only the caller's:
+  no other part on the bus sees either. So an app reaches `pose` only
+  through pai-control's grant, local-only and privacy checks.
+- **One at a time.** The calls are answered on one thread, in order; an ask
+  still waiting when pai-control's 5 s has passed is passed over unrun
+  (its `expires_ms`). The rate and heat budgets above are unchanged. The
+  per-connection rules of the old socket (8 askers at once, a 5 s line) are
+  gone with it: an ask comes whole, in one datagram.
+- **The cost.** The JPEG is decoded from base64 once, in pai-control, and
+  never encoded again: about a third fewer bytes moved for each pose.
 
 `pai-npu pose FILE.jpg` and `pai-npu status` ask a running service from the
-lamp's own shell, through the same socket.
+lamp's own shell, on the same call: as pai-control is its only caller, run
+them as `pai` in `pai-control.service`'s cgroup (for example
+`sudo sh -c 'echo $$ > /sys/fs/cgroup/pai.slice/pai-parts.slice/pai-control.service/cgroup.procs; exec setpriv --reuid=pai --regid=pai --init-groups pai-npu status'`);
+asked from anywhere else they say `no answer: npu/infer answers only
+pai-control.service run as pai`. `--socket`, which units from before
+#10152 pass, is taken and ignored.
 
 ## `faces`: the eyes' face detector (#8964, off unless set)
 

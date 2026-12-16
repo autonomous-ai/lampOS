@@ -61,7 +61,7 @@
 /run/pai-memory/memory.sock	move	memory
 /run/pai-npu	own	a folder
 /run/pai-npu/faces.sock	keep	a service, not a stream: pai-npu's ask and answer for each look, and since #10739 its `pose` (a 192x192 picture for humans/bodies/tracked), only from pai-eyes.service as lampos (npu::faces::EYES_UNIT), a direct ask as docs/bus.md's three patterns rule (ruled c7688637392); #11196 moves faces.sock onto the bus (npu/faces, npu/asd and npu/body), `pose` with it
-/run/pai-npu/npu.sock	move	calls
+/run/pai-npu/npu.sock	moved	calls: pai-control asks pai-npu on the bus's private call npu/infer, an app's JPEG attached as a sealed memory file (#10152)
 /run/pai-peek	own	a folder
 /run/pai-peek/admin.sock	move	voice
 /run/pai-peek/monitor	moved	voice: peek/monitor (#10330)
