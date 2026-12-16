@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`peek/monitor`](#topic-peek-monitor)
+- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
 
 ## Body
 
@@ -1832,9 +1832,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HumanFamiliar` v1 · **Kind** latest · **Rate** at least every 2 s; each good for 5 s · **Seen** 2 in 4 s
 
-How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name (#1670, eyes.md)
+How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name. Said only while `seen/opt_in` says yes (#1670, eyes.md)
 
-- **Published by:** Eyes, with `--visits on` (#1670)
+- **Published by:** Eyes, while `seen/opt_in` says yes (#1670)
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `HumanFamiliar` (`crates/msgs/src/familiar.rs`):
@@ -5591,6 +5591,7 @@ Topics no group above takes.
 |---|---|---|---|---|---|
 | [`brain/events`](#topic-brain-events) | `pai_msgs/BrainEvent` | event | as it happens | not seen on the lamp read | A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
+| [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 
 <a id="topic-brain-events"></a>
 
@@ -5644,6 +5645,31 @@ Fields of `PeekMonitor` (`crates/msgs/src/peek_monitor.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `on` | boolean | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "on": true
+}
+```
+
+<a id="topic-seen-opt_in"></a>
+
+### `seen/opt_in`
+
+**Type** `pai_msgs/SeenOptIn` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+
+Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. The eyes count visits and say `humans/familiar` only while it says yes, and stop at once on a no (#1670). It is a gate, so its writer is checked: the eyes take it only from `pai-seen.service` as `pai` (`SeenOptIn::WRITERS`, bus.md), never from the kept file. Until #10152's topic rule moved it here, a file `pai-seen` kept for the eyes' unit at start (`eyes-visits.env`). `seen_opt_in_topics()` lists it
+
+- **Published by:** `pai-seen` (seen.md)
+- **Listened to by:** not said in docs/bus.md
+
+Fields of `SeenOptIn` (`crates/msgs/src/seen_opt_in.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `on` | boolean | — | Yes, the opt-in stands now; no, it doesn't. |
 
 Example values (made up from the type, not from a lamp):
 

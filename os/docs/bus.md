@@ -436,6 +436,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | Topic | Writers taken | Subscriber |
 |---|---|---|
 | `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+| `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `body/gaze_command` | pai-eyes, pai-skills or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 
@@ -775,7 +776,8 @@ of each, and its kind and period as a declaration, are in
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |
 | `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone or a sure body was seen within 20 s | With each look (2 to 4 a second, at most 10) while someone may be at the lamp (or a sure body was seen within 20 s); nothing otherwise |
 | `humans/hands/wanted` | Whether anyone wants a hand looked for | latched | pai-control | When a computer's look at a hand starts or ends |
-| `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, with `--visits on` (#1670) | At each recognition, every 2 s |
+| `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, while `seen/opt_in` says yes (#1670) | At each recognition, every 2 s; `null` once, at once, when visits stop |
+| `seen/opt_in` | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it, yes or no, with no name or time (`SeenOptIn`, [msgs.md](msgs.md)). Read by the eyes, which count visits only while it says yes, from `pai-seen`'s service as `pai` alone ("Writers checked"; until #10152's topic rule, a file `pai-seen` kept for the eyes' unit) | latched | `pai-seen` ([seen.md](seen.md#the-opt-in-on-the-bus)) | Once a second and at once on a change, each good for 3 s; no once as it stops |
 | `humans/seems` | How the near face seems, as a kind and a confidence, for measuring; Mood reads its kind (#1671, mood.md) | latched | Eyes, with `--seems` or `--seems-blendshapes` (#1671) | At most every 2 s while a face is near |
 | `humans/doing` | What the person at the desk was last seen doing this sitting: seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, the break since their return from a stand-up, not a stretch; from the desk arrival when none was, so always said), the last seen and how sure (#6543) | latched | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Every 30 s while a sitting lasts, and at once after a burst that saw something; each good for 90 s; begun again on `room/stood_up` |
 | `humans/doing_seen` | One activity newly seen, drinking, eating or a break, and how sure (#6543) | event | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Once for each kind newly seen, not seen in the burst before |

@@ -438,8 +438,9 @@ pub struct BusOut {
     mouth_diagnostics: bool,
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
     presence: Option<Presence>,
-    /// With `pai-eyes --visits on`: how familiar the remembered person at
-    /// the lamp is (#1670).
+    /// With the recogniser: how familiar the remembered person at the lamp
+    /// is (#1670), said only while visits are counted (the owner's opt-in
+    /// on `seen/opt_in`, `crate::visits`).
     familiar: Option<Publisher>,
     /// With `pai-eyes --seems`: how the person at the lamp seems from
     /// their face (#1671).
@@ -476,8 +477,9 @@ struct Presence {
 impl BusOut {
     /// The publisher, if the environment says `on` and the bus can be used.
     /// A bus that cannot is said once and the eyes go on without. With
-    /// `familiar` (`--visits on`), how familiar the remembered person at the
-    /// lamp is is said too (#1670), and with `seems` (`--seems`), how the
+    /// `familiar` (the recogniser), how familiar the remembered person at the
+    /// lamp is is declared too (#1670; said only while visits are counted,
+    /// `crate::visits`), and with `seems` (`--seems`), how the
     /// person at the lamp seems from their face (#1671).
     pub fn from_environment(familiar: bool, seems: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {

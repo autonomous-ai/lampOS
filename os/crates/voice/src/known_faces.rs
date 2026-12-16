@@ -3630,8 +3630,9 @@ pub(crate) fn rename_asked(told: &Value) -> Option<Option<String>> {
 
 fn face_answer(answer: &Value) -> Value {
     if let Some(name) = answer.get("remembered").and_then(Value::as_str) {
-        // With visits counted (`pai-eyes --visits on`), the person is told so
-        // in one line, as they are remembered (the first builder on #1670).
+        // With visits counted (the owner's opt-in on `seen/opt_in`), the
+        // person is told so in one line, as they are remembered (the first
+        // builder on #1670).
         let counted = answer.get("visits").and_then(Value::as_bool) == Some(true);
         let also_say = counted.then_some(VISITS_LINE);
         return match also_say {

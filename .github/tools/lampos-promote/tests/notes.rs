@@ -595,36 +595,6 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
 }
 
 #[test]
-fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
-    let seen = "Before=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
-    let eyes = "EnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes --visits environment";
-    let files = BTreeMap::from([
-        ("lamp-seen.service".to_owned(), seen.to_owned()),
-        ("lamp-eyes.service".to_owned(), eyes.to_owned()),
-    ]);
-    let renamed = files
-        .iter()
-        .map(|(name, text)| {
-            (
-                name.replace("lamp-", "pai-"),
-                text.replace("lamp-", "pai-")
-                    .replace("/opt/lampOS", "/opt/pai")
-                    .replace("/run/lampos-", "/run/pai-"),
-            )
-        })
-        .collect();
-    assert_eq!(turned_on(&renamed)["--visits"], "pai-seen.service");
-    assert_eq!(turned_on(&files)["--visits"], "lamp-seen.service");
-    for (unit, text) in &files {
-        for line in text.lines() {
-            let mut broken = files.clone();
-            broken.insert(unit.clone(), text.replace(line, &format!("#{line}")));
-            assert!(!turned_on(&broken).contains_key("--visits"), "{line}");
-        }
-    }
-}
-
-#[test]
 fn installed_service_settings_are_in_the_service_section() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     for (unit, text) in notes::product_files(&root).unwrap() {

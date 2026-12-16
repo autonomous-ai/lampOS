@@ -88,7 +88,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
-    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, whose visits file it keeps.
+    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, which count visits by its seen/opt_in.
     embedded!("pai-seen.service"),
     // The NPU's one owner (#7415, docs/npu.md); LAMP_NPU=on in the unit (with
     // it unset it idles touching nothing). lamp-control forwards `pose`.

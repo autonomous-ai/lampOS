@@ -2,7 +2,7 @@
 # Tests for vision-session.sh with no lamp: a stand-in systemctl holds the
 # product's eyes unit and journalctl says the eyes are recording.
 # Run: os/tools/vision-session-test.sh
-# shellcheck disable=SC2016 # single quotes on purpose: $1 is the inner bash's, $PAI_EYES_VISITS the unit's
+# shellcheck disable=SC2016 # single quotes on purpose: $1 is the inner bash's
 set -uo pipefail
 
 SCRIPT=$(cd "$(dirname "$0")" && pwd)/vision-session.sh
@@ -22,7 +22,7 @@ case $1 in
 # /etc/systemd/system/pai-eyes.service
 [Service]
 User=pai
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --photo-dir /run/pai-photos $PAI_EYES_VISITS
+ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --photo-dir /run/pai-photos
 UNIT
   ;;
   is-active) echo active ;;
@@ -48,7 +48,7 @@ check "the session's own who socket" grep -q -- '--who-socket /run/pai-eyes/eval
 check "no known file" bash -c '! grep -q -- --known-file <<<"$1"' _ "$line"
 check "the lamp's people untouched" bash -c '! grep -q -- "pai-eyes/people.json" <<<"$1"' _ "$line"
 check "recording on, at the end" grep -q -- '--record on$' <<<"$line"
-check "the rest kept" grep -q -- '--photo-dir /run/pai-photos $PAI_EYES_VISITS' <<<"$line"
+check "the rest kept" grep -q -- '--photo-dir /run/pai-photos --record on$' <<<"$line"
 check "reloaded and restarted" grep -q 'restart pai-eyes.service' "$T/systemctl.args"
 
 out=$(bash "$SCRIPT" start "$T/pai-eyes" 2>&1)

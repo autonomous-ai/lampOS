@@ -21,7 +21,9 @@
 //! answer begins, for the body to turn to while it lasts (#1810). With the
 //! bus on (always, no switch of its own), [`camera_image`] keeps the camera's newest
 //! frame in a file the `lampos` group may read and says it on
-//! `camera/image`, where subscribers can find it (#9416). With
+//! `camera/image`, where subscribers can find it (#9416). [`visits`] says
+//! whether visits are counted (`humans/familiar`, #1670): the owner's
+//! opt-in on `seen/opt_in`, from `pai-seen` alone. With
 //! `PAI_EYES_NPU=shadow` or `on`, [`npu`] sends each look's 320x256
 //! picture to pai-npu's `faces` socket for YuNet on the NPU, kept by
 //! neither side past the ask (#8964). With `PAI_EYES_SPEECH_OWN=on`,
@@ -69,6 +71,7 @@ pub mod services;
 pub mod sight;
 pub mod sitting;
 pub mod speaking;
+pub mod visits;
 pub mod who;
 pub mod who_callers;
 

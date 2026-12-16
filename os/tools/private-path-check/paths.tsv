@@ -76,7 +76,7 @@
 /run/pai-schedule	own	the schedule's own folder, its socket listed below; was /run/lamp-schedule in one place (ruled c7765367041)
 /run/pai-schedule/call.sock	move	calls
 /run/pai-seen	own	a folder
-/run/pai-seen/eyes-visits.env	own	one program's own
+/run/pai-seen/eyes-visits.env	moved	visits: the eyes follow the owner's opt-in on the topic seen/opt_in (SeenOptIn), taken from pai-seen.service alone; pai-seen visits and the eyes unit's EnvironmentFile removed
 /run/pai-seen/frame-link.env	moved	camera: lamp-seen reads camera/image (#10393); its frame-link boots file removed (#10541)
 /run/pai-services	own	a folder
 /run/pai-services/admin.sock	move	calls
