@@ -1139,7 +1139,7 @@ fn a_failed_install_takes_the_entry_points_out_and_stops_the_gateway() {
         (NODE_URL, "fetch"),
         (" tar -xzf ", "installer"),
         (NPM_CI_ENV, "installer"),
-        ("systemctl start lamp-openclaw", "gateway"),
+        ("systemctl start pai-openclaw-gateway.service", "gateway"),
         ("--map-root-user", "no_userns"),
         ("command -v tar", "no_tools"),
     ] {
