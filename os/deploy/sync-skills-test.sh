@@ -54,7 +54,7 @@ check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/re
 check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-for skill in light-out smoky-air feelings room-temperature room-humidity; do
+for skill in light-out smoky-air feelings room-temperature room-humidity posture seen-celebrate seen-drink seen-eat seen-tired; do
   check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
 done
 check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
@@ -92,6 +92,7 @@ check "an off skill turned on is said kept on" '[[ $out == *"kept on: light-out"
 check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$T/legacy-light-out"'
 
 sync --apply >/dev/null
+check "a current sync leaves an older posture installation alone" '[[ -f $D/posture/skill.toml ]]'
 check "a current sync preserves an earlier manual trial" 'cmp -s "$D/light-out/skill.toml" "$T/on"'
 
 # Use the last revision before Bedtime and Morning shipped enabled.
