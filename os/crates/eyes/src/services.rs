@@ -167,6 +167,60 @@ mod tests {
         assert!(permit.holds());
     }
 
+    /// A no on the `eyes/permit` service ends the loop's sleep at once
+    /// (`pace`), as one on the topic does: the camera closes within a turn,
+    /// not at the sleep's end. A grant refused as stale wakes nothing.
+    #[test]
+    fn a_no_on_the_service_ends_the_loops_sleep_at_once() {
+        let permit = Permit::default();
+        let now = Now {
+            unix_ms: 5000,
+            monotonic_us: 5_000_000,
+            boot_id: Some("boot"),
+        };
+        let mut header = Header {
+            topic: CameraPermit::TOPIC.into(),
+            kind: pai_bus::Kind::Latest,
+            enc: pai_bus::JSON.into(),
+            type_name: Some(CameraPermit::TYPE.into()),
+            source: "voice".into(),
+            boot: "0123456789abcdef".into(),
+            seq: 1,
+            at_us: 4_999_999,
+            at_unix_ms: 4999,
+            expires_ms: Some(2000),
+            clock: Some("boot".into()),
+        };
+        assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_ok());
+        assert!(permit.wait(Duration::ZERO));
+        header.at_us += 1;
+        let sent = std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| {
+                let began = Instant::now();
+                (permit.wait(Duration::from_secs(10)), began.elapsed())
+            });
+            std::thread::sleep(Duration::from_millis(20));
+            assert!(
+                permission(
+                    &permit,
+                    &json!({"camera":false,"close_receipt":3}),
+                    &header,
+                    &now
+                )
+                .is_ok()
+            );
+            waiting.join().unwrap()
+        });
+        assert!(sent.0);
+        assert!(sent.1 < Duration::from_secs(1), "{:?}", sent.1);
+        assert!(!permit.holds());
+        assert_eq!(permit.receipts_asked(), vec![3]);
+        // A yes older than the no: refused, and the sleep goes its length.
+        header.at_us -= 100;
+        assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_err());
+        assert!(!permit.wait(Duration::from_millis(30)));
+    }
+
     #[test]
     fn only_a_live_permission_returns_the_private_match_even_on_retry() {
         let path = format!("/tmp/eye-svc-{}", std::process::id());

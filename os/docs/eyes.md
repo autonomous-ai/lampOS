@@ -225,6 +225,73 @@ interaction authority's own camera grant and hands frames to other
 processes. The eyes use that crate's port for the device and nothing of its
 frame link. Joining the two is still to do.
 
+### The loop's pace (#8964, 15 Dec 2026)
+
+While the camera is open the eyes' one loop reads the camera, writes
+`camera/image`, offers Light-ASD its frames, makes the looks and keeps its
+bus entries and sockets. It turned every 5 ms whatever came: 150 to 170
+turns a second on lamp-6baf. On the looptimers diagnostic (lamp-vision-evals
+`data/eyes-cpu-20261215/looptimers/`, 15 Dec 19:32) the turns' own work came
+to about 4 points of a core with or without a face. That was the reads with
+their real-time raise 1.36, the upkeep 0.88, the who socket 0.73, and the
+checks, joints, permit and the time between turns about 1.3 together. A
+frame comes only every 40 ms, and a look only follows one.
+
+So the loop sleeps between the moments something is due (`pace`):
+
+- **The next frame.** Its capture is the last frame's capture plus the
+  frames' interval: the smallest gap between the captures of the last 50
+  frames, and the opened mode's own (40 ms at 25 a second) until five gaps
+  are known. A camera slower than its mode (a dim room, 15 a second in a
+  mode of 25) is not polled for frames that are not coming, and one faster
+  than its mode says is read on time. It can be read the smallest read delay
+  of the last 50 frames after that. The loop
+  wakes then (`pace::EARLY`, none before), but 5 ms early for the first of
+  each 50 frames, and again for the next while that finds a frame sooner than
+  the delay it learned: a slow first read does not stay the delay learned
+  (`pace::tests::a_slow_first_read_does_not_stay_the_delay_learned`). It
+  costs one empty turn every 2 s. Counting from the capture, not from
+  when the last frame was read, keeps a long turn from making every later
+  frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
+  behind it are all read at the next turn).
+- **A look.** While a frame is held, the loop wakes when the look is due
+  (`LOOK_EVERY`, 250 ms, while following; `GLANCE_EVERY`, 600 ms, with nobody
+  there). So the looks keep their cadence (four a second while following,
+  `pace::tests::the_looks_keep_their_cadence`) and take the newest frame, as
+  on the old pace. A look begun within 5 ms of its due time counts from that
+  time (`pace::look_start`), so a turn's own work never pushes the next one
+  later.
+- **At most 40 ms apart** (`pace::MOST`). Once something is due or late,
+  every turn is 5 ms apart as before (`pace::POLL`), and the same with no
+  frame read yet.
+
+At 25 frames a second and four looks, the loop turns 23 to 29 times a second
+(looks of 10 to 86 ms; the frames that come during a long look are read
+together after it)
+(`pace::tests`).
+
+**The camera still closes at once.** The sleep is the camera grant's own
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
+receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
+it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
+it is heard, not at the sleep's end; and the sleep never outlasts the
+permission (`permit::Permit::remaining`), so one that runs out (the voice
+gone) closes the camera on time
+(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`,
+`services::tests::a_no_on_the_service_ends_the_loops_sleep_at_once`).
+
+**What it costs:**
+
+- A frame on time is read within 5 ms of becoming readable, as before: the
+  loop wakes when it can be read. One that comes earlier than its fellows
+  waits for the turn at the time its fellows are read.
+- The who socket and the bus's queued messages are read at each turn. A who
+  ask waits up to 40 ms for its turn instead of 5, well inside its callers'
+  300 ms.
+- The ten-second line says the turns and how long after its capture each
+  frame was read (p50 and p95): `N turns, each frame read p50 X p95 Y ms
+  after its capture`.
+
 ### The runtime folder (#10243)
 
 `/run/pai-eyes` holds what the eyes write while they run:
