@@ -526,6 +526,24 @@ mod tests {
         assert_eq!(few.now(29 * S + S / 2), present(false, false, 20));
     }
 
+    /// The camera closes: a body run from its last frames, read after the
+    /// last look, says nothing once the looks stop, and when they come back
+    /// it counts for nothing, as a face from before would.
+    #[test]
+    fn a_body_run_read_after_the_last_look_as_the_camera_closes_changes_nothing() {
+        let mut away = Away::default();
+        // The last look at 9.5 s, with a face.
+        looks(&mut away, 0, 10, true);
+        away.body_run(9 * S + 800_000, true);
+        away.body_run(16 * S, true);
+        assert_eq!(away.now(14 * S), present(true, true, 0));
+        assert_eq!(away.now(14 * S + S / 2), None, "not looking");
+        assert_eq!(away.now(17 * S), None, "not looking");
+        // Looking again from 30 s, nobody in view: nobody, counted from 30 s.
+        looks(&mut away, 30, 32, false);
+        assert_eq!(away.now(32 * S), present(false, false, 2));
+    }
+
     #[test]
     fn a_body_never_begins_anyone() {
         // An empty room: a body (a poster, a coat) is nobody.
