@@ -82,31 +82,53 @@ def light_sample():
     header, state = map(json.loads, data.split(b"\n", 1))
     require(header["topic"] == "light/state" and header["source"] == "ring"
             and header["kind"] == "latest" and header["enc"] == "json"
+            and header["type"] in ("lamp_msgs/Light", "pai_msgs/Light")
+            and header["expires_ms"] == 3000
             and type(header["seq"]) is int and header["seq"] > 0
+            and type(header["at_us"]) is int and header["at_us"] >= 0
             and 0 <= time.time_ns() // 1000000 - header["at_unix_ms"] <= 3000
             and type(state["on"]) is bool and isinstance(state["colour"], str)
             and type(state["level"]) is int, "invalid ring sample")
-    return header["boot"], header["seq"]
+    return header["boot"], header["seq"], header["at_us"]
+
+
+def workers():
+    result = {}
+    for name in ("voice", "expression", "body"):
+        state = subprocess.run(["systemctl", "show", f"lamp-{name}.service",
+                                "--property=ActiveState,SubState,MainPID"],
+                               capture_output=True, text=True, timeout=15, check=True)
+        props = dict(line.split("=", 1) for line in state.stdout.splitlines())
+        pid = int(props["MainPID"])
+        if props["ActiveState"] == "active" and props["SubState"] == "running" and pid > 1:
+            result[name] = pid
+    return result
 
 
 def live_parts():
-    # The ring runs inside Voice. An active unit alone cannot prove its
-    # one-second heartbeat is advancing. A deliberately dark ring is valid.
-    boot, first = light_sample()
+    # The same workers must span two fresh heartbeats, even with the light off.
+    initial = workers()
+    boot, first, stamp = light_sample()
     deadline = time.monotonic() + 3
     light = False
     while time.monotonic() < deadline:
         time.sleep(0.1)
-        current, seq = light_sample()
-        if current == boot and seq > first:
+        current, seq, at = light_sample()
+        if current == boot and seq > first and at > stamp:
             light = True
             break
-    parts = dict(light=light)
-    for name in ("voice", "expression", "body"):
-        state = subprocess.run(["systemctl", "is-active", f"lamp-{name}.service"],
-                               capture_output=True, timeout=15)
-        parts[name] = state.returncode == 0 and state.stdout.strip() == b"active"
-    return parts
+    final = workers()
+    return dict(light=light, **{name: name in initial and initial[name] == final.get(name)
+                                for name in ("voice", "expression", "body")})
+
+
+def idle_voice():
+    unit = "lamp-voice.service"
+    require(faults.command("systemctl", "is-enabled", unit).strip() == b"enabled",
+            "voice not enabled")
+    state = faults.command("systemctl", "show", unit, "--property=ActiveState,MainPID")
+    require(set(state.splitlines()) == {b"ActiveState=inactive", b"MainPID=0"},
+            "voice not idle")
 
 
 def reported(schedule=False):
@@ -226,8 +248,46 @@ def reminder_proof(nonce, source=SCHEDULE, scratch="/run"):
 def evidence(nonce, trees, reminder):
     # Compare again across a cold boot without exposing paths or the receipt.
     proof = guest.sha(json.dumps([nonce, trees, reminder, guest.digest(HELD)], sort_keys=True).encode())
-    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
-    return dict(proof=proof, boot=boot, reminder=True)
+    return dict(proof=proof, boot=boot_id(), reminder=True)
+
+
+def boot_id():
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
+
+
+def kept_proof(pin, nonce):
+    prior = guest.outcome(cuts.KEPT, pin)
+    state = guest.read(guest.RECORDS / cuts.STATE)
+    data = guest.read(guest.RECORDS / cuts.DATA)
+    require(state["previous"] == prior and data["phase"] == "Committed"
+            and data["sequence"] == state["installed"]["sequence"]
+            and not any(os.path.lexists(guest.RECORDS / name)
+                        for name in (cuts.UNDONE, HELD.name)), "undo or hold observed")
+    digest = guest.sha(json.dumps([nonce, guest.digest(guest.RECORDS / cuts.KEPT),
+                                   state["installed"], reminder_proof(nonce)],
+                                  sort_keys=True).encode())
+    return dict(boot=boot_id(), proof=digest, baseline=prior["sequence"],
+                product=cuts.product(), sequence=data["sequence"])
+
+
+def before_cleanup(pin, nonce, fd):
+    require(RESERVE.is_dir(), "reserve cleanup already finished")
+    add_reminder(nonce)
+    result = kept_proof(pin, nonce)
+    require(RESERVE.is_dir() and not cuts.changes(fd), "kept decision changed")
+    return dict(result, reserved=True)
+
+
+def after_cleanup(pin, nonce):
+    # Observe production cleanup only. Never ask for migrate-back here.
+    for _ in range(180):
+        require(not any(os.path.lexists(guest.RECORDS / name)
+                        for name in (cuts.ACTIVE, cuts.UNDONE, HELD.name))
+                and (guest.RECORDS / cuts.KEPT).is_file(), "kept decision lost")
+        if not os.path.lexists(RESERVE):
+            return dict(kept_proof(pin, nonce), cleaned=True)
+        time.sleep(1)
+    raise ValueError("reserve cleanup missing")
 
 
 def observe(person, schedule=False):
@@ -280,10 +340,18 @@ def attempt(command, identity, manifest, fields, fault):
     pin, prior, target = identity
     require(not os.path.lexists(HELD), "stale hold")
     person = "cut-" + fields["nonce"][:16]
+    if fault == "idle":
+        idle_voice()
     fixture(OLD, person, True)
     subprocess.run(command, check=True, timeout=1800, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     require(guest.committed(manifest, pin) == prior, "wrong predecessor")
+    if fault == "idle":
+        job = guest.read(guest.RECORDS / cuts.KEPT)
+        require("lampos.target.wants/lamp-voice.service" in job["baseline"]["enabled"]
+                and "lamp-voice.service" not in job["running"], "idle baseline not captured")
+        fields["idle_voice"] = True
+        fault = "unreadable"
     fixture(LIVE, person, False)
     require(present(OLD, person) and not present(LIVE, person), "forget not exercised")
     exhaust = fault in cuts.EXHAUSTION

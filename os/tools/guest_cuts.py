@@ -58,8 +58,10 @@ def cases(unsupported=False):
                         continue
                     name = f"{baseline}-{route}-{step}-{fault}"
                     yield name, (baseline, route, step, fault)
+            if not unsupported and fault == "power":
+                yield f"{baseline}-cleanup-kept-power", (baseline, "cleanup", "kept", "power")
         if not unsupported:
-            for fault in ("unreadable", "changed", "space", *EXHAUSTION):
+            for fault in ("unreadable", "changed", "space", "idle", *EXHAUSTION):
                 step = "copyback" if fault in ("changed", *EXHAUSTION) else "republished"
                 yield f"{baseline}-held-{step}-{fault}", (baseline, "held", step, fault)
 
@@ -242,7 +244,7 @@ def attempt(case, pin, nonce):
     if route == "held":
         import guest_held
         return guest_held.attempt(command, identity, manifest, fields, fault)
-    prefix, sequence = ROUTES[route]
+    prefix, sequence = ROUTES["forward" if route == "cleanup" else route]
     if prefix:
         if route == "back":
             subprocess.run(command, check=True, timeout=1800, stdout=subprocess.DEVNULL,
@@ -254,6 +256,10 @@ def attempt(case, pin, nonce):
         command = [str(entry.UPDATER), "migrate-back", "--release-sha256", pin]
     with child(command) as (proc, fd):
         stop_at(proc, fd, sequence[:sequence.index(step) + 1], identity, bool(prefix))
+        if route == "cleanup":
+            import guest_held
+            require(entry.committed(manifest, pin) == prior, "wrong kept decision")
+            fields.update(guest_held.before_cleanup(pin, nonce, fd))
         event("boundary", **fields)
         if fault == "power":
             # The host must cut VM power, never substitute a process kill.

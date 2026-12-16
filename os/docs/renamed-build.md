@@ -63,7 +63,7 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 280 cases. Run the 38 power cuts on 21233
+`python3 guest_cuts.py plan` for 284 cases. Run the 38 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
 wrappers and both gateway unit files before switching. The boundary event
 must include `both_agents=true`. Neither gateway has to be running.
@@ -113,7 +113,19 @@ For manual ISO preparation, use
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
 
-Six of the ten `held` cases run **cut only**. Each baseline exercises an unreadable
+Each baseline adds `cleanup-kept-power` immediately after its 38 power
+boundaries. Stop with `migration-kept.json` published and the
+`.migration-reserve` directory still present. Create a Schedule reminder
+before cutting power. Run only `cut` and `recover` on the same disk. A new
+boot must remove the reserve within 180 seconds, preserve the receipt,
+installed build and reminder, and keep only pai.target active. Reject active,
+held or reversed job records. Never request explicit undo on this row.
+
+The extra `held-republished-idle` row per baseline repeats the unreadable
+database fault with Voice enabled but inactive. Verify both the initial
+service state and the captured activation lists before injecting the fault.
+
+Eight of the twelve `held` cases run **cut only**. Each baseline exercises an unreadable
 live database, a source changed after CopyBack sealing and insufficient
 copy-back space (about 6 MiB available, below the 8 MiB journal minimum).
 Inject unreadable and low-space faults on the first journal open after
@@ -127,7 +139,8 @@ memory services stopped and lamp-memory.service named with a reason and
 `automatic_retry=false` in both `migration-held.json` and `migration-health`
 (exit 1). The `parts` evidence requires active lamp-voice.service, lamp-expression.service and
 lamp-body.service. The light ring runs inside Voice. Within three seconds,
-require an advancing `light/state` sequence from the same ring publisher,
+require two fresh `light/state` samples from the same ring publisher with
+increasing sequence and `at_us`, while the three service PIDs remain stable,
 even when the light is intentionally off. Relay only `boundary`, `held` and the host attestation. Keep the
 reason and private receipt local. Preserve the disk without a retry boot.
 

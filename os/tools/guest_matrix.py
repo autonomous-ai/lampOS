@@ -59,6 +59,8 @@ def recovered(pin, prior, step):
 
 def stages(case):
     _, route, _, fault = dict(cuts.cases())[case]
+    if route == "cleanup":
+        return ("cut", "recover")
     if route == "held":
         return ("cut", "recover") if fault in cuts.EXHAUSTION else ("cut",)
     return STAGES
@@ -83,6 +85,9 @@ def inside(stage, case, pin, nonce):
     require(guest.synthetic() == "lamp-f3a7", "wrong guest")
     if stage == "cut":
         cuts.attempt(case, pin, nonce)
+    elif route == "cleanup":
+        import guest_held
+        cuts.event("recover", **fields, **guest_held.after_cleanup(pin, nonce))
     elif route == "held":
         import guest_held
         guest_held.reboot(fields, baseline)
@@ -181,8 +186,23 @@ def run_row(case, pin, folder, driver, seen):
         require(host["disk"] == disk, "guest replaced")
         if stage != "cut":
             require(rows[0]["baseline"] == baseline, "different baseline")
+        if route == "cleanup":
+            row = rows[0]
+            check_product(row["product"], "candidate")
+            require(row["product"]["pending"] is False and row["baseline"] == baseline
+                    and row["sequence"] == sequence and re.fullmatch("[0-9a-f]{64}", row["proof"])
+                    and re.fullmatch("[0-9a-f]{32}", row["boot"]), "bad kept proof")
+            if stage == "cut":
+                require(row["reserved"] is True, "missed reserve window")
+                first_boot, snapshot = row["boot"], row["proof"]
+                continue
+            require(row["boot"] != first_boot and row["cleaned"] is True
+                    and row["proof"] == snapshot, "kept write or cleanup lost")
+            return dict(**fields, disk=disk, sequence=sequence, retry=False, kept=True, ok=True)
         if route == "held":
             row = rows[-1]
+            if fault == "idle":
+                require(all(r.get("idle_voice") is True for r in rows), "missing idle voice proof")
             check_product(row["product"], "legacy")
             require(all(row["parts"].get(name) is True
                         for name in ("voice", "light", "expression", "body")), "missing live part")

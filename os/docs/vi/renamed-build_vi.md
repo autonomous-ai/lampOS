@@ -65,7 +65,7 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 280 trường hợp. 38 lượt đầu ngắt điện
+`python3 guest_cuts.py plan` để liệt kê 284 trường hợp. 38 lượt đầu ngắt điện
 tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
 tệp chạy và dịch vụ gateway của cả hai trước khi chuyển, ghi
 `both_agents=true` trong sự kiện boundary. Không yêu cầu bật gateway.
@@ -111,7 +111,19 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
 
-Sáu trong mười trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
+Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 38 mốc ngắt
+điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục
+`.migration-reserve`. Tạo lời nhắc qua Schedule rồi ngắt điện. Chỉ chạy
+`cut` và `recover` trên cùng đĩa. Lần khởi động mới phải tự dọn thư mục
+trong 180 giây, giữ nguyên biên nhận, bản cài và lời nhắc. Chỉ pai.target
+hoạt động. Không chấp nhận biên nhận đang chạy, bị giữ hay đã hoàn tác.
+Không gọi hoàn tác thủ công trong lượt này.
+
+Lượt `held-republished-idle` trên mỗi bản gốc lặp lại lỗi cơ sở dữ liệu
+không đọc được với Voice đã bật nhưng đang dừng. Kiểm tra trạng thái
+ban đầu và danh sách dịch vụ trong biên nhận trước khi gây lỗi.
+
+Tám trong mười hai trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
 liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
 chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi mở nhật ký sau khi đã chặn
 ghi, cả hai dịch vụ bộ nhớ đều dừng và giao dịch vẫn ở Committed. Không
@@ -122,7 +134,8 @@ cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-hea
 (mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
 Trường `parts` phải xác nhận cả lamp-voice.service, lamp-expression.service và
 lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
-phải thấy số thứ tự `light/state` tăng từ cùng nguồn ring, kể cả khi
+hai mẫu `light/state` mới từ cùng nguồn ring phải tăng cả số thứ tự và
+`at_us`, với PID của ba dịch vụ không đổi, kể cả khi
 người dùng tắt đèn. Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
 hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
 

@@ -26,7 +26,7 @@ class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (280, 36))
+        self.assertEqual((len(rows), len(excluded)), (284, 36))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
@@ -41,8 +41,8 @@ class Cuts(unittest.TestCase):
     def test_customer_power_first(self):
         rows = list(c.cases())
         power = [row for row in rows if row[1][0] == 21233 and row[1][-1] == "power"]
-        self.assertEqual(len(power), 38)
-        self.assertEqual(rows[:38], power)
+        self.assertEqual(len(power), 39)
+        self.assertEqual(rows[:39], power)
         self.assertEqual([r[1][2] for r in power[:12]], list(c.FORWARD))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -198,7 +198,7 @@ class Cuts(unittest.TestCase):
 
     def test_held_no_retry_and_required_evidence(self):
         cases = [name for name, (_, route, _, _) in c.cases() if route == "held"]
-        self.assertEqual(len(cases), 10)
+        self.assertEqual(len(cases), 12)
         for case in cases:
             fault = dict(c.cases())[case][-1]
             expected = ("cut", "recover") if fault in c.EXHAUSTION else ("cut",)
@@ -237,27 +237,92 @@ class Cuts(unittest.TestCase):
                     self.assertFalse(result["retry"])
 
     def test_live_parts_require_advancing_ring_and_all_services(self):
-        for missing in ("voice", "light", "expression", "body", None):
+        for missing in ("voice", "light", "expression", "body", "time", "publisher", "pid", None):
             def state(args, **kwargs):
-                active = args[-1] != f"lamp-{missing}.service"
-                return subprocess.CompletedProcess(args, 0 if active else 3,
-                                                   b"active" if active else b"inactive")
+                running = args[2] != f"lamp-{missing}.service"
+                pid = 4 if missing == "pid" and called[0] >= 3 else 3
+                called[0] += 1
+                text = f"ActiveState=active\nSubState=running\nMainPID={pid}" if running else (
+                    "ActiveState=inactive\nSubState=dead\nMainPID=0")
+                return subprocess.CompletedProcess(args, 0, text)
 
-            samples = [("ring", 1), ("ring", 1 if missing == "light" else 2)]
+            called = [0]
+            samples = [("ring", 1, 10), ("other" if missing == "publisher" else "ring",
+                                         1 if missing == "light" else 2, 10 if missing == "time" else 11)]
             with patch.object(held, "light_sample", side_effect=samples), \
                     patch.object(held.time, "monotonic", side_effect=[0, 1, 4]), \
                     patch.object(held.time, "sleep"), patch.object(held.subprocess, "run", state):
-                self.assertEqual(held.live_parts(), {k: k != missing for k in ("voice", "light", "expression", "body")})
+                parts = held.live_parts()
+                self.assertEqual(all(parts.values()), missing is None)
+                if missing in ("time", "publisher"):
+                    self.assertFalse(parts["light"])
+
+    def test_enabled_but_idle_voice(self):
+        for enabled, active, pid, ok in ((b"enabled", b"inactive", b"0", True),
+                                         (b"disabled", b"inactive", b"0", False),
+                                         (b"enabled", b"active", b"0", False),
+                                         (b"enabled", b"inactive", b"5", False)):
+            with patch.object(faults, "command", side_effect=[
+                    enabled, b"ActiveState=" + active + b"\nMainPID=" + pid]):
+                if ok:
+                    held.idle_voice()
+                else:
+                    with self.assertRaises(ValueError):
+                        held.idle_voice()
+
+    def test_kept_cleanup_no_restore_or_retry(self):
+        case = "21233-cleanup-kept-power"
+        self.assertEqual(matrix.stages(case), ("cut", "recover"))
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            cut = stage == "cut"
+            row = dict(event="boundary" if cut else "recover", baseline=21233, sequence=21609,
+                       both_agents=True, reserved=bad != "reserve", cleaned=bad != "cleanup",
+                       proof=PIN if cut or bad != "write" else DISK,
+                       boot=NONCE if cut or bad == "boot" else "b"*32,
+                       product=dict(legacy="inactive", candidate="active", pending=bad == "pending"))
+            host = dict(event="host", stage=stage, fresh=True, power_cut=cut, disk=DISK, offline=True)
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(name, pin, nonce)))
+                           + "\n" for item in (row, host))
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for bad in ("reserve", "cleanup", "write", "boot", "pending", None):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                if bad:
+                    with self.assertRaises(ValueError):
+                        matrix.run_row(case, PIN, path, "driver", set())
+                else:
+                    result = matrix.run_row(case, PIN, path, "driver", set())
+                    self.assertTrue(result["kept"])
+                    self.assertFalse(result["retry"])
+
+    def test_cleanup_observer_rejects_undo(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(held, "RESERVE", Path(tmp) / "reserve"), \
+                patch.object(held, "kept_proof", return_value={}), patch.object(c.entry, "restore") as undo:
+            (Path(tmp) / c.KEPT).touch()
+            with self.assertRaises(ValueError):
+                held.before_cleanup(PIN, NONCE, 1)
+            self.assertTrue(held.after_cleanup(PIN, NONCE)["cleaned"])
+            for name in (c.ACTIVE, c.UNDONE, held.HELD.name):
+                marker = Path(tmp) / name
+                marker.touch()
+                with self.assertRaises(ValueError):
+                    held.after_cleanup(PIN, NONCE)
+                marker.unlink()
+            undo.assert_not_called()
 
     def test_light_sample_off_is_valid_but_stale_is_not(self):
         header = dict(topic="light/state", source="ring", kind="latest", enc="json",
-                      seq=1, boot="publisher", at_unix_ms=1000)
+                      seq=1, boot="publisher", at_unix_ms=1000, at_us=33,
+                      type="lamp_msgs/Light", expires_ms=3000)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "latest"
             path.write_text(json.dumps(header) + "\n" + json.dumps(dict(on=False, colour="warm", level=1)))
             with patch.object(held, "Path", return_value=path), \
                     patch.object(held.time, "time_ns", side_effect=[2000000000, 4001000000]):
-                self.assertEqual(held.light_sample(), ("publisher", 1))
+                self.assertEqual(held.light_sample(), ("publisher", 1, 33))
                 with self.assertRaises(ValueError):
                     held.light_sample()
 
