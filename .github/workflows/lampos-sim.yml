@@ -4,13 +4,13 @@ name: lampOS virtual lamp
 # on the pull requests that could change what a program sees (the first builder's list, #6059
 # 12:14 GMT+7: sim, body, control, skills, the SDKs, the control doc and schema, the model, the two
 # tools; a change elsewhere is the ARM64 and clippy runs', not this one's): the real
-# lamp-control and lamp-body run unchanged on lamp-sim's simulated servos, ring
+# pai-control and pai-body run unchanged on pai-sim's simulated servos, ring
 # and voice, and the JS SDK's tour, a Python SDK round trip and every SDK
 # example (conformance/examples.js --sim) run against them, with no special
 # mode in any SDK (tools/lamp-sim-check.sh and tools/lamp-sim-conformance.sh). Release binaries:
 # the timings the conformance looks at are the body's, not a debug build's.
-# Linux only (the real lamp-body runs there only). No camera, no microphone,
-# no ffmpeg: lamp-sim opens neither unless asked.
+# Linux only (the real pai-body runs there only). No camera, no microphone,
+# no ffmpeg: pai-sim opens neither unless asked.
 on:
   pull_request:
     branches: [lamp-voice, main]
@@ -145,20 +145,20 @@ jobs:
       - name: every SDK example against the virtual lamp
         run: bash os/tools/lamp-sim-conformance.sh "$GITHUB_WORKSPACE/os/target/release"
 
-  # lamp-sim's own side on macOS arm64 (sim-3-P2, the first builder on #6811, 13 Nov 18:15): it
-  # builds, is clippy-clean under macOS's cfg, and its tests pass there; lamp-body's too; and the whole lamp
-  # runs, the real lamp-body on lamp-sim's pty (no SDK tour here yet).
+  # pai-sim's own side on macOS arm64 (sim-3-P2, the first builder on #6811, 13 Nov 18:15): it
+  # builds, is clippy-clean under macOS's cfg, and its tests pass there; pai-body's too; and the whole lamp
+  # runs, the real pai-body on pai-sim's pty (no SDK tour here yet).
   # Free on this public repository.
-  # 45 minutes, not 30 (#7193): with lamp-voice's clippy and tests in it the job takes 22 to 25, and a
+  # 45 minutes, not 30 (#7193): with pai-voice's clippy and tests in it the job takes 22 to 25, and a
   # runner half as slow again ran train 953 into the limit with every finished step green.
   # 60, not 45 (#9674, 9 Dec): the job now takes 32 with every step green (run 48275456620, the first after
-  # #9953), most of it one compile of lamp-voice's lib tests (13 min 21 s). The slowest of each step in the ten
-  # runs since 8 Dec 17:34 (that compile 1488 s, lamp-voice's clippy 624 s, the build 347 s) put that run at about 48.
+  # #9953), most of it one compile of pai-voice's lib tests (13 min 21 s). The slowest of each step in the ten
+  # runs since 8 Dec 17:34 (that compile 1488 s, pai-voice's clippy 624 s, the build 347 s) put that run at about 48.
   # 18 Nov (the lead, V2 on #7570 20:09: "a queued or stuck one never holds a train"): it runs after a merge, on
-  # lamp-voice's push, and by hand, never on a pull request, a train's included. The org's macOS runners were full of
+  # pai-voice's push, and by hand, never on a pull request, a train's included. The org's macOS runners were full of
   # PR runs and train 1044 waited 50 min for one. A failure here is reported on the Queue and fixed after.
   sim-macos:
-    name: lampOS virtual lamp — lamp-sim builds and tests on macOS arm64
+    name: lampOS virtual lamp — pai-sim builds and tests on macOS arm64
     if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 60
@@ -176,18 +176,18 @@ jobs:
             ~/.cargo/git
           key: lampos-sim-macos-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-macos-registry-
-      - name: build lamp-sim and the parts it starts
+      - name: build pai-sim and the parts it starts
         working-directory: os
         run: cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge
-      - name: clippy for lamp-sim under macOS's cfg
+      - name: clippy for pai-sim under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-sim --all-targets -- -D warnings
-      # lamp-body on macOS, while ten makes its runtime portable (#6931 and after; ten's ask on #6931): clippy
+      # pai-body on macOS, while ten makes its runtime portable (#6931 and after; ten's ask on #6931): clippy
       # under macOS's cfg and its tests, so a change to crates/body that breaks the Mac shows here first.
-      - name: clippy for lamp-body under macOS's cfg
+      - name: clippy for pai-body under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-body --all-targets -- -D warnings
-      - name: lamp-body's tests
+      - name: pai-body's tests
         working-directory: os
         run: cargo test --locked -p pai-body
       # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
@@ -197,21 +197,21 @@ jobs:
       - name: lamp-bridge's tests
         working-directory: os
         run: cargo test --locked -p lamp-bridge
-      # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
+      # pai-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
-      - name: clippy for lamp-audio under macOS's cfg
+      - name: clippy for pai-audio under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-audio --all-targets -- -D warnings
-      - name: lamp-audio's lib tests
+      - name: pai-audio's lib tests
         working-directory: os
         run: cargo test --locked -p pai-audio --lib
-      # lamp-voice under macOS's cfg (step 3, C2: the capture and speaker workers, with `bus:` devices, build off
+      # pai-voice under macOS's cfg (step 3, C2: the capture and speaker workers, with `bus:` devices, build off
       # Linux; the ALSA arms are cfg(linux)): clippy, and the lib tests of the two modules C2 made portable.
-      - name: clippy for lamp-voice under macOS's cfg
+      - name: clippy for pai-voice under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-voice --all-targets -- -D warnings
-      - name: lamp-voice's bus speaker and worker tests
+      - name: pai-voice's bus speaker and worker tests
         working-directory: os
         run: |
           cargo test --locked -p pai-voice --lib bus_speaker::
@@ -223,21 +223,21 @@ jobs:
       # The chunk test is ignored on a Mac (its worker ended early once on this runner, reason unknown). This
       # step runs it anyway, and never blocks: a failure prints why the worker ended (the test's join), so a
       # runner fault can be told from a fault in the speaker loop. Read it, then decide; C5b follow-up.
-      - name: lamp-voice's speaker chunk test, ignored on a Mac (reads only)
+      - name: pai-voice's speaker chunk test, ignored on a Mac (reads only)
         continue-on-error: true
         working-directory: os
         run: |
           cargo test --locked -p pai-voice --lib speaker_chunk_tests:: -- --ignored --nocapture
-      - name: lamp-sim's tests
+      - name: pai-sim's tests
         working-directory: os
         run: |
           cargo test --locked -p pai-sim
-      # lamp-voice on a Mac (step 3, C5a): `directed-fixture` is the one voice entry a Mac has, and off Linux it takes
+      # pai-voice on a Mac (step 3, C5a): `directed-fixture` is the one voice entry a Mac has, and off Linux it takes
       # NO host sound: the microphone must be `silent` (zeros, no bus, no card) and the speaker `bus:speaker1`; any
       # other microphone or speaker is refused by name before a worker, a folder or a signal handler exists. This
       # step proves exactly that, four ways, with no lamp and no sockets. It does NOT prove a start: run 4 of the
       # first attempt reached `listening_ready` on a Mac and then ended on a reference fault (C5b).
-      - name: lamp-voice's directed-fixture takes no host sound on a Mac
+      - name: pai-voice's directed-fixture takes no host sound on a Mac
         working-directory: os
         run: |
           cargo build --locked -p pai-voice
@@ -246,38 +246,38 @@ jobs:
           zeros=0000000000000000000000000000000000000000000000000000000000000000
           for flags in "--microphone-device bus:mic1 --speaker-device bus:speaker1" "--speaker-device bus:speaker1" "--microphone-device silent" "--microphone-device silent --speaker-device default"; do
             # shellcheck disable=SC2086
-            if target/debug/lamp-voice directed-fixture "$root/reply.wav" "$zeros" 3 "$root/refused" --diagnostics $flags > "$root/refused.out" 2> "$root/refused.err"; then
+            if target/debug/pai-voice directed-fixture "$root/reply.wav" "$zeros" 3 "$root/refused" --diagnostics $flags > "$root/refused.out" 2> "$root/refused.err"; then
               echo "a host sound was not refused: $flags"; cat "$root/refused.err"; exit 1
             fi
             grep -q "off Linux, directed-fixture takes only" "$root/refused.err" || { echo "wrong refusal for: $flags"; cat "$root/refused.err"; exit 1; }
             [ ! -e "$root/refused" ] || { echo "a refused run made its output folder: $flags"; exit 1; }
             echo "refused: $flags: $(cat "$root/refused.err")"
           done
-      # lamp-voice STARTS on a Mac (step 3, C5b): the C5a step above proves the refusals; this one runs the start the
-      # first attempt's run 4 made: lamp-sim --controls (the bus and lamp-controls' no-slide state), then
+      # pai-voice STARTS on a Mac (step 3, C5b): the C5a step above proves the refusals; this one runs the start the
+      # first attempt's run 4 made: pai-sim --controls (the bus and pai-controls' no-slide state), then
       # `directed-fixture` with the silent microphone and `bus:speaker1`, the real privacy gate
-      # (`LAMP_PRIVACY_CONTROLS=no-slide`) and the software mute's record. It passes on `listening_ready` AND exit 0.
+      # (`PAI_PRIVACY_CONTROLS=no-slide`) and the software mute's record. It passes on `listening_ready` AND exit 0.
       # Run 4 reached `listening_ready` and then ended on a reference fault (F1: on a macOS runner the speaker's
       # 2 ms sleep came back after ~10 ms, so one block a pass could not keep its queue, #7443); a software queue is
       # now written two blocks ahead and up to two a pass (#7434), and the start works. With F4 (#7486: the bus's
       # clock id on a Mac is `kern.bootsessionuuid`, one read for the bus and Controls) the privacy gate judges the
       # Controls state by CLOCK_MONOTONIC, not the wall clock a slow runner outran. 18 Nov (#7657 made it block): it
       # still ends "privacy switch unreadable: physical privacy closed or lost freshness" on a slow runner, after
-      # `listening_ready`, because lamp-controls' loop didn't run for 134 ms, past the privacy reading's 50 ms
-      # (lamp-voice at 1069d04a6 and train 1034, 11:4x). #7675: The gap ride (#2602) rides a stall under a second, but only in a `serve` run
+      # `listening_ready`, because pai-controls' loop didn't run for 134 ms, past the privacy reading's 50 ms
+      # (pai-voice at 1069d04a6 and train 1034, 11:4x). #7675: The gap ride (#2602) rides a stall under a second, but only in a `serve` run
       # (`GapRide::new(.. && lifetime.continuous())`); this step's directed-fixture run is finite, so the ride is inert
       # here: run 44292874929 (18 Nov 12:05Z) ended the same way, with no `privacy_gap` row. It stays non-blocking until the
       # sim's loop keeps its 50 ms or the step runs the voice as a service.
       # If it fails it prints what the fault was (the journal's `reference_fault` row with every timestamp turned into an age before
-      # the fault). Cleanup (F3): only the pids this step started; the sim's children (lamp-controls) outlive
+      # the fault). Cleanup (F3): only the pids this step started; the sim's children (pai-controls) outlive
       # `kill` by about a second and still write, so wait for the sim, poll up to 5 s for its sockets to go, and retry
       # the `rm -rf`; the step's exit is the voice's result, never the `rm`'s.
-      - name: lamp-voice starts on a Mac with no host sound and the no-slide gate
+      - name: pai-voice starts on a Mac with no host sound and the no-slide gate
         continue-on-error: true # until a runner's stall can't end the privacy reading (#7657, 18 Nov)
         working-directory: os
         run: |
           cargo build --locked -p pai-voice -p pai-controls
-          # Under $HOME/.lampsim, as the whole-lamp step puts its folder: lamp-body refuses a lock folder under /tmp
+          # Under $HOME/.lampsim, as the whole-lamp step puts its folder: pai-body refuses a lock folder under /tmp
           # on macOS (mode 1777, writable by others), and the runner's home is short enough for a socket's path.
           mkdir -p -m 700 "$HOME/.lampsim"
           root="$HOME/.lampsim/c5-$$"; mkdir -p -m 700 "$root" "$root/priv"
@@ -308,15 +308,15 @@ jobs:
           w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * 0.05))) for i in range(24000))); w.close()
           PY
           sha=$(shasum -a 256 "$root/reply.wav" | cut -d' ' -f1)
-          LAMP_SIM_SPEAKER=silent target/debug/lamp-sim run "$root/sim" --bin-dir target/debug --controls --listen 127.0.0.1:7798 > "$root/sim.log" 2>&1 &
+          PAI_SIM_SPEAKER=silent target/debug/pai-sim run "$root/sim" --bin-dir target/debug --controls --listen 127.0.0.1:7798 > "$root/sim.log" 2>&1 &
           sim=$!
-          for i in $(seq 1 60); do grep -q 'lamp-sim: up on' "$root/sim.log" && break; sleep 0.5; done
-          grep -q 'lamp-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
+          for i in $(seq 1 60); do grep -q 'pai-sim: up on' "$root/sim.log" && break; sleep 0.5; done
+          grep -q 'pai-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
           sleep 3
-          # No LAMP_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
+          # No PAI_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
           # fixture form refuses ("invalid camera context arguments", run 3).
-          LAMP_BUS_ROOT="$root/sim/bus" LAMP_PRIVACY_CONTROLS=no-slide \
-            target/debug/lamp-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \
+          PAI_BUS_ROOT="$root/sim/bus" PAI_PRIVACY_CONTROLS=no-slide \
+            target/debug/pai-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \
             --microphone-device silent --speaker-device bus:speaker1 --controls-mute "$root/priv/mute" \
             > "$root/voice.out" 2> "$root/voice.err" &
           voice=$!
@@ -348,20 +348,20 @@ jobs:
           PY
             exit 1
           fi
-      # The whole lamp on macOS, the real lamp-body on lamp-sim's pty (ten's portable body, #6965; the bus's
+      # The whole lamp on macOS, the real pai-body on pai-sim's pty (ten's portable body, #6965; the bus's
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).
       - name: the whole lamp runs on macOS with the real body
         working-directory: os
         run: |
           dir="$HOME/.lampsim/ci"; mkdir -p -m 700 "$HOME/.lampsim"
-          LAMP_SIM_SPEAKER=silent target/debug/lamp-sim run "$dir" --bin-dir target/debug --listen 127.0.0.1:7799 > sim.log 2>&1 &
+          PAI_SIM_SPEAKER=silent target/debug/pai-sim run "$dir" --bin-dir target/debug --listen 127.0.0.1:7799 > sim.log 2>&1 &
           sim=$!
-          for i in $(seq 1 60); do grep -q 'lamp-sim: up on' sim.log && break; sleep 0.5; done
-          grep -q 'lamp-sim: up on' sim.log || { cat sim.log; exit 1; }
+          for i in $(seq 1 60); do grep -q 'pai-sim: up on' sim.log && break; sleep 0.5; done
+          grep -q 'pai-sim: up on' sim.log || { cat sim.log; exit 1; }
           sleep 20
-          kill -0 "$sim" || { echo "lamp-sim ended"; cat sim.log; exit 1; }
-          grep -q 'lamp-body: it may stand' sim.log || { echo "the body never said it may stand"; cat sim.log; exit 1; }
-          if grep -q 'lamp-body started again\|lamp-body ended' sim.log; then cat sim.log; exit 1; fi
+          kill -0 "$sim" || { echo "pai-sim ended"; cat sim.log; exit 1; }
+          grep -q 'pai-body: it may stand' sim.log || { echo "the body never said it may stand"; cat sim.log; exit 1; }
+          if grep -q 'pai-body started again\|pai-body ended' sim.log; then cat sim.log; exit 1; fi
           kill "$sim"; wait "$sim" || true
           tail -n 20 sim.log

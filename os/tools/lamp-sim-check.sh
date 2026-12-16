@@ -1,10 +1,10 @@
 #!/bin/bash
 # lamp-sim-check.sh BIN_DIR: the SDKs against the virtual lamp, with no special
-# mode. Starts `lamp-sim run` from BIN_DIR (lamp-sim, lamp-body, lamp-control),
+# mode. Starts `pai-sim run` from BIN_DIR (pai-sim, pai-body, pai-control),
 # pairs the Python SDK's CLI and the JS SDK with it, runs the JS SDK's tour
 # (every kind of call, unchanged) and a Python SDK round trip, then ends the
 # lamp and checks that no part of it is left running. Linux only (the real
-# lamp-body runs there only). Exit 0 when all of it held.
+# pai-body runs there only). Exit 0 when all of it held.
 #   needs: python3 with the lampos SDK on PYTHONPATH (crates/tasks/script-helper/src), node.
 set -u
 BIN=${1:?usage: lamp-sim-check.sh BIN_DIR}
@@ -14,7 +14,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 # A free port from the kernel unless LAMP_SIM_CHECK_PORT names one, so two runs
 # on one machine do not collide (python3 is needed anyway).
 PORT=${LAMP_SIM_CHECK_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
-# Short and private (socket paths hold 103 bytes; lamp-body wants a private
+# Short and private (socket paths hold 103 bytes; pai-body wants a private
 # folder outside any world-writable one).
 DIR=$HOME/.lampsim-check-$$
 HOMEDIR=$DIR/home
@@ -23,14 +23,14 @@ kill_lamp() { [ -n "${SIM:-}" ] && kill "$SIM" 2>/dev/null; sleep 2; }
 mkdir -p "$HOMEDIR" && chmod 700 "$DIR" || exit 2
 trap 'kill_lamp; rm -rf "$DIR"' EXIT
 
-"$BIN/lamp-sim" run "$DIR/lamp" --bin-dir "$BIN" --listen 127.0.0.1:$PORT > "$DIR/run.log" 2>&1 &
+"$BIN/pai-sim" run "$DIR/lamp" --bin-dir "$BIN" --listen 127.0.0.1:$PORT > "$DIR/run.log" 2>&1 &
 SIM=$!
 for _ in $(seq 1 50); do [ -S "$DIR/lamp/a.sock" ] && break; sleep 0.2; done
 [ -S "$DIR/lamp/a.sock" ] || fail "the lamp did not come up ($(tail -n 2 "$DIR/run.log"))"
 sleep 2
 
 export LAMPOS_HOME=$HOMEDIR PYTHONPATH="$HERE/crates/tasks/script-helper/src:${PYTHONPATH:-}"
-code_json=$("$BIN/lamp-sim" code "$DIR/lamp" --grants body,light,speak,look,hear,air) || fail "no pairing code"
+code_json=$("$BIN/pai-sim" code "$DIR/lamp" --grants body,light,speak,look,hear,air) || fail "no pairing code"
 code=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["code"])')
 pin=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["pin"])')
 python3 -m lampos.cli pair "$code" --pin "$pin" --host 127.0.0.1 --port $PORT > "$DIR/pair.log" 2>&1 \
