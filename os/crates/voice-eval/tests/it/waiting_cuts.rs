@@ -36,6 +36,19 @@ fn counts(run: &Value, route: &str) -> Value {
 }
 
 #[test]
+fn the_installed_and_recorded_journals_give_the_same_report() {
+    let recorded = journal();
+    let installed = recorded
+        .replace("lamp-voice", "pai-voice")
+        .replace("LAMP_VOICE_ROUTE", "PAI_VOICE_ROUTE");
+    let sessions = sessions();
+    let report = |text: &str| {
+        waiting_cuts::report(&waiting_cuts::count(text, &sessions, None, None), "fixture")
+    };
+    assert_eq!(report(&installed), report(&recorded));
+}
+
+#[test]
 fn both_routes_count_every_wait_cut_stop_and_time() {
     let report = waiting_cuts::report(
         &waiting_cuts::count(&journal(), &sessions(), None, None),
