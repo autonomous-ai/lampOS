@@ -392,9 +392,9 @@ beside `--faces-model PATH` it comes by path, for development.
   once the Store's fetch ends, or a retry) nor its run ever makes a look
   wait: a look that comes while it holds the NPU (about 9 ms each 2 s) is
   answered `busy` and made on the CPU, as behind Light-ASD.
-  It waits for the NPU there, behind a Light-ASD encoder's run (about
-  0.3 s), within the eyes' 400 ms; the watchdog keeps its own clock for
-  it.
+  It waits for the NPU there, behind a Light-ASD encoder's run (354 ms at
+  p50, 397 ms at most, below), within the eyes' 900 ms
+  (`npu::EXPRESSION_WAIT`); the watchdog keeps its own clock for it.
 - **Until the Store has it**, the op is answered `unavailable` (the fetch
   waits and tries again as the others do), and the eyes' read is Blendshape
   V2's alone, as before: nothing about the mood falls back to the CPU.

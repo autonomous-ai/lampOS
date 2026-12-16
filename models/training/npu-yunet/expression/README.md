@@ -33,8 +33,9 @@ The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expressi
     the lamp's loader refuses the per-channel quantisation that would fix it.
   - the 112 conversions: the model was trained at 224, and fed 112 the float model itself drops (happy 61%,
     sad 46%).
-- **Not measured on a lamp** when this was recorded; the vision evals' `models/npu-expression/pack/` is a
-  `run_on_lamp.sh` timing pack (three RAF-DB test faces, the float model's logits).
+- **Timed on lamp-6baf** (`vpm_run`, 200 runs, 15 Dec, with the vision evals' `models/npu-expression/pack/`, a
+  `run_on_lamp.sh` timing pack of three RAF-DB test faces and the float model's logits): 8.58 ms at p50 and
+  10.82 ms at p95 (eyes.md, "The mood"). Its lamp check on lamp-9e5f, the test lamp since 16 Dec, is to come.
 
 The calibration and test faces came from RAF-DB (dataset photos, not anyone at a lamp); only their 224 px u8
 inputs went to the x86-64 host, and they were deleted there afterwards. The input maker, the pack and the full
