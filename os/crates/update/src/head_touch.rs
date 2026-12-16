@@ -378,11 +378,17 @@ fn no_mode_overrides(
         "usr/lib/systemd/system",
         "lib/systemd/system",
     ] {
-        for folder in [
+        let mut folders = vec![
             "service.d".to_owned(),
             layout.prefix.to_owned(),
             format!("{name}.d"),
-        ] {
+        ];
+        // systemd loads alias drop-ins too. Check even before the graph
+        // installs its aliases. Legacy captures still read only old names.
+        if let Some(part) = name.strip_prefix("pai-") {
+            folders.extend([ORIGINAL.prefix.to_owned(), format!("lamp-{part}.d")]);
+        }
+        for folder in folders {
             let entries = match inputs.entries(&root.join(base).join(&folder))? {
                 Some(entries) => entries,
                 None => continue,
@@ -944,7 +950,17 @@ mod tests {
             )
         };
         check().unwrap();
+        fs::create_dir_all(&units).unwrap();
+        fs::write(
+            units.join("pai-voice.service"),
+            include_str!("../../../deploy/product/pai-voice.service"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("pai-voice.service", units.join("lamp-voice.service")).unwrap();
+        check().unwrap();
         for dir in [
+            "lamp-voice.service.d",
+            "lamp-.service.d",
             "pai-.service.d",
             "pai-body.service.d",
             "pai-voice.service.d",
