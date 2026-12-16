@@ -605,6 +605,7 @@ class FakeLamp:
         self.app_settings: dict[str, Any] = dict(app_settings or {})
         self.app_phrases: dict[int, list[str]] = {}
         self.app_took_turns: list[str] = []
+        self._turns_asked: set[str] = set()  # the turns `trigger()` named, until an app took them
         self.panel_rate_s = panel_rate_s
         self.app_panel: dict[str, Any] | None = None
         self._panel_rev = 0
@@ -1739,8 +1740,12 @@ class FakeLamp:
         elif op == "app.answer":
             await self._app_answer(ws, request)
         elif op == "app.took":
-            self.app_took_turns.append(request["turn"])
-            await self._ok(ws, id_)
+            # As the lamp: a turn no trigger named, or taken already, is ok with taken false (app-tools.md).
+            taken = request["turn"] in self._turns_asked
+            if taken:
+                self._turns_asked.discard(request["turn"])
+                self.app_took_turns.append(request["turn"])
+            await self._ok(ws, id_, taken=taken)
         elif op == "app.settings.get":
             await self._ok(ws, id_, settings=dict(self.app_settings))
         else:
@@ -1869,6 +1874,7 @@ class FakeLamp:
     async def trigger(self, trigger: str, phrase: str, turn: str = "turn-1") -> None:
         """A trigger of the app's manifest matched `phrase`: `app.trigger` with its name and a `turn` to `took`,
         whether or not the app ever called `listen_for`."""
+        self._turns_asked.add(turn)
         await self._tell_apps("app.trigger", trigger=trigger, phrase=phrase, turn=turn)
 
     async def set_app_setting(self, **changed: Any) -> None:

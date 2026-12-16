@@ -11,6 +11,9 @@ esac
 name=lamp-sim-$platform
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/made/$name" "$work/fake"
+# The folders above the test's HOME are /tmp's: stat says they are private, unless a test says otherwise ($work/fake/mode).
+printf '700 %s\n' "$(id -u)" > "$work/fake/mode"
+printf '#!/bin/sh\ncat "%s"\n' "$work/fake/mode" > "$work/bin/stat"; chmod +x "$work/bin/stat"
 printf '#!/bin/sh\necho "given $*"\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/lamp-sim"
 chmod +x "$work/made/$name/lamp-sim"
 cat > "$work/bin/curl" <<'CURL'
@@ -210,6 +213,15 @@ chmod +x "$work/linux/"* "$work/made/lamp-sim-linux-x64/lamp-ears"
 said=$(PATH="$work/linux:$PATH" fetch good) && fail "missing ALSA" "$said"
 case $said in *"missing libasound.so.2"*"libasound2"*) ;; *) fail "ALSA hint" "$said" ;; esac
 rm "$work/made/lamp-sim-linux-x64/lamp-ears"
+# Folders others can write are said before anything is downloaded, with a fix to paste.
+if [ "$(uname -s)" = Linux ]; then
+  printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
+  printf '775 %s\n' "$(id -u)" > "$work/fake/mode"
+  said=$(fetch good) && fail "a lamp was started under a folder others can write" "$said"
+  case $said in *"Fix it with: chmod go-w "*) ;; *) fail "the folder's fix" "$said" ;; esac
+  case $said in *"ran the bundle"*) fail "it downloaded first" "$said" ;; esac
+  printf '700 %s\n' "$(id -u)" > "$work/fake/mode"
+fi
 # A computer with no bundle is told in one line what to run instead (the one-liner is all it has).
 mkdir "$work/other"
 printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/other/uname"

@@ -45,6 +45,7 @@ def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     assert code == 2
     assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
     assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
+    assert err.index("pai sim") < err.index("pai hello lamp-1a2b.local")  # no robot of your own comes first
     assert "export ROBOT" not in out + err  # start.sh pastes that line: never for an unnamed lamp
     assert nods(bridge) == []
     code, out, _ = run_cli(capsys, "hello", "--json")
@@ -78,6 +79,7 @@ def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     code, _, err = run_cli(capsys, "hello")
     assert code == 2
     assert "2 robots here, so none was moved: lamp-1a2b.local" in err and "pai hello lamp-xxxx" in err
+    assert err.index("pai sim") < err.index("pai hello lamp-xxxx")  # no robot of your own comes first
     assert nods(bridge) == []
 
 

@@ -585,3 +585,14 @@ def test_deploying_an_apps_folder_says_the_simulator_runs_no_apps_and_sends_noth
     assert err.count("\n") == 1, err
     assert "runs no apps" in err and "lamp app push" in err and "FakeLamp" in err
     assert "my-app" not in apps.files
+
+
+def test_a_program_is_named_with_an_underscore_or_a_dash_alike(apps, bridge, conn, tmp_path):
+    # pai deploy build_light.py makes build-light; pai logs build_light finds it all the same.
+    (tmp_path / "build_light.py").write_text("pass\n")
+    assert conn.deploy(tmp_path / "build_light.py")["name"] == "build-light"
+    for typed in ("build_light", "build-light", "Build_Light"):
+        with conn.logs(typed) as lines:
+            assert next(lines)["line"] == "started, pid 4242", typed
+    conn.stop_app("build_light")
+    conn.remove_app("build_light")
