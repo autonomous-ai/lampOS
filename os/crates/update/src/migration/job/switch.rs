@@ -20,7 +20,7 @@ use std::{
 pub(in crate::migration) const ACTIVE: &str = "migration-active.json";
 pub(in crate::migration) const HELD: &str = "migration-held.json";
 const KEPT: &str = "migration-kept.json";
-const MAX: u64 = 32 * 1024 * 1024;
+pub(super) const MAX: u64 = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 enum Phase {
@@ -57,6 +57,7 @@ fn record(records: &Records, name: &str) -> PathBuf {
 }
 
 fn finish(records: &Records, name: &str) -> Result<(), String> {
+    super::reserve::release(records.folder())?;
     fs::rename(record(records, ACTIVE), record(records, name))
         .and_then(|()| records::sync_folder(records.folder()))
         .map_err(|_| "cannot persist migration outcome".into())
@@ -123,6 +124,7 @@ impl Job {
         if self.running != starts::capture(&self.baseline.independent(), manager)? {
             return Err("activation changed while staging".into());
         }
+        super::reserve::prepare(root, records.folder())?;
         self.parents.create(root)?;
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
@@ -176,6 +178,7 @@ impl Job {
         if super::absent(&record(records, ACTIVE)) {
             return Err(why);
         }
+        super::reserve::release(records.folder())?;
         self.failure = Some(why.clone());
         if self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok() {
             // Once isolation starts, a cut must not resume normal copy-back.
@@ -410,8 +413,15 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
         transaction::completed(&config.root, build.sequence, true)?;
         // An optional reversal must not stop a serving product if staging
         // cannot fit. Capacity is checked again after the writer fence.
-        transaction::preflight_reverse(&config.root, build.sequence)?;
-        transaction::publish(&kept, &active)?;
+        super::reserve::prepare(&config.root, records.folder())?;
+        if let Err(why) = transaction::preflight_reverse(&config.root, build.sequence)
+            .and_then(|()| transaction::publish(&kept, &active))
+        {
+            if super::absent(&active) {
+                super::reserve::release(records.folder())?;
+            }
+            return Err(why);
+        }
     }
     // A manually requested undo can start after normal maintenance resumed.
     // Re-enter the guarded daemon before touching either generation.

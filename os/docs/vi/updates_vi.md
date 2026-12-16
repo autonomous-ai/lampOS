@@ -294,6 +294,13 @@ kích hoạt chỉ đổi tên. Tác vụ kiểm tra cả trạng thái chạy v
 kiểm tra sức khỏe trong tối đa hai phút. Chỉ các cổng đã chạy mới cần có
 tiến trình và điểm cuối sẵn sàng.
 
+Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
+biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
+systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi
+động lại tiến trình bảo vệ khi hết chỗ. Phần dự trữ vẫn còn nếu tác vụ bị
+gián đoạn. Tác vụ giải phóng phần này khi hoàn tất hoặc khi hoàn tác lỗi,
+trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
+
 Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng sao chép ngược trước
 khi dừng sản phẩm và kiểm tra lại khi đã chặn ghi. Nếu hoàn tác lỗi sau
 khi xác nhận chuyển đổi, tác vụ lưu quyết định cách ly, khôi phục nhóm dịch

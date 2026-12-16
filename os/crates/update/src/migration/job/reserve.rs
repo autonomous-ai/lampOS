@@ -1,0 +1,131 @@
+//! Emergency space on the product volume. Keep this across a process cut:
+//! an abandoned recovery must also be able to write its isolation decision.
+use crate::records;
+use std::{
+    fs,
+    io::{self, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::Path,
+};
+
+const DIR: &str = ".migration-reserve";
+const INODES: usize = 256;
+// One replacement job receipt at the size limit, plus the account files,
+// systemd conditions, directories and state needed to reopen the product.
+const BYTES: usize = super::switch::MAX as usize + 16 * 1024 * 1024;
+const BAD: &str = "cannot reserve migration recovery space";
+
+fn owned(folder: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(folder.join(DIR)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Ok(m) if m.is_dir() && m.mode() & 0o077 == 0 && m.uid() == fs::metadata(folder)?.uid() => {
+            Ok(true)
+        }
+        _ => Err(io::Error::other(BAD)),
+    }
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(m) if m.is_file() && m.nlink() == 1 => fs::remove_file(path),
+        _ => Err(io::Error::other(BAD)),
+    }
+}
+
+// The guard may need a temporary file before the job can reacquire the lock.
+pub(super) fn bootstrap(folder: &Path) -> io::Result<()> {
+    if owned(folder)? {
+        remove(&folder.join(DIR).join("guard"))?;
+    }
+    Ok(())
+}
+
+fn clear(folder: &Path) -> io::Result<()> {
+    if !owned(folder)? {
+        return Ok(());
+    }
+    let dir = folder.join(DIR);
+    remove(&dir.join("blocks"))?;
+    remove(&dir.join("guard"))?;
+    for n in 0..INODES {
+        remove(&dir.join(n.to_string()))?;
+    }
+    fs::remove_dir(&dir)?;
+    records::sync_folder(folder)
+}
+
+pub(super) fn release(folder: &Path) -> Result<(), String> {
+    clear(folder).map_err(|_| BAD.into())
+}
+
+pub(super) fn prepare(root: &Path, folder: &Path) -> Result<(), String> {
+    let volume = fs::metadata(folder).map_err(|_| BAD)?.dev();
+    for path in ["etc", "etc/systemd/system", "var/lib"] {
+        if !fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_dir() && m.dev() == volume) {
+            return Err(BAD.into());
+        }
+    }
+    // Only under the updater lock, before stopping anything. Reclaim an
+    // interrupted allocation with exactly the reserved names.
+    release(folder)?;
+    let dir = folder.join(DIR);
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|_| BAD)?;
+    let allocate = || -> io::Result<()> {
+        let create = |name: &str| {
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(dir.join(name))
+        };
+        for n in 0..INODES {
+            create(&n.to_string())?;
+        }
+        let mut guard = create("guard")?;
+        guard.write_all(&[0; 8192])?;
+        guard.sync_all()?;
+        let mut file = create("blocks")?;
+        let chunk = vec![0u8; 1024 * 1024];
+        for _ in 0..BYTES / chunk.len() {
+            file.write_all(&chunk)?;
+        }
+        file.sync_all()?;
+        if file.metadata()?.blocks() * 512 < BYTES as u64 {
+            return Err(io::Error::other(BAD));
+        }
+        records::sync_folder(&dir)?;
+        records::sync_folder(folder)
+    };
+    if allocate().is_err() {
+        release(folder)?;
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn durable_blocks_and_inodes_remain_available_after_guard_restart() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let folder = root.join("var/lib/lampos-update");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
+        prepare(root, &folder).unwrap();
+        bootstrap(&folder).unwrap();
+        let dir = folder.join(DIR);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), INODES + 1);
+        assert!(fs::metadata(dir.join("blocks")).unwrap().blocks() * 512 >= BYTES as u64);
+        release(&folder).unwrap();
+        release(&folder).unwrap();
+        assert!(!dir.exists());
+        std::os::unix::fs::symlink(root, &dir).unwrap();
+        assert!(release(&folder).is_err());
+    }
+}

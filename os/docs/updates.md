@@ -4692,6 +4692,13 @@ apart from the rename. The job checks both active and inactive states and
 retries health checks for up to two minutes. Only previously active gateways
 need a live process and ready endpoint.
 
+Before stopping the product, the job allocates 48 MiB and 256 spare inodes
+under the private updater records directory on the same volume as the
+systemd units and stores. A separate 8 KiB file can be released to restart
+the guard on a full volume. The reserve survives process interruption.
+A successful job frees it at completion. A failed undo frees it before
+writing isolation decisions, service conditions and the held receipt.
+
 A requested reversal checks reverse-copy capacity before stopping the
 serving product and again under the writer fence. If reversal fails after
 commit, the job pins the isolation decision, restores the reviewed legacy

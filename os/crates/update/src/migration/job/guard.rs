@@ -22,7 +22,14 @@ pub fn pending(config: &Config) -> bool {
 // A new inode per daemon. A dead daemon leaves only an unlocked file,
 // which cannot acknowledge a retry even if its PID has been reused.
 pub fn acknowledge(config: &Config) -> std::io::Result<File> {
-    publish(&config.on(&config.records), std::process::id())
+    let folder = config.on(&config.records);
+    match publish(&folder, std::process::id()) {
+        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => {
+            super::reserve::bootstrap(&folder)?;
+            publish(&folder, std::process::id())
+        }
+        result => result,
+    }
 }
 fn publish(folder: &Path, id: u32) -> std::io::Result<File> {
     let mut temp = tempfile::NamedTempFile::new_in(folder)?;
