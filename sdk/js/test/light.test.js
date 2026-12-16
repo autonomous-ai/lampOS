@@ -46,3 +46,34 @@ test("a colour, a level or seconds that are not allowed are a RangeError, and no
     robot.close();
   }
 });
+
+function recordingRobot() {
+  const robot = Object.create(pai.Robot.prototype);
+  const requests = [];
+  robot.latest = async () => ({ stamp: { clock_id: "test", at_us: 5 } });
+  robot.publish = (_, request) => requests.push(request.claim);
+  return { robot, requests };
+}
+
+test("a renewal waiting for the clock cannot reclaim a released light", async () => {
+  const { robot, requests } = recordingRobot();
+  const glow = await robot.light("blue", 4);
+  const clock = robot.latest;
+  let resume;
+  robot.latest = () => new Promise((resolve) => { resume = resolve; });
+  const renewal = glow._ask();
+  robot.latest = clock;
+  await glow.release();
+  resume(await clock());
+  await renewal;
+  assert.deepEqual(requests.map((claim) => claim.until_us), [10000005, 5]);
+  assert.equal(glow._timer, null);
+});
+
+test("two robots in one process do not reuse the same light claim", async () => {
+  const first = recordingRobot();
+  const second = recordingRobot();
+  await first.robot.light("blue", 4, 1);
+  await second.robot.light("blue", 4, 1);
+  assert.notEqual(first.requests[0].source, second.requests[0].source);
+});
