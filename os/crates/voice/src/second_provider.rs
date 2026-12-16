@@ -22963,6 +22963,9 @@ async fn answer(
         // its line if nothing is said by then (`PAI_RECALL_CHECKING_LINE`,
         // #9784).
         let mut recall_line_due: Option<tokio::time::Instant> = None;
+        // Whether that line was said in this turn: a recall after it waits
+        // for its answer up to the turn's bound (#11006).
+        let mut recall_line_said = false;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
         // (#5826). A round with its own words and no call ends the turn
@@ -23562,6 +23565,7 @@ async fn answer(
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;
+                                recall_line_said = true;
                             }
                             stream.next().await
                         }
@@ -26612,6 +26616,23 @@ async fn answer(
                         ),
                     }
                 };
+                // A recall with the line said, or due over it, waits up to
+                // the bound a first round has once something was said
+                // (`CUE_AFTER` and the bound after the wait's sound, from
+                // the words), never cut empty-handed at `ASK_DEADLINE`
+                // (#11006). With nothing said and none due: as before.
+                let line_covers = recall_line_said
+                    || (recall_line_read(&call.name)
+                        && recall_line_due.is_some()
+                        && !queue.started);
+                crate::tools::recall_waits_until(
+                    request,
+                    line_covers.then(|| {
+                        std::time::Instant::now()
+                            + (begun + CUE_AFTER + shared.begin.1)
+                                .saturating_duration_since(tokio::time::Instant::now())
+                    }),
+                );
                 let mut answer = if app_tool {
                     said_while_app_answers(
                         &mut queue,
@@ -26631,6 +26652,7 @@ async fn answer(
                     )
                     .await?;
                     recall_said = recall_said.or(said);
+                    recall_line_said |= said.is_some();
                     answer
                 } else {
                     said_while_made(&mut queue, request, made_call, answering, || {
