@@ -12561,9 +12561,21 @@ fn about_me_note(
         // said: on both te1211e about-me asks (2 of 2, the replay in
         // memory-builder `score-v2/aboutme-facts/sim.py`) the when-said took
         // about two thirds to three quarters as many bytes as the line text
-        // (926 vs 1,408 and 1,309 vs 1,727).
+        // (926 vs 1,408 and 1,309 vs 1,727). A preference or profile line
+        // (its `category`) lasts too: on the cor17y8 "what do you know about
+        // me?" asks their when-said (about 40 bytes on each of 24 lines) cut
+        // the note inside the facts, so no thread line was told, and with it
+        // the self-introduction ("I'm Cormac, I'm an engineer on a ferry"),
+        // which the night filed as a thread (kit-corpus17f
+        // out-rowbatch-2132451536 request 51). Every preference or profile
+        // line is told so, whatever its words: no word of it is checked. A
+        // kept thing and a thread keep theirs: a thread is still going on
+        // (the replay: memory-builder `bench-offline/miss1215/aboutme-when-sim.txt`,
+        // variant now-nowhen).
+        let lasting = entry["kind"] == "fact"
+            || matches!(entry["category"].as_str(), Some("preference" | "profile"));
         let when = said_last(entry)
-            .filter(|_| entry["kind"] != "fact")
+            .filter(|_| !lasting)
             .map_or_else(String::new, |at| {
                 format!(" (said {})", when_said(today, local_day(at, zone)))
             });
@@ -36754,6 +36766,91 @@ mod tests {
         assert!(note.contains("\n- Works as an accountant.\n"), "{note}");
         assert_eq!(count.told, 2);
         assert_eq!(kept, [1, 2]);
+    }
+
+    /// A preference or profile line (pai-memory gives its `category`)
+    /// lasts as a fact does, so it is told without when it was said; a kept
+    /// thing, a thread line and an observation with no category (an older
+    /// pai-memory's answer) keep theirs.
+    #[test]
+    fn an_about_me_preference_or_profile_line_is_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference","text":"Likes tea."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile","text":"Plays the fiddle."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Parks on Elm Row."},
+            {"id":4,"at_unix_ms":NOW,"kind":"observation","text":"Is training for a 10k."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        assert!(note.contains("\n- Likes tea.\n"), "{note}");
+        assert!(note.contains("\n- Plays the fiddle.\n"), "{note}");
+        assert!(
+            note.contains("\n- Parks on Elm Row. (said today, "),
+            "{note}"
+        );
+        assert!(
+            note.contains("\n- Is training for a 10k. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// A preference or profile line is told without when it was said even
+    /// when it holds a time word ("next week", "Saturdays"): no word of the
+    /// line is checked. A kept thing with the same words keeps its when-said.
+    #[test]
+    fn an_about_me_profile_line_with_a_time_word_is_still_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","category":"preference",
+                "text":"Wants to try the ramen place next week."},
+            {"id":2,"at_unix_ms":NOW,"kind":"observation","category":"profile",
+                "text":"Swims on Saturdays."},
+            {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Flies to Oslo next week."},
+        ]});
+        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        for line in [
+            "Wants to try the ramen place next week.",
+            "Swims on Saturdays.",
+        ] {
+            assert!(note.contains(&format!("\n- {line}\n")), "{note}");
+        }
+        assert!(
+            note.contains("\n- Flies to Oslo next week. (said today, "),
+            "{note}"
+        );
+    }
+
+    /// The cor17y8 "what do you know about me?" miss (kit-corpus17f
+    /// out-rowbatch-2132451536 request 51): 24 preference and profile lines,
+    /// then 24 facts, then the threads, the newest of them the person's
+    /// self-introduction. With each profile line's when-said the note's
+    /// 4,096 bytes ran out inside the facts and no thread was told; without
+    /// it the self-introduction is told, within the same bytes.
+    #[test]
+    fn the_self_introduction_thread_is_told_after_the_profile_lines_and_facts() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let mut entries: Vec<Value> = (0..24)
+            .map(|n| {
+                json!({"id":n,"at_unix_ms":NOW-(20+n)*DAY,"kind":"observation",
+                    "category":"profile","text":format!("{n:02} {}", "p".repeat(52))})
+            })
+            .collect();
+        entries.extend((24..48).map(|n| {
+            json!({"id":n,"at_unix_ms":NOW-DAY,"kind":"fact","text":format!("{n:02} {}", "f".repeat(62))})
+        }));
+        entries.push(json!({"id":48,"at_unix_ms":NOW-DAY,"kind":"observation",
+            "text":"I'm Cormac, an engineer on a ferry."}));
+        let answer = json!({"ok":true,"summary":null,"entries":entries});
+        let (note, _, kept) = about_me_note(&answer, NOW, None);
+        let note = note.unwrap();
+        assert!(note.len() <= ABOUT_ME_BYTES, "{}", note.len());
+        assert!(kept.contains(&48), "{kept:?}");
+        assert!(
+            note.contains("- I'm Cormac, an engineer on a ferry. (said yesterday, "),
+            "{note}"
+        );
+        assert_eq!(kept, (0..49).collect::<Vec<u64>>());
     }
 
     /// What pai-memory's `PAI_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
