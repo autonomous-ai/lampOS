@@ -1254,9 +1254,29 @@ fn a_launch_asked_while_a_start_is_checked_goes_ahead_of_the_check() {
     assert_eq!(s.get(&first)["task"]["dispatch"]["code"], "start_checking");
 }
 
-/// The Gateway's look and lamp-update's ask are this process's: the tests
-/// that hold a launch for OpenClaw's Gateway run one at a time.
-static GATEWAY: Mutex<()> = Mutex::new(());
+/// The updater ask affects every OpenClaw launch in this process. The
+/// background look also caches a serving answer across tests, even when
+/// the next test replaces its probe. Give each fake Gateway its own process.
+fn ran_with_private_gateway() -> bool {
+    const CHILD: &str = "PAI_TASKS_GATEWAY_TEST";
+    let thread = thread::current();
+    let name = thread.name().expect("named test thread");
+    if std::env::var(CHILD).as_deref() == Ok(name) {
+        return false;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD, name)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{name}: {stdout}\\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
 
 /// #8170, the reviewer-lead's P2 on #8240: a start being checked while a
 /// launch is held in the queue (here for OpenClaw's Gateway, as the lamp's
@@ -1265,9 +1285,9 @@ static GATEWAY: Mutex<()> = Mutex::new(());
 /// lasts. The held launch goes once the hold lifts.
 #[test]
 fn a_start_checked_while_a_launch_is_held_is_not_looked_for_each_round() {
-    let _one = GATEWAY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if ran_with_private_gateway() {
+        return;
+    }
     let serving = Arc::new(AtomicBool::new(false));
     {
         let serving = serving.clone();
@@ -5179,9 +5199,9 @@ fn forget_sessions_removes_the_index_of_the_sessions_the_lamp_started() {
 /// the serving read.
 #[test]
 fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
-    let _one = GATEWAY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if ran_with_private_gateway() {
+        return;
+    }
     let serving = Arc::new(AtomicBool::new(false));
     let looked = Arc::new(std::sync::atomic::AtomicU64::new(0));
     {
@@ -5192,8 +5212,6 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
             serving.load(Ordering::SeqCst)
         }));
     }
-    // Asked, with no fresh ask: no pane read starts in the other tests
-    // sharing this process.
     pai_tasks::gateway::asked_for_tests(true);
     let mut s = Running::unstarted(false, false, false, false);
     s.config.targets.insert(
