@@ -338,7 +338,7 @@ cat >"$T/tr/trials.sh" <<'EOF'
 #!/usr/bin/env bash
 [[ ${2:-} == --dry ]] || { echo "trials.sh $* was not to run" >>"$FAKE/calls"; exit 9; }
 case $1 in
-  nudges) printf '  setup: cp -a @SRC@/rest-your-eyes @SKILLS_DIR@/rest-your-eyes\n  switch: lamp-skills.service|LAMP_SKILL_NUDGES=on\n' ;;
+  nudges) printf '  setup: cp -a @SRC@/rest-your-eyes @SKILLS_DIR@/rest-your-eyes\n  switch: pai-skills.service|PAI_SKILL_NUDGES=on\n' ;;
   *) echo "no row '$1'" >&2; exit 2 ;;
 esac
 EOF
@@ -353,7 +353,7 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$T/lamp-exec" "$T/lampbin/"* "$T/tr/trials.sh" "$T/bin/gh"
-printf 'lamp-body\nlamp-skills\n' >"$T/active"
+printf 'pai-body\npai-skills\n' >"$T/active"
 # The voice's session (the stand-in's InvocationID is 4242): its end-of-speech
 # worker loading, then ready.
 mkdir -p "$T/sessions/4242/metadata"
@@ -374,7 +374,7 @@ row | 1 | Ready | moves | 1 min
 do | a
 watch | b
 sheet | s
-need | running | lamp-body
+need | running | pai-body
 need | merged | 11
 need | there | true
 need | on the Mac | mac: true
@@ -389,7 +389,7 @@ row | 2 | Missing | still | 1 min
 do | a
 watch | b
 sheet | s
-need | running | lamp-body lamp-gone
+need | running | pai-body lamp-gone
 need | merged | 12
 need | a thing on the lamp | false
 need | a thing on the Mac | mac: false
@@ -408,7 +408,7 @@ sed -i '' -e "s/@SHA@/$sha/" -e "s/@OTHER@/$(printf '%064d' 0)/" "$T/rows-pf" 2>
 preflight() { ARM_LAMP=$T/lamp-exec ARM_TRIALS=$T/tr/trials.sh ARM_ROWS_FILE=$T/rows-pf PATH=$T/bin:$PATH "$SCRIPT" --preflight "$@" >"$T/out" 2>&1 </dev/null; }
 reset
 preflight; check "--preflight with a row missing" 1 $?
-has "--preflight: the lamp's parts" "$T/out" "lamp-body.service: ? ?"
+has "--preflight: the lamp's parts" "$T/out" "pai-body.service: ? ?"
 has "--preflight: sudo" "$T/out" "sudo without a password: yes"
 has "--preflight: the end-of-speech worker" "$T/out" "the voice's end-of-speech worker: ready"
 has "--preflight: a ready row" "$T/out" "row 1, Ready: ready"
@@ -472,13 +472,13 @@ hasnt "--preflight sent no file" "$T/calls" "scp"
 
 # A trial's skill not beside trials.sh, and its switched unit not running.
 reset
-rm -rf "$T/skills/rest-your-eyes"; echo lamp-body >"$T/active"
+rm -rf "$T/skills/rest-your-eyes"; echo pai-body >"$T/active"
 preflight --only 1; check "--preflight, a trial not ready" 1 $?
 has "--preflight: the trial's skill" "$T/out" "skill rest-your-eyes not beside trials.sh"
-has "--preflight: the trial's unit" "$T/out" "lamp-skills.service not running"
+has "--preflight: the trial's unit" "$T/out" "pai-skills.service not running"
 # The real table: a line for each of its 22 rows, and none of its steps run.
 reset
-printf 'lamp-body\n' >"$T/active"
+printf 'pai-body\n' >"$T/active"
 ARM_ROWS_FILE= ARM_LAMP=$T/lamp-exec ARM_TRIALS=$T/tr/trials.sh PATH=$T/bin:$PATH "$SCRIPT" --preflight >"$T/out" 2>&1 </dev/null
 [[ $(grep -c '^row [0-9a-z]*, ' "$T/out") == 22 ]] && ok || bad "the real table's preflight has $(grep -c '^row [0-9a-z]*, ' "$T/out") row lines, not 22"
 hasnt "the real table's preflight ran nothing it shouldn't" "$T/calls" "was not to run"

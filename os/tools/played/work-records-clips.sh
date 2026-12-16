@@ -102,7 +102,7 @@ remote="sudo -n sh -c 'D=/tmp/work-records-clips; rm -rf \$D; mkdir -p \$D; echo
 URL=https://campaign-api.autonomous.ai/api/v1/ai/v1/elevenlabs/text-to-speech/$VOICE/stream?output_format=pcm_24000; \
 while IFS=\"\$(printf \"\\t\")\" read -r id text; do [ -z \"\$id\" ] && continue; \
 body=\$(python3 -c \"import json,sys;print(json.dumps({\\\"text\\\":sys.argv[1],\\\"model_id\\\":\\\"eleven_flash_v2_5\\\",\\\"voice_settings\\\":{\\\"speed\\\":1.0}}))\" \"\$text\"); \
-code=\$(tr -d \"\\n\" < /etc/lampOS/voice/credential | sed \"s/^/xi-api-key: /\" | curl -s -m 30 -o \$D/\$id.pcm -w %{http_code} -H @- -H Content-Type:application/json -X POST --data \"\$body\" \"\$URL\"); \
+code=\$(tr -d \"\\n\" < /etc/pai/voice/credential | sed \"s/^/xi-api-key: /\" | curl -s -m 30 -o \$D/\$id.pcm -w %{http_code} -H @- -H Content-Type:application/json -X POST --data \"\$body\" \"\$URL\"); \
 echo RENDER \$id http=\$code; sleep 1; done < \$D/list; rm -f \$D/list; chmod -R a+rX \$D'"
 "$SSH" "$remote" </dev/null || { echo 'render failed on the lamp'; exit 1; }
 for id in $NAMES; do

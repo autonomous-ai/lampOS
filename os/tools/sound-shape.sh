@@ -2,7 +2,7 @@
 # What a voice/sound tap looks like to Expression's speaking rules (#1759; the
 # first builder on #1759, 20 Oct 01:14): why a voice near the meter's top
 # nods or not. Counts and percentiles only, no words. Run on the lamp, on a
-# file `lamp-bus tap voice/sound` wrote (speaking-ab.sh keeps them in its
+# file `pai-bus tap voice/sound` wrote (speaking-ab.sh keeps them in its
 # stage, e.g. /var/lib/thirteen-ab/on.sound). Needs jq.
 #
 #   sound-shape.sh FILE
