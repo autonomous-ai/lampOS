@@ -281,3 +281,22 @@ LAMPOS_RENAME_GATE_PASS = PASS <rename_gate_pass> <promote_sequence> <commit> <s
 ```
 
 [Stable promotion](../updates.md#selecting-a-published-build-for-the-stable-feed)
+
+### Buộc quay lui trong máy ảo ARM64 dùng một lần
+
+Ví dụ Cargo `guest-rollback` chỉ dùng trên máy thử. Trình cập nhật không
+cài công cụ này. Khi biên dịch, đặt `GUEST_ENVELOPE_SHA256` bằng mã băm đã
+đối chiếu độc lập của gói kê khai cục bộ có chữ ký. Dùng máy ảo systemd
+`m3-trusted-test` mới, cách ly, chỉ có dữ liệu giả lập. Bật bộ hẹn giờ
+khôi phục, chạy trình cập nhật đã tự nâng cấp, đặt bản phát hành thử và
+khóa công khai trong `/opt/pai-bench`. Chỉ trên máy ảo đó, ghi
+`synthetic stores only` vào `/run/pai-guest-rollback`. Chạy ví dụ bên ngoài
+dịch vụ cập nhật. Công cụ chờ khóa tối đa 110 giây. Thư mục kỹ năng cũ
+và thư mục trạng thái phải có sẵn như sau lần chạy kỹ năng đầu tiên.
+Chẩn đoán nêu thao tác và đường dẫn dịch vụ hoặc quyền ghi, không ghi
+nội dung dữ liệu riêng tư. Công cụ giữ khóa cập nhật, kiểm tra quyền có chữ ký,
+chặn khởi động dịch vụ khi đổi tên và sao chép, kiểm tra dữ liệu từng
+người cùng quyền ghi trong không gian gắn kết của trình cập nhật, rồi
+buộc quay lui trước khi xác nhận. Hủy máy ảo sau mỗi lần thử. Phép thử
+này chưa kiểm tra khởi động sản phẩm, xác nhận thành công hay triển khai
+cho khách hàng.
