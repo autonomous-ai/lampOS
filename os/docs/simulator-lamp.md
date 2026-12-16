@@ -307,7 +307,7 @@ The container also runs `lamp-expression` as its unit does, with the body's `LAM
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
-**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `lamp-voice`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
+**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `main`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
 
 **The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
 
@@ -397,7 +397,7 @@ is a sim bug (or a recorded, listed difference).
    distinct pixels, no console errors; screenshot kept as a CI artifact (never a camera frame).
 6. CI: a job on Linux and macOS: build lamp-sim and lamp-control for the host, start it, run 1,
    2 and 5; conformance (3) is run by hand on the lamp for each release of the sim. The Linux
-   job runs on every pull request it covers. The macOS job runs only after a merge (lamp-voice's
+   job runs on every pull request it covers. The macOS job runs only after a merge (main's
    push) or by hand, never on a pull request or a train, so it never holds a train; a failure
    there is reported on the Queue and fixed after.
 7. Host devices: a webcam/mic/speaker loop test on a developer machine (a manual checklist) and,

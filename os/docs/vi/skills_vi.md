@@ -1928,7 +1928,7 @@ sau:
     `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
     `never_mind_said_while_made_ends_it`,
     `a_change_said_while_made_is_made_with_it_never_declined` (thất bại
-    trước, trên lamp-voice trước khi sửa),
+    trước, trên main trước khi sửa),
     `a_never_mind_said_while_made_still_ends_it`,
     `a_change_to_a_skill_made_a_moment_ago_is_change_skills`,
     `a_change_skill_told_but_not_called_keeps_the_already_made_guard`,
@@ -5900,7 +5900,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    trên #8469), dù nguyên cụm của người dùng kéo dài sau nó và phạm một
    quy tắc: "movie night" từ "whenever I say movie night dim the lights",
    và "pebble night" từ "when I say pebble night turn off the lights", như
-   trên lamp-voice. **Chính lời của người dùng phạm một quy tắc mà không
+   trên main. **Chính lời của người dùng phạm một quy tắc mà không
    người viết nào đổi được** (`made_skill::their_ask_refused`, trước cap,
    phần (a) của first builder) chỉ áp dụng cho cụm tự nó bị
    `skill_named::made_ask_refused` từ chối, 2 đến 8 từ và trong 60 ký tự,

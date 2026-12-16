@@ -20,7 +20,7 @@ live privacy permission for conversation. Add ears for separate listening.
 
 ## 2. Write both files
 
-Copy the [voice-only template](https://github.com/autonomous-ai/lampOS/tree/lamp-voice/robots/_template) into a new folder.
+Copy the [voice-only template](https://github.com/autonomous-ai/lampOS/tree/main/robots/_template) into a new folder.
 The reader reserves the exact ID `_template` for this example. Give the copy
 an ID matching its folder and a display name matching its introduction.
 
@@ -157,7 +157,7 @@ Confirm one audible answer.
 with a nod or tilt. `robot.toml` selects the camera, body program and
 Codex preference. Use an installer that accepts the shipped `[agent]` table
 ([#10898](https://github.com/autonomous-ai/lampOS/pull/10898)).
-Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/robots/reachy-mini/INSTALL.md)
+Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/main/robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
 signed channel and trusted key. Stop `lampos.target` before reinstalling.
 

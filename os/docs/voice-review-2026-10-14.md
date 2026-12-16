@@ -4,7 +4,7 @@ Task 2 of the running list ([work-split.md](work-split.md)), by the second
 builder. It adds tests and this page and changes nothing the lamp does.
 
 **What became of it.** The first builder took the page and its tests onto
-`lamp-voice` the same morning and mended there the five faults shown by a
+`main` the same morning and mended there the five faults shown by a
 test and the five found by reading. What was done for each, and
 which three tests were changed and why, is under "What the lamp showed"
 in [work-split.md](work-split.md). The page below is as the review wrote
@@ -305,7 +305,7 @@ first builder to weigh.
 
 On an Apple M2 Max laptop, macOS 26.6.2, the host's own toolchain (Rust
 1.96.0, as `rust-toolchain.toml` pins), from `os/`, on `second/voice-review`
-at `origin/lamp-voice` `e93a828d1` with these tests added. Not on the
+at `origin/main` `e93a828d1` with these tests added. Not on the
 lamp, and not in a Linux container.
 
 Each command once, in this order:
@@ -329,7 +329,7 @@ and `privacy_does_not_hide_actual_discard_or_close_failure`. Each stops
 with "owned child timed out" after its 2 s wait for a child process. How
 many fail changes from run to run: 21 in an earlier full run, all of them
 in `coordinator::motor` and `coordinator::optional_ring`. The same 21
-failed, and nothing else, with `origin/lamp-voice` as it is (this review's
+failed, and nothing else, with `origin/main` as it is (this review's
 one line in `provider_worker.rs` taken out again): 708 passed, 21 failed.
 Run one at a time (`cargo test -p lamp-voice --lib -- --test-threads=1
 coordinator::motor optional_ring`), all 46 tests of those two groups pass.

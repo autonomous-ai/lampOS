@@ -10,7 +10,7 @@ The protocol itself is [control.md](control.md). The skill format is
 [skill-format.md](skill-format.md).
 
 **What runs today.** Customer lamps run the stable build, **11450**
-(lamp-voice `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
+(main `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
 from the git history of that commit (what is in it and what is not); a row was
 last tried on a lamp on 10824, skill push on 11091 and a head tap on 11372.
 Everything below works there, except what this table marks. The full list, with what to do instead, is in
@@ -38,7 +38,7 @@ Event times (`at`) are UTC, `…Z`, on every build.
 **Install** (Linux or Mac; the SDKs aren't on PyPI or npm yet; on Debian or Ubuntu, `sudo apt install python3-venv` first):
 
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS   # the branch matters: main has no SDK
+git clone --branch main https://github.com/autonomous-ai/lampOS.git && cd lampOS   # the branch matters: v1 has no SDK
 python3 --version                                    # Python 3.10 or newer (a Mac's own 3.9 will not do)
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
 pip install './os/sdk/python[check]'             # Python SDK and the `lamp` command
@@ -52,7 +52,7 @@ Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/tools/native-sim.sh | bash
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/main/os/tools/native-sim.sh | bash
 # in another terminal:
 sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
 $sim code ~/.lampsim/native                  # a code and a pin

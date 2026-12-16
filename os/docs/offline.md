@@ -5,7 +5,7 @@ builder), for shipping to homes on 27 November. A home's internet drops: the
 router reboots, the Wi-Fi password changes, the provider is down. lamp-4ace has
 never run without the internet. This page is step 1 of the task: what each
 part does with no internet, and with a clock that was never set, read from its
-code at `lamp-voice` `4ad0ec5c3` on 2026-10-15. Steps 2 to 4 (mend what
+code at `main` `4ad0ec5c3` on 2026-10-15. Steps 2 to 4 (mend what
 breaks, a part that says whether the lamp is online, show it) come after it.
 
 **Kind:** a document. Nothing on any lamp changes.
@@ -75,7 +75,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 |---|---|---|---|---|
 | voice, **already running** | Gemini Live, one link per session (connect 10 s, setup 10 s) | Redials without end, 0.5 → 4 s apart (`recovery.rs:93-94,1263-1270`); `diagnostics` Warn after 5 s; speech heard meanwhile is dropped silently (`coordinator.rs:1490-1510`); the ring shows nothing different (`ring_wire.rs`: listening, waiting, speaking only) | No: one Unavailable per outage, no line per attempt | Yes, within 4 s of the link (plus up to 20 s for a dial that hangs), the conversation told again |
 | voice, **starting** (power-up, restart) | as above | Not ready within 25 s (`INPUT_READINESS_TIMEOUT`, `coordinator.rs:82`): "voice input never became ready", `exit(1)` (`main.rs:19-20`) | **Yes.** lamp-4ace's and lamp-52e6's units have `StartLimitIntervalSec=0`: a new voice every ~29 s for as long as the internet is down. The template and product units (10 starts in 10 min) stop it for good after ~5 min, and nothing starts it again | Only by its next start |
-| second voice (#778) | Cloud too: speech-to-text, a chat model and speech (`docs/second-voice.md` on `sixth/second-voice`, not on `lamp-voice`) | Covers Gemini being down, not the internet: every turn fails | Not known | — |
+| second voice (#778) | Cloud too: speech-to-text, a chat model and speech (`docs/second-voice.md` on `sixth/second-voice`, not on `main`) | Covers Gemini being down, not the internet: every turn fails | Not known | — |
 | name | No (local models, `crates/name`) | Works | No | — |
 | turn end | No (local model, `crates/turn-end`) | Works | No | — |
 | policy | Jev, HTTPS, 3 s a question (`decide.rs:36`) | The rule decides each utterance; `diagnostics` Warn "the decision model is not answering" | No: one line when it starts failing (`policy.rs:293-296`) | Yes, at the next question |
@@ -86,7 +86,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 
 Two cells have changed since that read at `4ad0ec5c3`. Health can now ask
 the internet itself with `--reach-probe on` (`crates/health/src/reach.rs`,
-below), as configured in the product unit. And the second voice's doc is on `lamp-voice` as
+below), as configured in the product unit. And the second voice's doc is on `main` as
 [second-voice.md](second-voice.md).
 
 ## Each part with a clock not set

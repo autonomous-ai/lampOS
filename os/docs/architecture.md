@@ -28,7 +28,7 @@ lampOS is the software of a desk lamp that moves, listens, sees and talks. The l
 | 14 | [Health, crash reports and the self-test](#health-crash-reports-and-the-self-test) | how the lamp tells how it is |
 | — | [Glossary](#glossary) | every word a newcomer meets |
 
-In the diagrams, a solid line or box is how the product runs on `lamp-voice` today. A dashed one is in review, or merged with its switch off or planned, and says so.
+In the diagrams, a solid line or box is how the product runs on `main` today. A dashed one is in review, or merged with its switch off or planned, and says so.
 
 ## The lamp in one picture
 
@@ -436,7 +436,7 @@ flowchart LR
 
 ### What skips the loop today
 
-Measured on one lamp, 1 Dec, 15:20, on build 17097 with the core loop's A/B armed for lamp-policy, lamp-skills and lamp-voice, from its live `lamp-bus` data; each reader below is checked against the code on `lamp-voice`. It is one lamp at one moment.
+Measured on one lamp, 1 Dec, 15:20, on build 17097 with the core loop's A/B armed for lamp-policy, lamp-skills and lamp-voice, from its live `lamp-bus` data; each reader below is checked against the code on `main`. It is one lamp at one moment.
 
 ```mermaid
 flowchart LR
@@ -569,7 +569,7 @@ flowchart TB
 - **lamp-setup runs only while the marker is missing** (`/var/lib/lampos-setup/done`): it raises the hotspot, serves the setup page, joins the home's Wi-Fi and writes the marker. After that its helpers make the changes: the app asks through lamp-cloud for a new Wi-Fi network (wifi), the person's own keys (keys) and other changes (change); recover raises the hotspot again when the saved network is gone; and holding the reset button for 5 s takes the lamp back to setup and wipes the person's data (reset).
 - **The marker starts the lamp:** `lampos-setup-done.path` starts `lampos.target`, and each part waits for the marker.
 - **The voice's first walk** (the `onboarding` skill) takes the person through where they sit, who they are, a touch on the head, and how to call the lamp.
-- **Face enrolment is required in setup** (the product owner's rule of 28 Nov, #8971): setup doesn't end without the person's face, and the lamp never asks "may I?". **The code on `lamp-voice` doesn't enforce it yet:** the walk asks "May I remember your face, so I know you next time?" after the name, and the step can be skipped and is offered again later. The required-face walk is PR #9013, a draft behind `LAMP_ONBOARDING_WALK_V2`, which is off. Meanwhile, while the lamp doesn't know who is there, it keeps nothing about a person in memory (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`).
+- **Face enrolment is required in setup** (the product owner's rule of 28 Nov, #8971): setup doesn't end without the person's face, and the lamp never asks "may I?". **The code on `main` doesn't enforce it yet:** the walk asks "May I remember your face, so I know you next time?" after the name, and the step can be skipped and is offered again later. The required-face walk is PR #9013, a draft behind `LAMP_ONBOARDING_WALK_V2`, which is off. Meanwhile, while the lamp doesn't know who is there, it keeps nothing about a person in memory (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`).
 
 ## How a change reaches the lamps
 
@@ -577,7 +577,7 @@ flowchart TB
 flowchart LR
     PR["A builder's<br/>pull request"] --> R["Two reads:<br/>READ-OK from two<br/>different readers"]
     PR --> ROW["A ROW on a real lamp,<br/>or no row needed"]
-    R --> T["The train bot<br/>rebase-merges a train<br/>onto lamp-voice"]
+    R --> T["The train bot<br/>rebase-merges a train<br/>onto main"]
     ROW --> T
     T --> B["ARM64 build and tests,<br/>signed: build N,<br/>lampos-lamp-voice-N"]
     B --> CHK["Each builder takes N<br/>on its own lamp: PASS N"]
@@ -589,8 +589,8 @@ flowchart LR
 ```
 
 1. A builder's branch, then a PR with two READ-OKs from independent readers and the builder's own ROW on a lamp (or "no row needed").
-2. The train bot merges named PRs onto `lamp-voice` in trains.
-3. Each `lamp-voice` push builds, tests and signs an ARM64 release.
+2. The train bot merges named PRs onto `main` in trains.
+3. Each `main` push builds, tests and signs an ARM64 release.
 4. Fifth's gate on lamp-52e6 compares the candidate with stable on the core rows.
 5. The first builder promotes a gated build to the stable feed, 07:00–21:00. A changed updater needs two rounds: stable's updater taking the candidate, and the candidate's updater taking a later build.
 6. Lamps update over the air ([updates.md](updates.md)).
@@ -697,8 +697,8 @@ flowchart LR
 | **lamp-voice** | Two things: the voice's program, and the branch every pull request goes to and every train lands on. |
 | **READ-OK** | A reader's sign-off on a pull request: a comment whose first line is `READ-OK <sha>` for the head it read. The reader is never the builder, and two different readers are needed. `HOLD <sha>` is the opposite. |
 | **ROW** | A lamp row: the builder's proof on a real lamp before the train, a comment `ROW #<pull request> <sha> on lamp-xxxx build N: PASS …` with the journal lines that show the behaviour. A docs, tests or switched-off change needs none, and a reader writes "no row needed". |
-| **train** | A batch of ready pull requests that the train bot rebase-merges onto `lamp-voice` after one ARM64 run. |
-| **build N** | A signed ARM64 build of `lamp-voice`, numbered by its workflow run and published as the release `lampos-lamp-voice-N`. |
+| **train** | A batch of ready pull requests that the train bot rebase-merges onto `main` after one ARM64 run. |
+| **build N** | A signed ARM64 build of `main`, numbered by its workflow run and published as the release `lampos-lamp-voice-N`. |
 | **gate** | The promote gate: build N on the release-gate lamp, against stable on the core rows, through the updater's two rounds. Each builder also posts `PASS N` from its own lamp. |
 | **promote** | Putting a gated build's same signed bytes on the stable feed, between 07:00 and 21:00 GMT+7. |
 | **stable** | The feed product lamps update from: GitHub's `lampos-stable` release, mirrored to the company's CDN. |

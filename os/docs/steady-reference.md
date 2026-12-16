@@ -228,7 +228,7 @@ about 5.4 ms.
 
 ## Taken by the first builder (2026-10-14)
 
-On `lamp-voice` as it was made (`64ebb8b33`); the audio crate's tests
+On `main` as it was made (`64ebb8b33`); the audio crate's tests
 pass on the first builder's Mac (153, two ignored) and clippy is clean.
 
 **The replay could not be used on the lamp's recordings.** `lamp-audio

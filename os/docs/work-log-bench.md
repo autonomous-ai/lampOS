@@ -13,7 +13,7 @@ requests explicit native ARM64/clippy feature coverage alongside Tiers.
 
 ## 31 October 2026: v2 runner, privacy fixture and Tiers smoke (#4745)
 
-Ready for lamp-voice: no
+Ready for main: no
 
 Revision `e2479bb5a` adds nonblocking adapter pipes, ordered operations,
 bounded background draining, a serial budgeted model worker, durable
@@ -51,7 +51,7 @@ are not claimed for this head.
 
 ## 31 October 2026: benchmark core and pre-registration (#4745)
 
-Ready for lamp-voice: no
+Ready for main: no
 
 Revision `d0836285d` adds the isolated Rust benchmark core and development
 fixture. It has 30 days, 1,560 events, 200 questions, separate evaluator keys,
@@ -87,7 +87,7 @@ partial until the test-only clock/drain hooks in #4748 are available.
 
 ## 31 October 2026: design and contract (#4744)
 
-Ready for lamp-voice: no (#4752)
+Ready for main: no (#4752)
 
 Docs PR #4752 is at `016d7574a`, rebased onto `3c080235b`. It documents the
 approved tiered design, the complete benchmark method, fixed removal arms,

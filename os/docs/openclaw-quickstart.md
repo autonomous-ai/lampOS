@@ -33,7 +33,7 @@ The model key (the provider you give OpenClaw) is yours or the hackathon's; this
 ## 2. Install lamp-mcp where OpenClaw runs
 
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS
+git clone --branch main https://github.com/autonomous-ai/lampOS.git && cd lampOS
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate     # Python 3.10+
 pip install ./os/sdk/python ./os/sdk/mcp
 lamp-mcp --help
@@ -94,7 +94,7 @@ format; the file itself is plain text, but this load into OpenClaw is untested.
 Every command below was run on 30 Nov 2026 (Linux, OpenClaw 2026.11.2) except the last step's real model, which needs your provider key.
 Folders live under `~/.lampsim`, not `/tmp` (lamp-body refuses a lock folder under a world-writable parent).
 
-**1. Build the virtual lamp (once, minutes; cold about 25 on 4 jobs).** From `os/` of a `lamp-voice` checkout:
+**1. Build the virtual lamp (once, minutes; cold about 25 on 4 jobs).** From `os/` of a `main` checkout:
 `cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills`. `lamp-skills` matters: without it a skill push is refused "not on this lamp".
 
 **2. Start the lamp.** `mkdir -m 700 -p ~/.lampsim && target/debug/lamp-sim run ~/.lampsim/demo --bin-dir target/debug --listen 127.0.0.1:7741 &`.

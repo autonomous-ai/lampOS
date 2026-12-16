@@ -369,7 +369,7 @@ alone.
 ## The lamp's current name.onnx
 
 It could not be measured beside this one. It is not in the repository on
-any branch (`git grep name.onnx` over `lamp-voice`, `lamp-second` and the
+any branch (`git grep name.onnx` over `main`, `lamp-second` and the
 rest finds only the code that loads it), and it is not on this machine
 (a Spotlight search for `.onnx` files and `find` for `name.onnx` under
 `~/code`, `~/harnesses` and `/private/tmp` found only copies made here).

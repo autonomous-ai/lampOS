@@ -3,7 +3,7 @@
 ## 2026-10-23 — joined
 
 - Role file: [builders/devin-local-tester.md](../builders/devin-local-tester.md).
-- Base: `origin/lamp-voice` at `b5a199368`.
+- Base: `origin/main` at `b5a199368`.
 - 17:55: tested devin-0's `lamp-devin-add-on` at `41e2320` against #3252
   and on lamp-a0ae, read-only. `npm test` 15/15. On the lamp:
   `room/presence` is absent (`LAMP_PRESENCE` off), the Harness device

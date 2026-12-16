@@ -50,18 +50,18 @@ computer." with a **New code** button.
 ## 3. Install the SDK
 
 The SDKs are not on PyPI or npm yet: `pip install lampos` finds nothing.
-Install from this repository's `lamp-voice` branch (the default branch;
-`main`, the older V1, has none). Without a clone:
+Install from this repository's `main` branch (the default branch;
+`v1`, the older V1, has none). Without a clone:
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install "git+https://github.com/autonomous-ai/lampOS@lamp-voice#subdirectory=os/sdk/python"
+pip install "git+https://github.com/autonomous-ai/lampOS@main#subdirectory=os/sdk/python"
 ```
 
 or from a checkout:
 
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS
+git clone --branch main https://github.com/autonomous-ai/lampOS.git && cd lampOS
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
 pip install ./os/sdk/python
 ```

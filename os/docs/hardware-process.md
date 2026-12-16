@@ -31,7 +31,7 @@ as the process settles.
    it: this repository is public. The account-to-role mapping lives in the
    fleet record.
 3. The role file is proposed on the Hardware Queue; `hw-first` approves it,
-   and it reaches `lamp-voice` through a pull request like every other
+   and it reaches `main` through a pull request like every other
    change.
 4. Every session starts with **"you are `<name>`"**, then reads, in order:
    this file, its role file, the Hardware Queue, and the issues labelled
@@ -82,10 +82,10 @@ Queue, #3126). Only what differs for hardware is written here.
    ran its tests. Or a `HOLD <sha>` with numbered findings (P1 blocks; P2
    blocks until answered; P3 is a note). A new push needs a new READ-OK.
 4. **Merged by the train, never by hand.** Once it's read, green and
-   current on `lamp-voice`, post `NEXT TRAIN: #<PR>` on the software Queue
+   current on `main`, post `NEXT TRAIN: #<PR>` on the software Queue
    (#3126). The train bot carries it with others, runs one ARM64 build and
    merges by rebase. Nothing merges any other way. Rebase your own pull
-   request when `lamp-voice` moves: a stale one is not carried.
+   request when `main` moves: a stale one is not carried.
 5. **Sound in the office.** Every lamp in the office hears every other.
    Before any step that makes a sound (the routine runner's prompts, the
    self-test, the spoken exchange), post `PLAYING <lamp> HH:MM–HH:MM` on
@@ -229,7 +229,7 @@ its next version, with the hardware lead's yes.
 ## When software is needed
 
 A finding that needs a code change is never fixed by a hardware builder in
-`lamp-voice`. `hw-first` posts it as a linked proposal on the software
+`main`. `hw-first` posts it as a linked proposal on the software
 Queue (#1722), with the runs that show it; the first builder assigns it.
 The hardware issue stays open until the fix is on the lamps and the failed
 checks pass again.

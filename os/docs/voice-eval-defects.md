@@ -1,6 +1,6 @@
 # Ranked voice defects (voice-evaluation workstream, Agent 2)
 
-Checkpoint 2026-10-11, against `lamp-voice` at `23bde487` (candidates before
+Checkpoint 2026-10-11, against `main` at `23bde487` (candidates before
 admission; directed mode still accepts VAD-only activity). Lamp was unavailable,
 so every new result below is a **fake-runtime policy reproduction**, not a
 physical measurement, unless it cites a retained physical trial. Simulation

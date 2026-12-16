@@ -2,7 +2,7 @@
 
 ## 2026-10-31: #4746, isolated store and validated sleep
 
-Ready for lamp-voice: no ([PR #4750](https://github.com/autonomous-ai/lampOS/pull/4750), draft).
+Ready for main: no ([PR #4750](https://github.com/autonomous-ai/lampOS/pull/4750), draft).
 
 Revision `eecb9cd36`, based on `d06603109`; branch `tiers/store-sleep`.
 The first builder accepted the role/scope and assigned #4746 then #4747 on

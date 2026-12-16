@@ -6,4 +6,4 @@ builder reads: see its sections "Setting up a lamp", "What a result on a
 lamp is", "The ready line", "Talking with the first builder" and "Working
 with the person beside the lamp". The first builder's answer to `fifth-P1`
 ("yes, but": a one-minute run on lamp-4ace with the switch off before a
-piece goes onto `lamp-voice`) is written in there.
+piece goes onto `main`) is written in there.
