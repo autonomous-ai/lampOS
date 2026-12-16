@@ -239,10 +239,7 @@ pub fn eyes(root: &Path, build: &Manifest, stage: bool) -> Result<(), String> {
                         .join("opt/lampOS/eyes/models")
                         .join(name)
                         .symlink_metadata()
-                        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) =>
-            {
-                ()
-            }
+                        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) => {}
             Err(e) => return Err(format!("eye model {name}: {e}")),
         }
     }
