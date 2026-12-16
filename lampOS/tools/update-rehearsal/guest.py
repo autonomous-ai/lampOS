@@ -33,6 +33,11 @@ def walked():
     return {"steps": {name: {"outcome": "later", "at_unix_s": 1} for name in steps}}
 
 
+def boot_wait(uptime):
+    # reset_hold::BOOT_GRACE_S is 180 on 21161. Let the real guard expire.
+    return max(0, 181 - uptime)
+
+
 def switched(n, status, installed, output, pending):
     # When the updater also changes, once execs the new binary. That
     # binary must confirm itself, then report this exact build up to date.
@@ -75,6 +80,9 @@ def main(n):
     units = ["lamp-" + name + ".service" for name in SERVICES]
     run("systemctl", "start", "lamp-update-back.timer", *units)
     time.sleep(6)
+    wait = boot_wait(float(Path("/proc/uptime").read_text().split()[0]))
+    print("Boot grace wait seconds", round(wait, 1))
+    time.sleep(wait)
     for unit in units:
         run("systemctl", "is-active", "--quiet", unit)
     print("Active baseline", units)
