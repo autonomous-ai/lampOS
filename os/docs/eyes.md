@@ -2229,10 +2229,11 @@ goes.
   On a lamp both wait for a turn of the eyes' loop, up to 250 ms while a
   face is in view, which dominates; the lamp's figure is the kit's.
 - **Who asks there now:** pai-skills (who is known, its waits and its
-  read's one ask, on its own bus root; skills.md) and pai-cloud's check of
-  a named text's yes (`tellable_check`, cloud.md). The voice, pai-cloud's
-  faces and photos, the kit's bridge, the simulator and `pai-vision-eval`
-  still ask the socket; it goes when they have moved.
+  read's one ask, on its own bus root; skills.md), pai-cloud (a named
+  text's yes, `tellable_check`; the app's photo faces, the faces it knows
+  and their removal; cloud.md) and `pai-cloud face-remove` by hand. The
+  voice, the kit's bridge, the simulator and `pai-vision-eval` still ask
+  the socket; it goes when they have moved.
 
 ### Held through a miss
 

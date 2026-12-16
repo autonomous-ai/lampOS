@@ -358,12 +358,11 @@ is the same light. Two differences from V1 the page should know:
 - **The unit** (`deploy/product/pai-cloud.service`) runs it as `pai` and
   hands it those two files and `lamp-update`'s `state.json` (for the build
   until `lamp-update` says one on the bus) through `LoadCredential=`, so no file is widened. It starts only once all
-  three are there and setup is done. Its
-  `PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock` (an absolute path only)
-  is also where a named text from an older sender is checked as it goes
-  (#2562, #10152): the eyes take `{"tellable_check":[ids]}` there from
-  `pai-cloud.service` and answer a yes or a no; with no socket, or no yes,
-  the text goes unnamed. There is no known file and no
+  three are there and setup is done. A named text from an older sender is
+  checked as it goes on the bus (#2562, #10152): the eyes take
+  `{"tellable_check":[ids]}` on `eyes/who` from `pai-cloud.service` and
+  answer a yes or a no; with no eyes there, or no yes, the text goes
+  unnamed. The unit's `PAI_EYES_WHO_SOCKET` is no longer read. There is no known file and no
   `PAI_CLOUD_KNOWN_FILE` any more.
 - **On in the product (#1815).** The unit itself carries
   `Environment=PAI_CLOUD=on`. V1's `os-server` holds the same client id,
@@ -481,8 +480,9 @@ Pinned in `tests/it/app_contract.rs` with the stand-in helper.
 ## A face from the app's photo (#1968, `faces.add_photo`)
 
 Off unless `PAI_PHOTO_FACES=on`, with the photo folder
-(`PAI_EYES_PHOTO_DIR`, the folder given to `pai-eyes --photo-dir`) and
-the eyes' request socket (`PAI_EYES_WHO_SOCKET`). On in the product
+(`PAI_EYES_PHOTO_DIR`, the folder given to `pai-eyes --photo-dir`) and a
+bus, where the eyes are asked (`eyes/who`, #10152; their who socket's
+`PAI_EYES_WHO_SOCKET` is no longer read). On in the product
 since 9 Nov (#5750): pai-cloud's, the eyes' and the voice's product units
 set all of it, pinned by `crates/update/tests/install.rs`.
 
@@ -498,12 +498,11 @@ set all of it, pinned by `crates/update/tests/install.rs`.
   and Reviewer-lead on #2263, Mobile on lamp-0c89).
 - **A lamp switching it on** without the product units (a lamp-4ace or a
   moved lamp) sets both units, each in a drop-in. pai-cloud's takes the
-  three variables:
+  two variables:
 
       [Service]
       Environment=PAI_PHOTO_FACES=on
       Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
-      Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 
   The eyes' unit gives `--photo-dir` on its command line, so its drop-in
   clears `ExecStart=` and repeats the product's line (`systemctl cat
@@ -554,7 +553,7 @@ plainly.
 
 ## The faces it knows (#2192, `face.list` and `face.remove`)
 
-There wherever the eyes' request socket (`PAI_EYES_WHO_SOCKET`) is named. The Lamp 2 page's list of faces, and removing one:
+There wherever pai-cloud has a bus, where the eyes are asked (`eyes/who`, #10152). The Lamp 2 page's list of faces, and removing one:
 the privacy half of the photo faces (Mobile on #1396, mobile-P3 item 3).
 pai-cloud keeps nothing; both go to the eyes as the voice's own asks do.
 
@@ -640,14 +639,14 @@ this scoped Eyes erasure as forgetting everywhere.
   `entirely: true` (`faces::remove`): the eyes' forget, then memory's
   `forget_person` for each id the eyes' answer names, and no reminders: it
   has no schedule, while the product's app Remove also cancels the reminders they set. No switch, no broker and no
-  socket of its own: it only connects to the eyes' socket
-  (`/run/pai-eyes/who.sock`, or `PAI_EYES_WHO_SOCKET`) and memory's
-  (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
+  socket of its own: it only asks the eyes on the bus (`eyes/who` on
+  `/run/pai-bus`, or `PAI_BUS_ROOT`; #10152) and connects to memory's
+  socket (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
   `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root, in a login
-  session (`sudo` over ssh), the one caller the eyes take a request from by
-  hand (their who socket's caller check, eyes.md "Who is there"): any other
-  user, `pai` included, is
-  refused before a socket is touched (`refused: run as root`). Memory's socket is checked first
+  session (`sudo` over ssh), the one caller the eyes take a call from by
+  hand (their caller check on the bus, eyes.md "Who is asked on the bus"):
+  any other user, `pai` included, is
+  refused before anything is asked (`refused: run as root`). Memory's socket is checked first
   (`access(2)`, write, as the real user): one this user can't open, or
   that isn't there (as root, only that), is refused before the eyes are
   asked anything, naming the socket and asking whether pai-memory is

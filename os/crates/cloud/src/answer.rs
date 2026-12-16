@@ -2713,7 +2713,7 @@ pub mod tests {
                 |f| {
                     f.photos = Some(crate::photos::Place {
                         dir: std::path::PathBuf::from("/nowhere/photos"),
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                     })
                 },
                 &["faces.add_photo"],
@@ -2722,7 +2722,7 @@ pub mod tests {
                 "faces page",
                 |f| {
                     f.faces = Some(crate::faces::Eyes {
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                         memory: None,
                     })
                 },
