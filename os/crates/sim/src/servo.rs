@@ -7,7 +7,7 @@
 pub type Pose = std::sync::Arc<[std::sync::atomic::AtomicU16; 5]>;
 
 /// The servos on the bus, ids 1 to 5: base yaw, shoulder, elbow, head roll,
-/// head pitch (the order of `lamp-body`'s servo ids).
+/// head pitch (the order of `pai-body`'s servo ids).
 pub const IDS: [u8; 5] = [1, 2, 3, 4, 5];
 
 const BROADCAST: u8 = 0xfe;
@@ -71,7 +71,7 @@ const TOP_ACCEL: f64 = 20_000.0;
 /// top speed, about 0.7 turn a second).
 const TOP_SPEED: f64 = 3_000.0;
 
-/// A push (`lamp-sim push DIR`): a hand turns the base this far over [`PUSH_MOVES`] seconds, holds it there until
+/// A push (`pai-sim push DIR`): a hand turns the base this far over [`PUSH_MOVES`] seconds, holds it there until
 /// [`PUSH_LASTS`], then lets go. The load is a hand's, over the body's bound.
 const PUSH_COUNTS: f64 = 150.0;
 const PUSH_MOVES: f64 = 0.6;
@@ -380,22 +380,22 @@ pub struct Bus {
     pose: Pose,
     /// A MuJoCo world the servos follow (`--mujoco`).
     world: Option<crate::mujoco::Link>,
-    /// Set by the watcher of the file `lamp-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it.
+    /// Set by the watcher of the file `pai-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it.
     pushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// What every servo stores unless told otherwise: the full 0..=4095, which `lamp-body` takes
+/// What every servo stores unless told otherwise: the full 0..=4095, which `pai-body` takes
 /// as "no range stored" and keeps its own guard for.
 pub const FULL: (u16, u16) = (0, 4095);
 
-/// lamp-75c9's stored angle limits, read by the lamp's own `lamp-body` (a unit test comment at
+/// lamp-75c9's stored angle limits, read by the lamp's own `pai-body` (a unit test comment at
 /// #6184's head, `a_lamps_reach_is_90_percent_of_its_hardware_from_the_pose_on_each_side`: "75c9's
 /// own ranges, read on 10 Nov: yaw 820-3268 from 2012, roll 897-3153 from 2059, pitch 1457-3029
 /// from 1791"). Only those three are known: the shoulder and the elbow stay at [`FULL`] (their
 /// reach comes from the arm's window, not stored ranges).
 pub const RANGES_75C9: [(u16, u16); 5] = [(820, 3268), FULL, FULL, (897, 3153), (1457, 3029)];
 
-/// The stored ranges asked of lamp-sim (`LAMP_SIM_SERVO_RANGES`): none or `full`, every servo at
+/// The stored ranges asked of pai-sim (`PAI_SIM_SERVO_RANGES`): none or `full`, every servo at
 /// [`FULL`]; `75c9`, [`RANGES_75C9`]; or a list `joint=LOW-HIGH,...` (joints `yaw`, `shoulder`,
 /// `elbow`, `roll`, `pitch`), the rest at [`FULL`].
 pub fn ranges_from(spec: Option<&str>) -> Result<[(u16, u16); 5], String> {
@@ -407,12 +407,12 @@ pub fn ranges_from(spec: Option<&str>) -> Result<[(u16, u16); 5], String> {
     }
     let mut ranges = [FULL; 5];
     for part in spec.split(',') {
-        let bad = || format!("LAMP_SIM_SERVO_RANGES: {part:?} is not joint=LOW-HIGH");
+        let bad = || format!("PAI_SIM_SERVO_RANGES: {part:?} is not joint=LOW-HIGH");
         let (joint, range) = part.trim().split_once('=').ok_or_else(bad)?;
         let k = ["yaw", "shoulder", "elbow", "roll", "pitch"]
             .iter()
             .position(|name| *name == joint.trim())
-            .ok_or_else(|| format!("LAMP_SIM_SERVO_RANGES: no joint {joint:?}"))?;
+            .ok_or_else(|| format!("PAI_SIM_SERVO_RANGES: no joint {joint:?}"))?;
         let (low, high) = range.split_once('-').ok_or_else(bad)?;
         let (low, high) = (
             low.trim().parse::<u16>().map_err(|_| bad())?,
@@ -420,7 +420,7 @@ pub fn ranges_from(spec: Option<&str>) -> Result<[(u16, u16); 5], String> {
         );
         if low >= high || high > 4095 {
             return Err(format!(
-                "LAMP_SIM_SERVO_RANGES: {part:?}: LOW below HIGH, HIGH at most 4095"
+                "PAI_SIM_SERVO_RANGES: {part:?}: LOW below HIGH, HIGH at most 4095"
             ));
         }
         ranges[k] = (low, high);
@@ -428,7 +428,7 @@ pub fn ranges_from(spec: Option<&str>) -> Result<[(u16, u16); 5], String> {
     Ok(ranges)
 }
 
-/// What the virtual lamp's servos store when `LAMP_SIM_SERVO_RANGES` is unset: a real lamp's spans, lamp-75c9's
+/// What the virtual lamp's servos store when `PAI_SIM_SERVO_RANGES` is unset: a real lamp's spans, lamp-75c9's
 /// ([`RANGES_75C9`], read from its servos), each moved by how far this body's home is from 75c9's ([`L75C9`]), so the base's
 /// yaw, the head's roll and its pitch may go exactly as far each side of home as on that lamp, never farther. The shoulder and
 /// the elbow stay at [`FULL`], as on 75c9 (their reach is the arm's window and the reach map).
@@ -446,7 +446,7 @@ pub fn real_ranges(counts: &Counts) -> [(u16, u16); 5] {
     ranges
 }
 
-/// The stored ranges for `LAMP_SIM_SERVO_RANGES` on a body with these counts: unset or empty, a real lamp's
+/// The stored ranges for `PAI_SIM_SERVO_RANGES` on a body with these counts: unset or empty, a real lamp's
 /// ([`real_ranges`]); otherwise [`ranges_from`] (`full` for none stored, `75c9`, or a list).
 pub fn stored_ranges_from(spec: Option<&str>, counts: &Counts) -> Result<[(u16, u16); 5], String> {
     match spec.map(str::trim) {
@@ -455,7 +455,7 @@ pub fn stored_ranges_from(spec: Option<&str>, counts: &Counts) -> Result<[(u16, 
     }
 }
 
-/// The counts of one lamp's body: where its servos are found folded, and what `lamp-body` is
+/// The counts of one lamp's body: where its servos are found folded, and what `pai-body` is
 /// told of its home, folded arm and stand (`--home`, `--folded-arm`, `--stand`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Counts {
@@ -479,7 +479,7 @@ pub const FC4B: Counts = Counts {
 
 /// lamp-75c9's. Sources: the arm (shoulder 2076, elbow 2045 folded; 2639 and 2570 at the stand) and the head's folded pitch
 /// 1791 are `get body` read on 10 Nov (the same numbers are in `docs/lamp.model.json`, "measured"). The head's roll, yaw and
-/// stand pose are the real lamp-body's own journal reads of lamp-75c9 on 11 Nov, as [pitch, roll, yaw]: standing at 17:35
+/// stand pose are the real pai-body's own journal reads of lamp-75c9 on 11 Nov, as [pitch, roll, yaw]: standing at 17:35
 /// [1780, 2057, 2026]; folded at 17:42 [1756-1760, 2057, 2000] (pitch read mid-move, not used); folded at 18:05
 /// [1785, 2057, 1999]. So roll is 2057 and yaw 2000 folded (1999-2000 in both folded reads), the stand's head pose is the 17:35
 /// read, and the folded pitch stays the 10 Nov `get body` 1791 (the 18:05 journal read is 1785, 6 counts or half a degree under it).
@@ -490,12 +490,12 @@ pub const L75C9: Counts = Counts {
     stand: [1780, 2057, 2026, 2639, 2570],
 };
 
-/// The body counts asked of lamp-sim (`LAMP_SIM_ARM`): none or `fc4b`, [`FC4B`]; `75c9`, [`L75C9`].
+/// The body counts asked of pai-sim (`PAI_SIM_ARM`): none or `fc4b`, [`FC4B`]; `75c9`, [`L75C9`].
 pub fn counts_from(spec: Option<&str>) -> Result<Counts, String> {
     match spec.map(str::trim).unwrap_or("") {
         "" | "fc4b" => Ok(FC4B),
         "75c9" => Ok(L75C9),
-        other => Err(format!("LAMP_SIM_ARM: {other:?} is fc4b or 75c9")),
+        other => Err(format!("PAI_SIM_ARM: {other:?} is fc4b or 75c9")),
     }
 }
 
@@ -596,7 +596,7 @@ impl Bus {
     /// Bytes from the body; what the servos answer, in order. A packet cut
     /// short waits for the rest; bytes that start no packet are dropped.
     ///
-    /// Of several requests fed at once only the last is answered. lamp-body sends one request and waits 12 ms for its
+    /// Of several requests fed at once only the last is answered. pai-body sends one request and waits 12 ms for its
     /// reply, then sends the next: when the thread serving the port was held off from the CPU (the lamp's other programs
     /// starting together on a busy machine), the requests of that wait are all in the port, every one but the last given
     /// up by the body, and answering them all leaves a pile of replies it ends on ("64 unexpected bytes before a
@@ -1019,7 +1019,7 @@ mod tests {
         );
     }
 
-    /// A bus whose servos were found at `found` (lamp-sim's own `found_bus`).
+    /// A bus whose servos were found at `found` (pai-sim's own `found_bus`).
     fn bus_from(found: [u16; 5]) -> Bus {
         Bus::new(found, [(0, 4095); 5])
     }

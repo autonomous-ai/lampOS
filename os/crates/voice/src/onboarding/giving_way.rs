@@ -29,7 +29,7 @@
 //! and a push let go before the head moved enough is asked for a little
 //! more (`give_more`).
 //! The model may only skip it. Nothing here asks the body for anything.
-//! What it saw and decided is said on the journal (`lamp-voice: giving_way:`).
+//! What it saw and decided is said on the journal (`pai-voice: giving_way:`).
 #[cfg(test)]
 pub use super::legacy_words::{
     GIVE_AGAIN, GIVE_ASK, GIVE_DONE, GIVE_FAILED, GIVE_FELT, GIVE_MORE, GIVE_PROMPT,
@@ -143,7 +143,7 @@ impl Feel {
     /// Only with the bus switched on; a bus that cannot be used leaves the
     /// step unavailable.
     pub(crate) fn from_environment() -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let bus = pai_bus::Bus::from_environment().ok()?;
@@ -291,7 +291,7 @@ impl GivingWayFlow {
 }
 
 /// PARKED (#3702): giving way is out of the onboarding walk (the owner's
-/// call, 28 Oct). While this is true, lamp-voice keeps the step
+/// call, 28 Oct). While this is true, pai-voice keeps the step
 /// `not_available` (coordinator.rs, `set_giving_way_available`) and the
 /// model is never told of it: `setup_step` and `redo_setup` name no such
 /// step (lamp-29e7's re-test, 29 Oct: told of "the body giving way", the
@@ -478,7 +478,7 @@ impl Onboarding {
                 _ => "the invitation was not played whole",
             };
             eprintln!(
-                "lamp-voice: giving_way: {why}; {}",
+                "pai-voice: giving_way: {why}; {}",
                 if again {
                     "asked again"
                 } else {
@@ -507,7 +507,7 @@ impl Onboarding {
         });
         (window.ended_ms, window.ended_us, window.open) = (ended_ms, now_us, true);
         eprintln!(
-            "lamp-voice: giving_way: the invitation was played whole; the try is open, {} push(es) felt while it was said",
+            "pai-voice: giving_way: the invitation was played whole; the try is open, {} push(es) felt while it was said",
             self.giving.pushes
         );
     }
@@ -569,7 +569,7 @@ impl Onboarding {
                 if !flow.pushed {
                     flow.pushes += 1;
                     eprintln!(
-                        "lamp-voice: giving_way: the body says a hand is on it, push {} of this try",
+                        "pai-voice: giving_way: the body says a hand is on it, push {} of this try",
                         flow.pushes
                     );
                 }
@@ -591,7 +591,7 @@ impl Onboarding {
                 flow.pushed = false;
                 let given_way = moved.is_some_and(|moved| moved.by_hand());
                 eprintln!(
-                    "lamp-voice: giving_way: the body says the hand let go; {}: {}",
+                    "pai-voice: giving_way: the body says the hand let go; {}: {}",
                     moved.map_or("no head reading during the push".into(), |moved| moved
                         .told()),
                     if given_way {
@@ -646,13 +646,13 @@ impl Onboarding {
             && !std::mem::replace(&mut flow.prompted, true)
             && let Some(line) = &self.definition.words.give_prompt
         {
-            eprintln!("lamp-voice: giving_way: nothing felt yet; prompted once");
+            eprintln!("pai-voice: giving_way: nothing felt yet; prompted once");
             self.owed = Some(line.clone());
         }
         // A push still on at the minute's end is waited for a little.
         if open_us >= WINDOW_US && (!self.giving.pushed || open_us >= WINDOW_US + LET_GO_US) {
             eprintln!(
-                "lamp-voice: giving_way: the try's minute ended, not given way; the body said a hand {} times",
+                "pai-voice: giving_way: the try's minute ended, not given way; the body said a hand {} times",
                 self.giving.pushes
             );
             self.records.push(json!({"kind":"onboarding_giving_way_try",

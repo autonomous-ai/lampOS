@@ -1,9 +1,9 @@
 //! The lamp's built-in skills beside the kit's door (`--kit`): the bundle's `builtin-skills` holds
 //! the folders a lamp gets (lamp-update's product skills, off where a lamp has them off). They are
-//! copied into `DIR/skills`, as a lamp's update places them, then the real lamp-skills serves
+//! copied into `DIR/skills`, as a lamp's update places them, then the real pai-skills serves
 //! them, and what a paired computer pushed, with their tools in `DIR/skills-tools` (the bridge's
 //! `skills/call`). `pai skill push` works too ([`push`]): the bridge and the manage helper are
-//! given this lamp's folders, and the kit's switch is on. A skill's `run` step needs lamp-tasks,
+//! given this lamp's folders, and the kit's switch is on. A skill's `run` step needs pai-tasks,
 //! which is not here: no skill's script runs on the developer's computer.
 use std::{
     fs, io,
@@ -11,19 +11,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The folder of skills beside lamp-sim.
+/// The folder of skills beside pai-sim.
 pub const FOLDER: &str = "builtin-skills";
-/// The switches the container's entrypoint gives lamp-skills: a subset of those the product's
-/// `lamp-skills.service` sets, so this is not the product's skills switch for switch.
+/// The switches the container's entrypoint gives pai-skills: a subset of those the product's
+/// `pai-skills.service` sets, so this is not the product's skills switch for switch.
 pub const SWITCHES: [&str; 8] = [
-    "LAMP_SKILLS_ASK=skip",
-    "LAMP_SKILL_ROUTINES=on",
-    "LAMP_OUTPUT_CAPS=on",
-    "LAMP_LIGHT_REQUESTS=on",
-    "LAMP_SKILL_READS=on",
-    "LAMP_PRIVATE_ROOM=on",
-    "LAMP_TOLD_WHEN_ASKED=on",
-    "LAMP_REQUESTED_AUDIO=on",
+    "PAI_SKILLS_ASK=skip",
+    "PAI_SKILL_ROUTINES=on",
+    "PAI_OUTPUT_CAPS=on",
+    "PAI_LIGHT_REQUESTS=on",
+    "PAI_SKILL_READS=on",
+    "PAI_PRIVATE_ROOM=on",
+    "PAI_TOLD_WHEN_ASKED=on",
+    "PAI_REQUESTED_AUDIO=on",
 ];
 
 /// What `pai skill check|push|ls|rm` needs on this computer.
@@ -68,28 +68,28 @@ pub fn push(bin: &Path, dir: &Path) -> io::Result<Push> {
     for switch in SWITCHES {
         unit.push_str(&format!("Environment={switch}\n"));
     }
-    fs::write(units.join("lamp-skills.service"), unit)?;
+    fs::write(units.join("pai-skills.service"), unit)?;
     Ok(Push {
         bridge: [
-            ("LAMP_BRIDGE_SKILLS_PROGRAM", bin.join("lamp-skills")),
-            ("LAMP_BRIDGE_SKILLS_STAGE", stage.clone()),
-            ("LAMP_BRIDGE_LAMP_SKILLS", dir.join("skills")),
-            ("LAMP_BRIDGE_SKILLS_UNITS", units),
+            ("PAI_BRIDGE_SKILLS_PROGRAM", bin.join("pai-skills")),
+            ("PAI_BRIDGE_SKILLS_STAGE", stage.clone()),
+            ("PAI_BRIDGE_LAMP_SKILLS", dir.join("skills")),
+            ("PAI_BRIDGE_SKILLS_UNITS", units),
         ],
         stage,
         flag,
     })
 }
 
-/// lamp-skills over the built-in and pushed skills: its program and arguments, or `None` where
-/// the program is not beside lamp-sim.
+/// pai-skills over the built-in and pushed skills: its program and arguments, or `None` where
+/// the program is not beside pai-sim.
 pub fn service(
     bin: &Path,
     bus_root: &Path,
     dir: &Path,
     boot_id: &str,
 ) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("lamp-skills");
+    let program = bin.join("pai-skills");
     let builtin = bin.join(FOLDER);
     if !program.is_file() {
         return Ok(None);
@@ -144,7 +144,7 @@ pub fn log(dir: &Path) -> io::Result<fs::File> {
         .open(dir.join("skills.log"))
 }
 
-/// `--boot-id` always: without one lamp-skills reads Linux's `/proc` for it and, on macOS, ends at
+/// `--boot-id` always: without one pai-skills reads Linux's `/proc` for it and, on macOS, ends at
 /// its start, which ends the whole lamp.
 fn arguments(bus_root: &Path, dir: &Path, boot_id: &str) -> Vec<String> {
     let at = |name: &str| dir.join(name).display().to_string();
@@ -177,7 +177,7 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         fs::create_dir_all(&dir).unwrap();
         assert!(service(&bin, &dir, &dir, "b1").unwrap().is_none());
-        fs::write(bin.join("lamp-skills"), "").unwrap();
+        fs::write(bin.join("pai-skills"), "").unwrap();
         assert!(service(&bin, &dir, &dir, "b1").unwrap().is_some());
         fs::remove_dir_all(&temp).unwrap();
     }
@@ -215,8 +215,8 @@ mod tests {
         assert!(pai_msgs::kit::read(&given.flag, owner).unwrap());
         assert!(pai_msgs::kit::read(&push(&temp, &dir).unwrap().flag, owner).unwrap());
         assert!(given.bridge.iter().all(|(_, path)| path.starts_with(&temp)));
-        let unit = fs::read_to_string(dir.join("skills-units/lamp-skills.service")).unwrap();
-        assert!(unit.contains("Environment=LAMP_SKILL_READS=on\n"), "{unit}");
+        let unit = fs::read_to_string(dir.join("skills-units/pai-skills.service")).unwrap();
+        assert!(unit.contains("Environment=PAI_SKILL_READS=on\n"), "{unit}");
         fs::remove_dir_all(&temp).unwrap();
     }
 
@@ -228,6 +228,6 @@ mod tests {
         assert!(given.contains("--dev-dir /l/skills-dev"), "{given}");
         assert!(given.contains("--actions-socket /l/actions/call.sock"));
         assert!(!given.contains("--tasks-socket"));
-        assert!(SWITCHES.iter().all(|s| !s.starts_with("LAMP_SKILLS_TASKS")));
+        assert!(SWITCHES.iter().all(|s| !s.starts_with("PAI_SKILLS_TASKS")));
     }
 }

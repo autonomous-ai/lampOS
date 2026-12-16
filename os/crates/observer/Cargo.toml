@@ -25,5 +25,5 @@ block2 = "0.6.2"
 workspace = true
 
 [[bin]]
-name = "lamp-observer"
+name = "pai-observer"
 path = "src/main.rs"

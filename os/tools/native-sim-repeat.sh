@@ -10,10 +10,10 @@ for _ in $(seq 1 "$load"); do ( while :; do :; done ) & hogs+=($!); done
 bad=0
 for i in $(seq 1 "$n"); do
   dir=$work/$i; mkdir -m 700 "$dir"
-  LAMP_SIM_SPEAKER=silent "$sim" run "$dir" --kit=18765 --listen 127.0.0.1:17731 > "$dir/sim.log" 2>&1 &
+  PAI_SIM_SPEAKER=silent LAMP_SIM_SPEAKER=silent "$sim" run "$dir" --kit=18765 --listen 127.0.0.1:17731 > "$dir/sim.log" 2>&1 &
   pid=$!
   sleep 12
-  if grep -aq "lamp-body ended" "$dir/sim.log"; then
+  if grep -aEq "(lamp|pai)-body ended" "$dir/sim.log"; then
     bad=$((bad + 1))
     echo "start $i: body ended: $(grep -a '"port"' "$dir/body.log" | head -n 1 | python3 -c 'import sys, json; print(json.loads(sys.stdin.read())["body"].get("stop"))' 2>/dev/null)"
   fi

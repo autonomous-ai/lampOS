@@ -1,5 +1,7 @@
 # Sensing Behavior
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 ## Spoken brevity by function
 
 Skill prompts keep native thinking separate from all ordinary assistant text,
@@ -713,7 +715,7 @@ Lamp detects the **user's** emotional state via three channels:
    1. **Per-label gate (HAL side)** — HAL posts the crop with `raw: true` and gates the returned probabilities in `emotion_gating.py`: the argmax must clear its own bar (`anger 0.8`, `sad 0.8`, `happy 0.5`, `surprise 0.6`, `disgust 0.7`, `fear 0.5`; override per device with `HAL_EMOTION_LABEL_THRESHOLDS`, which replaces the whole map) or Neutral stands in carrying Neutral's own probability, and `EMOTION_CONFIDENCE_THRESHOLD` is applied to the result. A reading that fails is **no reading**, not Neutral. Against an older perception server that ignores `raw`, the server gates with its own `label_gating.py` map and HAL takes its label as-is. `result.json` records which side gated (`gate: hal|server`) and, for HAL, every class probability.
    2. **Occupancy (HAL side)** — on each `EMOTION_FLUSH_S` flush, `Happy` fires on a single frame, but every other label must hold a **strict majority of that person's recognition attempts in the trailing 10s**, counting attempts that returned nothing (an exact tie does not qualify), **and be at least 2 readings**. Attempts are counted per face detection, not per sensing tick, so without that floor a face seen once in the window makes a single reading a trivial 1-of-1 majority. A face turned toward a monitor reads as Anger, so a lone Anger frame among a dozen empty responses used to win the vote outright.
    3. **Bucket dedup** — `(user, positive|negative)` with a `EMOTION_DEDUP_WINDOW_S` TTL (300s), so each polarity reports at most once per 5 minutes.
-2. **Speech emotion** (secondary) — `speech_emotion.detected` event from `hal/drivers/voice/speech_emotion/`. Runs at the end of every speaker-identified STT session against the same WAV used for speaker recognition. Uses `emotion2vec_plus_large` on perception-service via HTTP. See [Speech Emotion Recognition](../../../docs/speech-emotion.md) for the full pipeline.
+2. **Speech emotion** (secondary) — `speech_emotion.detected` event from `hal/drivers/voice/speech_emotion/`. Runs at the end of every speaker-identified STT session against the same WAV used for speaker recognition. Uses `emotion2vec_plus_large` on perception-service via HTTP. See [Speech Emotion Recognition](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/speech-emotion.md) for the full pipeline.
 3. **Body action** (tertiary) — emotional X3D actions from action recognition are **intentionally dropped** from `motion.activity` (which is purely physical: sedentary/drink/break/celebrate). A dedicated `motion.emotional` event type is planned for these.
 
 > **Not to be confused with Emotion Expression** (`emotion/SKILL.md`) — which controls Lamp's own emotional output (servo + LED + eyes). Emotion Detection is about sensing what the *user* feels; Emotion Expression is how *Lamp* shows its feelings.
@@ -800,7 +802,7 @@ The event payload carries `current_user` explicitly so the Lamp sensing handler 
 
 The hedge `(weak voice cue; ...)` in the message is the model's signal to prefer Comfort/Invite checkin phrasing over Ask on voice-only negative reads, since short-utterance emotion2vec is noisier than face FER. See `user-emotion-detection/SKILL.md` for the full rules.
 
-See [Speech Emotion Recognition](../../../docs/speech-emotion.md) for the full architecture, threading model, configuration table, and failure modes.
+See [Speech Emotion Recognition](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/speech-emotion.md) for the full architecture, threading model, configuration table, and failure modes.
 
 ---
 

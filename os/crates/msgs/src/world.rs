@@ -1,5 +1,5 @@
 //! One shared picture of the moment (`world/state`, #9154, the core loop
-//! #9152, `docs/world.md`): what the senses say now, merged by lamp-world
+//! #9152, `docs/world.md`): what the senses say now, merged by pai-world
 //! into one snapshot for the Policy, the voice and the dashboard. Counts and
 //! states only: no words, no names, no face ids and no pictures, so no field
 //! here is free text.
@@ -63,7 +63,7 @@ pub struct WorldState {
     /// 2 two or more (the voice's `room/state` saw another voice).
     pub voices_recent: u8,
     /// How long ago the lamp's newest words ended. Absent until it has
-    /// spoken since lamp-world began.
+    /// spoken since pai-world began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lamp_last_spoke_ms_ago: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,7 +72,7 @@ pub struct WorldState {
     /// or a call was let out within its 15 s carry.
     pub conversation_open: bool,
     /// What is left of the 20 s window after the lamp's newest words, as
-    /// lamp-voice runs it under `LAMP_SIMPLE_CALL`: after answers and after
+    /// pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after
     /// the lamp's own reminders alike. 0 when shut.
     pub window_left_ms: u32,
     /// Agent tasks working, starting or installing now.
@@ -86,12 +86,12 @@ pub struct WorldState {
     pub room: Room,
     /// When the snapshot was made, in ms of the lamp's monotonic clock.
     pub at_ms: u64,
-    /// The snapshot's number since lamp-world began, from 1.
+    /// The snapshot's number since pai-world began, from 1.
     pub seq: u64,
 }
 
 impl WorldState {
-    pub const TYPE: &str = "lamp_msgs/WorldState";
+    pub const TYPE: &str = "pai_msgs/WorldState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "world/state";
     /// Said at once when anything in it changes, and once a second.

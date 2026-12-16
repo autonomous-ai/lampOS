@@ -1,6 +1,6 @@
 //! One WAV through the processor the voice gives mic2 (#5540), offline.
 //!
-//! The processor is built as `lamp-voice`'s capture worker builds it
+//! The processor is built as `pai-voice`'s capture worker builds it
 //! (`EchoProcessor::with_reference(noise_suppression, Reference::AsGiven)`,
 //! the linear output kept only when asked). There is no speaker here, so its
 //! render reference is silence: two silent blocks as the speaker's prime,

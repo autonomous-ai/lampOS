@@ -2,7 +2,7 @@
 //! an operator-supplied command, maps Lamp time onto the runner clock with
 //! ping/pong, and starts cached stimuli on the explicit iMac speakers.
 //!
-//! In serve mode one attempt is one long-lived `lamp-voice serve` runtime
+//! In serve mode one attempt is one long-lived `pai-voice serve` runtime
 //! carrying a whole multi-turn conversation. Each stimulus is prepared
 //! (loaded, output opened in silence) before its trigger wait and started by
 //! one original expiring grant that the player enforces at its first source
@@ -206,7 +206,7 @@ fn wait_fixture_thread(handle: &JoinHandle<Value>, deadline: Instant) -> Result<
     Ok(())
 }
 
-/// Cached-WAV playback through `lamp-observer` on the explicit iMac speakers.
+/// Cached-WAV playback through `pai-observer` on the explicit iMac speakers.
 pub struct ObserverPlayer {
     pub output_device: String,
 }
@@ -237,7 +237,7 @@ impl Player for ObserverPlayer {
         }))
     }
     fn describe(&self) -> Value {
-        json!({"kind": "lamp-observer playback", "output_device": self.output_device,
+        json!({"kind": "pai-observer playback", "output_device": self.output_device,
             "boundary": "start request and CoreAudio callback times; not acoustic onset"})
     }
     /// In-process `play_prepared`: no process is created at the grant.
@@ -321,7 +321,7 @@ impl Player for HumanPrompter {
     }
 }
 
-/// Loopback player for the fake lamp-voice: sends the stimulus timing to the
+/// Loopback player for the fake pai-voice: sends the stimulus timing to the
 /// fake room socket instead of producing sound.
 pub struct FakeRoomPlayer {
     pub room: PathBuf,
@@ -404,7 +404,7 @@ pub enum FakePlayerFault {
     SlowPrepare { delay_ms: u32 },
 }
 
-/// Loopback two-phase player for the fake lamp-voice. It mirrors the
+/// Loopback two-phase player for the fake pai-voice. It mirrors the
 /// observer's prepared contract (ready receipt, one original grant for its
 /// attempt, CLOCK_MONOTONIC expiry checked with a fresh sample immediately
 /// before the first copy) and "copies" by sending the stimulus timing to the
@@ -734,15 +734,15 @@ pub enum LampMode {
     Directed {
         provider_config: String,
     },
-    /// One `lamp-voice serve` runtime per attempt, stopped by the runner.
+    /// One `pai-voice serve` runtime per attempt, stopped by the runner.
     Serve {
         provider_config: String,
     },
 }
 
 pub struct PhysicalConfig {
-    /// Argument vector that starts `lamp-voice-eval lamp-session ... --runtime
-    /// LAMP_LIVE` on the Lamp, for example through the operator's SSH command.
+    /// Argument vector that starts `pai-voice-eval lamp-session ... --runtime
+    /// PAI_LIVE` on the Lamp, for example through the operator's SSH command.
     /// The runner appends `--work`, `--seconds` and mode arguments.
     pub lamp_command: Vec<String>,
     /// Absolute directory on the Lamp under which per-attempt work dirs are made.
@@ -755,9 +755,9 @@ pub struct PhysicalConfig {
     pub room_recorder: Option<Vec<String>>,
     pub room_independent: bool,
     pub allowance_seconds: u16,
-    /// Forwarded to lamp-voice so ring cues are traced and checked.
+    /// Forwarded to pai-voice so ring cues are traced and checked.
     pub ring_channel_ceiling: Option<u16>,
-    /// lamp-voice runtime policy for `directed` and `serve`; empty passes
+    /// pai-voice runtime policy for `directed` and `serve`; empty passes
     /// nothing, so the runtime keeps its defaults.
     pub runtime_flags: crate::physical::session::RuntimeFlags,
     /// Loudspeaker replay or direct human speech; never pooled.
@@ -2563,7 +2563,7 @@ impl Backend for PhysicalBackend<'_> {
             "mode": match &self.config.mode {
                 LampMode::Fixture { sha256, .. } => json!({"provider": "fixed_reply", "reply_sha256": sha256}),
                 LampMode::Directed { .. } => json!({"provider": "gemini", "cues": "schema-1 socket required; software scheduling only"}),
-                LampMode::Serve { .. } => json!({"provider": "gemini", "runtime": "lamp-voice serve, one per attempt",
+                LampMode::Serve { .. } => json!({"provider": "gemini", "runtime": "pai-voice serve, one per attempt",
                     "cues": "schema-1 socket required; software scheduling only",
                     "start": "prepared player, one original expiring grant enforced at its first source copy",
                     "stop": "relay SIGTERM to the runtime, bounded grace, forced group kill"}),
@@ -2600,7 +2600,7 @@ impl Backend for PhysicalBackend<'_> {
                 return Some("Gemini scenario cannot run on the fixed-reply provider".into());
             }
             (LampMode::Directed { .. } | LampMode::Serve { .. }, ProviderKind::FixedReply) => {
-                return Some("fixed-reply scenario needs lamp-voice directed-fixture".into());
+                return Some("fixed-reply scenario needs pai-voice directed-fixture".into());
             }
             _ => {}
         }
@@ -2736,8 +2736,8 @@ impl Backend for PhysicalBackend<'_> {
         if let Some(ceiling) = self.config.ring_channel_ceiling {
             argv.extend(["--ring-channel-ceiling".into(), ceiling.to_string()]);
         }
-        // The relay validates these again before it starts lamp-voice, and
-        // gives lamp-voice the route and settings in its environment.
+        // The relay validates these again before it starts pai-voice, and
+        // gives pai-voice the route and settings in its environment.
         argv.extend(self.config.runtime_flags.relay_argv());
         let mut child = Command::new(&argv[0])
             .args(&argv[1..])
@@ -4486,10 +4486,10 @@ mod audit_grant_tests {
     }
 
     /// Lamp time is the runner's plus this offset in these controls.
-    const LAMP_AHEAD_US: u64 = 1_000_000_000;
+    const PAI_AHEAD_US: u64 = 1_000_000_000;
 
     fn startup_cue(sequence: u64, kind: &str, age_us: u64, extra: Value) -> SessionLine {
-        let event_us = monotonic_us() + LAMP_AHEAD_US - age_us;
+        let event_us = monotonic_us() + PAI_AHEAD_US - age_us;
         let mut cue = json!({"schema":1,"sequence":sequence,"kind":kind,
             "boot":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
             "turn":null,"generation":null,"capture_epoch":1,"reference_epoch_context":1,
@@ -4506,10 +4506,10 @@ mod audit_grant_tests {
 
     fn live_pong() -> SessionLine {
         // Ping 1 was written 1 ms ago, after session_start; the relay's
-        // clock reads LAMP_AHEAD_US ahead at the round trip's midpoint.
+        // clock reads PAI_AHEAD_US ahead at the round trip's midpoint.
         SessionLine::Pong {
             seq: 1,
-            lamp_us: monotonic_us() + LAMP_AHEAD_US - 500,
+            lamp_us: monotonic_us() + PAI_AHEAD_US - 500,
         }
     }
 

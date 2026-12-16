@@ -1,7 +1,7 @@
 //! Forget reaches the account's history (#7771): what a forget removes on
 //! the lamp is deleted from the conversation history the account keeps
 //! too, by the lamp's own cloud API (`POST <base>/history/turns/delete`,
-//! with the lamp's key). Only with `LAMP_HISTORY_FORGET=on` (off: nothing
+//! with the lamp's key). Only with `PAI_HISTORY_FORGET=on` (off: nothing
 //! is queued or sent; after history was ever sent, a forget's ids are kept
 //! by the memory until the switch is on again, [`asking`]).
 //!
@@ -36,7 +36,7 @@
 //! ([`recover`]), and while any forget waits, the save sends no turn it
 //! could reach ([`holds`]).
 //!
-//! The person key is lamp-memory's own scope id: a known person's `p-`
+//! The person key is pai-memory's own scope id: a known person's `p-`
 //! id (the eyes' person id), or `""` for the room's (`everyone`), as the
 //! server's `person` is "the lamp's own person key, or empty". A saved
 //! turn's id is the memory's own, `<epoch>.<scope>:<id>`
@@ -61,14 +61,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// The queue's file, in the voice's state folder.
-pub const FILE: &str = "/var/lib/lampOS/voice/history-forget.json";
+pub const FILE: &str = "/var/lib/pai/voice/history-forget.json";
 /// The most ids that wait (about 600 KB); past it, see [`Pending::add_ids`].
 pub const MOST_PENDING: usize = 20_000;
 /// The most `forgot_exchanges` pages read after one forget.
 const MOST_PAGES: usize = 64;
 /// The most ids one delete names (the server's cap).
 pub const MOST_IDS_A_CALL: usize = 100;
-/// The room's scope in lamp-memory; its person key on the server is `""`.
+/// The room's scope in pai-memory; its person key on the server is `""`.
 const ROOM: &str = "everyone";
 /// The body of the delete of the lamp's whole history, every person's and
 /// the room's, on the same delete call (the first builder's privacy read on
@@ -175,7 +175,7 @@ impl Pending {
     pub fn saw_epoch(&mut self, epoch: &str) {
         if self.epoch.as_deref().is_some_and(|last| last != epoch) {
             eprintln!(
-                "lamp-voice history: the lamp's memory was wiped since the last start; the lamp's whole history is deleted on the account"
+                "pai-voice history: the lamp's memory was wiped since the last start; the lamp's whole history is deleted on the account"
             );
             self.add_lamp();
         }
@@ -216,7 +216,7 @@ impl Pending {
             match most {
                 Some((most, waiting)) => {
                     eprintln!(
-                        "lamp-voice history: the forget queue is full; {waiting} turns of one person go as their whole history"
+                        "pai-voice history: the forget queue is full; {waiting} turns of one person go as their whole history"
                     );
                     self.add_all(&most);
                 }
@@ -224,7 +224,7 @@ impl Pending {
                     // Only the room's past it: kept, never let go (the
                     // first builder's privacy read on #8125).
                     eprintln!(
-                        "lamp-voice history: the forget queue holds {} of the room's turns past its bound; all are kept",
+                        "pai-voice history: the forget queue holds {} of the room's turns past its bound; all are kept",
                         self.count() - MOST_PENDING
                     );
                     break;
@@ -393,7 +393,7 @@ fn load(path: &Path, say: bool) -> Pending {
         Err(error) => {
             if say && error.kind() != io::ErrorKind::NotFound {
                 eprintln!(
-                    "lamp-voice history: the forget queue was unreadable (corrupt: {error}); it starts again empty from its kept epoch"
+                    "pai-voice history: the forget queue was unreadable (corrupt: {error}); it starts again empty from its kept epoch"
                 );
             }
             Pending {
@@ -505,7 +505,7 @@ pub fn asking_with(line: &Value) -> std::borrow::Cow<'_, Value> {
 
 /// A memory request `line` to `socket` answered `answer`, on the voice's
 /// way: what it removed is never posted by the save
-/// (`LAMP_HISTORY_SEND`, whatever this switch), and, with the switch on, a
+/// (`PAI_HISTORY_SEND`, whatever this switch), and, with the switch on, a
 /// forget's answer is handed to the forget worker ([`work`]), which queues
 /// it on disk, reads the pages of its rest and wakes the sender. Off,
 /// nothing. No file is written and no page read here, so a forget's reply
@@ -689,7 +689,7 @@ impl Worker {
         match started {
             Ok(_) => Some(to),
             Err(_) => {
-                eprintln!("lamp-voice history: the forget worker could not start");
+                eprintln!("pai-voice history: the forget worker could not start");
                 None
             }
         }
@@ -754,14 +754,14 @@ impl Worker {
                         .owed
                         .store(true, std::sync::atomic::Ordering::SeqCst);
                     eprintln!(
-                        "lamp-voice history: the forget worker is behind; a forget of {ids} turns is not reached on the account"
+                        "pai-voice history: the forget worker is behind; a forget of {ids} turns is not reached on the account"
                     );
                     return false;
                 }
                 Err(std::sync::mpsc::TrySendError::Disconnected(back)) => {
                     self.flight.finish(ids);
                     eprintln!(
-                        "lamp-voice history: the forget worker had stopped{}",
+                        "pai-voice history: the forget worker had stopped{}",
                         if again { "" } else { "; it starts again" }
                     );
                     *to = None;
@@ -773,7 +773,7 @@ impl Worker {
             .owed
             .store(true, std::sync::atomic::Ordering::SeqCst);
         eprintln!(
-            "lamp-voice history: the forget worker is stopped; a forget of {ids} turns is not reached on the account"
+            "pai-voice history: the forget worker is stopped; a forget of {ids} turns is not reached on the account"
         );
         false
     }
@@ -804,7 +804,7 @@ impl Worker {
         }
         if held.0 > 0 {
             eprintln!(
-                "lamp-voice history: at the stop, {} forgets ({} turns) were not written; they are not reached on the account",
+                "pai-voice history: at the stop, {} forgets ({} turns) were not written; they are not reached on the account",
                 held.0, held.1
             );
             return false;
@@ -834,7 +834,7 @@ impl Flight {
     }
 }
 
-/// The voice stopping cleanly (`lamp-voice`'s `main`, after its run):
+/// The voice stopping cleanly (`pai-voice`'s `main`, after its run):
 /// with the switch on and a forget handed, the worker is drained for at
 /// most [`DRAIN_WITHIN`]. Otherwise nothing.
 pub fn drain() {
@@ -896,7 +896,7 @@ pub fn work(
         match job.answer["exchanges_token"].as_str() {
             None => {
                 eprintln!(
-                    "lamp-voice history: the rest of a forget's turns came with no token; they are not reached on the account"
+                    "pai-voice history: the rest of a forget's turns came with no token; they are not reached on the account"
                 );
                 whole = false;
             }
@@ -989,7 +989,7 @@ pub fn delete_posted_into(queue: &Queue, bell: &tokio::sync::Notify, ids: &[Stri
     }) {
         Ok(_) => bell.notify_one(),
         Err(_) => {
-            eprintln!("lamp-voice history: a posted turn's delete could not be queued (the file)")
+            eprintln!("pai-voice history: a posted turn's delete could not be queued (the file)")
         }
     }
 }
@@ -1039,12 +1039,12 @@ pub fn recover(
     }
     if turns + wholes > 0 {
         eprintln!(
-            "lamp-voice history: {turns} turns and {wholes} whole histories a forget left unsent were queued again"
+            "pai-voice history: {turns} turns and {wholes} whole histories a forget left unsent were queued again"
         );
     }
     if !whole {
         eprintln!(
-            "lamp-voice history: what the memory kept of earlier forgets could not all be read; it is read again later"
+            "pai-voice history: what the memory kept of earlier forgets could not all be read; it is read again later"
         );
     }
     whole
@@ -1074,7 +1074,7 @@ pub fn pages(token: &str, ask: impl Fn(&Value) -> Option<Value>) -> (Vec<(Value,
         }
     }
     eprintln!(
-        "lamp-voice history: the rest of a forget's turns could not be read now; what the memory kept of it is read again later"
+        "pai-voice history: the rest of a forget's turns could not be read now; what the memory kept of it is read again later"
     );
     (pages, false)
 }
@@ -1099,7 +1099,7 @@ pub fn answered_into(
     match queue.change(|pending| pending.add_answered(line, answer)) {
         Ok(pending) => {
             eprintln!(
-                "lamp-voice history: a forget queued for the account's history ({} whole, {} turns waiting)",
+                "pai-voice history: a forget queued for the account's history ({} whole, {} turns waiting)",
                 pending.all.len(),
                 pending.count()
             );
@@ -1107,13 +1107,13 @@ pub fn answered_into(
             true
         }
         Err(_) => {
-            eprintln!("lamp-voice history: a forget could not be queued (the file)");
+            eprintln!("pai-voice history: a forget could not be queued (the file)");
             false
         }
     }
 }
 
-/// A memory for tests that keeps forgets' rows as lamp-memory's
+/// A memory for tests that keeps forgets' rows as pai-memory's
 /// `history_unsent` does, two to a page, every request it was asked kept in
 /// order.
 #[cfg(test)]

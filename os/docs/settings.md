@@ -1,6 +1,6 @@
 # Runtime settings
 
-Task #699's settings part. Off unless `lamp-settings serve --enable` is run:
+Task #699's settings part. Off unless `pai-settings serve --enable` is run:
 no unit starts it, and no existing component reads it yet.
 
 ## What exists and what we take
@@ -27,7 +27,7 @@ needed for this small document.
 
 ## Current implementation
 
-`crates/settings` contains a library and `lamp-settings`. `serve` without
+`crates/settings` contains a library and `pai-settings`. `serve` without
 `--enable` returns a disabled result without files, sockets, workers or Bus
 activity. Enabled startup requires an existing private store directory and
 an explicit declaration file. It validates recovery before serving.
@@ -63,7 +63,7 @@ physical privacy authority, motor limits and calibration do not belong here.
 
 ## The first three useful settings
 
-`lamp-settings catalog` prints proposals based on current reader defaults.
+`pai-settings catalog` prints proposals based on current reader defaults.
 They are not connected to those readers by this checkpoint.
 
 | Name | Declared default and limits | Prospective reader and application boundary |
@@ -79,7 +79,7 @@ does not own mixer volume, so it needs a separately assigned reader.
 ## Verification and what is still missing
 
 Measured on Third's Intel Mac only (macOS 26.6.2, Rust 1.96.0), never on a
-lamp. `lamp-settings`' tests pass, also in parallel (three runs of three).
+lamp. `pai-settings`' tests pass, also in parallel (three runs of three).
 `save_round_trip_latency_on_this_machine` (ignored by default; run it with
 `cargo test --release -p pai-settings --test it runtime:: -- --ignored --nocapture`)
 times 100 saves from the client's send through the durable save to its

@@ -464,7 +464,7 @@ fn shared_lock_checks_exact_descriptor_and_current_path() {
 #[test]
 #[ignore = "subprocess entry point, invoked by the parent control"]
 fn child_holds_inherited_lock() {
-    let root = std::path::PathBuf::from(std::env::var_os("LAMP_SHARED_LOCK_TEST_ROOT").unwrap());
+    let root = std::path::PathBuf::from(std::env::var_os("PAI_SHARED_LOCK_TEST_ROOT").unwrap());
     let _held = shared_lock(&root.join("putback.lock"), &std::io::stdin()).unwrap();
     fs::write(root.join("shared-lock-held"), b"1\n").unwrap();
     loop {
@@ -491,7 +491,7 @@ fn child_death_keeps_inherited_lock_with_caller() {
                 "creation::restoration::tests::child_holds_inherited_lock",
                 "--ignored",
             ])
-            .env("LAMP_SHARED_LOCK_TEST_ROOT", f.root.path())
+            .env("PAI_SHARED_LOCK_TEST_ROOT", f.root.path())
             .stdin(Stdio::from(caller.try_clone().unwrap()))
             .stdout(Stdio::null())
             .stderr(Stdio::null())

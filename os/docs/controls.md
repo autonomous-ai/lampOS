@@ -1,5 +1,7 @@
 # Controls: a hand can ask the lamp to stop
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Task 33 adds an opt-in touch path, described below. The later sections retain
 the installed Task 7 path and its evidence. Without `--touch` or the separately
 selected Task 755 privacy source, that path's schema, topics, recognition and
@@ -81,10 +83,10 @@ of the lamp's current state or of an action applied.
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
-| Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
+| Optional primary button, short release | Stop; with `PAI_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
 | Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
-| Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
-| Optional reset button, release from 1 s to under 4 s, only with `LAMP_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
+| Optional primary button, release after 5 to 15 s, only with `PAI_SHUTDOWN=on` | Shutdown (no mute), and a `robot/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
+| Optional reset button, release from 1 s to under 4 s, only with `PAI_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
 **Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**
@@ -129,7 +131,7 @@ a pushed head's does, so neither the ring's countdown nor the voice's sleep
 breath plays toward a sleep that will not come. Expression lets its lean go
 as for a hand let go. A pet let go under a second is never a Tap.
 
-`lamp_msgs/HeadPet` v1 on `controls/pet` (Event, 500 ms lifespan) is its own
+`pai_msgs/HeadPet` v1 on `controls/pet` (Event, 500 ms lifespan) is its own
 type on its own topic, so a reader of `controls/touch` or `controls/touch_state`
 sees no new value: a new `TouchGesture` would make older readers refuse the
 whole retained `touch_state`. It is said when the pet is told apart, again at
@@ -160,20 +162,20 @@ With the switch off (unset), `controls/pet` is not even
 declared, `TouchOutput` carries no `pets` (a replay's frames are byte for
 byte as before) and every head gesture and `held_us` is as before; the test
 `head_pet::the_switch_off_is_identical_to_today` replays lamp-06c1's whole
-timeline through both. The product's lamp-controls turns it on (29 Oct,
+timeline through both. The product's pai-controls turns it on (29 Oct,
 #4133's design owner's yes). The response to a pet is the core skills
 `head-pat` (`skills/head-pat`, a line) and `head-pat-wiggle`
 (`skills/head-pat-wiggle`, a wiggle of the base 2 s after the hand lifts), never
 Controls'. Tests:
 `crates/controls/tests/it/head_pet.rs`.
 
-**Asked aloud (#3748, `LAMP_SLEEP_ASKED=on`, off unless on; on in the product since #6853).** "Lamp, go
+**Asked aloud (#3748, `PAI_SLEEP_ASKED=on`, off unless on; on in the product since #6853).** "Lamp, go
 to sleep" is the voice's own function `go_to_sleep`, on both routes. The
 model is told to say only "Going to sleep. Tap my head to wake me.". Once
 that turn ends heard whole (as a say's `spoken`), the voice asks the same
 sleep a hand held 3 s asks (`HandControls::ask_sleep`): the durable mute
 with the reason `sleep`, saved, the asleep face on the ring
-(`LAMP_RING_ASLEEP`) and a tap to wake it, as above. If the line is still
+(`PAI_RING_ASLEEP`) and a tap to wake it, as above. If the line is still
 sounding 8 s after the call, it asks then. The sleep is dropped if the
 person cuts in, if the turn ends with no audio, or if it ends not heard
 whole (`SleepOwed`, #3835). Never while onboarding is under way: the
@@ -186,7 +188,7 @@ poll while its input is still open. A turn whose input is closed (its End
 queued or sent, as a lamp's own written line's is from its start, or a
 local-only turn) takes no mark: it could never be sent, and outliving its
 turn it ended the voice (#7219). What is still queued for a turn as it
-settles is dropped with it. Only with head sleep (`LAMP_HEAD_TOUCH=on` and the durable
+settles is dropped with it. Only with head sleep (`PAI_HEAD_TOUCH=on` and the durable
 mute), since a tap on the head is how it wakes: without it the function is
 not declared at all, and the journal says so once. A held line's call is
 refused, as every action's is.
@@ -197,7 +199,7 @@ to rest until the person comes back, it does not agree or say good night as
 if it will (a launch lamp said "Rest well, … I'll keep the light warm till
 you're back" and stayed awake), and says that a hand rested on its head for
 three seconds puts it to sleep and a tap wakes it. With it the rule that it
-never agrees to something it has no function for (`lamp-voice`'s
+never agrees to something it has no function for (`pai-voice`'s
 `without_a_tool`, #4595).
 On the Live route it follows the session's functions, on the second route
 the flag; with `go_to_sleep` declared it is not told. A lamp without head
@@ -209,13 +211,13 @@ that lamp, so "what does touching your head do?" is answered from it in one
 short line of its own: with head sleep, a tap stops it if it speaks and
 makes it listen, a hand resting on it makes it lean in, and a hand kept
 still three seconds puts it to sleep, a tap waking it; with
-`LAMP_HEAD_TOUCH=on` but no durable mute, the tap and the resting hand
-only; without `LAMP_HEAD_TOUCH`, that its head has no touch sensor and
+`PAI_HEAD_TOUCH=on` but no durable mute, the tap and the resting hand
+only; without `PAI_HEAD_TOUCH`, that its head has no touch sensor and
 touching it does nothing. The voice passes head sleep to its provider
 workers as `--head-sleep`, right after their `--head-touch`. Not a function
 and no switch of its own.
 
-**The hold says the line (#3748 part 1, `LAMP_SLEEP_LINE=on`, off unless
+**The hold says the line (#3748 part 1, `PAI_SLEEP_LINE=on`, off unless
 on; on in the product unit since #6028).** At the hold's 2 s mark the voice plays the line "Going to sleep. Tap
 my head to wake me." (`pai_msgs::SLEEP_LINE`, the same words as the
 `go_to_sleep` function's) in place of the falling breath, as the same sound
@@ -266,8 +268,8 @@ hold's 2 s), when the owed sleep lands (ms after the cue ended, or at the
 cap) and when a letting go cuts it. With the switch off, the hold sleeps at
 3 s and cuts the breath, as before.
 
-**Asked aloud, the same line (#3748 part 3, `LAMP_SLEEP_LINE=on` with
-`LAMP_SLEEP_ASKED=on`).** When the model calls `go_to_sleep` and the line
+**Asked aloud, the same line (#3748 part 3, `PAI_SLEEP_LINE=on` with
+`PAI_SLEEP_ASKED=on`).** When the model calls `go_to_sleep` and the line
 is kept in the speech cache (the same lookup a hold makes,
 `TtsCache::sleep_line`), the voice cuts the model's turn as the shutdown's
 last words cut it (`cut_for_last_words`: the speaker revoked first, as a
@@ -321,9 +323,9 @@ on there, #711; the reviewer on #1167): a pat is then still the old engine's `Pe
 which wakes a lamp asleep at night, and `head_active` on `controls/state`.
 A `Pet` never touches the mute, nothing reads `head_active`, and the voice
 counts pets only for its trace. `legacy_head` goes only with neither
-`LAMP_HEAD_TOUCH=on` nor Expression's `--head-touch`, which read the head
+`PAI_HEAD_TOUCH=on` nor Expression's `--head-touch`, which read the head
 from `controls/touch`. And `--head-touch` goes only with the voice's
-`LAMP_HEAD_TOUCH=on` and `--controls-mute`: without the voice's sleep mute,
+`PAI_HEAD_TOUCH=on` and `--controls-mute`: without the voice's sleep mute,
 a hand held 3 s puts the face to sleep with the microphones open (the
 reviewer on #1176). Install's test
 `head_touch_comes_whole_and_never_beside_the_old_engines_head` holds the
@@ -346,7 +348,7 @@ One released read in that second is enough, so a line still charging
 through its pull-up, or a hand leaving the button as Controls starts, does
 not turn the reset off (#1209). The journal's
 `hand: reset held … let go` line ends `enabled:`, which is Controls'
-`--enable`, not whether `lamp-setup watch-reset` acted.
+`--enable`, not whether `pai-setup watch-reset` acted.
 
 ### Geometry, qualification and missing evidence
 
@@ -425,7 +427,7 @@ the last read's charge, and a pull-up last would read it touched
 (`probe_order`, the reviewer's P3 on #2243). A line a pad drives reads the
 same both ways, and a line with nothing on it follows the pull. That's about 20 ms a line, 80 ms for the
 product's four, and what is read stays the pins file's. The journal says it
-once (`lamp-controls: head pads: wired on lines 97, 98; nothing on 37, 96`),
+once (`pai-controls: head pads: wired on lines 97, 98; nothing on 37, 96`),
 and so does the `head pads` item on `diagnostics`, once a second beside
 Controls' own report (`HeadLines::health`):
 
@@ -581,7 +583,7 @@ product's pins naming four. The pins decide the head pads; the settings
 only check the names both give. So a settings file naming none no longer
 keeps the head off beside pins that name some. A Controls that refused to
 start would close the microphones on the privacy route. The privacy
-switch, chip 1 line 9, is Controls' with `LAMP_PRIVACY_CONTROLS=on`, as the
+switch, chip 1 line 9, is Controls' with `PAI_PRIVACY_CONTROLS=on`, as the
 product's units set it: the pins file's `privacy`, and Voice leases the
 microphones from Controls ([privacy-switch.md](privacy-switch.md)). Without
 the switch it stays Voice's. A base requires `base_selected_mask`
@@ -635,8 +637,8 @@ may outlive that bound.
 
 Besides `controls.lock` per bus root, the child holds the fixed advisory file
 `lamp-controls-mpr121-<bus>-<address-hex>.lock` before opening I²C. It lives in
-lamp-controls' own runtime folder (`$RUNTIME_DIRECTORY`, `/run/lampos-controls`:
-`RuntimeDirectory=lampos-controls`, the service user's, 0700, kept across a stop so
+pai-controls' own runtime folder (`$RUNTIME_DIRECTORY`, `/run/pai-controls`:
+`RuntimeDirectory=pai-controls`, the service user's, 0700, kept across a stop so
 `calibrate-touch` takes the same claim), never the world-writable `/run/lock`,
 where any local user could make the name first and keep the strip from
 starting. The folder is checked first (a folder, not a link, writable by no
@@ -646,7 +648,7 @@ group or other, the user's own, or any such folder for root). The file is mode
 dies. A claim made by `calibrate-touch` run as root stays root's, and the
 service can't open it until it is removed, as before. The service user needs
 access to `/dev/i2c-0`. The product bridge unit includes
-`InaccessiblePaths=-/run/lampos-controls` in its runtime-folder list. Its start
+`InaccessiblePaths=-/run/pai-controls` in its runtime-folder list. Its start
 order follows Controls through Voice and Eyes. A lock or spawn failure leaves
 GPIO working and strip state unavailable. A GPIO open failure on Linux similarly leaves
 the configured strip working. The lock excludes cooperating Controls owners,
@@ -654,7 +656,7 @@ not arbitrary external I²C tools: First must stop the prior reader first.
 
 All four deployment controls unit definitions provide this runtime folder: the
 product, the generic template, lamp-4ace and lamp-52e6. Its owner follows each
-unit's `User=` (lampos in the product, the configured user in the template,
+unit's `User=` (pai in the product, the configured user in the template,
 orangepi on the two lab lamps). The template and lamp-52e6 retain their existing
 command lines without `--touch`; providing the folder does not select the strip.
 
@@ -727,13 +729,13 @@ bounded live acquisition recorder.
 First's on-lamp sequence is:
 
 1. Keep the installed service as rollback. Stop the prior GPIO/I²C owner
-   (`lamp-controls` itself included: calibration takes the same per-chip lock),
+   (`pai-controls` itself included: calibration takes the same per-chip lock),
    and determine the unit's working electrodes. On lamp-4ace use the confirmed
    ten; other units must establish their own set. Then calibrate, following
    the hardware team's MPR121 procedure ([#711](https://github.com/autonomous-ai/physical-ai/issues/711#issuecomment-6187078361)):
 
    ```sh
-   lamp-controls calibrate-touch --pins <unit-touch-pins.json> \
+   pai-controls calibrate-touch --pins <unit-touch-pins.json> \
      --output <unit-touch-pins-calibrated.json> > <calibration-report.json>
    ```
 
@@ -797,7 +799,7 @@ First's on-lamp sequence is:
    file: step 3 below with `--seconds 600` and `--record`, hands off the lamp,
    then replay the record with the saved pins file. It must show no touch
    event. Verify any excluded pad does not cause a global chip fault.
-2. With hands away initially, run `lamp-controls discover-head --seconds 30
+2. With hands away initially, run `pai-controls discover-head --seconds 30
    --rest-seconds 10`, keep hands away 11 s, then hold each physical pad
    about 2 s, or touch and release it twice. It probes pull-down/up, counts
    each line's changes at rest, requires driven idle and either two complete
@@ -811,7 +813,7 @@ First's on-lamp sequence is:
    the first builder on #1722, 21 Oct). A floating, untested or startup-held line
    is not a pad mapping. Set the actual observed candidates in the pins file;
    remove the nonexistent primary from lamp-4ace's configuration, not all lamps.
-3. Run `lamp-controls serve --touch --config <unit-controls.json>
+3. Run `pai-controls serve --touch --config <unit-controls.json>
    --pins <unit-touch-pins.json> --bus-root <isolated-bus> --seconds 60
    --record <new-touch.jsonl>` first without `--enable`. Verify the closing
    counters, independent readiness, no capture/output changes and actual child
@@ -882,7 +884,7 @@ changes logical polarity; never guess it from a board name.
 
 ## Built here
 
-`lamp-controls` is an optional process, crate `crates/controls`. It reads
+`pai-controls` is an optional process, crate `crates/controls`. It reads
 complete observations through `PinReader`, recognizes gestures on supplied
 monotonic clocks, publishes typed requests and feedback, and reports health.
 There is no GPIO, I²C, capture, speaker, camera, ring or motor owner in it.
@@ -901,7 +903,7 @@ means neither a stopped speaker nor a closed microphone.
 | Mechanical button | Short release, under 2 s | Stop speech/playback/following through their owners |
 | Mechanical button | Double or further short releases | Another Stop; no reboot. On a muted or sleeping lamp each is a wake, as below |
 | Mechanical button | Release after at least 2 s, including 5 s and longer | Sleep (#9036) |
-| Mechanical button, with `LAMP_SHUTDOWN=on` | Release after 2 s to under 5 s | Sleep (#9036); from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
+| Mechanical button, with `PAI_SHUTDOWN=on` | Release after 2 s to under 5 s | Sleep (#9036); from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
 | MPR121 base | Qualified stationary short release | Stop |
 | MPR121 base | Second short contact | Stop, with double-tap classification |
 | MPR121 base | Qualified stationary hold, released after at least 2 s | Sleep (#9036) |
@@ -910,10 +912,10 @@ means neither a stopped speaker nor a closed microphone.
 Stop and sleep are separate from physical privacy, **the only mute left**:
 no gesture opens capture through a closed privacy switch. **The button's
 hold puts the lamp to sleep, as in V1** (#9036, the first builder's 09:36):
-a release after 2 s (2 to 5 s with `LAMP_SHUTDOWN=on`) is the sleep a hand's
+a release after 2 s (2 to 5 s with `PAI_SHUTDOWN=on`) is the sleep a hand's
 3 s hold on the head and a spoken "go to sleep" ask, through the same path
 (`Effects::sleep_asked`, `Receiver::request_sleep`, the owed sleep of
-`HandControls::land_owed_sleep`): in a conversation with `LAMP_SLEEP_LINE=on`
+`HandControls::land_owed_sleep`): in a conversation with `PAI_SLEEP_LINE=on`
 (on in the product unit) the lamp says the sleep line, "Going to sleep. Tap
 my head to wake me.", and sleeps once it has played (the record stays open
 while it sounds, as for a hand's hold); in the owner's quiet hours (off
@@ -948,7 +950,7 @@ or reset from a press. Tests: `a_short_press_wakes_a_lamp_the_buttons_hold_put_t
 `a_short_press_wakes_a_sleep_asked_aloud`, `a_short_press_on_a_listening_lamp_is_stop`,
 `a_short_press_with_the_privacy_switch_closed_opens_nothing`, and Controls'
 `a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens`. The 2 s and 5 s feedback tiers both mean sleep on release; the 5 s
-tier does not arm shutdown, unless `LAMP_SHUTDOWN=on`, when a release from
+tier does not arm shutdown, unless `PAI_SHUTDOWN=on`, when a release from
 5 to 15 s asks to turn the lamp off instead (#3697,
 [shutdown.md](shutdown.md#the-button-held)). Feedback carries duration and intent, not an old
 red shutdown cue. A press while asleep is a wake, never a way through the
@@ -1037,10 +1039,10 @@ allows one process per bus root. The OS releases the lock when a process dies.
 
 ## The board's reader (first builder, 2026-10-14)
 
-`src/pins.rs`. `lamp-controls serve --pins FILE` reads the board's GPIO
+`src/pins.rs`. `pai-controls serve --pins FILE` reads the board's GPIO
 lines named in FILE in place of the stand-in that reports Missing.
 Without `--pins` nothing changes. Physical privacy observation additionally
-requires the exact `LAMP_PRIVACY_CONTROLS=on` selection and an explicit `privacy`
+requires the exact `PAI_PRIVACY_CONTROLS=on` selection and an explicit `privacy`
 section, described below; absent/off never opens chip 1.
 
 The file is the board's wiring and nothing else: the chip, and for each
@@ -1055,7 +1057,7 @@ A field inside a pin is read past and named, as on the touch path.
 
 ### A newer build's files (#1680)
 
-The product's `/etc/lampOS/controls/controls.json` and
+The product's `/etc/pai/controls/controls.json` and
 `controls-pins.json` (the touch path's) are written by install's settings,
 so after a put-back an older build may read a newer one's
 (`docs/updates.md`, "Every part's saved data, one version ahead").
@@ -1063,7 +1065,7 @@ so after a put-back an older build may read a newer one's
 
 - A field this build doesn't know, at any depth, is read past, and the
   journal names it once at start, by its path, never its value:
-  `lamp-controls: /etc/lampOS/controls/controls-pins.json: fields this
+  `pai-controls: /etc/pai/controls/controls-pins.json: fields this
   build does not read, ignored: head_hold_ms, head_pads[1].sensitivity`.
   What this build knows reads exactly as before. A field is this build's
   when its type reads it (`forward::top_fields`, what the derived code
@@ -1111,7 +1113,7 @@ if another holds one, it does not start. The hand reader does not include the
 privacy slide in these snapshots. Its separately selected reader owns a
 different chip request and cannot become a hand gesture.
 
-`lamp-controls probe --pins FILE` reads each line of the file once with
+`pai-controls probe --pins FILE` reads each line of the file once with
 a pull-down and once with a pull-up, 10 ms each, and serves nothing: a
 line that reads the same both ways is driven by something, and one that
 follows the pull is not.
@@ -1138,10 +1140,10 @@ reading failed, the longest step 0.5 ms, and all three inputs at rest
 throughout. `controls/state` was published.
 
 **Running on lamp-4ace since 11:03 the same day**, as its own unit
-(`deploy/lamp-4ace/lamp-controls.service`), watching only then: no `--enable`, so
+(`deploy/lamp-4ace/pai-controls.service`), watching only then: no `--enable`, so
 its gestures said `enabled:false` and nothing acted on them. That unit now
 passes `--enable --touch`. Its two files sit
-beside its build in `/opt/lampOS/controls/<sha>/`, because `/etc/lampOS` is
+beside its build in `/opt/pai/controls/<sha>/`, because `/etc/pai` is
 root's alone and the first start, with them there, failed on "Permission
 denied". It says `controls/state` on the bus, and since 11:17 it writes one
 line to its journal (standard error; standard output stays the closing
@@ -1150,7 +1152,7 @@ the head touched or let go, a gesture, a fault. Changes only, at most 20
 lines in ten seconds, the rest counted. Its first line was
 `hand: button primary released, head not touched`. So the first real press
 or pat is kept whenever it comes, with
-`journalctl -u lamp-controls | grep hand:`. Polling every 5 ms it took 11.5 s
+`journalctl -u pai-controls | grep hand:`. Polling every 5 ms it took 11.5 s
 of processor time in its first 14 minutes, 1.4 % of one core. Its own
 report on `diagnostics` said watching only as a warning, so for its first
 hour the lamp's health read "has a warning" all day; since 11:56 watching
@@ -1167,7 +1169,7 @@ new evidence of a press or touch on this board.
 
 ## Topics and the receiver
 
-Both types live in `lamp-msgs` and are additive; the old first-topic table and
+Both types live in `pai-msgs` and are additive; the old first-topic table and
 all actuator contracts are unchanged.
 
 | Topic | Kind | Meaning |
@@ -1234,7 +1236,7 @@ cycle. These are scheduling/resource choices, not measured physical deadlines.
 
 ## Voice and physical privacy
 
-With `LAMP_PRIVACY_CONTROLS` absent or `off`, the existing Voice GPIO worker
+With `PAI_PRIVACY_CONTROLS` absent or `off`, the existing Voice GPIO worker
 remains the physical slide reader. Selecting the new Controls producer does
 not forge Voice's `PhysicalMute` restart token or grant capture. The consumer
 must retain the fresh 50 ms observations, stable 60 ms unmute, verified shutdown,
@@ -1243,7 +1245,7 @@ new runtime identities and input-readiness checks in
 the consumer's selected route must relinquish its direct GPIO request before
 Controls can own the line.
 
-With `LAMP_PRIVACY_CONTROLS=no-slide` (a lamp with no slide), Controls opens no
+With `PAI_PRIVACY_CONTROLS=no-slide` (a lamp with no slide), Controls opens no
 chip 1 line and refuses a pins file with a `privacy` section. Each
 `controls/state` carries `no_privacy_slide: true` and no `privacy`, every
 20 ms with the 5 ms bus rescan and the 1 ms step, so the voice can grant from
@@ -1253,7 +1255,7 @@ The marker is a statement, never a permit, and replay under `no-slide` is as off
 ### Separately selected physical slide, Task 755
 
 The producer requires both the exact environment value
-`LAMP_PRIVACY_CONTROLS=on` and this section in a legacy or touch pins profile:
+`PAI_PRIVACY_CONTROLS=on` and this section in a legacy or touch pins profile:
 
 ```json
 "privacy": {
@@ -1420,7 +1422,7 @@ no head `Pet` there, though the live `controls/state` has both (the reviewer on
 The `privacy-*.json*` fixtures are authored host scenarios, not lamp captures:
 
 ```sh
-LAMP_PRIVACY_CONTROLS=on lamp-controls replay \
+PAI_PRIVACY_CONTROLS=on pai-controls replay \
   --config crates/controls/fixtures/privacy-controls.json \
   --pins crates/controls/fixtures/privacy-pins.json \
   --input crates/controls/fixtures/privacy-replay.jsonl \
@@ -1449,10 +1451,10 @@ Voice's switches are independent and absent by default:
 |---|---|
 | `--controls-stop` | Consume fresh, deduplicated Stop in the coordinator. |
 | `--controls-mute ABS_PRIVATE_RECORD` | Restore the sleep record, take a released hold as sleep and a short press, a tap or the app's `mic.set` as its clear (#9036). The parent directory must already exist, be trusted and private (0700). |
-| `--controls-bus-root ABS_PATH` | Override `LAMP_BUS_ROOT` or `/run/lampos-bus`; this option alone enables nothing. |
-| `LAMP_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 8 s in the attention rule, with `LAMP_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). A tap while the lamp waits out a mute or a closed privacy slide shows the asleep face for about a second, where that face is the muted look (not with `LAMP_PRIVACY_CONTROLS=on` or `LAMP_RING_ASLEEP=on`), traced as `head_tap_muted_face` ([ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
+| `--controls-bus-root ABS_PATH` | Override `PAI_BUS_ROOT` or `/run/pai-bus`; this option alone enables nothing. |
+| `PAI_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 8 s in the attention rule, with `PAI_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). A tap while the lamp waits out a mute or a closed privacy slide shows the asleep face for about a second, where that face is the muted look (not with `PAI_PRIVACY_CONTROLS=on` or `PAI_RING_ASLEEP=on`), traced as `head_tap_muted_face` ([ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
 
-For example, append the selected options to `lamp-voice serve
+For example, append the selected options to `pai-voice serve
 PRIVATE_CONFIG.json NEW_OUTPUT`. No controls clock/file read or pump starts
 when both action switches are off. The separate Controls producer must also use
 `--enable`; its default shadow messages are never actions. Changing/removing the
@@ -1531,7 +1533,7 @@ Before audio starts, `arm_active` durably stores a conservative muted recovery
 record without changing the live preference. A crash, provider fault or failed
 cleanup therefore restores muted, even if no hand mute had been requested. This
 is a deliberate availability cost: a fresh local hold is needed after restart
-(or, with `LAMP_RESTORED_MUTE=on` and `LAMP_HEAD_TOUCH=on`, a fresh head tap,
+(or, with `PAI_RESTORED_MUTE=on` and `PAI_HEAD_TOUCH=on`, a fresh head tap,
 below).
 Only verified clean destruction permits `disarm_after_cleanup` to store the
 actual unmuted preference, and so does a stop the service was asked for
@@ -1545,7 +1547,7 @@ whose subsequent save fails still has the active durable guard. Persistence
 failure stays visible and cannot clear the live latch.
 
 **A run that never heard, and a fault after the stop** (#1567,
-`LAMP_GUARD_NEVER_LISTENED=on` on the voice, off unless set, and set by the
+`PAI_GUARD_NEVER_LISTENED=on` on the voice, off unless set, and set by the
 product unit since #4332; the first builder's decision of 18 Oct 19:00). On lamp-4ace on 18 Oct six first runs
 after a restart failed and each left the lamp muted by the guard; two of
 them (15:32, a capture that gave no block; 17:48, a microphone busy at its
@@ -1559,7 +1561,7 @@ the latch written as it was:
   refused, and one sent before activation counts too (startup's
   "microphone opened before activation", `StartupEvents::microphone_spoke`):
   the microphone was open and gave audio, so that fault keeps the guard (the
-  reviewer on #1592). It says once `lamp-voice: the run failed before it heard
+  reviewer on #1592). It says once `pai-voice: the run failed before it heard
   anything (<the error>); the mute is kept as it was, not restored muted`,
   the trace gets `guard_released_never_listened`, and
   `<record>.never-listened` counts such runs in a row. While it is above 0
@@ -1590,7 +1592,7 @@ the latch written as it was:
   journal); its leases lapsed 160 ms after it was ready.
 
 **A switch unreadable, then the stop** (#3697, on for every lamp, no
-switch). An update's round restarts lamp-controls before the voice, in
+switch). An update's round restarts pai-controls before the voice, in
 startup order, so the old voice loses the privacy switch half a second
 before its own stop: on lamp-06c1 at 08:33:16 on 29 Oct, Controls stopped at
 .238, the run closed on `privacy switch unreadable` at .37, and the voice's
@@ -1605,7 +1607,7 @@ only with no control input queued, or taken and unsaved, as A's release
 unreadable privacy switch before SIGTERM; the mute is kept as it was, not
 restored muted`, and the trace gets `guard_released_unreadable_then_stop`.
 After an update, the journal shows it in this order: lamp-update's
-`switching to build N`, then lamp-voice's `the run closed on an unreadable
+`switching to build N`, then pai-voice's `the run closed on an unreadable
 privacy switch before SIGTERM; …`, and the next start with no `muted by the
 restart guard`.
 The switch is read again at every start. A wait that ends in a fault or
@@ -1688,7 +1690,7 @@ the floor is the save's own write, a moment later.
 
 The switch stayed off on the product until a check with the owner, which
 tried a 3 s head hold in the window after the EBUSY run; the product's
-`lamp-voice.service` sets `LAMP_GUARD_NEVER_LISTENED=on` now (#4332). There is no backstop that mutes:
+`pai-voice.service` sets `PAI_GUARD_NEVER_LISTENED=on` now (#4332). There is no backstop that mutes:
 a lamp that cannot start cannot hear, so muting it would only bring back a
 lamp muted after an update with nobody told. Tests:
 `hand_controls::tests::a_run_that_heard_nothing_releases_the_guard_and_is_counted`,
@@ -1720,7 +1722,7 @@ lamp muted after an update with nobody told. Tests:
 `bus_out::tests::runs_that_could_not_start_are_a_warning_never_a_mute` and
 `a_run_starting_after_runs_that_could_not_start_says_the_count`.
 
-**A restored mute told from a chosen one** (#960 point 2, `LAMP_RESTORED_MUTE=on`
+**A restored mute told from a chosen one** (#960 point 2, `PAI_RESTORED_MUTE=on`
 on the voice, off unless set). Arming also leaves a private marker,
 `<record>.restart-guard`, beside the record, written before the guard and
 naming the guard record it goes with (its `clock_id` and `through_us`). A clean
@@ -1755,8 +1757,8 @@ The marker is written with its folder synced before the guard is saved, so a
 power cut soon after arming cannot leave it empty.
 
 **Who muted it, on `voice/mute`** (#4332). Where the voice says `voice/mute`
-(`LAMP_HEAD_TOUCH=on` with `--controls-mute`), a mute carries `muted_by`, so
-`lamp-cloud`'s `mic.get` can tell the app: `sleep` for a hand's sleep,
+(`PAI_HEAD_TOUCH=on` with `--controls-mute`), a mute carries `muted_by`, so
+`pai-cloud`'s `mic.get` can tell the app: `sleep` for a hand's sleep,
 `restart_guard` while `HandControls::restored_after_fault` holds, `unreadable`
 for a record `load_noting` read as muted with its note (a newer build's, or a
 write a cut left unfinished, `HandControls::unreadable`), and `button` for any
@@ -1764,9 +1766,9 @@ other mute, the person's. A mute the person chooses over the guard's or an
 unreadable one, or a clear, ends both, where the marker goes. Test:
 `voice_mute_says_who_muted_it`.
 
-**A paired computer's mute** (lamp-control's `listen.set false`, held on a
+**A paired computer's mute** (pai-control's `listen.set false`, held on a
 say socket connection: [speaking-first.md](speaking-first.md), "A computer's
-mute for lamp-control"; `crates/voice/src/control_mute.rs`). Only where the
+mute for pai-control"; `crates/voice/src/control_mute.rs`). Only where the
 voice has a mute record (`--controls-mute`): without one it is refused, "the
 lamp has no software mute to hold". Each poll of the hand controls takes the
 held mutes after its head events: while any holds, the observation is
@@ -1788,7 +1790,7 @@ closed, and an older reader would refuse the whole message. Tests:
 `a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted`.
 
 **The slide as the lamp's sleep and wake** (migrate-P4, #5182,
-`LAMP_SLIDE_WAKES`, off unless `on`, and on in the product since the lead's yes on 6 Nov). `crate::slide_wake` follows the states the
+`PAI_SLIDE_WAKES`, off unless `on`, and on in the product since the lead's yes on 6 Nov). `crate::slide_wake` follows the states the
 muted wait reads. A slide that closes asks the sleep a hold does
 (`HandControls::slide_look`), which leaves a person's own mute, and turns the
 restart guard's mute into that sleep (`MuteRecord::sleep_over_guard`), so the
@@ -1819,7 +1821,7 @@ clear: a mute or a privacy change may have been in flight. A press accepted
 in the last moment before the power went, before it was saved, is lost, as
 any unsaved request is. The record is saved first, so a fault between the two
 leaves an unmuted record beside the marker, which the next restore removes.
-Without `LAMP_RESTORED_MUTE=on` no marker is trusted, and the mute stays. A
+Without `PAI_RESTORED_MUTE=on` no marker is trusted, and the mute stays. A
 marker an older build rewrote on the boot it restored names that boot, so it
 counts as this boot's there, and is released after the next power cut. Tests:
 `a_power_cut_while_listening_starts_listening_with_no_tap`,
@@ -1853,11 +1855,11 @@ me from listening, even across a power cut.** Tests: `a_power_cut_ends_the_butto
 `the_buttons_sleep_ends_at_a_power_cut_and_says_so_once_end_to_end`.
 
 **The app's `mic.set` clears a sleep or the software mute** (#9036, the
-first builder's 09:20): `{"muted": false}` from the app, through lamp-cloud,
+first builder's 09:20): `{"muted": false}` from the app, through pai-cloud,
 asks the voice's say socket `{"skill":"app","listen":true}`, answered
 `lifted` once asked (`say::APP_SKILL`, `ControlMutes::ask_clear`), only from
-a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`; any other caller
-is refused "skill app is asked by lamp-cloud only"); the hand
+a peer in `pai-cloud.service`'s cgroup (`say::Caller::Cloud`; any other caller
+is refused "skill app is asked by pai-cloud only"); the hand
 controls' next poll asks the wake a tap asks, of any software mute, saved
 before the latch opens. It never opens the privacy switch, which no software
 clear touches, and the app still can't mute. Journal: "the app's mic.set clears the software mute". Tests:
@@ -1876,7 +1878,7 @@ press that comes meanwhile puts the guard back. Tests:
 `a_clean_stop_ends_a_mute_the_restart_guard_restored` and
 `a_clean_stop_keeps_a_chosen_mute_and_a_guard_with_a_press_in_flight`.
 A stop that keeps the guard's mute says which gate kept it, in one journal
-line (#7368): "lamp-voice: the mute the restart guard restored is kept at this
+line (#7368): "pai-voice: the mute the restart guard restored is kept at this
 stop: <why>", where why is "the run did not end clean", "no stop was asked
 for", "the mute record could not be saved earlier", "a control was in
 flight" or "a control was taken and not yet saved"
@@ -1891,10 +1893,10 @@ on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted, and
 with no main button and the base strip off nothing at the lamp could open it.
 The tap is checked as a wake is (fresh, begun after the clear fence and the
 mute, released within the event lifetime), and only makes the clear pending
-for the quiescent owner to save. It needs `LAMP_HEAD_TOUCH=on` too: there is
+for the quiescent owner to save. It needs `PAI_HEAD_TOUCH=on` too: there is
 no head receiver without it. Since #9036 a tap clears a person's own mute
 too, and any mute without the switch (`HandControls::head_wake_any`); a hand
-kept a second still wakes only a sleep and the guard's mute. With `LAMP_RING_ASLEEP=on` (#1025) the
+kept a second still wakes only a sleep and the guard's mute. With `PAI_RING_ASLEEP=on` (#1025) the
 wait shows the asleep face, not a dark ring.
 
 Saves retain a private `.pending` inode while linking/renaming the replacement
@@ -1946,7 +1948,7 @@ outside it. Measured results belong in the qualification entry, with their
 machine and exact boundary, not inferred from this target.
 
 Before enabling actions, First shadow-records one button press and both head
-pads with `lamp-controls serve --config deploy/lamp-4ace/controls.json --pins
+pads with `pai-controls serve --config deploy/lamp-4ace/controls.json --pins
 deploy/lamp-4ace/controls-pins.json --record NEW_RECORD`, without `--enable`.
 Correct polarity from those traces first. Then use the five operator sequences:
 
@@ -1977,8 +1979,8 @@ the file moves the switch:
   lamp-75c9 (21 Oct);
 - `fault`, a missing file, or any other word reads as an unreadable switch.
 
-The flag needs `LAMP_PRIVACY_CONTROLS=on` and a privacy section in `--pins`,
-and is refused otherwise. At start the journal says `lamp-controls: privacy
+The flag needs `PAI_PRIVACY_CONTROLS=on` and a privacy section in `--pins`,
+and is refused otherwise. At start the journal says `pai-controls: privacy
 from a test input: FILE, not the slide`. Nothing else changes: the topic,
 `controls/state`'s privacy reading and the voice's side are as with the slide.
 No product unit passes it, and a test checks every unit under `deploy/`
@@ -2006,7 +2008,7 @@ own line, and the acquisition, the head's gesture (touch, stroke, hold, tap),
 `controls/touch` and the touch state are the real path.
 
 The flag needs `--touch` and head pads in `--pins`, and is refused otherwise.
-The head lines aren't probed at start. The journal says once `lamp-controls:
+The head lines aren't probed at start. The journal says once `pai-controls:
 head pads from a test input: FILE, not their lines, the primary button too`, and the reader session is
 `touch-test-input-…` in place of `touch-gpio-…`, so every TouchEvent's
 `reader_session_id` and the touch state's head source name the test input. No
@@ -2021,7 +2023,7 @@ read from FILE instead of chip 0, at the step's own sample (5 ms). FILE holds
 the line numbers high now, e.g. `97` or `97 98`, or `none`; every candidate
 probes low at idle, so a number written is a touch. The settle, the rest
 seconds, the pulse counting and the report are unchanged. A missing file or a
-word that is no candidate fails the read. stderr says once `lamp-controls:
+word that is no candidate fails the read. stderr says once `pai-controls:
 head lines from a test input: FILE, not the chip`. No product unit passes it
 (`no_deployed_unit_passes_touch_from` checks both flags); the factory steps
 pass it only under `HEAD_LINES_FROM=FILE`, and then write the pads found to
@@ -2039,7 +2041,7 @@ head petting, lost input during another hold, recovery, and a moving base
 contact. From the standalone `os/` root with the binary on `PATH`:
 
 ```sh
-lamp-controls replay --config crates/controls/fixtures/controls.json --input crates/controls/fixtures/hand-controls.jsonl --clock-id written-controls --enable --output /var/tmp/controls-written-20261014.jsonl
+pai-controls replay --config crates/controls/fixtures/controls.json --input crates/controls/fixtures/hand-controls.jsonl --clock-id written-controls --enable --output /var/tmp/controls-written-20261014.jsonl
 ```
 
 Use a fresh output filename. The fixture has 901 receipt records, 900 complete
@@ -2053,8 +2055,8 @@ snapshots. EOF creates no fresh samples; feedback becomes stale.
 After First installs its adapter, start with shadow and record real acquisitions:
 
 ```sh
-lamp-controls serve --config /etc/lampOS/controls/controls.json --record /var/tmp/controls-real-20261014.jsonl --seconds 60
-lamp-controls replay --config /etc/lampOS/controls/controls.json --input /var/tmp/controls-real-20261014.jsonl --clock-id "$(cat /proc/sys/kernel/random/boot_id)" --enable --output /var/tmp/controls-real-replay-20261014.jsonl
+pai-controls serve --config /etc/pai/controls/controls.json --record /var/tmp/controls-real-20261014.jsonl --seconds 60
+pai-controls replay --config /etc/pai/controls/controls.json --input /var/tmp/controls-real-20261014.jsonl --clock-id "$(cat /proc/sys/kernel/random/boot_id)" --enable --output /var/tmp/controls-real-replay-20261014.jsonl
 ```
 
 Without the adapter, that serve command truthfully records Missing faults.
@@ -2157,7 +2159,7 @@ physical press, touch, acoustic Stop or Body integration result.
 
 ## A touch stops the desk (#7470 S3a)
 
-With `LAMP_DEVICES=on`, a desk move in flight arms a guard in the voice
+With `PAI_DEVICES=on`, a desk move in flight arms a guard in the voice
 ([tools.md](tools.md), "`desk_stop`"): any contact with the lamp, its head or
 its button, read from `controls/touch` (enabled, valid, from Controls, later
 than the arming), sends `Stop` to the desk at once, once. A touch means a

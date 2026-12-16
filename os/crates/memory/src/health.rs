@@ -532,7 +532,7 @@ impl Reporter {
                         };
                         if failed != delivery_failed {
                             eprintln!(
-                                "lamp-memory: health delivery {}",
+                                "pai-memory: health delivery {}",
                                 if failed { "failed" } else { "recovered" }
                             );
                             delivery_failed = failed;

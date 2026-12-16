@@ -1,4 +1,4 @@
-//! An offline reminder rings in its own words (`LAMP_OFFLINE_RINGS`,
+//! An offline reminder rings in its own words (`PAI_OFFLINE_RINGS`,
 //! #8708).
 //!
 //! With #8632 a reminder due with no link rang the same "You have a
@@ -49,20 +49,20 @@ use std::{
 };
 
 /// Where the clips are kept: the voice's own state (root's, 0700), inside
-/// the Schedule consumer's delivery folder (`LAMP_SCHEDULE_DELIVERY_DIR`), so
+/// the Schedule consumer's delivery folder (`PAI_SCHEDULE_DELIVERY_DIR`), so
 /// a factory reset wipes them with it, in no plan slot of their own: the
 /// product plan is at its 64 paths (`crates/setup/fixtures/reset-plan-product.json`,
 /// #7771). The ledger there reads only its own names, and a folder made
 /// here is 0700 as the ledger requires of its own.
-pub const DIR: &str = "/var/lib/lampOS/voice/schedule-delivery/ring-clips";
+pub const DIR: &str = "/var/lib/pai/voice/schedule-delivery/ring-clips";
 
 /// PARKED (#8906, #8671): where the clips were kept before #8671, a folder
-/// no reset plan path covers. #8906 turned `LAMP_OFFLINE_RINGS` on, so a
+/// no reset plan path covers. #8906 turned `PAI_OFFLINE_RINGS` on, so a
 /// lamp on a build between the two holds clips here, the person's
 /// reminders as sound; each served voice start removes them
 /// ([`remove_old_dir`]). Drop this, [`remove_old_dir`] and its call in
 /// `coordinator.rs` once no lamp can be on a build between #8906 and #8671.
-pub const OLD_DIR: &str = "/var/lib/lampOS/voice/ring-clips";
+pub const OLD_DIR: &str = "/var/lib/pai/voice/ring-clips";
 
 /// A WAV file's header, as `hound` writes a mono 16-bit one.
 pub const WAV_HEADER_BYTES: u64 = 44;
@@ -384,7 +384,7 @@ impl Renderer {
                     pass.failed = true;
                     let wait = self.again.not_up();
                     eprintln!(
-                        "lamp-voice schedule-consumer: reminder clips not rendered while Phonon on the lamp is not up yet, not kept: tried again in {} s (LAMP_OFFLINE_RINGS)",
+                        "pai-voice schedule-consumer: reminder clips not rendered while Phonon on the lamp is not up yet, not kept: tried again in {} s (PAI_OFFLINE_RINGS)",
                         wait.as_secs()
                     );
                     self.retry_at = Some(now + wait);
@@ -401,7 +401,7 @@ impl Renderer {
                     pass.failed = true;
                     let wait = self.again.failed();
                     eprintln!(
-                        "lamp-voice schedule-consumer: reminder clips not rendered in the voice the person chose, not kept: tried again in {} s (LAMP_OFFLINE_RINGS)",
+                        "pai-voice schedule-consumer: reminder clips not rendered in the voice the person chose, not kept: tried again in {} s (PAI_OFFLINE_RINGS)",
                         wait.as_secs()
                     );
                     self.retry_at = Some(now + wait);
@@ -420,7 +420,7 @@ impl Renderer {
                         }
                         Err(why) => {
                             eprintln!(
-                                "lamp-voice schedule-consumer: reminder id {id}'s offline clip was not kept: {why}"
+                                "pai-voice schedule-consumer: reminder id {id}'s offline clip was not kept: {why}"
                             );
                         }
                     }
@@ -428,7 +428,7 @@ impl Renderer {
                 Ok((_, Keep::Yes)) => {
                     // Too long for a clip: it rings with the generic line.
                     eprintln!(
-                        "lamp-voice schedule-consumer: reminder id {id}'s offline clip rendered past {} s: not kept, it rings with the generic line",
+                        "pai-voice schedule-consumer: reminder id {id}'s offline clip rendered past {} s: not kept, it rings with the generic line",
                         MOST_FRAMES / SOUND_RATE
                     );
                 }
@@ -436,7 +436,7 @@ impl Renderer {
                     pass.failed = true;
                     let wait = self.again.failed();
                     eprintln!(
-                        "lamp-voice schedule-consumer: reminder clips not rendered ({why}): tried again in {} s (LAMP_OFFLINE_RINGS)",
+                        "pai-voice schedule-consumer: reminder clips not rendered ({why}): tried again in {} s (PAI_OFFLINE_RINGS)",
                         wait.as_secs()
                     );
                     self.retry_at = Some(now + wait);
@@ -450,7 +450,7 @@ impl Renderer {
         }
         if pass.full && !self.full_told {
             eprintln!(
-                "lamp-voice schedule-consumer: the offline ring clips reached {} bytes: no more are rendered until some go (LAMP_OFFLINE_RINGS)",
+                "pai-voice schedule-consumer: the offline ring clips reached {} bytes: no more are rendered until some go (PAI_OFFLINE_RINGS)",
                 self.most_bytes
             );
             pass.full_told = true;
@@ -503,17 +503,17 @@ pub fn remove_old_dir(dir: &Path) -> Option<String> {
     use rustix::fs::{AtFlags, FileType, Mode, OFlags};
     let unreadable = |error: io::Error| {
         Some(format!(
-            "lamp-voice: the old offline ring clips folder was left: unreadable ({error})"
+            "pai-voice: the old offline ring clips folder was left: unreadable ({error})"
         ))
     };
     match fs::symlink_metadata(dir) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             return Some(match fs::remove_file(dir) {
-                Ok(()) => "lamp-voice: the old offline ring clips folder was a link: the link \
+                Ok(()) => "pai-voice: the old offline ring clips folder was a link: the link \
                            was removed, its target kept"
                     .to_owned(),
                 Err(error) => format!(
-                    "lamp-voice: the old offline ring clips folder was a link and was left \
+                    "pai-voice: the old offline ring clips folder was a link and was left \
                      ({error})"
                 ),
             });
@@ -555,10 +555,10 @@ pub fn remove_old_dir(dir: &Path) -> Option<String> {
     drop(held);
     Some(match fs::remove_dir(dir) {
         Ok(()) => {
-            format!("lamp-voice: the old offline ring clips folder was removed ({removed} files)")
+            format!("pai-voice: the old offline ring clips folder was removed ({removed} files)")
         }
         Err(_) => format!(
-            "lamp-voice: the old offline ring clips folder was left: not empty \
+            "pai-voice: the old offline ring clips folder was left: not empty \
              ({removed} files removed)"
         ),
     })
@@ -941,7 +941,7 @@ mod tests {
         let line = remove_old_dir(&old);
         assert_eq!(
             line.as_deref(),
-            Some("lamp-voice: the old offline ring clips folder was removed (3 files)")
+            Some("pai-voice: the old offline ring clips folder was removed (3 files)")
         );
         assert!(
             fs::symlink_metadata(&old).is_err(),
@@ -974,7 +974,7 @@ mod tests {
         assert_eq!(
             line.as_deref(),
             Some(
-                "lamp-voice: the old offline ring clips folder was left: not empty \
+                "pai-voice: the old offline ring clips folder was left: not empty \
                  (1 files removed)"
             )
         );
@@ -1001,7 +1001,7 @@ mod tests {
         let line = remove_old_dir(&old);
         assert_eq!(
             line.as_deref(),
-            Some("lamp-voice: the old offline ring clips folder was removed (2 files)")
+            Some("pai-voice: the old offline ring clips folder was removed (2 files)")
         );
         assert!(fs::symlink_metadata(&old).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"theirs");
@@ -1025,7 +1025,7 @@ mod tests {
         assert_eq!(
             line.as_deref(),
             Some(
-                "lamp-voice: the old offline ring clips folder was a link: the link was \
+                "pai-voice: the old offline ring clips folder was a link: the link was \
                  removed, its target kept"
             )
         );

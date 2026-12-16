@@ -1,4 +1,4 @@
-//! The real [`PackageReader`]: nine's FORMAT 2 reader in lamp-skills (the
+//! The real [`PackageReader`]: nine's FORMAT 2 reader in pai-skills (the
 //! Store's signature, every file's size and SHA-256, the manifest's own
 //! rules), mapped to what the helper acts on. It does not run the skill
 //! checks on companion skills and does not compare `min_build`: the helper's

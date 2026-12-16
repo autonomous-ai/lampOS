@@ -191,15 +191,15 @@ Natural behavior is part of acceptance: apply preferences quietly; ask a
 follow-up once when appropriate; accept stillness and silence; never read
 out the owner model, invent a fact, or turn recall into an unasked interview.
 
-## Wiring into lamp-memory
+## Wiring into pai-memory
 
 The first builder's rule for any of this reaching a lamp (#4710, 2 November):
-wiring into lamp-memory behind a switch, a played test over days, and two
-reads. The wiring is `LAMP_MEMORY_TIERS` (off unless set; the product sets
-`shadow` in lamp-memory's and lamp-voice's units, the owner's call of 27 Nov
+wiring into pai-memory behind a switch, a played test over days, and two
+reads. The wiring is `PAI_MEMORY_TIERS` (off unless set; the product sets
+`shadow` in pai-memory's and pai-voice's units, the owner's call of 27 Nov
 ahead of the played test, whose row on lamp-06c1 follows), read by
-lamp-memory at start with `--memory-days`. Its contract
-is in [memory.md](memory.md#the-tiered-store-beside-days-lamp_memory_tiers);
+pai-memory at start with `--memory-days`. Its contract
+is in [memory.md](memory.md#the-tiered-store-beside-days-pai_memory_tiers);
 the shape and what it leaves open:
 
 - **Days stays the answer.** `shadow` mirrors every exchange and kept thing
@@ -232,7 +232,7 @@ the shape and what it leaves open:
   tiered store; a request only takes Days' in-memory change log and
   `try_send`s it. The worker's writes share the lamp's disk with Days'
   synchronous commits, which the played test must measure.
-- **The night, through the voice.** lamp-memory stays offline
+- **The night, through the voice.** pai-memory stays offline
   (`PrivateNetwork=yes`, no HTTP client, no relay key): the memory owner's
   choice (option A, 3 November), with the first builder's bounds (#4710).
   Each night ends episodes, expires and fades, prepares the bounded input,
@@ -243,7 +243,7 @@ the shape and what it leaves open:
   open. It asks the relay's DeepSeek (thinking off, the relay's credential,
   as the observation pass does) within 60 s a call and at most 16 calls,
   1 MiB and 200,000 tokens a night for this pass alone (the `nightly`
-  pass keeps its own budget: with `LAMP_MEMORY_NIGHTLY` set too, a night
+  pass keeps its own budget: with `PAI_MEMORY_NIGHTLY` set too, a night
   may ask the relay up to twice that; the product sets both, the owner's
   call of 27 Nov, so both run), and gives the reply back
   (`tiers_sleep_give`). The tiered store's validator checks it; memory also

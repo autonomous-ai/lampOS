@@ -1,9 +1,9 @@
 //! Where a person's own ElevenLabs key and voice ID go (#8367): ElevenLabs'
-//! own API, or, on a test lamp only, the address `LAMP_OWN_ELEVENLABS_URL`
+//! own API, or, on a test lamp only, the address `PAI_OWN_ELEVENLABS_URL`
 //! names (#8394's lamp row, the lead: the relay's address with its key and
 //! voice), read only under its gate, the voice's switch for test addresses
 //! (#8394's P2, the first builder). Read here for both its users, root's
-//! keys helper (`lamp-setup keys`, the check) and the voice (the speech),
+//! keys helper (`pai-setup keys`, the check) and the voice (the speech),
 //! so they never disagree. Unset, or without the gate, both use
 //! [`ELEVENLABS_API`] exactly as before. A person's own Gemini voice
 //! (#8754) has no switch of this kind: its address, model and voices are
@@ -12,15 +12,15 @@
 /// The test lamps' switch: an https address the person's own ElevenLabs key
 /// and voice ID are sent to in place of ElevenLabs' own API, under [`GATE`].
 /// It sends the person's key there: never set on a customer's lamp.
-pub const ENVIRONMENT: &str = "LAMP_OWN_ELEVENLABS_URL";
+pub const ENVIRONMENT: &str = "PAI_OWN_ELEVENLABS_URL";
 
 /// The switch's gate (#8394's P2, the first builder: the switch alone could
 /// send a person's key to any https host): the voice's switch for test
-/// addresses, lamp-voice's `second_config::LOOPBACK_SERVICES_ENV`, `on`
-/// exactly. No product unit sets it or [`ENVIRONMENT`] (lamp-voice's tests
+/// addresses, pai-voice's `second_config::LOOPBACK_SERVICES_ENV`, `on`
+/// exactly. No product unit sets it or [`ENVIRONMENT`] (pai-voice's tests
 /// read every unit for both), and without it the switch is ignored, so the
 /// person's key and voice go to [`ELEVENLABS_API`] alone.
-pub const GATE: &str = "LAMP_VOICE_LOOPBACK_SERVICES";
+pub const GATE: &str = "PAI_VOICE_LOOPBACK_SERVICES";
 
 /// ElevenLabs' own API.
 pub const ELEVENLABS_API: &str = "https://api.elevenlabs.io/v1";
@@ -43,7 +43,7 @@ pub fn switched(var: impl Fn(&str) -> Option<String>) -> Option<String> {
 
 /// The switch from this process's environment ([`switched`]).
 pub fn switched_from_environment() -> Option<String> {
-    switched(|name| std::env::var(name).ok())
+    switched(|name| pai_env::var(name).ok())
 }
 
 /// How a key and voice ID are checked at `switched` (`None`: ElevenLabs'
@@ -99,7 +99,7 @@ pub const ELEVENLABS_HOSTS: &[&str] = &[
 /// key goes to Google alone, never a relay.
 pub const GEMINI_API: &str = "https://generativelanguage.googleapis.com/v1beta";
 
-/// The Gemini speech model the voice speaks in (`lamp-voice`'s
+/// The Gemini speech model the voice speaks in (`pai-voice`'s
 /// `second_config::GEMINI_SPEECH_MODEL`) and the keys helper's check asks
 /// for its one word, so the two never disagree (#8754).
 pub const GEMINI_SPEECH_MODEL: &str = "gemini-3.8-flash-lite-tts";

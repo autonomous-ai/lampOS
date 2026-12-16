@@ -23,7 +23,7 @@ What it can and cannot do:
   and says what is in it. The lamp's eyes find faces only, so it cannot
   find a thing by itself, nor follow one.
 - It keeps its head down over the desk the whole time and turns only its
-  base, within the reach its gaze is given (`toward` in lamp-body's reading
+  base, within the reach its gaze is given (`toward` in pai-body's reading
   pose): it never lifts its head to sweep the room, and never looks a person
   over. The body holds the last: a look toward the side the eyes see a face
   on is not turned to (docs/body.md, #1738).
@@ -33,7 +33,7 @@ What it can and cannot do:
 - It never starts on its own: only when someone asks.
 
 An installable skill: its owner puts it on the lamp
-(`lamp-skills install`) and takes it off. Not in the product yet.
+(`pai-skills install`) and takes it off. Not in the product yet.
 
 If asked about it, the lamp says something like: "Ask me where your keys
 or glasses are and I'll look around the desk for them. I can only see the

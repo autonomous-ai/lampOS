@@ -3,7 +3,7 @@
 **How they were made.** Not on a lamp: no smoke, cooking, candle or steam
 trace has been recorded anywhere yet (#1684), and lamp-06c1, where the
 skill was written, has no air sensor. Each case's `.jsonl` files were
-written by a script in the format `lamp-bus record` writes, as Stuffy air's
+written by a script in the format `pai-bus record` writes, as Stuffy air's
 later cases were: `air/state` every 5 s, as the sensor gives it, PM2.5 joined
 by straight lines between the points each case names (PM1 0.8, PM4 1.05 and
 PM10 1.1 times it; CO2 700 ppm, humidity 50 %, temperature 38 °C; a null
@@ -13,10 +13,10 @@ script is a scratch tool, not kept in the repository. Each `expect.toml`
 says what its case holds, and sets the local time of its first message
 (`clock`).
 
-**Run** with `lamp-skills test skills/smoky-air` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/smoky-air` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1684) |
+| Case | What it holds | Result (pai-skills, #1684) |
 |---|---|---|
 | `fires-once-on-a-sharp-rise` | 80, then up to 400 in 90 s (300 to 390 s), held to 900 s, back to 80 | Pass: `curious`, the amber breath and the line, exactly, once at 360 s (the rise and the level hold from 330 s, then 30 s) |
 | `speaks-at-night-too` | The same at 03:00 | Pass: once at 360 s: no quiet hours |
@@ -48,7 +48,7 @@ not a verdict: if a humidity guard is decided, its expectation changes.
 lamp, toast, a candle blown out, a match"). Each holds only its
 `expect.toml`, which says the event and whether the skill should speak:
 the kettle, the candle and the match never; burnt toast, once. A case with
-no recording is counted and not run (`lamp-skills test` says "4 have no
+no recording is counted and not run (`pai-skills test` says "4 have no
 recording yet"). To fill one, record it with `os/tools/air-trace.sh`
 (below). The skill's numbers (the rise, the level, the hold) and any steam
 or combustion rule are decided from those replays, and the skill is
@@ -83,15 +83,15 @@ events. Each run is one case:
 
     LAMP_HOST=<lamp> os/tools/air-trace.sh EVENT "what was done"
 
-On the lamp it runs only `lamp-bus record air/state voice/state`, as the
+On the lamp it runs only `pai-bus record air/state voice/state`, as the
 lamp's own user, into a temp folder it removes: no unit stopped, nothing
 changed. It counts down 2 minutes of quiet, takes Enter as the event
 starts and again as it ends, records 5 minutes after, and writes
-`tests/EVENT/` here: the `.jsonl` files as `lamp-bus record` wrote them
+`tests/EVENT/` here: the `.jsonl` files as `pai-bus record` wrote them
 and an `expect.toml` with `clock`, the two marks and the PM2.5 before and
 after. Its verdict is left for the person who saw the event: until it is
 filled in (`none = true`, or the three calls with their `at`),
-`lamp-skills test` fails the case. A placeholder's folder is replaced, its
+`pai-skills test` fails the case. A placeholder's folder is replaced, its
 event lines kept; any other folder is kept unless `--force`. The raw
 recording stays on the Mac (`~/lamp-played/air-trace/EVENT-<time>.raw/`)
 and on the lamp until the case is written and read back the same; if it
@@ -123,5 +123,5 @@ orangepi@<lamp>.local` once first.
    `AIR_CAP_S`).
 
 One run of each is enough for provisional numbers. Then fill in each
-verdict, run `lamp-skills test skills/smoky-air`, and set the
+verdict, run `pai-skills test skills/smoky-air`, and set the
 numbers from the replays.

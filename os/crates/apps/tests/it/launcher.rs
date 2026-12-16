@@ -16,8 +16,8 @@ fn run(
         .arg("-I")
         .arg(launcher)
         .env_clear()
-        .env("LAMP_APPS_ROOT", root)
-        .env("LAMP_APP_NAME", name)
+        .env("PAI_APPS_ROOT", root)
+        .env("PAI_APP_NAME", name)
         .env("ENTRY", entry)
         .current_dir(root)
         .output()
@@ -160,7 +160,7 @@ fn within(ip: std::net::IpAddr, net: &str) -> bool {
 #[test]
 fn the_net_resolver_is_public_by_address_against_the_net_units_own_deny_list() {
     let unit = fs::read_to_string(format!(
-        "{}/../../deploy/product/lamp-app-net@.service",
+        "{}/../../deploy/product/pai-app-net@.service",
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
@@ -208,4 +208,50 @@ fn the_helper_writes_the_resolver_beside_the_launcher_and_again_when_it_differs(
     assert_eq!(fs::read_to_string(&path).unwrap(), pai_apps::RESOLV);
     // No temporary file is left, and neither name is an app.
     assert!(!layout.code.join(".resolv.conf.new").exists());
+}
+
+#[test]
+fn launcher_preserves_legacy_callers_and_prefers_present_product_settings() {
+    if !python() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = dir.path().join("run.py");
+    fs::write(&launcher, LAUNCHER).unwrap();
+    let root = dir.path().join("apps");
+    let src = root.join("x/current/src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        src.join("check.py"),
+        concat!(
+            "import os\n",
+            "for prefix in ('PAI_', 'LAMP_'):\n",
+            "    assert os.environ[prefix + 'APP_SOCKET'] == '/run/pai-apps/apps.sock'\n",
+            "print(os.environ['PAI_APP_NAME'], os.environ['LAMP_' + 'APP_NAME'])\n",
+        ),
+    )
+    .unwrap();
+    let mut cmd = Command::new("python3");
+    cmd.arg("-I")
+        .arg(launcher)
+        .env_clear()
+        .env("ENTRY", "check")
+        .env("PAI_APP_SOCKET", "/stale.sock")
+        .env(concat!("LAMP_", "APP_SOCKET"), "/other.sock")
+        .env(concat!("LAMP_", "APPS_ROOT"), &root)
+        .env(concat!("LAMP_", "APP_NAME"), "x");
+    let check = |cmd: &mut Command| {
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, b"x x\n");
+    };
+    check(&mut cmd);
+    cmd.env(concat!("LAMP_", "APP_NAME"), "older")
+        .env(concat!("LAMP_", "APPS_ROOT"), dir.path())
+        .env("PAI_APPS_ROOT", &root)
+        .env("PAI_APP_NAME", "x");
+    check(&mut cmd);
+    cmd.env("PAI_APP_NAME", "");
+    assert_eq!(cmd.output().unwrap().status.code(), Some(78));
+    check(cmd.arg("x"));
 }

@@ -47,6 +47,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_existing_opt_out_survives_the_product_switch_and_rollback() {
+        let root = tempfile::tempdir().unwrap();
+        let mark = root.path().join("etc/lampOS/setup/auto-update-off");
+        std::fs::create_dir_all(mark.parent().unwrap()).unwrap();
+        std::fs::write(&mark, "off\n").unwrap();
+        assert!(!on(root.path()));
+        let renamed = root.path().join("etc/pai/setup");
+        std::fs::create_dir_all(&renamed).unwrap();
+        assert!(!on(root.path()));
+        std::fs::remove_file(root.path().join(OFF.trim_start_matches('/'))).unwrap();
+        assert!(on(root.path()));
+        std::fs::remove_dir(renamed).unwrap();
+        assert!(!mark.exists());
+        assert!(on(root.path()));
+    }
+
+    #[test]
     fn on_unless_the_off_mark_is_a_plain_file() {
         let root = tempfile::tempdir().unwrap();
         assert!(on(root.path()), "no mark: on");

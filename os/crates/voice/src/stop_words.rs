@@ -7,7 +7,7 @@
 //! for "mm-hm" and went on. On lamp-4ace on 16 October at 05:39 the short
 //! stop words did not stop the story in 2 of 4.
 //!
-//! With `LAMP_STOP_WORDS=heard` the words said in a yield are listened for,
+//! With `PAI_STOP_WORDS=heard` the words said in a yield are listened for,
 //! with the second voice's speech-to-text ([`crate::second_config`]):
 //! - when a reply begins, a stream is opened and kept ready;
 //! - the yield's held audio and every block heard while it is in force go
@@ -78,7 +78,7 @@ fn listen_in(language: Option<crate::language::Language>, value: Option<&str>) -
 /// reply: the canceller takes out a short "Stop." said over the lamp with
 /// its echo (`pai_audio::duplex`; the first builder on #1047). Raw blocks
 /// carry the lamp's own words too, which [`stop_over`] already leaves out.
-pub const SOURCE_ENVIRONMENT: &str = "LAMP_STOP_WORDS_SOURCE";
+pub const SOURCE_ENVIRONMENT: &str = "PAI_STOP_WORDS_SOURCE";
 
 /// The blocks the stop words hear ([`SOURCE_ENVIRONMENT`]). Anything but
 /// [`Source::Processed`] is asked of the capture worker, which sends it
@@ -120,7 +120,7 @@ impl Source {
 
 /// What the stop words hear, as the environment asks.
 pub fn source() -> Source {
-    source_for(std::env::var(SOURCE_ENVIRONMENT).ok().as_deref())
+    source_for(pai_env::var(SOURCE_ENVIRONMENT).ok().as_deref())
 }
 
 fn source_for(value: Option<&str>) -> Source {
@@ -135,7 +135,7 @@ fn source_for(value: Option<&str>) -> Source {
 /// Kept only because journal lines and the workers' pass list
 /// (`coordinator.rs`, `second_provider/worker.rs`, `process.rs`) still name
 /// it; nothing reads it.
-pub const KEYTERM_ENVIRONMENT: &str = "LAMP_STOP_WORDS_KEYTERM";
+pub const KEYTERM_ENVIRONMENT: &str = "PAI_STOP_WORDS_KEYTERM";
 
 /// The stop words as the stop stream asks for them ([`with_key_terms`]):
 /// a subset of [`STOP_WORDS`] and [`STOP_PAIRS`] on purpose, the ones people
@@ -238,7 +238,7 @@ const RECENT_BLOCKS: usize =
 /// The lamp's own words this long before what is heard are its own, not a
 /// person's: it may say "wait" in a story, and the canceller lets its voice
 /// through. Its words are written a moment before they are played.
-pub const LAMP_WORDS_US: u64 = 6_000_000;
+pub const PAI_WORDS_US: u64 = 6_000_000;
 
 /// When words whose text came at `now_us` will be heard: after the
 /// `queued_samples` of the reply's audio ahead of them, at the render rate.
@@ -299,12 +299,12 @@ pub fn stop_phrase(heard: &str) -> bool {
 
 /// Where the voice reads whether a yield whose words are a backchannel is
 /// held as a yield, not committed as a turn (#2939): `on`. Off unless set,
-/// and inert without `LAMP_STOP_WORDS=heard` or `heard-always`.
-pub const BACKCHANNEL_ENVIRONMENT: &str = "LAMP_BACKCHANNEL_HOLDS";
+/// and inert without `PAI_STOP_WORDS=heard` or `heard-always`.
+pub const BACKCHANNEL_ENVIRONMENT: &str = "PAI_BACKCHANNEL_HOLDS";
 
 /// Whether the environment asks for backchannels to be held.
 pub fn holds_backchannels() -> bool {
-    std::env::var(BACKCHANNEL_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(BACKCHANNEL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With a delayed commit, the longest a commit waits for its
@@ -362,7 +362,7 @@ fn debug_line(heard: &str, lamp_asked: bool, vietnamese: bool, asides: bool) -> 
         "not on the list"
     };
     Some(format!(
-        "lamp-voice: backchannel debug: a yield's words \"{}\": {why}",
+        "pai-voice: backchannel debug: a yield's words \"{}\": {why}",
         said.join(" ")
     ))
 }
@@ -616,7 +616,7 @@ pub struct StopWords {
     closed: bool,
     /// Everything heard while the lamp speaks is listened to
     /// ([`Listen::Always`]), with the lamp's own words of the last
-    /// [`LAMP_WORDS_US`], a stop heard and not yet taken, and whether this
+    /// [`PAI_WORDS_US`], a stop heard and not yet taken, and whether this
     /// reply's one stop has been heard.
     always: bool,
     lamp: VecDeque<(u64, String)>,
@@ -753,7 +753,7 @@ impl StopWords {
     /// With `on`, heard in yields, a yield committed before its words came
     /// keeps its stream and asks for them, and they are told when they come
     /// or at [`COMMIT_WAIT_US`] after the commit ([`Tell::Waited`]), instead
-    /// of [`Tell::Unheard`] at the commit: `LAMP_STOP_WORDS_COMMIT_WAITS=on`
+    /// of [`Tell::Unheard`] at the commit: `PAI_STOP_WORDS_COMMIT_WAITS=on`
     /// (#5076). Off, a commit forgets them as before.
     pub fn with_commit_waits(mut self, on: bool) -> Self {
         self.commit_waits = on && !self.always;
@@ -794,7 +794,7 @@ impl StopWords {
     /// words only: a backchannel as it comes, told again as words if a
     /// later final makes it more), and they are asked for at its
     /// [`FINALIZE_AFTER_STILL_BLOCKS`]th still block if no pause has asked
-    /// yet: `LAMP_BACKCHANNEL_HOLDS=on` with `heard-always` (#2939). A stop
+    /// yet: `PAI_BACKCHANNEL_HOLDS=on` with `heard-always` (#2939). A stop
     /// phrase is told as a stop, and commits the yield as with `heard`,
     /// whether or not it also stops the lamp as a hand Stop does.
     pub fn with_backchannel_holds(mut self, on: bool) -> Self {
@@ -1017,7 +1017,7 @@ impl StopWords {
                 self.since_asked = 0;
             }
         }
-        let since = captured_at_us.saturating_sub(LAMP_WORDS_US);
+        let since = captured_at_us.saturating_sub(PAI_WORDS_US);
         while self.lamp.front().is_some_and(|(at, _)| *at < since) {
             self.lamp.pop_front();
         }
@@ -1159,7 +1159,7 @@ impl StopWords {
         if !acts {
             if replying {
                 eprintln!(
-                    "lamp-voice: stop words: a stop phrase heard was the lamp's own, let go after {waited_ms} ms held"
+                    "pai-voice: stop words: a stop phrase heard was the lamp's own, let go after {waited_ms} ms held"
                 );
             }
             self.holds.push((waited_ms, false));
@@ -1175,7 +1175,7 @@ impl StopWords {
             }
         }
         eprintln!(
-            "lamp-voice: stop words: a held stop phrase acts after {waited_ms} ms held{}",
+            "pai-voice: stop words: a held stop phrase acts after {waited_ms} ms held{}",
             if covered {
                 ", the lamp's words covering it"
             } else {
@@ -1205,7 +1205,7 @@ impl StopWords {
     fn stop(&mut self) {
         self.stop_heard = true;
         self.stopped = true;
-        eprintln!("lamp-voice: stop words: a stop phrase was heard over the lamp's voice");
+        eprintln!("pai-voice: stop words: a stop phrase was heard over the lamp's voice");
     }
 
     /// The reply is over, by its end or by a close ([`Self::close`]):
@@ -1236,7 +1236,7 @@ impl StopWords {
             });
             if let Err(error) = write_json(path, &value) {
                 eprintln!(
-                    "lamp-voice: stop words: the reply's counts could not be written to {}: {error}",
+                    "pai-voice: stop words: the reply's counts could not be written to {}: {error}",
                     path.display()
                 );
             }
@@ -1246,7 +1246,7 @@ impl StopWords {
         self.lamp.clear();
         // Counts only: whether anything was sent and heard back.
         eprintln!(
-            "lamp-voice: stop words: the reply's {} blocks went to the speech-to-text, its words asked for at {} pauses, {} results came back{}{}",
+            "pai-voice: stop words: the reply's {} blocks went to the speech-to-text, its words asked for at {} pauses, {} results came back{}{}",
             self.sent,
             self.flushes,
             self.results,
@@ -1289,7 +1289,7 @@ impl StopWords {
             }
             self.recent.push_back((captured_at_us, samples.to_vec()));
         }
-        let since = captured_at_us.saturating_sub(LAMP_WORDS_US);
+        let since = captured_at_us.saturating_sub(PAI_WORDS_US);
         while self.lamp.front().is_some_and(|(at, _)| *at < since) {
             self.lamp.pop_front();
         }
@@ -1336,7 +1336,7 @@ impl StopWords {
         if yielded && !self.yielded {
             if matches!(tell, Tell::Waited { heard: None, .. }) {
                 eprintln!(
-                    "lamp-voice: a committed yield's words had not come when another yield began: the cut-in goes on"
+                    "pai-voice: a committed yield's words had not come when another yield began: the cut-in goes on"
                 );
             }
             self.yielded = true;
@@ -1448,7 +1448,7 @@ impl StopWords {
     }
 }
 
-/// `lamp-voice stt-check SECOND_CONFIG WAV` (#1047, the first builder at
+/// `pai-voice stt-check SECOND_CONFIG WAV` (#1047, the first builder at
 /// 15:29): a recording, 16 kHz mono 16-bit, through the speech-to-text the
 /// second voice's configuration names, as the stop words send it, with
 /// everything the service sends back printed by kind and when. For a
@@ -1456,7 +1456,7 @@ impl StopWords {
 /// printed.
 pub fn stt_check(config: &std::path::Path, wav: &std::path::Path) -> io::Result<()> {
     let config = crate::second_config::load_from_path(config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let mut reader = hound::WavReader::open(wav).map_err(io::Error::other)?;
     let spec = reader.spec();
     if (
@@ -1544,7 +1544,7 @@ const MOST_WAITING: usize = 300;
 /// kept while no stream is ready.
 const MOST_AGE_US: u64 = 3_000_000;
 /// The most commands queued for the thread: a yield's held audio (up to
-/// 1.6 s with `LAMP_FIRST_WORDS=kept`) and its 1.1 s, with room to spare.
+/// 1.6 s with `PAI_FIRST_WORDS=kept`) and its 1.1 s, with room to spare.
 /// One that does not fit is dropped: the yield is then unheard.
 const MOST_QUEUED: usize = 512;
 /// How long dropping the ears waits for the thread to end.
@@ -1685,7 +1685,7 @@ impl RelayEars {
         let live = Arc::new(Live::new());
         let shared = Arc::clone(&live);
         std::thread::Builder::new()
-            .name(format!("lamp-voice-{}", name.replace(' ', "-")))
+            .name(format!("pai-voice-{}", name.replace(' ', "-")))
             .spawn(move || {
                 match tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -1696,7 +1696,7 @@ impl RelayEars {
                         name, connect, always, most_ready, counts, queued, said, &shared,
                     )),
                     Err(error) => {
-                        eprintln!("lamp-voice: {name} cannot be heard: {error}");
+                        eprintln!("pai-voice: {name} cannot be heard: {error}");
                     }
                 }
                 #[cfg(test)]
@@ -1797,7 +1797,7 @@ struct Handed {
 /// room's sound, to a file (#1047). Nothing reads it now and no audio is
 /// kept; the name stays only for the coordinator's test that no product
 /// unit sets it.
-pub const AUDIO_ENVIRONMENT: &str = "LAMP_STOP_WORDS_AUDIO";
+pub const AUDIO_ENVIRONMENT: &str = "PAI_STOP_WORDS_AUDIO";
 
 /// With [`Listen::Always`], where each reply's counts are written at its
 /// end, as JSON, written over each reply: what the stop words sent and got
@@ -1807,10 +1807,10 @@ pub const AUDIO_ENVIRONMENT: &str = "LAMP_STOP_WORDS_AUDIO";
 /// whether a stop came from the stop words or the duplex yield could not be
 /// told (the first builder on #1047). It holds what was said over the
 /// lamp's replies: for played tests.
-pub const COUNTS_ENVIRONMENT: &str = "LAMP_STOP_WORDS_COUNTS";
+pub const COUNTS_ENVIRONMENT: &str = "PAI_STOP_WORDS_COUNTS";
 
 fn counts_path() -> Option<std::path::PathBuf> {
-    std::env::var_os(COUNTS_ENVIRONMENT)
+    pai_env::var_os(COUNTS_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute())
 }
@@ -1890,7 +1890,7 @@ fn drop_closed(
         }
         let fast = connected.elapsed() < FAST_CLOSE;
         eprintln!(
-            "lamp-voice: {name}: a ready stream was closed {} ms after it connected; another is asked for{}",
+            "pai-voice: {name}: a ready stream was closed {} ms after it connected; another is asked for{}",
             connected.elapsed().as_millis(),
             if fast {
                 format!(" in {} s", RETRY.as_secs())
@@ -1964,7 +1964,7 @@ async fn serve<C, F>(
         // What a revocation took away is dropped before anything else.
         let number = live.now();
         if number == CLOSED {
-            eprintln!("lamp-voice: {name}: the speech-to-text thread ends: the voice let it go");
+            eprintln!("pai-voice: {name}: the speech-to-text thread ends: the voice let it go");
             return;
         }
         if current.as_ref().is_some_and(|(of, _)| *of != number)
@@ -2006,7 +2006,7 @@ async fn serve<C, F>(
                 drop(live.pause.lock().unwrap_or_else(PoisonError::into_inner));
                 match command {
                     None => {
-                        eprintln!("lamp-voice: {name}: the speech-to-text thread ends: nothing more can be asked of it");
+                        eprintln!("pai-voice: {name}: the speech-to-text thread ends: nothing more can be asked of it");
                         return;
                     }
                     Some(Command::Ready) => {
@@ -2079,7 +2079,7 @@ async fn serve<C, F>(
                                 .map(|(_, stream)| stream.replies())
                                 .or_else(|| last_replies.take());
                             eprintln!(
-                                "lamp-voice: stop words: the stream took {} blocks and dropped {} (too old, or a backlog), and was opened again {} times; {}",
+                                "pai-voice: stop words: the stream took {} blocks and dropped {} (too old, or a backlog), and was opened again {} times; {}",
                                 handed.taken,
                                 handed.dropped,
                                 handed.reopened,
@@ -2106,7 +2106,7 @@ async fn serve<C, F>(
                                 });
                                 if let Err(error) = write_json(path, &value) {
                                     eprintln!(
-                                        "lamp-voice: stop words: the stream's counts could not be written to {}: {error}",
+                                        "pai-voice: stop words: the stream's counts could not be written to {}: {error}",
                                         path.display()
                                     );
                                 }
@@ -2134,7 +2134,7 @@ async fn serve<C, F>(
                 match connected {
                     Ok(Ok(stream)) => {
                         eprintln!(
-                            "lamp-voice: {name}: a stream is ready, connected in {} ms{}",
+                            "pai-voice: {name}: a stream is ready, connected in {} ms{}",
                             asked_at.elapsed().as_millis(),
                             if told_failure { ", the speech-to-text reached again" } else { "" }
                         );
@@ -2165,7 +2165,7 @@ async fn serve<C, F>(
                     }
                     Ok(Err(error)) => {
                         if !told_failure {
-                            eprintln!("lamp-voice: {name}: the speech-to-text cannot be reached, retried every {} s: {error}", RETRY.as_secs());
+                            eprintln!("pai-voice: {name}: the speech-to-text cannot be reached, retried every {} s: {error}", RETRY.as_secs());
                             told_failure = true;
                         }
                         retry_at = Some(tokio::time::Instant::now() + RETRY);
@@ -2197,7 +2197,7 @@ async fn serve<C, F>(
                                 retry_at = Some(tokio::time::Instant::now() + RETRY);
                             }
                             eprintln!(
-                                "lamp-voice: {name}: the stream ended during the reply after it sent back {}; another is asked for",
+                                "pai-voice: {name}: the stream ended during the reply after it sent back {}; another is asked for",
                                 stream.replies().told()
                             );
                         }
@@ -2279,7 +2279,7 @@ mod tests {
             assert_eq!(
                 line(&asked, heard),
                 Some(format!(
-                    "lamp-voice: backchannel debug: a yield's words {expected}"
+                    "pai-voice: backchannel debug: a yield's words {expected}"
                 )),
                 "{heard}"
             );
@@ -2289,7 +2289,7 @@ mod tests {
         assert_eq!(
             line(&asked, "Yes."),
             Some(
-                "lamp-voice: backchannel debug: a yield's words \"yes\": on the list, but the lamp asked a question"
+                "pai-voice: backchannel debug: a yield's words \"yes\": on the list, but the lamp asked a question"
                     .into()
             )
         );
@@ -2499,7 +2499,7 @@ mod tests {
             stop_key_terms(many, true, false).len(),
             crate::second_config::MOST_KEY_TERMS
         );
-        // #9658/#9695 (`LAMP_SECOND_LINE_KEY_TERMS=plain`): lower case, the
+        // #9658/#9695 (`PAI_SECOND_LINE_KEY_TERMS=plain`): lower case, the
         // same words, the unit's own still once.
         let lower = stop_key_terms(own, true, true);
         assert_eq!(
@@ -2929,7 +2929,7 @@ mod tests {
         // Without a path, nothing is kept or written.
         let mut quiet =
             StopWords::always(Box::new(Scripted(Arc::new(Mutex::new(Script::default())))));
-        assert!(quiet.counts.is_none() || std::env::var_os(COUNTS_ENVIRONMENT).is_some());
+        assert!(quiet.counts.is_none() || pai_env::var_os(COUNTS_ENVIRONMENT).is_some());
         quiet.block(true, true, false, None, None, 10_000, &block(1));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -3793,7 +3793,7 @@ mod tests {
     /// #1047, the first builder at 20:58: a service that closes the stream
     /// once it has answered a `Finalize`, as the relay may. The words it
     /// gave are read, the stream is replaced at once, and the reply's audio
-    /// goes on to the new one. With `LAMP_STOP_WORDS_COUNTS`, the stream's
+    /// goes on to the new one. With `PAI_STOP_WORDS_COUNTS`, the stream's
     /// counts beside the reply's (the first builder at 02:05).
     #[test]
     fn a_stream_closed_after_a_flush_is_replaced_and_its_counts_written() {

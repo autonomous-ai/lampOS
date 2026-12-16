@@ -1,4 +1,4 @@
-//! What the room microphone hears, as levels only (`lamp-ears`,
+//! What the room microphone hears, as levels only (`pai-ears`,
 //! `docs/ears.md`). No sound is in either message.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
@@ -33,7 +33,7 @@ pub struct RoomSound {
 }
 
 impl RoomSound {
-    pub const TYPE: &str = "lamp_msgs/RoomSound";
+    pub const TYPE: &str = "pai_msgs/RoomSound";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "ears/level";
 
@@ -70,7 +70,7 @@ pub struct SuddenSound {
 }
 
 impl SuddenSound {
-    pub const TYPE: &str = "lamp_msgs/SuddenSound";
+    pub const TYPE: &str = "pai_msgs/SuddenSound";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "ears/sudden";
 

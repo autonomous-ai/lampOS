@@ -347,14 +347,14 @@ fn start_production(root: &Path, config: &Config) -> (ChildGuard, UnixStream, us
     fs::set_permissions(&targets, fs::Permissions::from_mode(0o600)).unwrap();
     // Cargo writes the fixture under the builder's umask, and under 0002 it is
     // group-writable, which the Harness adapter rightly refuses.
-    let fixture = env!("CARGO_BIN_EXE_lamp-tasks-harness-fixture");
+    let fixture = env!("CARGO_BIN_EXE_pai-tasks-harness-fixture");
     let mode = fs::metadata(fixture).unwrap().permissions().mode();
     if mode & 0o022 != 0 {
         fs::set_permissions(fixture, fs::Permissions::from_mode(mode & !0o022)).unwrap();
     }
     let (stderr, unread_reader, filled) = filled_stderr();
     let mut child = ChildGuard(
-        Command::new(env!("CARGO_BIN_EXE_lamp-tasks"))
+        Command::new(env!("CARGO_BIN_EXE_pai-tasks"))
             .args(["serve", "--enable", "--boot-id", "stderr-test", "--dir"])
             .arg(&config.dir)
             .arg("--socket")
@@ -507,7 +507,7 @@ fn a_missing_targets_file_stops_serve_with_its_path() {
     let root = private_root();
     let config = config(root.path());
     let targets = root.path().join("targets.json");
-    let output = Command::new(env!("CARGO_BIN_EXE_lamp-tasks"))
+    let output = Command::new(env!("CARGO_BIN_EXE_pai-tasks"))
         .args(["serve", "--enable", "--boot-id", "missing-targets", "--dir"])
         .arg(&config.dir)
         .arg("--socket")
@@ -543,7 +543,7 @@ fn set_up_later_runs_with_no_harness_and_no_targets_and_refuses_with_why() {
     let home = root.path().join("home");
     fs::create_dir(&home).unwrap();
     let command = |set_up_later: bool| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-tasks"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-tasks"));
         command
             .args(["serve", "--enable", "--boot-id", "set-up-later", "--dir"])
             .arg(&config.dir)
@@ -620,20 +620,20 @@ fn set_up_later_runs_with_no_harness_and_no_targets_and_refuses_with_why() {
     );
 }
 
-/// #6685 PR 3, the first builder's ask: the product unit starts lamp-tasks on
+/// #6685 PR 3, the first builder's ask: the product unit starts pai-tasks on
 /// a lamp with no Harness program, so it runs as the test above does (hand-overs
 /// off, each refused as `no_harness`, its health ok) and a skill's run can still
 /// go to the lamp's own agent. Only setup's marker holds it back.
 #[test]
 fn the_product_unit_starts_the_part_with_no_harness_program() {
-    let unit = include_str!("../../../deploy/product/lamp-tasks.service");
+    let unit = include_str!("../../../deploy/product/pai-tasks.service");
     let conditions: Vec<&str> = unit
         .lines()
         .filter(|line| line.starts_with("Condition"))
         .collect();
     assert_eq!(
         conditions,
-        ["ConditionPathExists=/var/lib/lampos-setup/done"],
+        ["ConditionPathExists=/var/lib/pai-setup/done"],
         "only setup's marker"
     );
     let exec = unit

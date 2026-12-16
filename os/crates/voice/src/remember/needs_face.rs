@@ -1,4 +1,4 @@
-//! Nothing personal kept while nobody is known (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`,
+//! Nothing personal kept while nobody is known (`PAI_MEMORY_PERSONAL_NEEDS_FACE`,
 //! the owner's question 1, option (b)). On lamp-c0a4 "the user's favourite
 //! colour is blue", said with no face known, was kept as the room's, so
 //! every later visitor's sessions carried it. With the switch, and nobody
@@ -14,7 +14,7 @@ use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_PERSONAL_NEEDS_FACE";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_PERSONAL_NEEDS_FACE";
 
 #[cfg(test)]
 thread_local! {
@@ -27,7 +27,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment
@@ -57,23 +57,23 @@ pub fn refused(told: &Value) -> bool {
     told["remembered"] == false && told["note"] == NOT_KEPT
 }
 
-/// With `LAMP_FACE_NO_ASK` and the face save not speaker-bound
+/// With `PAI_FACE_NO_ASK` and the face save not speaker-bound
 /// ([`NoAsk::Quiet`], the first builder 21:13): their own name given while
 /// nobody is known keeps nothing, and nothing is asked or said about it.
 pub const NAME_QUIET: &str = "Not kept: this is their own name, and the lamp keeps a name only with the face it sees saying it, which it could not here. Ask them nothing, and say nothing about their name or face being kept; just carry on. Only if they asked in words for their face to be remembered, say plainly in a few words that you couldn't see the face saying it, so you can't keep it now, still asking nothing.";
 
 /// The journal's line for a `remember` not kept: no words of it.
 pub const SKIPPED_REMEMBER: &str =
-    "lamp-voice provider: a remember about a person was not kept: speaker unknown (skipped=1)";
+    "pai-voice provider: a remember about a person was not kept: speaker unknown (skipped=1)";
 
 /// The journal's line for a `remember` of the speaker's own name sent to
 /// the face save ([`withheld`]): no words of it.
-pub const TO_FACE_SAVE: &str = "lamp-voice provider: a remember of the speaker's own name while nobody is known was sent to the face save (LAMP_NAME_LEARN_FIX)";
+pub const TO_FACE_SAVE: &str = "pai-voice provider: a remember of the speaker's own name while nobody is known was sent to the face save (PAI_NAME_LEARN_FIX)";
 
 /// What the model is told instead of the memory's answer, when `on`, nobody
 /// is known (`person` is `None`, the room's scope) and the `remember`'s text
 /// is about a person. `None`: ask the memory as before. With `to_face`
-/// (`LAMP_NAME_LEARN_FIX`, #7331), a text that gives the speaker's own name
+/// (`PAI_NAME_LEARN_FIX`, #7331), a text that gives the speaker's own name
 /// ([`crate::known_faces::gives_a_name`], or `named::own_name_in` for the
 /// model's "The user's name is ...", never "her/his/your name is") is told to go to the face save
 /// ([`face_save_note`]) in place of [`NOT_KEPT`]: on lamp-74ff the owner's
@@ -89,13 +89,13 @@ pub(crate) fn withheld(
     withheld_as(call, person, on, to_face, NoAsk::Off)
 }
 
-/// `LAMP_FACE_NO_ASK` for a name given while nobody is known
+/// `PAI_FACE_NO_ASK` for a name given while nobody is known
 /// ([`face_save_note`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoAsk {
     /// Off: the face question, as before.
     Off,
-    /// On, the face save speaker-bound (`LAMP_REMEMBER_SPEAKER`, the first
+    /// On, the face save speaker-bound (`PAI_REMEMBER_SPEAKER`, the first
     /// builder 18:50): the face save is called at once, nothing asked.
     Save,
     /// On, the face save not speaker-bound (the first builder 21:13):
@@ -103,7 +103,7 @@ pub(crate) enum NoAsk {
     Quiet,
 }
 
-/// [`withheld`], with `no_ask` (`LAMP_FACE_NO_ASK`): nothing asked
+/// [`withheld`], with `no_ask` (`PAI_FACE_NO_ASK`): nothing asked
 /// ([`face_save_note`]).
 pub(crate) fn withheld_as(
     call: &ToolCall,
@@ -134,7 +134,7 @@ pub(crate) fn withheld_as(
 /// ([`withheld`]): to ask them whether to keep their face under it, by the
 /// name when it reads. A name is no yes to keeping a face, so the save runs
 /// only on their yes (`known_faces::ASK_FACE_FIRST`, the first builder on
-/// #7331). With `no_ask` (`LAMP_FACE_NO_ASK`) nothing is asked: where the
+/// #7331). With `no_ask` (`PAI_FACE_NO_ASK`) nothing is asked: where the
 /// face save is speaker-bound it is called now, and its answer says whether
 /// the face was kept ([`NoAsk::Save`]); elsewhere nothing is kept, and only
 /// their own ask for their face is told the plain reason ([`NoAsk::Quiet`],
@@ -182,7 +182,7 @@ pub(crate) fn observes(person: Option<&str>, on: bool) -> bool {
 }
 
 /// The journal's line for a room's conversation not observed; counts only.
-pub const ROOM_NOT_OBSERVED: &str = "lamp-voice provider: observation pass: a conversation nobody known was seen in is not observed, closed with nothing kept";
+pub const ROOM_NOT_OBSERVED: &str = "pai-voice provider: observation pass: a conversation nobody known was seen in is not observed, closed with nothing kept";
 
 /// The observation pass's proposals as they go to the memory: when `on` and
 /// nobody is known, without those about a person; with how many were
@@ -208,7 +208,7 @@ pub(crate) fn kept_proposals(
 /// The journal's line for the proposals dropped: a count, no words.
 pub fn dropped_line(dropped: usize) -> String {
     format!(
-        "lamp-voice provider: observation pass: dropped {dropped} about a person: speaker unknown"
+        "pai-voice provider: observation pass: dropped {dropped} about a person: speaker unknown"
     )
 }
 
@@ -284,7 +284,7 @@ mod tests {
     }
 
     /// #7331 (lamp-74ff, 16 Nov): the owner's "my name is ..." on a line the
-    /// eyes held as nobody's came back NOT_KEPT. With `LAMP_NAME_LEARN_FIX`
+    /// eyes held as nobody's came back NOT_KEPT. With `PAI_NAME_LEARN_FIX`
     /// a name given while nobody is known goes to the face save, which takes
     /// a fresh look and judges the face; any other personal line is still
     /// not kept, and so is the name with the switch off.
@@ -333,7 +333,7 @@ mod tests {
         assert!(!TO_FACE_SAVE.contains("Ada"));
     }
 
-    /// `LAMP_FACE_NO_ASK` (the first builder 18:50): their own name given
+    /// `PAI_FACE_NO_ASK` (the first builder 18:50): their own name given
     /// while nobody is known goes to the face save at once, nothing asked;
     /// off, the face question as before.
     #[test]
@@ -369,8 +369,8 @@ mod tests {
         assert_eq!(told["note"], NOT_KEPT);
     }
 
-    /// `LAMP_FACE_NO_ASK` with the face save not speaker-bound
-    /// (`LAMP_REMEMBER_SPEAKER` off, the first builder 21:13): their own
+    /// `PAI_FACE_NO_ASK` with the face save not speaker-bound
+    /// (`PAI_REMEMBER_SPEAKER` off, the first builder 21:13): their own
     /// name given while nobody is known keeps nothing and asks nothing, no
     /// face question and no call to the face save; someone else's name is
     /// not kept, as before.

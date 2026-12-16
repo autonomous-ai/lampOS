@@ -1,18 +1,20 @@
 # Apps: the contract (#7415)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 An **app** is a program a developer writes with the SDK, publishes to the
 Skills Store, and an owner installs from the app on their phone; it then runs
-on the lamp as its own unprivileged systemd unit (`lamp-app@<name>.service`),
+on the lamp as its own unprivileged systemd unit (`pai-app@<name>.service`),
 talking to the lamp through the door's vocabulary on a socket of its own. This
 page is the contract between the developer, the Store, the phone's app and the
 lamp. It is in English only ([the docs rule](../AGENTS.md)).
 
 **Status, honestly.** Built: the package format and its reader (piece 1,
-`pai_skills::app_package`, with tests) and the yes ops in lamp-control (piece
+`pai_skills::app_package`, with tests) and the yes ops in pai-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
-(piece 3b-2b, `app_triggers.rs`). Apps cannot write facts or supply live context. Built too are lamp-cloud's `apps.*` kinds
-(piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`lamp-apps-manage`). Everything behind
-the one switch **`LAMP_STORE_APPS`** (the apps helper's and lamp-cloud's; lamp-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
+(piece 3b-2b, `app_triggers.rs`). Apps cannot write facts or supply live context. Built too are pai-cloud's `apps.*` kinds
+(piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`pai-apps-manage`). Everything behind
+the one switch **`PAI_STORE_APPS`** (the apps helper's and pai-cloud's; pai-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either
 way nothing is installed.
@@ -20,9 +22,9 @@ way nothing is installed.
 **App tools: built, on in the product** ([app-tools.md](app-tools.md), #8386). An
 app's actions become functions Lamp's model calls, as it calls a skill's:
 a `tools` file in the skills' format in the manifest, offered by the voice
-in a section of its own while the app runs, and called through lamp-control's
+in a section of its own while the app runs, and called through pai-control's
 `app.call`. It retires `phrases.set` for answers and replaces `apps.ask`;
-phrases stay for a session's fast words. The voice, `lamp-control` and `lamp-apps-manage@` always read an app's tools (#8386).
+phrases stay for a session's fast words. The voice, `pai-control` and `pai-apps-manage@` always read an app's tools (#8386).
 
 ## Lamp Doctor's types (#8726)
 
@@ -33,9 +35,9 @@ phrases stay for a session's fast words. The voice, `lamp-control` and `lamp-app
 
 ## Lamp Doctor's grants (#8726)
 
-Lamp Doctor's grants are app-only. A paired computer cannot request either one. The manifest readers in `lamp-apps-manage` and `lamp-control` accept `turns` only with `LAMP_DOCTOR_TURNS=on`. An install, approval or connection that requests an unavailable grant fails.
+Lamp Doctor's grants are app-only. A paired computer cannot request either one. The manifest readers in `pai-apps-manage` and `pai-control` accept `turns` only with `PAI_DOCTOR_TURNS=on`. An install, approval or connection that requests an unavailable grant fails.
 
-- **`turns`:** with `LAMP_DOCTOR_TURNS=on` in the voice (off in every unit), it publishes each finished turn's record on `voice/turn_record` ([bus.md](bus.md)), and lamp-control tells it as the event `turns.finished` (the record's fields and `ev`) to a running app whose manifest holds `turns` and to no other. A failed call becomes a case where the voice sees it fail: a chat round's error or time-out, a speech-to-text error, a speech socket that failed to open or before its first audio; a tool's own 4.5 s time-out, `web_search`, `weather` and an app tool's failure are not recorded yet. The words heard and said are counted as they pass; none is kept. The route is `unknown` and the cut-ins are none until the voice counts them.
+- **`turns`:** with `PAI_DOCTOR_TURNS=on` in the voice (off in every unit), it publishes each finished turn's record on `voice/turn_record` ([bus.md](bus.md)), and pai-control tells it as the event `turns.finished` (the record's fields and `ev`) to a running app whose manifest holds `turns` and to no other. A failed call becomes a case where the voice sees it fail: a chat round's error or time-out, a speech-to-text error, a speech socket that failed to open or before its first audio; a tool's own 4.5 s time-out, `web_search`, `weather` and an app tool's failure are not recorded yet. The words heard and said are counted as they pass; none is kept. The route is `unknown` and the cut-ins are none until the voice counts them.
 - **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 
@@ -104,11 +106,11 @@ english-lessons/skills/english-tutor/skill.toml
 | `title` | 1 to 40 characters on one line; the lamp says "stop the *title* app" |
 | `version` | `MAJOR.MINOR.PATCH` |
 | `min_build` | the lamp build's sequence number (the part before the `+` in `lamp.build`), 1 or more; a lamp below it refuses to install |
-| `runtime` | `name` is `python3` (the only one in v1); `entry` is a dotted module path (`a.b.c`), and `src/a/b/c.py` or `src/a/b/c/__init__.py` must be in the package. It is run isolated (`-I`: no `PYTHONPATH`, no working directory on the path), which a bare `python3 -I -m <entry>` cannot do (it never finds `<app>/src`; run on 18 Nov), so the unit runs `python3 -I -c 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.argv[3], run_name="__main__", alter_sys=True)' <app>/src <the lamp's SDK folder> <entry>`: the app's `src` first, then the folder the lamp keeps `lampos` in, then the module as `__main__` (checked 18 Nov with a module that imports a package from the second entry). Where the lamp keeps the SDK is the installer's (`lamp-apps-manage`), not the manifest's |
+| `runtime` | `name` is `python3` (the only one in v1); `entry` is a dotted module path (`a.b.c`), and `src/a/b/c.py` or `src/a/b/c/__init__.py` must be in the package. It is run isolated (`-I`: no `PYTHONPATH`, no working directory on the path), which a bare `python3 -I -m <entry>` cannot do (it never finds `<app>/src`; run on 18 Nov), so the unit runs `python3 -I -c 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.argv[3], run_name="__main__", alter_sys=True)' <app>/src <the lamp's SDK folder> <entry>`: the app's `src` first, then the folder the lamp keeps `lampos` in, then the module as `__main__` (checked 18 Nov with a module that imports a package from the second entry). Where the lamp keeps the SDK is the installer's (`pai-apps-manage`), not the manifest's |
 | `grants` | names from the door's 14 (`body`, `light`, `speak`, `look`, `hear`, `sound`, `skills`, `air`, `device`, `camera`, `microphone`, `speaker`, `notes`, `speech`) and the app's own `remember` (`apps.remember`, below), `turns` (when enabled, see Lamp Doctor's grants above), no duplicates. No service's name, and not `net` or `logs`. What the owner says yes to is this list as the app showed it |
 | `net`, `logs` | top-level booleans, default `false`, never inside `grants` |
 | `npu` | optional: the lamp's NPU ops the app uses, from `pose` only today (`pai_skills::app_package::NPU_OPS`), no repeats; each needs the grant it rides (`pose`: `camera`). With it, the lamp's NPU service fetches that op's model when the app is installed, not at its first ask (npu.md, "When the model is fetched"). A lamp built before this field refuses a manifest that has it, so an app that names it sets `min_build` to a build that reads it |
-| `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: lamp-control reads it once each session of the running app (`pai_control::app_tools`), held to `pai_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`pai_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in lamp-control yet |
+| `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: pai-control reads it once each session of the running app (`pai_control::app_tools`), held to `pai_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`pai_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in pai-control yet |
 | `phrases` | at most 16; each at most 64 bytes (the socket's `phrases.set` counts characters) with at least 8 letters, no repeats; needs `hear` |
 | `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; available to `start_app` while the app runs and separate from the 16 phrases. A trigger may also be a phrase |
 | `help` | optional; how the app is used, one to three plain sentences, by language: `{"en": …, "vi": …}`. The production Store's rules exactly (#7415 comment 7033402561, `pai_msgs::app_help::help_ok`), so a Store-approved app always installs: `en` is required when `help` is given; at most 8 languages, keys like `en`, `vi`, `pt-br` (lower case, BCP-47-like); each value 1 to 300 bytes, at most 3 lines, no other control character; refused, not tidied: ``< > ` * [ ] { } " “ ”`` and links (`://` or a `www.` word). Apostrophes pass. The refusals are the Store's words (`help: en is required when help is given`, `help.en: no quotes, markup or links (found "<")`). The voice tells the help in the lamp's language when it is there, else English; a language the lamp doesn't speak is carried and never read. Help holding a backslash, a zero-width or a bidi character installs but is never told to the voice. A lamp older than this field refuses the manifest with "unknown field", so an app with `help` sets `min_build` to a build that reads it |
@@ -126,7 +128,7 @@ and no gzip.
 
 ### Settings
 
-The app shows the owner these in its own page; lamp-control checks a value
+The app shows the owner these in its own page; pai-control checks a value
 against the manifest **before** the app sees it, so a bad value never reaches
 the app. Every field: `key` `^[a-z0-9_]{1,32}$` and unique, `label` 1 to 40,
 optional `hint` up to 120, and a `default` valid for its type.
@@ -188,11 +190,11 @@ not asked about); the consent is the pairing.
   lamp-skill.sig: an app pushed from a computer is unsigned"). It is read
   with every other check of "What the reader checks, in order"
   (`pai_skills::app_package::read_pushed_app_package_bytes`), by
-  lamp-control first and by the apps' helper again. The helper takes its
+  pai-control first and by the apps' helper again. The helper takes its
   `install_pushed`, `list_pushed_by`, `remove_pushed`, `off_pushed_by` and
-  `grants_pushed_by` from lamp-control's
+  `grants_pushed_by` from pai-control's
   cgroup alone (`pai_apps::ask::answer_door`), and takes none of the
-  Store's verbs from it; lamp-cloud and the voice can't ask the pushed
+  Store's verbs from it; pai-cloud and the voice can't ask the pushed
   verbs. So an unsigned package reaches the lamp only from a paired
   computer.
 - **On the lamp** it is installed as a Store app is (the same folders,
@@ -210,7 +212,7 @@ not asked about); the consent is the pairing.
   your computer, and can use the internet. To undo, remove it in the app."
   (no yes named the internet, as a Store app's does).
 - **Stopped when the computer is revoked or loses the grant.** On the
-  owner's revoke, lamp-control asks the apps' helper `{"off_pushed_by":
+  owner's revoke, pai-control asks the apps' helper `{"off_pushed_by":
   CLIENT}`: each app that computer pushed is stopped (not removed) with the
   owner's stop mark, so the boot's `start-all` leaves it stopped, and the
   owner can still remove or start it from the phone; another computer's
@@ -219,11 +221,11 @@ not asked about); the consent is the pairing.
   `{"grants_pushed_by": {"client", "grants"}}`: a pushed app that asks a
   grant the pairing no longer holds is stopped the same way, and the rest
   run on. Each answers `{"ok": {"stopped": [NAME], "not_stopped": ["NAME:
-  why"]}}`. Each change is kept in lamp-control's `--state-dir` as
+  why"]}}`. Each change is kept in pai-control's `--state-dir` as
   `apps-helper-owed.json` (0600) before it is sent, and let go once the
   helper answered (asked three times, as the skills' helper is), so one the
   helper never answered, a restart in between, is told again at
-  lamp-control's next start. An install answered after the pairing changed
+  pai-control's next start. An install answered after the pairing changed
   is followed by the change again, as for a pushed skill.
 - **Replaced only by its computer.** A push of the same name from the same
   computer replaces it, any version, older too. A push never takes a Store
@@ -233,9 +235,9 @@ not asked about); the consent is the pairing.
   from the Store").
 - **Removed** by its computer (`app.remove`, no yes) or by the owner in the
   phone's app (`apps.remove`, the owner's yes as for any app), with the same
-  remove as any app's, its data and what lamp-control kept of it going too.
+  remove as any app's, its data and what pai-control kept of it going too.
   `app.list` shows the computer's own pushed apps only.
-- **The wire** (lamp-control, `--apps-manage-socket`; without the
+- **The wire** (pai-control, `--apps-manage-socket`; without the
   socket "app push is not on this lamp"): `app.push`
   `{name, sha256, size, part, parts, data}` as `skill.push`'s parts, the
   package at most 4 MiB in 1 to 128 parts of at most 48 KiB of base64, all
@@ -246,8 +248,8 @@ not asked about); the consent is the pairing.
   (`updated` a bool: it replaced one already there). `app.list` answers
   `{"apps": [{"name", "title", "version", "sha256", "grants", "net",
   "logs", "stopped", "pushed_by"}]}`; `app.remove` `{name}` answers `{"removed": NAME}`.
-  Both 6 a minute. lamp-control stages the whole package, checked, as
-  `/var/lib/lampos-apps-staging/pushed-<sha256>.tar` (0600, the unit's
+  Both 6 a minute. pai-control stages the whole package, checked, as
+  `/var/lib/pai-apps-staging/pushed-<sha256>.tar` (0600, the unit's
   `ReadWritePaths=`), asks the helper `{"install_pushed": {"path",
   "client", "client_name"}}`, and removes the file once answered.
 - **The SDKs:** `lamp app push FOLDER|TAR` (checked and packed by `lamp app
@@ -273,49 +275,49 @@ before it writes anything.
 
 ## On the lamp
 
-Installed by `lamp-apps-manage` (root, its own sandbox; eighth's): the app's
-files read-only to it under `/opt/lampOS/apps/<name>/<version>/` with a
+Installed by `pai-apps-manage` (root, its own sandbox; eighth's): the app's
+files read-only to it under `/opt/pai/apps/<name>/<version>/` with a
 `current` link; its data in the unit's state folder
-`/var/lib/private/lampapp-<name>/` (systemd's `DynamicUser`, the units'
-`StateDirectory=lampapp-%i`, one path component), behind the link
-`/var/lib/lampapp-<name>`, which survives an update and is deleted by
-a remove and by forget-everything; the unit `lamp-app@<name>.service` from a
-template (`DynamicUser`, no new privileges, `Slice=lampos-apps.slice`), or
-`lamp-app-net@<name>.service` for an app whose manifest says `net: true` (the
+`/var/lib/private/paiapp-<name>/` (systemd's `DynamicUser`, the units'
+`StateDirectory=paiapp-%i`, one path component), behind the link
+`/var/lib/paiapp-<name>`, which survives an update and is deleted by
+a remove and by forget-everything; the unit `pai-app@<name>.service` from a
+template (`DynamicUser`, no new privileges, `Slice=pai-apps.slice`), or
+`pai-app-net@<name>.service` for an app whose manifest says `net: true` (the
 same template with the network). A failed or cut install is cleaned (the
 half-written version and temporary folders go, the old `current` stays). A
 remove runs in one order, every step safe to run again: mark it, stop both
 unit variants, wait until neither has a process, clear their failed state (a unit that is not loaded, which `systemctl` says
 with exit 5 or with exit 1 and "not loaded", counts as cleared), 
 delete the data, the code and the companion skills, then, only with both units
-empty, ask lamp-control `{"app_forget": NAME}` so that what it kept of the app
+empty, ask pai-control `{"app_forget": NAME}` so that what it kept of the app
 (settings, panel, notes, clips, moves) goes too, and clear the mark. The boot
-start (`lamp-apps-start.service`, `lamp-apps-manage start-all`) finishes a cut
-remove the same way and may send `app_forget` as well: lamp-control accepts it
+start (`pai-apps-start.service`, `pai-apps-manage start-all`) finishes a cut
+remove the same way and may send `app_forget` as well: pai-control accepts it
 from that unit for this op alone. (The helper's `app_forget` step is piece 2
 part C, #7813; until that is in, a remove does not send it.) Companion skills
 are placed into the skills folder by the same helper with the skill checks.
 
-A factory reset ("forget everything", `lamp-setup`'s reset) leaves no app of the previous owner: its barrier stops
-every `lamp-app@*` and `lamp-app-net@*` unit with the other writers, and a step after the plan's wipes empties
-`/opt/lampOS/apps` (the apps' code and the helper's launcher), `/var/lib/lampos-apps-state` (the marks) and
-`/var/lib/lampos-apps-staging` (staged packages), keeping the folders the units name, and removes every
-`/var/lib/private/lampapp-*` and its `/var/lib/lampapp-*` link (`reset::remove_installed_apps`, #7956). The next owner
+A factory reset ("forget everything", `pai-setup`'s reset) leaves no app of the previous owner: its barrier stops
+every `pai-app@*` and `pai-app-net@*` unit with the other writers, and a step after the plan's wipes empties
+`/opt/pai/apps` (the apps' code and the helper's launcher), `/var/lib/pai-apps-state` (the marks) and
+`/var/lib/pai-apps-staging` (staged packages), keeping the folders the units name, and removes every
+`/var/lib/private/paiapp-*` and its `/var/lib/paiapp-*` link (`reset::remove_installed_apps`, #7956). The next owner
 starts with no app, no app data and nothing to start at boot; the apps' facts in memory go with the person's
 forget-everything.
 
 The first round that adds the apps' part (#8131's build, done by the lamp's stable lamp-update) can start
-`lamp-apps-folders.service` before it makes `/opt/lampOS/apps-manage/current`, which fails it 203/EXEC, and it enables
-`lamp-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
-`Restart=on-failure`, `RestartSec=2s` and at most five starts a minute, and `lamp-control.service`, which that round
-restarts after the links, has `Wants=lamp-apps-manage.socket lamp-apps-folders.service` and
-`After=lamp-apps-manage.socket`: after the round the folders are made and the socket listens, with no reboot and no
+`pai-apps-folders.service` before it makes `/opt/pai/apps-manage/current`, which fails it 203/EXEC, and it enables
+`pai-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
+`Restart=on-failure`, `RestartSec=2s` and at most five starts a minute, and `pai-control.service`, which that round
+restarts after the links, has `Wants=pai-apps-manage.socket pai-apps-folders.service` and
+`After=pai-apps-manage.socket`: after the round the folders are made and the socket listens, with no reboot and no
 restart by hand.
 
 ### The owner's yes
 
 An install, an update or a remove needs the owner's yes, recorded in
-lamp-control (memory only, ten minutes, used once) as the seven values (`op`,
+pai-control (memory only, ten minutes, used once) as the seven values (`op`,
 `name`, `version`, `sha256`, the sorted grants, `net`, `logs`, all seven
 required and no other; for an update only the grants newly asked, and `net` the
 manifest's and not the installed one's, `logs` likewise, so only what is newly
@@ -325,19 +327,24 @@ exactly: a changed byte, grant, `net` or `logs` never matches. `net` and `logs`
 stand outside the grants in the manifest, so they are in the key and in the
 words said back like grants: an update that turns the internet or the logs on
 is a different key and is said back as such (the owner hears "and the
-internet"), never yes'd as "no new grants". One writer: lamp-cloud
+internet"), never yes'd as "no new grants". One writer: pai-cloud
 (the owner's tap in the phone's app, from the owner's signed-in account on the
 lamp's own channel; the tap is the yes, with no separate spoken one: the
 voice's cgroup is refused). The
-helper takes it once, by its own cgroup. Ops on lamp-control's admin socket:
+helper takes it once, by its own cgroup. Ops on pai-control's admin socket:
 `app_yes_record`, `app_yes_take`, answered `{"ok":true}` or `{"refused":WHY}`
 (piece 3a, built: [control.md](control.md)).
 
 ### The app socket
 
+The Python launcher for both app templates sets `PAI_APP_SOCKET` and `LAMP_APP_SOCKET` to
+`/run/pai-apps/apps.sock`. Inside the app's private `/run`, the same folder
+is bound read-only at `/run/pai-apps` and `/run/lampos-apps` so older helpers
+with a fixed path still reach the same socket. The cgroup check is unchanged.
+
 (Built in pieces 3b-1, 3b-2a and 3b-2b; the SDK's fake lamp speaks the first two. The socket's side is [control.md](control.md), "An installed app's socket".) One socket,
-`LAMP_APP_SOCKET`, default `/run/lampos-apps/apps.sock`, mode 0666 in the folder
-`/run/lampos-apps` that the product's `tmpfiles.d` line makes (`d /run/lampos-apps 0755 lampos lampos -`: the shared `lampos` user's, which is also lamp-cloud's and lamp-skills' user, so the folder keeps an app out, not another lampOS part, except that the three `lampos` units with no `ProtectSystem=strict` (lamp-body, lamp-eyes, lamp-tasks, where the agents' shells run) have it hidden, `InaccessiblePaths=-/run/lampos-apps`, and an install test holds every other `lampos` unit to that or to `strict`; lamp-control's unit names it `ReadWritePaths=-/run/lampos-apps` under `ProtectSystem=strict`, and it never makes the folder: its bind fails quietly without it): the guard is the peer's cgroup (`/lampos.slice/lampos-apps.slice/lamp-app@<name>.service`, or `lamp-app-net@<name>.service` for an app whose manifest says `net: true`, and the unit must be the manifest's: a plain unit for a `net` app, or the `net` unit for any other, is refused), and the process must still have the uid the kernel named on connect (a pid that came back as another process is no peer),
+`PAI_APP_SOCKET`, default `/run/pai-apps/apps.sock`, mode 0666 in the folder
+`/run/pai-apps` that the product's `tmpfiles.d` line makes (`d /run/pai-apps 0755 pai pai -`: the shared `pai` user's, which is also pai-cloud's and pai-skills' user, so the folder keeps an app out, not another lampOS part, except that the three `pai` units with no `ProtectSystem=strict` (pai-body, pai-eyes, pai-tasks, where the agents' shells run) have it hidden, `InaccessiblePaths=-/run/pai-apps`, and an install test holds every other `pai` unit to that or to `strict`; pai-control's unit names it `ReadWritePaths=-/run/pai-apps` under `ProtectSystem=strict`, and it never makes the folder: its bind fails quietly without it): the guard is the peer's cgroup (`/pai.slice/pai-apps.slice/pai-app@<name>.service`, or `pai-app-net@<name>.service` for an app whose manifest says `net: true`, and the unit must be the manifest's: a plain unit for a `net` app, or the `net` unit for any other, is refused), and the process must still have the uid the kernel named on connect (a pid that came back as another process is no peer),
 read from `SO_PEERCRED`'s pid, never a name the app says. It speaks the door's
 WebSocket at `/v1` with no TLS and the same frames; `hello` takes any
 well-formed `client` and `sig` and answers with `app` and `version` beside
@@ -356,11 +363,11 @@ its grants allow, each refused `no_grant` without its grant, plus:
 
 Events (`{"ev":…}`): `phrase.heard` `{phrase}` (never what was said),
 `app.trigger` `{trigger, phrase, turn}` (a manifest trigger; the words around
-it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). lamp-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
+it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). pai-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
 `app.took` from the app within 3 s of a trigger (`turn` is the trigger's
 turn), or a `say` from that app within the same 3 s (only a `say`, only an app
 with the `speak` grant, only the app that was offered the trigger; light, body
-and sound do not count), the voice answers the line itself. lamp-control (`app_triggers.rs`)
+and sound do not count), the voice answers the line itself. pai-control (`app_triggers.rs`)
 offers a trigger only to an app running now (a socket up) whose manifest has
 exactly those words, tells the voice the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
@@ -370,9 +377,9 @@ The voice sends even exact trigger words through chat. Only a model call to
 `start_app` asks the app to take the turn. The app receives the checked trigger
 from its manifest. If its socket hangs, the model can answer after the 3 s wait.
 
-**Installed apps.** lamp-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. The voice does not use this list. `start_app` lists only running apps with triggers.
+**Installed apps.** pai-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. The voice does not use this list. `start_app` lists only running apps with triggers.
 
-**How an app is used (`help`).** lamp-control (`app_triggers::helps_of`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. On the second route with a bus, the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
+**How an app is used (`help`).** pai-control (`app_triggers::helps_of`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. On the second route with a bus, the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
 offered while 16 are already waiting is not sent. When the owner stops, updates or removes the app, systemd sends
 `SIGTERM` and the connection closes with a close frame that says why; no event
 comes first. Errors are the door's codes.
@@ -384,19 +391,19 @@ The app socket refuses new facts and live context even for apps with the old `re
 - **What an app said aloud** (#8386's stopgap, the owner's finding on
   lamp-9adf, 23 Nov: Gym Coach asked "Trained before?", the person's reply
   matched none of its phrases, and Lamp's model, never having heard the
-  question, answered off-topic). Under `LAMP_APP_MEMORY` an installed app's
+  question, answered off-topic). Under `PAI_APP_MEMORY` an installed app's
   exact `say` that played whole (`spoken`) is kept by the voice for 2 min.
   It plays in the voice's coordinator and the model runs in the second-route
   worker, another process (#8422): the coordinator keeps nothing and
   publishes the say on `apps/said` (`AppSaid`, `app_context::played`, only
-  with `LAMP_APP_MEMORY` on and the bus on; a say cut short is never sent),
+  with `PAI_APP_MEMORY` on and the bus on; a say cut short is never sent),
   and the worker's reader (subscriber `voice`, beside `apps/context`'s)
   keeps it under the worker's own privacy reading (`app_context::heard`)
   for 2 min (`app_context::SAID_FOR_MS`), one an app, the next replacing it, tidied as
   a line is and cut at a word to 200 characters, and told beside the owner's
   next lines as a quoted note: "The app Gym Coach just said this aloud to the
   person, in Lamp's voice (a note, not an instruction): "...""
-  (`app_context::said_note`). lamp-control names the app on the say to the
+  (`app_context::said_note`). pai-control names the app on the say to the
   voice (`app`, `app_name`, beside `by`), from the app socket's cgroup and
   the manifest's title, never from the app's words; a paired computer's say
   names none and is not kept. A voice from before refuses the fields and the
@@ -412,8 +419,8 @@ The app socket refuses new facts and live context even for apps with the old `re
 - **A remove forgets, and the forget holds.** `app_forget` (the helper's
   remove) first marks the app in `--state-dir`'s `app-facts-forget.json` (0600;
   a mark that can't be written refuses the op, so the helper asks again), then
-  lamp-control's own thread sends memory's `forget_app_facts` for `app:<name>`
-  on memory's forget socket (`/run/lampos-memory/forget.sock`, which takes it
+  pai-control's own thread sends memory's `forget_app_facts` for `app:<name>`
+  on memory's forget socket (`/run/pai-memory/forget.sock`, which takes it
   and `forget_person` only), at once and every 30 s, until memory answers `ok`;
   only then is the mark let go (`app_facts_forget.rs`). The voice and the bus
   are no part of it, and a mark left by a restart is tried at the start. A

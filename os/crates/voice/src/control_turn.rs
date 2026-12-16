@@ -1,4 +1,4 @@
-//! A turn a paired computer opens through lamp-control (`docs/control.md`,
+//! A turn a paired computer opens through pai-control (`docs/control.md`,
 //! "Turns and listening"), the voice's side of it: the say socket's
 //! `turn: "start"` and `turn: "end"` ([`crate::say`]), decided here and
 //! carried out by the coordinator.
@@ -160,7 +160,7 @@ impl Turn {
             asker.begun_turn(at_us, self.id);
         }
         eprintln!(
-            "lamp-voice: the skill {} opened turn {}{}: a line begun within {} s is answered",
+            "pai-voice: the skill {} opened turn {}{}: a line begun within {} s is answered",
             self.skill,
             self.id,
             self.continues

@@ -86,8 +86,8 @@ pub fn monotonic_us() -> u64 {
 }
 
 /// This boot's id, read once: Linux's `/proc/sys/kernel/random/boot_id`; on macOS the boot session
-/// uuid, `kern.bootsessionuuid` (a new one with every boot, the id `lamp-controls`, `lamp-body` and
-/// `lamp-sim` use there); `None` where there is none to read or the read failed, and then no stamp
+/// uuid, `kern.bootsessionuuid` (a new one with every boot, the id `pai-controls`, `pai-body` and
+/// `pai-sim` use there); `None` where there is none to read or the read failed, and then no stamp
 /// is judged by the monotonic clock but by the wall clock, as before. Never an empty or made-up id.
 pub fn kernel_boot_id() -> Option<&'static str> {
     static READ: OnceLock<Option<String>> = OnceLock::new();
@@ -172,8 +172,8 @@ mod tests {
         assert_eq!(kernel_boot_id(), Some(text.trim()));
     }
 
-    /// On a Mac the boot id is what `sysctl -n kern.bootsessionuuid` says (the id lamp-controls
-    /// and lamp-body use there), byte for byte.
+    /// On a Mac the boot id is what `sysctl -n kern.bootsessionuuid` says (the id pai-controls
+    /// and pai-body use there), byte for byte.
     #[cfg(target_os = "macos")]
     #[test]
     fn on_a_mac_the_boot_id_is_the_sysctl_boot_session_uuid() {

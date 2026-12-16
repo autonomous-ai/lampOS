@@ -1,9 +1,9 @@
-//! `lamp-turn-end --model PATH [--parent PID] [--fast [--runtime LIBRARY]]`
-//! `lamp-turn-end --check-model PATH [--fast [--runtime LIBRARY]]`
+//! `pai-turn-end --model PATH [--parent PID] [--fast [--runtime LIBRARY]]`
+//! `pai-turn-end --check-model PATH [--fast [--runtime LIBRARY]]`
 //! (installation self-check)
-//! `lamp-turn-end bench PATH [RUNS] [--fast] [--threads N] [--cores fast|all|LIST]
+//! `pai-turn-end bench PATH [RUNS] [--fast] [--threads N] [--cores fast|all|LIST]
 //! [--runtime LIBRARY]` (timing on the device)
-//! `lamp-turn-end agree PATH DIRECTORY... [--runtime LIBRARY] [--csv FILE]`
+//! `pai-turn-end agree PATH DIRECTORY... [--runtime LIBRARY] [--csv FILE]`
 //! (fast against exact verdicts on labelled speech)
 //!
 //! Serves Smart Turn v3.2 verdicts for one interaction core over stdin and
@@ -125,7 +125,7 @@ struct Arguments {
     priority: Option<u8>,
 }
 
-const USAGE: &str = "usage: lamp-turn-end --model PATH [--parent PID] [--realtime-priority N] [--fast [--runtime LIBRARY] [--no-spin]]";
+const USAGE: &str = "usage: pai-turn-end --model PATH [--parent PID] [--realtime-priority N] [--fast [--runtime LIBRARY] [--no-spin]]";
 
 fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Arguments, String> {
     let (mut model, mut parent, mut fast, mut runtime) = (None, None, false, None);
@@ -246,13 +246,13 @@ fn take_priority(priority: Option<u8>) -> Result<(), String> {
     };
     match lower_realtime(priority)? {
         Taken::Lowered(from) => {
-            eprintln!("lamp-turn-end: real-time priority {from} lowered to {priority}")
+            eprintln!("pai-turn-end: real-time priority {from} lowered to {priority}")
         }
         // A priority at or above the worker's own changes nothing: said, so
         // that a run with it reads apart from one lowered (the reviewer on
         // #1621).
         Taken::Kept(from) => {
-            eprintln!("lamp-turn-end: real-time priority {from} kept, not raised to {priority}")
+            eprintln!("pai-turn-end: real-time priority {from} kept, not raised to {priority}")
         }
         Taken::Ordinary => {}
     }
@@ -505,7 +505,7 @@ fn check_model(arguments: &[OsString]) -> Option<ExitCode> {
             Speed::fast(Some(PathBuf::from(library)), FAST_THREADS)
         }
         _ => Err(
-            "usage: lamp-turn-end --check-model PATH [--fast [--runtime LIBRARY] [--no-spin]]"
+            "usage: pai-turn-end --check-model PATH [--fast [--runtime LIBRARY] [--no-spin]]"
                 .into(),
         ),
     }
@@ -570,7 +570,7 @@ fn main() -> ExitCode {
         classify(model.as_mut(), &mut extractor, pcm)
     });
     if !matches!(stop, serve::Stop::Closed) {
-        eprintln!("lamp-turn-end: {stop:?}");
+        eprintln!("pai-turn-end: {stop:?}");
     }
     ExitCode::from(stop.exit_code() as u8)
 }

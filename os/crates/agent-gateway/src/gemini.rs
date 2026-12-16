@@ -41,7 +41,7 @@ pub const LAUNCHER: &str = crate::claude::LAUNCHER;
 /// (`--allowed-tools run_shell_command(<launcher>)`, which also denies
 /// every other shell command); a make edits its folder and runs its shell
 /// (`--approval-mode yolo`), in the namespace its program makes (only then
-/// does lamp-tasks hand it one, `pai_tasks::direct::takes_runs`). The
+/// does pai-tasks hand it one, `pai_tasks::direct::takes_runs`). The
 /// words come last, after `-p`.
 pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
     let launcher = format!("run_shell_command({LAUNCHER})");
@@ -59,7 +59,7 @@ pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
 }
 
 /// The lamp's Gemini CLI session ([`Config::lamp`]). Its sign-in is not
-/// lamp-tasks' to give: the program's namespace (lamp-update's
+/// pai-tasks' to give: the program's namespace (lamp-update's
 /// `gemini-ns`) reads the lamp's forwarder token, as Codex's and Claude
 /// Code's do, and gives it as `GEMINI_API_KEY` with the forwarder as
 /// `GOOGLE_GEMINI_BASE_URL` (#10688), so every caller of
@@ -193,7 +193,7 @@ mod tests {
             skill[3..5],
             [
                 "--allowed-tools",
-                "run_shell_command(/usr/local/lib/lampos/skill-start)"
+                "run_shell_command(/usr/local/lib/pai/skill-start)"
             ]
         );
         assert_eq!(skill[5..], tail);

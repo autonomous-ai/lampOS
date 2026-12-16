@@ -1,11 +1,11 @@
-//! What `lamp-skills` writes to its journal about the skills that read
+//! What `pai-skills` writes to its journal about the skills that read
 //! `humans/doing_more` (#6543, the privacy read on #8375): their names say
 //! what was seen (a drink, eating, a yawn or a stretch, celebrating), and
 //! the journal stays on the lamp across reboots, past a forget and the
-//! opt-in going off. So unless [`LABELS`] is `on` in `lamp-skills`'
+//! opt-in going off. So unless [`LABELS`] is `on` in `pai-skills`'
 //! environment, a journal line that names one says [`NEUTRAL`] in its
 //! place, and the readings that name a kind ([`READINGS`]) say [`READING`],
-//! as `lamp-seen`'s own journal keeps to counts (docs/seen.md, "The
+//! as `pai-seen`'s own journal keeps to counts (docs/seen.md, "The
 //! journal"). The skills hidden are [`crate::SEEN_PRODUCT`] always, every
 //! skill an engine loads that names the topic, and every name kept in
 //! [`crate::SEEN_MORE_FILE`]. Only the journal changes: what goes on the
@@ -13,9 +13,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
-/// `lamp-seen`'s diagnostics switch (`pai_seen::JOURNAL_LABELS`), read
+/// `pai-seen`'s diagnostics switch (`pai_seen::JOURNAL_LABELS`), read
 /// here too, once: `on` exactly names them. In no unit.
-pub const LABELS: &str = "LAMP_SEEN_JOURNAL_LABELS";
+pub const LABELS: &str = "PAI_SEEN_JOURNAL_LABELS";
 /// Said in a hidden skill's place.
 pub const NEUTRAL: &str = "a seen reaction";
 /// Said in a reading's place.
@@ -43,7 +43,7 @@ pub const READINGS: [&str; 14] = [
 /// Whether [`LABELS`] is on: read once, at the first line.
 pub fn labels() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var(LABELS).is_ok_and(|value| value == "on"))
+    *ON.get_or_init(|| pai_env::var(LABELS).is_ok_and(|value| value == "on"))
 }
 
 fn hidden() -> &'static Mutex<BTreeSet<String>> {
@@ -87,7 +87,7 @@ fn tools() -> &'static Mutex<BTreeMap<String, Vec<String>>> {
 /// stop's), kept for [`line`]: a line naming the function of a skill
 /// hidden at that time (`seen_remarks`) is redacted as one naming the
 /// skill, whenever and by whomever the skill was hidden (the pre-review
-/// on #10750: lamp-skills loads its skills by `Engine::replace`, after the
+/// on #10750: pai-skills loads its skills by `Engine::replace`, after the
 /// start, and a `seen_more` yes hides a name later still).
 pub fn know_tools<'a>(skills: impl IntoIterator<Item = (&'a str, Vec<String>)>) {
     let mut tools = tools()
@@ -306,15 +306,15 @@ mod tests {
             let list = format!(r#"{{"how":"off","kind":["{kind}", "seen-celebrate"]}}"#);
             let lines = [
                 format!(
-                    "lamp-skills: seen-tired Triggered: the model called seen_remarks with {args}, for [\"seen-tired\"]"
+                    "pai-skills: seen-tired Triggered: the model called seen_remarks with {args}, for [\"seen-tired\"]"
                 ),
                 format!(
-                    "lamp-skills: seen_remarks with {args} not run: Nothing changed: none of these is {kind:?}. The kinds are seen-celebrate, seen-drink; or leave the kind out."
+                    "pai-skills: seen_remarks with {args} not run: Nothing changed: none of these is {kind:?}. The kinds are seen-celebrate, seen-drink; or leave the kind out."
                 ),
                 format!(
-                    "lamp-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
+                    "pai-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
                 ),
-                format!("lamp-skills: seen_remarks with {list} not run: Say how."),
+                format!("pai-skills: seen_remarks with {list} not run: Say how."),
             ];
             for line in &lines {
                 let said = redact(line, &four(), &functions, false);
@@ -333,7 +333,7 @@ mod tests {
             r#"{"how":"no more tired remarks"}"#,
         ] {
             let line = format!(
-                "lamp-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
+                "pai-skills: seen_remarks with {args} not run: Say how: snooze, off or on."
             );
             let said = redact(&line, &four(), &functions, false);
             for word in ["drink", "eat", "tired", "celebrat"] {
@@ -342,16 +342,16 @@ mod tests {
         }
         assert_eq!(
             redact(
-                r#"lamp-skills: seen_remarks with {"how":"off","all":true,"kind":"x"} not run"#,
+                r#"pai-skills: seen_remarks with {"how":"off","all":true,"kind":"x"} not run"#,
                 &four(),
                 &functions,
                 false
             ),
-            r#"lamp-skills: seen_remarks with {"how":"off","all":true,"kind":"<kind>"} not run"#
+            r#"pai-skills: seen_remarks with {"how":"off","all":true,"kind":"<kind>"} not run"#
         );
         // Another skill's kind is as it was.
         let other =
-            r#"lamp-skills: wellbeing_nudges with {"how":"off","kind":"water"} not run: Say how."#;
+            r#"pai-skills: wellbeing_nudges with {"how":"off","kind":"water"} not run: Say how."#;
         assert_eq!(redact(other, &four(), &functions, false), other);
         // A long line is read once (the re-review on #10750: the refusal's
         // words were searched for again at every key).
@@ -359,7 +359,7 @@ mod tests {
             .map(|at| format!(r#""k{at}":"tired","#))
             .collect();
         let long = format!(
-            "lamp-skills: seen_remarks with {{{many}\"how\":\"off\"}} not run: none of these is \"tired\"."
+            "pai-skills: seen_remarks with {{{many}\"how\":\"off\"}} not run: none of these is \"tired\"."
         );
         let said = values_blanked(&long);
         assert!(!said.contains("tired"));
@@ -379,11 +379,11 @@ mod tests {
     #[test]
     fn a_seen_reaction_is_never_named_with_the_switch_off() {
         let lines = [
-            "lamp-skills: seen-drink Triggered: humans/doing_more has held for 0 s",
-            "lamp-skills: seen-eat Done: look at the face: told the body; say: spoken",
-            "lamp-skills: skill:seen-tired: humans/doing_more not given to it",
-            "lamp-skills: seen-tired Triggered: yawn (humans/doing_more yawn_seen above 0)",
-            "lamp-skills: seen-celebrate Asked: celebrate_seen rose",
+            "pai-skills: seen-drink Triggered: humans/doing_more has held for 0 s",
+            "pai-skills: seen-eat Done: look at the face: told the body; say: spoken",
+            "pai-skills: skill:seen-tired: humans/doing_more not given to it",
+            "pai-skills: seen-tired Triggered: yawn (humans/doing_more yawn_seen above 0)",
+            "pai-skills: seen-celebrate Asked: celebrate_seen rose",
         ];
         for line in lines {
             let said = redact(line, &four(), &none(), false);
@@ -399,10 +399,10 @@ mod tests {
         }
         assert_eq!(
             redact(lines[0], &four(), &none(), false),
-            "lamp-skills: a seen reaction Triggered: humans/doing_more has held for 0 s"
+            "pai-skills: a seen reaction Triggered: humans/doing_more has held for 0 s"
         );
         // Another skill's line is as it was, readings and all.
-        let other = "lamp-skills: comfort-break Triggered: drank_seen above 1; yawn";
+        let other = "pai-skills: comfort-break Triggered: drank_seen above 1; yawn";
         assert_eq!(redact(other, &four(), &none(), false), other);
         // A word that only holds a reading's is left.
         assert_eq!(
@@ -419,11 +419,11 @@ mod tests {
             assert!(hidden.contains(*name), "{name}");
         }
         let said = redact(
-            "lamp-skills: tired-glow Done: light: shown",
+            "pai-skills: tired-glow Done: light: shown",
             &hidden,
             &none(),
             false,
         );
-        assert_eq!(said, "lamp-skills: a seen reaction Done: light: shown");
+        assert_eq!(said, "pai-skills: a seen reaction Done: light: shown");
     }
 }

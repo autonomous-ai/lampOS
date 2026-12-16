@@ -1,12 +1,12 @@
 //! Programs a developer deploys onto the lamp (the kit's "Deploy", 2 Dec):
 //! `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove` and `apps/list`.
 //!
-//! An app is a folder `<apps>/<name>/` (`/var/lib/lampos-bridge/apps` unless
-//! `LAMP_BRIDGE_APPS` or `--apps` says, made 0700 on first use) of the files
+//! An app is a folder `<apps>/<name>/` (`/var/lib/pai-bridge/apps` unless
+//! `PAI_BRIDGE_APPS` or `--apps` says, made 0700 on first use) of the files
 //! it was deployed with, and `.lamp-app.json`, the bridge's note of its entry,
 //! whether it was stopped or finished, and when it restarts. It runs as the
 //! bridge's own user: `python3 -I -u`, in its folder, with
-//! `ROBOT=127.0.0.1:<port>` and `LAMP_APP=<name>`, its own
+//! `ROBOT=127.0.0.1:<port>` and `PAI_APP=<name>`, its own
 //! folder and then the lamp library first on its path (the library and its
 //! `websockets` built into the bridge, unpacked into `<apps>/.python` at
 //! start). `-I` leaves out every `PYTHON*` variable, `PYTHONPATH` too, and
@@ -78,11 +78,11 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-/// Where apps live unless `LAMP_BRIDGE_APPS` or `--apps` says (the kit's
-/// unit gives the bridge `StateDirectory=lampos-bridge`, #9438).
-pub const DEFAULT_ROOT: &str = "/var/lib/lampos-bridge/apps";
+/// Where apps live unless `PAI_BRIDGE_APPS` or `--apps` says (the kit's
+/// unit gives the bridge `StateDirectory=pai-bridge`, #9438).
+pub const DEFAULT_ROOT: &str = "/var/lib/pai-bridge/apps";
 /// The environment's say over the folder.
-pub const ROOT_ENVIRONMENT: &str = "LAMP_BRIDGE_APPS";
+pub const ROOT_ENVIRONMENT: &str = "PAI_BRIDGE_APPS";
 /// The most an app's files may be, decoded.
 pub const MOST_BYTES: usize = 5 * 1024 * 1024;
 /// The bridge's note in an app's folder: never one of the app's own files.
@@ -492,7 +492,7 @@ fn note_finished(
             ..ran
         };
         if let Err(error) = write_note(&folder, &finished) {
-            eprintln!("lamp-bridge: app {name} not noted as finished: {error}");
+            eprintln!("pai-bridge: app {name} not noted as finished: {error}");
         }
     });
 }
@@ -521,7 +521,7 @@ impl Apps {
         }
         reconcile(&config.root);
         if let Err(error) = unpack(config) {
-            eprintln!("lamp-bridge: the lamp library could not be unpacked: {error}");
+            eprintln!("pai-bridge: the lamp library could not be unpacked: {error}");
         }
         let Ok(entries) = fs::read_dir(&config.root) else {
             return;
@@ -541,7 +541,7 @@ impl Apps {
                 }
                 Version::Unfinished => {}
                 Version::Unknown(why) => {
-                    eprintln!("lamp-bridge: app {name} is not started: {why}");
+                    eprintln!("pai-bridge: app {name} is not started: {why}");
                 }
             }
         }
@@ -957,18 +957,18 @@ fn reconcile(root: &Path) {
                         apps.insert(app.to_owned());
                     }
                     Err(error) => eprintln!(
-                        "lamp-bridge: app {app}: {name} is kept, it could not be taken as new: {error}"
+                        "pai-bridge: app {app}: {name} is kept, it could not be taken as new: {error}"
                     ),
                 },
                 _ => {
-                    eprintln!("lamp-bridge: app {app}: {name} is kept beside {STAGED}{app} ({pid})")
+                    eprintln!("pai-bridge: app {app}: {name} is kept beside {STAGED}{app} ({pid})")
                 }
             }
         }
     }
     for app in &apps {
         if let Err(why) = settle(root, app) {
-            eprintln!("lamp-bridge: app {app}: {why}; tried again at the next start");
+            eprintln!("pai-bridge: app {app}: {why}; tried again at the next start");
         }
     }
     for name in &names {
@@ -1017,7 +1017,7 @@ fn settle(root: &Path, app: &str) -> Result<(), String> {
             }
             (Version::Unfinished, Version::Whole(..)) => match presence(&folder) {
                 Ok(false) => match fs::rename(&aside, &folder) {
-                    Ok(()) => eprintln!("lamp-bridge: app {app} {done}, after a cut"),
+                    Ok(()) => eprintln!("pai-bridge: app {app} {done}, after a cut"),
                     Err(error) => {
                         kept.push(format!(
                             "{shown} is kept, it could not take its place: {error}"
@@ -1730,6 +1730,8 @@ fn command(config: &AppsConfig, name: &str, entry: &str) -> Command {
 fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
     command(&shared.config.apps, name, entry)
         .env("ROBOT", shared.lamp_address())
+        // Existing deployed programs may still read the previous name.
+        .env("PAI_APP", name)
         .env("LAMP_APP", name)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -2137,7 +2139,7 @@ mod tests {
     fn an_app_runs_in_namespaces_of_its_own_only_when_the_config_says() {
         use std::ffi::OsStr;
         let mut config = AppsConfig {
-            root: PathBuf::from("/var/lib/lampos-bridge/apps"),
+            root: PathBuf::from("/var/lib/pai-bridge/apps"),
             ..AppsConfig::default()
         };
         let plain = command(&config, "hello", "main.py");
@@ -2157,7 +2159,7 @@ mod tests {
         assert_eq!(args[flags + 2..], plain_args[..]);
         assert_eq!(
             own.as_std().get_current_dir(),
-            Some(Path::new("/var/lib/lampos-bridge/apps/hello"))
+            Some(Path::new("/var/lib/pai-bridge/apps/hello"))
         );
     }
 

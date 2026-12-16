@@ -253,7 +253,7 @@ impl Schedule {
 impl Schedule {
     /// An adapter to this real service that waits up to [`REAL_WAIT`] for a
     /// reply instead of [`DEADLINE`]. These tests check what a call does, and
-    /// a loaded host can hold one durable commit past 1250 ms (lamp-voice's
+    /// a loaded host can hold one durable commit past 1250 ms (pai-voice's
     /// push runs on the Studio, 29 Oct). The deadline itself is pinned
     /// against a scripted socket, in
     /// `all_adapter_hops_share_one_deadline_and_uncertain_call_is_not_reissued`.
@@ -457,7 +457,7 @@ fn cancel_reminder_names_stop_reminding_me_and_is_never_the_nudges() {
 
 /// A cancel by text: the one item whose text holds the words is cancelled,
 /// a whole repeating series with it (an `every` series resolves to the same
-/// cancel by id, lamp-schedule's own tests); two that do are named and
+/// cancel by id, pai-schedule's own tests); two that do are named and
 /// nothing is cancelled; none says none.
 #[test]
 fn cancel_by_text_cancels_the_one_match_and_names_several() {
@@ -1448,7 +1448,7 @@ fn texts(list: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The voice's private room (`LAMP_PRIVATE_ROOM`, the owner's call on 6 Nov):
+/// The voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov):
 /// the line hears and changes every reminder, whoever set it, through the
 /// real server, and what it sets is everyone's.
 #[test]

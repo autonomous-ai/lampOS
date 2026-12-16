@@ -1,14 +1,14 @@
 //! The owner's two yeses from the app (#5500, `docs/cloud.md`, "The two
 //! yeses from the app"): face expressions, and room sounds on a lamp with no
-//! privacy slide. With `LAMP_CLOUD=on`;
+//! privacy slide. With `PAI_CLOUD=on`;
 //! without it both kinds are answered as any this lamp lacks.
 //!
 //! `consent.get` reads the files where they are kept
 //! ([`pai_msgs::consent::FOLDER`], which `lampos` may read), with each
 //! key's revision (`rev`, [`pai_msgs::consent::rev`]). `consent.set` is a
 //! compare-and-set: exactly one key and `if`, the key's revision the app
-//! saw last, handed as one line to root's helper, `lamp-setup change`, as
-//! the names go, since `lamp-cloud` can write nothing there. The helper
+//! saw last, handed as one line to root's helper, `pai-setup change`, as
+//! the names go, since `pai-cloud` can write nothing there. The helper
 //! writes or removes the file only while that is still the key's revision,
 //! and answers at once; the reply is what the files then say, as
 //! `consent.get` answers, with `"stale": true` when nothing changed because
@@ -17,8 +17,8 @@
 //! the helper.
 //!
 //! Room sounds is said, and taken, only where it does something: a lamp
-//! whose privacy route is `no-slide` (lamp-ears reads its yes only there).
-//! `lamp-cloud` knows that from its own `LAMP_PRIVACY_CONTROLS`, set beside
+//! whose privacy route is `no-slide` (pai-ears reads its yes only there).
+//! `pai-cloud` knows that from its own `PAI_PRIVACY_CONTROLS`, set beside
 //! Controls', Voice's and Ears' on such a lamp; anything but `no-slide`
 //! exactly (the product's slide lamps leave it unset) is a slide lamp.
 //!
@@ -31,13 +31,13 @@ use std::time::Duration;
 pub use pai_msgs::consent::KINDS;
 
 /// What `system.info`'s `can` carries beside the kinds when the app's
-/// yeses are taken and `LAMP_NOTICING_BY_DEFAULT=on` (#7767, slice 6): the
+/// yeses are taken and `PAI_NOTICING_BY_DEFAULT=on` (#7767, slice 6): the
 /// app reads a missing answer as on only on a lamp that says it.
 pub const DEFAULTS_ON: &str = "defaults_on";
 
 /// The privacy route's switch, read here only to know whether room sounds
 /// applies.
-pub const PRIVACY_ENVIRONMENT: &str = "LAMP_PRIVACY_CONTROLS";
+pub const PRIVACY_ENVIRONMENT: &str = "PAI_PRIVACY_CONTROLS";
 
 /// The privacy route on a lamp with no slide: room sounds applies.
 pub const NO_SLIDE: &str = "no-slide";
@@ -57,28 +57,28 @@ pub struct Place {
     pub wait: Duration,
     /// Room sounds applies: the lamp has no slide.
     pub room_sounds: bool,
-    /// Seen activity applies: lamp-seen is switched on.
-    /// Posture too (`LAMP_SEEN_POSTURE=on` in `lamp-cloud`'s own unit,
+    /// Seen activity applies: pai-seen is switched on.
+    /// Posture too (`PAI_SEEN_POSTURE=on` in `pai-cloud`'s own unit,
     /// #6543): said in the desk noticing reply, so the app shows the
     /// disclosure that names posture.
     pub posture: bool,
-    /// `LAMP_NOTICING_BY_DEFAULT=on` in `lamp-cloud`'s own unit (#7767,
+    /// `PAI_NOTICING_BY_DEFAULT=on` in `pai-cloud`'s own unit (#7767,
     /// [`pai_msgs::consent::noticing_by_default`]).
     pub by_default: bool,
 }
 
-/// lamp-seen's posture switch, read here only to say it: `on` exactly.
-pub const POSTURE_ENVIRONMENT: &str = "LAMP_SEEN_POSTURE";
+/// pai-seen's posture switch, read here only to say it: `on` exactly.
+pub const POSTURE_ENVIRONMENT: &str = "PAI_SEEN_POSTURE";
 
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment() -> Option<Self> {
-        Self::from_var(|name| std::env::var(name).ok())
+        Self::from_var(|name| pai_env::var(name).ok())
     }
 
     /// [`Place::from_environment`] with `var` as the environment.
     pub fn from_var(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Self {
+        (var("PAI_CLOUD").as_deref() == Some("on")).then(|| Self {
             folder: pai_msgs::consent::FOLDER.into(),
             socket: crate::settings::SOCKET.into(),
             wait: WAIT,
@@ -91,7 +91,7 @@ impl Place {
     }
 
     /// The keys this lamp has: face expressions, room sounds only with no
-    /// slide, and seen activity only with lamp-seen on.
+    /// slide, and seen activity only with pai-seen on.
     pub fn keys(&self) -> Vec<&'static str> {
         let mut keys = vec![FACE_EXPRESSIONS];
         if self.room_sounds {
@@ -195,24 +195,24 @@ pub fn get(place: &Place) -> Value {
 /// c6946201674, "like muted sound"): `desk_noticing.get` (`{}`) and
 /// `desk_noticing.set` (`{"allow": bool, "request_id": N}`, N the app's
 /// send time in Unix ms, so the helper refuses a yes resent or sent before
-/// the lamp's last change). Taken with `LAMP_CLOUD=on`
+/// the lamp's last change). Taken with `PAI_CLOUD=on`
 /// alone, not behind [`ENVIRONMENT`]: it is the same yes as
 /// `consent.set`'s `seen_activity`, the same file, made by the same helper
 /// with `"by":"app"`, so a yes from the app and one spoken at the lamp are
 /// one yes. Off is what the voice's stop does: the file removed (a no kept
-/// where a missing file is on, #7767), and lamp-seen closes its gate at its
+/// where a missing file is on, #7767), and pai-seen closes its gate at its
 /// next read and forgets the sitting.
 pub const DESK_KINDS: [&str; 2] = ["desk_noticing.get", "desk_noticing.set"];
 
 /// The desk noticing switch's place, as the environment says: none unless
-/// `LAMP_CLOUD=on`, exactly.
+/// `PAI_CLOUD=on`, exactly.
 pub fn desk_from_environment() -> Option<Place> {
-    desk_from(|name| std::env::var(name).ok())
+    desk_from(|name| pai_env::var(name).ok())
 }
 
 /// [`desk_from_environment`] with `var` as the environment.
 pub fn desk_from(var: impl Fn(&str) -> Option<String>) -> Option<Place> {
-    (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Place {
+    (var("PAI_CLOUD").as_deref() == Some("on")).then(|| Place {
         posture: var(POSTURE_ENVIRONMENT).as_deref() == Some("on"),
         by_default: pai_msgs::consent::by_default_on(
             var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -234,7 +234,7 @@ pub fn desk_in(folder: &Path, socket: &Path) -> Place {
 /// `"voice"` for any other (a file from before `by` is the voice's),
 /// `"default"` for a missing file read as on ([`Place::by_default`],
 /// #7767, slice 6), null when off; `posture`, whether
-/// `LAMP_SEEN_POSTURE=on`, so the app shows the disclosure naming it.
+/// `PAI_SEEN_POSTURE=on`, so the app shows the disclosure naming it.
 pub fn desk_now(place: &Place) -> Value {
     let kept = pai_msgs::consent::file_in(&place.folder, SEEN_ACTIVITY)
         .map(|file| pai_msgs::consent::read_or(&file, SEEN_ACTIVITY, place.by_default))
@@ -309,7 +309,7 @@ mod tests {
     fn desk_noticing_needs_the_cloud_on_exactly() {
         for cloud in [None, Some("on "), Some("off")] {
             let var = |name: &str| match name {
-                "LAMP_CLOUD" => cloud.map(str::to_owned),
+                "PAI_CLOUD" => cloud.map(str::to_owned),
                 _ => Some("on".to_owned()),
             };
             assert_eq!(desk_from(var), None, "{cloud:?}");
@@ -547,7 +547,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// #7767, slice 6: with `LAMP_NOTICING_BY_DEFAULT` on and the old nos
+    /// #7767, slice 6: with `PAI_NOTICING_BY_DEFAULT` on and the old nos
     /// kept, a missing file is on in both answers, desk noticing's `by`
     /// `"default"`; a kept no is off either way, and before the done mark,
     /// or with the switch off, a missing file is off as before.

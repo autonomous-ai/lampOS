@@ -51,14 +51,14 @@ nothing, until its character said that changing its light is something
 it does and says ([ring-choreography.md](ring-choreography.md), "The
 lamp's own light").
 
-Switched on with `LAMP_TOOLS=on` in the voice unit (the worker's `--tools`).
+Switched on with `PAI_TOOLS=on` in the voice unit (the worker's `--tools`).
 Off by default: what it does to those counts, and what a declared function
 costs an ordinary answer's first audio, has not been measured.
 
 ## The executive's
 
-The executive (`lamp-actions`, [actions.md](actions.md)) keeps two things in its
-directory, which the voice is given as `LAMP_ACTIONS_DIR` (the worker's
+The executive (`pai-actions`, [actions.md](actions.md)) keeps two things in its
+directory, which the voice is given as `PAI_ACTIONS_DIR` (the worker's
 `--actions-dir`, an absolute path):
 
     <dir>/tools.json    {"tools":[{"name":"light_on","description":"...","parameters":{...}}]}
@@ -70,7 +70,7 @@ or nothing: a file over 64 KiB, one that is not that shape, a function the
 provider link would refuse (a name that is not `[a-z][a-z0-9_]{0,47}`, a
 description over 1,024 bytes, parameters that are not an object or are over
 4,096 bytes) or a name twice leaves the session with none of them, and the
-journal says why, by name and never a description's words (`lamp-voice: the
+journal says why, by name and never a description's words (`pai-voice: the
 executive's functions are left out of the session: tools.json has what the
 link would refuse: Light Off (a name the link does not take)`; #799). At most
 32 functions reach a session, the voice's own included: a file with more is
@@ -79,7 +79,7 @@ not refused, and the first of it that fit are told (Sixth on #1020);
 
 The executive's file says only what can be done now, so it changes while a
 session lives: the light's functions drop out when the voice, whose ring
-the light is, is down for longer than `lamp-actions`' 15 s grace (#1514;
+the light is, is down for longer than `pai-actions`' 15 s grace (#1514;
 before it, any restart over a second or so dropped them), and come back a
 second or two after it starts. A session that opened in that gap would have
 no light functions for its whole life (lamp-4ace, 18 Oct 11:22, #1472). So the voice keeps what each session
@@ -100,11 +100,11 @@ session whose catalog never changes.
 
 
 Seen on lamp-4ace on 18 Oct at 12:47–12:50 (#1484), the voice stopped for
-20 s so lamp-actions dropped the light's functions, then started:
+20 s so pai-actions dropped the light's functions, then started:
 
-    lamp-voice: session functions: 24 declared; the executive's 10 (light 0, volume 4, other 6); no light functions: the ring is not up
-    lamp-voice provider: the executive's functions changed (+7 (light_brighter, light_colour, light_cooler, …) -0); a new session is opened between turns
-    lamp-voice: session functions: 31 declared; the executive's 17 (light 7, volume 4, other 6)
+    pai-voice: session functions: 24 declared; the executive's 10 (light 0, volume 4, other 6); no light functions: the ring is not up
+    pai-voice provider: the executive's functions changed (+7 (light_brighter, light_colour, light_cooler, …) -0); a new session is opened between turns
+    pai-voice: session functions: 31 declared; the executive's 17 (light 7, volume 4, other 6)
 
 and then "make your light a little dimmer" and "… a little brighter" ran
 `light_dimmer` and `light_brighter` (30 and 46 ms).
@@ -121,8 +121,8 @@ always fits and a session with the light keeps its whole recall; a session
 whose instruction is still full says so in the journal. Missing anything
 but the light alone, it is told each thing it can't do right now in one line
 (`session_tools::not_ready`): the light, the voice's volume, and, with
-`LAMP_SCHEDULE_TOOLS`, setting, listing or changing timers and reminders,
-as with `lamp-actions` down
+`PAI_SCHEDULE_TOOLS`, setting, listing or changing timers and reminders,
+as with `pai-actions` down
 and no catalog at all; there a session said "I've turned my voice down
 just a little bit" for "turn your light down a little", having no function
 (the first builder's lamp run on #1513, 18 Oct 16:27–16:32). The character
@@ -147,7 +147,7 @@ conversation for the same kind at most once a minute (`BACK_AT_MOST_EVERY`),
 so a light that comes and goes (#1514) does not renew it over and over. In a
 quiet room a return renews on the 30 s bound, as any change does under
 #1484. It need not wait out the 30 s after
-a renewal that brought nothing back: lamp-actions stopped and started in a
+a renewal that brought nothing back: pai-actions stopped and started in a
 quiet room renews for the light gone (a restart keeps its folder and its
 catalog, so it renews nothing: El on #1588, [actions.md](actions.md)), and the light back seconds later renews at the
 next gap rather than the lamp refusing for half a minute (Jarvis on #1588).
@@ -165,7 +165,7 @@ the Policy holds included. The session after it is opened fresh with the
 thread recalled, as any renewal is, so "and a bit warmer" right after "make
 your light orange" is still understood. The journal says so in one line:
 
-    lamp-voice provider: the executive's functions changed (+7 (light_brighter, light_colour, light_cooler, …) -0): the light is back, which the session was told it could not use; a new session is opened between turns, though a conversation is going on
+    pai-voice provider: the executive's functions changed (+7 (light_brighter, light_colour, light_cooler, …) -0): the light is back, which the session was told it could not use; a new session is opened between turns, though a conversation is going on
 
 Any other change, more of a kind the session had or one taken away, still
 waits for the conversation to end, as before (#1484's rule (b)). Every
@@ -185,10 +185,10 @@ treated as no answer.
 
 ### The skills'
 
-`lamp-skills --tools-dir <skills>` ([skills.md](skills.md#tools-for-the-model))
+`pai-skills --tools-dir <skills>` ([skills.md](skills.md#tools-for-the-model))
 keeps the same two things in a folder of its own, which the voice is given
-as `LAMP_SKILLS_DIR` (the worker's `--skills-dir`, an absolute path; the
-product's is `/run/lampos-skills`), and the voice reads and calls them the
+as `PAI_SKILLS_DIR` (the worker's `--skills-dir`, an absolute path; the
+product's is `/run/pai-skills`), and the voice reads and calls them the
 same way, at the same session open and within the same deadline:
 
     <skills>/tools.json   each skill's tool, described with its SKILL.md description,
@@ -200,12 +200,12 @@ same way, at the same session open and within the same deadline:
                           arguments that are not the tool's -> {"ok":false,"error":"..."}
 
 Until 19 Oct they were in `<dir>/skills`, inside the executive's folder,
-which systemd removes at each restart of `lamp-actions`: the voice then had
-no skill functions until `lamp-skills` restarted (lamp-4ace, 04:33). That
+which systemd removes at each restart of `pai-actions`: the voice then had
+no skill functions until `pai-skills` restarted (lamp-4ace, 04:33). That
 folder is still read and called after `<skills>` for one release, so a
 voice and skills from different builds still meet, but only while
 `<skills>` has no socket: after the update, until actions restarts, it
-keeps the older `lamp-skills`' catalog and a socket nobody answers (the
+keeps the older `pai-skills`' catalog and a socket nobody answers (the
 reviewer on #1656). A name `<skills>` gives is its. Both are looked at for
 a changed catalog with the executive's, and a call to either is a skill's
 (a skill's look, a held reply), known by its folder, not by its name.
@@ -218,7 +218,7 @@ the executive's, and the request counts as one in which the lamp acted.
 No file, and nothing changes. Host test:
 `the_skills_tools_are_told_after_the_executives_and_go_to_the_skills`.
 
-**Requested local audio** (#1685). With exact `LAMP_REQUESTED_AUDIO=on`, a
+**Requested local audio** (#1685). With exact `PAI_REQUESTED_AUDIO=on`, a
 tool-only skill may return one fixed recording after a short confirmation.
 Voice adds private `requested_audio_context` beside the ordinary call's
 `name` and `args`; it binds worker boot, provider session, request, privacy
@@ -235,31 +235,31 @@ units since #5749. See [requested audio](requested-audio.md) for switch-off
 advertisement, confirmation retirement, immutable asset checks and terminal
 cancellation. This does not extend autonomous three-second sound cues.
 
-**Many skills: `use_skill`** (#1668, `LAMP_USE_SKILL=on`, the worker's
-`--use-skill`; off unless set, on in the product's `lamp-voice.service`
+**Many skills: `use_skill`** (#1668, `PAI_USE_SKILL=on`, the worker's
+`--use-skill`; off unless set, on in the product's `pai-voice.service`
 since #2826). On lamp-9adf (stable 10441, 6 Nov) installable skills put the
 product's chat request past its 48 with the switch off, and the cut left out
 `the_time`, `reports_state` and `fetch_page`. With it on, the skills are one
 function however many are installed, so none of the lamp's own is left out
 for them (`with_use_skill_many_skills_leave_none_of_the_lamps_own_out`). A
-lamp's drop-in with `LAMP_USE_SKILL=off` gives each skill its own function
+lamp's drop-in with `PAI_USE_SKILL=off` gives each skill its own function
 again. A Live session may be given 32 functions,
 and on a product lamp the voice's own 21 and the executive's 17 are already
 past that (`crates/update/tests/functions.rs`; the product's chat route
 allows 48), so there a skill's function is cut without a word to the model:
 `declared` keeps only the room left. The setup line names what it cut (`; skills not given: show_verdict
-(past 32: LAMP_USE_SKILL=on reaches them)`, the reviewer on #1696). With
+(past 32: PAI_USE_SKILL=on reaches them)`, the reviewer on #1696). With
 the switch a session is given one function for every skill, `use_skill`,
 and none of the skills' own (`crate::use_skill`):
 
 - **`use_skill`'s arguments:** `skill`, one of the installed skills' names
   (an enum); `choice`, a word from the skill's choice; `flag`, its
   yes-or-no. A skill takes at most one of each (`tools_file` in
-  `lamp-skills`). The enum names as many skills as fit the link's 4 KB for
+  `pai-skills`). The enum names as many skills as fit the link's 4 KB for
   parameters (`use_skill::offered`, about 67 with the longest names), so a
   lamp with more keeps the function; the setup line names the rest (`;
   skills not given: … (past use_skill's bound)`). With
-  `LAMP_SKILL_STATE_TOLD=on` it takes `about` too, a question about any
+  `PAI_SKILL_STATE_TOLD=on` it takes `about` too, a question about any
   skill on the lamp, given alone, and `skill` is then not required
   ([skills.md](skills.md), "Asked about by voice"); `about`'s description
   comes off the same 4 KB, so a few fewer of the longest names fit (none
@@ -272,7 +272,7 @@ and none of the skills' own (`crate::use_skill`):
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
   `dance`, `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
-  `prepare_to_unplug` and `stay_plugged_in` with `LAMP_UNPLUG=on`) are
+  `prepare_to_unplug` and `stay_plugged_in` with `PAI_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
   (`SHORT_MOST_BYTES`, cut at a word's end with "…"), then its choice's
@@ -287,7 +287,7 @@ and none of the skills' own (`crate::use_skill`):
   when to call them; now 4,065, every core line whole, six Store skills
   shortened and none named alone (`use_skill::tests`). The Live route keeps that
   room from the thread as it keeps the room for what it can't do right now;
-  the cascade (`LAMP_VOICE_ROUTE=second`) tells it in each turn's system
+  the cascade (`PAI_VOICE_ROUTE=second`) tells it in each turn's system
   message.
 - **`when` lines** (#6218). The tools file gives a `when` beside its tools
   (`pai_skills::tools_file`): by tool, a line of at most 200 bytes. It comes
@@ -316,7 +316,7 @@ and none of the skills' own (`crate::use_skill`):
   same line as when it is called itself, and its answer goes to the model
   under `use_skill`, with `ran`: "This call has already run dance. Do not
   call use_skill for dance again in this turn." (`use_skill::ran`; not on a
-  refusal, which lamp-skills sends as `error`, "I'm still doing that."
+  refusal, which pai-skills sends as `error`, "I'm still doing that."
   among them). On lamp-9adf on 6 Nov, without it, "Dance with me." called
   `use_skill` for `dance` twice, the second refused as under way, and said a
   stray line; by its own name `dance` was called once (#2826). A skill whose
@@ -400,8 +400,8 @@ and none of the skills' own (`crate::use_skill`):
   `a_plain_question_about_the_lamp_in_vietnamese_asks_its_help`,
   `a_plain_question_about_the_lamp_forces_its_help_only_when_offered`.
 - **A skill asked for by its name** (the second route,
-  `LAMP_SKILL_NAMED=on`, off unless set, on in the product's
-  `lamp-voice.service`, #6772): a line that is only an
+  `PAI_SKILL_NAMED=on`, off unless set, on in the product's
+  `pai-voice.service`, #6772): a line that is only an
   installed, non-core skill's name ("photo booth", "run photo booth"), for
   a skill that takes no choice or yes-or-no, has its function called in
   code as round 1, through the round's call path (the Policy's hold, a
@@ -419,7 +419,7 @@ and none of the skills' own (`crate::use_skill`):
   the line asked to make a skill (`request N: round 1: task_offered=…
   make_offered=… forced=… make_ask=… sentences=… ask_in=… opening=…
   standing=…`, #8022 case 2; `standing`, `y` or `n` whether it reads as a
-  phrase trigger ask, forced only with `LAMP_STANDING_MAKE_ASKED`, and `?`
+  phrase trigger ask, forced only with `PAI_STANDING_MAKE_ASKED`, and `?`
   when the last message is no person's line, #10046).
 - **A skill installed or removed** changes no function's name, so each skill
   `use_skill` reaches is counted as `use_skill:<skill>` against what the
@@ -441,10 +441,10 @@ and none of the skills' own (`crate::use_skill`):
 
 ### Schedule tools and due speech
 
-`LAMP_SCHEDULE_TOOLS=on` enables six additional Actions tools:
+`PAI_SCHEDULE_TOOLS=on` enables six additional Actions tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
 `cancel_reminder`, and `snooze_reminder`. Both Actions and Voice need that
-exact value. Voice still needs `LAMP_ACTIONS_DIR`; it filters these names from
+exact value. Voice still needs `PAI_ACTIONS_DIR`; it filters these names from
 both declaration and dispatch when the switch is absent, even if an old
 `tools.json` still lists them. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
@@ -484,8 +484,8 @@ so is too wide to force a call on. Host tests:
 `one_word_short_never_forces_another_ask`.
 
 Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-the socket selected by `LAMP_SCHEDULE_SOCKET` (enabled default
-`/run/lampos-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
+the socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
+`/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
 the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
@@ -501,10 +501,10 @@ uncertainty; read current reminders first. The new exchange has a 1,250 ms
 Actions deadline across all hops and a 1,500 ms Voice deadline; ordinary tools
 keep their existing transport.
 
-`LAMP_SCHEDULE_SPEAK=on` (or `skill`, as the product's unit sets it;
+`PAI_SCHEDULE_SPEAK=on` (or `skill`, as the product's unit sets it;
 `reminders::speaks`) is independent of tool declaration. It starts Voice's
 single optional delivery consumer, requiring an explicit persistent
-`LAMP_SCHEDULE_DELIVERY_DIR`. The due text is JSON-quoted reminder data in a
+`PAI_SCHEDULE_DELIVERY_DIR`. The due text is JSON-quoted reminder data in a
 fixed instruction. Every tool call on that autonomous request is denied before
 the tool desk, so reminder text cannot change the light, memory, schedule or
 another tool. Privacy, current input, normal readiness and final output
@@ -552,9 +552,9 @@ mishearing cannot be made to happen on demand.
 
 ## The memory's
 
-With `LAMP_MEMORY_SOCKET` in the voice unit (the worker's
+With `PAI_MEMORY_SOCKET` in the voice unit (the worker's
 `--memory-socket`, an absolute path) a session is also told of three
-functions, declared by the voice and run by `lamp-memory`
+functions, declared by the voice and run by `pai-memory`
 ([memory.md](memory.md), "How the voice uses it"):
 
 | Function | When the model calls it | What it is told |
@@ -564,7 +564,7 @@ functions, declared by the voice and run by `lamp-memory`
 | `forget {}` | Someone asks it to forget the last thing it was asked to keep | `{"forgotten":true}`, or `false` with "There was nothing I had been asked to remember." |
 | `forget {source_id}` (with the Days memory) | "Forget that", about something recall just gave: its `source_id`, only one this session was shown, of the person's own memory when someone known is at the lamp, else the room's | `{"forgotten":true}`; an id it wasn't shown is refused and nothing is removed, `false` with a note to call recall first |
 | `forget {about}` (with the Days memory) | "Forget what I said about my bicycle": one to four key words, without words like "my" or "the". Lists the person's own kept things when someone known is at the lamp (and the room's when none of theirs match), else the room's, and forgets each that has every key word, accents aside, at most eight. Of the room's, only those this session was shown or kept. It matches words, not synonyms ("bike" is not "bicycle") | `{"forgotten":true,"count":N,"about":"..."}`, never the kept texts; `left` with how many of the room's stay, not being from this conversation; stopped part way: `"all":false`, "Some of it may be forgotten"; no match, more than eight, a listing that may be cut or no key word: `false` with a note that nothing was forgotten, never the last kept thing instead |
-| `forget_everything {}` (with the Days memory) | "Forget everything about me", after the lamp has asked once and they said yes; for someone known by face only | `{"forgotten":true,"everything":true}`, or `false` with "I was keeping nothing of them."; with nobody known `false` and nothing sent ("I can forget everything only for someone I know by face…"); a known person's line that was not seen spoken (the room's line under `LAMP_PERSON_SCOPE_SEEN`) empties nothing either, since a voice off camera beside them reads the same, and is told `{"forgotten":false,"note":"Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."}` (`remember::forget_everything_unseen`, #3564: on lamp-52e6 on 29 Oct the asker's mouth read still in 11 of 11 looks, and the model was told the lamp didn't know them) |
+| `forget_everything {}` (with the Days memory) | "Forget everything about me", after the lamp has asked once and they said yes; for someone known by face only | `{"forgotten":true,"everything":true}`, or `false` with "I was keeping nothing of them."; with nobody known `false` and nothing sent ("I can forget everything only for someone I know by face…"); a known person's line that was not seen spoken (the room's line under `PAI_PERSON_SCOPE_SEEN`) empties nothing either, since a voice off camera beside them reads the same, and is told `{"forgotten":false,"note":"Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."}` (`remember::forget_everything_unseen`, #3564: on lamp-52e6 on 29 Oct the asker's mouth read still in 11 of 11 looks, and the model was told the lamp didn't know them) |
 
 They take the same road as the executive's: a thread of its own, 1.5 s at
 most, at most eight waiting, the answer only to the connection that
@@ -574,7 +574,7 @@ room's ([memory.md](memory.md#each-persons-own-764)). A memory that does not ans
 is not answering right now, so I could not do that." An executive that
 lists a function of one of these names does not get it.
 
-With the Days memory and `LAMP_MEMORY_RULES=on` (#813, off unless set) a
+With the Days memory and `PAI_MEMORY_RULES=on` (#813, off unless set) a
 session is told of three more, for corrections and standing preferences
 about how the lamp behaves with the person, never tasks or things to
 remember ([memory.md](memory.md#what-a-person-teaches-and-corrects-813)):
@@ -590,7 +590,7 @@ names is not the memory's.
 
 ## `desk_height` and `water_today`, the owner's devices (#7470)
 
-With `LAMP_DEVICES=on` (off unless set, in no unit until a row on a real
+With `PAI_DEVICES=on` (off unless set, in no unit until a row on a real
 desk; [switches.md](switches.md)) a session is told of two functions with no
 argument, only for the person who asks: `desk_height` ("what height is my
 desk") and `water_today` ("how much have I drunk today", from the owner's
@@ -598,13 +598,13 @@ smart bottle). Reads only: nothing here moves a desk. Off, neither is
 declared and a call to either is refused as any unknown function.
 
 The voice (`crates/voice/src/devices_tools.rs`) puts a list, then a state of
-each device it needs, on `devices/ask` as the publisher `voice`; `lamp-cloud`
+each device it needs, on `devices/ask` as the publisher `voice`; `pai-cloud`
 sends them to the cloud and puts the answers on `devices/answer`
 ([msgs.md](msgs.md), "The devices contract"; [cloud.md](cloud.md), "The
 owner's desk and Hydrate bottles"). The voice waits at most 5 s for the whole call, the list
-and the state together (one deadline, not one each; `lamp-cloud` itself gives the
+and the state together (one deadline, not one each; `pai-cloud` itself gives the
 cloud 8 s, and a late answer is dropped), keeps the list 10 minutes (a repeat
-is one round trip; a device `lamp-cloud` does not know, or a kept list with no
+is one round trip; a device `pai-cloud` does not know, or a kept list with no
 desk or bottle in it, drops it and the list is read again),
 and takes no device from speech: only one the cloud's list gave. The function
 runs off the turn, as the other slow routes do, on both routes.
@@ -623,7 +623,7 @@ functions answer a question and the sips (`devices/event`) are not told.
 
 ### `desk_stop`, the stop (#7470 S3a)
 
-Beside the two reads, with `LAMP_DEVICES=on`: `desk_stop`, no argument, which
+Beside the two reads, with `PAI_DEVICES=on`: `desk_stop`, no argument, which
 sends `Stop` to the desk at once. It needs no yes, no presence and no
 person's own words: stopping a desk grants nothing. The desk is the one in
 flight, else the first desk of the kept list (so a stop is one round trip, the
@@ -638,15 +638,15 @@ when a move's command goes; nothing in S3a does): it listens to `controls/touch`
 BEFORE the move goes, and any contact with the lamp (its head, its button),
 from Controls, enabled, valid and later than the arming, sends `Stop` on
 `devices/ask` straight away, once, and ends the guard; it also ends at its
-time (60 s) or when a stop was *taken* by the desk (`ok`): a stop that ended "not sure", refused or away leaves the guard armed, the last fallback. The guard is the voice process's own (`MOVING` is per process): it stops only a move that process began, never a desk moved from the app. With nobody listening for asks on the bus (lamp-cloud down) a stop is answered "away" at once, not after its whole wait. Timed in a test on a real bus from
+time (60 s) or when a stop was *taken* by the desk (`ok`): a stop that ended "not sure", refused or away leaves the guard armed, the last fallback. The guard is the voice process's own (`MOVING` is per process): it stops only a move that process began, never a desk moved from the app. With nobody listening for asks on the bus (pai-cloud down) a stop is answered "away" at once, not after its whole wait. Timed in a test on a real bus from
 the touch on the bus to the `Stop` on the bus: under 100 ms (the guard looks
-every 20 ms); lamp-cloud then sends it up (`stop` goes first, past every cap,
+every 20 ms); pai-cloud then sends it up (`stop` goes first, past every cap,
 tested under 100 ms to the send); the cloud's and the desk's own legs are
 measured only on a real desk (the row on lamp-0c89).
 
 ## `watch` and `stop_watching`: tell me when (#7761, slice 1)
 
-With `LAMP_WATCH=on` (the provider worker's `--watch`), the model is told of
+With `PAI_WATCH=on` (the provider worker's `--watch`), the model is told of
 two functions, so a person can say "tell me when the air gets stuffy":
 
 - `watch` takes one **fixed fact** and watches it for a while: `arrives`
@@ -666,12 +666,12 @@ two functions, so a person can say "tell me when the air gets stuffy":
 watching five things"); each at most 24 hours; kept on `/run`, so a
 reboot or a "forget everything" ends them all, and a mute, a hand's sleep or a
 restart of the voice does not (below). The watcher reads the default bus
-(`/run/lampos-bus`), as the worker's air read does, so a sim with its own
-`LAMP_BUS_ROOT` cannot run it.
+(`/run/pai-bus`), as the worker's air read does, so a sim with its own
+`PAI_BUS_ROOT` cannot run it.
 
 **Kept across cycles.** The provider worker lives for one cycle: a mute or a
 hand's sleep ends it and the next cycle starts a new one (Heron's P2 on
-#7782). So the list is kept in `/run/lampos-voice/watches.json` (tmpfs,
+#7782). So the list is kept in `/run/pai-voice/watches.json` (tmpfs,
 mode 0600, the voice's own runtime folder), facts only: kind, level or time,
 and when it ends; no names, no words said, no face ids. It is written whole
 beside itself and moved over, on every take, stop and fire, and read by each
@@ -686,13 +686,13 @@ it is drained only by the second route's worker, which has none; a watch holds
 nothing personal: a kind, a level, an end). When a worker starts, the first
 look at the faces is only the baseline: a watch for someone arriving or
 turning to the lamp does not fire on who was in the room already. The folder is the voice unit's own
-`RuntimeDirectory=lampos-voice` with `RuntimeDirectoryPreserve=yes`, so the
+`RuntimeDirectory=pai-voice` with `RuntimeDirectoryPreserve=yes`, so the
 file outlives a restart of the voice (the new voice's first worker takes the
 watches up, as after a mute); a reboot clears `/run` and a factory reset
 empties the folder, so both end them.
 
 The second route's worker strips `--watch`, and the product unit runs
-`LAMP_VOICE_ROUTE=second`, so on a product lamp the tools are not declared
+`PAI_VOICE_ROUTE=second`, so on a product lamp the tools are not declared
 until the lamp runs the Live route. A note handed to the say thread is lost
 if the worker is killed before it connects (the watch is already over and
 saved): a kill is a lost line, not a repeat.
@@ -718,7 +718,7 @@ at priority 8, as a reminder does, and is dropped if not begun in a minute: a
 late "the air is stuffy" is never said later. Arrive and leave are the door's
 edges (a face seen after 3 s of none; none for 5 s).
 
-**When the lamp may not speak** (the private room, `LAMP_PRIVATE_ROOM=on`, or
+**When the lamp may not speak** (the private room, `PAI_PRIVATE_ROOM=on`, or
 Expression saying it is asleep: the Policy's gates are not asked by the say
 service, so the watcher asks): a level fact (air, sitting, a time) keeps
 watching and is told when the lamp may speak; an edge fact (arrives, leaves,
@@ -729,7 +729,7 @@ no scan, no move.
 
 ## `reports_stop`, a system function
 
-With `LAMP_REPORTS=on` in the voice unit (the worker's `--reports-stop`,
+With `PAI_REPORTS=on` in the voice unit (the worker's `--reports-stop`,
 after `--use-skill`) a session is told of `reports_stop`, with no
 arguments: "stop sending reports" (#1683, [cloud.md](cloud.md), "Health and
 crash reports"). It is the voice's own, never a skill, and comes before the
@@ -743,15 +743,15 @@ functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
 voice's own 36 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
 wherever root's change helper's socket is, `change_voice` only with
-`LAMP_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
-`LAMP_DESK_TIME` is on in the product, #7694, and `change_skill` beside
-`make_skill` since #8008, and lamp-services' three since
-`LAMP_SERVICES` is on in the product, `set_role` and `end_role`
-since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
-since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
+`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
+`PAI_DESK_TIME` is on in the product, #7694, and `change_skill` beside
+`make_skill` since #8008, and pai-services' three since
+`PAI_SERVICES` is on in the product, `set_role` and `end_role`
+since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
+since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
-`LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
+`PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
 17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), Light show's `light_show` (#5745), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
@@ -767,12 +767,12 @@ own, 64 (`second_provider::MAX_TOOLS`, 48 from 22 Oct, when Live's bound
 had left out the time, the light scenes and the search on lamp-4ace, until
 #7433, when a product lamp's 52 were past it). On the product's
 chat route nothing is left out: its skills are one function, `use_skill`
-(`LAMP_USE_SKILL=on` since #2826), however many are installed. With the
+(`PAI_USE_SKILL=on` since #2826), however many are installed. With the
 switch off and installable skills added it was past 48 (lamp-9adf, 6 Nov:
 `the_time`, `reports_state` and `fetch_page` left out). In a Live session, a per-lamp drop-in, the
 voice's own come first and the actions part's catalog fills only the room
 left, so its last are left out, and the cut then takes `reports_state`;
-`reports_stop` and `dance` stay in both. With `LAMP_USE_SKILL=on`, `use_skill` carries every
+`reports_stop` and `dance` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
 core skill, so it is a core name and never the one cut. Whatever is cut is
 said once, at start, on a plain journal line naming the bound (`past the
 bound of 32, left out: …` on Live, 64 on the chat route); only the lamp's own
@@ -783,15 +783,15 @@ the bound of 32; left out: …`). Tests:
 `reports_add_two_functions_and_the_last_skills_are_cut_past_32` and
 `past_the_bound_use_skill_and_the_lamps_actions_stay`.
 
-The voice puts `{"share": false}` on `reports/request` and answers from `lamp-cloud`'s
+The voice puts `{"share": false}` on `reports/request` and answers from `pai-cloud`'s
 `reports/state` within 2 s: `{"ok": true, "say": "I've stopped sending
 reports."}`, or "I'm not sending any reports." when they were off. With
-nobody taking the ask (`lamp-cloud` not running), or no answer in time, it
+nobody taking the ask (`pai-cloud` not running), or no answer in time, it
 says so and never claims a stop. Only a request a person said runs it.
 It runs in a request whose answer the attention rule holds too, its
 answer still held: the one call that does (`DONE_THOUGH_HELD`,
 [attention.md](attention.md), "What happens to an answer that is held
-back"). It then asks with `held: true`, which `lamp-cloud` keeps.
+back"). It then asks with `held: true`, which `pai-cloud` keeps.
 On the second route a line whose answer is held is asked about
 `reports_stop` only when its heard words name `report`, `reports`,
 `sharing`, `sending` or `data` (whole words, any case;
@@ -806,13 +806,13 @@ only when the person asks about reports (#1880, the first builder on
 sending reports. Someone asked me to stop them at 3:04 pm today. They can
 be turned back on in the app."}` for the voice's stop, "They were turned off
 in the app at ..." for the app's, in the lamp's own time ("yesterday", or
-the date, when older). Without `lamp-cloud` it says the part is not
+the date, when older). Without `pai-cloud` it says the part is not
 running. Nothing about reports is said unasked: only this call's answer
 carries how they were stopped.
 
 ## `the_time`, the voice's own
 
-With `LAMP_CLOCK=on` in the voice unit (the worker's `--clock`, after
+With `PAI_CLOCK=on` in the voice unit (the worker's `--clock`, after
 `--memory-socket`) a session is told of one more function, run in the
 voice itself and answered at once: `the_time`, which the model is to call
 whenever someone asks the time or the date or how long until something.
@@ -821,7 +821,7 @@ It is told `{"now":"It is 11:47 in the morning, Wednesday 14 October
 or `{"error":"My clock could not be read just now."}`. Unlike
 `not_for_me`, it is not silent: the model says what it was told. A whole five is said as past or to ("ten past six", "quarter to seven"), any other minute as the clock reads ("twelve forty-two", "six oh seven"): on lamp-4ace on 2026-10-16 the lamp said "eighteen to one at night", which nobody says.
 
-With `LAMP_KERNEL_CLOCK=on` as well (#830, [offline.md](offline.md)) the
+With `PAI_KERNEL_CLOCK=on` as well (#830, [offline.md](offline.md)) the
 voice first asks the kernel whether the clock is set
 (`pai_ipc::clock_synced`, as `timedatectl`'s `NTPSynchronized`). While it
 is not, `the_time` answers `{"error":"My clock has not been set yet, so I do
@@ -831,9 +831,9 @@ never to guess one, in place of the time it woke: a lamp has no battery
 clock, and after power with no internet its clock is its last saved time.
 Off unless set; with it off both are as above.
 
-**Another place's time** (#1547), with `LAMP_TIME_PLACES=on` as well (the
+**Another place's time** (#1547), with `PAI_TIME_PLACES=on` as well (the
 worker's `--time-places`, right after `--clock`; nothing without
-`LAMP_CLOCK`). On lamp-4ace on 18 October at 16:40, in the same-voice A/B,
+`PAI_CLOCK`). On lamp-4ace on 18 October at 16:40, in the same-voice A/B,
 "Hey Lamp, what time is it in London right now?" got "It's twenty to five
 in the afternoon in London.": the lamp's own time, in Ho Chi Minh City,
 said as London's (London was at 10:40). The model knew only the lamp's
@@ -846,7 +846,7 @@ time, from its opening note, and nothing said whose it was.
   taken only there or as `UTC`: the folder's top-level `EST`, `MST` and
   `HST` have no summer time, so "EST" for the East Coast would be an hour
   off New York's half the year (the reviewer on #1552). The zone file is read from
-  `/usr/share/zoneinfo` and read by `lamp-local-time`, as every part
+  `/usr/share/zoneinfo` and read by `pai-local-time`, as every part
   reads the lamp's own zone (#820). Only
   `[A-Za-z0-9_+/-]` is taken, with no `..`, no `//` and no leading or
   trailing `/`, and the file must be a zone file. A slim zone file, which
@@ -889,9 +889,9 @@ time, from its opening note, and nothing said whose it was.
   in the call the model already made for a question about the time. Not
   yet timed on the lamp; the check below measures first audio with and
   without it.
-- **Beside `lamp-local-time`** (#820, #1380), which resolves zone names with
+- **Beside `pai-local-time`** (#820, #1380), which resolves zone names with
   a zone database of its own: the voice reads the system's zone files, and
-  `lamp-local-time`'s `offset_seconds_in` works out a slim file's closing
+  `pai-local-time`'s `offset_seconds_in` works out a slim file's closing
   rule (`local_time::offset_at`). Jarvis's 64
   moments across 2026's changes (London, New York, Sydney, Lord Howe,
   Kathmandu; fat and slim files) match Python's `zoneinfo`, but the two can
@@ -972,8 +972,8 @@ the time unless you were asked for it" (not yet played).
   executive did what it was asked when no answer came. The executive owns
   that: a command that was tried is finished, and what it reports is what
   it established. One case says less than happened: a light call cut off
-  by `lamp-actions` stopping is told it could not be done, though the light
-  may already have changed. `lamp-actions` puts the change on
+  by `pai-actions` stopping is told it could not be done, though the light
+  may already have changed. `pai-actions` puts the change on
   `light/command` and then waits up to 600 ms for the ring to confirm it
   (`light.rs`), so a stop inside that wait leaves the change made and the
   model told otherwise (El on #1588).
@@ -981,7 +981,7 @@ the time unless you were asked for it" (not yet played).
 
 ## Trying it without a sound
 
-    lamp-voice provider-check /etc/lampOS/voice/provider.json --tools --written "NOTE"
+    pai-voice provider-check /etc/pai/voice/provider.json --tools --written "NOTE"
 
 opens one session told of `not_for_me` and of a sample `light_colour`,
 sends the note as a written request, answers every call as done, and
@@ -990,7 +990,7 @@ the request ended. Nothing is captured, played or changed on the lamp.
 
 ### Where a turn with a function call spends its time (#799)
 
-    lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5 [--thinking TOKENS]
+    pai-voice provider-check /etc/pai/voice/provider.json --tool-turns 5 [--thinking TOKENS]
 
 On lamp-4ace on 2026-10-15 a plain answer began 0.87 to 1.45 s after the
 end of speech was decided, and a turn with a function call 1.8 to 2.9 s
@@ -1065,7 +1065,7 @@ the call, from the answer, while the read-back is still being played: a
 question said before a call ends a spoken turn, and the call need not come.
 
 **What went wrong on lamp-4ace on 2026-10-16 (00:03 to 00:11, #799).** With
-the lead-in, work asked of the staff (`LAMP_TASKS_ASKED=on`) and `LAMP_TASKS_WHO=on`,
+the lead-in, work asked of the staff (`PAI_TASKS_ASKED=on`) and `PAI_TASKS_WHO=on`,
 the model called no function in either round, not even `check_agent_task`,
 and made up what became of the work. Two causes, both mended:
 - With two of the staff to choose from (lamp-4ace's tasks part has Claude
@@ -1074,7 +1074,7 @@ and made up what became of the work. Two causes, both mended:
   most 1,024. A list with one
   function it would refuse left the session with **no function at all**
   (`thread::equipped`), and nothing said so. Now only that function is left
-  out, the rest are kept, and the journal says so (`lamp-voice: left out of
+  out, the rest are kept, and the journal says so (`pai-voice: left out of
   the session, which the link would refuse, keeping the other N:
   start_agent_task (1036 bytes described)`, `tools::admitted`; a name given
   twice and a function past 32 are left out the same way). A test holds
@@ -1112,7 +1112,7 @@ lead-in (as only tests now leave it) every description and every `next` is byte 
 with the lead-in, and its summary says `lead_in`; so it is measured without a
 sound:
 
-    lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5
+    pai-voice provider-check /etc/pai/voice/provider.json --tool-turns 5
 
 `--hand-overs ROUNDS` runs #854's requests instead (`tool_turns::HAND_OVERS`):
 a story asked of Claude Code, the comma version, the plain imperative, a
@@ -1130,7 +1130,7 @@ expected (`as_expected`), how many of those spoke before the call
 (`lead_ins`), how often what the lamp said named Claude Code
 (`offered`), and says `asked_switch` and `lead_in` (both always true now):
 
-    lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
+    pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 5
 
 **The route, not only the start (#6547).** `--hand-overs` also asks 30
 requests labelled `route_`, each with the route it should take
@@ -1150,15 +1150,15 @@ lamp's own engine, `where` `computer` or an agent named on a computer is
 that agent, else the paired computer's. For these the session is declared
 as the lamp's own is, from its environment (its actions, skills, clock,
 `use_skill`; `agent_tasks::tools_on_the_lamp`), with its own target, and
-no computer paired unless `LAMP_HAND_OVERS_COMPUTER=ENGINE` (`claude`,
+no computer paired unless `PAI_HAND_OVERS_COMPUTER=ENGINE` (`claude`,
 `codex`) pairs one; so run it on the lamp, with the environment of its
-`lamp-voice.service`. The earlier requests, declared the same way now, are
+`pai-voice.service`. The earlier requests, declared the same way now, are
 scored as before. Each line says `class`, `route` and `route_ok`, the
 summary counts `route_ok` per request and by class (`by_class`), and a
 table follows: a line a request, then the totals by class.
 
-    env $(systemctl show lamp-voice -p Environment --value) lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 2
-    env $(systemctl show lamp-voice -p Environment --value) LAMP_HAND_OVERS_COMPUTER=claude lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 2
+    env $(systemctl show pai-voice -p Environment --value) pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 2
+    env $(systemctl show pai-voice -p Environment --value) PAI_HAND_OVERS_COMPUTER=claude pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 2
 
 `provider-check` declares the functions with one of the staff (`who`
 off), so the length that left lamp-4ace's sessions without functions does
@@ -1166,11 +1166,11 @@ not arise there; the test above covers it.
 
 **From the lamp's own turns:**
 
-    lamp-voice turn-times SESSIONS [FIRST_OUTPUT]
+    pai-voice turn-times SESSIONS [FIRST_OUTPUT]
 
 reads the session records under SESSIONS (`<session>/metadata/events-*.jsonl`)
 and, if given, the provider worker's first-output files under FIRST_OUTPUT
-(`LAMP_FIRST_OUTPUT`), and prints one line a turn, every time in
+(`PAI_FIRST_OUTPUT`), and prints one line a turn, every time in
 milliseconds after the voice decided the person had finished
 (`local_endpoint`):
 - the model's first output and what it was (`audio`, `output_transcript` or

@@ -1,17 +1,17 @@
 //! The owner's dev monitor from the app (#5883, `docs/cloud.md`, "The dev
-//! monitor"): lamp-peek's monitor mode (`docs/peek.md`) switched on and off,
-//! read, and opened by a one-time link. On with `LAMP_CLOUD=on` and `LAMP_SETTINGS_CHANGE=on`,
-//! with `LAMP_CLOUD=on` and `LAMP_SETTINGS_CHANGE=on` (its helper); without
+//! monitor"): pai-peek's monitor mode (`docs/peek.md`) switched on and off,
+//! read, and opened by a one-time link. On with `PAI_CLOUD=on` and `PAI_SETTINGS_CHANGE=on`,
+//! with `PAI_CLOUD=on` and `PAI_SETTINGS_CHANGE=on` (its helper); without
 //! them the kinds are answered as any this lamp lacks.
 //!
-//! - `monitor.set` (`{"on": bool}`) goes to root's helper, `lamp-setup
+//! - `monitor.set` (`{"on": bool}`) goes to root's helper, `pai-setup
 //!   change`, as `control.set` does: answered `starting`, then its result.
-//!   On writes lamp-peek's drop-in and starts it; off stops it before the
+//!   On writes pai-peek's drop-in and starts it; off stops it before the
 //!   result, so no page stays open once the app says off.
 //! - `monitor.get` (`{}`) reads the drop-in where the helper writes it:
 //!   `{"on": bool}`, with since when and until when while on, or when it
 //!   last turned itself off ([`get`]). Nothing is asked of anyone.
-//! - `monitor.link` (`{"seal_to", "request_id"}`) asks lamp-peek's admin
+//! - `monitor.link` (`{"seal_to", "request_id"}`) asks pai-peek's admin
 //!   socket for a one-time code, good once for 5 minutes, and answers the
 //!   link sealed to the app's one-time X25519 key, bound to this lamp's
 //!   device id and the app's `request_id`, as `control.code` is
@@ -45,15 +45,15 @@ pub const SET_KIND: &str = "monitor.set";
 /// A one-time link to the page, sealed.
 pub const LINK_KIND: &str = "monitor.link";
 
-/// lamp-peek's drop-in while the dev monitor is on, as root's helper writes
+/// pai-peek's drop-in while the dev monitor is on, as root's helper writes
 /// it (`pai_setup::change::MONITOR_DROPIN`).
-pub const DROPIN: &str = "/etc/systemd/system/lamp-peek.service.d/monitor.conf";
+pub const DROPIN: &str = "/etc/systemd/system/pai-peek.service.d/monitor.conf";
 
 /// What it holds, exactly (`pai_setup::change::MONITOR_DROPIN_TEXT`).
-pub const DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_PEEK=monitor\n";
+pub const DROPIN_TEXT: &str = "[Service]\nEnvironment=PAI_PEEK=monitor\n";
 
-/// lamp-peek's admin socket (`pai_peek::monitor::DEFAULT_ADMIN_SOCKET`).
-pub const ADMIN_SOCKET: &str = "/run/lampos-peek/admin.sock";
+/// pai-peek's admin socket (`pai_peek::monitor::DEFAULT_ADMIN_SOCKET`).
+pub const ADMIN_SOCKET: &str = "/run/pai-peek/admin.sock";
 
 /// The HPKE `info` every link is sealed under.
 pub const INFO: &[u8] = b"lampos/v1/monitor.link";
@@ -61,11 +61,11 @@ pub const INFO: &[u8] = b"lampos/v1/monitor.link";
 /// The sealed answer's format, so a later one can be told apart.
 pub const SEALED_V: u64 = 1;
 
-/// lamp-peek answers its admin socket at once; the broker's loop waits on
+/// pai-peek answers its admin socket at once; the broker's loop waits on
 /// it, so it is bounded short.
 pub const WAIT: Duration = Duration::from_secs(2);
 
-/// `monitor.set` answers on once lamp-peek is started, a moment before it
+/// `monitor.set` answers on once pai-peek is started, a moment before it
 /// binds its admin socket (#6401: a link asked 43 ms too early on
 /// lamp-0c89). A socket that is not there yet, or not yet taking
 /// connections, is tried again every [`RETRY_EVERY`] for this long before
@@ -75,7 +75,7 @@ pub const STARTING: Duration = Duration::from_secs(3);
 /// How often a socket not there yet is tried again within [`STARTING`].
 pub const RETRY_EVERY: Duration = Duration::from_millis(100);
 
-/// A code lasts this long on lamp-peek (`pai_peek::monitor::CODE_LASTS`).
+/// A code lasts this long on pai-peek (`pai_peek::monitor::CODE_LASTS`).
 pub const CODE_LASTS_MS: u64 = 5 * 60 * 1_000;
 
 /// The app's refusals, shown as they are.
@@ -87,19 +87,19 @@ pub const UNREACHED: &str = "the dev monitor did not answer on the lamp now";
 pub const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// A shorter day, for a lamp row only: seconds, from 60 to a day.
-pub const DAY_ENVIRONMENT: &str = "LAMP_APP_MONITOR_DAY_S";
+pub const DAY_ENVIRONMENT: &str = "PAI_APP_MONITOR_DAY_S";
 
 /// Its item in the lamp's health (`docs/health.md`).
 pub const HEALTH_NAME: &str = "dev monitor";
 
-/// How often [`keep`] looks and says it: within lamp-health's 5 s stale
+/// How often [`keep`] looks and says it: within pai-health's 5 s stale
 /// time and the bus's 3 s lease.
 pub const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 /// A turn-off the helper did not take is asked again after this.
 pub const TRY_AGAIN: Duration = Duration::from_secs(60);
 
-/// In lamp-cloud's state folder: when the dev monitor last turned itself
+/// In pai-cloud's state folder: when the dev monitor last turned itself
 /// off, in unix ms, until it is on again.
 pub const OFF_FILE: &str = "monitor-off";
 
@@ -116,7 +116,7 @@ pub struct Place {
     pub starting: Duration,
     /// How long it stays on: [`DAY`], or [`DAY_ENVIRONMENT`]'s.
     pub day: Duration,
-    /// [`OFF_FILE`] in lamp-cloud's state folder, if it has one.
+    /// [`OFF_FILE`] in pai-cloud's state folder, if it has one.
     pub went_off: Option<PathBuf>,
 }
 
@@ -131,9 +131,9 @@ pub fn day_from(value: Option<&str>) -> Duration {
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment(device_id: &str) -> Option<Self> {
-        let var = |name: &str| std::env::var(name).ok();
+        let var = |name: &str| pai_env::var(name).ok();
         crate::settings::gates(
-            var("LAMP_CLOUD").as_deref(),
+            var("PAI_CLOUD").as_deref(),
             var(crate::settings::ENVIRONMENT).as_deref(),
         )
         .then(|| Self {
@@ -251,7 +251,7 @@ fn span(ms: u64) -> String {
     }
 }
 
-/// Watches the dev monitor on a thread of its own for as long as lamp-cloud
+/// Watches the dev monitor on a thread of its own for as long as pai-cloud
 /// runs: while it is on, says so in the lamp's health every
 /// [`LOOK_EVERY`]; once it is off, says it stopped on purpose, so the item
 /// goes; once its day is over, asks root's helper at `helper` to turn it
@@ -274,7 +274,7 @@ pub fn keep(place: Place, bus: Option<pai_bus::Bus>, helper: PathBuf) {
                 &helper,
                 crate::chat::now_ms(),
                 Instant::now(),
-                &mut |line| eprintln!("lamp-cloud: {line}"),
+                &mut |line| eprintln!("pai-cloud: {line}"),
             );
             if let (Some(publisher), Some(report)) = (health.as_mut(), report) {
                 let _ = publisher.publish_json(pai_ipc::monotonic_us(), &report);
@@ -287,7 +287,7 @@ pub fn keep(place: Place, bus: Option<pai_bus::Bus>, helper: PathBuf) {
 /// What [`keep`] carries from one look to the next.
 #[derive(Debug, Default)]
 struct Keeping {
-    /// On at the last look; none before the first, so a lamp-cloud that
+    /// On at the last look; none before the first, so a pai-cloud that
     /// starts with it off still lets go of an item an earlier one left.
     was_on: Option<bool>,
     /// When the helper was last asked to turn it off, while its day is over.
@@ -359,12 +359,12 @@ pub fn turn_off(place: &Place, helper: &Path, now_ms: u64, say: &mut dyn FnMut(&
 /// refusal the app shows. What it did goes to the journal.
 pub fn link(place: &Place, host: &str, data: &Value) -> Result<Value, String> {
     link_saying(place, host, data, crate::chat::now_ms(), &mut |line| {
-        eprintln!("lamp-cloud: {line}")
+        eprintln!("pai-cloud: {line}")
     })
 }
 
 /// [`link`] at `now_ms`, its journal lines handed to `say`. Everything the
-/// app sent is checked before lamp-peek is asked, so no code is made for a
+/// app sent is checked before pai-peek is asked, so no code is made for a
 /// request that can't take it.
 pub fn link_saying(
     place: &Place,
@@ -387,7 +387,7 @@ pub fn link_saying(
         return Err(OFF.to_owned());
     }
     let code = ask(&place.admin, place.wait, place.starting).map_err(|why| {
-        say(&format!("{LINK_KIND} from the app: lamp-peek {why}"));
+        say(&format!("{LINK_KIND} from the app: pai-peek {why}"));
         UNREACHED.to_owned()
     })?;
     let until_unix_ms = now_ms.saturating_add(CODE_LASTS_MS);
@@ -417,8 +417,8 @@ pub fn link_saying(
     }))
 }
 
-/// One code from lamp-peek's admin socket: 64 hex digits on one line. A
-/// socket missing or refusing is tried again for `starting`, as lamp-peek
+/// One code from pai-peek's admin socket: 64 hex digits on one line. A
+/// socket missing or refusing is tried again for `starting`, as pai-peek
 /// just switched on binds it a moment later; any other failure, at once.
 fn ask(socket: &Path, wait: Duration, starting: Duration) -> Result<String, String> {
     let until = Instant::now() + starting;
@@ -466,7 +466,7 @@ mod tests {
         dir
     }
 
-    /// A place in `dir`, and a stand-in for lamp-peek's admin socket that
+    /// A place in `dir`, and a stand-in for pai-peek's admin socket that
     /// writes `answer` to each connection and counts them.
     fn place(dir: &Path, answer: &'static str) -> (Place, std::sync::mpsc::Receiver<()>) {
         let admin = dir.join("admin.sock");
@@ -538,7 +538,7 @@ mod tests {
         let since = got["since_unix_ms"].as_u64().unwrap();
         assert!(since.abs_diff(crate::chat::now_ms()) < 60_000, "{got}");
         assert_eq!(got["off_at_unix_ms"], json!(since + 86_400_000));
-        std::fs::write(&place.dropin, "[Service]\nEnvironment=LAMP_PEEK=on\n").unwrap();
+        std::fs::write(&place.dropin, "[Service]\nEnvironment=PAI_PEEK=on\n").unwrap();
         assert_eq!(get(&place), json!({"on": false}));
         // Turned itself off: said until it is on again.
         std::fs::write(dir.join(OFF_FILE), "1700000000000").unwrap();
@@ -636,7 +636,7 @@ mod tests {
 
     /// `keep`'s looks, one at a time: on again, `monitor-off` goes; the day
     /// over, the off is asked of the helper, and again only a minute
-    /// later; off, the item goes, also for a lamp-cloud that starts with
+    /// later; off, the item goes, also for a pai-cloud that starts with
     /// the dev monitor already off.
     #[test]
     fn keep_asks_the_off_again_a_minute_later_and_lets_the_item_go() {
@@ -674,7 +674,7 @@ mod tests {
         std::fs::remove_file(&place.dropin).unwrap();
         assert!(step(&mut keeping, over, at).unwrap().is_stopping());
         assert!(step(&mut keeping, over, at).is_none());
-        // A new lamp-cloud, the dev monitor turned off while it was down:
+        // A new pai-cloud, the dev monitor turned off while it was down:
         // the item it left is let go once, not left stale.
         let mut keeping = Keeping::default();
         assert!(step(&mut keeping, over, at).unwrap().is_stopping());
@@ -691,7 +691,7 @@ mod tests {
         let (place, connections) = place(&dir, CODE);
         let mut lines = Vec::new();
         let mut say = |line: &str| lines.push(line.to_owned());
-        // Off: refused before lamp-peek is asked.
+        // Off: refused before pai-peek is asked.
         assert_eq!(
             link_saying(&place, "lamp-ab12", &asked("r-7"), 1_000, &mut say),
             Err(OFF.to_owned())
@@ -744,7 +744,7 @@ mod tests {
     }
 
     /// The app asks for a link the moment `monitor.set` said on, before
-    /// lamp-peek has bound its admin socket (#6401: 43 ms early on
+    /// pai-peek has bound its admin socket (#6401: 43 ms early on
     /// lamp-0c89): the socket appears 300 ms later and the link still comes.
     #[test]
     fn a_link_asked_as_lamp_peek_starts_waits_for_its_socket() {
@@ -789,11 +789,11 @@ mod tests {
             lines.push(line.to_owned())
         });
         assert_eq!(refused, Err(UNREACHED.to_owned()));
-        assert_eq!(lines, ["monitor.link from the app: lamp-peek gave no code"]);
+        assert_eq!(lines, ["monitor.link from the app: pai-peek gave no code"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// lamp-peek that never comes up, its socket gone or left behind by
+    /// pai-peek that never comes up, its socket gone or left behind by
     /// one that stopped: refused as before once `starting` has passed, the
     /// reason in the journal.
     #[test]
@@ -824,7 +824,7 @@ mod tests {
             assert_eq!(
                 lines,
                 [format!(
-                    "monitor.link from the app: lamp-peek not reached: {error}"
+                    "monitor.link from the app: pai-peek not reached: {error}"
                 )]
             );
         }

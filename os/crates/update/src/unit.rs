@@ -1,7 +1,8 @@
 //! A part's unit file, as far as an update reads and changes it: the
 //! program its `ExecStart=` starts, in the folder named by the build.
 //!
-//! A part is installed as `/opt/lampOS/<folder>/<sha256>/<binary>` and its
+//! A part is installed as `/opt/pai/<folder>/<sha256>/<binary>` (formerly
+//! `/opt/lampOS/<folder>/<sha256>/<binary>`) and its
 //! unit names that path (docs/joining.md, "Installing"). The 64 hex
 //! characters are the build. Changing a part's build is writing another
 //! build in their place, everywhere the unit names that folder: a part's
@@ -9,14 +10,17 @@
 //! same folder.
 //!
 //! A product part (docs/install.md) is started through a link instead:
-//! `/opt/lampOS/<folder>/current/<binary>`, `current` naming the build's
+//! `<root>/<folder>/current/<binary>`, `current` naming the build's
 //! folder. Changing its build is replacing the link; its unit stays as it is.
 
+pub mod activation;
 mod restart_order;
 pub(crate) use restart_order::start_order;
 
-/// Where every part is installed.
+/// The original product root, still used by the updater.
 pub const INSTALLED: &str = "/opt/lampOS/";
+/// The product root after the level 17 switch.
+pub const RENAMED: &str = "/opt/pai/";
 /// The link a product part is started through.
 pub const CURRENT: &str = "current";
 
@@ -47,22 +51,31 @@ pub fn folder(builds: &str, build: &str) -> String {
     format!("{builds}{build}/")
 }
 
-/// Whether a path is a build's folder: `/opt/lampOS/<folder>/<64 hex>/`.
-pub fn is_build_folder(path: &str) -> bool {
-    path.strip_prefix(INSTALLED)
-        .and_then(|rest| rest.strip_suffix('/'))
-        .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(folder, build)| {
-            crate::manifest::is_token(folder)
-                && build.len() == 64
-                && crate::manifest::is_lower_hex(build)
-        })
+// Both the unit reader and pruning must agree on the build roots. The
+// updater's parent is always real and always under the original root.
+fn split_folder(path: &str) -> Option<(&str, &str, &str)> {
+    let root = [INSTALLED, RENAMED]
+        .into_iter()
+        .find(|root| path.starts_with(*root))?;
+    let (part, rest) = path.strip_prefix(root)?.split_once('/')?;
+    (crate::manifest::is_token(part) && !(root == RENAMED && part == "update"))
+        .then_some((root, part, rest))
 }
 
-/// The program of the unit's first `ExecStart=`, if it is
-/// `/opt/lampOS/<one folder>/<64 hex>/lamp-<name>`. Anything else is a
-/// unit this program does not update.
-pub fn program(text: &str) -> Option<Program> {
+fn build_name(build: &str) -> bool {
+    build.len() == 64 && crate::manifest::is_lower_hex(build)
+}
+
+/// A single part folder and a full build name below either install root.
+pub fn is_build_folder(path: &str) -> bool {
+    split_folder(path)
+        .and_then(|(_, _, rest)| rest.strip_suffix('/'))
+        .is_some_and(build_name)
+}
+
+// The part directory need not match the binary stem (for example,
+// lamp-4ace uses releases for voice). The install generation must match.
+fn command(text: &str) -> Option<(String, &str, &str)> {
     let line = text
         .lines()
         .map(str::trim)
@@ -70,41 +83,34 @@ pub fn program(text: &str) -> Option<Program> {
     // systemd's prefixes: - @ : + ! say how to run it, not what.
     let command = line.trim_start_matches(['-', '@', ':', '+', '!']);
     let path = command.split_whitespace().next()?;
-    let rest = path.strip_prefix(INSTALLED)?;
-    let mut pieces = rest.split('/');
-    let (folder, build, binary) = (pieces.next()?, pieces.next()?, pieces.next()?);
-    if pieces.next().is_some()
-        || !crate::manifest::is_token(folder)
-        || build.len() != 64
-        || !crate::manifest::is_lower_hex(build)
+    let (root, part, rest) = split_folder(path)?;
+    let (build, binary) = rest.split_once('/')?;
+    let prefix = if root == RENAMED { "pai-" } else { "lamp-" };
+    if !binary.starts_with(prefix)
         || !crate::manifest::is_binary_name(binary)
+        || binary.starts_with("lamp-update-")
+        || (part == "update") != (binary == crate::own::BINARY)
     {
         return None;
     }
-    Some(Program {
-        builds: format!("{INSTALLED}{folder}/"),
+    Some((format!("{root}{part}/"), build, binary))
+}
+
+/// The build-pinned program of the unit's first `ExecStart=`.
+pub fn program(text: &str) -> Option<Program> {
+    let (builds, build, binary) = command(text)?;
+    build_name(build).then(|| Program {
+        builds,
         build: build.to_owned(),
         binary: binary.to_owned(),
         linked: false,
     })
 }
 
-/// The folder of its builds and its binary, when the unit's first
-/// `ExecStart=` is `/opt/lampOS/<one folder>/current/lamp-<name>`.
+/// The build folder and binary of a unit starting through `current`.
 pub fn linked(text: &str) -> Option<(String, String)> {
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find_map(|line| line.strip_prefix("ExecStart="))?;
-    let command = line.trim_start_matches(['-', '@', ':', '+', '!']);
-    let rest = command.split_whitespace().next()?.strip_prefix(INSTALLED)?;
-    let mut pieces = rest.split('/');
-    let (folder, current, binary) = (pieces.next()?, pieces.next()?, pieces.next()?);
-    (pieces.next().is_none()
-        && current == CURRENT
-        && crate::manifest::is_token(folder)
-        && crate::manifest::is_binary_name(binary))
-    .then(|| (format!("{INSTALLED}{folder}/"), binary.to_owned()))
+    let (builds, link, binary) = command(text)?;
+    (link == CURRENT).then(|| (builds, binary.to_owned()))
 }
 
 /// The program of a linked unit on a lamp: the build is where its
@@ -114,7 +120,7 @@ pub fn linked_program(text: &str, root: &std::path::Path) -> Option<Program> {
     let link = root.join(builds.trim_start_matches('/')).join(CURRENT);
     let target = std::fs::read_link(link).ok()?;
     let build = target.to_str()?;
-    (build.len() == 64 && crate::manifest::is_lower_hex(build)).then(|| Program {
+    build_name(build).then(|| Program {
         builds,
         build: build.to_owned(),
         binary,
@@ -206,6 +212,61 @@ mod tests {
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
+    #[test]
+    fn each_layout_preserves_its_real_root_for_pinned_and_linked_units() {
+        for (root, binary) in [("/opt/lampOS/", "lamp-voice"), ("/opt/pai/", "pai-voice")] {
+            let builds = format!("{root}releases/");
+            let line = |build: &str| format!("ExecStart=-{builds}{build}/{binary} serve");
+            let pinned = program(&line(A)).unwrap();
+            assert_eq!(pinned.binary, binary);
+            assert_eq!(pinned.builds, builds);
+            assert!(is_build_folder(&pinned.folder()));
+            assert_eq!(with_build(&line(A), &pinned, B), line(B));
+            let dir = tempfile::tempdir().unwrap();
+            let folder = dir.path().join(builds.trim_start_matches('/'));
+            std::fs::create_dir_all(&folder).unwrap();
+            std::os::unix::fs::symlink(A, folder.join(CURRENT)).unwrap();
+            let active = linked_program(&line(CURRENT), dir.path()).unwrap();
+            assert_eq!(
+                active,
+                Program {
+                    linked: true,
+                    ..pinned
+                }
+            );
+        }
+        let updater = linked("ExecStart=/opt/lampOS/update/current/lamp-update serve").unwrap();
+        assert_eq!(updater.0, crate::own::FOLDER);
+        assert_eq!(updater.1, crate::own::BINARY);
+        assert!(is_build_folder(&format!("/opt/lampOS/update/{A}/")));
+    }
+
+    #[test]
+    fn roots_and_programs_cannot_be_mixed_or_escape_their_part() {
+        for (base, binary) in [
+            ("/opt/pai/a", "lamp-a"),
+            ("/opt/lampOS/a", "pai-a"),
+            ("/opt/pai/update", "pai-update"),
+            ("/opt/pai/update", "pai-a"),
+            ("/opt/pai/a", "pai-update-back"),
+            ("/opt/lampOS/a", "lamp-update"),
+            ("/opt/lampOS/update", "lamp-a"),
+            ("/opt/pai/a", "pai-a/extra"),
+            ("/opt/pai/a", "pai-../x"),
+            ("/opt/pai/../a", "pai-a"),
+            ("/opt/pai//a", "pai-a"),
+        ] {
+            assert_eq!(linked(&format!("ExecStart={base}/current/{binary}")), None);
+            assert_eq!(program(&format!("ExecStart={base}/{A}/{binary}")), None);
+        }
+        for part in ["update", ".", "..", "a/b", "", "/a"] {
+            assert!(!is_build_folder(&format!("/opt/pai/{part}/{A}/")));
+        }
+        for build in ["current", &A[1..], &A.to_uppercase(), "../"] {
+            assert!(!is_build_folder(&format!("/opt/pai/voice/{build}/")));
+        }
+    }
+
     /// #2396: the generic voice unit starts the light ring's worker with the
     /// product's ceiling, so a lamp moved from V1 lights its ring.
     #[test]
@@ -216,8 +277,8 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        let product = exec(include_str!("../../../deploy/product/lamp-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/lamp-voice.service"));
+        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
+        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
         let ceiling = |exec: &str| {
             exec.split_whitespace()
                 .skip_while(|word| *word != "--ring-channel-ceiling")
@@ -234,7 +295,7 @@ mod tests {
     /// Actions' light cap of 24.
     #[test]
     fn the_product_ring_ceiling_is_the_day_default_within_the_contract() {
-        let exec = include_str!("../../../deploy/product/lamp-voice.service")
+        let exec = include_str!("../../../deploy/product/pai-voice.service")
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
@@ -264,8 +325,8 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        let product = exec(include_str!("../../../deploy/product/lamp-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/lamp-voice.service"));
+        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
+        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
         let value = |exec: &str, flag: &str| {
             exec.split_whitespace()
                 .skip_while(|word| *word != flag)
@@ -290,36 +351,36 @@ mod tests {
     /// The product's "who it answers" switches, and the bus they read the
     /// name and the faces from: the generic voice unit carries each, so a
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
-    /// 22 Oct). Not `LAMP_NAMES`: it needs the eyes' who socket, which the
+    /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who socket, which the
     /// generic eyes unit does not serve.
     const WHO_IT_ANSWERS: [&str; 11] = [
-        "LAMP_BUS",
-        "LAMP_BUS_AUDIO",
-        "LAMP_ATTENTION",
-        "LAMP_ROOM_FACTS",
-        "LAMP_SPOKEN_TO",
-        "LAMP_ONE_AS_LAMP",
-        "LAMP_NAME_IN_PASSING",
-        "LAMP_NAME_NOTE",
-        "LAMP_NAME_NOTE_BUSY",
-        "LAMP_CUT_KEEPS_NAME",
-        "LAMP_SHORT_SOUNDS",
+        "PAI_BUS",
+        "PAI_BUS_AUDIO",
+        "PAI_ATTENTION",
+        "PAI_ROOM_FACTS",
+        "PAI_SPOKEN_TO",
+        "PAI_ONE_AS_LAMP",
+        "PAI_NAME_IN_PASSING",
+        "PAI_NAME_NOTE",
+        "PAI_NAME_NOTE_BUSY",
+        "PAI_CUT_KEEPS_NAME",
+        "PAI_SHORT_SOUNDS",
     ];
 
     /// The clock and opening context need no per-lamp provider file: use
     /// the same local clock, zone database and session fact as the product.
     const CLOCK_AND_SESSION: [&str; 5] = [
-        "LAMP_TOOLS",
-        "LAMP_CLOCK",
-        "LAMP_TIME_PLACES",
-        "LAMP_KERNEL_CLOCK",
-        "LAMP_SESSION_FACT",
+        "PAI_TOOLS",
+        "PAI_CLOCK",
+        "PAI_TIME_PLACES",
+        "PAI_KERNEL_CLOCK",
+        "PAI_SESSION_FACT",
     ];
 
     #[test]
     fn the_generic_voice_has_the_product_clock_and_session_context() {
-        let product = include_str!("../../../deploy/product/lamp-voice.service");
-        let generic = include_str!("../../../deploy/units/lamp-voice.service");
+        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let generic = include_str!("../../../deploy/units/pai-voice.service");
         for name in CLOCK_AND_SESSION {
             let value = environment(product, name);
             assert_eq!(value.as_deref(), Some("on"), "{name}");
@@ -329,8 +390,8 @@ mod tests {
 
     #[test]
     fn the_generic_voice_answers_whom_the_product_does() {
-        let product = include_str!("../../../deploy/product/lamp-voice.service");
-        let generic = include_str!("../../../deploy/units/lamp-voice.service");
+        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let generic = include_str!("../../../deploy/units/pai-voice.service");
         for name in WHO_IT_ANSWERS {
             let value = environment(product, name);
             assert!(value.is_some(), "the product voice unit sets no {name}");
@@ -342,30 +403,30 @@ mod tests {
         // own pins and its try (#1362); a moved lamp's controls carry no head lines yet.
         // Reports decide nothing about whom the voice answers: a held line naming reports
         // gets one round for `reports_stop`, the product's only (#2862). The product's voice
-        // print is for the linked services alone (`LAMP_SAME_VOICE_FOR=services`): no rule on
-        // whom the voice answers reads it but `LAMP_FOLLOW_UPS`'s window, inert without
-        // `LAMP_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
+        // print is for the linked services alone (`PAI_SAME_VOICE_FOR=services`): no rule on
+        // whom the voice answers reads it but `PAI_FOLLOW_UPS`'s window, inert without
+        // `PAI_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
         // "For the services only").
-        // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
+        // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
         const NOT_THE_GROUP: [&str; 10] = [
-            "LAMP_FIRST_OUTPUT",
-            "LAMP_HEAD_TOUCH",
-            "LAMP_PROVIDER_PATIENCE",
-            "LAMP_REPORTS",
-            "LAMP_SAME_VOICE_FOR",
-            "LAMP_SAME_VOICE_MODEL",
-            "LAMP_SECOND_LOOK",
-            "LAMP_TASKS_AFTER_NEWS",
-            "LAMP_THREAD_FILE",
-            "LAMP_VOICE_ROUTE",
+            "PAI_FIRST_OUTPUT",
+            "PAI_HEAD_TOUCH",
+            "PAI_PROVIDER_PATIENCE",
+            "PAI_REPORTS",
+            "PAI_SAME_VOICE_FOR",
+            "PAI_SAME_VOICE_MODEL",
+            "PAI_SECOND_LOOK",
+            "PAI_TASKS_AFTER_NEWS",
+            "PAI_THREAD_FILE",
+            "PAI_VOICE_ROUTE",
         ];
         let attention = include_str!("../../../docs/attention.md");
-        // The one simple rule (`LAMP_SIMPLE_CALL`) is the second route's, which a moved lamp's
-        // voice does not run (`LAMP_VOICE_ROUTE` is left out: no second.json there). On its route
+        // The one simple rule (`PAI_SIMPLE_CALL`) is the second route's, which a moved lamp's
+        // voice does not run (`PAI_VOICE_ROUTE` is left out: no second.json there). On its route
         // the switch would only lift the coordinator's floor hold, short-sound drop and talk over
         // the lamp's own line, with no rule to judge the lines they let through (#8892).
-        const SECOND_ROUTE_ONLY: [&str; 1] = ["LAMP_SIMPLE_CALL"];
+        const SECOND_ROUTE_ONLY: [&str; 1] = ["PAI_SIMPLE_CALL"];
         for line in product.lines() {
             let Some(name) = line
                 .strip_prefix("Environment=")
@@ -389,40 +450,40 @@ mod tests {
             }
         }
         // The faces the name note and the spoken-to rule read reach the bus only when the eyes publish.
-        let product_eyes = include_str!("../../../deploy/product/lamp-eyes.service");
-        let generic_eyes = include_str!("../../../deploy/units/lamp-eyes.service");
-        assert_eq!(environment(product_eyes, "LAMP_BUS").as_deref(), Some("on"));
-        assert_eq!(environment(generic_eyes, "LAMP_BUS").as_deref(), Some("on"));
+        let product_eyes = include_str!("../../../deploy/product/pai-eyes.service");
+        let generic_eyes = include_str!("../../../deploy/units/pai-eyes.service");
+        assert_eq!(environment(product_eyes, "PAI_BUS").as_deref(), Some("on"));
+        assert_eq!(environment(generic_eyes, "PAI_BUS").as_deref(), Some("on"));
     }
 
     /// Setup's product units a lamp moved from V1 does not get yet, and why
     /// (#2937). Every other product setup unit has a generic twin.
     const SETUP_LEFT_OUT: [(&str, &str); 9] = [
         (
-            "lampos-setup-done.path",
+            "pai-setup-done.path",
             "main's adapter starts the target itself once setup writes the marker (#2977)",
         ),
         (
-            "lamp-setup-wifi.socket",
+            "pai-setup-wifi.socket",
             "the app's Wi-Fi change: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-wifi@.service", "the socket's template"),
+        ("pai-setup-wifi@.service", "the socket's template"),
         (
-            "lamp-setup-wifi-restore.service",
+            "pai-setup-wifi-restore.service",
             "the Wi-Fi change's restore at boot, before the network; under /run it would come too late",
         ),
         (
-            "lamp-setup-change.socket",
+            "pai-setup-change.socket",
             "the app's settings change: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-change@.service", "the socket's template"),
+        ("pai-setup-change@.service", "the socket's template"),
         (
-            "lamp-setup-keys.socket",
+            "pai-setup-keys.socket",
             "own keys after setup: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-keys@.service", "the socket's template"),
+        ("pai-setup-keys@.service", "the socket's template"),
         (
-            "lamp-setup-reset.service",
+            "pai-setup-reset.service",
             "no 5 s reset on a moved lamp: its line 100 may be a head pad (the first builder, 22:47 on #2975)",
         ),
     ];
@@ -440,10 +501,10 @@ mod tests {
         let mut product_setup: Vec<String> = std::fs::read_dir(deploy.join("product"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.starts_with("lamp-setup") || name.starts_with("lampos-setup"))
+            .filter(|name| name.starts_with("pai-setup"))
             .collect();
         product_setup.sort();
-        assert!(product_setup.contains(&"lamp-setup.service".to_owned()));
+        assert!(product_setup.contains(&"pai-setup.service".to_owned()));
         let lines = |text: &str, key: &str| -> Vec<String> {
             text.lines()
                 .filter(|line| line.starts_with(key))
@@ -454,7 +515,7 @@ mod tests {
         let command = |text: &str| -> Vec<String> {
             lines(text, "ExecStart=")
                 .iter()
-                .map(|line| line.split_once("/lamp-setup ").unwrap().1.to_owned())
+                .map(|line| line.split_once("/pai-setup ").unwrap().1.to_owned())
                 .collect()
         };
         for name in &product_setup {
@@ -480,7 +541,7 @@ mod tests {
                 assert_eq!(lines(&generic, key), lines(&product, key), "{name}: {key}");
             }
             assert!(
-                generic.contains("/opt/lampOS/setup/@SETUP_SHA256@/lamp-setup "),
+                generic.contains("/opt/pai/setup/@SETUP_SHA256@/pai-setup "),
                 "{name}"
             );
             // Recovery moves the radio as root: the twin keeps the
@@ -514,9 +575,9 @@ mod tests {
                 .collect()
         };
         let product_controls =
-            std::fs::read_to_string(deploy.join("product/lamp-controls.service")).unwrap();
+            std::fs::read_to_string(deploy.join("product/pai-controls.service")).unwrap();
         let generic_controls =
-            std::fs::read_to_string(deploy.join("units/lamp-controls.service")).unwrap();
+            std::fs::read_to_string(deploy.join("units/pai-controls.service")).unwrap();
         assert_eq!(flags(&product_controls), ["--touch", "--enable"]);
         assert!(flags(&generic_controls).is_empty(), "{generic_controls}");
     }
@@ -524,18 +585,18 @@ mod tests {
     #[test]
     fn lamp_4aces_own_units_are_read() {
         // As they are in the repository: what the lamp runs.
-        let voice = program(include_str!("../../../deploy/lamp-4ace/lamp-voice.service")).unwrap();
-        assert_eq!(voice.builds, "/opt/lampOS/releases/");
-        assert_eq!(voice.binary, "lamp-voice");
+        let voice = program(include_str!("../../../deploy/lamp-4ace/pai-voice.service")).unwrap();
+        assert_eq!(voice.builds, "/opt/pai/releases/");
+        assert_eq!(voice.binary, "pai-voice");
         let controls = program(include_str!(
-            "../../../deploy/lamp-4ace/lamp-controls.service"
+            "../../../deploy/lamp-4ace/pai-controls.service"
         ))
         .unwrap();
-        assert_eq!(controls.builds, "/opt/lampOS/controls/");
-        assert_eq!(controls.binary, "lamp-controls");
+        assert_eq!(controls.builds, "/opt/pai/controls/");
+        assert_eq!(controls.binary, "pai-controls");
         // A template's placeholder is not a build.
         assert_eq!(
-            program(include_str!("../../../deploy/units/lamp-voice.service")),
+            program(include_str!("../../../deploy/units/pai-voice.service")),
             None
         );
     }

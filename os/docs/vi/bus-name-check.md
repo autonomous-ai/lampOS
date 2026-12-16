@@ -1,11 +1,14 @@
 # Kiểm tra tên bus trước khi CI chấp nhận thay đổi
 
-Chạy từ `lampOS`:
+Làm theo [hướng dẫn của công cụ](../../tools/bus-name-check/README.md) và chạy từ `os/`.
 
 ```sh
 cargo test --locked --manifest-path tools/bus-name-check/Cargo.toml
 cargo run --locked --release --manifest-path tools/bus-name-check/Cargo.toml -- .
 ```
+
+Khi phân giải hằng số Rust, công cụ chỉ thêm tiền tố `pai_` một lần.
+Ví dụ, tên mô-đun của `crates/pai-env` là `pai_env`.
 
 Thêm `--inventory` sau thư mục gốc để in mọi giá trị đã phân giải và mọi đối số chưa phân giải. Lệnh thông thường in các trường hợp bị từ chối ngoài dự kiến và kết thúc với mã khác 0. Workflow `lampOS clippy` hiện có chạy công cụ độc lập trên máy chủ này, kiểm tra định dạng, Clippy nghiêm ngặt và các bài kiểm thử của nó trước khi kiểm tra workspace sản phẩm. Công cụ không phải dependency của sản phẩm và không mở bus, socket, bản ghi hay thiết bị.
 
@@ -24,5 +27,3 @@ Một tên mới không phân giải được không tự động được chứ
 ## Bảo vệ tên nguồn trong CI
 
 [Phần bổ sung trong tài liệu bus](../bus.md#source-name-ci-guard) mô tả kiểm tra bằng bộ kiểm tra thực của bus trong job clippy CI hiện có. Fixture âm đã biết được tách khỏi lỗi sản phẩm; biểu thức runtime chưa phân giải được báo riêng thay vì coi là tên đã được kiểm chứng. [Kiểm toán ngày 8 tháng 12](verification/bus-names-20261208.md) ghi nhận hai lỗi subscriber Voice do #9901 sửa và giới hạn bộ đếm của tên tìm kiếm Skills được sinh ra. Subscriber tìm kiếm dùng `skills_find_{n}`: tiền tố 12 byte cộng tối đa 20 chữ số của u64 vừa giới hạn token 32 byte.
-
-Bản tiếng Anh: [README của công cụ](../../tools/bus-name-check/README.md).

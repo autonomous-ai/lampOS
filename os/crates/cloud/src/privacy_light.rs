@@ -5,15 +5,15 @@
 //! privacy slide is closed; the microphones and the camera close the same
 //! in all three.
 //!
-//! Both go through root's change helper (`lamp-setup change`), the get too:
+//! Both go through root's change helper (`pai-setup change`), the get too:
 //! the look is kept in the light folder, which stays root's alone (0700), and
 //! the helper takes these two lines only from this process, by its peer
 //! credentials. So unlike `led.resting.*`, which goes over the bus where any
 //! `lampos` part may publish, nothing but the person's app can set it: there
-//! is no bus topic, no lamp-control op, and no voice or agent tool.
+//! is no bus topic, no pai-control op, and no voice or agent tool.
 //!
-//! Off unless `LAMP_PRIVACY_LIGHT=on` exactly, with `LAMP_CLOUD=on` and
-//! `LAMP_SETTINGS_CHANGE=on`, on a lamp with a slide (`LAMP_PRIVACY_CONTROLS`
+//! Off unless `PAI_PRIVACY_LIGHT=on` exactly, with `PAI_CLOUD=on` and
+//! `PAI_SETTINGS_CHANGE=on`, on a lamp with a slide (`PAI_PRIVACY_CONTROLS`
 //! not `no-slide`): a lamp with no slide shows no red to change, so it never
 //! lists the two kinds.
 use pai_msgs::privacy_light::Look;
@@ -39,7 +39,7 @@ pub struct Place {
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment() -> Option<Self> {
-        Self::from_var(|name| std::env::var(name).ok())
+        Self::from_var(|name| pai_env::var(name).ok())
     }
 
     /// [`Place::from_environment`] with `var` as the environment.
@@ -47,7 +47,7 @@ impl Place {
         let on = |name: &str| var(name).as_deref() == Some("on");
         let slide =
             var(crate::consent::PRIVACY_ENVIRONMENT).as_deref() != Some(crate::consent::NO_SLIDE);
-        (on("LAMP_CLOUD")
+        (on("PAI_CLOUD")
             && on(SETTINGS_ENVIRONMENT)
             && pai_msgs::privacy_light::on(var(pai_msgs::privacy_light::ENVIRONMENT).as_deref())
             && slide)
@@ -58,9 +58,9 @@ impl Place {
     }
 }
 
-/// The settings change's switch on `lamp-cloud` (#1959): its helper is
+/// The settings change's switch on `pai-cloud` (#1959): its helper is
 /// the one that keeps the look.
-pub const SETTINGS_ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
+pub const SETTINGS_ENVIRONMENT: &str = "PAI_SETTINGS_CHANGE";
 
 /// Why a set is refused before the helper.
 pub const REFUSED: &str = "led.privacy.set takes exactly {\"look\": \"red\" | \"dim\" | \"off\"}";
@@ -128,9 +128,9 @@ mod tests {
     #[test]
     fn led_privacy_is_there_only_with_its_switches_and_a_slide() {
         let all = HashMap::from([
-            ("LAMP_CLOUD", "on"),
-            ("LAMP_SETTINGS_CHANGE", "on"),
-            ("LAMP_PRIVACY_LIGHT", "on"),
+            ("PAI_CLOUD", "on"),
+            ("PAI_SETTINGS_CHANGE", "on"),
+            ("PAI_PRIVACY_LIGHT", "on"),
         ]);
         let with = |changed: &[(&'static str, Option<&'static str>)]| {
             let mut env = all.clone();
@@ -149,15 +149,15 @@ mod tests {
                 wait: WAIT
             })
         );
-        assert!(with(&[("LAMP_PRIVACY_CONTROLS", Some("slide"))]).is_some());
+        assert!(with(&[("PAI_PRIVACY_CONTROLS", Some("slide"))]).is_some());
         for changed in [
-            ("LAMP_PRIVACY_LIGHT", None),
-            ("LAMP_PRIVACY_LIGHT", Some("1")),
-            ("LAMP_PRIVACY_LIGHT", Some("ON")),
-            ("LAMP_PRIVACY_LIGHT", Some("off")),
-            ("LAMP_SETTINGS_CHANGE", None),
-            ("LAMP_CLOUD", None),
-            ("LAMP_PRIVACY_CONTROLS", Some("no-slide")),
+            ("PAI_PRIVACY_LIGHT", None),
+            ("PAI_PRIVACY_LIGHT", Some("1")),
+            ("PAI_PRIVACY_LIGHT", Some("ON")),
+            ("PAI_PRIVACY_LIGHT", Some("off")),
+            ("PAI_SETTINGS_CHANGE", None),
+            ("PAI_CLOUD", None),
+            ("PAI_PRIVACY_CONTROLS", Some("no-slide")),
         ] {
             assert!(with(&[changed]).is_none(), "{changed:?}");
         }

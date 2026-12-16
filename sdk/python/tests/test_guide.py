@@ -125,7 +125,12 @@ def test_the_one_install_line_pins_the_pypi_release():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [f"pip install {_version.DISTRIBUTION}=={_version.__version__}"]
+    # Preparing an unpublished build must not direct a first-time user to a missing wheel.
+    log = GUIDE.with_name("CHANGELOG.md").read_text()
+    headings = re.findall(r"^## (0\.1\.\d+(?:rc\d+)?) (.*)$", log, re.M)
+    assert headings[0][0] == _version.__version__
+    published = next(version for version, status in headings if "not released" not in status)
+    assert lines == [f"pip install {_version.DISTRIBUTION}=={published}"]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():

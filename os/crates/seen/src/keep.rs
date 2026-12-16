@@ -71,8 +71,8 @@ pub const KEEP_US: u64 = 120_000_000;
 /// The longest closing a kept timer carries onto a new passing id in the
 /// same place ([`Away::timer`]): the eyes' `KNOWN_HOLD`
 /// (`crates/eyes/src/who.rs`, 4 s), the longest they hold a known person
-/// through checks that find nobody. lamp-eyes is not a dependency of
-/// lamp-seen, so it is named here. lamp-06c1's gaps were 2 s and 1 s.
+/// through checks that find nobody. pai-eyes is not a dependency of
+/// pai-seen, so it is named here. lamp-06c1's gaps were 2 s and 1 s.
 pub const CARRY_GAP_US: u64 = 4_000_000;
 
 /// A closing that wipes at once.
@@ -178,7 +178,7 @@ impl Step {
         matches!(self, Step::Wiped(_))
     }
 
-    /// The journal's line for `what`, without the `lamp-seen: ` prefix,
+    /// The journal's line for `what`, without the `pai-seen: ` prefix,
     /// on a change only; `closed` is the gate's word.
     pub fn line(self, what: &str, closed: &str) -> Option<String> {
         self.line_with(what, closed, None)
@@ -487,9 +487,9 @@ pub fn chair_emptied(sitting: Step, held_other_face: bool) -> bool {
 pub struct Begin {
     /// `room/activity`'s arrival (a gap under two minutes forgiven), or now.
     pub arrived_us: u64,
-    /// `LAMP_SEEN_MORE_DOINGS` on.
+    /// `PAI_SEEN_MORE_DOINGS` on.
     pub more: bool,
-    /// `LAMP_SEEN_BREAK_IS_STANDING` on.
+    /// `PAI_SEEN_BREAK_IS_STANDING` on.
     pub break_is_standing: bool,
     /// When the last `room/stood_up` came.
     pub stood_up_us: Option<u64>,

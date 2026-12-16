@@ -26,11 +26,11 @@ def until(ready, timeout: float = 3.0) -> None:
 
 def test_topics_lists_each_topic_with_its_type(conn):
     assert conn.topics() == [
-        {"topic": "air/state", "type": "lamp_msgs/AirState"},
-        {"topic": "body/joint_states", "type": "lamp_msgs/JointState"},
-        {"topic": "room/presence", "type": "lamp_msgs/RoomPresence"},
-        {"topic": "tasks/status", "type": "lamp_msgs/TaskStatus"},
-        {"topic": "voice/heard", "type": "lamp_msgs/Speech"},
+        {"topic": "air/state", "type": "pai_msgs/AirState"},
+        {"topic": "body/joint_states", "type": "pai_msgs/JointState"},
+        {"topic": "room/presence", "type": "pai_msgs/RoomPresence"},
+        {"topic": "tasks/status", "type": "pai_msgs/TaskStatus"},
+        {"topic": "voice/heard", "type": "pai_msgs/Speech"},
     ]
 
 
@@ -124,7 +124,7 @@ def test_publish_on_a_lamp_topic_names_its_type(bridge, conn):
     conn.publish("room/presence", {"someone": False, "nobody_s": 9})
     bridge.wait_for(lambda: bridge.published)
     advert = next(message for message in bridge.ops if message["op"] == "advertise")
-    assert advert["channels"][0]["schemaName"] == "lamp_msgs/RoomPresence"
+    assert advert["channels"][0]["schemaName"] == "pai_msgs/RoomPresence"
 
 
 def test_a_message_published_here_reaches_a_listener_on_another_connection(bridge, conn):
@@ -179,7 +179,7 @@ def test_a_failed_call_raises_service_error(bridge, conn):
         raise RuntimeError("no such socket")
 
     bridge.add_service("lamp/socket", broken)
-    until(lambda: "lamp/socket" in conn.services())
+    until(lambda: "robot/socket" in conn.services())
     with pytest.raises(pai.ServiceError, match="lamp/socket failed: no such socket"):
         conn.call("lamp/socket", {"path": "/run/nothing.sock", "line": {}})
 
@@ -234,8 +234,8 @@ def test_a_topic_that_goes_and_comes_back_is_listened_to_again(bridge, conn):
     with conn.listen("body/joint_states", timeout=3) as joints:
         bridge.wait_for(lambda: bridge.subscribed() == ["body/joint_states"])
         bridge.remove_topic("body/joint_states")
-        until(lambda: {"topic": "body/joint_states", "type": "lamp_msgs/JointState"} not in conn.topics())
-        bridge.add_topic("body/joint_states", "lamp_msgs/JointState")
+        until(lambda: {"topic": "body/joint_states", "type": "pai_msgs/JointState"} not in conn.topics())
+        bridge.add_topic("body/joint_states", "pai_msgs/JointState")
         bridge.wait_for(lambda: bridge.subscribed() == ["body/joint_states"])
         bridge.emit("body/joint_states", JOINTS)
         assert next(joints) == JOINTS

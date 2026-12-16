@@ -398,85 +398,81 @@ mod tests {
     fn the_product_switches_are_its_on_lines_and_lamp_cloud_is_one() {
         let (_, cloud) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-cloud.service")
+            .find(|(name, _)| *name == "pai-cloud.service")
             .unwrap();
         let found = switches(cloud);
-        assert!(found.iter().any(|name| name == "LAMP_CLOUD"), "{found:?}");
+        assert!(found.iter().any(|name| name == "PAI_CLOUD"), "{found:?}");
         // On in the product since 2 Nov: a switch install guards.
-        assert!(found.iter().any(|name| name == "LAMP_SKILLS_STORE"));
+        assert!(found.iter().any(|name| name == "PAI_SKILLS_STORE"));
         // On in the product's eyes: whether anyone is at the lamp, a voice
         // counted only when said to it.
         let (_, eyes) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-eyes.service")
+            .find(|(name, _)| *name == "pai-eyes.service")
             .unwrap();
         assert!(
-            switches(eyes).iter().any(|found| found == "LAMP_PRESENCE"),
+            switches(eyes).iter().any(|found| found == "PAI_PRESENCE"),
             "{eyes}"
         );
         assert!(
             eyes.lines()
-                .any(|line| line == "Environment=LAMP_PRESENCE_VOICE=addressed")
+                .any(|line| line == "Environment=PAI_PRESENCE_VOICE=addressed")
         );
         // On in the product (#8964): the eyes' faces, mesh and print on the
-        // NPU, and Light-ASD's encoders (#9157), the same value in lamp-npu's
+        // NPU, and Light-ASD's encoders (#9157), the same value in pai-npu's
         // unit, which loads only the models that value names.
         let (_, npu) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-npu.service")
+            .find(|(name, _)| *name == "pai-npu.service")
             .unwrap();
         assert_eq!(
-            environment(eyes).get("LAMP_EYES_NPU"),
+            environment(eyes).get("PAI_EYES_NPU"),
             Some("on,mesh,print,asd")
         );
         assert_eq!(
-            environment(npu).get("LAMP_EYES_NPU"),
-            environment(eyes).get("LAMP_EYES_NPU")
+            environment(npu).get("PAI_EYES_NPU"),
+            environment(eyes).get("PAI_EYES_NPU")
         );
         // On in the product: a skill added from a file in the app.
         assert!(
-            found.iter().any(|name| name == "LAMP_SKILL_UPLOAD"),
+            found.iter().any(|name| name == "PAI_SKILL_UPLOAD"),
             "{found:?}"
         );
         // On in the product's voice: a skill made by the lamp's own model.
         let (_, voice) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-voice.service")
+            .find(|(name, _)| *name == "pai-voice.service")
             .unwrap();
         let voice = switches(voice);
-        assert!(voice.iter().any(|name| name == "LAMP_MAKE_SKILL"));
+        assert!(voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
         // On in the product's voice: only faces at the desk are people at
         // the lamp (the a0ae name-forget report, 2 Nov).
-        assert!(voice.iter().any(|name| name == "LAMP_FACES_AT_DESK_ONLY"));
+        assert!(voice.iter().any(|name| name == "PAI_FACES_AT_DESK_ONLY"));
         // On in the product's eyes (the owner's yes, 8 Dec): another face in
         // a known person's place let go, and a name only on a closer match.
-        for switch in ["LAMP_FACE_MISMATCH_LETS_GO", "LAMP_FACE_STRICT_MATCH"] {
+        for switch in ["PAI_FACE_MISMATCH_LETS_GO", "PAI_FACE_STRICT_MATCH"] {
             assert_eq!(environment(eyes).get(switch), Some("on"), "{switch}");
         }
         // A commented example line is no switch.
         let (_, addons) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-addons.service")
+            .find(|(name, _)| *name == "pai-addons.service")
             .unwrap();
-        assert!(!switches(addons).iter().any(|name| name == "LAMP_ADDONS"));
+        assert!(!switches(addons).iter().any(|name| name == "PAI_ADDONS"));
         // Linked services (Queue #4710): on in all three units; the unit passes no
-        // `--enable`, so a drop-in's `LAMP_SERVICES=off` still stops it.
+        // `--enable`, so a drop-in's `PAI_SERVICES=off` still stops it.
         let (_, services) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-services.service")
+            .find(|(name, _)| *name == "pai-services.service")
             .unwrap();
-        assert!(
-            switches(services)
-                .iter()
-                .any(|name| name == "LAMP_SERVICES")
-        );
-        for unit in ["lamp-cloud.service", "lamp-voice.service"] {
+        assert!(switches(services).iter().any(|name| name == "PAI_SERVICES"));
+        for unit in ["pai-cloud.service", "pai-voice.service"] {
             let (_, text) = crate::install::PRODUCT
                 .iter()
                 .find(|(name, _)| *name == unit)
                 .unwrap();
             assert!(
-                switches(text).iter().any(|name| name == "LAMP_SERVICES"),
+                switches(text).iter().any(|name| name == "PAI_SERVICES"),
                 "{unit}"
             );
         }
@@ -491,10 +487,10 @@ mod tests {
         // under 12 px between the eyes is not meshed on the CPU.
         let (_, eyes) = crate::install::PRODUCT
             .iter()
-            .find(|(name, _)| *name == "lamp-eyes.service")
+            .find(|(name, _)| *name == "pai-eyes.service")
             .unwrap();
         assert_eq!(
-            environment(eyes).get("LAMP_EYES_MESH_SMALL_SKIP"),
+            environment(eyes).get("PAI_EYES_MESH_SMALL_SKIP"),
             Some("on")
         );
     }

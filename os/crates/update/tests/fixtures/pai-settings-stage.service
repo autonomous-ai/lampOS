@@ -1,0 +1,20 @@
+[Unit]
+Description=Apply signed product settings
+ConditionPathExists=/etc/systemd/system/pai.target
+ConditionPathExists=!/etc/systemd/system/.lampos-rename-fence
+ConditionPathExists=/usr/local/lib/lampos/lamp-update-back
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/lib/lampos/lamp-update-back apply
+StandardInput=null
+TimeoutStartSec=60
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadWritePaths=/etc /var/lib/pai /var/lib/lampos-update /run /usr/local/libexec
+ReadOnlyPaths=-/etc/lampOS/update
+ProtectHome=yes
+PrivateTmp=yes

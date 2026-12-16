@@ -1,11 +1,11 @@
-# Hẹn giờ và lời nhắc khi mất mạng (`LAMP_OFFLINE_RINGS`, #8632, #8708)
+# Hẹn giờ và lời nhắc khi mất mạng (`PAI_OFFLINE_RINGS`, #8632, #8708)
 
 Bản tiếng Việt của mục "Timers and reminders with no link" trong
 [offline.md](../offline.md) và "With no link" trong
 [schedule.md](../schedule.md). Mã nguồn là nguồn sự thật duy nhất; tài liệu
 tiếng Anh là bản chính.
 
-Tắt trừ khi đặt đúng `on`; bật trong lamp-voice của sản phẩm từ lần bật
+Tắt trừ khi đặt đúng `on`; bật trong pai-voice của sản phẩm từ lần bật
 của #8708, được đọc bởi giọng nói và tiến trình con Schedule của nó (dùng
 chung môi trường của unit). Phát hiện trên lamp-06c1 ngày 25/11 (hàng kiểm
 tra của #8632): một hẹn giờ đặt trước khi mất mạng 10 phút đến hạn lúc mạng
@@ -24,7 +24,7 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
   (`TtsCache::render_once`), trên một luồng riêng, không bao giờ trong nhịp
   200 ms. Gói tin gửi cho giọng nói vẫn chỉ có id và thời gian, không bao giờ
   có lời. Đoạn âm thanh lưu ở
-  `/var/lib/lampOS/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
+  `/var/lib/pai/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
   (0700, trong thư mục giao nhắc của consumer), kèm một tệp
   `.json` giữ mã băm SHA-256 của lời và `voice|model|language`; một trong hai
   đổi thì được tạo lại. Khi mất mạng, giọng nói đọc đoạn âm thanh theo id và
@@ -56,20 +56,20 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
   và nhật ký ghi một dòng.
 - **Khôi phục cài đặt gốc xoá chúng (điểm thêm 1):** các đoạn âm thanh là lời
   nhắc của người dùng dưới dạng âm thanh, nên chúng nằm trong
-  `/var/lib/lampOS/voice/schedule-delivery`, thư mục mà kế hoạch reset của sản
+  `/var/lib/pai/voice/schedule-delivery`, thư mục mà kế hoạch reset của sản
   phẩm xoá; chúng không chiếm đường dẫn riêng trong kế hoạch (#7771).
 - **Thư mục cũ bị xoá khi giọng nói khởi động (các điểm của Reviewer-lead trên
   #8671):** đèn chạy bản dựng giữa #8906 và #8671 giữ đoạn âm thanh ở
-  `/var/lib/lampOS/voice/ring-clips` (`ring_clips::OLD_DIR`), không đường dẫn
+  `/var/lib/pai/voice/ring-clips` (`ring_clips::OLD_DIR`), không đường dẫn
   nào của kế hoạch reset bao gồm. Mỗi lần giọng nói phục vụ khởi động, nó xoá
   các tệp thường và symlink trong đó (symlink bị xoá như một liên kết, không
   bao giờ đi theo), rồi xoá thư mục bằng `remove_dir` thường, và nhật ký ghi
-  một dòng `lamp-voice: the old offline ring clips folder was removed (N files)`.
+  một dòng `pai-voice: the old offline ring clips folder was removed (N files)`.
   Mục khác (một thư mục) được giữ lại cùng thư mục cũ, và nhật ký ghi
   `... was left: not empty (N files removed)`. Chính thư mục cũ không bao giờ
   bị đi theo (P2 của Reviewer-four trên #8671): nếu đó là một liên kết thì chỉ
   liên kết bị xoá, không đọc hay xoá gì trong đích của nó, và nhật ký ghi
-  `lamp-voice: the old offline ring clips folder was a link: the link was
+  `pai-voice: the old offline ring clips folder was a link: the link was
   removed, its target kept`; một thư mục thật được mở mà không đi theo liên
   kết, và các mục của nó được xoá tương đối với thư mục đang giữ đó. Không có thư mục cũ thì không
   làm gì và không ghi gì; bước này không bao giờ động đến thư mục mới. Một
@@ -137,7 +137,7 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
 
 ## Chạy lại hàng kiểm tra (lamp-06c1)
 
-Cần `LAMP_OFFLINE_RINGS=on` (có sẵn trong unit lamp-voice của sản phẩm) và
+Cần `PAI_OFFLINE_RINGS=on` (có sẵn trong unit pai-voice của sản phẩm) và
 bộ nhớ đệm giọng nói đã được tạo khi còn mạng. Đạt khi: một hẹn giờ và một lời nhắc đến hạn
 trong lúc mất mạng mỗi cái reo trong vòng 5 s sau hạn, một lần; không nói lại
 gì sau khi mạng trở lại; 10 câu hỏi giữ giới hạn của chúng; câu hỏi ngắn

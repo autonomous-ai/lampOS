@@ -1,5 +1,5 @@
 //! The Policy holds the lamp's actions (#800), off unless
-//! `LAMP_POLICY_HOLDS_ACTIONS=on`: a call that changes the lamp (its volume
+//! `PAI_POLICY_HOLDS_ACTIONS=on`: a call that changes the lamp (its volume
 //! or its light, the executive's functions) or sets or takes away something
 //! on its schedule ([`SCHEDULE_HELD`]: `set_timer`, `set_reminder`,
 //! `cancel_reminder`, `move_reminder`) runs only when the Policy's attention decision for the
@@ -16,7 +16,7 @@
 //!
 //! - **The turn's decision** is an attention decision the Policy publishes
 //!   for real (`policy/decisions`, `about` `attention`, `shadow` false:
-//!   `lamp-policy --act attention`) about the turn by its number
+//!   `pai-policy --act attention`) about the turn by its number
 //!   (`Decision.request`). The voice says on `voice/heard` the turn in which
 //!   it heard each piece (`crate::bus_out`): the turn whose input began last
 //!   before the piece came, as the voice's own rule takes it
@@ -50,7 +50,7 @@
 //!   there, its words not yet said dropped: with no session to keep, the
 //!   model is never asked again, so never told [`HELD_AGAIN`]. What it said
 //!   before the call may have been let out already, and the journal counts
-//!   it. The turn's facts come from the route's own rule (`LAMP_ATTENTION`):
+//!   it. The turn's facts come from the route's own rule (`PAI_ATTENTION`):
 //!   without the rule, nothing is held there.
 //!
 //! - **A reply to the lamp is not held from its schedule** (#1040): a
@@ -78,7 +78,7 @@
 //!   all 79 rows were in conversation and a turn follows no line of the
 //!   lamp's when it has said none lately (the reviewer on #1054).
 //!
-//! - **With `LAMP_FOLLOWS_RUN=on`, a reply to the lamp runs its light and
+//! - **With `PAI_FOLLOWS_RUN=on`, a reply to the lamp runs its light and
 //!   its volume** (#1465), off unless set, and only with the Policy holding
 //!   actions: the same reply (a `stay_quiet` with `follows_lamp`
 //!   [`FOLLOWS_FROM`] or more, in conversation, not after a line the lamp
@@ -202,7 +202,7 @@ pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", pai_actions::schedule::MOV
 /// which judges the turn as a whole.
 ///
 /// A cancel and a move are kept apart: a move that moved its one set it
-/// again at its new time (lamp-actions' `move_one`), so it leaves nothing
+/// again at its new time (pai-actions' `move_one`), so it leaves nothing
 /// missing, and each cancel is judged against the sets run after it: only a
 /// cancel no later set replaced leaves one missing
 /// ([`Self::cancelled_unreplaced`], Reviewer-three's two P2s on #9003).
@@ -622,8 +622,7 @@ mod tests {
         // A reply to the lamp (#1040): what it sets on the schedule runs,
         // the rest is held, a cancel among them (Fourth on #1054).
         let following = Some(Verdict::StayQuietFollowing);
-        let schedule =
-            crate::tools::Route::Schedule(std::path::PathBuf::from("/run/lamp-schedule"));
+        let schedule = crate::tools::Route::Schedule(std::path::PathBuf::from("/run/pai-schedule"));
         for (name, run) in [
             ("set_timer", Gate::Run),
             ("set_reminder", Gate::Run),
@@ -656,7 +655,7 @@ mod tests {
     #[test]
     fn only_the_schedule_s_sets_cancel_and_move_run_on_a_reply_to_the_lamp() {
         use crate::tools::Route;
-        let place = std::path::PathBuf::from("/run/lamp-actions");
+        let place = std::path::PathBuf::from("/run/pai-actions");
         for name in crate::tools::SCHEDULE_NAMES
             .into_iter()
             .chain([pai_actions::schedule::MOVE])
@@ -683,15 +682,15 @@ mod tests {
     #[test]
     fn with_follows_run_a_reply_runs_the_light_and_the_volume_only() {
         use crate::tools::Route;
-        let place = std::path::PathBuf::from("/run/lamp-actions");
+        let place = std::path::PathBuf::from("/run/pai-actions");
         let settings = crate::tools::Settings {
             exec: Some(place.clone()),
-            skills: Some("/run/lamp-skills".into()),
+            skills: Some("/run/pai-skills".into()),
             ..Default::default()
         };
         // The skills' own folder, and the old one in the actions'.
         let skills = [
-            Route::Executive("/run/lamp-skills".into()),
+            Route::Executive("/run/pai-skills".into()),
             Route::Executive(place.join(crate::tools::SKILLS_DIR)),
         ];
         for (name, runs) in [
@@ -891,7 +890,7 @@ mod tests {
     #[test]
     fn the_executive_and_three_of_the_schedule_are_held() {
         use crate::tools::Route;
-        let place = std::path::PathBuf::from("/run/lamp-actions");
+        let place = std::path::PathBuf::from("/run/pai-actions");
         assert!(holds(&Route::Executive(place.clone()), "volume_up"));
         for name in crate::tools::SCHEDULE_NAMES {
             assert_eq!(

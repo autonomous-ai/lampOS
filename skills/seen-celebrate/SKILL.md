@@ -11,7 +11,7 @@ friend would: sharing the moment, and maybe asking what the good news is.
 
 What it says and when:
 
-- Only what lamp-seen saw (`humans/doing_more`'s `celebrate_seen` going up by
+- Only what pai-seen saw (`humans/doing_more`'s `celebrate_seen` going up by
   one), which it sees only with one remembered face at the desk and nobody
   else, so never about a guest. One move caught by two looks in a row is
   one.

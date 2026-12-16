@@ -131,11 +131,13 @@ impl Lamp {
         for folder in [
             "etc/systemd/system",
             "usr/local/bin",
-            "usr/local/lib/lampos",
+            "usr/local/lib/pai",
             "var/lib/lampos-update",
         ] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
+        // Select the installed product SDK rather than the pre-migration writer.
+        fs::write(root.path().join("etc/systemd/system/pai.target"), "").unwrap();
         Self { root }
     }
     fn root(&self) -> &Path {
@@ -173,11 +175,11 @@ impl Lamp {
     }
     /// Harness there, so its one-shot may be started.
     fn harness_there(&self) {
-        let bin = self.at("/var/lib/lampos-tasks/.local/bin");
+        let bin = self.at("/var/lib/pai-tasks/.local/bin");
         fs::create_dir_all(&bin).unwrap();
         fs::write(bin.join("harness"), "").unwrap();
         std::os::unix::fs::symlink(
-            "/var/lib/lampos-tasks/.local/bin/harness",
+            "/var/lib/pai-tasks/.local/bin/harness",
             self.at("/usr/local/bin/harness"),
         )
         .unwrap();
@@ -221,16 +223,16 @@ fn the_namespace_runs_only_the_gateway_with_its_key_and_the_launcher() {
         assert!(!text.contains(RUN_LINE), "Hermes's own run line is gone");
         assert!(text.ends_with(GATEWAY_RUN), "{shown:?}");
         assert!(!text.contains("hermes-ns: "));
-        assert!(!text.contains("LAMP_NS_HOME%/home"), "no make home");
+        assert!(!text.contains("PAI_NS_HOME%/home"), "no make home");
         assert!(text.contains("unset HERMES_YOLO_MODE "));
         let at = |needle: &str| {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{shown:?}: no {needle}"))
         };
         // Secrets read before /var/lib is hidden.
-        assert!(at("cat /var/lib/lampos-hermes-gateway/api-key") < at("none /var/lib ||"));
-        assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
-        assert!(text.contains("export LAMP_HERMES_TOKEN API_SERVER_KEY\n"));
+        assert!(at("cat /var/lib/pai-hermes-gateway/api-key") < at("none /var/lib ||"));
+        assert!(at("cat /var/lib/pai-cloud/hermes-token") < at("none /var/lib ||"));
+        assert!(text.contains("export PAI_HERMES_TOKEN API_SERVER_KEY\n"));
         // The skill-start folder: staged before /run is hidden, moved back
         // and made read-only, its staging taken out.
         assert!(at("mount --bind \"$Q\" \"$S/q\"") < at("none /run ||"));
@@ -238,20 +240,20 @@ fn the_namespace_runs_only_the_gateway_with_its_key_and_the_launcher() {
         assert!(text.contains("{ [ -z \"$Q\" ] || rmdir \"$S/q\"; } && rmdir \"$S/h\""));
         // The launcher's link on /run, before it is read-only.
         assert!(
-            at("ln -s /usr/local/lib/lampos/skill-start /run/lampos-gateway-bin/skill-start")
+            at("ln -s /usr/local/lib/pai/skill-start /run/pai-gateway-bin/skill-start")
                 < at("mount -o remount,bind,ro,nosuid,nodev,noexec /run")
         );
-        assert!(at("PATH=/run/lampos-gateway-bin:$PATH") > at("export PATH\n"));
+        assert!(at("PATH=/run/pai-gateway-bin:$PATH") > at("export PATH\n"));
         // Only `gateway run`, as a child that gets the stop's SIGTERM.
         assert!(text.contains("[ \"${1-}\" = gateway ] && [ \"${2-}\" = run ] || fail"));
-        assert!(text.contains("/var/lib/lampos-hermes/.local/bin/hermes \"$@\" &\n"));
+        assert!(text.contains("/var/lib/pai-hermes/.local/bin/hermes \"$@\" &\n"));
         assert!(text.contains("trap 't=TERM; kill -TERM \"$c\" 2>/dev/null' TERM\n"));
         // Ids from its own maps, not the caller's environment.
         assert!(
-            at("read -r _ LAMP_NS_UID _ < /proc/self/uid_map") < at("[ -n \"${LAMP_NS_UID-}\" ]")
+            at("read -r _ PAI_NS_UID _ < /proc/self/uid_map") < at("[ -n \"${PAI_NS_UID-}\" ]")
         );
         assert_eq!(
-            text.contains("lamp-control's socket not there after 60 s"),
+            text.contains("pai-control's socket not there after 60 s"),
             shown.tasks
         );
         // The pushed skills whenever there (a run is a turn on the gateway).
@@ -272,19 +274,19 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
     assert!(text.contains("\nNice=10\nCPUWeight=20\n"));
     assert!(!text.lines().any(|line| line.starts_with("CPUQuota")));
     for line in [
-        "User=lampos\n",
-        "Group=lampos\n",
-        "Environment=HOME=/var/lib/lampos-hermes HERMES_HOME=/var/lib/lampos-hermes/.hermes API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 PATH=/usr/bin:/bin\n",
-        "ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-gateway-ns gateway run --external-supervisor\n",
-        "StateDirectory=lampos-hermes-gateway\n",
+        "User=pai\n",
+        "Group=pai\n",
+        "Environment=HOME=/var/lib/pai-hermes HERMES_HOME=/var/lib/pai-hermes/.hermes API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 PATH=/usr/bin:/bin\n",
+        "ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/hermes-gateway-ns gateway run --external-supervisor\n",
+        "StateDirectory=pai-hermes-gateway\n",
         "StateDirectoryMode=0700\n",
-        "RuntimeDirectory=lampos-skill-start\n",
+        "RuntimeDirectory=pai-skill-start\n",
         "RuntimeDirectoryPreserve=yes\n",
         "Restart=always\n",
         "StartLimitBurst=5\n",
         "NoNewPrivileges=yes\n",
         "WantedBy=multi-user.target\n",
-        "SyslogIdentifier=lamp-hermes-gateway\n",
+        "SyslogIdentifier=pai-hermes-gateway\n",
     ] {
         assert!(text.contains(line), "{line}");
     }
@@ -292,7 +294,7 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
         .lines()
         .find(|line| line.starts_with("ExecStartPre="))
         .unwrap();
-    assert!(pre.contains("K=/var/lib/lampos-hermes-gateway/api-key"));
+    assert!(pre.contains("K=/var/lib/pai-hermes-gateway/api-key"));
     assert!(pre.contains("umask 077"));
     assert!(pre.contains("od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f"));
     let post = text
@@ -317,13 +319,13 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
         .unwrap();
     assert!(!start.contains("--net"), "{start}");
     assert!(KEY.starts_with(KEY_DIR));
-    // With the tasks switch on, after lamp-control.
+    // With the tasks switch on, after pai-control.
     let tasks = unit_text(PRODUCT);
     assert!(tasks.contains(
-        "After=network-online.target lamp-cloud.service lamp-control.service\nWants=lamp-control.service\n"
+        "After=network-online.target pai-cloud.service pai-control.service\nWants=pai-control.service\n"
     ));
-    // #8320: with the tasks switch on, restarted with lamp-control (its
-    // namespace binds lamp-control's socket file once, at its start); off,
+    // #8320: with the tasks switch on, restarted with pai-control (its
+    // namespace binds pai-control's socket file once, at its start); off,
     // never tied to it.
     for shown in every_shown() {
         let unit = unit_text(shown);
@@ -335,7 +337,7 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
 
 /// #8320 (the second read's P2 on #8431): the round that ships `PartOf=`
 /// writes it over an earlier build's unit without it, after a round's
-/// switch restarted lamp-control; the running gateway still binds the old
+/// switch restarted pai-control; the running gateway still binds the old
 /// socket, so it is try-restarted once. The next round finds the same
 /// bytes and restarts nothing; a first write (no gateway yet) and the tasks
 /// switch off never restart it.
@@ -363,7 +365,7 @@ fn the_round_that_adds_part_of_restarts_the_running_gateway_once() {
     let (asked, _) = round(PRODUCT);
     assert_eq!(asked, ["reload"]);
     // An earlier build's unit, without `PartOf=`.
-    let before = unit_text(PRODUCT).replacen("PartOf=lamp-control.service\n", "", 1);
+    let before = unit_text(PRODUCT).replacen("PartOf=pai-control.service\n", "", 1);
     fs::write(unit_path(lamp.root()), &before).unwrap();
     let (asked, lines) = round(PRODUCT);
     assert_eq!(asked, ["reload", "try-restart"]);
@@ -457,7 +459,7 @@ fn a_round_asks_the_one_shot_for_the_script_then_starts_the_gateway() {
     assert!(lamp.enabled());
     assert_eq!(
         fs::read_link(lamp.at(WANTS)).unwrap(),
-        Path::new("/etc/systemd/system/lamp-hermes-gateway.service")
+        Path::new("/etc/systemd/system/pai-hermes-gateway.service")
     );
     assert_eq!(
         systemd.asked,
@@ -812,21 +814,21 @@ fn a_unit_not_loaded_as_written_is_reloaded_and_restarted() {
         round("DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=inactive\n");
     assert_eq!(asked, ["reload"]);
     let (asked, lines) = round(
-        "DropInPaths=/etc/systemd/system/lamp-hermes-gateway.service.d/x.conf\nNeedDaemonReload=yes\n",
+        "DropInPaths=/etc/systemd/system/pai-hermes-gateway.service.d/x.conf\nNeedDaemonReload=yes\n",
     );
     assert!(asked.is_empty(), "{asked:?}");
     assert!(lines[0].contains("drop-in"), "{lines:?}");
 }
 
-/// A direct make writes in lamp-tasks' work folder: the gateway sees it
+/// A direct make writes in pai-tasks' work folder: the gateway sees it
 /// read-write, whole, as OpenClaw's gateway does (only a skill's run of its
-/// own, LAMP_NS_NET=run, is narrowed to its folder, and the gateway never
+/// own, PAI_NS_NET=run, is narrowed to its folder, and the gateway never
 /// sets it).
 #[test]
 fn the_work_folder_is_shown_read_write_for_makes() {
     for shown in every_shown() {
         let text = ns_text(shown);
-        assert!(text.contains("W=/var/lib/lampos-tasks/harnesses/lamp-tasks "));
+        assert!(text.contains("W=/var/lib/pai-tasks/harnesses/pai-tasks "));
         assert!(
             text.contains("mount --bind \"$W\" \"$S/w\"")
                 || text.contains("mount --bind \"${Z:-$W}\" \"$S/w\""),
@@ -998,7 +1000,7 @@ mod one_gateway {
         (lamp, systemd)
     }
 
-    /// The rule itself: whatever lamp-tasks says, the two never both want.
+    /// The rule itself: whatever pai-tasks says, the two never both want.
     #[test]
     fn one_answer_never_wants_both_gateways() {
         let mut both = Vec::new();
@@ -1046,7 +1048,7 @@ mod one_gateway {
         assert!(!systemd.ever_both, "{:?}", systemd.log);
     }
 
-    /// (b) lamp-tasks restarting (no answer) changes nothing either way.
+    /// (b) pai-tasks restarting (no answer) changes nothing either way.
     #[test]
     fn lamp_tasks_down_touches_neither_gateway() {
         let (lamp, mut systemd) = lamp_with_both(false, true);
@@ -1479,14 +1481,14 @@ fn wanted_and_stopped(lamp: &Lamp) -> Fake {
     systemd
 }
 
-/// Harness's one-shot run as the keeper started it: `id -u lampos` the
+/// Harness's one-shot run as the keeper started it: `id -u pai` the
 /// test's own uid (the staging folder's owner). What it said is returned.
 fn one_shot_runs(lamp: &Lamp) -> Vec<String> {
     let uid = tempfile::tempfile().unwrap().metadata().unwrap();
     let uid = std::os::unix::fs::MetadataExt::uid(&uid).to_string();
     let mut run = |argv: &[String]| -> Result<String, String> {
         match argv.join(" ").as_str() {
-            "id -u lampos" => Ok(format!("{uid}\n")),
+            "id -u pai" => Ok(format!("{uid}\n")),
             line => panic!("a recovery runs nothing else: {line}"),
         }
     };
@@ -1566,8 +1568,9 @@ fn a_cut_off_carry_is_put_back_before_the_keeper_starts_the_gateway() {
     assert_eq!(
         said_by_one_shot
             .iter()
-            .filter(|line| line
-                .contains("put back in /var/lib/lampos-hermes before the gateway's start"))
+            .filter(
+                |line| line.contains("put back in /var/lib/pai-hermes before the gateway's start")
+            )
             .count(),
         1,
         "{said_by_one_shot:?}"
@@ -1718,9 +1721,7 @@ fn the_unit_is_skipped_while_hermess_folder_is_marked_as_carrying() {
         let unit = text.split("[Service]").next().unwrap();
         assert_eq!(
             unit.lines()
-                .filter(
-                    |line| *line == "ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying"
-                )
+                .filter(|line| *line == "ConditionPathExists=!/var/lib/pai-hermes/.lampos-carrying")
                 .count(),
             1,
             "{shown:?}"
@@ -1730,7 +1731,7 @@ fn the_unit_is_skipped_while_hermess_folder_is_marked_as_carrying() {
     // round writes it anew (and reloads systemd).
     let lamp = Lamp::new();
     let before = unit_text(PRODUCT).replacen(
-        "ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying\n",
+        "ConditionPathExists=!/var/lib/pai-hermes/.lampos-carrying\n",
         "",
         1,
     );

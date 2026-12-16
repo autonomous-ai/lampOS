@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn the_start_time_is_field_22_whatever_the_name_holds() {
-        assert_eq!(start_ticks(&stat("lamp-voice", 5_000)), Some(5_000));
+        assert_eq!(start_ticks(&stat("pai-voice", 5_000)), Some(5_000));
         // Spaces and parentheses in the name, even a closing one.
         assert_eq!(start_ticks(&stat("a b) c", 77)), Some(77));
         assert_eq!(start_ticks(&stat("(x) (y)", 78)), Some(78));
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(boot_ticks("12 3"), None);
     }
 
-    const VOICE_CGROUP: &str = "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n";
+    const VOICE_CGROUP: &str = "0::/pai.slice/pai-voice.slice/pai-voice.service\n";
 
     /// The `/proc` of a pid whose start time is `starts[n]` at its n-th stat
     /// read, with `cgroup` as its cgroup; `None` for a file that is missing.
@@ -124,7 +124,7 @@ mod tests {
                     .get(n)
                     .copied()
                     .flatten()
-                    .map(|start| stat("lamp-voice", start))
+                    .map(|start| stat("pai-voice", start))
             } else if path.ends_with("/cgroup") {
                 cgroup.map(str::to_owned)
             } else {
@@ -185,7 +185,7 @@ mod tests {
             if path == "/proc/uptime" {
                 Some("10.00 5.00\n".to_owned())
             } else if path.ends_with("/stat") {
-                Some(stat("lamp-voice", start))
+                Some(stat("pai-voice", start))
             } else if path.ends_with("/cgroup") {
                 Some(cgroup.to_owned())
             } else {
@@ -220,10 +220,7 @@ mod tests {
         // Another unit's cgroup, or a pid below 1: not the voice.
         assert!(!peer_is_voice_with(
             Some(4242),
-            &any_pid(
-                900,
-                "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n"
-            )
+            &any_pid(900, "0::/pai.slice/pai-parts.slice/pai-skills.service\n")
         ));
         assert!(!peer_is_voice_with(Some(0), &any_pid(900, VOICE_CGROUP)));
         assert!(!peer_is_voice_with(None, &any_pid(900, VOICE_CGROUP)));

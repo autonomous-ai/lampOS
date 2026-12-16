@@ -4,12 +4,12 @@
 # meeting clips, else `say`-voiced exchanges). Each arm is a set of the voice's switches, put on through a /run
 # drop-in; per arm it scores the lines (desk_kit.py, README.md "The desk kit") and lists the journal's reasons.
 #
-#   ARMS="off:LAMP_X=off on:LAMP_X=on,LAMP_Y=500" LAMP_HOST=<lamp> os/tools/played/desk-kit.sh LABEL
+#   ARMS="off:PAI_X=off on:PAI_X=on,PAI_Y=500" LAMP_HOST=<lamp> os/tools/played/desk-kit.sh LABEL
 #   ARMS=... os/tools/played/desk-kit.sh --dry [SCENARIO ...]   # no lamp, nothing played: the drop-ins, the
 #                                                                   # scene, the scorer on SCENARIO files
 # Settings (with the kit's, README.md):
 #   ARMS       space-separated NAME:ENV=v,ENV=v (required)       TRIALS    scenes per arm (default 2)
-#   BASE       ENV=v ... set in every arm (optional)            VOICE_BIN a lamp-voice on the lamp for the run only
+#   BASE       ENV=v ... set in every arm (optional)            VOICE_BIN a pai-voice on the lamp for the run only
 #   FACE       an image or page on this Mac, shown full screen on the built-in display for the whole run (optional:
 #              without it no face is shown); FACE_SIZE its window, default 1728,1117; CHROME the browser to show it
 #   LOAN_NAME  who holds the lamp, for the loans line (default: this Mac's user); LOANS the file on the lamp the
@@ -38,7 +38,7 @@ FACE_SIZE=${FACE_SIZE:-1728,1117}
 CHROME=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 LOAN_NAME=${LOAN_NAME:-$(id -un)}
 LOANS=${LOANS-'~/loans.txt'}
-DROPIN=/run/systemd/system/lamp-voice.service.d/zz-desk-kit.conf
+DROPIN=/run/systemd/system/pai-voice.service.d/zz-desk-kit.conf
 PROFILE=${TMPDIR:-/tmp}/desk-kit-face-chrome
 
 for a in $ARMS; do
@@ -55,7 +55,7 @@ dropin() { # dropin ARM EXEC_LINE: the drop-in's text
 
 if [[ $DRY == yes ]]; then
   export PLAYED_OUT=${PLAYED_OUT:-$HOME/lamp-played}
-  for a in $ARMS; do echo "== drop-in $DROPIN, arm ${a%%:*}"; dropin "$a" "$VOICE_BIN <lamp-voice's own arguments>"; done
+  for a in $ARMS; do echo "== drop-in $DROPIN, arm ${a%%:*}"; dropin "$a" "$VOICE_BIN <pai-voice's own arguments>"; done
   plan=$(mktemp)
   for t in $(seq 1 "$TRIALS"); do
     echo "== scene $t (mark ask | step)"
@@ -117,13 +117,13 @@ ours="head -1 $DROPIN 2>/dev/null | grep -qxF '$TOKEN'"
 GUARD=zz-desk-kit-guard
 guard_after=$(((TRIALS * 8 + 3) * 60 + 600))
 unguard="sudo -n systemctl stop $GUARD.timer 2>/dev/null; sudo -n systemctl reset-failed $GUARD.timer $GUARD.service 2>/dev/null"
-guard="{ $unguard; true; } && sudo -n systemd-run --unit=$GUARD --on-active=${guard_after}s /bin/sh -c 'flock $LOCK sh -c \"head -1 $DROPIN 2>/dev/null | grep -qxF \\\"$TOKEN\\\" && rm -f $DROPIN\" && systemctl daemon-reload && systemctl restart lamp-voice'"
+guard="{ $unguard; true; } && sudo -n systemd-run --unit=$GUARD --on-active=${guard_after}s /bin/sh -c 'flock $LOCK sh -c \"head -1 $DROPIN 2>/dev/null | grep -qxF \\\"$TOKEN\\\" && rm -f $DROPIN\" && systemctl daemon-reload && systemctl restart pai-voice'"
 put_back() {
   trap '' INT TERM; trap - EXIT
   hide_face
   osascript -e "set volume output volume 50"
-  [[ -n $OWNED ]] && lamp "$unguard; if sudo -n flock $LOCK sh -c \"$ours && rm -f $DROPIN\"; then sudo -n systemctl daemon-reload; sudo -n systemctl restart lamp-voice; fi; systemctl is-active lamp-voice"
-  [[ -n $LOANED ]] && loan "desk kit $LABEL done${OWNED:+, lamp-voice back without its $DROPIN}, face closed; loan ended"
+  [[ -n $OWNED ]] && lamp "$unguard; if sudo -n flock $LOCK sh -c \"$ours && rm -f $DROPIN\"; then sudo -n systemctl daemon-reload; sudo -n systemctl restart pai-voice; fi; systemctl is-active pai-voice"
+  [[ -n $LOANED ]] && loan "desk kit $LABEL done${OWNED:+, pai-voice back without its $DROPIN}, face closed; loan ended"
   true
 }
 # On any exit, interrupts included, this run's drop-in comes off (on 75c9 an interrupt left it, Ten 17:3x).
@@ -131,13 +131,13 @@ trap put_back EXIT
 trap 'put_back; exit 130' INT TERM HUP
 
 # Any drop-in there, the kit's own name included (another run's, or one left behind), and it does not start.
-lamp "ls ${DROPIN%/*}/ 2>/dev/null" | grep . && { echo "desk-kit.sh: a /run drop-in is on lamp-voice already (another run's or one left behind); not starting" >&2; trap - EXIT; exit 3; }
+lamp "ls ${DROPIN%/*}/ 2>/dev/null" | grep . && { echo "desk-kit.sh: a /run drop-in is on pai-voice already (another run's or one left behind); not starting" >&2; trap - EXIT; exit 3; }
 pgrep -f "user-data-dir=$PROFILE" >/dev/null && { echo "desk-kit.sh: a face is already shown; not starting" >&2; trap - EXIT; exit 3; }
 n=0; for a in $ARMS; do n=$((n + 1)); done
-LOANED=yes; loan "desk kit $LABEL, lamp-voice + /run ${DROPIN##*/}, Mac voices${FACE:+ + a face on the Mac screen}, no person, ~$((n * (TRIALS * 8 + 3))) min"
+LOANED=yes; loan "desk kit $LABEL, pai-voice + /run ${DROPIN##*/}, Mac voices${FACE:+ + a face on the Mac screen}, no person, ~$((n * (TRIALS * 8 + 3))) min"
 exec_line=
 if [[ -n $VOICE_BIN ]]; then
-  exec_line=$(lamp "systemctl cat lamp-voice | grep '^ExecStart=.' | tail -1 | cut -d= -f2-")
+  exec_line=$(lamp "systemctl cat pai-voice | grep '^ExecStart=.' | tail -1 | cut -d= -f2-")
   exec_line="$VOICE_BIN ${exec_line#* }"
 fi
 osascript -e "set volume output volume 50"
@@ -153,7 +153,7 @@ level_check() {
   # The words from the line's own HEARD rows, after its PLAY: the journal's first request after a restart can be
   # a stray sound with 0 words (52e6, 18:00).
   words=$(ls -t "$PLAYED_OUT"/scenarios/*-desk-kit-$LABEL-level.txt 2>/dev/null | head -1 | xargs awk '/ PLAY /{p=1; next} p && / HEARD /{n=NF-2; if (n>m) m=n} END{print m+0}')
-  close=$(lamp "S=\$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); sudo -n sh -c \"cat /var/lib/lampOS/voice/sessions/\$S/metadata/events-*.jsonl\"" |
+  close=$(lamp "S=\$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); sudo -n sh -c \"cat /var/lib/pai/voice/sessions/\$S/metadata/events-*.jsonl\"" |
     python3 -c 'import json,sys
 n=None
 for l in sys.stdin:
@@ -182,7 +182,7 @@ arm() { # arm NAME:ENV=v,...
   { echo "$TOKEN"; dropin "$1" "$exec_line"; } | "$LAMP_SSH" "t=\$(mktemp) && cat > \$t && head -1 \$t | grep -qxF '$TOKEN' || { rm -f \$t; exit 4; }
     $guard || { rm -f \$t; exit 4; }
     sudo -n mkdir -p ${DROPIN%/*} && sudo -n flock $LOCK sh -c \"$may || exit 3; cat \$t > $DROPIN\"; r=\$?; rm -f \$t; [ \$r = 0 ] || exit \$r
-    sudo -n systemctl daemon-reload && sudo -n systemctl restart lamp-voice"
+    sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice"
   case $? in
     0) ;;
     3) echo "desk-kit.sh: the drop-in is not this run's (another run's or a person's); not writing it, stopping" | tee -a "$LOG"; exit 3;;
@@ -190,11 +190,11 @@ arm() { # arm NAME:ENV=v,...
   esac
   sleep 20
   local names; names=$(for e in $envs; do printf '%s|' "${e%%=*}"; done)
-  local got; got=$(lamp "p=\$(systemctl show -p MainPID --value lamp-voice); sudo -n readlink /proc/\$p/exe; sudo -n cat /proc/\$p/environ | tr '\\0' '\\n' | grep -E '^(${names%|})=' | sort | tr '\\n' ' '")
+  local got; got=$(lamp "p=\$(systemctl show -p MainPID --value pai-voice); sudo -n readlink /proc/\$p/exe; sudo -n cat /proc/\$p/environ | tr '\\0' '\\n' | grep -E '^(${names%|})=' | sort | tr '\\n' ' '")
   got=${got//$'\n'/ }  # readlink's line ends in a newline, not the space the check looks for
   echo "preflight $name: $got" | tee -a "$LOG"
   for e in $envs; do [[ " $got " == *" $e "* ]] || { echo "preflight: $e not set" | tee -a "$LOG"; exit 6; }; done
-  [[ -z $VOICE_BIN || $got == "$VOICE_BIN"* ]] || { echo "preflight: lamp-voice is not $VOICE_BIN" | tee -a "$LOG"; exit 6; }
+  [[ -z $VOICE_BIN || $got == "$VOICE_BIN"* ]] || { echo "preflight: pai-voice is not $VOICE_BIN" | tee -a "$LOG"; exit 6; }
   [[ -n ${LEVELLED:-} ]] || level_check
   local s; s=$(lamp "date +%s")
   local files=() t steps plan f
@@ -210,7 +210,7 @@ arm() { # arm NAME:ENV=v,...
   done
   python3 ./desk_kit.py score --arm "$LABEL/$name" --tsv "$OUT/desk-kit.tsv" "${files[@]}" | tee -a "$LOG"
   echo "== journal reasons, arm $name" | tee -a "$LOG"
-  lamp "sudo -n journalctl -u lamp-voice --since @$s --no-pager" | grep -oE "second: request [0-9]+: (its answer is played: .{0,90}|held.{0,90}|.{0,40}(not spoken to|left alone|stays quiet).{0,60})" |
+  lamp "sudo -n journalctl -u pai-voice --since @$s --no-pager" | grep -oE "second: request [0-9]+: (its answer is played: .{0,90}|held.{0,90}|.{0,40}(not spoken to|left alone|stays quiet).{0,60})" |
     sed -E 's/request [0-9]+: //' | sort | uniq -c | sort -rn | head -15 | tee -a "$LOG"
   sleep 70
 }
@@ -225,6 +225,6 @@ fi
 
 for a in $ARMS; do
   arm "$a"
-  if lamp "sudo -n journalctl -u lamp-voice --since @$ARM_START --no-pager | grep -q 'HTTP 429'"; then echo "HTTP 429 from the relay: stopping" | tee -a "$LOG"; exit 5; fi
+  if lamp "sudo -n journalctl -u pai-voice --since @$ARM_START --no-pager | grep -q 'HTTP 429'"; then echo "HTTP 429 from the relay: stopping" | tee -a "$LOG"; exit 5; fi
 done
 echo "done $(date +%H:%M:%S); scores in $OUT/desk-kit.tsv" | tee -a "$LOG"

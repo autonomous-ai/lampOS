@@ -1,7 +1,7 @@
 //! A held line's `reports_stop` on the second route (the first builder on
 //! #1722, 16:44; #1683): done though its answer stays held, as on the Live
 //! route (`crate::attention::DONE_THOUGH_HELD`). The rule holds the line;
-//! with `LAMP_REPORTS=on` its words, when they name reports
+//! with `PAI_REPORTS=on` its words, when they name reports
 //! (`crate::attention::HELD_ASKED_WORDS`), are still asked once, told only
 //! `reports_stop`, and nothing of that round is said; any other held line
 //! is sent nowhere.
@@ -106,7 +106,7 @@ async fn a_held_lines_other_calls_are_not_done() {
     assert_eq!(names, [crate::reports_stop::NAME]);
 }
 
-/// Without `LAMP_REPORTS=on` a held line is never asked, as before.
+/// Without `PAI_REPORTS=on` a held line is never asked, as before.
 #[tokio::test]
 async fn without_reports_a_held_line_is_never_asked() {
     let script = Arc::new(Script {
@@ -173,7 +173,7 @@ async fn a_held_lines_turn_ends_as_its_round_does() {
 const NOT_ABOUT_REPORTS: &str = "Send me the file before lunch.";
 
 /// A held line that names no reports makes no chat request, with
-/// `LAMP_REPORTS=on`: its words are sent nowhere (#1925).
+/// `PAI_REPORTS=on`: its words are sent nowhere (#1925).
 #[tokio::test]
 async fn a_held_line_not_naming_reports_makes_no_chat_request() {
     let script = Arc::new(Script {
@@ -208,7 +208,7 @@ async fn a_held_line_naming_reports_makes_one_chat_request() {
 fn the_asked_line_is_journaled_without_its_words() {
     assert_eq!(
         held_asked_line(7),
-        "lamp-voice second: request 7: a held line names reports: asked once"
+        "pai-voice second: request 7: a held line names reports: asked once"
     );
 }
 

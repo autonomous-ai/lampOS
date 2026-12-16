@@ -11,8 +11,8 @@
 //!
 //! Measured on what the lamp's own microphone hears (`docs/same-voice.md`):
 //! how often the same person is taken for another, and another for the
-//! same. The voice runs it as a child of its own (`lamp-same-voice serve`,
-//! [`serve`]) with `LAMP_SAME_VOICE_MODEL` set, and nothing else on the
+//! same. The voice runs it as a child of its own (`pai-same-voice serve`,
+//! [`serve`]) with `PAI_SAME_VOICE_MODEL` set, and nothing else on the
 //! lamp runs it.
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::{
@@ -148,7 +148,7 @@ impl Fbank {
     }
 }
 
-/// The niceness the child takes: a little below ordinary, as `lamp-name`
+/// The niceness the child takes: a little below ordinary, as `pai-name`
 /// runs at 5, so that its long work gives way to the lamp's other parts.
 pub const NICE: i32 = 10;
 
@@ -265,7 +265,7 @@ pub const MOST_SAMPLES: usize = 3 * RATE as usize;
 /// A request's header: its number (u64) and its count of samples (u32).
 pub const HEADER_BYTES: usize = 12;
 
-/// `lamp-same-voice serve MODEL`, the voice's child (#829): requests read
+/// `pai-same-voice serve MODEL`, the voice's child (#829): requests read
 /// from `input`, one answer line written to `output` for each, until
 /// `input` ends.
 ///

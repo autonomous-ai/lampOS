@@ -1,12 +1,12 @@
 //! The second voice route's private configuration: an LLM, a speech-to-text
 //! and a text-to-speech service, with V1's field names. Off unless
-//! `LAMP_VOICE_SECOND_CONFIG` names the file. Keys are never written in it:
+//! `PAI_VOICE_SECOND_CONFIG` names the file. Keys are never written in it:
 //! each is a private credential file read like `provider.json`'s.
 use crate::config::{Unread, read_credential, read_private, unread_fields, unreadable};
 use serde::Deserialize;
 use std::{ffi::OsString, fmt, io, path::Path};
 
-pub const SECOND_CONFIG_ENV: &str = "LAMP_VOICE_SECOND_CONFIG";
+pub const SECOND_CONFIG_ENV: &str = "PAI_VOICE_SECOND_CONFIG";
 
 /// Not `deny_unknown_fields`: a field a newer build writes is read past and
 /// named once at start, as `provider.json`'s are (#1505, #1680).
@@ -38,8 +38,8 @@ struct Raw {
     /// setting, say). The request's own fields cannot be replaced.
     #[serde(default)]
     llm_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// Google's Gemini API, for `LAMP_SECOND_CHAT=gemini` and
-    /// `LAMP_SECOND_SPEECH=gemini`: its base URL (absent: Google's own)
+    /// Google's Gemini API, for `PAI_SECOND_CHAT=gemini` and
+    /// `PAI_SECOND_SPEECH=gemini`: its base URL (absent: Google's own)
     /// and the models (absent: [`GEMINI_CHAT_MODEL`],
     /// [`GEMINI_SPEECH_MODEL`]). Its key is the voice unit's credential
     /// [`GEMINI_CREDENTIAL`], never a field here.
@@ -57,7 +57,7 @@ struct Raw {
     search_credential_file: Option<String>,
     #[serde(default)]
     search_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The model `LAMP_SECOND_CHAT=openrouter` asks through OpenRouter, a
+    /// The model `PAI_SECOND_CHAT=openrouter` asks through OpenRouter, a
     /// slug from its public model list; absent: [`OPENROUTER_MODEL`].
     #[serde(default)]
     openrouter_model: Option<String>,
@@ -65,11 +65,11 @@ struct Raw {
     /// Google model (Gemini 3 cannot think less), `none` for any other.
     #[serde(default)]
     openrouter_reasoning_effort: Option<String>,
-    /// The model `LAMP_SECOND_CHAT=deepseek` asks of DeepSeek's own API;
+    /// The model `PAI_SECOND_CHAT=deepseek` asks of DeepSeek's own API;
     /// absent: [`DEEPSEEK_MODEL`].
     #[serde(default)]
     deepseek_model: Option<String>,
-    /// Where `LAMP_SECOND_CHAT=deepseek` and `LAMP_SECOND_SEARCH=deepseek`
+    /// Where `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek`
     /// go instead of DeepSeek's own API: the Autonomous relay (#1934), with
     /// the relay's credential (`llm_credential_file`) in place of the unit's
     /// `deepseek.key`. Absent: DeepSeek's own, as before.
@@ -100,7 +100,7 @@ pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
 
 /// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
 /// only such a chat may go compressed (#9658), never
-/// a developer's own key set as `llm_base_url` (lamp-sim's own-keys mode).
+/// a developer's own key set as `llm_base_url` (pai-sim's own-keys mode).
 pub(crate) fn on_company_relay(url: &str) -> bool {
     url.strip_prefix("https://")
         .and_then(|rest| rest.split('/').next())
@@ -111,7 +111,7 @@ pub(crate) fn on_company_relay(url: &str) -> bool {
 /// company's: `…/api/v1/ai` gives `…/api/v1/ai/v1/deepseek`, as `/v1` is
 /// added to its other services (`net::openai_base`). Lamps carry no provider
 /// keys (the lead, #1711), so such a route with no `deepseek_base_url` and
-/// no `LAMP_SECOND_DEEPSEEK_BASE_URL` reaches DeepSeek there, not DeepSeek's
+/// no `PAI_SECOND_DEEPSEEK_BASE_URL` reaches DeepSeek there, not DeepSeek's
 /// own API with a `deepseek.key` it doesn't have. That keeps a `second.json`
 /// an update round kept from before the product unit dropped the variable
 /// working (El's P1 on #2978). None for any other host.
@@ -218,15 +218,15 @@ pub struct SearchService {
 
 /// Google's Gemini API, called directly.
 pub const GEMINI_BASE_URL: &str = pai_msgs::own_model::GEMINI_API;
-/// The text model `LAMP_SECOND_CHAT=gemini` asks, with thinking at its
+/// The text model `PAI_SECOND_CHAT=gemini` asks, with thinking at its
 /// floor (the research of 19 Oct: the fastest first token among the
 /// sub-second models with the higher score).
 pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
-/// The voice `LAMP_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
+/// The voice `PAI_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
-pub const AGENT_URL_ENV: &str = "LAMP_SECOND_AGENT_URL";
+pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
 /// Check the literal address before parsing so aliases, credentials and
 /// URL normalization cannot change the destination of spoken words.
@@ -262,12 +262,12 @@ impl AgentUrl {
 
 /// The same for text to speech (#2882): over `second.json`'s `tts_base_url`
 /// (or `llm_base_url`), so a lamp can speak through a near relay.
-pub const SPEECH_BASE_URL_ENV: &str = "LAMP_SECOND_SPEECH_BASE_URL";
+pub const SPEECH_BASE_URL_ENV: &str = "PAI_SECOND_SPEECH_BASE_URL";
 /// The same for speech to text through the relay (#2882): over
 /// `stt_base_url` (or `llm_base_url`). Deepgram's own address, with its own
 /// key, is not the relay's and stays.
-pub const LISTENING_BASE_URL_ENV: &str = "LAMP_SECOND_LISTENING_BASE_URL";
-pub const SPEECH_MODEL_ENV: &str = "LAMP_SECOND_SPEECH_MODEL";
+pub const LISTENING_BASE_URL_ENV: &str = "PAI_SECOND_LISTENING_BASE_URL";
+pub const SPEECH_MODEL_ENV: &str = "PAI_SECOND_SPEECH_MODEL";
 /// At most this many, each at most [`KEY_TERM_BYTES`].
 pub const MOST_KEY_TERMS: usize = 20;
 pub const KEY_TERM_BYTES: usize = 40;
@@ -367,8 +367,8 @@ pub struct Gemini {
 
 /// `None` when the variable is unset or empty: the second route is off.
 /// Where the product's voice unit names the second route's configuration
-/// (`deploy/product/lamp-voice.service`).
-pub const PRODUCT_PATH: &str = "/etc/lampOS/voice/second.json";
+/// (`deploy/product/pai-voice.service`).
+pub const PRODUCT_PATH: &str = "/etc/pai/voice/second.json";
 /// The product's configuration, as `lamp-update install` places it
 /// (`deploy/product/settings/second.json`, its `install::SECOND`).
 pub const PRODUCT: &str = include_str!("../../../deploy/product/settings/second.json");
@@ -376,7 +376,7 @@ pub const PRODUCT: &str = include_str!("../../../deploy/product/settings/second.
 /// The product's configuration placed at [`PRODUCT_PATH`] when the voice's
 /// unit asks for the second route there and nothing is there (#1940, the
 /// reviewer's P1 at 00:09). An update round brings this binary and the
-/// voice's new unit, but never what is under `/etc/lampOS`: only `lamp-update
+/// voice's new unit, but never what is under `/etc/pai`: only `lamp-update
 /// install` places it, and a round runs the updater the lamp already has
 /// (docs/updates.md). Without this, the first round would start a voice
 /// that can't start, put every part back, and refuse every later build. It
@@ -430,8 +430,8 @@ fn place_if_missing(
 
 /// The coordinator uses the speech terms in the second route's file.
 pub fn load_from_env() -> io::Result<Option<SecondConfig>> {
-    from_setting(std::env::var_os(SECOND_CONFIG_ENV), |name| {
-        std::env::var_os(name)
+    from_setting(pai_env::var_os(SECOND_CONFIG_ENV), |name| {
+        pai_env::var_os(name)
     })
 }
 
@@ -454,7 +454,7 @@ pub(crate) fn from_setting(
 pub fn load_from_path(path: &Path) -> io::Result<SecondConfig> {
     let (config, line) = load_reporting(path)?;
     if let Some(line) = line {
-        eprintln!("lamp-voice second: {line}");
+        eprintln!("pai-voice second: {line}");
     }
     Ok(config)
 }
@@ -609,15 +609,15 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
 /// The voice unit's credential for OpenRouter
-/// (`LoadCredential=openrouter.key:/etc/lampOS/policy/jev.key`, the key the
+/// (`LoadCredential=openrouter.key:/etc/pai/policy/jev.key`, the key the
 /// Policy already uses).
 pub const OPENROUTER_CREDENTIAL: &str = "openrouter.key";
 /// The voice unit's credential for DeepSeek's own API
-/// (`LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key`).
+/// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
 pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
 /// The voice unit's credential for Google's Gemini API, for
-/// `LAMP_SECOND_CHAT=gemini` and `LAMP_SECOND_SPEECH=gemini`
-/// (`LoadCredential=gemini.key:/etc/lampOS/voice/gemini.key`).
+/// `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`
+/// (`LoadCredential=gemini.key:/etc/pai/voice/gemini.key`).
 pub const GEMINI_CREDENTIAL: &str = "gemini.key";
 
 /// The key in the unit's credential `name`, in `directory` (the unit's
@@ -645,7 +645,7 @@ pub fn unit_credential(directory: Option<&std::ffi::OsStr>, name: &str) -> io::R
 /// `on`: a person's own DeepSeek and Deepgram keys are used when the
 /// voice unit has them (#2094, `docs/own-keys.md`); anything else, or
 /// unset, and they are never read.
-pub const OWN_KEYS_ENV: &str = "LAMP_OWN_KEYS";
+pub const OWN_KEYS_ENV: &str = "PAI_OWN_KEYS";
 /// The person's keys as the voice unit's credentials: root's helper keeps
 /// them in one folder, loaded whole (`LoadCredential=own:<folder>`), so
 /// each file is `own_<name>`.
@@ -725,7 +725,7 @@ impl SecondConfig {
         self.with_own_keys_at(on, credentials, switched.as_deref())
     }
 
-    /// [`Self::with_own_keys`] with a test lamp's `LAMP_OWN_ELEVENLABS_URL`
+    /// [`Self::with_own_keys`] with a test lamp's `PAI_OWN_ELEVENLABS_URL`
     /// given (`switched`, `pai_msgs::own_voice::switched`, read only under
     /// its gate, [`LOOPBACK_SERVICES_ENV`] `on`, #8394's P2): the person's
     /// ElevenLabs voice goes there in place of [`ELEVENLABS_API`], and one
@@ -803,11 +803,11 @@ impl SecondConfig {
             Ok(Some((key, url, model))) => {
                 let line = match chat {
                     OwnChat::OpenAiCompatible => format!(
-                        "OpenAI-compatible: the person's own key, at {}, model {model} (LAMP_OWN_KEYS)",
+                        "OpenAI-compatible: the person's own key, at {}, model {model} (PAI_OWN_KEYS)",
                         host(&url)
                     ),
                     OwnChat::OpenRouter | OwnChat::Gemini | OwnChat::Anthropic => format!(
-                        "{}: the person's own key, model {model} (LAMP_OWN_KEYS)",
+                        "{}: the person's own key, model {model} (PAI_OWN_KEYS)",
                         chat.name()
                     ),
                 };
@@ -821,7 +821,7 @@ impl SecondConfig {
             }
             Ok(None) => None,
             Err(kind) => Some(format!(
-                "{}: the relay, the person's key could not be read ({kind}) (LAMP_OWN_KEYS)",
+                "{}: the relay, the person's key could not be read ({kind}) (PAI_OWN_KEYS)",
                 chat.name()
             )),
         };
@@ -836,30 +836,30 @@ impl SecondConfig {
         });
         lines.push(match deepseek {
             Ok(Some(_)) if self.hosted.lamps_own.is_some() => {
-                "DeepSeek: the person's own model in its place (LAMP_OWN_KEYS)".to_owned()
+                "DeepSeek: the person's own model in its place (PAI_OWN_KEYS)".to_owned()
             }
             Ok(Some((key, url))) => {
                 let line = format!(
-                    "DeepSeek: the person's own key, at {} (LAMP_OWN_KEYS)",
+                    "DeepSeek: the person's own key, at {} (PAI_OWN_KEYS)",
                     host(&url)
                 );
                 self.hosted.relay_deepseek_base_url = self.hosted.deepseek_base_url.replace(url);
                 self.hosted.own_deepseek = Some(key);
                 line
             }
-            Ok(None) => "DeepSeek: the relay, no key of the person's (LAMP_OWN_KEYS)".to_owned(),
+            Ok(None) => "DeepSeek: the relay, no key of the person's (PAI_OWN_KEYS)".to_owned(),
             Err(kind) => format!(
-                "DeepSeek: the relay, the person's key could not be read ({kind}) (LAMP_OWN_KEYS)"
+                "DeepSeek: the relay, the person's key could not be read ({kind}) (PAI_OWN_KEYS)"
             ),
         });
         lines.push(match own(OWN_DEEPGRAM_KEY) {
             Ok(Some(key)) => {
                 self.stt = Stt::Deepgram { key };
-                "Deepgram: the person's own key (LAMP_OWN_KEYS)".to_owned()
+                "Deepgram: the person's own key (PAI_OWN_KEYS)".to_owned()
             }
-            Ok(None) => "Deepgram: the relay, no key of the person's (LAMP_OWN_KEYS)".to_owned(),
+            Ok(None) => "Deepgram: the relay, no key of the person's (PAI_OWN_KEYS)".to_owned(),
             Err(kind) => format!(
-                "Deepgram: the relay, the person's key could not be read ({kind}) (LAMP_OWN_KEYS)"
+                "Deepgram: the relay, the person's key could not be read ({kind}) (PAI_OWN_KEYS)"
             ),
         });
         // The person's Gemini voice (#8754): their key and voice name straight
@@ -883,13 +883,13 @@ impl SecondConfig {
             Ok(Some(voice)) => {
                 self.hosted.own_gemini_voice = Some(voice);
                 Some(
-                    "Gemini voice: the person's own key and voice, the lamp's own voice kept for when it fails (LAMP_OWN_KEYS)"
+                    "Gemini voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)"
                         .to_owned(),
                 )
             }
             Ok(None) => None,
             Err(kind) => Some(format!(
-                "Gemini voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (LAMP_OWN_KEYS)"
+                "Gemini voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
             )),
         };
         // The person's voice (#8367): their key and voice ID straight at
@@ -910,7 +910,7 @@ impl SecondConfig {
                 Ok(Some((key, id))) => {
                     let at = switched.unwrap_or(ELEVENLABS_API);
                     switched_line = switched.map(|at| format!(
-                        "ElevenLabs: the person's own voice goes to {}, not ElevenLabs' own API (LAMP_OWN_ELEVENLABS_URL, test lamps only)",
+                        "ElevenLabs: the person's own voice goes to {}, not ElevenLabs' own API (PAI_OWN_ELEVENLABS_URL, test lamps only)",
                         host(at)
                     ));
                     self.hosted.lamps_voice = Some(LampsVoice {
@@ -918,11 +918,11 @@ impl SecondConfig {
                         key: std::mem::replace(&mut self.tts_key, key),
                         voice: self.tts_voice.replace(id),
                     });
-                    "ElevenLabs: the person's own key and voice (LAMP_OWN_KEYS)".to_owned()
+                    "ElevenLabs: the person's own key and voice (PAI_OWN_KEYS)".to_owned()
                 }
-                Ok(None) => "ElevenLabs: the lamp's own voice, no key of the person's (LAMP_OWN_KEYS)".to_owned(),
+                Ok(None) => "ElevenLabs: the lamp's own voice, no key of the person's (PAI_OWN_KEYS)".to_owned(),
                 Err(kind) => format!(
-                    "ElevenLabs: the lamp's own voice, the person's key or voice could not be read ({kind}) (LAMP_OWN_KEYS)"
+                    "ElevenLabs: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
                 ),
             });
         }
@@ -1055,7 +1055,7 @@ impl SecondConfig {
                 self.tts_voice = Some(language.voice().to_owned());
             }
         }
-        // The owner's chosen voice (#5394, `LAMP_CHOSEN_VOICE=on`), over the
+        // The owner's chosen voice (#5394, `PAI_CHOSEN_VOICE=on`), over the
         // language's; none kept, or one this build lacks, changes nothing.
         if self.tts_provider == TtsProvider::ElevenLabs
             && let Some(voice) = crate::chosen_voice::voice(&var)
@@ -1068,15 +1068,15 @@ impl SecondConfig {
 
 /// The desktop-only switch that lets the speech-to-text and text-to-speech
 /// base URLs be plain `http://127.0.0.1:PORT` or `http://[::1]:PORT` (a local
-/// service, lamp-sim's, reached by the real voice). Off unless it is exactly
+/// service, pai-sim's, reached by the real voice). Off unless it is exactly
 /// `on`; no product unit sets it (a test reads the units). Also the gate of
-/// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (`pai_msgs::own_voice::GATE`,
+/// a test lamp's `PAI_OWN_ELEVENLABS_URL` (`pai_msgs::own_voice::GATE`,
 /// #8394's P2), read under it by the voice and the keys helper alike.
-pub const LOOPBACK_SERVICES_ENV: &str = "LAMP_VOICE_LOOPBACK_SERVICES";
+pub const LOOPBACK_SERVICES_ENV: &str = "PAI_VOICE_LOOPBACK_SERVICES";
 
 /// Whether [`LOOPBACK_SERVICES_ENV`] is `on`.
 pub(crate) fn loopback_services_on() -> bool {
-    switch_is_on(std::env::var(LOOPBACK_SERVICES_ENV).ok().as_deref())
+    switch_is_on(pai_env::var(LOOPBACK_SERVICES_ENV).ok().as_deref())
 }
 
 /// `on`, and nothing else (not `ON`, `1`, `true` or ` on`).
@@ -1554,7 +1554,7 @@ mod tests {
     /// El's P1 on #2978: the product's own `second.json`, as `lamp-update`
     /// places it (the file a round keeps from an older updater is the same),
     /// reaches DeepSeek through the company relay with no
-    /// `LAMP_SECOND_DEEPSEEK_BASE_URL`, and its chat may be routed near
+    /// `PAI_SECOND_DEEPSEEK_BASE_URL`, and its chat may be routed near
     /// (#2882). An own key over it keeps the relay to fall back to (El's
     /// P2). Another host gets nothing; a `deepseek_base_url` or the
     /// variable goes over the default.
@@ -1583,7 +1583,7 @@ mod tests {
         let llm = folder.join("credential");
         private(&llm, "relay-secret\n");
         let product = include_str!("../../../deploy/product/settings/second.json")
-            .replace("/etc/lampOS/voice/credential", &llm.display().to_string());
+            .replace("/etc/pai/voice/credential", &llm.display().to_string());
         let file = folder.join("second.json");
         private(&file, &product);
         let route = load_from_path(&file).unwrap();
@@ -1655,8 +1655,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "DeepSeek: the person's own key, at api.deepseek.com (LAMP_OWN_KEYS)",
-                "Deepgram: the person's own key (LAMP_OWN_KEYS)"
+                "DeepSeek: the person's own key, at api.deepseek.com (PAI_OWN_KEYS)",
+                "Deepgram: the person's own key (PAI_OWN_KEYS)"
             ]
         );
         assert!(!format!("{own:?}").contains(planted));
@@ -1679,7 +1679,7 @@ mod tests {
         // The host by name, never its path.
         assert_eq!(
             lines[0],
-            "DeepSeek: the person's own key, at deepseek.example.invalid (LAMP_OWN_KEYS)"
+            "DeepSeek: the person's own key, at deepseek.example.invalid (PAI_OWN_KEYS)"
         );
         private(
             &units.join(OWN_DEEPSEEK_URL),
@@ -1740,7 +1740,7 @@ mod tests {
         assert_eq!(own.tts_base_url, at);
         assert_eq!(own.tts_key.expose(), "sk-planted-8394");
         assert!(
-            lines.contains(&"ElevenLabs: the person's own voice goes to campaign-api.autonomous.ai, not ElevenLabs' own API (LAMP_OWN_ELEVENLABS_URL, test lamps only)".to_owned()),
+            lines.contains(&"ElevenLabs: the person's own voice goes to campaign-api.autonomous.ai, not ElevenLabs' own API (PAI_OWN_ELEVENLABS_URL, test lamps only)".to_owned()),
             "{lines:?}"
         );
         // Unset: ElevenLabs' own API, and no such line.
@@ -1749,7 +1749,7 @@ mod tests {
         assert!(
             !lines
                 .iter()
-                .any(|line| line.contains("LAMP_OWN_ELEVENLABS_URL")),
+                .any(|line| line.contains("PAI_OWN_ELEVENLABS_URL")),
             "{lines:?}"
         );
         // No key of the person's: the switch changes nothing.
@@ -1759,12 +1759,12 @@ mod tests {
         assert!(
             !lines
                 .iter()
-                .any(|line| line.contains("LAMP_OWN_ELEVENLABS_URL")),
+                .any(|line| line.contains("PAI_OWN_ELEVENLABS_URL")),
             "{lines:?}"
         );
     }
 
-    /// #8394's P2 (the first builder): a unit's `LAMP_OWN_ELEVENLABS_URL`
+    /// #8394's P2 (the first builder): a unit's `PAI_OWN_ELEVENLABS_URL`
     /// without its gate, this crate's switch for test addresses, which no
     /// product unit sets, is ignored: the person's key and voice go to
     /// ElevenLabs' own API alone, with no line of the switch. With the gate,
@@ -1820,8 +1820,7 @@ mod tests {
         assert_eq!(own.tts_key.expose(), planted);
         assert_eq!(own.tts_voice.as_deref(), Some(voice));
         assert!(
-            lines
-                .contains(&"ElevenLabs: the person's own key and voice (LAMP_OWN_KEYS)".to_owned()),
+            lines.contains(&"ElevenLabs: the person's own key and voice (PAI_OWN_KEYS)".to_owned()),
             "{lines:?}"
         );
         for line in &lines {
@@ -1882,7 +1881,7 @@ mod tests {
             );
             assert_eq!(own.hosted.lamps_voice, None);
             assert!(
-                lines.contains(&"Gemini voice: the person's own key and voice, the lamp's own voice kept for when it fails (LAMP_OWN_KEYS)".to_owned()),
+                lines.contains(&"Gemini voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)".to_owned()),
                 "{lines:?}"
             );
             for line in &lines {
@@ -1979,7 +1978,7 @@ mod tests {
         );
         assert!(
             lines.contains(
-                &"OpenAI-compatible: the person's own key, at api.compatible.invalid, model grok-4 (LAMP_OWN_KEYS)"
+                &"OpenAI-compatible: the person's own key, at api.compatible.invalid, model grok-4 (PAI_OWN_KEYS)"
                     .to_owned()
             ),
             "{lines:?}"
@@ -2044,7 +2043,7 @@ mod tests {
         );
         assert!(
             lines.contains(
-                &"OpenRouter: the person's own key, model openai/gpt-4o-mini (LAMP_OWN_KEYS)"
+                &"OpenRouter: the person's own key, model openai/gpt-4o-mini (PAI_OWN_KEYS)"
                     .to_owned()
             ),
             "{lines:?}"
@@ -2106,7 +2105,7 @@ mod tests {
         );
         assert!(
             lines.contains(
-                &"Gemini: the person's own key, model gemini-2.5-flash (LAMP_OWN_KEYS)".to_owned()
+                &"Gemini: the person's own key, model gemini-2.5-flash (PAI_OWN_KEYS)".to_owned()
             ),
             "{lines:?}"
         );
@@ -2168,7 +2167,7 @@ mod tests {
         );
         assert!(
             lines.contains(
-                &"Anthropic: the person's own key, model claude-sonnet-4-5 (LAMP_OWN_KEYS)"
+                &"Anthropic: the person's own key, model claude-sonnet-4-5 (PAI_OWN_KEYS)"
                     .to_owned()
             ),
             "{lines:?}"
@@ -2195,8 +2194,8 @@ mod tests {
     fn the_own_keys_drop_in_loads_the_folder_the_names_here_read() {
         let drop_in = include_str!("../../../deploy/product/own-keys-voice.conf");
         assert!(drop_in.contains(&format!("Environment={OWN_KEYS_ENV}=on\n")));
-        assert!(drop_in.contains("LoadCredential=own:/etc/lampOS/voice/own\n"));
-        assert!(drop_in.contains("ConfigurationDirectory=lampOS/voice/own\n"));
+        assert!(drop_in.contains("LoadCredential=own:/etc/pai/voice/own\n"));
+        assert!(drop_in.contains("ConfigurationDirectory=pai/voice/own\n"));
         for (name, file) in [
             (OWN_DEEPSEEK_KEY, "deepseek.key"),
             (OWN_DEEPSEEK_URL, "deepseek.url"),
@@ -2206,15 +2205,15 @@ mod tests {
         }
         // #8367: on in the product, the product's own unit carries the same
         // lines, never the test lamps' own voice address.
-        let product = include_str!("../../../deploy/product/lamp-voice.service");
+        let product = include_str!("../../../deploy/product/pai-voice.service");
         for line in [
             format!("Environment={OWN_KEYS_ENV}=on\n"),
-            "LoadCredential=own:/etc/lampOS/voice/own\n".to_owned(),
-            "ConfigurationDirectory=lampOS/voice/own\n".to_owned(),
+            "LoadCredential=own:/etc/pai/voice/own\n".to_owned(),
+            "ConfigurationDirectory=pai/voice/own\n".to_owned(),
         ] {
             assert!(product.contains(&line), "{line}");
         }
-        assert!(!product.contains("Environment=LAMP_OWN_ELEVENLABS_URL"));
+        assert!(!product.contains("Environment=PAI_OWN_ELEVENLABS_URL"));
     }
 
     /// A unit's credential is read from its `CREDENTIALS_DIRECTORY`, as the
@@ -2274,7 +2273,7 @@ mod tests {
     /// #1712, the first builder at 21:08 and 21:14: the product's template
     /// (`deploy/product/settings/second.json`, which install places) is a
     /// configuration this loader takes, on the relay with the one key a lamp
-    /// already has, `/etc/lampOS/voice/credential`: speech to text and the
+    /// already has, `/etc/pai/voice/credential`: speech to text and the
     /// voice fall back to the text model's base and key, and the voice is
     /// ElevenLabs.
     #[test]
@@ -2288,14 +2287,14 @@ mod tests {
             .filter(|(field, _)| field.ends_with("_credential_file"))
             .filter_map(|(_, path)| path.as_str())
             .collect();
-        assert_eq!(named, ["/etc/lampOS/voice/credential"]);
+        assert_eq!(named, ["/etc/pai/voice/credential"]);
         let directory = directory("template");
         let key = directory.join("credential");
         private(&key, "relay-secret\n");
         let config = directory.join("second.json");
         private(
             &config,
-            &template.replace("/etc/lampOS/voice/credential", &key.display().to_string()),
+            &template.replace("/etc/pai/voice/credential", &key.display().to_string()),
         );
         let route = load_from_path(&config).unwrap();
         assert_eq!(route.llm_key.expose(), "relay-secret");
@@ -2357,7 +2356,7 @@ mod tests {
                 .unwrap()
                 .contains("x.example.invalid")
         );
-        assert_eq!(PRODUCT_PATH, "/etc/lampOS/voice/second.json");
+        assert_eq!(PRODUCT_PATH, "/etc/pai/voice/second.json");
         fs::remove_dir_all(&directory).unwrap();
     }
 

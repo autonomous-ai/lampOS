@@ -1075,7 +1075,7 @@ fn clock_started_before_any_capture(state: &mut ReferenceAssembly, echo: &mut Ec
 }
 
 /// #9142 R2, the product's own reference (`--reference-clock capture
-/// --reference-recovery bounded`, `deploy/product/lamp-voice.service`): the
+/// --reference-recovery bounded`, `deploy/product/pai-voice.service`): the
 /// same start, the speaker's silence flowing from its clock's start and the
 /// first capture block 40 ms and 150 ms after it. The first builder asked
 /// whether a product lamp already survives it. Read from the code, it does:

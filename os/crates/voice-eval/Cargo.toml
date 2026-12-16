@@ -45,5 +45,5 @@ pai-expression = { path = "../expression" }
 pai-same-voice = { path = "../same-voice" }
 
 [[bin]]
-name = "lamp-voice-eval"
+name = "pai-voice-eval"
 path = "src/main.rs"

@@ -3,7 +3,7 @@
 # talks to it"); since the owner's 25 Oct "talk to the user" it also says one short line with the
 # droop, and what the air is when asked stays the voice's, from its air facts. Its line,
 # hold, rearm and spacing are V1's since #9608 (the lead: V1's numbers, not the office's).
-# Written to lamp-skills' schema (docs/skills.md, "The schema, as lamp-skills reads it").
+# Written to pai-skills' schema (docs/skills.md, "The schema, as pai-skills reads it").
 needs = ["air", "body", "light", "voice"]
 kind = "installable"
 version = "1.0.0"

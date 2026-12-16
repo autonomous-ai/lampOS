@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CHILD: &str = "LAMP_KEPT_NAME_CALLBACK_TEST_CHILD";
+const CHILD: &str = "PAI_KEPT_NAME_CALLBACK_TEST_CHILD";
 const OWNER: &str = "Synthetic owner";
 const OLD: &str = "The synthetic name is Pippa.";
 const NEW: &str = "The synthetic name is Tavi.";
@@ -623,7 +623,7 @@ fn review_keep_survives_privacy_void_while_the_refresh_is_reading() {
 }
 
 /// Reviewer-two's reproduction on #3016 (20:22), with journalling resumed
-/// by a fresh session (`LAMP_MEMORY_JOURNAL_RESUMES`): the person's note,
+/// by a fresh session (`PAI_MEMORY_JOURNAL_RESUMES`): the person's note,
 /// cached with the old name, is forgotten in the store by an actual forget;
 /// the resume read for their next line is held at the store until a second
 /// forget is sent, so its answer is from before that forget; the fresh

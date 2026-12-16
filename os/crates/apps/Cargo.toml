@@ -11,10 +11,11 @@ publish.workspace = true
 # file; the binary (`lamp-apps asked`, `lamp-apps start-all`) is run by units
 # that land with piece C.
 [[bin]]
-name = "lamp-apps-manage"
+name = "pai-apps-manage"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 libc = "0.2"
 # Nine's FORMAT 2 reader (piece 1): the signature and every file checked there.
 pai-skills = { path = "../skills" }

@@ -334,7 +334,8 @@ pub fn unit_run(
         return Ok(UnitRun::Sdk { written });
     }
     let done = refresh(root, records, running, clock, probe)?;
-    let sdk = (!crate::sdk_tree::present(root)).then(|| crate::sdk_tree::write(root));
+    let sdk = (crate::sdk_tree::standalone(root) && !crate::sdk_tree::present(root))
+        .then(|| crate::sdk_tree::write(root));
     Ok(UnitRun::Writer { done, sdk })
 }
 
@@ -356,7 +357,11 @@ pub fn sdk_write(
     if requested(records, running, clock()) != Ok(Op::Sdk) {
         return Ok(None);
     }
-    let wrote = if crate::sdk_tree::present(root) {
+    let wrote = if crate::sdk_tree::admitted(root) {
+        crate::sdk_tree::stage_product(root).map(|()| true)
+    } else if !crate::sdk_tree::standalone(root) {
+        Err("SDK waits for product admission".into())
+    } else if crate::sdk_tree::present(root) {
         Ok(false)
     } else {
         crate::sdk_tree::write(root).map(|()| true)

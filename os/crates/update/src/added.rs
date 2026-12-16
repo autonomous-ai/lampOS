@@ -130,13 +130,19 @@ pub fn to_start(added: &[(String, String)], enabled: impl Fn(&str) -> bool) -> V
         .filter(|(name, text)| {
             (name.ends_with(".service") && !oneshot(text) || name.ends_with(".socket"))
                 && !name.contains('@')
-                && wants(name, text)
-                    .is_ok_and(|links| links.iter().any(|link| target(link) == Some(LAMP)))
+                && wants(name, text).is_ok_and(|links| {
+                    links
+                        .iter()
+                        .any(|link| matches!(target(link), Some(LAMP | "pai.target")))
+                })
                 && enabled(name)
         })
         .map(|(name, _)| name.clone())
         .collect();
-    if let Some(at) = picked.iter().position(|name| name == SERVICES) {
+    if let Some(at) = picked
+        .iter()
+        .position(|name| matches!(name.as_str(), SERVICES | "pai-services.service"))
+    {
         let services = picked.remove(at);
         picked.insert(0, services);
     }

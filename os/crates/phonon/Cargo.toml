@@ -12,14 +12,15 @@ publish.workspace = true
 # chooses the voice, and kept only when every file's size and SHA-256 match
 # the pins in `pai_msgs::phonon`. Idle until it is chosen.
 [[bin]]
-name = "lamp-phonon"
+name = "pai-phonon"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 sha2.workspace = true
 pai-msgs = { path = "../msgs" }
 # The HTTPS client (`pai_update::fetch`): only https, bounded, behind a
-# trait the tests replace, as lamp-npu fetches its models.
+# trait the tests replace, as pai-npu fetches its models.
 pai-update = { path = "../update" }
 # Phonon's runtime: pure Rust (the `xn` tensor library, no C or C++, no
 # ONNX, no Python), MIT OR Apache-2.0. `hf` is its JSON tokenizer only;

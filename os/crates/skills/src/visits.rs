@@ -80,10 +80,10 @@ pub struct Words {
 }
 
 impl Words {
-    /// The words lamp-skills said before they were the skill's, said for
+    /// The words pai-skills said before they were the skill's, said for
     /// one release by a `[history]` whose file has no `[history.words]`:
     /// who was here is installable, so a lamp keeps the copy it has past a
-    /// newer lamp-skills (as the first builder's P2 on #2632 found for
+    /// newer pai-skills (as the first builder's P2 on #2632 found for
     /// prepare-unplug). The next release removes them, and such a file is
     /// then refused.
     pub fn built_in() -> Self {
@@ -387,7 +387,7 @@ mod tests {
         super::length(us, &own_words())
     }
 
-    /// What lamp-skills said before its words were the skill's (#940), kept
+    /// What pai-skills said before its words were the skill's (#940), kept
     /// here as it was, only `self` made `visits`: the byte-for-byte test
     /// below holds the skill's words to it.
     mod before {
@@ -495,7 +495,7 @@ mod tests {
             move |at_us| format!("{} ago", length(now_us.saturating_sub(at_us)))
         }
 
-        /// lamp-skills' `told_history`'s `when`, as it was.
+        /// pai-skills' `told_history`'s `when`, as it was.
         pub fn when(now_us: u64, minute: impl Fn(u64) -> Option<u16>) -> impl Fn(u64) -> String {
             let ago = ago(now_us);
             move |at_us| match minute(at_us) {
@@ -515,7 +515,7 @@ mod tests {
 
     /// The third move of "Everything is a skill" (#940) is a move, not a
     /// change: who was here's words, filled from their slots, are what
-    /// lamp-skills said before, byte for byte, for each spell seen or heard, a stretch unseen,
+    /// pai-skills said before, byte for byte, for each spell seen or heard, a stretch unseen,
     /// nobody else, no record, each length, and each time with and without
     /// the local time of day.
     #[test]

@@ -1,13 +1,13 @@
-//! The real voice's speaker on the bus: lamp-voice with
-//! `--speaker-device bus:speaker1` (lamp-sim passes it when
-//! `LAMP_SIM_VOICE_SPEAKER=bus:speaker1`, Linux only) publishes what it plays on
+//! The real voice's speaker on the bus: pai-voice with
+//! `--speaker-device bus:speaker1` (pai-sim passes it when
+//! `PAI_SIM_VOICE_SPEAKER=bus:speaker1`, Linux only) publishes what it plays on
 //! [`TOPIC`] (`speaker1/play`: `pai_msgs::Audio` header and `json+pcm`, 24 kHz mono S16LE,
 //! up to 10 ms a block, one per write the voice's queue takes, at the voice's own real-time pace), the mirror of
-//! `bus:mic1`, and lamp-sim plays it on the host through the stand-in's
+//! `bus:mic1`, and pai-sim plays it on the host through the stand-in's
 //! player (`paplay`, `aplay`, else `ffplay`). The bus has no back-pressure:
 //! a block the player's queue has no room for is counted, never waited on.
 //! What is handed to the player when the voice stops (a cut-in, a privacy
-//! stop) is still played, so lamp-sim keeps at most [`AHEAD`] of sound handed
+//! stop) is still played, so pai-sim keeps at most [`AHEAD`] of sound handed
 //! out ahead of the clock (the voice's own queue is 40 ms): a block past that
 //! is dropped and counted. The queue in front of the player is bounded too
 //! ([`QUEUED`] blocks), but the pipe to the player holds far more (64 KiB, about
@@ -15,14 +15,14 @@
 //! stall (a held-up receive catching up), the blocks past the cap are dropped,
 //! so that moment is heard as a hole, never as late sound. A block longer than
 //! [`AHEAD`] would never fit while anything is queued; the voice's are 10 ms.
-//! The player is started once, when lamp-sim starts, and kept for the lamp's
+//! The player is started once, when pai-sim starts, and kept for the lamp's
 //! life (an idle stream on the host's sound server), so a run's first block is
 //! not held up by a player's start.
 //! Between answers the voice's clock keeps running and it writes a zero block
 //! every 10 ms tick, so the topic never goes quiet: an all-zero block is fed to
 //! the player (it keeps the stream's timing) but is not the run's sound, and a
 //! run ends after [`QUIET`] with only zero blocks (or none).
-//! `LAMP_SIM_SPEAKER=silent` counts and plays nothing. Each spoken run ends
+//! `PAI_SIM_SPEAKER=silent` counts and plays nothing. Each spoken run ends
 //! with one line: its blocks, milliseconds, dropped blocks and gaps.
 //! The code is sim-3's (the local route's speaker), taken alone.
 use crate::voice::{end_player, speaker_player};
@@ -35,11 +35,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The voice's played sound: `lamp_msgs`' own name for it, which lamp-voice
+/// The voice's played sound: `pai_msgs`' own name for it, which pai-voice
 /// publishes with `--speaker-device bus:speaker1` (#7020).
 pub const TOPIC: &str = Audio::PLAY_TOPIC;
 /// The `--speaker-device` that puts the voice's sound on the bus, and the
-/// `LAMP_SIM_VOICE_SPEAKER` value that asks lamp-sim to play it.
+/// `PAI_SIM_VOICE_SPEAKER` value that asks pai-sim to play it.
 pub const DEVICE: &str = "bus:speaker1";
 /// Blocks queued for the player at most: about 80 ms of the voice's 10 ms
 /// blocks. A bigger queue plays a stop late by what it holds.
@@ -68,7 +68,7 @@ pub struct Played {
     pub unplayed: u64,
 }
 
-/// Whether `speaker` (`LAMP_SIM_VOICE_SPEAKER`) asks for the voice's sound on the bus.
+/// Whether `speaker` (`PAI_SIM_VOICE_SPEAKER`) asks for the voice's sound on the bus.
 pub fn wanted(speaker: Option<&str>) -> bool {
     speaker == Some(DEVICE)
 }
@@ -351,14 +351,14 @@ pub fn run_with(bus: &Bus, queued: usize, ahead: Duration) {
     let mut restarts = Restarts::new(Instant::now());
     if player.child.is_none() {
         eprintln!(
-            "lamp-sim: the voice's speaker is counted, not played (LAMP_SIM_SPEAKER=silent, or no paplay, aplay or ffplay)"
+            "pai-sim: the voice's speaker is counted, not played (PAI_SIM_SPEAKER=silent, or no paplay, aplay or ffplay)"
         );
     }
     loop {
         let mut blocks = match bus.subscribe_typed(TOPIC, "sim_speaker1", Audio::TYPE) {
             Ok(blocks) => blocks,
             Err(error) => {
-                eprintln!("lamp-sim: the voice's speaker cannot subscribe ({error}); trying again");
+                eprintln!("pai-sim: the voice's speaker cannot subscribe ({error}); trying again");
                 thread::sleep(RETRY_WAIT);
                 continue;
             }
@@ -369,20 +369,18 @@ pub fn run_with(bus: &Bus, queued: usize, ahead: Duration) {
                 Ok(Some(message)) => runs.block(&message.payload, &mut player, Instant::now()),
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!(
-                        "lamp-sim: the voice's speaker lost the bus ({error}); looking again"
-                    );
+                    eprintln!("pai-sim: the voice's speaker lost the bus ({error}); looking again");
                     break;
                 }
             }
             let now = Instant::now();
             if let Some(run) = runs.ended(now) {
-                eprintln!("lamp-sim: {}", run_line(&run));
+                eprintln!("pai-sim: {}", run_line(&run));
             }
             if restarts.due(player.gone(), runs.in_run(), now) {
                 player = Player::start(queued, ahead);
                 if let Some(line) = restarts.started_again(Instant::now()) {
-                    eprintln!("lamp-sim: {line}");
+                    eprintln!("pai-sim: {line}");
                 }
             }
         }
@@ -720,7 +718,7 @@ mod tests {
         let dir = crate::test_root().join(format!("lsm-bus-speaker-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bus = Bus::new(dir.join("bus")).unwrap();
-        // lamp-sim subscribes first, as run() does before the voice starts; then the voice declares and publishes.
+        // pai-sim subscribes first, as run() does before the voice starts; then the voice declares and publishes.
         let mut blocks = bus
             .subscribe_typed(TOPIC, "sim_speaker1", Audio::TYPE)
             .unwrap();

@@ -366,7 +366,7 @@ fn serving_a_catalogue_with_sleep_needs_the_local_time() {
     fs::write(&catalogue, include_str!("../../alive-behaviours.json")).unwrap();
     let bus = folder.0.join("b");
     fs::create_dir(&bus).unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_lamp-expression"))
+    let result = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
         .args([
             "serve",
             "--clock-id",
@@ -382,7 +382,7 @@ fn serving_a_catalogue_with_sleep_needs_the_local_time() {
         .unwrap();
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("--utc-offset-minutes"));
-    let result = Command::new(env!("CARGO_BIN_EXE_lamp-expression"))
+    let result = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
         .args(["serve", "--clock-id", "test", "--seconds", "1"])
         .args(["--utc-offset-minutes", "420", "--bus-root"])
         .arg(&bus)

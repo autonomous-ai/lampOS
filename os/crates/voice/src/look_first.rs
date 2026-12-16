@@ -1,4 +1,4 @@
-//! The look before the words (`LAMP_LOOK_BEFORE_WORDS`): once a spoken
+//! The look before the words (`PAI_LOOK_BEFORE_WORDS`): once a spoken
 //! turn's answer opens by saying it will look, nothing more the model
 //! writes in that round is said or kept before the picture.
 //!
@@ -18,8 +18,8 @@
 //! word after it in the round is held, never said nor kept as the lamp's.
 //! The round then ends in the look: by its own call, or, with none, the
 //! second route asks the look as the call would (`ask_look`), so that look
-//! turn gets the call's head-still note and, with `LAMP_LOOK_TOLD` and
-//! `LAMP_LOOK_KEPT_WITH_ASK`, the asking line as a call with no arguments;
+//! turn gets the call's head-still note and, with `PAI_LOOK_TOLD` and
+//! `PAI_LOOK_KEPT_WITH_ASK`, the asking line as a call with no arguments;
 //! the still is taken once the lamp has finished saying "Let me look.", as
 //! a call's is. A hold is one round's: every round starts watching afresh
 //! (a round asked again is never held for an earlier round's words), and
@@ -32,7 +32,7 @@
 use crate::speak_up::{LookOpening, look_opening};
 
 /// The switch: `on`, and nothing else; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_BEFORE_WORDS";
+pub const ENVIRONMENT: &str = "PAI_LOOK_BEFORE_WORDS";
 
 /// Whether `value` (the switch's) turns it on.
 pub fn on(value: Option<&str>) -> bool {
@@ -68,7 +68,7 @@ enum State {
 
 impl LookFirst {
     /// A round whose look phrase the lamp has said itself as it was asked
-    /// (`LAMP_LOOK_SAYS_AT_ONCE`, [`crate::look_at_once`]): its answer is
+    /// (`PAI_LOOK_SAYS_AT_ONCE`, [`crate::look_at_once`]): its answer is
     /// held from its first word, as one that opened with the phrase is.
     pub fn said_already() -> Self {
         Self {
@@ -143,7 +143,7 @@ mod tests {
         (said, first)
     }
 
-    /// `LAMP_LOOK_SAYS_AT_ONCE`: the phrase said as the round was asked, so
+    /// `PAI_LOOK_SAYS_AT_ONCE`: the phrase said as the round was asked, so
     /// nothing the model writes in it passes, and the hold can be let go.
     #[test]
     fn a_round_whose_phrase_was_said_already_holds_from_its_first_word() {

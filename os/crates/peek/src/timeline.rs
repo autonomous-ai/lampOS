@@ -24,7 +24,7 @@
 //! #9211 adds each turn's exchange with the second voice's model
 //! (`voice/exchange`: its calls in order and its stages' times) and a
 //! task's prompt as its step 0, the agent's reply as its whole answer. The
-//! bus carries none of their words: those come only to lamp-peek's own
+//! bus carries none of their words: those come only to pai-peek's own
 //! words socket in monitor mode ([`crate::words`], [`Timeline::take_words`]),
 //! and are kept only with words on.
 use crate::{history::Counts, watch::plain};
@@ -148,12 +148,12 @@ fn ends(step: &TaskStep) -> bool {
 }
 
 /// A skill's `do.task` run, or a skill's answer at its gate, as
-/// `skills/tasks` told it (#7873): lamp-tasks' run of it, which
-/// `tasks/status` never lists, and lamp-skills' gate.
+/// `skills/tasks` told it (#7873): pai-tasks' run of it, which
+/// `tasks/status` never lists, and pai-skills' gate.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillRun {
     pub skill: String,
-    /// lamp-tasks' id of the run; none for an answer with no run kept (a
+    /// pai-tasks' id of the run; none for an answer with no run kept (a
     /// read's).
     pub run: Option<String>,
     /// The engine it began on, as `tasks/status` names engines.
@@ -434,13 +434,13 @@ impl Timeline {
                 }
                 Err(TrySendError::Full(_)) => {
                     if !self.queue_full {
-                        eprintln!("lamp-peek: the kept history's queue is full: turns wait");
+                        eprintln!("pai-peek: the kept history's queue is full: turns wait");
                     }
                     self.queue_full = true;
                     return;
                 }
                 Err(TrySendError::Disconnected(_)) => {
-                    eprintln!("lamp-peek: the kept history's writer ended: no turn is kept");
+                    eprintln!("pai-peek: the kept history's writer ended: no turn is kept");
                     self.history = None;
                     return;
                 }
@@ -480,13 +480,13 @@ impl Timeline {
     }
 
     /// The skill's run each kept turn began (#7873), by the turn's place
-    /// in `entries`: a run lamp-tasks began goes to the nearest turn begun
+    /// in `entries`: a run pai-tasks began goes to the nearest turn begun
     /// before it, within its minute ([`TURN_LASTS_MS`] from its first
     /// step), whose decision called one of [`RUNS_A_SKILL`] and that has no
     /// run yet; the newest run first, so a turn with two runs in its minute
     /// shows the newest. Two such turns in one minute never both take one
-    /// run. No number joins them: lamp-skills runs the skill
-    /// and lamp-tasks its task, neither knowing the turn.
+    /// run. No number joins them: pai-skills runs the skill
+    /// and pai-tasks its task, neither knowing the turn.
     // ponytail: joined by time, so a trigger's run begun in that minute
     // would be taken for the turn's; carry the request in `skills/tasks`
     // if that is ever seen.
@@ -832,7 +832,7 @@ impl Timeline {
         }
     }
 
-    /// A line from lamp-peek's words socket (#9211, [`crate::words`]): a
+    /// A line from pai-peek's words socket (#9211, [`crate::words`]): a
     /// turn's exchange or a task's step with its words, as
     /// `{"topic":…,"message":…}`. Taken only with words on, and only when
     /// its message checks; anything else is dropped.

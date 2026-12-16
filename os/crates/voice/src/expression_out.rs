@@ -48,7 +48,7 @@ pub fn session_named(base: &str, n: u64) -> String {
 }
 
 /// `on` for the three to be published. Anything else: nothing.
-pub const ENVIRONMENT: &str = "LAMP_EXPRESSION_OUT";
+pub const ENVIRONMENT: &str = "PAI_EXPRESSION_OUT";
 
 /// A state that has not changed is said again this often. The topics
 /// promise one every 100 ms.
@@ -651,7 +651,7 @@ impl ExpressionOut {
     /// this machine's boot identity can be had. Otherwise it is said once
     /// and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let made = Bus::from_environment().and_then(|bus| {
@@ -665,7 +665,7 @@ impl ExpressionOut {
         match made {
             Ok(out) => Some(out),
             Err(error) => {
-                eprintln!("lamp-voice: its timing is not published for expression: {error}");
+                eprintln!("pai-voice: its timing is not published for expression: {error}");
                 None
             }
         }
@@ -741,7 +741,7 @@ impl ExpressionOut {
             self.refused += 1;
             if self.refused.is_power_of_two() {
                 eprintln!(
-                    "lamp-voice: a timing message failed its own check ({} so far): {why:?}",
+                    "pai-voice: a timing message failed its own check ({} so far): {why:?}",
                     self.refused
                 );
             }
@@ -765,7 +765,7 @@ impl ExpressionOut {
             // What was gathered and not said is not to be said now.
             self.timing.piece = None;
             if let Err(why) = self.put_second(seen.now_us, &held) {
-                eprintln!("lamp-voice: a held turn could not be said: {why:?}");
+                eprintln!("pai-voice: a held turn could not be said: {why:?}");
             }
         }
         for said in self.timing.tick(seen) {

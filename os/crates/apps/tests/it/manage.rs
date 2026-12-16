@@ -79,8 +79,8 @@ fn rig(apps: &[(&str, bool)]) -> Rig {
     }
 }
 
-const A: &str = "lamp-app@alpha.service";
-const A_NET: &str = "lamp-app-net@alpha.service";
+const A: &str = "pai-app@alpha.service";
+const A_NET: &str = "pai-app-net@alpha.service";
 
 fn line(verb: &str, unit: &str) -> String {
     format!("/usr/bin/systemctl {verb} -- {unit}")
@@ -111,7 +111,7 @@ fn start_stops_the_other_variant_then_starts_and_forgets_the_stop() {
     assert_eq!(
         r.fx.calls,
         [
-            "systemctl set-property --runtime lampos-apps.slice CPUWeight=50 IOWeight=50 MemoryHigh=192M MemoryMax=256M TasksMax=128".to_owned(),
+            "systemctl set-property --runtime pai-apps.slice CPUWeight=50 IOWeight=50 MemoryHigh=192M MemoryMax=256M TasksMax=128".to_owned(),
             line("stop", A),
             line("reset-failed", A_NET),
             line("start", A_NET)
@@ -139,7 +139,7 @@ fn start_clears_the_failed_state_of_the_unit_just_before_starting_it() {
     r.fx.exits.push((reset.clone(), 1));
     r.fx.says.push((
         reset,
-        "Failed to reset failed state of unit lamp-app@alpha.service: Unit lamp-app@alpha.service not loaded.".into(),
+        "Failed to reset failed state of unit pai-app@alpha.service: Unit pai-app@alpha.service not loaded.".into(),
     ));
     start(&r.layout, &mut r.fx, "alpha").unwrap();
     assert_eq!(r.fx.calls.last(), Some(&line("start", A)));
@@ -202,10 +202,10 @@ fn start_all_starts_the_running_ones_only() {
     assert_eq!(
         r.fx.calls,
         [
-            "systemctl set-property --runtime lampos-apps.slice CPUWeight=50 IOWeight=50 MemoryHigh=192M MemoryMax=256M TasksMax=128"
+            "systemctl set-property --runtime pai-apps.slice CPUWeight=50 IOWeight=50 MemoryHigh=192M MemoryMax=256M TasksMax=128"
                 .to_owned(),
             line("start", A),
-            line("start", "lamp-app-net@beta.service")
+            line("start", "pai-app-net@beta.service")
         ]
     );
 }

@@ -97,7 +97,7 @@ fn an_injection_in_help_never_closes_its_quote() {
     assert!(
         app_help_answer(&raw, "en", &serde_json::json!({"app": "gym-coach"}))["error"].is_string()
     );
-    // Tidied as lamp-control tells it: one quote, opened and closed by us.
+    // Tidied as pai-control tells it: one quote, opened and closed by us.
     let tidied = pai_msgs::app_help::tidy(attack).unwrap();
     let helps = Installed(Mutex::new(vec![app("gym-coach", &[("en", &tidied)])]));
     let answer = app_help_answer(&helps, "en", &serde_json::json!({"app": "gym-coach"}));

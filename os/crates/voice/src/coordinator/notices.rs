@@ -22,7 +22,7 @@ pub(super) struct FailureNotices {
     /// asked through the say service ([`crate::say::Recordings`]).
     wifi_lost: std::result::Result<Arc<Recording>, Missing>,
     /// The recovery hotspot's line (#3743, #3020): played only when
-    /// `lamp-setup recover` asks for it through the say service.
+    /// `pai-setup recover` asks for it through the say service.
     wifi_recovering: std::result::Result<Arc<Recording>, Missing>,
     /// The signed-out recording remains part of the manifest and capability report.
     signed_out: std::result::Result<Arc<Recording>, Missing>,
@@ -372,7 +372,7 @@ pub(super) enum SpeechOrigin {
     /// is: unshown to the head, the room and the voice's state, on the ring.
     ComputerStream,
     /// A due timer's or reminder's clip from the speech cache, rung with no
-    /// link (`LAMP_OFFLINE_RINGS`, #8632): the lamp's own words, shown
+    /// link (`PAI_OFFLINE_RINGS`, #8632): the lamp's own words, shown
     /// speaking. Played whole, it completes the item as said.
     OfflineRing,
 }

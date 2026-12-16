@@ -2,7 +2,7 @@
 # by its tool alone: no trigger and no [ask], since a person asked. The head
 # comes down over the desk (#1011's reading pose) and the lamp takes a look;
 # the model sees the desk and, only if the thing is off to one side, calls
-# once more to turn toward it (toward, in lamp-body's reading pose). The
+# once more to turn toward it (toward, in pai-body's reading pose). The
 # eyes find faces only, so the aim is the model's look, never a search.
 needs = ["eyes", "voice", "light", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
@@ -35,7 +35,7 @@ look = true             # the camera's picture for the model: its grant is camer
 say = "Say in a few words whether you can see what they asked you to light, and stop. If it is off to the left or the right of the picture, call point_light once more with toward left or right, and only once. If it is not in the picture, say so and ask them to move it in front of you; never search for it."
 
 # Off to one side: the same pose, its base turned toward that side, a
-# quarter of the picture across (lamp-body turns 70% of it, as to a face
+# quarter of the picture across (pai-body turns 70% of it, as to a face
 # there). The later pose takes the place of the one above.
 [[do]]
 if_choice = ["left"]

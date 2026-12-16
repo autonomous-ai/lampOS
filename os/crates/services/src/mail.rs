@@ -2761,7 +2761,7 @@ pub async fn read_mail<S: AsyncRead + AsyncWrite + Unpin>(
 /// A Gmail read's failure told the journal: the step and why, nothing of
 /// a mail ([`Imap`]'s `why`).
 pub(crate) fn read_failed((failure, why): (Failure, String)) -> Failure {
-    eprintln!("lamp-services: a Gmail read failed at {why}");
+    eprintln!("pai-services: a Gmail read failed at {why}");
     failure
 }
 
@@ -2880,7 +2880,7 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
 
 /// The whole of one draft's save up to APPEND's tagged OK, connecting
 /// and TLS included: well inside the 20 s the voice waits for a services
-/// call (`lamp-voice`'s `services::DEADLINE`, its test holding this at
+/// call (`pai-voice`'s `services::DEADLINE`, its test holding this at
 /// least 3 s under it), so a draft saved is never told the person as
 /// unavailable (Reviewer-two on #5982: 5 s TCP, 5 s TLS, 20 s exchange and
 /// 2 s LOGOUT could end past it).

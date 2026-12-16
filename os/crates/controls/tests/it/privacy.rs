@@ -828,7 +828,7 @@ fn health_says_the_switch_open_or_closed_and_whether_it_has_moved() {
 }
 
 /// #2143: Controls sends the switch's own item on `diagnostics`, beside its
-/// own report, where lamp-health reads it: from the legacy loop and from the
+/// own report, where pai-health reads it: from the legacy loop and from the
 /// touch loop, the product's.
 #[test]
 fn controls_says_the_switch_on_diagnostics_beside_its_own_report() {

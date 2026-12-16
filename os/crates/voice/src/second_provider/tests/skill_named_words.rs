@@ -222,7 +222,7 @@ fn photo_booth_by_name_runs_once_when_the_model_calls_it_too() {
 }
 
 /// Twelve's P1 1 and the Reviewer-lead's P2 on #6782: with the Policy
-/// holding the turn (`LAMP_POLICY_HOLDS_ACTIONS`), a line that names a
+/// holding the turn (`PAI_POLICY_HOLDS_ACTIONS`), a line that names a
 /// skill runs nothing, no chat is asked, and the turn ends held, as a
 /// model's held call ends it. With the Policy letting it run, it runs once.
 #[test]
@@ -258,7 +258,7 @@ fn the_policys_hold_runs_nothing_for_a_skill_named() {
 }
 
 /// Twelve's P1 2 on #6782: a skill run by its name whose answer asks for a
-/// look (`"look": true`, lamp-skills' `told` for a skill's `look` step)
+/// look (`"look": true`, pai-skills' `told` for a skill's `look` step)
 /// has its look asked of the coordinator, as after a model's call, and the
 /// lamp says it will look; no chat is asked before the picture.
 #[test]
@@ -329,7 +329,7 @@ fn a_wait_beside_a_skills_name_goes_to_the_model() {
 
 /// Thirteen's line 1 on #6782's row (lamp-c0a4, 13:18): "Hey, Lamp.
 /// Dance.", the speech to text's own full stop after the name, goes down
-/// the name's wait (`LAMP_SECOND_NAME_CARRIES`, "only the lamp's name: its
+/// the name's wait (`PAI_SECOND_NAME_CARRIES`, "only the lamp's name: its
 /// answer waits … for the line after it", then "no line came after its
 /// name: answered as a call"). The words that wait answers are read for a
 /// skill's name all the same, so an installed skill that takes nothing
@@ -414,7 +414,7 @@ async fn a_skill_named_on_the_names_wait_runs_in_code() {
 
 /// A skills folder of the test's own, with the pushed `photo-booth` and the
 /// Store's `relaxing-music` in its tools file and their `asks` beside them,
-/// as lamp-skills writes them from each `skill.toml`'s `asks` (#6772).
+/// as pai-skills writes them from each `skill.toml`'s `asks` (#6772).
 fn asks_folder() -> std::path::PathBuf {
     asks_folder_with(json!({
         "photo_booth": ["take a photo", "take a picture"],
@@ -513,7 +513,7 @@ fn a_camera_question_is_not_an_ask() {
 }
 
 /// A skill's own ask said with the lamp's name, as the name's wait
-/// (`LAMP_SECOND_NAME_CARRIES`) answers it, as for its name (Thirteen's
+/// (`PAI_SECOND_NAME_CARRIES`) answers it, as for its name (Thirteen's
 /// line 1 on #6782's row): in one line, the speech to text's full stop
 /// after the name, with the coordinator's `Called` or without it, and as
 /// the line after a bare "Hey, Lamp.". Each calls the pushed photo booth in
@@ -1026,7 +1026,7 @@ async fn after_the_lamp_asks_a_vietnamese_yes_goes_to_the_model() {
     }
 }
 
-/// The first builder's answer 2 on #7249 (`LAMP_MADE_SKILL_ASKS`): words
+/// The first builder's answer 2 on #7249 (`PAI_MADE_SKILL_ASKS`): words
 /// two skills give, one made on the lamp ([`crate::skill_named::SHARED`]),
 /// run nothing in code, and the model is asked once, told the words and
 /// each skill by name, to say so: for the owner's line alone (the private
@@ -1070,7 +1070,7 @@ fn words_two_skills_give_run_neither_and_the_model_is_told_both() {
     }
 }
 
-/// lamp-9adf, 16 Nov 15:36 (`LAMP_MADE_SKILL_ASKS`): "Lamp, moon time."
+/// lamp-9adf, 16 Nov 15:36 (`PAI_MADE_SKILL_ASKS`): "Lamp, moon time."
 /// started its made skill in code, and the lamp said "Moon time is running
 /// now." first; the skill's own line came 20 s after the call. A made
 /// skill its heard words start, run now, that speaks its own words
@@ -1207,7 +1207,7 @@ fn brief_run() -> (String, Value) {
     )
 }
 
-/// The lead's live test, 19 Nov 09:06 to 09:07 (`LAMP_MADE_SKILL_ASKS`):
+/// The lead's live test, 19 Nov 09:06 to 09:07 (`PAI_MADE_SKILL_ASKS`):
 /// a made skill whose asks are "daily brief" was on, and "Hey Lamp, daily
 /// brief" and "daily brief", said after the lamp's words had asked
 /// something, were each answered by the model with `calls=none`: the line
@@ -1263,7 +1263,7 @@ async fn a_made_skills_words_run_it_after_a_question_that_names_it_not() {
 async fn a_made_skills_name_answers_a_question_of_the_lamps_made_skills() {
     let asked = |lamp: &str| vec![Message::user("my skills"), Message::assistant(lamp)];
     // The lamp's turn before ran a turn off, kept in the history
-    // (`LAMP_HISTORY_KEEPS_CALLS`, `kept_made`), and asked on in words that
+    // (`PAI_HISTORY_KEEPS_CALLS`, `kept_made`), and asked on in words that
     // name no skill.
     let turned = || {
         let call = net::ToolCall {
@@ -1318,7 +1318,7 @@ fn mail_run() -> (String, Value) {
 /// #8022: a line that calls the lamp by its name heard as another word
 /// ("Hey, Lynn. Mail check.", the lamp's name set off as speech to text
 /// wrote it on lamp-52e6) runs a made skill by its words past that word
-/// ([`past_the_name_heard_as`]), as `LAMP_MAKE_SKILL_ASKED`'s force reads a make; a
+/// ([`past_the_name_heard_as`]), as `PAI_MAKE_SKILL_ASKED`'s force reads a make; a
 /// question so opened still runs nothing.
 #[tokio::test]
 async fn a_made_skill_runs_past_the_lamps_name_heard_as_another_word() {

@@ -242,7 +242,7 @@ fn run(args: &[String]) -> Result<()> {
         }
         _ => {
             return Err(invalid(
-                "usage: lamp-memory-bench campaign-card POLICY APPROVAL CAMPAIGN MODE | preliminary-card POLICY APPROVAL CAMPAIGN MODE | validate-policy POLICY MODE | campaign-init POLICY APPROVAL NEW_CAMPAIGN MODE | campaign-speech POLICY APPROVAL CAMPAIGN FIXTURE SOURCE AUDIO MODE | campaign-run POLICY APPROVAL CAMPAIGN RUN_SPEC MODE | generate PERSONA NEW_DIRECTORY | validate DIRECTORY | verify-ledger DIRECTORY | score QUESTIONS_JSONL ANSWERS_JSONL | smoke ADAPTER ARM FULL_REVISION NEW_STATE_DIRECTORY",
+                "usage: pai-memory-bench campaign-card POLICY APPROVAL CAMPAIGN MODE | preliminary-card POLICY APPROVAL CAMPAIGN MODE | validate-policy POLICY MODE | campaign-init POLICY APPROVAL NEW_CAMPAIGN MODE | campaign-speech POLICY APPROVAL CAMPAIGN FIXTURE SOURCE AUDIO MODE | campaign-run POLICY APPROVAL CAMPAIGN RUN_SPEC MODE | generate PERSONA NEW_DIRECTORY | validate DIRECTORY | verify-ledger DIRECTORY | score QUESTIONS_JSONL ANSWERS_JSONL | smoke ADAPTER ARM FULL_REVISION NEW_STATE_DIRECTORY",
             ));
         }
     }
@@ -256,7 +256,7 @@ struct AnswerRow {
 }
 fn main() {
     if let Err(error) = run(&std::env::args().skip(1).collect::<Vec<_>>()) {
-        eprintln!("lamp-memory-bench: {error}");
+        eprintln!("pai-memory-bench: {error}");
         std::process::exit(1);
     }
 }

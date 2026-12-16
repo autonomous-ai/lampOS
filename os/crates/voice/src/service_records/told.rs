@@ -1,4 +1,4 @@
-//! Service records told (`LAMP_SERVICE_RECORDS_TOLD`, the connector
+//! Service records told (`PAI_SERVICE_RECORDS_TOLD`, the connector
 //! records plan, PR 1b): the owner's own spoken turns are told their recent
 //! service records, one line each, and `recall` searches them all, so "did
 //! you do it?" is answered from what happened, never from a guess.
@@ -17,7 +17,7 @@
 //!   status and when. Past [`NOTE_MOST`] or the bytes, reads and
 //!   cancels go first and a `done` write last ([`rank`]): on lamp-06c1 on
 //!   11 Nov newer reads and failures pushed a created event out, and the
-//!   lamp said nothing was saved. With `LAMP_SERVICE_REDO` on, each write
+//!   lamp said nothing was saved. With `PAI_SERVICE_REDO` on, each write
 //!   carries its record key and the note says to give it as `from_record`
 //!   ([`REDO_RULE`]): no key was ever shown, so a redo was never asked. A
 //!   `done` calendar create or move shows its `event_id` (the record's
@@ -39,14 +39,14 @@
 //!   «…» in the note and kept under `quoted` in recall, each with the
 //!   services' `DATA_NOTE`, every time it is shown.
 //!
-//! Acts only with `LAMP_SERVICE_RECORDS` on too; off, nothing is told and
+//! Acts only with `PAI_SERVICE_RECORDS` on too; off, nothing is told and
 //! recall is as it was.
 use super::{Record, Status, kept, whose};
 use serde_json::{Value, json};
 
-/// Only the exact value `on`, with `LAMP_SERVICE_RECORDS` on, on the second
+/// Only the exact value `on`, with `PAI_SERVICE_RECORDS` on, on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_TOLD";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_TOLD";
 
 /// The rule for the model, told with the records.
 pub const RULE: &str = "Your past service actions are listed with their status. Never claim something was done unless its record says done; never say you can't do something a record shows you did.";
@@ -56,12 +56,12 @@ pub const RULE: &str = "Your past service actions are listed with their status. 
 /// 10 PM tonight" got no call and a read-back the model made up, and the
 /// "yes" after it "It's moved", with no call: nothing was sent. The
 /// thread keeps the lamp's earlier read-backs and "done" lines in words
-/// but never their `service_write` calls (`LAMP_HISTORY_KEEPS_CALLS` keeps
+/// but never their `service_write` calls (`PAI_HISTORY_KEEPS_CALLS` keeps
 /// no call with arguments), and the records said those writes were done.
 pub const HISTORY_RULE: &str = "These are history only, never a write of this turn: any new send, change, move or cancel needs a service_write call now, and only what that call answers may be read back or said done.";
 /// What the model is told with the records when someone else may be here.
 pub const BRIEF: &str = "Someone else may be here: say only which service it was and how it went, never what it was about.";
-/// With `LAMP_SERVICE_REDO` on, told with the records in full.
+/// With `PAI_SERVICE_REDO` on, told with the records in full.
 pub const REDO_RULE: &str = "To redo a write listed here, call service_write with from_record set to its key, giving only what changed. To move or cancel an event already made, call service_write with action update_event (or delete_event) and the record's event_id, or from_record set to its key; a key is never an event_id.";
 /// The latest records told every time.
 pub const NOTE_SHOWN: usize = 5;
@@ -91,9 +91,9 @@ const SUBJECT_BYTES: usize = 48;
 const REASON_BYTES: usize = 64;
 
 /// Linked records told (the linked-service memory plan, slice 8): only the
-/// exact value `on`, beside this file's switch and `LAMP_SERVICE_RECORDS`,
+/// exact value `on`, beside this file's switch and `PAI_SERVICE_RECORDS`,
 /// on the second route.
-pub const LINKED_ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_LINKED_TOLD";
+pub const LINKED_ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_LINKED_TOLD";
 /// The most linked lines in the note, beside the connector records'.
 pub const LINKED_SHOWN: usize = 2;
 /// A linked line is told only when its record changed within this: a day.
@@ -116,7 +116,7 @@ mod linked_switch {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::LINKED_ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::LINKED_ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -196,7 +196,7 @@ mod switch {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -642,7 +642,7 @@ pub fn merge(person: &str, answer: &Value, now_ms: u64, forgets_before: u64) {
         .filter_map(|item| from_memory(person, item))
         .collect();
     // Linked records go to the note's own list, never the connector
-    // records' ledger (`LAMP_SERVICE_RECORDS_LINKED_TOLD`).
+    // records' ledger (`PAI_SERVICE_RECORDS_LINKED_TOLD`).
     if linked {
         let forgets = super::forgets();
         let changes: Vec<super::linked::Linked> = answer["records"]
@@ -921,12 +921,12 @@ pub fn load_ahead(person: &str) {
                     let count = answer["records"].as_array().map_or(0, Vec::len);
                     merge(&person, &answer, super::unix_ms(), forgets);
                     eprintln!(
-                        "lamp-voice: {count} service records of the owner's taken from the memory (LAMP_SERVICE_RECORDS_TOLD)"
+                        "pai-voice: {count} service records of the owner's taken from the memory (PAI_SERVICE_RECORDS_TOLD)"
                     );
                 }
                 None => {
                     eprintln!(
-                        "lamp-voice: the memory did not list the owner's service records; asked again at the next turn (LAMP_SERVICE_RECORDS_TOLD)"
+                        "pai-voice: the memory did not list the owner's service records; asked again at the next turn (PAI_SERVICE_RECORDS_TOLD)"
                     );
                     if let Ok(mut asked) = ASKED.lock() {
                         asked.remove(&person);

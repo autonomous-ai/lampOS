@@ -1,5 +1,5 @@
 //! An uploaded skill's keys, given in the owner's app
-//! (`LAMP_SKILL_SECRETS`, off unless `on`, on in the product; the first
+//! (`PAI_SKILL_SECRETS`, off unless `on`, on in the product; the first
 //! builder's ruling, 12 Nov 19:44 on #6059). Three kinds, over the lamp's
 //! own account channel as `skills.upload` and `skills.list`, each answered
 //! inline:
@@ -8,7 +8,7 @@
 //! - `skills.secret_set` `{"skill","name","value"}`: the same, after.
 //! - `skills.secret_unset` `{"skill","name"}`: the same, after.
 //!
-//! `lamp-cloud` keeps nothing: each goes to root's `lamp-services` on its
+//! `pai-cloud` keeps nothing: each goes to root's `pai-services` on its
 //! admin socket ([`pai_services::skill_secrets`]), which keeps the values
 //! beside the services' tokens. A value is in that one line and nowhere
 //! else: never a reply, an error, a journal line or a `Debug`. A skill the
@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// `on`, beside `LAMP_CLOUD`, takes [`KINDS`].
+/// `on`, beside `PAI_CLOUD`, takes [`KINDS`].
 pub const ENVIRONMENT: &str = pai_services::skill_secrets::ENVIRONMENT;
 /// The kinds, in `can`'s order.
 pub const KINDS: [&str; 3] = ["skills.secrets", "skills.secret_set", "skills.secret_unset"];
@@ -26,22 +26,22 @@ pub const KINDS: [&str; 3] = ["skills.secrets", "skills.secret_set", "skills.sec
 /// read or written.
 pub const WAIT: Duration = Duration::from_secs(5);
 
-/// Whether the switch is on: both `LAMP_CLOUD` and [`ENVIRONMENT`] are `on`.
+/// Whether the switch is on: both `PAI_CLOUD` and [`ENVIRONMENT`] are `on`.
 pub fn gates(cloud: Option<&str>, secrets: Option<&str>) -> bool {
     cloud == Some("on") && secrets == Some("on")
 }
 
-/// `lamp-services`' admin socket, with the switch; none without it.
+/// `pai-services`' admin socket, with the switch; none without it.
 pub fn product() -> Option<PathBuf> {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
     .then(|| PathBuf::from(crate::services::ADMIN_SOCKET))
 }
 
 /// The admin socket's line for the app's `kind` and `data`: its fields
-/// passed as they are, never added to, for lamp-services to check whole.
+/// passed as they are, never added to, for pai-services to check whole.
 pub fn line(kind: &str, data: &Value) -> Result<Value, String> {
     use pai_services::skill_secrets as kept;
     let op = match kind {
@@ -63,7 +63,7 @@ pub fn line(kind: &str, data: &Value) -> Result<Value, String> {
     Ok(Value::Object(line))
 }
 
-/// One of [`KINDS`] answered through `socket`: lamp-services' view, names
+/// One of [`KINDS`] answered through `socket`: pai-services' view, names
 /// only, or its refusal's words.
 pub fn answer(socket: &Path, kind: &str, data: &Value) -> Result<Value, String> {
     let line = line(kind, data)?;
@@ -86,12 +86,12 @@ pub fn answer(socket: &Path, kind: &str, data: &Value) -> Result<Value, String> 
 }
 
 /// A skill the app removed: its keys dropped. Its failure is journaled,
-/// never the removal's (lamp-services also drops a gone skill's keys at
+/// never the removal's (pai-services also drops a gone skill's keys at
 /// its next ask).
 pub fn dropped(socket: &Path, skill: &str) {
     let line = json!({"op": pai_services::skill_secrets::DROP_OP, "skill": skill});
     if let Err(why) = crate::services::ask(socket, &line, WAIT) {
-        eprintln!("lamp-cloud: skill {skill}'s keys not dropped: {why}");
+        eprintln!("pai-cloud: skill {skill}'s keys not dropped: {why}");
     }
 }
 
@@ -101,7 +101,7 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
 
-    /// lamp-services' stand-in: the line it was sent, and `reply`.
+    /// pai-services' stand-in: the line it was sent, and `reply`.
     fn admin(reply: Value) -> (tempfile::TempDir, PathBuf, std::thread::JoinHandle<String>) {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("admin.sock");

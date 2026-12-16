@@ -528,14 +528,11 @@ fn a_link_or_another_schema_is_never_read() {
 
 #[test]
 fn the_root_is_the_wrappers_state_unless_set() {
-    assert_eq!(
-        roots(None),
-        [PathBuf::from("/var/lib/lampos-openclaw/state")]
-    );
+    assert_eq!(roots(None), [PathBuf::from("/var/lib/pai-openclaw/state")]);
     assert_eq!(roots(Some("/s")), [PathBuf::from("/s")]);
     assert_eq!(
         roots(Some("rel")),
-        [PathBuf::from("/var/lib/lampos-openclaw/state")]
+        [PathBuf::from("/var/lib/pai-openclaw/state")]
     );
     // A later root is read when the first has no such session.
     let lamp = Lamp::with("");
@@ -844,7 +841,7 @@ fn a_work_record_gets_its_step_and_the_bus_the_whole_step() {
         "{said}"
     );
     // #9211: the bus gets each step with no words; the words go to
-    // lamp-peek's words socket alone, whole.
+    // pai-peek's words socket alone, whole.
     let bare: Vec<TaskStep> = steps.iter().map(TaskStep::without_words).collect();
     assert_eq!(published, bare);
     assert!(
@@ -910,7 +907,7 @@ fn a_reply_is_the_whole_answer_up_to_4_kb() {
 /// every event in the fixture.
 const SENT: u64 = 1_794_812_450_000;
 
-/// The lamp's state with lamp-tasks' kept session on OpenClaw's gateway
+/// The lamp's state with pai-tasks' kept session on OpenClaw's gateway
 /// (`agent:main:lamp`, id `k1`) beside Harness's, and a reader whose direct
 /// session's turns are `runs`, by agent id, as a test sets them.
 fn direct_lamp() -> (
@@ -1063,7 +1060,7 @@ fn overlapping_direct_runs_take_no_event_without_a_run_id() {
     assert!(reader.tick(&tasks, 2 * EVERY_MS, WALL).is_empty());
 }
 
-/// #9211: steps are read only while lamp-peek
+/// #9211: steps are read only while pai-peek
 /// runs in monitor mode (`peek/monitor`, #10152), read again at each tick;
 /// off, every task is let go and nothing is read or published, prompts
 /// neither.

@@ -4,7 +4,7 @@
 use crate::{entry::entry_ok, name};
 
 /// The door's plain grants (`crates/control/src/protocol.rs`, `PLAIN_WIRE`),
-/// copied because lamp-control is a server, not a dependency; a test reads
+/// copied because pai-control is a server, not a dependency; a test reads
 /// that file and fails on a drift. `net` and `logs` are top-level booleans of
 /// the manifest, not grants, and a service grant is not allowed in v1.
 pub const DOOR_GRANTS: &[&str] = &[

@@ -57,7 +57,7 @@ pub enum NoticeKind {
     WifiLost,
     /// The saved network gone 90 s, and setup's hotspot opened for the app
     /// to set it again (#3020, #3743): said once a
-    /// loss, by `lamp-setup recover`. An older voice refuses a manifest
+    /// loss, by `pai-setup recover`. An older voice refuses a manifest
     /// that lists it, so it ships only after a build that knows it.
     WifiRecovering,
     /// Retained so existing signed-out recordings can be read from the manifest.

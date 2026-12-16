@@ -1,5 +1,5 @@
 //! An app pushed from the owner's own paired computer (docs/apps.md, "An app
-//! from your own computer"): asked by lamp-control alone, with no owner's yes,
+//! from your own computer"): asked by pai-control alone, with no owner's yes,
 //! marked with the computer, replaced by the same computer's push, never by
 //! the Store, and removed by that computer.
 use pai_apps::ask::{Parts, answer, answer_door};
@@ -60,7 +60,7 @@ fn rig() -> Rig {
     }
 }
 
-/// A staged package of `tag`'s bytes: the path lamp-control names.
+/// A staged package of `tag`'s bytes: the path pai-control names.
 fn staged(r: &Rig, tag: &str) -> String {
     let path = r.layout.staging.join(format!("pushed-{tag}.tar"));
     std::fs::write(&path, tag.as_bytes()).unwrap();
@@ -101,14 +101,10 @@ fn only_lamp_control_asks_the_doors_verbs() {
         !door_ok(61_234, 1000, &cg(CONTROL)),
         "a dynamic user is no door"
     );
-    for other in [
-        CLOUD,
-        VOICE,
-        "/lampos.slice/lampos-apps.slice/lamp-app@a.service",
-    ] {
+    for other in [CLOUD, VOICE, "/pai.slice/pai-apps.slice/pai-app@a.service"] {
         assert!(!is_the_door(&cg(other)), "{other}");
     }
-    // lamp-control stays no asker of the Store's verbs.
+    // pai-control stays no asker of the Store's verbs.
     assert!(!is_an_asker(&cg(CONTROL)));
 }
 
@@ -124,7 +120,7 @@ fn a_paired_computers_push_installs_and_runs_with_no_yes_marked_with_the_compute
     assert!(
         r.fx.calls
             .iter()
-            .any(|call| call.contains("restart") && call.contains("lamp-app@gym-coach.service")),
+            .any(|call| call.contains("restart") && call.contains("pai-app@gym-coach.service")),
         "{:?}",
         r.fx.calls
     );
@@ -205,7 +201,7 @@ fn a_revoked_computers_pushed_apps_stop_and_stay_stopped_and_no_other_app_is_tou
     assert!(
         r.fx.calls
             .iter()
-            .any(|call| call.contains("stop") && call.contains("lamp-app@gym-coach.service")),
+            .any(|call| call.contains("stop") && call.contains("pai-app@gym-coach.service")),
         "{:?}",
         r.fx.calls
     );
@@ -403,7 +399,7 @@ fn a_remove_by_its_computer_removes_and_another_computers_is_refused() {
 fn the_door_and_the_owners_verbs_are_never_crossed_and_off_refuses_all() {
     let mut r = rig();
     let reader = StubReader::new(package("0.1.0"));
-    // The Store's verbs from lamp-control, and the door's from lamp-cloud.
+    // The Store's verbs from pai-control, and the door's from pai-cloud.
     for line in [json!({"install": {"path": "/x"}}), json!({"list": {}})] {
         assert!(
             door(&mut r, &reader, &line)["refused"].is_string(),

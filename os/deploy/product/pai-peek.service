@@ -1,0 +1,76 @@
+# lampOS peek as the owner's dev monitor (lampOS/docs/peek.md, "Monitor mode", #5883). The product unit
+# (lampOS/docs/install.md): installed and enabled on every lamp, and off unless the owner's dev monitor in
+# the app (`monitor.set`, through root's `pai-setup change`) writes
+#   [Service]
+#   Environment=PAI_PEEK=monitor
+# as /etc/systemd/system/pai-peek.service.d/monitor.conf and restarts it. Off, it says so and exits 0 with
+# nothing listening and no admin socket. Off the app stops it before it answers, and the reset wipes the
+# drop-in. On: http://lamp-xxxx.local/ on port 80, to the local network only, by one-time links from the
+# app (pai-cloud asks the admin socket for a code).
+[Unit]
+Description=lampOS peek (the owner's dev monitor)
+# Outside pai.target, as on an office lamp: while setup runs, its hotspot page has port 80, and a reset
+# started in place stops this unit and never starts it again before the next boot (setup/src/reset.rs
+# WRITERS). No Conflicts= with pai-setup (the reviewer on #2259).
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-setup.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+# The journal, for each unit's last error line.
+SupplementaryGroups=systemd-journal
+Slice=pai-parts.slice
+Nice=10
+Environment=PAI_BUS_ROOT=/run/pai-bus
+# Its admin socket, where pai-cloud asks for a one-time code: /run/pai-peek/admin.sock, lampos and
+# root only.
+# In monitor mode its flag, monitor, and words socket, words.sock, too (#9211): the voice (root) and
+# pai-tasks (lampos) only look at the flag and hand words to the socket, so 0700 is enough. systemd
+# removes the folder whenever the unit stops, so the flag never outlives monitor mode.
+RuntimeDirectory=pai-peek
+RuntimeDirectoryMode=0700
+# The turns it keeps in monitor mode (#9211): /var/lib/pai-peek/turns.jsonl (0600, made by pai-peek), 7
+# days and 32 MB at most, lampos and root only, words only of the turns the lamp answered. Root's helper
+# removes it at the owner's Off once this unit stopped; pai-peek removes it at any other start.
+# ProtectSystem=strict leaves a StateDirectory= writable, so it needs no ReadWritePaths=. The reset plan
+# wipes the folder.
+StateDirectory=pai-peek
+StateDirectoryMode=0700
+# Started without the monitor drop-in, the unit itself removes the kept turns first, even if pai-peek then
+# fails to start (the first builder's condition on #9211); root's helper removes them at the owner's Off.
+# The `-`: a failed rm never blocks a start.
+ExecStartPre=-/bin/sh -c 'test "$${PAI_PEEK-$$LAMP_PEEK}" = monitor || /bin/rm -f "$$STATE_DIRECTORY/turns.jsonl" "$$STATE_DIRECTORY/turns.jsonl.new"'
+# Port 80 and nothing else: the one capability it is given.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/peek/current/pai-peek
+Restart=on-failure
+RestartSec=5s
+# A stop ends every open page stream at once and exits within 1 s
+# (serve::STOP_WITHIN); never longer than the owner's Off may take (#6401).
+TimeoutStopSec=2s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-peek
+NoNewPrivileges=yes
+# It reads: the whole system is read-only to it, but for the bus root, where each reader of an event topic
+# binds its subscriber socket, and its own folders above.
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# AF_NETLINK: glibc's getifaddrs reads the interface list over a netlink socket, and the monitor's gate
+# reads the subnet of the interface a request came to from it (#7208). Without it getifaddrs fails, no
+# prefix is found, and a peer on the lamp's own subnet outside RFC1918 is refused (#7456).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

@@ -30,3 +30,16 @@ Chi phí ghép lịch sử trên máy tính được đo riêng với thời gia
 Mục tiêu thử nghiệm phát triển theo cặp: trung vị từ đầu vào đến văn bản trả lời
 đầu tiên không tăng quá 10%, đồng thời báo cáo p90. Chưa xác minh độ trễ âm thanh
 trên đèn hoặc mức cải thiện chất lượng câu trả lời.
+
+## Tên dùng trong cấu hình mới
+
+`pai-voice` dùng `PAI_CLOCK` cho dòng thời gian và `pai-gemini` cho kết nối
+với nhà cung cấp. `PAI_CONVERSATION_ROOM_LINES_TOLD` cho phép đưa lời trong
+phòng vào ngữ cảnh. `PAI_CONVERSATION_LAMP_LINES_TOLD` áp dụng cho lời đèn
+tự nói. `PAI_LAMP_LINES_OWNER` gắn lời đó với người nhận.
+
+`PAI_CONVERSATION_SUMMARY` bật bản tóm tắt. `PAI_HISTORY_AFTER_NOTE` tránh
+kể lại các lượt đã có trong bản tóm tắt. Nếu đặt `PAI_THREAD_FILE` hoặc
+`--thread-file`, dịch vụ có thể đọc lại lịch sử ngắn khi khởi động lại.
+Đặt lại đèn sẽ xóa thư mục `/run/pai-voice`. Tệp lịch sử không lưu phần
+mở rộng 4 KiB của lượt chat gần nhất.

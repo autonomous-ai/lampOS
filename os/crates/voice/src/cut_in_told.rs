@@ -1,5 +1,5 @@
 //! A spoken cut-in, told to the model (#828, the first builder at 03:15 on
-//! 19 October), off unless `LAMP_CUT_IN_TOLD=on`.
+//! 19 October), off unless `PAI_CUT_IN_TOLD=on`.
 //!
 //! A touch or the stop button that stops the lamp tells the model that
 //! what it was saying is over (always,
@@ -34,7 +34,7 @@
 //! hold for this reply, and gives one example, and the second route tells
 //! it last among its notes, right before the person's words
 //! (`second_provider::spoken`). A plain "stop" or "enough" over the second
-//! route's answer never reaches the model with `LAMP_SPOKEN_STOP_ENDS`
+//! route's answer never reaches the model with `PAI_SPOKEN_STOP_ENDS`
 //! (`crate::spoken_stop`); "wait", "pause" and "hold on" still do, so the
 //! note keeps the stop.
 //!
@@ -45,7 +45,7 @@
 //! cut-in note of its own, knows where it stopped. The Live route's history is Gemini's own, which keeps this note.
 
 /// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_CUT_IN_TOLD";
+pub const ENVIRONMENT: &str = "PAI_CUT_IN_TOLD";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--cut-in-told";
 
@@ -105,7 +105,7 @@ fn cut_here_when(on: bool, cut: bool) -> Option<&'static str> {
 
 /// The worker's flags for the switch, from the coordinator's environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref())
+    arguments(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

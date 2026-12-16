@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const DEFAULT_SOCKET: &str = "/run/lampos-schedule/call.sock";
+pub const DEFAULT_SOCKET: &str = "/run/pai-schedule/call.sock";
 /// The tool [`with_move`] adds, after the six [`NAMES`].
 pub const MOVE: &str = "move_reminder";
 
@@ -89,7 +89,7 @@ pub const LIST_ASKED: &str = list_asked!();
 pub const LIST_SAID: &str = list_said!();
 /// `list_reminders`' description before a question in any wording or
 /// language, even one heard a word short, was named in it (#7987): kept for
-/// the old arm of `lamp-voice probe-reminders`.
+/// the old arm of `pai-voice probe-reminders`.
 pub const LIST_DESCRIBED_BEFORE: &str =
     concat!(list_before!(), " ", list_asked_before!(), " ", list_said!());
 /// `list_reminders`' description.
@@ -123,14 +123,14 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || name == MOVE
 }
 
-/// `on` only (#8182), read by lamp-voice alone (lamp-actions always asks): a
+/// `on` only (#8182), read by pai-voice alone (pai-actions always asks): a
 /// timer or a reminder whose length or time the person's words did not give
 /// is never guessed. Off unless set.
-pub const ASKS_HOW_LONG_SWITCH: &str = "LAMP_TIMER_ASKS_HOW_LONG";
+pub const ASKS_HOW_LONG_SWITCH: &str = "PAI_TIMER_ASKS_HOW_LONG";
 
 /// Whether [`ASKS_HOW_LONG_SWITCH`] is `on` in this process's environment.
 pub fn asks_how_long_from_environment() -> bool {
-    std::env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
+    pai_env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
 }
 
 /// The existing provider's small Schema vocabulary. Runtime validation below
@@ -157,7 +157,7 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// `set_timer`'s description with [`ASKS_HOW_LONG_SWITCH`] on: off's, and
 /// to ask for a length the words did not give. When it asks what a timer is
 /// for, its words are fixed and name the timer, so the voice's reply lends
-/// the asked line's length (`reminders::asked_gave_when` in lamp-voice; the
+/// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
 const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.";
 
@@ -247,7 +247,7 @@ pub struct Caller {
     pub setter: Option<String>,
     /// The line sees and changes every item, as the app's own calls do, and
     /// what it sets is everyone's: the voice's private room
-    /// (`LAMP_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    /// (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
     #[serde(default)]
     pub everyone: bool,
 }
@@ -289,7 +289,7 @@ impl Adapter {
 
     /// The same adapter, giving one call `deadline` instead of [`DEADLINE`]:
     /// for a host test against a real Schedule service on a loaded machine,
-    /// where one durable commit can take past 1250 ms (lamp-voice's push
+    /// where one durable commit can take past 1250 ms (pai-voice's push
     /// runs on 29 Oct). Never used on a lamp.
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
@@ -310,11 +310,11 @@ impl Adapter {
     }
 
     pub fn from_environment() -> io::Result<Option<Self>> {
-        let switch = std::env::var_os("LAMP_SCHEDULE_TOOLS");
+        let switch = pai_env::var_os("PAI_SCHEDULE_TOOLS");
         if switch.as_deref() != Some(OsStr::new("on")) {
             return Ok(None);
         }
-        let socket = std::env::var_os("LAMP_SCHEDULE_SOCKET");
+        let socket = pai_env::var_os("PAI_SCHEDULE_SOCKET");
         Self::configured(switch.as_deref(), socket.as_deref().map(Path::new))
     }
 
@@ -1693,7 +1693,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
+    /// `PAI_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
     /// how long?" and `set_reminder` "What time?" when the words gave none,
     /// and never to choose one; off, the catalog is as it was, byte for byte.
     #[test]

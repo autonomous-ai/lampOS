@@ -1,6 +1,6 @@
 //! Recorded sequences of the inputs, replayed into [`World`], each with the
 //! snapshot the moment should give; and the bus's own messages and notices,
-//! taken as lamp-world takes them ([`read::feed`], [`read::look`]).
+//! taken as pai-world takes them ([`read::feed`], [`read::look`]).
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
@@ -688,7 +688,7 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
 }
 
 /// No input's words reach the snapshot: every heard, said and spoken line
-/// carries a canary, and none of it is in what lamp-world would publish.
+/// carries a canary, and none of it is in what pai-world would publish.
 #[test]
 fn no_words_of_any_line_reach_the_snapshot() {
     const CANARY: &str = "zebra-canary-words";

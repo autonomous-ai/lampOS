@@ -4,14 +4,14 @@
 //! network namespace of its own with only `lo`
 //! (`pai_update::hermes_install::wrapper_text`). No address outside it
 //! resolves or connects. Its two ways out are files its namespace script
-//! shows read-only: lamp-control's `control.sock`, and [`MODEL_SOCKET`],
-//! this module's bridge to lamp-cloud's model forwarder.
+//! shows read-only: pai-control's `control.sock`, and [`MODEL_SOCKET`],
+//! this module's bridge to pai-cloud's model forwarder.
 //!
-//! - **The bridge** ([`Bridge`], outside, in `lamp-tasks serve`):
-//!   [`MODEL_SOCKET`], made as lamp-tasks' other
+//! - **The bridge** ([`Bridge`], outside, in `pai-tasks serve`):
+//!   [`MODEL_SOCKET`], made as pai-tasks' other
 //!   sockets are (0600 in its 0700 runtime folder, `runtime::bind`), each
-//!   connection piped to lamp-cloud's forwarder on TCP [`FORWARDER`].
-//! - **The relay** ([`relay_main`], `lamp-tasks net-relay`, inside the
+//!   connection piped to pai-cloud's forwarder on TCP [`FORWARDER`].
+//! - **The relay** ([`relay_main`], `pai-tasks net-relay`, inside the
 //!   run's namespace, started by its namespace script before Hermes):
 //!   TCP `127.0.0.1:7741`, where Hermes's model calls go, each connection
 //!   piped to [`MODEL_SOCKET`].
@@ -23,7 +23,7 @@
 //! a body or a header (the forwarder's token travels in one) is ever
 //! logged; the few lines said are fixed text.
 //!
-//! Neither gives a run more than its own uid already has: lamp-cloud's
+//! Neither gives a run more than its own uid already has: pai-cloud's
 //! forwarder answers any local caller on `127.0.0.1:7741`, and only with
 //! its own token.
 use std::io::{self, Read, Write};
@@ -34,15 +34,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// The bridge's socket, in lamp-tasks' runtime folder (`lampos`'s, 0700),
+/// The bridge's socket, in pai-tasks' runtime folder (`lampos`'s, 0700),
 /// 0600: what a skill run's namespace script shows it, read-only
 /// (`pai_update::hermes_install::MODEL_SOCKET`).
-pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
-/// lamp-cloud's model forwarder (`pai_cloud::hermes_llm::PORT`), where
+pub const MODEL_SOCKET: &str = "/run/pai-tasks/model.sock";
+/// pai-cloud's model forwarder (`pai_cloud::hermes_llm::PORT`), where
 /// the bridge pipes each connection.
 pub const FORWARDER: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 7741);
-/// The most connections piped at once, each way: lamp-cloud's forwarder
+/// The most connections piped at once, each way: pai-cloud's forwarder
 /// runs as many requests at once (`hermes_llm::AT_ONCE`).
 pub const MOST_PIPES: usize = 4;
 /// How long reaching the other side may take.
@@ -223,7 +223,7 @@ pub(crate) fn serve(
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => {
                 say(&format!(
-                    "[lamp-tasks] {name}: a connection was not accepted"
+                    "[pai-tasks] {name}: a connection was not accepted"
                 ));
                 std::thread::sleep(ACCEPT_TICK);
                 continue;
@@ -232,7 +232,7 @@ pub(crate) fn serve(
         if open.fetch_add(1, Ordering::AcqRel) >= bounds.most {
             open.fetch_sub(1, Ordering::AcqRel);
             say(&format!(
-                "[lamp-tasks] {name}: closed a connection past the most at once"
+                "[pai-tasks] {name}: closed a connection past the most at once"
             ));
             stream.end(Shutdown::Both);
             continue;
@@ -248,7 +248,7 @@ pub(crate) fn serve(
                     Ok(other) => pipe(stream, other, bounds),
                     Err(_) => {
                         say2(&format!(
-                            "[lamp-tasks] {name}: the other side did not answer"
+                            "[pai-tasks] {name}: the other side did not answer"
                         ));
                         stream.end(Shutdown::Both);
                     }
@@ -279,7 +279,7 @@ pub struct Bridge {
 
 impl Bridge {
     /// The lamp's: [`MODEL_SOCKET`] to [`FORWARDER`], [`Bounds::LAMP`],
-    /// said on lamp-tasks' journal.
+    /// said on pai-tasks' journal.
     pub fn lamp() -> Self {
         Self {
             socket: PathBuf::from(MODEL_SOCKET),
@@ -351,7 +351,7 @@ pub struct RelayArgs {
 /// relay): a loopback address and absolute socket paths, each once,
 /// nothing else.
 pub fn relay_args(args: &[String]) -> Result<RelayArgs, String> {
-    let usage = "usage: lamp-tasks net-relay [--listen 127.0.0.1:PORT --to /ABS/SOCKET] [--egress /ABS/SOCKET]";
+    let usage = "usage: pai-tasks net-relay [--listen 127.0.0.1:PORT --to /ABS/SOCKET] [--egress /ABS/SOCKET]";
     let (mut listen, mut to, mut egress) = (None, None, None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -389,7 +389,7 @@ pub fn relay_args(args: &[String]) -> Result<RelayArgs, String> {
     Ok(RelayArgs { model, egress })
 }
 
-/// `lamp-tasks net-relay`: listens (with `--egress`, also the proxy and
+/// `pai-tasks net-relay`: listens (with `--egress`, also the proxy and
 /// the name server, [`crate::egress::Inside`]: one not bound, no
 /// [`READY`]), prints [`READY`], puts `/dev/null` over its output (so the
 /// namespace script's `$(...)` ends), and relays until it is killed (the
@@ -705,7 +705,7 @@ mod tests {
             |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
         assert_eq!(
             relay_args(&args(
-                "--listen 127.0.0.1:7741 --to /run/lampos-tasks/model.sock"
+                "--listen 127.0.0.1:7741 --to /run/pai-tasks/model.sock"
             )),
             Ok(RelayArgs {
                 model: Some((FORWARDER, PathBuf::from(MODEL_SOCKET))),
@@ -722,11 +722,11 @@ mod tests {
         );
         assert_eq!(
             relay_args(&args(
-                "--listen 127.0.0.1:7741 --to /run/lampos-tasks/model.sock \
-                 --egress /run/lampos-tasks/egress/make-a.sock"
+                "--listen 127.0.0.1:7741 --to /run/pai-tasks/model.sock \
+                 --egress /run/pai-tasks/egress/make-a.sock"
             ))
             .map(|got| got.egress),
-            Ok(Some(PathBuf::from("/run/lampos-tasks/egress/make-a.sock")))
+            Ok(Some(PathBuf::from("/run/pai-tasks/egress/make-a.sock")))
         );
         for bad in [
             "",
@@ -751,10 +751,10 @@ mod tests {
     #[test]
     fn the_lamps_bridge_is_its_socket_to_the_forwarder() {
         let bridge = Bridge::lamp();
-        assert_eq!(bridge.socket, Path::new("/run/lampos-tasks/model.sock"));
+        assert_eq!(bridge.socket, Path::new("/run/pai-tasks/model.sock"));
         assert_eq!(bridge.to.to_string(), "127.0.0.1:7741");
         assert_eq!(bridge.bounds.most, 4);
-        // The same folder as lamp-tasks' other sockets.
+        // The same folder as pai-tasks' other sockets.
         assert_eq!(
             Path::new(MODEL_SOCKET).parent(),
             Path::new(crate::skill_task::HAND_OVER_SOCKET).parent()

@@ -15,7 +15,7 @@
 //! through a link, at most [`MOST_FRAME_BYTES`], a whole sequential JPEG
 //! whose header says the width and height its message says, and still the
 //! frame its message named (written no later than [`WRITTEN_BY_US`] after
-//! the message was said). These are lamp-control's checks for its fast stream
+//! the message was said). These are pai-control's checks for its fast stream
 //! (`pai_control::camera_topic`) and the voice's for a look's picture.
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
@@ -25,7 +25,7 @@
 //! already. Scaling each frame to 320 across (libjpeg-turbo's 1/4 decode in
 //! the DCT and an encode again, p50 2.2 to 2.5 ms a frame on the builders'
 //! M1 Max, `docs/verification/eyes-sight-gone-20261215/`) was the first
-//! design and is not done: halving each frame in lamp-control cost 41.5% of
+//! design and is not done: halving each frame in pai-control cost 41.5% of
 //! a lamp core against 7.0% passed through (#10547's lamp check), about
 //! 15 ms a frame, some 5 times the Mac's time. By that ratio the bridge's
 //! scaling would have cost about 5 to 6 points of a lamp core at its 5
@@ -46,14 +46,14 @@ use std::{
 
 /// The eyes' folder for `camera/image`'s file, under the lamp's `/run`
 /// (`pai_eyes::camera_image::PATH`'s): made by the product's tmpfiles
-/// (`lampos.conf`), `lampos`'s, 0700.
-pub const FOLDER: &str = "lampos-eyes-image";
+/// (`pai.conf`), `lampos`'s, 0700.
+pub const FOLDER: &str = "pai-eyes-image";
 /// The one file in it a `camera/image` message may name.
 pub const FILE: &str = "camera.jpg";
 /// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// A frame captured longer ago than this when it is handled is stale, as
-/// lamp-control's fast stream and the voice's look judge it.
+/// pai-control's fast stream and the voice's look judge it.
 pub const FRESH: Duration = Duration::from_secs(1);
 /// How much later than its message's wall time (`at_unix_ms`, whole
 /// milliseconds) a frame's file may have been written: that millisecond's
@@ -61,9 +61,9 @@ pub const FRESH: Duration = Duration::from_secs(1);
 /// only then say it; a file written later is the next frame, taken with its
 /// own message.
 pub const WRITTEN_BY_US: u64 = 1_000;
-/// The largest frame read: lamp-control's (`camera::CAMERA_FRAME_MAX`).
+/// The largest frame read: pai-control's (`camera::CAMERA_FRAME_MAX`).
 pub const MOST_FRAME_BYTES: usize = 512 * 1024;
-/// The largest side of a frame read (lamp-control's
+/// The largest side of a frame read (pai-control's
 /// `camera_topic::MOST_SIDE`): none of the camera's is near it.
 pub const MOST_SIDE: u32 = 4_096;
 
@@ -104,7 +104,7 @@ impl Said {
     /// The frame's capture on this boot's `CLOCK_MONOTONIC`: when it was
     /// said less how long before that it was captured by the eyes' own wall
     /// clock (both read in the same moment, so a step of the wall clock
-    /// moves nothing), as lamp-control and the voice read it.
+    /// moves nothing), as pai-control and the voice read it.
     pub fn captured_us(&self) -> u64 {
         let said_unix_us = self.at_unix_ms.saturating_mul(1_000);
         self.at_us
@@ -120,7 +120,7 @@ impl Said {
 
 /// The frame `said` names, handled at `now_us` (this boot's monotonic
 /// clock), if its message and its file are what `camera/jpeg` takes from
-/// `folder` (`RUN/lampos-eyes-image`) and it was captured within `fresh`;
+/// `folder` (`RUN/pai-eyes-image`) and it was captured within `fresh`;
 /// else why not.
 pub fn read(
     folder: &Path,
@@ -235,7 +235,7 @@ fn frame_header(jpeg: &[u8]) -> Option<(u8, (u32, u32))> {
 }
 
 /// A JPEG `width` by `height` of a smooth pattern, baseline, as
-/// lamp-control's tests make one (`camera_topic::synthetic`): for this
+/// pai-control's tests make one (`camera_topic::synthetic`): for this
 /// crate's tests, which have no camera.
 #[cfg(test)]
 pub(crate) fn test_frame(width: u32, height: u32) -> Vec<u8> {

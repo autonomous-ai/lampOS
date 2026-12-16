@@ -2,7 +2,7 @@
 //! follow-up to #7151's 20 runs a skill and 100 in all). Always on.
 //!
 //! Each `do.task` run is an agent session whose chats go through
-//! lamp-cloud's model forwarder (`pai_cloud::hermes_llm`, `127.0.0.1:7741`)
+//! pai-cloud's model forwarder (`pai_cloud::hermes_llm`, `127.0.0.1:7741`)
 //! on the voice's key, so they spend the same daily allowance the voice
 //! talks on. The relay says how much of that day is used on each HTTP answer
 //! of a metered route: [`HEADER`], a number from 0 to 1, counted the way the
@@ -11,7 +11,7 @@
 //!
 //! - **The reading** ([`Reading`]): the forwarder keeps the last value it
 //!   saw in [`FILE`] in its state folder ([`DIRECTORY`], `lampos`'s, the
-//!   user lamp-skills runs as too), with the UTC day it was read on (the
+//!   user pai-skills runs as too), with the UTC day it was read on (the
 //!   day the allowance is counted in) and, for measuring a run, the day's
 //!   count of the agent's chat answers and their tokens, as the relay's
 //!   `usage` gives them. Numbers only: no word of a chat.
@@ -44,8 +44,8 @@ use std::{
 /// covers about two hours of one-to-one talk a day (#7347, 21:54), and the
 /// first builder's mark for a busy desk is under half the allowance.
 pub const DEFAULT_SHARE: f64 = 0.5;
-/// lamp-cloud's state folder, where the forwarder keeps [`FILE`].
-pub const DIRECTORY: &str = "/var/lib/lampos-cloud";
+/// pai-cloud's state folder, where the forwarder keeps [`FILE`].
+pub const DIRECTORY: &str = "/var/lib/pai-cloud";
 /// The reading.
 pub const FILE: &str = "day-used.json";
 /// The relay's header: how much of the lamp's day is used, 0 to 1.
@@ -62,7 +62,7 @@ thread_local! {
 
 /// The reading's folder for this test's thread alone: in
 /// this crate's tests, and in another's with the `share-fixture` feature
-/// (lamp-cloud's forwarder test, a dev-dependency only).
+/// (pai-cloud's forwarder test, a dev-dependency only).
 #[cfg(any(test, feature = "share-fixture"))]
 pub fn set_here(directory: Option<&Path>) {
     DIRECTORY_HERE.with(|here| *here.borrow_mut() = directory.map(Path::to_path_buf));

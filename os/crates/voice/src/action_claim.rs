@@ -15,7 +15,7 @@
 //! a dash), and never a '?':
 //! - the executive's lines after a light or volume call ([`SAID_LINES`],
 //!   `pai_actions::SAID_LINES`). Not its line for a colour made ("My light
-//!   is blue now."): with `LAMP_LIGHT_TOLD` it is also how a turn answers
+//!   is blue now."): with `PAI_LIGHT_TOLD` it is also how a turn answers
 //!   "what colour is the light?", and kept colour calls carry their colour
 //!   since #5101 (the first builder's review of #5215);
 //! - the Schedule's set lines as the second route says them
@@ -182,7 +182,7 @@
 //! Each claim is bound to its own skill and kind ([`skill_stands`]): a
 //! removal stands only beside a `make_skill` that removed that very skill
 //! in the turn (never a remove that only asked its question); off or on
-//! only when it is that skill's true state, as the turn began (lamp-skills'
+//! only when it is that skill's true state, as the turn began (pai-skills'
 //! `off` file and `made.json`'s `on`) and after this turn's own turns of
 //! it, so a true state is never held. Held, the model is told
 //! [`SKILL_NOTE`] once; a second claim is said as [`NOT_DONE_LINE`].
@@ -190,7 +190,7 @@
 /// The check's old switch, read nowhere now: the check is always on, as
 /// the product ran it. Kept only while `process.rs` still names it in its
 /// pass list.
-pub const ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_CHECKED";
+pub const ENVIRONMENT: &str = "PAI_ACTION_CLAIM_CHECKED";
 
 /// The check is always on (the product's value; its switch is removed).
 pub fn on() -> bool {
@@ -199,7 +199,7 @@ pub fn on() -> bool {
 
 /// The worded claims' old switch, read nowhere now: always on, as the
 /// product ran them. Kept only while `process.rs` still names it.
-pub const WORDED_ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_WORDED";
+pub const WORDED_ENVIRONMENT: &str = "PAI_ACTION_CLAIM_WORDED";
 
 /// The worded claims are always on (the product's value; switch removed).
 pub fn worded_on() -> bool {
@@ -210,7 +210,7 @@ pub fn worded_on() -> bool {
 /// #7285), always on since 11 Dec 2026 (the owner: features ship on). Kept
 /// only as the name `process`'s pass list still gives the second worker;
 /// nothing reads it.
-pub const DOING_ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_DOING";
+pub const DOING_ENVIRONMENT: &str = "PAI_ACTION_CLAIM_DOING";
 
 /// Whether a light act told as under way is checked: always, beside
 /// [`ENVIRONMENT`] (the second worker's reader, kept returning true).
@@ -220,19 +220,19 @@ pub fn doing_on() -> bool {
 
 /// Where the second worker reads the switch for a made skill said removed,
 /// off or on ([`skill_claim`], #7683). `on` only, off by default, and it
-/// does nothing without a voice make (`LAMP_MAKE_SKILL`).
-pub const SKILL_ENVIRONMENT: &str = "LAMP_SKILL_CLAIM_CHECKED";
+/// does nothing without a voice make (`PAI_MAKE_SKILL`).
+pub const SKILL_ENVIRONMENT: &str = "PAI_SKILL_CLAIM_CHECKED";
 
 /// Whether [`SKILL_ENVIRONMENT`] is on in this process's environment.
 pub fn skill_on() -> bool {
-    std::env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The removed switch for a wellbeing nudge said stopped, snoozed or turned
 /// off with no call that did it ([`nudge_claim`], #7878), always on since
 /// 11 Dec 2026. Kept only as the name `process`'s pass list still gives the
 /// second worker; nothing reads it.
-pub const NUDGE_ENVIRONMENT: &str = "LAMP_NUDGE_CLAIM_CHECKED";
+pub const NUDGE_ENVIRONMENT: &str = "PAI_NUDGE_CLAIM_CHECKED";
 
 /// Whether a wellbeing nudge said stopped with no call is checked: always,
 /// beside [`ENVIRONMENT`] (the second worker's reader, kept returning true).
@@ -247,7 +247,7 @@ pub const NUDGE_TOOL: &str = "wellbeing_nudges";
 
 /// The executive's own lines after a light or volume call
 /// (`pai_actions::short_say` and `already_say`): a test holds this equal
-/// to `pai_actions::SAID_LINES` (the voice links lamp-actions only in its
+/// to `pai_actions::SAID_LINES` (the voice links pai-actions only in its
 /// tests).
 pub const SAID_LINES: [&str; 14] = [
     "Brighter.",
@@ -914,7 +914,7 @@ const RUN_MARKS: [char; 9] = ['|', '?', '*', '$', '#', '~', '%', '^', '@'];
 
 /// A skill the person made, as a turn begins (#7683): its name as
 /// `made.json` keeps it, and whether it is on now (`made.json`'s `on`, and
-/// not in lamp-skills' `off` file, `skill_about::turned_off`).
+/// not in pai-skills' `off` file, `skill_about::turned_off`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MadeSkill {
     pub name: String,
@@ -922,7 +922,7 @@ pub struct MadeSkill {
 }
 
 /// The skills the person made, as the turn begins (#7683): `made.json`'s
-/// names in `directory`, each on when `made.json` says so and lamp-skills'
+/// names in `directory`, each on when `made.json` says so and pai-skills'
 /// `off` file in `state` doesn't name it (`skill_about::turned_off`, the
 /// reader a skill's state is told by). An `off` file that can't be read
 /// leaves each as `made.json` says. Two small local files, read once a
@@ -1229,7 +1229,7 @@ pub fn stands_on<'a>(
         Claim::UnplugReady => false,
         // Bound to its skill: [`stands_made_on`].
         Claim::SkillRemoved | Claim::SkillOff | Claim::SkillOn => false,
-        // A make that only waits its turn (`LAMP_MAKE_QUEUE`, #7679) made
+        // A make that only waits its turn (`PAI_MAKE_QUEUE`, #7679) made
         // nothing yet: a skill said made stands only on a `make_skill` call
         // more than the turn's queued ones ([`queued_makes_in`]). With none
         // queued (always, with the switch off), as before.
@@ -1269,7 +1269,7 @@ pub fn stands_made_on<'a>(
 }
 
 /// How many of the turn's `make_skill` calls only waited their turn
-/// (`LAMP_MAKE_QUEUE`, #7679), by the outcomes the turn keeps of its calls
+/// (`PAI_MAKE_QUEUE`, #7679), by the outcomes the turn keeps of its calls
 /// (`after_forget::status`: `make_skill` with `queued`). Its own line ("I'll
 /// make the gold one next.") is no claim ([`claim`]); "I made the gold one,
 /// and it's on." after only a queued make is held as any claim with no call.
@@ -1282,8 +1282,8 @@ pub fn queued_makes_in(statuses: &[serde_json::Value]) -> usize {
         .count()
 }
 
-/// The prepare-unplug skill's "never mind" tool, as lamp-skills names it
-/// (`pai_skills::unplug::STAY_TOOL`; the voice does not link lamp-skills).
+/// The prepare-unplug skill's "never mind" tool, as pai-skills names it
+/// (`pai_skills::unplug::STAY_TOOL`; the voice does not link pai-skills).
 pub const STAY_TOOL: &str = "stay_plugged_in";
 
 /// The unplug tool a call of `name` with `args` runs: `prepare_to_unplug`
@@ -1302,7 +1302,7 @@ pub fn unplug_tool(name: &str, args: &serde_json::Value) -> Option<&'static str>
 /// Whether an unplug call ran in the turn, by the outcomes the turn keeps
 /// of its calls (`after_forget::status`, kept under [`unplug_tool`]'s name):
 /// a `prepare_to_unplug` or [`STAY_TOOL`] whose answer is no error and no
-/// `ok` false. lamp-skills sends every refusal as an error.
+/// `ok` false. pai-skills sends every refusal as an error.
 pub fn unplug_in(statuses: &[serde_json::Value]) -> bool {
     ran_in(statuses, &[crate::without_a_tool::UNPLUG_TOOL, STAY_TOOL])
 }
@@ -3433,7 +3433,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// #7683: which skills are on is read from `made.json` and lamp-skills'
+    /// #7683: which skills are on is read from `made.json` and pai-skills'
     /// `off` file, the reader a skill's state is told by.
     #[test]
     fn the_made_skills_are_read_with_the_off_file() {
@@ -3515,7 +3515,7 @@ pub(crate) mod tests {
         assert!(SKILL_ON.contains(&"is on now"));
     }
 
-    /// #7679 (`LAMP_MAKE_QUEUE`): a queued make's own line is no claim, on
+    /// #7679 (`PAI_MAKE_QUEUE`): a queued make's own line is no claim, on
     /// every reading (worded, doing); a skill said made after only a queued
     /// make is held, and stands beside a make that ran.
     #[test]

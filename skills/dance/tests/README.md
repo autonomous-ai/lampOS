@@ -1,15 +1,15 @@
 # Dance's tests
 
 **How they were made.** Not on a lamp. `never-on-its-own`'s `.jsonl` files
-were written by `lamp-bus record` on a private bus while its messages were
-published with `lamp-bus pub ... --at-us`, as Welcome back's were (#938).
+were written by `pai-bus record` on a private bus while its messages were
+published with `pai-bus pub ... --at-us`, as Welcome back's were (#938).
 The four `dance-*` cases have no recording: each is the model's call of the
 tool, written as `[[call_tool]]` in `expect.toml` (`docs/skills.md`, "tests/").
 
-**Run** with `lamp-skills test skills/dance` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/dance` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, jarvis/dance) |
+| Case | What it holds | Result (pai-skills, jarvis/dance) |
 |---|---|---|
 | `dance-any` | `dance` with no arguments | Pass: the note to the model, the warm light, two steps dimmer, one of the five dances |
 | `dance-calm` | `dance(style = "calm")` | Pass: the same, with chill or waltz |

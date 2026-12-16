@@ -1,30 +1,30 @@
 //! The owner's yes to a skill's task (#6071 PR 2, #6305;
 //! off unless `on`), kept here and nowhere else (the first builder's ruling
-//! on #6059: "The yes record goes to lamp-control, not lamp-skills' state").
+//! on #6059: "The yes record goes to pai-control, not pai-skills' state").
 //! It pays off once #6304 mints the one-run token here, from this record.
 //!
-//! - **Kept in `--state-dir`** ([`FILE`], `/var/lib/lampos-control`, this
+//! - **Kept in `--state-dir`** ([`FILE`], `/var/lib/pai-control`, this
 //!   unit's own `StateDirectory=`, 0700, the file 0600): each yes is the
 //!   skill's name, the grants said back, the SHA-256 of its folder as it was
 //!   said back (`pai_skills::task::folder_sha256`) and when it was given
 //!   ([`Yes`]). Every other part runs as `lampos` too, so what keeps them
-//!   from writing it by hand is each unit's: `lamp-skills` and the other
-//!   `ProtectSystem=strict` parts have no write path here, and `lamp-tasks`
-//!   (where a task's script runs, #6306), `lamp-body` and `lamp-eyes` hide
-//!   the folder (`InaccessiblePaths=-/var/lib/lampos-control`;
+//!   from writing it by hand is each unit's: `pai-skills` and the other
+//!   `ProtectSystem=strict` parts have no write path here, and `pai-tasks`
+//!   (where a task's script runs, #6306), `pai-body` and `pai-eyes` hide
+//!   the folder (`InaccessiblePaths=-/var/lib/pai-control`;
 //!   `lamp-update`'s `no_other_lampos_unit_can_write_lamp_controls_yes`
 //!   holds every `lampos` unit to one of the two). The file is read and
 //!   written never through a link.
 //! - **Recorded by the voice alone** ([`RECORD`] on the owner's socket,
 //!   `admin.sock`): only a peer in the voice's cgroup ([`VOICE`], by its
 //!   `SO_PEERCRED` pid) may record, after the person's spoken yes to the
-//!   say-back. Any other peer, `lamp-skills` included, is refused
+//!   say-back. Any other peer, `pai-skills` included, is refused
 //!   ([`NOT_THE_VOICE`]).
 //! - **Read by anyone on that socket** ([`CHECK`]): agreed, waiting (no yes
 //!   of that name) or changed (a yes for other bytes or other grants).
 //! - **Taken back** ([`FORGET`]): by a remove of the skill (its manage
 //!   helper). Taking a yes back grants nothing, so any peer may.
-//! - **The one-run token** (#6304, [`KeptYes`]): lamp-control mints it
+//! - **The one-run token** (#6304, [`KeptYes`]): pai-control mints it
 //!   from [`yes_for_token`] alone, for the folder hashed at that run.
 use crate::protocol::Grant;
 use serde::{Deserialize, Serialize};
@@ -48,9 +48,9 @@ pub const CHECK: &str = "task_yes_check";
 /// `{"task_yes_forget": NAME}`: answered `{"forgot": BOOL}`.
 pub const FORGET: &str = "task_yes_forget";
 
-/// `lamp-voice`, where the system's manager puts it: the one peer that may
+/// `pai-voice`, where the system's manager puts it: the one peer that may
 /// record a yes (as `pai_skills::package::VOICE_LINK`).
-pub const VOICE: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
+pub const VOICE: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 
 /// What a record from any peer but the voice is told.
 pub const NOT_THE_VOICE: &str = "only the voice records the person's yes to a skill's task";
@@ -63,7 +63,7 @@ pub struct Yes {
     pub name: String,
     /// The SHA-256 of its folder as said back, lowercase hex.
     pub sha256: String,
-    /// The grants said back, lamp-control's names.
+    /// The grants said back, pai-control's names.
     pub grants: Vec<String>,
     /// When the person said yes, milliseconds since the epoch.
     pub agreed_unix_ms: u64,
@@ -93,7 +93,7 @@ pub enum Verdict {
 /// The writers' lock: one record or forget at a time.
 static WRITING: Mutex<()> = Mutex::new(());
 
-/// A skill's name as lamp-skills takes one: 1 to 64 lowercase letters,
+/// A skill's name as pai-skills takes one: 1 to 64 lowercase letters,
 /// digits and `-`.
 fn name_ok(name: &str) -> bool {
     (1..=64).contains(&name.len())
@@ -110,13 +110,13 @@ fn sha256_ok(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// `grants` as a script may hold them: each one of lamp-control's grants,
+/// `grants` as a script may hold them: each one of pai-control's grants,
 /// once each, never `skills`.
 fn grants_ok(grants: &[String]) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     let mut net = false;
     for grant in grants {
-        // The task grant that keeps a run's network (`LAMP_TASK_NET`): kept
+        // The task grant that keeps a run's network (`PAI_TASK_NET`): kept
         // in the yes as any grant, never one of this part's own, so never
         // in a token ([`KeptYes`]).
         if grant == pai_skills::task::NET_GRANT && pai_skills::task::net_on() {
@@ -197,15 +197,15 @@ pub fn yes_for_token(state: &Path, name: &str, sha256: &str, grants: &[String]) 
 /// The lamp's skills, one folder per name (`pai_tasks::skill_task::SKILLS`):
 /// where a skill's run is hashed at its mint, or, for a name not there, the
 /// pushed skills beside it ([`PUSHED_NAME`]); never another place.
-pub const SKILLS: &str = "/var/lib/lampOS/skills";
+pub const SKILLS: &str = "/var/lib/pai/skills";
 /// The folder beside [`SKILLS`] the owner's own paired computer pushes
-/// skills into (`pai_skills::PUSHED_DIR`, `/var/lib/lampOS/skills-dev`).
+/// skills into (`pai_skills::PUSHED_DIR`, `/var/lib/pai/skills-dev`).
 pub const PUSHED_NAME: &str = "skills-dev";
 
 /// The folder of the skill `name` (a plain name) a mint hashes: under
-/// `skills` when anything of that name is there (as lamp-skills, a pushed
+/// `skills` when anything of that name is there (as pai-skills, a pushed
 /// skill never takes the place of one of the lamp's), else the pushed
-/// skills' folder beside it. The one rule lamp-skills and lamp-tasks hold
+/// skills' folder beside it. The one rule pai-skills and pai-tasks hold
 /// (`pai_skills::task::lamp_has_skill_named`).
 fn folder_of(skills: &Path, name: &str) -> std::path::PathBuf {
     if pai_skills::task::lamp_has_skill_named(skills, name) {
@@ -222,7 +222,7 @@ pub const CHANGED: &str =
     "this skill's script or grants changed since the owner's yes, so it asks again";
 
 /// The owner's yes as the one-run token reads it (#6304, `runs::SkillYes`):
-/// at each mint lamp-control hashes the skill's folder in `skills`, or a
+/// at each mint pai-control hashes the skill's folder in `skills`, or a
 /// pushed one's beside it ([`folder_of`]), itself
 /// (`pai_skills::task::folder_sha256`, never through a link), reads the
 /// grants it declares now, and names them only if [`yes_for_token`] holds a
@@ -237,7 +237,7 @@ pub const VOICE_ASK_SKILL: &str = "voice-ask";
 
 /// A live ask cannot receive a token for linked services.
 pub const ASKS_OFF: &str =
-    "a live ask's linked services are off on this lamp (LAMP_SERVICES_TO_AGENT is not on)";
+    "a live ask's linked services are off on this lamp (PAI_SERVICES_TO_AGENT is not on)";
 
 /// The skill name a make's tried run is minted as (#8157): a draft has no
 /// name the lamp knows yet, and no yes; its run is marked tried
@@ -253,7 +253,7 @@ pub const MOST_TRY_GRANTS: usize = 16;
 /// The grants of a make's tried run (#8157): each one the lamp names, once,
 /// never `skills` (a try puts nothing on the lamp); the camera and the
 /// microphone are minted as any other (#8180: a try has its declared
-/// grants, as its run); `net` is no token's grant (lamp-tasks gives the
+/// grants, as its run); `net` is no token's grant (pai-tasks gives the
 /// try its own way out) and is dropped here.
 pub fn try_grants_of(asked: &[String]) -> Result<BTreeSet<Grant>, String> {
     if asked.len() > MOST_TRY_GRANTS {
@@ -281,7 +281,7 @@ impl KeptYes {
     /// The one grant of `skill`'s fixed write's run, with
     /// no task yes kept for it: its service's
     /// `-write`, read from its folder ([`folder_of`]). No yes is read here:
-    /// the owner's yes to that write is lamp-services', kept in root's store
+    /// the owner's yes to that write is pai-services', kept in root's store
     /// and matched there on its exact content at the send, once a run.
     fn fixed_write_grant(&self, skill: &str) -> Option<Grant> {
         let write = self.fixed_write_step(skill)?;
@@ -345,7 +345,7 @@ impl crate::runs::SkillYes for KeptYes {
         let yes = yes_for_token(&self.state, skill, &sha256, &declared)
             .ok_or_else(|| CHANGED.to_owned())?;
         grants_ok(&yes.grants)?;
-        // `net` is lamp-tasks' (its run's way out to the public web), never a token's.
+        // `net` is pai-tasks' (its run's way out to the public web), never a token's.
         yes.grants
             .iter()
             .filter(|grant| *grant != pai_skills::task::NET_GRANT)
@@ -366,10 +366,10 @@ impl crate::runs::SkillYes for KeptYes {
 
 /// The skill `name`'s folder under `skills` ([`folder_of`]) when its
 /// source needs no yes (#8180, `pai_voice::made_skill::grants_need_no_yes`
-/// of `pai_skills::source_of`) and `LAMP_MADE_CODE_ON_AT_ONCE` is on in
+/// of `pai_skills::source_of`) and `PAI_MADE_CODE_ON_AT_ONCE` is on in
 /// this process (`pai_skills::no_yes_switch_on`, on in the product's
-/// lamp-control unit): its declared grants as the token's, `net` left out
-/// (lamp-tasks' own); none for any other source, or with the switch off,
+/// pai-control unit): its declared grants as the token's, `net` left out
+/// (pai-tasks' own); none for any other source, or with the switch off,
 /// so the mint and the check need the kept yes exactly as before.
 /// Only the separate made-skill policy can authorize declared grants.
 fn no_yes_folder(skills: &Path, name: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
@@ -533,7 +533,7 @@ pub fn answer(
         return Some(match forget(state, name) {
             Ok(forgot) => {
                 if forgot {
-                    eprintln!("lamp-control: the owner's yes to {name}'s task is taken back");
+                    eprintln!("pai-control: the owner's yes to {name}'s task is taken back");
                 }
                 json!({"forgot": forgot})
             }
@@ -567,7 +567,7 @@ pub fn answer(
     }
     if !from_the_voice {
         eprintln!(
-            "lamp-control: a yes to {}'s task refused: not from the voice",
+            "pai-control: a yes to {}'s task refused: not from the voice",
             asked.name
         );
         return Some(json!({"error": NOT_THE_VOICE}));
@@ -575,7 +575,7 @@ pub fn answer(
     Some(match record(state, &asked, now_ms) {
         Ok(()) => {
             eprintln!(
-                "lamp-control: the owner's yes to {}'s task kept ({} grant(s))",
+                "pai-control: the owner's yes to {}'s task kept ({} grant(s))",
                 asked.name,
                 asked.grants.len()
             );
@@ -669,7 +669,7 @@ mod tests {
         assert!(
             yes_for_token(dir.as_path(), "photo-booth", &"cd".repeat(32), &grant_list).is_none()
         );
-        // The file is lamp-control's alone.
+        // The file is pai-control's alone.
         use std::os::unix::fs::PermissionsExt as _;
         let mode = std::fs::metadata(dir.as_path().join(FILE))
             .unwrap()
@@ -693,10 +693,10 @@ mod tests {
         );
     }
 
-    /// A skill folder with a `do.task` and `grants`, as lamp-skills loads one.
-    /// LAMP_TASK_NET: `net` is kept in the owner's yes as any grant and
+    /// A skill folder with a `do.task` and `grants`, as pai-skills loads one.
+    /// PAI_TASK_NET: `net` is kept in the owner's yes as any grant and
     /// checked with the folder's declared grants, but never names a token's
-    /// grant (lamp-tasks keeps the run's network). Off, it is no grant.
+    /// grant (pai-tasks keeps the run's network). Off, it is no grant.
     #[test]
     fn a_net_grant_is_kept_in_the_yes_and_never_in_the_token() {
         use crate::runs::SkillYes as _;
@@ -749,7 +749,7 @@ mod tests {
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made on its
     /// own trigger, granted `net` (`pai_voice::make_no_cannot::skill_text`).
-    /// Before the owner's yes, lamp-tasks' check for its run (`net_agreed`,
+    /// Before the owner's yes, pai-tasks' check for its run (`net_agreed`,
     /// the only way its egress socket is made) is not agreed; a yes without
     /// `net` is not one to it; the kept yes with `net` is, and the run's
     /// token still never names `net`. On its trigger it tells only through
@@ -817,7 +817,7 @@ mod tests {
     /// (`pai_skills::source_of` is `Made`, which
     /// `pai_voice::made_skill::grants_need_no_yes` holds needs no yes) is
     /// minted its folder's declared grants with no yes kept, the camera
-    /// and microphone among them, and its task check (lamp-tasks' `net`
+    /// and microphone among them, and its task check (pai-tasks' `net`
     /// check) is agreed for its folder as it is; a skill of any other
     /// source still needs its kept yes.
     #[test]
@@ -918,7 +918,7 @@ mod tests {
             check("desk-glow", &sha256, json!(["light"]))["agreed"],
             false
         );
-        // The Reviewer-lead's P2 on #8180: with LAMP_MADE_CODE_ON_AT_ONCE
+        // The Reviewer-lead's P2 on #8180: with PAI_MADE_CODE_ON_AT_ONCE
         // off, a made skill needs its kept yes exactly as before: no token
         // with none, its check waiting, and its yes kept agreed as ever.
         pai_skills::set_no_yes_switch_here(Some(false));
@@ -1060,7 +1060,7 @@ mod tests {
         folder
     }
 
-    /// LAMP_AGENT_SERVICES (#6432): the owner's yes to a connector skill
+    /// PAI_AGENT_SERVICES (#6432): the owner's yes to a connector skill
     /// covers its service grants as any other: kept, held to exactly the
     /// grants declared, and named as `Grant::Service` for the token; an
     /// unknown service's grant is never recorded.
@@ -1107,7 +1107,7 @@ mod tests {
     }
 
     /// #6304: a mint gets exactly the yes's grants for the folder as
-    /// lamp-control hashes it; no yes, a changed script, more grants
+    /// pai-control hashes it; no yes, a changed script, more grants
     /// declared, a folder that is a link, or the switch off: refused.
     #[test]
     fn a_token_is_minted_only_from_the_yes_for_the_folder_as_it_is() {
@@ -1284,7 +1284,7 @@ mod tests {
     }
 
     /// A skill the owner's computer pushed (`skills-dev/<name>`, beside the
-    /// lamp's skills): minted from the yes for its folder as lamp-control
+    /// lamp's skills): minted from the yes for its folder as pai-control
     /// hashes it there, with the same checks. A changed script asks again,
     /// a lamp skill of the same name is the one hashed, and a link or a
     /// folder anywhere else is never hashed.
@@ -1418,8 +1418,8 @@ mod tests {
         );
     }
 
-    /// The voice and lamp-skills ask with these very names, and the voice's
-    /// cgroup is the one lamp-skills' manage helper knows it by.
+    /// The voice and pai-skills ask with these very names, and the voice's
+    /// cgroup is the one pai-skills' manage helper knows it by.
     #[test]
     fn the_askers_use_these_names() {
         use pai_voice::skill_task_yes as voice;
@@ -1439,7 +1439,7 @@ mod tests {
         assert!(from_voice(&format!("0::{VOICE}\n")));
         assert!(from_voice(&format!("1:name=systemd:{VOICE}/child\n")));
         assert!(!from_voice(
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n"
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n"
         ));
         assert!(!from_voice(&format!("0::{VOICE}-not\n")));
         assert!(!from_voice(&format!("4:cpu:{VOICE}\n")));
@@ -1461,7 +1461,7 @@ mod tests {
     }
 
     /// #8157: a make's tried run is minted the draft's own grants, each
-    /// once; `net` is lamp-tasks' way out, not a token's; never `skills`;
+    /// once; `net` is pai-tasks' way out, not a token's; never `skills`;
     /// the camera and the microphone minted as any other (#8180).
     #[test]
     fn a_tried_runs_grants_are_the_drafts_own() {

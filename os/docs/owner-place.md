@@ -3,13 +3,13 @@
 **What exists and what we take.** Before this, "find a coffee place near
 me" made the lamp ask where "near you" was, and it kept no place said
 earlier. A lamp had only the city its time zone names. We take the
-app's settings path as the names and the zone already use it (`lamp-cloud`
-to root's helper `lamp-setup change`, `cloud.md` and `setup.md`, "Changed
-after setup"), the person's own folder (`/etc/lampOS/person/`) and the
+app's settings path as the names and the zone already use it (`pai-cloud`
+to root's helper `pai-setup change`, `cloud.md` and `setup.md`, "Changed
+after setup"), the person's own folder (`/etc/pai/person/`) and the
 reset's wipe of it, the second route's note beside a line's words (as the
 staff note, `second-voice.md`), the weather's function, and the speech
 key terms. Nothing new runs; everything is off unless
-`LAMP_OWNER_PLACE=on`, which the product's `lamp-cloud` and `lamp-voice` units
+`PAI_OWNER_PLACE=on`, which the product's `pai-cloud` and `pai-voice` units
 set since 3 Nov (the lead's yes on #4333, city level only).
 
 ## The app's contract
@@ -44,17 +44,17 @@ set since 3 Nov (the lead's yes on #4333, city level only).
   `owner.place` and `owner.place.clear`. Without it neither is listed and
   `owner.place` is answered `failure` with `not on this lamp: owner.place`,
   as any kind this lamp lacks. `owner.place.clear` is still taken, unlisted,
-  whenever root's helper is there (`LAMP_CLOUD=on`, `LAMP_SETTINGS_CHANGE=on`):
+  whenever root's helper is there (`PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on`):
   a place kept while the switch was on is never left behind when it is
   turned off or a unit drops it (#4356). The app sends it only to a lamp
   whose `can` lists it, so this is for the lamp's own sake.
-- Setting and using the place need `LAMP_CLOUD=on`, `LAMP_SETTINGS_CHANGE=on`
-  and `LAMP_OWNER_PLACE=on` in `lamp-cloud`'s unit, and `LAMP_OWNER_PLACE=on`
-  in `lamp-voice`'s. Clearing it needs no `LAMP_OWNER_PLACE`.
+- Setting and using the place need `PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on`
+  and `PAI_OWNER_PLACE=on` in `pai-cloud`'s unit, and `PAI_OWNER_PLACE=on`
+  in `pai-voice`'s. Clearing it needs no `PAI_OWNER_PLACE`.
 
 ## The rounding
 
-`pai_msgs::owner_place::rounded`, run by `lamp-cloud` before the line
+`pai_msgs::owner_place::rounded`, run by `pai-cloud` before the line
 leaves it, again by root's helper before it writes, and again by every
 reader:
 
@@ -70,11 +70,11 @@ sends; rounding a rounded place gives it back. Ba Dinh's
 
 ## Where it is kept
 
-`/etc/lampOS/person/place`, beside the person's name (setup's `name` path,
+`/etc/pai/person/place`, beside the person's name (setup's `name` path,
 `beside_name`), root's, 0600, one JSON line:
 `{"name","lat","lon","set_at"}`. Nothing else keeps it: not memory, not
 the journal. The journal says only `the owner's place was set` or
-`… cleared` (`lamp-setup change`), and the voice `its words need a place;
+`… cleared` (`pai-setup change`), and the voice `its words need a place;
 the model is told the owner's place`, never the name or where.
 
 The lamp's own answers that name the area ("the weather around Thao Dien
@@ -97,7 +97,7 @@ It is gone with, each whether the switch is on or not (#4356):
 
 ## What the voice does with it
 
-On the second route (`LAMP_VOICE_ROUTE=second`), with the switch on:
+On the second route (`PAI_VOICE_ROUTE=second`), with the switch on:
 
 - **A line that needs a place** (`owner_place::asks_for_a_place`: "near
   me", nearby, nearest, the weather, opening hours, how far, a few
@@ -117,7 +117,7 @@ On the second route (`LAMP_VOICE_ROUTE=second`), with the switch on:
   never told it knows no place beyond its zone, nor to ask before every
   search (#4337's words for a lamp with no place).
 - **Speech to text** listens for each part of the name between commas
-  ("Thao Dien", "Thu Duc"), after the unit's `LAMP_SECOND_KEY_TERMS`, read
+  ("Thao Dien", "Thu Duc"), after the unit's `PAI_SECOND_KEY_TERMS`, read
   every 10 s on a thread of its own (`owner_place::start_terms`): a set or
   a clear reaches the next stream opened after it; the owner's forget
   clears them at once. The names go to the speech service with every
@@ -135,8 +135,8 @@ place it used (#4337).
 
 ## Not done
 
-- The Live route (`LAMP_VOICE_ROUTE=gemini`) is told nothing of it.
-- A chat begun on a line's early words (`LAMP_SECOND_PREPARED`, off in the
+- The Live route (`PAI_VOICE_ROUTE=gemini`) is told nothing of it.
+- A chat begun on a line's early words (`PAI_SECOND_PREPARED`, off in the
   product) is dropped for a place question, as for a staff name.
 - No `owner.place.get`: the app shows what its last `success` said; after
   a forget at the lamp the app's copy is stale.

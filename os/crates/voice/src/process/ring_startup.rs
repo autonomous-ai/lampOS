@@ -136,7 +136,7 @@ impl Worker {
             return Self::ring_not_on_this_os(on_wait);
         }
         Self::spawn_optional_ring_reading(executable, directory, parent, extra, on_wait, |name| {
-            std::env::var_os(name)
+            pai_env::var_os(name)
         })
     }
 
@@ -180,7 +180,7 @@ impl Worker {
             let role = pai_voice_processes::WorkerRole::Ring.as_str();
             let channels = WorkerChannels::bind(&path, role, parent, boot, false)?;
             // The same command every worker starts with, so the ring gets
-            // its role's switches (`LAMP_UNPLUG`, the reviewer on #1699).
+            // its role's switches (`PAI_UNPLUG`, the reviewer on #1699).
             let child = super::spawn_named(&mut worker_command(
                 executable,
                 &path,

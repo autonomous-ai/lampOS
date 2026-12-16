@@ -8,12 +8,12 @@
 //!  MODEL.onnx (INDEX.tsv | --bus RECORDING.jsonl --plays PLAYS.tsv
 //!  [--offset-ms MS]) [--end-silence-ms 600] [--pairs]`
 //!
-//! `MODEL.onnx` is the voice's CAM++ (`LAMP_SAME_VOICE_MODEL`). The clips
+//! `MODEL.onnx` is the voice's CAM++ (`PAI_SAME_VOICE_MODEL`). The clips
 //! come from one of two places:
 //! - `INDEX.tsv`, `file<TAB>voice` a line (a path relative to the index's
 //!   folder, then any label for whose voice it is), each a 16 kHz mono
 //!   16-bit WAV;
-//! - a microphone's recording, `lamp-bus record DIR mic2/audio`'s
+//! - a microphone's recording, `pai-bus record DIR mic2/audio`'s
 //!   `mic2_audio.jsonl` (`--bus`), cut by when each line was played
 //!   (`--plays`), by the player's wall clock: either
 //!   `start_unix_ms<TAB>end_unix_ms<TAB>voice` a line, or the night kit's own
@@ -172,7 +172,7 @@ fn best_bar(same: &[f32], other: &[f32]) -> Option<(f32, usize, usize)> {
         .min_by_key(|(_, under, over)| under + over)
 }
 
-/// Standard base64 with padding, as `lamp-bus record` writes `payload_b64`.
+/// Standard base64 with padding, as `pai-bus record` writes `payload_b64`.
 fn unbase64(text: &str) -> Option<Vec<u8>> {
     let value = |byte: u8| match byte {
         b'A'..=b'Z' => Some(byte - b'A'),

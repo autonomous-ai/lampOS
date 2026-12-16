@@ -10,10 +10,11 @@ publish.workspace = true
 # answered with what was established. Its own process: with it gone the lamp
 # talks on and says it cannot do the thing just now (docs/actions.md).
 [[bin]]
-name = "lamp-actions"
+name = "pai-actions"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 rustix = { version = "1.1", features = ["event"] }
 serde.workspace = true
 serde_json.workspace = true

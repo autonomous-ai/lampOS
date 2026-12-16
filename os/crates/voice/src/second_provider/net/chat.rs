@@ -205,7 +205,7 @@ pub type Force = Arc<dyn Fn(&[Message]) -> Option<Forced> + Send + Sync>;
 /// only that value and is required. A function without that parameter is
 /// told as declared. With `fields`, the function is told only those
 /// parameters, all required (the approve round of
-/// `LAMP_SKILL_WRITE_YES`: `approve_id` and `answer`, #6921).
+/// `PAI_SKILL_WRITE_YES`: `approve_id` and `answer`, #6921).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Forced {
     pub name: &'static str,
@@ -432,10 +432,10 @@ impl Chat {
         Ok(chat)
     }
 
-    /// OpenRouter's OpenAI-compatible chat (`LAMP_SECOND_CHAT=openrouter`):
+    /// OpenRouter's OpenAI-compatible chat (`PAI_SECOND_CHAT=openrouter`):
     /// `model` a slug of its public list, its providers tried fastest first
     /// (`provider.sort: "latency"`), thinking at `effort`
-    /// (`reasoning.effort`), and with `search` (`LAMP_SECOND_SEARCH=openrouter`)
+    /// (`reasoning.effort`), and with `search` (`PAI_SECOND_SEARCH=openrouter`)
     /// its web plugin on Exa (`plugins`, the `instant` mode, three results),
     /// which searches before every answer. Read from OpenRouter's docs on 19
     /// Oct. The lamp's tools and a look's picture go as for the relay.
@@ -478,7 +478,7 @@ impl Chat {
         Ok(chat)
     }
 
-    /// DeepSeek's own OpenAI-compatible chat (`LAMP_SECOND_CHAT=deepseek`),
+    /// DeepSeek's own OpenAI-compatible chat (`PAI_SECOND_CHAT=deepseek`),
     /// with thinking set, never left to its default (on): off for the lamp,
     /// on only for the probe. A model that takes no picture
     /// ([`crate::second_config::DEEPSEEK_TEXT_ONLY`]) is never sent one.
@@ -711,7 +711,7 @@ impl Chat {
     }
 
     /// Whether a request on `messages`, never declaring `without`, is given
-    /// the function `name` (`LAMP_MEMORY_REPLACES`'s turn line, #2510).
+    /// the function `name` (`PAI_MEMORY_REPLACES`'s turn line, #2510).
     pub fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> bool {
         self.declared(messages, None, without)
             .iter()
@@ -737,7 +737,7 @@ impl Chat {
 
     /// A request's bytes and tool count on `messages`, as
     /// [`Self::send_without`] would make it now and its journal line counts
-    /// them (`LAMP_CUT_IN_PROMPT_LOG`, #6218).
+    /// them (`PAI_CUT_IN_PROMPT_LOG`, #6218).
     pub fn measured(
         &self,
         messages: &[Message],
@@ -793,7 +793,7 @@ impl Chat {
             // #10339).
             let back = ended && self.kept.load(std::sync::atomic::Ordering::Acquire);
             eprintln!(
-                "lamp-voice second: chat: waited {} ms for the last answer's end: {}",
+                "pai-voice second: chat: waited {} ms for the last answer's end: {}",
                 waited.elapsed().as_millis(),
                 match (ended, back) {
                     (true, true) => "ended, its connection back",
@@ -833,7 +833,7 @@ impl Chat {
         let new = opens.began() != opened_before;
         let ended = self.last_ended.lock().ok().and_then(|ended| *ended);
         eprintln!(
-            "lamp-voice second: {}",
+            "pai-voice second: {}",
             connection_told(new, ended.map(|at| asked.duration_since(at)))
         );
         let response = match polled {
@@ -847,7 +847,7 @@ impl Chat {
         // words (#1712, the first builder at 18:26: the chat's first event
         // came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe).
         eprintln!(
-            "lamp-voice second: {}",
+            "pai-voice second: {}",
             asked_told(
                 &body,
                 asked.elapsed(),
@@ -1158,10 +1158,10 @@ impl ChatStream {
                     told_ended(last_ended);
                 }
                 eprintln!(
-                    "lamp-voice second: {}",
+                    "pai-voice second: {}",
                     answer_told(self.deltas.usage.as_ref(), self.first, self.asked.elapsed())
                 );
-                // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
+                // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
                 crate::day_tally::answered(&self.model, self.deltas.usage.as_ref());
             }
         }
@@ -1185,7 +1185,7 @@ impl Drop for ChatStream {
                 runtime.spawn(async move {
                     if let Some((status, took)) = rewarm.warm(std::time::Duration::ZERO).await {
                         eprintln!(
-                            "lamp-voice second: the chat's connection opened ahead in {} ms (HTTP {status}), after an answer dropped before its end",
+                            "pai-voice second: the chat's connection opened ahead in {} ms (HTTP {status}), after an answer dropped before its end",
                             took.as_millis()
                         );
                     }
@@ -1866,7 +1866,7 @@ mod tests {
         let day = replay::day_named("2026-11-18").unwrap();
         let counted = |usage: Option<Value>| {
             let line = format!(
-                "2026-11-18T10:00:00+0700 lamp-52e6 lamp-voice[7]: lamp-voice second: {}",
+                "2026-11-18T10:00:00+0700 lamp-52e6 pai-voice[7]: pai-voice second: {}",
                 answer_told(usage.as_ref(), Some(ms(5)), ms(9))
             );
             replay::replayed([line.as_str()], day).all()
@@ -2180,7 +2180,7 @@ data: [DONE]
         assert_eq!(deltas.end().unwrap(), [ChatEvent::Done]);
     }
 
-    /// `LAMP_SECOND_CHAT=gemini`: Google's OpenAI-compatible endpoint, the
+    /// `PAI_SECOND_CHAT=gemini`: Google's OpenAI-compatible endpoint, the
     /// key as a bearer token, thinking at its floor, the lamp's tools and a
     /// look's picture as an image part, as the configured chat sends them.
     #[test]
@@ -2287,7 +2287,7 @@ data: [DONE]
         assert!(back["tool_calls"][1].get("extra_content").is_none());
     }
 
-    /// `LAMP_SECOND_CHAT=openrouter`: OpenRouter's chat, the pinned model,
+    /// `PAI_SECOND_CHAT=openrouter`: OpenRouter's chat, the pinned model,
     /// its providers tried fastest first, thinking at the effort given, and
     /// its web plugin on Exa only with the search switch; the lamp's tools
     /// and a look's picture as an image part.
@@ -2332,7 +2332,7 @@ data: [DONE]
         assert!(searching.sees());
     }
 
-    /// `LAMP_SECOND_CHAT=deepseek`: DeepSeek's own chat, thinking always set,
+    /// `PAI_SECOND_CHAT=deepseek`: DeepSeek's own chat, thinking always set,
     /// off unless the probe asks; its text-only model is never sent a picture.
     #[test]
     fn deepseek_is_asked_with_thinking_set_and_its_text_only_model_sees_nothing() {

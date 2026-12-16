@@ -6,24 +6,24 @@ rust-version.workspace = true
 publish.workspace = true
 
 # Where a face is, for the body to look at. A camera frame is decoded and
-# searched in this separate process only (with LAMP_EYES_NPU, also by
-# lamp-npu's `faces`, which keeps nothing past the ask); nothing but the
+# searched in this separate process only (with PAI_EYES_NPU, also by
+# pai-npu's `faces`, which keeps nothing past the ask); nothing but the
 # face's place in the picture leaves it, and no frame is stored.
 [[bin]]
-name = "lamp-eyes"
+name = "pai-eyes"
 path = "src/main.rs"
 
 # How often the face read was wrong, from historical reads and a labelled
 # session (#1671, step 0). Numbers only; removed with the measure.
 [[bin]]
-name = "lamp-seems-measure"
+name = "pai-seems-measure"
 path = "src/bin/seems_measure.rs"
 
 # Runs a recording made with `--record on` through the eyes' own detection,
 # passing ids, hold and identity decision on a laptop (scholes-P1,
 # docs/vision-eval.md, "Replay"). A tool; nothing deploys it.
 [[bin]]
-name = "lamp-eyes-replay"
+name = "pai-eyes-replay"
 path = "src/bin/replay.rs"
 
 # Replays historical glance files and scores the change bar's rules; its tests
@@ -33,6 +33,7 @@ name = "glance_replay"
 test = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }
 pai-ipc = { path = "../ipc" }
 serde.workspace = true
@@ -50,7 +51,7 @@ tract-onnx = { version = "=0.23.8", default-features = false }
 # Pure Rust JPEG decoding: the camera gives MJPG.
 zune-jpeg = "=0.4.21"
 # libjpeg-turbo (as mozjpeg), built from its C by cc: Light-ASD's read
-# (LAMP_EYES_SPEAKING_ASD) decodes only the faces' region of a 25-a-second
+# (PAI_EYES_SPEAKING_ASD) decodes only the faces' region of a 25-a-second
 # frame, grey, which entropy decoding alone can't skip (about 0.6 of a whole
 # decode). NEON on aarch64; on x86 without nasm it builds without SIMD.
 mozjpeg-sys = "=2.2.3"
@@ -64,7 +65,7 @@ pai-camera = { path = "../camera" }
 # and the required-face trial's boots.
 pai-turn-owner = { path = "../turn-owner" }
 # The effective user a private folder is checked against (`process`), and
-# lamp-npu's faces socket (`net`).
+# pai-npu's faces socket (`net`).
 rustix = { version = "=1.1.5", features = ["process", "net"] }
 
 [dev-dependencies]

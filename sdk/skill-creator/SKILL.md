@@ -136,8 +136,8 @@ proof it is right, and the showing is only for the owner to see it:
    the real one, which waits for its real durations.
 2. Say what is about to happen, then publish what its trigger needs for a
    few seconds by hand, as the eyes or the air part would (a face list every
-   second with `lamp-bus pub humans/faces/tracked latest '...' --type
-   lamp_msgs/Faces`; an `air/state` with the CO2 high). It acts once, in the
+   second with `pai-bus pub humans/faces/tracked latest '...' --type
+   pai_msgs/Faces`; an `air/state` with the CO2 high). It acts once, in the
    room.
 3. Take the demo copy out at once ([installing.md](references/installing.md)).
 

@@ -57,6 +57,19 @@ class Paths(unittest.TestCase):
             line = pattern.format(OLD)
             self.assertEqual(rewrite(Path(path), line), line)
 
+    def test_migration_inputs_are_not_checkout_paths(self):
+        for path, pattern in (
+            ("os/tools/resume-installed.py", 'path.startswith("{}/")'),
+            ("os/tools/test_rename_units.py", 'mapped("{}/voice/own")'),
+            ("os/crates/update/src/migration/inventory.rs", 'lib.join("{}/voice/mute/record.json")'),
+            ("os/crates/update/src/migration/transaction.rs", '"{}/skills"'),
+            ("os/crates/update/src/migration/inventory.rs", '"{}/.private"'),
+        ):
+            line = pattern.format(OLD)
+            self.assertEqual(rewrite(Path(path), line), line)
+            self.assertEqual(rewrite(Path(path), OLD + "/crates"), "os/crates")
+            self.assertEqual(rewrite(Path(".github/scripts/build.py"), line), pattern.format("os"))
+
     def test_installed_paths_and_history(self):
         for prefix in ("/etc/", "/opt/", "/var/lib/", "/run/", "@ETC@/",
                        "/home/lamp/.local/state/", "ConfigurationDirectory=",

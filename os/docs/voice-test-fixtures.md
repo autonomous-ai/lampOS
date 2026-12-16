@@ -403,7 +403,7 @@ cargo test --locked --offline -p pai-memory -- --test-threads=1
 cargo build --workspace --locked --offline
 ```
 
-The issue also requires ten full serial `lamp-voice` runs on the Mac beside
+The issue also requires ten full serial `pai-voice` runs on the Mac beside
 a Podman ARM64 build, and a green exact-head native ARM64 workspace workflow.
 Source/build identity, raw results, load boundaries and failures belong in
 the task's verification folder and Fourth's log. An isolated passing case
@@ -684,7 +684,7 @@ each module of the binary in turn, only `diagnostics` (the recorder syncs its
 files) and `news_told` (the tasks part syncs its store) slowed it. Sixteen
 busy processes did not. An outside process doing nothing but `F_FULLFSYNC`
 slowed it the same way, and a plain `fsync` (0.1 ms) did not. A lamp's bus is
-on tmpfs (`/run/lampos-bus`), and Linux has no `F_FULLFSYNC`.
+on tmpfs (`/run/pai-bus`), and Linux has no `F_FULLFSYNC`.
 
 So those tests take turns (`tests/it/disk_flush.rs`). `diagnostics`'
 `Private` and `news_told`'s `Place` hold a shared `disk_flush::flushing()`
@@ -700,7 +700,7 @@ as another build on the same Mac, can still slow the timed calls.
 
 `reference_link::terminal_notice_survives_capture_closing_first_without_relaxing_live_sends`
 drops the capture side, then requires the speaker's next live control and
-data sends to fail. Beside `process`, which starts real `lamp-voice` workers,
+data sends to fail. Beside `process`, which starts real `pai-voice` workers,
 the first send was accepted in 16 of 20 runs. Alone it was refused in 20 of
 20, and beside `fixture_provider` and `ring_worker` in 20 of 20 each (#3315).
 On macOS a socket is made close-on-exec in a second step. A worker started in
@@ -754,5 +754,5 @@ what the eyes published), the yaw-based `turned` sign and the name heard in
 the sound (both inputs here), bystanders (the sample keeps the largest face),
 and what the engine does after the verdict (a held rename run or dropped in
 `remember.rs`). The kit's sample is every 0.25 s from its own subscriber,
-while lamp-voice reads every frame: a mouth read `yes` between two samples
+while pai-voice reads every frame: a mouth read `yes` between two samples
 is missing from the replay, and such a case says `journal` beside `expect`.

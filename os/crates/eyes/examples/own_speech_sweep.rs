@@ -6,11 +6,11 @@
 //! `own_speech_wav --held` takes them; `-` for none).
 //!
 //! Each recording is turned down by each level in dB (its samples scaled
-//! and rounded to 16 bits, in memory only) and read as lamp-eyes reads it
+//! and rounded to 16 bits, in memory only) and read as pai-eyes reads it
 //! (`own_speech::Feed`, bursts of 4, the held windows taken held, in
 //! window-sized blocks): once with every window given to the model (the
-//! reference: lamp-eyes before #10240), and once with the gate at each bar
-//! (dBFS; lamp-eyes' is `own_speech::GATE_DBFS`). Against the reference's
+//! reference: pai-eyes before #10240), and once with the gate at each bar
+//! (dBFS; pai-eyes' is `own_speech::GATE_DBFS`). Against the reference's
 //! spans at the same level it prints, per level and bar, summed over the
 //! recordings: the reference's spans and seconds; those the gate found (a
 //! gated span overlaps them), missed (and of those, the ones with no window

@@ -29,7 +29,14 @@ use std::{
 
 /// lamp-setup's reset journal: there from the reset's start until its wipe is done
 /// (`pai_setup::reset::PRODUCT_JOURNAL`).
-pub const JOURNAL: &str = "/var/lib/lampos-setup/reset.json";
+pub const JOURNAL: &str = "/var/lib/pai-setup/reset.json";
+const PAIRS: [(&str, &str); 2] = [
+    (JOURNAL, "var/lib/pai-setup/done"),
+    (
+        "/var/lib/lampos-setup/reset.json",
+        "var/lib/lampos-setup/done",
+    ),
+];
 /// A journal this young is a reset begun now, whatever the marker says.
 pub const JOURNAL_FRESH_S: u64 = 60;
 /// The kernel's uptime, whose first number is the seconds since the boot.
@@ -41,9 +48,12 @@ pub const BOOT_GRACE_S: u64 = 180;
 /// setup, which the boot's grace does not hold. The text is the round's end
 /// (`NotQuiet`), said in the journal and never to the app's status.
 pub fn hold(config: &Config, forced: bool) -> Option<String> {
-    if journal_holds(config) {
+    if let Some((journal, _)) = PAIRS
+        .into_iter()
+        .find(|&(journal, marker)| journal_holds(config, journal, marker))
+    {
         return Some(format!(
-            "a reset of the lamp may be under way ({JOURNAL} is there): no switch until it has finished"
+            "a reset of the lamp may be under way ({journal} is there): no switch until it has finished"
         ));
     }
     if forced {
@@ -61,28 +71,38 @@ pub fn hold(config: &Config, forced: bool) -> Option<String> {
 
 /// The journal's age, when it is there and its time is not in the future: a
 /// clock that jumped, or a journal dated ahead, has no age to go by.
-fn journal_age(config: &Config) -> Option<Option<Duration>> {
-    let modified = fs::symlink_metadata(config.on(JOURNAL))
-        .ok()?
-        .modified()
-        .ok()?;
-    Some(SystemTime::now().duration_since(modified).ok())
+fn journal_age(config: &Config, journal: &str) -> Option<Option<Duration>> {
+    let path = std::path::Path::new(journal.trim_start_matches('/'));
+    if !crate::setup_lifecycle::plain(&config.root, path) {
+        return Some(Some(Duration::ZERO));
+    }
+    match fs::symlink_metadata(config.on(journal)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Ok(meta) if meta.is_file() => Some(
+            meta.modified()
+                .ok()
+                .and_then(|time| SystemTime::now().duration_since(time).ok()),
+        ),
+        _ => Some(Some(Duration::ZERO)),
+    }
 }
 
-/// A reset's journal holds the round: there with no setup marker (the reset
-/// has begun and the lamp is being emptied), or there and new.
-fn journal_holds(config: &Config) -> bool {
-    match journal_age(config) {
-        None => false,
-        Some(age) => {
-            !crate::setup_lifecycle::done(&config.root)
-                || age.is_some_and(|age| age < Duration::from_secs(JOURNAL_FRESH_S))
-        }
-    }
+// A stale marker from the backup never vouches for the other layout.
+fn journal_holds(config: &Config, journal: &str, marker: &str) -> bool {
+    let Some(age) = journal_age(config, journal) else {
+        return false;
+    };
+    let path = std::path::Path::new(marker);
+    !crate::setup_lifecycle::plain(&config.root, path)
+        || !fs::symlink_metadata(config.on(marker)).is_ok_and(|m| m.is_file())
+        || age.is_some_and(|age| age < Duration::from_secs(JOURNAL_FRESH_S))
 }
 
 /// A journal beside the setup marker that is not new: left by a failed unlink of
 /// the marker or by a restore, not a reset. The round says so and goes on.
-pub fn stale_beside_marker(config: &Config) -> bool {
-    journal_age(config).is_some() && !journal_holds(config)
+pub fn stale_beside_marker(config: &Config) -> Option<&'static str> {
+    PAIRS.into_iter().find_map(|(journal, marker)| {
+        (journal_age(config, journal).is_some() && !journal_holds(config, journal, marker))
+            .then_some(journal)
+    })
 }

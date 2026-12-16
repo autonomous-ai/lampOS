@@ -28,7 +28,7 @@ def wav_for(voice, text):
 def lamp(command, timeout=25):
     return subprocess.run(SSH + [command], capture_output=True, text=True, timeout=timeout, env=SSH_ENV).stdout
 
-READ = r'''S=$(sudo -n ls -t /var/lib/lampOS/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/lampOS/voice/sessions/$S/metadata/events-*.jsonl"'''
+READ = r'''S=$(sudo -n ls -t /var/lib/pai/voice/sessions | head -1); sudo -n sh -c "cat /var/lib/pai/voice/sessions/$S/metadata/events-*.jsonl"'''
 KEEP = ('listening_ready', 'input_candidate', 'input_admitted', 'local_endpoint', 'transcript', 'speaker_first_write', 'speech_final_sample_retired', 'turn_finished',
         'provider_turn_failed', 'provider_unavailable', 'provider_ready', 'input_candidate_rejected', 'duplex_yield', 'duplex_commit', 'duplex_resume', 'barrier_assumed',
         'provider_ownership_assumed', 'provider_turn_complete', 'provider_terminal', 'service_provider_ended', 'provider_first_audio')

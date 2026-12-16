@@ -1,4 +1,4 @@
-//! `lamp-vision-eval`: the identity session's runner, and its scorer
+//! `pai-vision-eval`: the identity session's runner, and its scorer
 //! (`docs/vision-eval.md`).
 
 use std::{
@@ -23,15 +23,15 @@ use pai_vision_eval::{
     settle::{self, ASK_AFTER_MS, FIXED_S, NO_LOOKS_MS, Settle, Shows},
 };
 
-const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
-lamp-vision-eval score [--as-stamped] [--arrivals] SESSION_DIR...
-lamp-vision-eval bands [--as-stamped] SESSION_DIR...
-lamp-vision-eval agree SESSION_DIR [--replayed DIR]
+const USAGE: &str = "pai-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
+pai-vision-eval score [--as-stamped] [--arrivals] SESSION_DIR...
+pai-vision-eval bands [--as-stamped] SESSION_DIR...
+pai-vision-eval agree SESSION_DIR [--replayed DIR]
 
-session runs the identity script (docs/vision-eval.md) beside an eyes recording (lamp-eyes
+session runs the identity script (docs/vision-eval.md) beside an eyes recording (pai-eyes
 --record on): it shows each person each step, waits the step's seconds or for Enter when
 someone sits down or leaves, and stamps every step and change of the seat in timeline.jsonl
-in --out (by default the newest folder under /var/lib/lampos-eyes/record, 0600, made new).
+in --out (by default the newest folder under /var/lib/pai-eyes/record, 0600, made new).
 With --remember (day 1), each enrolled person is first remembered by the eyes through
 --who-socket ({\"remember\":ID}), once one clear face sits still in the recording's looks (one
 face a tenth of the picture high or more, nobody else in view, its detector score 0.80 or more,
@@ -52,7 +52,7 @@ rubric for them together, with the seat empty from the start of each step where 
 hands with a generated face (--as-stamped: as the timeline says; --arrivals: each known
 person's arrival as the pictures time it); bands prints the same-person and impostor likeness
 bands and the true and false accepts at each bar from 0.250 to 0.500. agree compares a replay of the session
-(lamp-eyes-replay, in SESSION_DIR/replay unless --replayed names it) with what the lamp decided:
+(pai-eyes-replay, in SESSION_DIR/replay unless --replayed names it) with what the lamp decided:
 per look within the session (faces, near face, likeness, path, name held) and per second (the
 answer score reads); the replay is trusted at 99 % of seconds or more.";
 
@@ -145,7 +145,7 @@ fn newest(root: &Path) -> Result<PathBuf, String> {
         .map(|(_, path)| path)
         .ok_or_else(|| {
             format!(
-                "no recording under {}: start lamp-eyes with --record on first",
+                "no recording under {}: start pai-eyes with --record on first",
                 root.display()
             )
         })
@@ -153,7 +153,7 @@ fn newest(root: &Path) -> Result<PathBuf, String> {
 
 fn session(args: &[String]) -> Result<(), String> {
     let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
-    let mut who_socket = PathBuf::from("/run/lampos-eyes/who.sock");
+    let mut who_socket = PathBuf::from("/run/pai-eyes/who.sock");
     let (mut out, mut from, mut chosen) = (None, None, Script::Guided);
     let (mut minutes, mut photo_minutes) = (None, None);
     let read_minutes = |key: &str, value: &str| -> Result<u32, String> {
@@ -222,7 +222,7 @@ fn session(args: &[String]) -> Result<(), String> {
     }
     let folder = match out {
         Some(folder) => folder,
-        None => newest(Path::new("/var/lib/lampos-eyes/record"))?,
+        None => newest(Path::new("/var/lib/pai-eyes/record"))?,
     };
     let mut timeline = Timeline::open(&folder)?;
     println!("Labels in {}", folder.display());

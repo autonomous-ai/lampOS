@@ -888,7 +888,7 @@ fn controlled_command(command: &[String], control_path: &Path) -> Result<Vec<Str
         .ok_or_else(|| invalid("missing evaluator command"))?;
     let path = Path::new(executable);
     if !path.is_absolute()
-        || path.file_name().and_then(|name| name.to_str()) != Some("lamp-voice-eval")
+        || path.file_name().and_then(|name| name.to_str()) != Some("pai-voice-eval")
         || command.get(1).map(String::as_str) != Some("lamp-session")
     {
         return Err(invalid(
@@ -996,10 +996,10 @@ mod tests {
 
     fn command() -> Vec<String> {
         [
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "lamp-session",
             "--runtime",
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "--runtime-prefix-arg",
             "fake-lamp-voice",
             "--runtime-prefix-arg",
@@ -1022,12 +1022,12 @@ mod tests {
         assert_eq!(
             &changed[..6],
             [
-                "/unused/lamp-voice-eval",
+                "/unused/pai-voice-eval",
                 "fake-clock-serve-session",
                 "--fixture-control",
                 "/private/control.sock",
                 "--runtime",
-                "/unused/lamp-voice-eval"
+                "/unused/pai-voice-eval"
             ]
         );
         assert_eq!(
@@ -1048,7 +1048,7 @@ mod tests {
     fn shell_transports_real_runtimes_and_malformed_prefixes_cannot_opt_in() {
         assert!(controlled_command(&[], Path::new("/private/control.sock")).is_err());
         for (index, value) in [
-            (0, "lamp-voice-eval"),
+            (0, "pai-voice-eval"),
             (1, "fake-slow-transport"),
             (3, "/unused/lamp-live"),
             (5, "serve"),

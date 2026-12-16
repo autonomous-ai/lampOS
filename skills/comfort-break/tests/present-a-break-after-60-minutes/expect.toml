@@ -1,4 +1,4 @@
-# LAMP_NUDGES_PRESENT=on (#5207): 10:00, 130 minutes at the desk alone: at 60
+# PAI_NUDGES_PRESENT=on (#5207): 10:00, 130 minutes at the desk alone: at 60
 # minutes it turns to them and says one line, once.
 clock = "10:00"
 present = true

@@ -94,12 +94,12 @@ fn main() {
     );
 }
 
-/// The commit the bridge is built from: `LAMP_BRIDGE_COMMIT` when the build
+/// The commit the bridge is built from: `PAI_BRIDGE_COMMIT` when the build
 /// gives it, else git's `HEAD` (10 hex digits) when this is a git checkout,
 /// else `unknown`. With git's, this runs again after a checkout or a commit.
 fn commit(crate_dir: &Path) -> String {
-    println!("cargo:rerun-if-env-changed=LAMP_BRIDGE_COMMIT");
-    if let Ok(given) = env::var("LAMP_BRIDGE_COMMIT")
+    println!("cargo:rerun-if-env-changed=PAI_BRIDGE_COMMIT");
+    if let Ok(given) = env::var("PAI_BRIDGE_COMMIT")
         && !given.trim().is_empty()
     {
         return given.trim().to_owned();

@@ -1,11 +1,11 @@
 //! A skill's run's held write, read back and sent on the person's spoken
 //! yes (#6432).
 //!
-//! A skill run on the lamp's Hermes prepares a write through lamp-control
-//! and `lamp-services` (`service.write`): read back, held two minutes, and
+//! A skill run on the lamp's Hermes prepares a write through pai-control
+//! and `pai-services` (`service.write`): read back, held two minutes, and
 //! no `send_id` for the run. The voice is told it this way:
 //!
-//! - **Asked, not pushed.** The coordinator asks `lamp-services` for the
+//! - **Asked, not pushed.** The coordinator asks `pai-services` for the
 //!   run's held write (`run_write_waiting`, the voice's own call on its
 //!   tools socket, never offered to its model,
 //!   [`crate::services::run_write_waiting`]) at most every [`ASK_EVERY`],
@@ -15,19 +15,19 @@
 //!   lamp's, is waited out), nothing owed, the room not busy, never in the
 //!   lamp's quiet hours ([`quiet_hours_now`]), and with at least
 //!   [`LEAST_LEFT`] of its two minutes left. Once per write. Its note
-//!   ([`RunWrite::note`]) has the model say `lamp-services`' own read-back
+//!   ([`RunWrite::note`]) has the model say `pai-services`' own read-back
 //!   word for word, after the skill's name: "Your <skill> skill wants to
 //!   send: …. Shall I send it?" A read-back too long for one note
 //!   (`pai_gemini::wire::MAX_NOTE_BYTES`) is never cut: the lamp says only
 //!   that the skill wanted to send something too long to read out, and
-//!   nothing is sent ([`too_long`]). `lamp-services` refuses such a write
+//!   nothing is sent ([`too_long`]). `pai-services` refuses such a write
 //!   before it is held, naming the room for the run's agent to shorten it
 //!   and call again (`pai_services::serve::run_read_back_room`, held to
 //!   this note exactly), so this is only the backstop. The line is one
 //!   JSON string after the header, so nothing the run wrote can close it
 //!   or fake a header. A write whose hold ends untold is told once later
 //!   ([`lapsed_note`]), in memory only.
-//! - **`LAMP_PRIVATE_ROOM`**, as a write the person prepares: on, as above;
+//! - **`PAI_PRIVATE_ROOM`**, as a write the person prepares: on, as above;
 //!   off, read back only to the owner seen alone ([`read_back_allowed`]),
 //!   and sent only on the owner's yes (`services::gate`, else
 //!   `OTHER_VOICE`).
@@ -38,12 +38,12 @@
 //!   sends pass holds it (`services::gate`): heard live, a later request,
 //!   within the two minutes, the read-back not cut, the echo tail's voice
 //!   check, the second route only. No identity check: with
-//!   `LAMP_PRIVATE_ROOM` whoever speaks is the owner. On top, its send
+//!   `PAI_PRIVATE_ROOM` whoever speaks is the owner. On top, its send
 //!   needs a plain yes (`services::plain_yes`: "yes", "send it", "ừ, gửi
 //!   đi"…), so nothing the run wrote can steer the model into a send, and
 //!   names the SHA-256 of the read-back the lamp said, which
-//!   `lamp-services` holds to the write it keeps (`serve::RUN_NOT_SAID`).
-//! - **Sent by `lamp-services`**, counted against the skills' write bounds
+//!   `pai-services` holds to the write it keeps (`serve::RUN_NOT_SAID`).
+//! - **Sent by `pai-services`**, counted against the skills' write bounds
 //!   (`pai_services::skill_writes::PER_SKILL`, `PER_SKILL_HOUR` and
 //!   `ALL_SKILLS`); the model is told "sent" only from its answer
 //!   (`services::answered`). A no, a wait, another request answered
@@ -56,7 +56,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How often `lamp-services` is asked, at most.
+/// How often `pai-services` is asked, at most.
 pub const ASK_EVERY: Duration = Duration::from_secs(3);
 /// A write with less of its hold left is not read back: too little time
 /// to say it and hear the yes.
@@ -77,14 +77,14 @@ const ASKS: &str = " Shall I send it?";
 /// How the note ends, after the line's JSON string.
 const CLOSES: &str = ")";
 
-/// A skill run's write held by `lamp-services`.
+/// A skill run's write held by `pai-services`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunWrite {
     pub send_id: String,
     /// The catalog code it was prepared for.
     pub service: String,
     pub skill: String,
-    /// `lamp-services`' own words for it.
+    /// `pai-services`' own words for it.
     pub read_back: String,
     /// How much of its hold was left when told.
     pub left: Duration,
@@ -104,7 +104,7 @@ fn skill_ok(skill: &str) -> bool {
 
 impl RunWrite {
     /// From `run_write_waiting`'s `waiting`: none when it is `null` or any
-    /// field is not as `lamp-services` gives it.
+    /// field is not as `pai-services` gives it.
     pub fn from_waiting(waiting: &Value) -> Option<Self> {
         let text = |key: &str| waiting.get(key).and_then(Value::as_str);
         let run = Self {
@@ -218,7 +218,7 @@ pub fn quiet_hours_now() -> bool {
     )
 }
 
-/// Whether a run's write may be read back now, as `LAMP_PRIVATE_ROOM`
+/// Whether a run's write may be read back now, as `PAI_PRIVATE_ROOM`
 /// holds what only the owner may hear ([`crate::services::owner_sees_alone`]):
 /// in the private room always; outside it, the owner's known face in view
 /// (`owner_in_view`) and the one face (`alone`). Otherwise it is not said,
@@ -236,7 +236,7 @@ pub fn read_back_allowed(
 /// owner's memory ids, and the most faces lately.
 pub fn read_back_allowed_now() -> bool {
     let private_room = crate::person::private_room();
-    // A held name is never the owner in view (`LAMP_FACE_STICKY`).
+    // A held name is never the owner in view (`PAI_FACE_STICKY`).
     let owner_in_view = !private_room
         && crate::known_faces::known_for_owner_checks()
             .map(|name| crate::known_faces::memory_person(&name))
@@ -294,7 +294,7 @@ struct Asked {
     asking: bool,
 }
 
-/// The coordinator's side: what `lamp-services` holds, asked off the loop,
+/// The coordinator's side: what `pai-services` holds, asked off the loop,
 /// and the writes already told.
 pub struct Waits {
     folder: PathBuf,
@@ -306,7 +306,7 @@ pub struct Waits {
 }
 
 impl Waits {
-    /// Asking `lamp-services`' tools folder; the faces in view counted in
+    /// Asking `pai-services`' tools folder; the faces in view counted in
     /// this process too, for [`read_back_allowed_now`].
     pub fn from_environment() -> Self {
         if let Ok(bus) = pai_bus::Bus::from_environment() {
@@ -316,7 +316,7 @@ impl Waits {
     }
 
     pub fn new(folder: PathBuf) -> Self {
-        eprintln!("lamp-voice: a skill run's held write is read back for a spoken yes");
+        eprintln!("pai-voice: a skill run's held write is read back for a spoken yes");
         Self {
             folder,
             asked: Arc::new(Mutex::new(Asked::default())),
@@ -343,7 +343,7 @@ impl Waits {
         let asked = Arc::clone(&self.asked);
         let folder = self.folder.clone();
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-run-write".into())
+            .name("pai-voice-run-write".into())
             .spawn(move || {
                 let got = crate::services::run_write_waiting(&folder);
                 let mut asked = asked.lock().unwrap_or_else(|p| p.into_inner());
@@ -474,7 +474,7 @@ mod tests {
 
     /// The read-back is said with the skill's name, word for word, and the
     /// worker reads the very write back from the note; any other note,
-    /// or a field not as lamp-services gives it, is none.
+    /// or a field not as pai-services gives it, is none.
     #[test]
     fn a_held_run_write_is_said_with_the_skills_name() {
         let run = run();
@@ -524,7 +524,7 @@ mod tests {
         assert!(parse(&long.note()).is_none());
     }
 
-    /// lamp-services' room for a run's read-back
+    /// pai-services' room for a run's read-back
     /// (`pai_services::serve::run_read_back_room`, which refuses a longer
     /// one before it is held) is this note's exactly: at the room, with the
     /// longest send id and time left, the note is one note to the byte; a
@@ -542,7 +542,7 @@ mod tests {
                 ..run()
             };
             let room = pai_services::serve::run_read_back_room(skill, service);
-            // A line break is two bytes in the note, as lamp-services counts it.
+            // A line break is two bytes in the note, as pai-services counts it.
             let fits = format!("x\n{}", "x".repeat(room - 3));
             assert_eq!(pai_services::serve::run_read_back_bytes(&fits), room);
             let at = RunWrite {
@@ -686,7 +686,7 @@ mod tests {
         services::lamp_said(5, "Okay, I won't send it.", now);
         assert!(services::waiting_note(6, Some("p-owner"), now).is_none());
         assert!(services::with_pending(|pending| pending.is_none()));
-        // Past its hold, as lamp-services counted it: cancelled.
+        // Past its hold, as pai-services counted it: cancelled.
         let late = RunWrite {
             left: Duration::from_secs(5),
             ..run.clone()
@@ -704,7 +704,7 @@ mod tests {
         assert_eq!(refused.unwrap_err()["error"], services::CANCELLED);
     }
 
-    /// `LAMP_PRIVATE_ROOM` off: the read-back is said only to the owner
+    /// `PAI_PRIVATE_ROOM` off: the read-back is said only to the owner
     /// seen alone, never with another person present or the owner unseen;
     /// on, always.
     #[test]
@@ -721,7 +721,7 @@ mod tests {
         assert!(read_back_allowed(true, false, || false));
     }
 
-    /// `LAMP_PRIVATE_ROOM` off: a plain yes from a line the owner was not
+    /// `PAI_PRIVATE_ROOM` off: a plain yes from a line the owner was not
     /// seen saying, in no owner's voice, is refused as another's; in the
     /// private room any heard line is the owner's
     /// (`services::owner_seen_saying`), and the same yes sends.
@@ -758,7 +758,7 @@ mod tests {
     }
 
     /// A plain spoken no ("no", "don't send it", "cancel", "stop") drops it
-    /// at once, lamp-services' hold too, and the lamp says only that it
+    /// at once, pai-services' hold too, and the lamp says only that it
     /// won't send it; any other line, or a no with no run's write waiting,
     /// drops nothing.
     #[test]
@@ -801,7 +801,7 @@ mod tests {
         assert!(services::run_declined_with(5, "No.", |_| panic!("dropped")).is_none());
     }
 
-    /// The model is told "sent" only when lamp-services answered sent: a
+    /// The model is told "sent" only when pai-services answered sent: a
     /// refusal (over the skills' bounds, the read-back not the one held)
     /// or no answer is told as not sent.
     #[test]

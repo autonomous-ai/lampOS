@@ -1,4 +1,4 @@
-//! Missed servo reads from a test input (`lamp-body --miss-from FILE`,
+//! Missed servo reads from a test input (`pai-body --miss-from FILE`,
 //! #8266): for tests on a lamp only, so that a row about a gesture that
 //! meets a missed read need not wait for the wire to miss one by itself (0
 //! in a night's run, 3 in 17,000 steps). No product unit passes the flag (a

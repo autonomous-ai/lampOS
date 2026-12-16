@@ -2,8 +2,8 @@
 //! corrections and standing preferences, kept as short plain rules and
 //! obeyed in every later session.
 //!
-//! Off unless the provider worker has `LAMP_MEMORY_RULES=on` and the Days
-//! memory (`LAMP_MEMORY_DAYS=on`); without both the model is told of no new
+//! Off unless the provider worker has `PAI_MEMORY_RULES=on` and the Days
+//! memory (`PAI_MEMORY_DAYS=on`); without both the model is told of no new
 //! function, the memory is asked nothing new and every note is as before.
 //!
 //! - **Three functions for the model** ([`tools`]): `keep_rule`,
@@ -33,8 +33,8 @@ use std::{
 
 /// Only the exact value `on` enables rules, and only with the Days memory.
 /// The coordinator passes this one setting through its cleared worker
-/// environment, like `LAMP_MEMORY_DAYS`.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_RULES";
+/// environment, like `PAI_MEMORY_DAYS`.
+pub const ENVIRONMENT: &str = "PAI_MEMORY_RULES";
 
 pub const KEEP_RULE: &str = "keep_rule";
 pub const FORGET_RULE: &str = "forget_rule";
@@ -60,7 +60,7 @@ static ON: OnceLock<bool> = OnceLock::new();
 static BUS: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 #[cfg(test)]
@@ -833,10 +833,10 @@ pub fn publish(facts: &pai_msgs::Rules) {
         let (wake, woken) = sync_channel::<()>(1);
         let root = root.clone();
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-rules-bus".into())
+            .name("pai-voice-rules-bus".into())
             .spawn(move || publisher(&root, &woken));
         if spawned.is_err() {
-            eprintln!("lamp-voice provider: no thread for the rules' bus; they are not published");
+            eprintln!("pai-voice provider: no thread for the rules' bus; they are not published");
         }
         wake
     });
@@ -890,7 +890,7 @@ fn publisher(root: &Path, woken: &Receiver<()>) {
                 .map_err(|error| {
                     if !std::mem::replace(&mut said, true) {
                         eprintln!(
-                            "lamp-voice provider: rules are not published on the bus: {error}"
+                            "pai-voice provider: rules are not published on the bus: {error}"
                         );
                     }
                 })
@@ -938,7 +938,7 @@ mod tests {
 
     /// Both voice routes say the rules' fact on the bus (#5409): the second
     /// route, the product's, started the memory but never `bus_on`, so
-    /// `memory/rules` stayed empty and lamp-policy's `--rules` held nothing.
+    /// `memory/rules` stayed empty and pai-policy's `--rules` held nothing.
     #[test]
     fn both_routes_say_the_rules_on_the_bus() {
         for (route, source) in [

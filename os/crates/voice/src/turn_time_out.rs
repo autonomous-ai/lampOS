@@ -1,6 +1,6 @@
 //! Each answer's wait told on the bus (`voice/turn_time`, #6256 F8): the
 //! same milliseconds the trace's `answer_first_audio` records as
-//! `after_decision_ms`, for `lamp-cloud`'s opt-in report counters. A number
+//! `after_decision_ms`, for `pai-cloud`'s opt-in report counters. A number
 //! only. Publication requires an explicit bus.
 use pai_msgs::VoiceTurnTime;
 

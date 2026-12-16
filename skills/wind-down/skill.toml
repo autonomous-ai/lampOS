@@ -4,8 +4,8 @@
 # [active] hours: set it to your own (22:00 to 23:00 here, for a bedtime at
 # 23:00, Bedtime and Morning's). From bedtime on it never starts, and its
 # light is given back as they leave the desk: the night is then Bedtime and
-# Morning's, if that is on the lamp. Written to lamp-skills' schema
-# (docs/skills.md, "The schema, as lamp-skills reads it").
+# Morning's, if that is on the lamp. Written to pai-skills' schema
+# (docs/skills.md, "The schema, as pai-skills reads it").
 needs = ["eyes", "body", "light", "voice"]
 kind = "installable"
 version = "1.0.0"
@@ -43,14 +43,14 @@ for = "5s"                # nothing heard or said for 5 s, as Welcome back waits
 
 [[while]]                 # not while they read or write, head down (#1678), as Stretch break:
 topic = "room/activity"   # it waits for them to look up. Without the eyes' room/activity
-field = "state"           # (LAMP_ACTIVITY off) the topic says nothing and it runs as before.
+field = "state"           # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
 not_equals = "head_down"
 unknown = "holds"
 
 [[while]]                 # the sitting is the sitter's own (#1678): the eyes' sitting_s, which
 topic = "room/activity"   # begins again when someone else sits down, has lasted 20 minutes
 field = "sitting_s"       # too, not only a face in the chair. Without the eyes' room/activity
-above = 1199           # (LAMP_ACTIVITY off) the topic says nothing and it runs as before.
+above = 1199           # (PAI_ACTIVITY off) the topic says nothing and it runs as before.
 unknown = "holds"
 
 [active]                  # the hour before bedtime: its end is the bedtime
@@ -67,7 +67,7 @@ apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, t
 per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "wind-down"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
-# In short, with LAMP_USE_SKILL_SUMMARY on (#6218); the same in every
+# In short, with PAI_USE_SKILL_SUMMARY on (#6218); the same in every
 # wellbeing skill, so whichever is first in folder order says it.
 when = "When asked to snooze, turn off or on again an installed wellbeing nudge, or told they already did what it suggested. Use cancel_reminder for reminders the person set."
 

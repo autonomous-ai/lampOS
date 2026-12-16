@@ -1,11 +1,11 @@
-//! `LAMP_ENDPOINT_PAUSE_JOIN` (#4449): "I need a gift for my sister." then,
+//! `PAI_ENDPOINT_PAUSE_JOIN` (#4449): "I need a gift for my sister." then,
 //! after a thinking pause, "She likes reading." Smart Turn ended the first
 //! piece at 0.98, and its answer began before the person went on. With the
 //! switch the coordinator tells the route the line ended on a confident
 //! verdict ([`ProviderInput::PauseJoin`]): its answer's first sound, and
 //! any call of its chat, wait for the rest of the grace, so a piece begun
 //! in it finds the first piece's words unheard and the route's own join
-//! (`LAMP_JOIN_CUT_WORDS`) asks the two as one line. A line begun with the
+//! (`PAI_JOIN_CUT_WORDS`) asks the two as one line. A line begun with the
 //! lamp's name is never held as a short sound, with it or without it (#7834).
 use super::*;
 
@@ -415,7 +415,7 @@ async fn a_short_sound_while_the_lamp_waits_for_a_yes_is_judged_as_a_line() {
     );
 }
 
-/// #4701's `LAMP_NAME_REPEAT_NOT_A_CALL` with (b): a line that opens with
+/// #4701's `PAI_NAME_REPEAT_NOT_A_CALL` with (b): a line that opens with
 /// the name but repeats the line before's end is no call by the rule, and
 /// (b) never makes it one: (b) only lifts the short-sound hold, the rule
 /// still judges the words. The rule here is the product's own
@@ -672,8 +672,8 @@ async fn earlier_words_told_first_are_kept_as_the_rooms() {
 }
 
 /// Twelve's P3 on #7990: words cut short in their pause's grace and told
-/// first as another person's (`LAMP_ENDPOINT_PAUSE_JOIN`) are not told
-/// again as a split line's (`LAMP_MAKE_NO_ASKS`, #7976), even when nothing
+/// first as another person's (`PAI_ENDPOINT_PAUSE_JOIN`) are not told
+/// again as a split line's (`PAI_MAKE_NO_ASKS`, #7976), even when nothing
 /// told the two lines apart.
 #[tokio::test(start_paused = true)]
 async fn words_told_first_in_the_grace_are_not_told_again_as_a_split() {
@@ -762,7 +762,7 @@ async fn three_pieces_in_the_grace_reach_the_model_as_one_line() {
 /// #9070: the joined chain still carries the make to the model: its line
 /// holds "make a skill" with what the skill does, and round 1 is offered
 /// `make_skill` (`make_offered=y`), on the route's own services. The
-/// joined line has three sentences, so `LAMP_MAKE_SKILL_ASKED` does not
+/// joined line has three sentences, so `PAI_MAKE_SKILL_ASKED` does not
 /// force the call (`make_ask=n`: its rule is one sentence): whether to
 /// make it is the model's, with all the words.
 #[tokio::test(start_paused = true)]

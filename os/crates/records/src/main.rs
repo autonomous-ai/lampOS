@@ -40,9 +40,9 @@ mod tests {
     #[test]
     fn check_defaults_to_dry_and_never_accepts_a_live_override() {
         assert_eq!(
-            args("check /etc/lampOS/records.json").unwrap(),
+            args("check /etc/pai/records.json").unwrap(),
             Command::Check {
-                config: "/etc/lampOS/records.json".into(),
+                config: "/etc/pai/records.json".into(),
                 apply: false,
                 report: None,
             }

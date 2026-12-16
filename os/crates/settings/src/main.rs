@@ -19,7 +19,7 @@ use std::{
 };
 
 const USAGE: &str = "\
-usage: lamp-settings COMMAND [OPTIONS]
+usage: pai-settings COMMAND [OPTIONS]
   catalog
       Print the first three proposed declarations. No owner reads these yet.
   serve [--enable] --dir ABSOLUTE_PRIVATE_DIR --catalog ABSOLUTE_PRIVATE_FILE
@@ -236,7 +236,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("lamp-settings: {error}\n{USAGE}");
+            eprintln!("pai-settings: {error}\n{USAGE}");
             ExitCode::from(2)
         }
     }

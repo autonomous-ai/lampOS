@@ -17,9 +17,11 @@ VOICE = r'lamp-voice(?: second| provider)?: '
 # #9941 second_provider.rs:5575 NAME_LOOKS_HELD, the held reason of a bare name looked at (exact text only).
 NAME_LOOKS_HELD = "its answer is held back: only the lamp's name: the lamp looks and says nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
 NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)"   # its kept form
+NAME_LOOK_ENDINGS = tuple(text.replace("LAMP_", prefix) for text in (NAME_LOOKS_HELD, NAME_LOOKED)
+                          for prefix in ("LAMP_", "PAI_"))
 # #10173 (Core Loop): which rule held a line, kept as its trailing tag alone (a switch name or an issue number, a code
 # the voice writes), so a run says per scene what held its calls; the reason's words are never kept.
-HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
+HELD_TAG = re.compile(r"\(((?:PAI|LAMP)_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 
 
 # The join's why (second_provider.rs said_by_the_name, LAMP_SECOND_NAME_CARRIES): a closed grammar of the voice's own
@@ -64,31 +66,31 @@ EVENTS = {
          lambda m: (f"lamp-voice second: request {int(m[1])}: {int(m[2])} of its answer's {int(m[3])} words were played, "
                     f"{int(m[4])} ms of it, before it was cut")),
         (re.compile(VOICE + r"request (\d+): it began over the lamp's answer(?:, but has no tie to it: the model is told it "
-                    r"may be people's talk, not that it cut in \(LAMP_UNTIED_GOING_ON\)|, and the model is told so "
+                    r"may be people's talk, not that it cut in \((?:PAI|LAMP)_UNTIED_GOING_ON\)|, and the model is told so "
                     r"\((?:ASKED_MORE|NOTE)\))?"), lambda m: f"lamp-voice second: request {int(m[1])}: it began over the lamp's answer"),
         # #9861 (LAMP_RECALL_CHECKING_LINE, second_provider.rs said_while_recalls + the round-after branch): the line
         # said over a slow recall; its words (a fixed product phrase, in the owner's language) are not kept.
         (re.compile(VOICE + r'request (\d+): (a (?:recall|desk_time|list_reminders) is unanswered|chat round \d+ after a (?:recall|read) had not begun) (\d+) ms '
-                    r'after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
+                    r'after the line with nothing said; said (?:"[^"]*"|the line) \((?:PAI|LAMP)_RECALL_CHECKING_LINE\)'),
          lambda m: (f"lamp-voice second: request {int(m[1])}: {m[2]} {int(m[3])} ms after the line with nothing said; "
                     f"said the line (LAMP_RECALL_CHECKING_LINE)")),
         # #9992 (LAMP_REMINDER_SAID_FIXED, second_provider.rs): a due reminder said as the lamp's own fixed line.
-        (re.compile(VOICE + r"request (\d+): a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
+        (re.compile(VOICE + r"request (\d+): a due reminder is said as the lamp's own line, no chat asked \((?:PAI|LAMP)_REMINDER_SAID_FIXED\)"),
          lambda m: f"lamp-voice second: request {int(m[1])}: a due reminder is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"),
         # #9941 (ed7a2aa771 second_provider.rs name_waits + said-by): a bare name's wait, its suffix one of three fixed
         # texts (plain, the look, the night's stir), and the line said by that name; the said-by why is never kept.
         (re.compile(VOICE + r"request (\d+): only the lamp's name: its answer waits (\d+) ms for the line after it "
-                    r"\(LAMP_SECOND_NAME_CARRIES((?:, the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS"
-                    r"|, the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS)?)\)"),
+                    r"\((?:PAI|LAMP)_SECOND_NAME_CARRIES((?:, the stir's hold: the lamp only looks, (?:PAI|LAMP)_NAME_ALONE_LOOKS"
+                    r"|, the stir's hold: asleep for the night, (?:PAI|LAMP)_REST_THROUGH_SOUNDS)?)\)"),
          lambda m: (f"lamp-voice second: request {int(m[1])}: only the lamp's name: its answer waits {int(m[2])} ms for "
                     f"the line after it (LAMP_SECOND_NAME_CARRIES{m[3]})")),
         # The said-by line keeps its why whole when the why is in the closed grammar (CARRIES_WHY).
-        (re.compile(VOICE + r"request \d+ is said by the name of request \d+: " + CARRIES_WHY + r" \(LAMP_SECOND_NAME_CARRIES\)"),
+        (re.compile(VOICE + r"request \d+ is said by the name of request \d+: " + CARRIES_WHY + r" \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"),
          verbatim),
-        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_SECOND_NAME_CARRIES\)"),
+        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"),
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_SECOND_NAME_CARRIES)"),
         # #10108: a called name's line takes the line after it (count-only: the reason's words are dropped).
-        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \(LAMP_CALLED_NAME_JOINS\)"),
+        (re.compile(VOICE + r"request (\d+) is said by the name of request (\d+)(?:: .*)? \((?:PAI|LAMP)_CALLED_NAME_JOINS\)"),
          lambda m: f"lamp-voice second: request {int(m[1])} is said by the name of request {int(m[2])} (LAMP_CALLED_NAME_JOINS)"),
         # #10108 (Reviewer 3, 11 Dec 00:54): the one case the join leaves out by design, one face in view at each line,
         # not seen speaking both, in a room not quiet (worker.rs one_speaker's in_quiet over no_second_person's one_each
@@ -97,15 +99,15 @@ EVENTS = {
         (re.compile(VOICE + r"request (\d+) is not said by the name of request (\d+): (?:no sign of a second person: 1 face "
                     r"in view at request \d+'s end, 1 face in view at request \d+'s, no other voice heard and no two faces "
                     r"seen speaking in the conversation, but not both in a quiet room; it is judged as its own"
-                    r"|one face in view at each, not both in a quiet room) \(LAMP_SECOND_NAME_CARRIES\)"),
+                    r"|one face in view at each, not both in a quiet room) \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"),
          lambda m: (f"lamp-voice second: request {int(m[1])} is not said by the name of request {int(m[2])}: one face in "
                     f"view at each, not both in a quiet room (LAMP_SECOND_NAME_CARRIES)")),
         (re.compile(VOICE + r"request \d+ is not said by the name of request \d+: " + _NOT +
-                    r"; it is judged as its own \(LAMP_SECOND_NAME_CARRIES\)"), verbatim),
+                    r"; it is judged as its own \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"), verbatim),
         # A carried line let out over the one rule's hold (second_provider.rs, after heed: `heeded = None`): the voice
         # writes no "its answer is played" or "held back" line for it, so this fixed line is its only verdict.
         (re.compile(VOICE + r"request \d+: (?:said by a called name held with the look|after a called name held with the "
-                    r"look, within the call's carry): the call's line, let out \(LAMP_NAME_ALONE_LOOKS\)"), verbatim),
+                    r"look, within the call's carry): the call's line, let out \((?:PAI|LAMP)_NAME_ALONE_LOOKS\)"), verbatim),
     ],
     'lamp-name': [
         (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '
@@ -114,9 +116,9 @@ EVENTS = {
     ],
     'lamp-body': [
         (re.compile(r'lamp-body: (?:step \d+ )?gesture called'), lambda m: 'lamp-body: gesture called'),
-        (re.compile(r'lamp-body: a name hearing with no line within (\d+) ms: not turned \(LAMP_BODY_CALL_NEEDS_LINE\)'),
+        (re.compile(r'lamp-body: a name hearing with no line within (\d+) ms: not turned \((?:PAI|LAMP)_BODY_CALL_NEEDS_LINE\)'),
          lambda m: f'lamp-body: a name hearing with no line within {int(m[1])} ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)'),
-        (re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it, on the voice's line \(LAMP_BODY_CALL_NEEDS_LINE\)"),
+        (re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it, on the voice's line \((?:PAI|LAMP)_BODY_CALL_NEEDS_LINE\)"),
          lambda m: f"lamp-body: a name hearing taken as a call {int(m[1])} ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)"),
     ],
     # #9784 (First, #7570 16:49): self-started skill runs held or dropped, per arm. lamp-policy policy.rs:429 (closed
@@ -149,7 +151,7 @@ def sanitize(raw):
         try:
             item=json.loads(raw)
             service=item.get('_SYSTEMD_UNIT','')
-            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule','body','skills')}:
+            if service not in {f'{prefix}-{part}.service' for prefix in ('pai','lamp') for part in ('voice','name','policy','actions','controls','schedule','body','skills')}:
                 return None
             boot=item.get('_BOOT_ID'); pid=item.get('_PID'); stamp=item.get('__REALTIME_TIMESTAMP')
             if not (isinstance(stamp,str) and re.fullmatch('[0-9]+',stamp) and 10**14 <= int(stamp) < 10**17):
@@ -159,7 +161,7 @@ def sanitize(raw):
             message=item.get('MESSAGE')
             if not isinstance(message,str):
                 return INVALID_METADATA
-            parsed=[(int(stamp)/1_000_000,ev.Unit(service[:-8],pid,boot),message)]
+            parsed=[ev.journal_event(int(stamp)/1_000_000,service[:-8],pid,boot,message)]
         except (ValueError,TypeError,AttributeError,OverflowError):
             return INVALID_METADATA
     else:
@@ -198,7 +200,7 @@ def sanitize(raw):
         elif kind=='answered':fixed=f'request {q}: its answer is played: {ev.kind_of(match[2])}'
         # #9941 (LAMP_NAME_ALONE_LOOKS): a bare name held with a look keeps that reason, counted per arm (score.implicit);
         # it stays a GRAMMAR 'held' line, not an EVENTS entry, since event() runs first and would drop the held outcome.
-        elif kind=='held':fixed=f'request {q}: its answer is held back: '+('only the lamp\'s name, looked at (LAMP_NAME_ALONE_LOOKS)' if message.rstrip('\n').endswith(NAME_LOOKS_HELD) or message.rstrip('\n').endswith(NAME_LOOKED) else held_kept(message))
+        elif kind=='held':fixed=f'request {q}: its answer is held back: '+('only the lamp\'s name, looked at (LAMP_NAME_ALONE_LOOKS)' if message.rstrip('\n').endswith(NAME_LOOK_ENDINGS) else held_kept(message))
         elif kind=='speaker':fixed=f'request {q} piece {int(match[2])} handed to the speaker: {int(match[3])} ms of audio'
         elif kind=='first_audio':fixed=f'request {q} first answer audio {int(match[2])} ms after the words were heard'
         break

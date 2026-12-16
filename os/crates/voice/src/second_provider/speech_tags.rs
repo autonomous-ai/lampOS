@@ -1,5 +1,5 @@
 //! A few emotion tags in the second route's speech
-//! (`LAMP_SECOND_SPEECH_TAGS=on`, #2901; the lead's proposal on #1711, 22
+//! (`PAI_SECOND_SPEECH_TAGS=on`, #2901; the lead's proposal on #1711, 22
 //! Oct 12:4x). ElevenLabs reads `[laughs]` and its like as how a line
 //! sounds; the chat is told a short list ([`NOTE`]), and each piece of a
 //! reply is cut here into what the voice is given and the lamp's words.

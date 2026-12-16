@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn owner_lock_excludes_another_process() {
         let _serial = serial();
-        const CHILD_DIRECTORY: &str = "LAMP_SETTINGS_LOCK_PROBE_DIRECTORY";
+        const CHILD_DIRECTORY: &str = "PAI_SETTINGS_LOCK_PROBE_DIRECTORY";
         if let Some(path) = std::env::var_os(CHILD_DIRECTORY) {
             let error = FileStore::open(Path::new(&path)).err().unwrap();
             assert_eq!(error.kind(), io::ErrorKind::WouldBlock);

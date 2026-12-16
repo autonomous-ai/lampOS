@@ -711,7 +711,7 @@ fn a_line_told_to_an_app_as_a_phrase_offers_none_of_its_tools() {
     });
 }
 
-/// The phrase is matched as lamp-control tells it (`pai_msgs::phrase_in`):
+/// The phrase is matched as pai-control tells it (`pai_msgs::phrase_in`):
 /// run together or apart, any case, inside a longer line; another app's
 /// phrase, or a line that only nears it, tells no app.
 #[test]

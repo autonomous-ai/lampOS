@@ -13,7 +13,7 @@
 //! rulings on #9003, after Reviewer-three's HOLD).
 //!
 //! First Sixth's rig (`swap_rig`, posted on #7570 at 07:4x), its hold
-//! shaped as `Heeding::holds_call`, its cancel answered as lamp-actions
+//! shaped as `Heeding::holds_call`, its cancel answered as pai-actions
 //! answers one. Then the real rule, wired as the worker wires it
 //! (`Engine::holding_calls`), against the engine with the product's
 //! answers at once and claim checks, on a schedule the test's tools keep.
@@ -24,7 +24,7 @@ use super::*;
 /// words on #9003).
 const CANCELLED_NOT_SET: &str = "I cancelled the old one, but didn't set the new one.";
 
-/// What lamp-actions answers a cancel that took its timer or reminder away
+/// What pai-actions answers a cancel that took its timer or reminder away
 /// (`crates/actions/src/schedule.rs`).
 fn cancelled(id: u64) -> Value {
     json!({
@@ -35,7 +35,7 @@ fn cancelled(id: u64) -> Value {
     })
 }
 
-/// What lamp-actions answers a cancel that found nothing to cancel.
+/// What pai-actions answers a cancel that found nothing to cancel.
 fn found_nothing() -> Value {
     json!({
         "cancelled": false,
@@ -163,7 +163,7 @@ async fn a_set_with_no_cancel_run_before_it_stays_held() {
 }
 
 /// A schedule of the test's own: what is set, by id, with the arguments
-/// that set it, answered as lamp-actions answers (a cancel or a move by id,
+/// that set it, answered as pai-actions answers (a cancel or a move by id,
 /// `cancelled` or `moved` true only for one it found), and every call run,
 /// by name.
 #[derive(Clone, Default)]
@@ -242,11 +242,11 @@ fn ten_minutes() -> Value {
     json!({"text": "timer", "seconds": 600})
 }
 
-/// The hearing rule as the worker builds it (`LAMP_SPOKEN_TO`), having
+/// The hearing rule as the worker builds it (`PAI_SPOKEN_TO`), having
 /// judged request 1, `heard`, said in the window after the lamp's words
 /// with no name, nobody turned to it and no answer to its question: let out
 /// only as the conversation going on, as "Actually, make it ten." was on
-/// lamp-52e6 at 16714. With `simple`, under `LAMP_SIMPLE_CALL` as the
+/// lamp-52e6 at 16714. With `simple`, under `PAI_SIMPLE_CALL` as the
 /// product runs now, the lamp's words having ended 5 s before the line.
 fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     let mut rule = super::worker::Heeding::new(false, false, None, None);
@@ -279,7 +279,7 @@ type Put = Arc<Mutex<Vec<String>>>;
 /// One turn of `heard` with the chat's `rounds` on `schedule`, its calls
 /// held by `rule` as the worker wires it, the product's answers at once and
 /// claim checks on; with `policy_holds`, the Policy's gate on
-/// (`LAMP_POLICY_HOLDS_ACTIONS`), holding the calls it names and running
+/// (`PAI_POLICY_HOLDS_ACTIONS`), holding the calls it names and running
 /// the rest. What was said, as `said:` labels, and each call put to the
 /// gate.
 fn turn_on_with(
@@ -504,7 +504,7 @@ fn a_swap_said_beside_its_cancel_and_set_waits_for_them() {
     }
 }
 
-/// Reviewer-three's HOLD on #9003, with `LAMP_POLICY_HOLDS_ACTIONS`: a set
+/// Reviewer-three's HOLD on #9003, with `PAI_POLICY_HOLDS_ACTIONS`: a set
 /// the change frees after its request's cancel took the timer away is put
 /// to the Policy's gate like any call. Here the Policy holds it (a late
 /// `stay_quiet`), so no set runs, and the lamp says the old one was
@@ -880,7 +880,7 @@ fn a_cancel_or_a_move_said_back_to_the_lamp_still_runs() {
     assert_eq!(said_lines, said(&["Moved to 4:30 pm every day."]));
 }
 
-/// Under `LAMP_SIMPLE_CALL`, on in the product on lamp-voice since 28 Nov:
+/// Under `PAI_SIMPLE_CALL`, on in the product on pai-voice since 28 Nov:
 /// the line begun 5 s after the lamp's words is let out by the 20 s window,
 /// never only as the conversation going on, so the rule holds none of the
 /// schedule's calls and the hold path is not reached. Fifth's sequence

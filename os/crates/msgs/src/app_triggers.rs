@@ -1,5 +1,5 @@
 //! The voice's side of an installed app's spoken triggers (#7415, piece 6).
-//! lamp-control keeps what each running app's manifest says it is called by
+//! pai-control keeps what each running app's manifest says it is called by
 //! (`apps/triggers`, the newest kept); the voice, holding a final line that
 //! says one, tells control which (`apps/trigger`, once per line) and waits a
 //! moment for the app to take it (`apps/took`, from control). All three are
@@ -40,15 +40,15 @@ pub struct AppsTriggers {
 }
 
 impl AppTriggers {
-    pub const TYPE: &str = "lamp_msgs/AppTriggers";
+    pub const TYPE: &str = "pai_msgs/AppTriggers";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/triggers";
     pub const MAX_APPS: usize = 32;
     pub const MAX_TRIGGERS: usize = 8;
 
-    /// Said by lamp-control at least every 10 s while apps run; a reading
+    /// Said by pai-control at least every 10 s while apps run; a reading
     /// older than this is a dead publisher's, and the voice reads none (a
-    /// dead lamp-control never costs a matched line a wait for nothing).
+    /// dead pai-control never costs a matched line a wait for nothing).
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(10))
@@ -89,7 +89,7 @@ pub struct AppTrigger {
 }
 
 impl AppTrigger {
-    pub const TYPE: &str = "lamp_msgs/AppTrigger";
+    pub const TYPE: &str = "pai_msgs/AppTrigger";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/trigger";
 
@@ -108,7 +108,7 @@ impl AppTrigger {
 }
 
 /// The app took the line: the voice ends that request and says nothing
-/// (`apps/took`, from lamp-control; `turn` is the request it answers).
+/// (`apps/took`, from pai-control; `turn` is the request it answers).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppTook {
@@ -117,7 +117,7 @@ pub struct AppTook {
 }
 
 impl AppTook {
-    pub const TYPE: &str = "lamp_msgs/AppTook";
+    pub const TYPE: &str = "pai_msgs/AppTook";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/took";
 

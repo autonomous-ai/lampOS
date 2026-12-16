@@ -1,10 +1,10 @@
-//! Service records (`LAMP_SERVICE_RECORDS`, the connector records plan,
+//! Service records (`PAI_SERVICE_RECORDS`, the connector records plan,
 //! PR 1a): every outcome of a `service_read` or `service_write` the owner
 //! asked for is written to the Days memory as one record, kept until it is
 //! forgotten, so a later turn, a restart or another day can tell truthfully
 //! whether it was done.
 //!
-//! Off unless the second worker has `LAMP_SERVICE_RECORDS=on` with the Days
+//! Off unless the second worker has `PAI_SERVICE_RECORDS=on` with the Days
 //! memory; off, nothing is kept or written, and every send try's receipt
 //! (#5853) is kept exactly as before.
 //!
@@ -42,7 +42,7 @@ use std::{
 };
 
 /// Only the exact value `on`, with the Days memory, on the second route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS";
 
 /// The records the voice holds, newest last: enough for every action a
 /// day, and every waiting write. Older ones are in the memory.
@@ -107,7 +107,7 @@ pub struct Record {
     pub send_id: Option<String>,
     /// When it was prepared, for [`expire`].
     pub prepared_at: Option<Instant>,
-    /// The records it was redone from (`LAMP_SERVICE_REDO`, [`redo`]).
+    /// The records it was redone from (`PAI_SERVICE_REDO`, [`redo`]).
     pub links: Vec<String>,
     /// The record redone from it, once one is ([`redo`]).
     pub replaced_by: String,
@@ -188,7 +188,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -287,7 +287,7 @@ fn write_detail(args: &Value) -> Value {
                 key.as_str(),
                 "service" | "action" | "send_id" | "said" | crate::services::ATTEMPT
             );
-            // The record redone from is a link, not a detail (`LAMP_SERVICE_REDO`).
+            // The record redone from is a link, not a detail (`PAI_SERVICE_REDO`).
             let redone_from = key == redo::FIELD && redo::on();
             if !own && !redone_from {
                 detail.insert(key.clone(), value.clone());
@@ -497,7 +497,7 @@ impl Ledger {
 /// said in the journal, its key, service, action and status only.
 fn save(record: Record) {
     eprintln!(
-        "lamp-voice: service record {}: {} {} {} (LAMP_SERVICE_RECORDS)",
+        "pai-voice: service record {}: {} {} {} (PAI_SERVICE_RECORDS)",
         record.key,
         record.service,
         record.action,
@@ -521,7 +521,7 @@ fn save(record: Record) {
     });
     if dropped {
         eprintln!(
-            "lamp-voice: a service record change was not saved: {OUTBOX_MOST} wait already (LAMP_SERVICE_RECORDS)"
+            "pai-voice: a service record change was not saved: {OUTBOX_MOST} wait already (PAI_SERVICE_RECORDS)"
         );
     }
     start_saver();
@@ -555,7 +555,7 @@ pub fn prepared(owner: &str, service: &str, args: &Value, send_id: &str, now: In
             links: Vec::new(),
             replaced_by: String::new(),
         };
-        // Redone from a record (`LAMP_SERVICE_REDO`): linked both ways.
+        // Redone from a record (`PAI_SERVICE_REDO`): linked both ways.
         let redone = redo::link(ledger, &mut record, args);
         (ledger.add(record), redone)
     });
@@ -572,7 +572,7 @@ pub fn settle(send_id: &str, status: Status, why: &str) {
 }
 
 fn settle_with(send_id: &str, status: Status, why: &str, result_id: &str) {
-    // A skill run's write read back (`LAMP_SERVICE_RECORDS_AGENT`): its
+    // A skill run's write read back (`PAI_SERVICE_RECORDS_AGENT`): its
     // agent row's outcome.
     agent_rows::settled(send_id, status, unix_ms());
     if !on() || send_id.is_empty() {
@@ -715,7 +715,7 @@ pub enum Got<'a> {
 /// refusal goes, else the oldest try. With no attempt id (the Live route's
 /// try) no receipt is kept, the record still is.
 pub fn keep_send(attempt: Option<u64>, send_id: Option<&str>, got: Got<'_>) {
-    // A skill run's write sent on the yes (`LAMP_SERVICE_RECORDS_AGENT`):
+    // A skill run's write sent on the yes (`PAI_SERVICE_RECORDS_AGENT`):
     // its agent row's outcome.
     if let Some(send_id) = send_id {
         agent_rows::sent(send_id, &got, unix_ms());
@@ -1098,7 +1098,7 @@ pub fn save_next(send: impl FnOnce(&Value) -> Option<Value>) -> Saved {
             let waiting = outbox.waiting.len();
             if !outbox.down {
                 eprintln!(
-                    "lamp-voice: the memory did not take a service record: {waiting} wait, tried again (LAMP_SERVICE_RECORDS)"
+                    "pai-voice: the memory did not take a service record: {waiting} wait, tried again (PAI_SERVICE_RECORDS)"
                 );
             }
             outbox.down = true;
@@ -1106,7 +1106,7 @@ pub fn save_next(send: impl FnOnce(&Value) -> Option<Value>) -> Saved {
         };
         if outbox.down {
             eprintln!(
-                "lamp-voice: the memory takes service records again: {} wait (LAMP_SERVICE_RECORDS)",
+                "pai-voice: the memory takes service records again: {} wait (PAI_SERVICE_RECORDS)",
                 outbox.waiting.len()
             );
         }
@@ -1118,7 +1118,7 @@ pub fn save_next(send: impl FnOnce(&Value) -> Option<Value>) -> Saved {
         }
         if answer["ok"] != true {
             eprintln!(
-                "lamp-voice: service record {} was refused by the memory: {} (LAMP_SERVICE_RECORDS)",
+                "pai-voice: service record {} was refused by the memory: {} (PAI_SERVICE_RECORDS)",
                 record.key,
                 answer["error"].as_str().unwrap_or("no reason")
             );
@@ -1168,7 +1168,7 @@ fn start_saver() {
             });
         if spawned.is_err() {
             eprintln!(
-                "lamp-voice: the service records writer did not start; records are not saved (LAMP_SERVICE_RECORDS)"
+                "pai-voice: the service records writer did not start; records are not saved (PAI_SERVICE_RECORDS)"
             );
         }
     });

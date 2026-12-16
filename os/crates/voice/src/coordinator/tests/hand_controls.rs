@@ -2126,7 +2126,7 @@ fn head_tap() -> HandControls {
 /// waits out a mute gets the asleep face for about a second, said in the
 /// trace; none without a tap, none for the tap that wakes it, and one at a
 /// time. Only where that face is the muted look: head touch on, not the
-/// Controls privacy route, and not shown all along by `LAMP_RING_ASLEEP`.
+/// Controls privacy route, and not shown all along by `PAI_RING_ASLEEP`.
 #[test]
 fn a_tap_while_muted_gets_the_asleep_face_once() {
     use crate::hand_controls::Observation;
@@ -3002,7 +3002,7 @@ fn the_retention_heartbeat_counts_from_a_gaps_reopen() {
 }
 
 /// The loop on the Controls privacy route, the switch read open every 5 ms
-/// for 1.5 s, with `LAMP_PRIVACY_RIDES_STALL` `on` and a reply under way,
+/// for 1.5 s, with `PAI_PRIVACY_RIDES_STALL` `on` and a reply under way,
 /// and the whole board stalled at `stall_at` for `stall_us` (#5611); with
 /// the switch read closed from `closed_from`, if given. The rig has its
 /// camera. What it left, and when it began.
@@ -3040,7 +3040,7 @@ fn stall_run(on: bool, stall_at: u64, stall_us: u64, closed_from: Option<u64>) -
 /// together for 120-132 ms during an SD log flush while it was saying an
 /// answer; the voice ended on "service privacy freshness lost", its workers
 /// with it, and came back muted by the restart guard. With
-/// `LAMP_PRIVACY_RIDES_STALL=on` a 300 ms stall of the whole board is
+/// `PAI_PRIVACY_RIDES_STALL=on` a 300 ms stall of the whole board is
 /// ridden closed: the answer is cut, from the stall nothing is played, no
 /// authority allows the microphones or the camera until the switch reads
 /// open and steady again, and the conversation goes on, listening within
@@ -3257,7 +3257,7 @@ fn a_120_ms_stall_inside_a_pass_is_ridden_and_the_voice_stays_up() {
 /// muted boot's five-minute wait a hand un-mute started a new session, the
 /// coordinator stalled 274 ms as it began, both workers ended on their
 /// lapsed leases (exit 1), and the voice exited on `privacy.c.p: Connection
-/// refused; verified cleanup failed`, with `LAMP_PRIVACY_RIDES_STALL` off in
+/// refused; verified cleanup failed`, with `PAI_PRIVACY_RIDES_STALL` off in
 /// the product unit. A session after the wait is a new one, so its stall
 /// lands this early. A 275 ms stall 60 or 100 ms in ends the voice with the
 /// switch off, and is ridden closed with it on: one gap, with the voice up
@@ -3580,7 +3580,7 @@ fn held_run(held_us: u64, lifted_us: u64, fresh_us: u64) -> (Ran, u64) {
     held_run_with(held_us, lifted_us, fresh_us, None)
 }
 
-/// As [`held_run`], with `LAMP_SLEEP_LINE=on` when `sleep_line` is given
+/// As [`held_run`], with `PAI_SLEEP_LINE=on` when `sleep_line` is given
 /// (#3748): the line kept in the speech cache, or none kept.
 fn held_run_with(
     held_us: u64,
@@ -3789,7 +3789,7 @@ fn slept_owed(ran: &Ran) -> u64 {
     cancel["at_us"].as_u64().unwrap()
 }
 
-/// #3748 (`LAMP_SLEEP_LINE=on`, the recording there): a hand kept on the
+/// #3748 (`PAI_SLEEP_LINE=on`, the recording there): a hand kept on the
 /// head gets the recorded line at its 2 s mark in place of the breath, as
 /// a turn of its own; the Hold at 3 s does not mute at once, and the
 /// microphones close only once the line has played whole.
@@ -3937,7 +3937,7 @@ fn with_the_sleep_line_in_the_quiet_hours_the_breath_plays_not_the_line() {
 }
 
 /// A run whose button is let go after a 3 s hold 300 ms in (#9036), with
-/// the sleep line kept and `LAMP_SLEEP_LINE=on`, in the quiet hours or not.
+/// the sleep line kept and `PAI_SLEEP_LINE=on`, in the quiet hours or not.
 fn button_hold_run(quiet: bool) -> Ran {
     use std::os::unix::fs::PermissionsExt;
     RIG_SPEAKER_PLAYS.with(|plays| plays.set(true));
@@ -4707,7 +4707,7 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-/// #7224, lamp-c0a4 on 13309: lamp-voice exited 1 twice within about a
+/// #7224, lamp-c0a4 on 13309: pai-voice exited 1 twice within about a
 /// minute of every boot, before it had heard anything. The selected-route
 /// wait itself retries a new Controls publisher (`unreadable_retried`); the
 /// exit is the first session after the wait, whose coordinator stalls past
@@ -4719,12 +4719,12 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
 fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
     let unit = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../deploy/product/lamp-voice.service"),
+            .join("../../deploy/product/pai-voice.service"),
     )
     .unwrap();
     let product_on = unit
         .lines()
-        .any(|line| line.trim() == "Environment=LAMP_PRIVACY_RIDES_STALL=on");
+        .any(|line| line.trim() == "Environment=PAI_PRIVACY_RIDES_STALL=on");
     let (ran, began) = stall_run(product_on, 100_000, 275_000, None);
     assert!(
         ran.ended_us >= began + 1_500_000,

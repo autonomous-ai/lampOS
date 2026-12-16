@@ -30,7 +30,7 @@ NOT_READY = 'pep-talk: not ready: skill.toml: unknown field "tol"'
 SHOWN = ["moves the robot's body", "changes the light", "speaks and plays sounds"]
 SHA = "ab" * 32
 PUSHED_MS = 1_796_224_300_000  # when the fake lamp says a skill was pushed
-REMOVED = "removed pep-talk: a running lamp-skills lets it go within 2 s"
+REMOVED = "removed pep-talk: a running pai-skills lets it go within 2 s"
 
 
 class FakeSkills:
@@ -112,7 +112,7 @@ class FakeSkills:
         if self.skills.pop(name, None) is None:
             return {"ok": False, "error": f"no skill {name} pushed from the kit on this robot"}
         del self.files[name]
-        return {"ok": True, "said": f"removed {name}: a running lamp-skills lets it go within 2 s"}
+        return {"ok": True, "said": f"removed {name}: a running pai-skills lets it go within 2 s"}
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 //! Asking the lamp to turn off (#3697, `docs/shutdown.md`): one request
 //! message, whoever asks (the primary button held, the app), which only
-//! `lamp-setup watch-reset` acts on, as root, by starting `lamp-setup
+//! `pai-setup watch-reset` acts on, as root, by starting `pai-setup
 //! shutdown`. No asker runs a root command itself.
 use crate::{ClockStamp, Invalid};
 use pai_bus::{Declaration, Kind};
@@ -10,9 +10,9 @@ use std::time::Duration;
 /// The switch for the ways a person asks to turn the lamp off (#3697,
 /// `docs/shutdown.md`): `on` exactly; off unless set. Read by Controls (the
 /// primary button's hold), Voice's ring worker (the warning while held),
-/// lamp-cloud (the app's turn off) and `lamp-setup watch-reset` (which
+/// pai-cloud (the app's turn off) and `pai-setup watch-reset` (which
 /// starts the shutdown).
-pub const SHUTDOWN_SWITCH: &str = "LAMP_SHUTDOWN";
+pub const SHUTDOWN_SWITCH: &str = "PAI_SHUTDOWN";
 /// The primary button released after this long asks to turn the lamp off,
 /// with [`SHUTDOWN_SWITCH`] on (V1's shutdown hold, HAL-5.7).
 pub const SHUTDOWN_HOLD_US: u64 = 5_000_000;
@@ -21,7 +21,7 @@ pub const SHUTDOWN_HOLD_MOST_US: u64 = 15_000_000;
 
 /// Whether [`SHUTDOWN_SWITCH`] is on in this process's environment.
 pub fn shutdown_switched_on() -> bool {
-    std::env::var(SHUTDOWN_SWITCH).as_deref() == Ok("on")
+    pai_env::var(SHUTDOWN_SWITCH).as_deref() == Ok("on")
 }
 
 /// Whether a primary-button hold of `held_us` asks to turn the lamp off:
@@ -45,7 +45,7 @@ pub const SHUTDOWN_REQUEST_TTL_US: u64 = 2_000_000;
 #[serde(rename_all = "snake_case")]
 pub enum ShutdownSource {
     /// The primary button released after a hold in the shutdown window
-    /// ([`shutdown_hold`]), from `lamp-controls`.
+    /// ([`shutdown_hold`]), from `pai-controls`.
     Button,
 }
 
@@ -70,9 +70,9 @@ pub struct ShutdownRequest {
 }
 
 impl ShutdownRequest {
-    pub const TYPE: &str = "lamp_msgs/ShutdownRequest";
+    pub const TYPE: &str = "pai_msgs/ShutdownRequest";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/shutdown_request";
+    pub const TOPIC: &str = "robot/shutdown_request";
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
             .lasting(Duration::from_micros(SHUTDOWN_REQUEST_TTL_US))

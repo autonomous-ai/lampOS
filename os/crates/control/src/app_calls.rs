@@ -1,9 +1,9 @@
 //! An installed app's tool calls (#8406;
 //! docs/apps.md, "An app's tools"). The voice publishes the model's call on
-//! `apps/call`; lamp-control sends it to the app's socket as `app.call`
+//! `apps/call`; pai-control sends it to the app's socket as `app.call`
 //! `{call, name, args}`, only for a running app whose newest `apps/tools`
 //! lists that tool, one call in flight an app. The app answers with the op
-//! `app.answer` `{call, result | error}`, and lamp-control tells the voice
+//! `app.answer` `{call, result | error}`, and pai-control tells the voice
 //! on `apps/called`, once a call: the app's answer, or the lamp's word
 //! (`not running`, `unknown tool`, `busy`, `too_long`, `timeout`). A call
 //! unanswered after 4.5 s (under the voice's 5 s) is ended as `timeout`, and the app is told
@@ -76,7 +76,7 @@ pub fn answer_op(
             if error.is_empty() || error.chars().any(char::is_control) {
                 return refuse(re, ErrorCode::BadRequest, shape);
             }
-            if AppCalled::LAMP_WORDS.contains(&error.as_str()) {
+            if AppCalled::PAI_WORDS.contains(&error.as_str()) {
                 return refuse(
                     re,
                     ErrorCode::BadRequest,
@@ -101,7 +101,7 @@ pub fn answer_op(
 pub fn outcome(called: &AppCalled) -> &str {
     match called.error.as_deref() {
         None => "answered",
-        Some(word) if AppCalled::LAMP_WORDS.contains(&word) => word,
+        Some(word) if AppCalled::PAI_WORDS.contains(&word) => word,
         Some(_) => "the app's error",
     }
 }
@@ -126,24 +126,21 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
             let publisher = Mutex::new(publisher);
             shared.set_called_sink(Arc::new(move |called: &AppCalled| {
                 if called.check().is_err() {
-                    eprintln!(
-                        "lamp-control: app {}: an answer not told, unfit",
-                        called.app
-                    );
+                    eprintln!("pai-control: app {}: an answer not told, unfit", called.app);
                     return;
                 }
                 if let Ok(mut publisher) = publisher.lock()
                     && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), called)
                 {
                     eprintln!(
-                        "lamp-control: app {}: a call's end not told to the voice: {error}",
+                        "pai-control: app {}: a call's end not told to the voice: {error}",
                         called.app
                     );
                 }
             }));
         }
         Err(error) => {
-            eprintln!("lamp-control: no app call's end is told: {error}");
+            eprintln!("pai-control: no app call's end is told: {error}");
             return;
         }
     }
@@ -165,17 +162,17 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                             }
                             Ok(None) => {}
                             Err(error) => {
-                                eprintln!("lamp-control: apps/tools can't be read: {error}");
+                                eprintln!("pai-control: apps/tools can't be read: {error}");
                                 std::thread::sleep(Duration::from_secs(1));
                             }
                         }
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no app's tools are read: {error}");
+                eprintln!("pai-control: no app's tools are read: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no app's tools are read: {error}"),
+        Err(error) => eprintln!("pai-control: no app's tools are read: {error}"),
     }
     match bus.subscribe(AppCall::TOPIC, "control") {
         Ok(mut subscriber) => {
@@ -206,7 +203,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                     };
                                     if let Some(said) = said {
                                         eprintln!(
-                                            "lamp-control: app {}: call {}: {said}",
+                                            "pai-control: app {}: call {}: {said}",
                                             call.app, call.call
                                         );
                                     }
@@ -224,24 +221,24 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                     if !unread_said {
                                         unread_said = true;
                                         eprintln!(
-                                            "lamp-control: apps/call: a message not read, passed over: {error}"
+                                            "pai-control: apps/call: a message not read, passed over: {error}"
                                         );
                                     }
                                 }
                             },
                             Ok(None) => {}
                             Err(error) => {
-                                eprintln!("lamp-control: apps/call can't be read: {error}");
+                                eprintln!("pai-control: apps/call can't be read: {error}");
                                 std::thread::sleep(Duration::from_secs(1));
                             }
                         }
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no app call is sent: {error}");
+                eprintln!("pai-control: no app call is sent: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no app call is sent: {error}"),
+        Err(error) => eprintln!("pai-control: no app call is sent: {error}"),
     }
     let spawned = std::thread::Builder::new()
         .name("app-call-sweep".into())
@@ -252,7 +249,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
             }
         });
     if let Err(error) = spawned {
-        eprintln!("lamp-control: no app call's wait is kept: {error}");
+        eprintln!("pai-control: no app call's wait is kept: {error}");
     }
 }
 

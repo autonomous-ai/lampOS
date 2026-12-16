@@ -2,7 +2,7 @@
 //! guest's words go to the room's memory, marked as a guest's, so the owner
 //! or an enrolled user can ask what their guest said; a guest's kept facts
 //! expire after 30 days, as their exchanges do. The mark is a `guest` row in
-//! the existing `speakers` table (the voice's `LAMP_MEMORY_GUEST_MARKED`
+//! the existing `speakers` table (the voice's `PAI_MEMORY_GUEST_MARKED`
 //! sends `"speaker":"guest"` on a guest's room line): no new column, table
 //! or migration. Through the memory's own protocol on a scratch store; all
 //! content is synthetic.
@@ -299,7 +299,7 @@ fn a_room_forget_removes_a_guests_line_and_its_mark() {
 }
 
 /// Reviewer-four's P2 on #8903 (the HOLD at 40fce2ea4c): with
-/// `LAMP_MEMORY_REMEMBER_ONCE` on, a guest keeps a room fact, then the
+/// `PAI_MEMORY_REMEMBER_ONCE` on, a guest keeps a room fact, then the
 /// household keeps the same words, unmarked, `once`. The household's keep
 /// is its own: never the guest's id told back as `existing`, never told as
 /// the guest's, and never gone with the guest's fact at day 31. The

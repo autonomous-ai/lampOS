@@ -22,7 +22,7 @@
 //! session hears has not been measured.
 
 /// Where the coordinator reads whether new sessions are told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SESSION_FACT";
+pub const ENVIRONMENT: &str = "PAI_SESSION_FACT";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--session-fact";
 /// What is told.
@@ -30,7 +30,7 @@ pub const FACT: &str = "(For you to know, not to answer: you have been at your d
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

@@ -1,5 +1,5 @@
-//! `lamp-selftest`: checks each part of the lamp once, keeps the report
-//! under /var/lib/lampOS/selftest/, publishes it on `lamp/selftest`, and
+//! `pai-selftest`: checks each part of the lamp once, keeps the report
+//! under /var/lib/pai/selftest/, publishes it on `robot/selftest`, and
 //! prints one line a part (docs/selftest.md).
 mod compliance;
 
@@ -14,12 +14,12 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: lamp-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       lamp-selftest --check-parts [--bus-root ABSOLUTE]";
+const USAGE: &str = "usage: pai-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       pai-selftest --check-parts [--bus-root ABSOLUTE]";
 const HELP: &str = "Checks each part of the lamp within two minutes and says pass, fail,
 not fitted or not checked for each, with one reason. The report is kept in
---dir (default /var/lib/lampOS/selftest) and published on lamp/selftest.
+--dir (default /var/lib/pai/selftest) and published on robot/selftest.
 
---check-parts only compares installed parts with lamp/health and running
+--check-parts only compares installed parts with robot/health and running
 services. It prints the result without touching hardware or replacing the report.
 
 Exit status: 0 every part passed or is not fitted, 1 a part failed,
@@ -102,7 +102,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-selftest: {why}\n{USAGE}");
+            eprintln!("pai-selftest: {why}\n{USAGE}");
             return ExitCode::from(COULD_NOT_RUN);
         }
     };
@@ -122,7 +122,7 @@ fn main() -> ExitCode {
         && !quiet::wait(|| quiet::read(&bus), std::thread::sleep)
     {
         eprintln!(
-            "lamp-selftest: the voice was in a turn for {} s; this run is left for the next time",
+            "pai-selftest: the voice was in a turn for {} s; this run is left for the next time",
             quiet::MOST.as_secs()
         );
         return ExitCode::SUCCESS;
@@ -161,16 +161,16 @@ fn main() -> ExitCode {
         checks.push(Box::new(hand::ByHand {
             bus: &bus,
             given: hand::GIVEN,
-            ask: Box::new(|what| eprintln!("lamp-selftest: {what}")),
+            ask: Box::new(|what| eprintln!("pai-selftest: {what}")),
         }));
     }
     let mut test = pai_selftest::run(arguments.occasion, &mut checks, BUDGET);
     // A passive run checks a failed part once more, half a minute later,
     // and keeps the fail only if it fails again (the reviewer on #1245): it
-    // runs by itself every six hours, and lamp-health says its fails.
+    // runs by itself every six hours, and pai-health says its fails.
     if arguments.occasion == Occasion::FirstBoot && test.verdict == Verdict::Fail {
         eprintln!(
-            "lamp-selftest: a part failed; it is checked again in {} s",
+            "pai-selftest: a part failed; it is checked again in {} s",
             AGAIN_AFTER.as_secs()
         );
         std::thread::sleep(AGAIN_AFTER);
@@ -179,14 +179,14 @@ fn main() -> ExitCode {
     }
     print!("{}", report::text(&test));
     match report::keep(&arguments.dir, &test) {
-        Ok(path) => eprintln!("lamp-selftest: kept {}", path.display()),
+        Ok(path) => eprintln!("pai-selftest: kept {}", path.display()),
         Err(error) => eprintln!(
-            "lamp-selftest: the report cannot be kept in {}: {error}",
+            "pai-selftest: the report cannot be kept in {}: {error}",
             arguments.dir.display()
         ),
     }
     if let Err(error) = publish(&bus, &test, started) {
-        eprintln!("lamp-selftest: {} not published: {error}", SelfTest::TOPIC);
+        eprintln!("pai-selftest: {} not published: {error}", SelfTest::TOPIC);
     }
     ExitCode::from(finished(test.verdict))
 }
@@ -198,7 +198,7 @@ fn open_bus(root: Option<&Path>) -> Result<Bus, u8> {
         None => Bus::from_environment(),
     }
     .map_err(|error| {
-        eprintln!("lamp-selftest: the bus cannot be opened: {error}");
+        eprintln!("pai-selftest: the bus cannot be opened: {error}");
         COULD_NOT_RUN
     })
 }
@@ -230,7 +230,7 @@ mod tests {
         assert!(args(&["--check-parts", "--occasion", "factory"]).is_err());
         assert!(args(&["--dir", "/tmp/out", "--check-parts"]).is_err());
         assert_eq!(plain.occasion, Occasion::OnDemand);
-        assert_eq!(plain.dir, PathBuf::from("/var/lib/lampOS/selftest"));
+        assert_eq!(plain.dir, PathBuf::from("/var/lib/pai/selftest"));
         let factory = args(&["--occasion", "factory", "--dir", "/tmp/x"])
             .unwrap()
             .unwrap();
@@ -267,6 +267,6 @@ mod tests {
             open_bus(Some(Path::new("relative/bus"))).err(),
             Some(COULD_NOT_RUN)
         );
-        assert!(open_bus(Some(Path::new("/run/lampos-bus"))).is_ok());
+        assert!(open_bus(Some(Path::new("/run/pai-bus"))).is_ok());
     }
 }

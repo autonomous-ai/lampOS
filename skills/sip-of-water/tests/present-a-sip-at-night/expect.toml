@@ -1,4 +1,4 @@
-# LAMP_NUDGES_PRESENT=on (#5207): 21:40, 100 minutes at the desk: at 30
+# PAI_NUDGES_PRESENT=on (#5207): 21:40, 100 minutes at the desk: at 30
 # minutes, 22:10, and an hour after (the wellbeing lines' hour, #9053): no
 # quiet hours (the owner, 27 Nov: "user can work late").
 clock = "21:40"

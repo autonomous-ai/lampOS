@@ -239,10 +239,10 @@ fn a_package_installs_whole_its_files_checked_and_open_to_the_parts() {
     // What its function costs a session is said, not left to be found.
     assert!(
         said.ends_with(
-            "A running lamp-skills loads it within 2 s. The skills here give the model 1 function \
+            "A running pai-skills loads it within 2 s. The skills here give the model 1 function \
              (check_my_work). A session takes 32, the voice's own and the actions part's first \
              (30 on a product lamp), and past 32 the last are dropped unless the voice runs with \
-             LAMP_USE_SKILL=on (every skill through one function, use_skill)."
+             PAI_USE_SKILL=on (every skill through one function, use_skill)."
         ),
         "{said}"
     );
@@ -808,7 +808,7 @@ fn a_skill_whose_tool_another_skill_has_is_not_installed() {
         said.ends_with(
             "The skills here give the model 2 functions (check_my_work, dance). A session takes 32, \
              the voice's own and the actions part's first (30 on a product lamp), and past 32 the \
-             last are dropped unless the voice runs with LAMP_USE_SKILL=on (every skill through \
+             last are dropped unless the voice runs with PAI_USE_SKILL=on (every skill through \
              one function, use_skill)."
         ),
         "{said}"
@@ -944,7 +944,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
         lines[4].starts_with(
             "The skills here give the model 1 function (check_my_work). A session takes 32, \
              the voice's own and the actions part's first (30 on a product lamp), and past 32 \
-             the last are dropped unless the voice runs with LAMP_USE_SKILL=on"
+             the last are dropped unless the voice runs with PAI_USE_SKILL=on"
         ),
         "{listed}"
     );
@@ -986,7 +986,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
 }
 
 /// The manage helper as systemd runs it for a connection to its socket
-/// (`lamp-skills-manage.socket`, `Accept=yes`): the real program, `lamp-skills
+/// (`pai-skills-manage.socket`, `Accept=yes`): the real program, `pai-skills
 /// asked`, its standard input and output one end of a Unix socket, asked
 /// `line` straight, with nobody before it to check the request (#1722).
 fn ask_helper(skills: &Path, line: &[u8]) -> (serde_json::Value, bool) {
@@ -1041,7 +1041,7 @@ fn ask_helper_as(
     use std::process::{Command, Stdio};
     let (mut ours, theirs) = UnixStream::pair().unwrap();
     let mut child = HelperChild(
-        Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args(["asked", "--dir"])
             .env(package::ANY_ASKER, if any_asker { "on" } else { "" })
             .arg(skills)
@@ -1086,7 +1086,7 @@ fn ask_helper_as(
     )
 }
 
-/// A peer that is neither `lamp-cloud` nor the voice (here the test itself,
+/// A peer that is neither `pai-cloud` nor the voice (here the test itself,
 /// on a socket pair) is refused before its line is read, and the skill
 /// stays (the reviewer's P3 on #2429).
 #[test]
@@ -1164,7 +1164,7 @@ fn wait_for_helper_exit(child: &mut std::process::Child) {
 }
 
 /// While another run holds the skills folder, the helper waits at most
-/// its lock wait (`ASKED_LOCK_WAIT`, under `lamp-cloud`'s 5 s, on the lamp;
+/// its lock wait (`ASKED_LOCK_WAIT`, under `pai-cloud`'s 5 s, on the lamp;
 /// 200 ms here, so the test does not wait the lamp's 4 s out, #1806), then
 /// refuses in the words the app already shows, with nothing done, even
 /// once the folder is given back; a hold given back within it lets the
@@ -1379,7 +1379,7 @@ fn the_manage_helper_refuses_core_skills_and_bad_names_on_its_own() {
 }
 
 /// #2815: the app's off and on, asked of the manage helper: a skill turned
-/// off is in the state folder's `off`, where a running lamp-skills reads it
+/// off is in the state folder's `off`, where a running pai-skills reads it
 /// again and a started one reads it; on takes it out. A skill that is part
 /// of the lamp itself is refused with why, and nothing is kept.
 #[test]
@@ -1541,7 +1541,7 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
 
 /// #3504's piece C: the owner's yes to a skill's camera, asked of the
 /// manage helper, is kept in the state folder's `camera`, a name a line,
-/// and taken back. A running lamp-skills reads it at each call that would
+/// and taken back. A running pai-skills reads it at each call that would
 /// give the picture: a skill that is not core sees it only while its yes is
 /// kept, and a yes taken back holds from the next call, nothing restarted.
 /// A core skill that asks the camera is the lamp's own and needs none. A
@@ -1783,17 +1783,17 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
     );
     pai_skills::daily::Journal::open(state.join("daily.json")).unwrap();
     let units = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let skills_unit = fs::read_to_string(units.join("lamp-skills.service")).unwrap();
+    let skills_unit = fs::read_to_string(units.join("pai-skills.service")).unwrap();
     assert!(skills_unit.contains("\nStateDirectoryMode=0700\n"));
-    let helper = fs::read_to_string(units.join("lamp-skills-manage@.service")).unwrap();
+    let helper = fs::read_to_string(units.join("pai-skills-manage@.service")).unwrap();
     assert!(helper.contains("\nCapabilityBoundingSet=CAP_DAC_OVERRIDE\n"));
     // The voice's made-skills folder too, so a no to reports can take its
     // `.counts.lock` and delete `counts.json` under `ProtectSystem=strict`
     // (#7907, the Reviewer-lead's P2 on #7980): read-only, the no failed
-    // with EROFS and lamp-cloud asked again every 10 s.
+    // with EROFS and pai-cloud asked again every 10 s.
     assert!(
         helper.contains(
-            "\nReadWritePaths=/var/lib/lampOS/skills -/var/lib/lampOS/skills-dev -/var/lib/lampos-skills-state -/var/lib/lampOS/voice/made-skills\n"
+            "\nReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills\n"
         )
     );
 }
@@ -1802,12 +1802,12 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
 /// totals and their `.runs.lock`, the voice's made counts and its
 /// `.counts.lock`) lies under one of the manage helper's `ReadWritePaths`:
 /// its unit is `ProtectSystem=strict`, so a folder left out is read-only
-/// there, the no fails with EROFS and lamp-cloud asks again for ever
+/// there, the no fails with EROFS and pai-cloud asks again for ever
 /// (#7907, the Reviewer-lead's HOLD on #7980).
 #[test]
 fn every_path_a_no_to_reports_writes_is_writable_to_the_manage_helper() {
     let units = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let helper = fs::read_to_string(units.join("lamp-skills-manage@.service")).unwrap();
+    let helper = fs::read_to_string(units.join("pai-skills-manage@.service")).unwrap();
     assert!(helper.contains("\nProtectSystem=strict\n"));
     let writable: Vec<&str> = helper
         .lines()

@@ -30,7 +30,7 @@ impl Profile {
     /// Read under the install lock, before touching any product files.
     pub(super) fn load(config: &Install, source: Option<&Path>) -> Result<Self, String> {
         let installed = config.on(ROBOT_PATH);
-        for dir in [config.on("/etc/lampOS"), config.on(PARTS_DIR)] {
+        for dir in [config.on("/etc/pai"), config.on(PARTS_DIR)] {
             match dir.symlink_metadata() {
                 Ok(m) if m.is_dir() => (),
                 Ok(_) => return Err(format!("{}: expected a directory", dir.display())),
@@ -38,7 +38,26 @@ impl Profile {
                 Err(e) => return Err(format!("{}: {e}", dir.display())),
             }
         }
-        let path = source.unwrap_or(&installed);
+        let legacy = config.on("/etc/lampOS/robot.toml");
+        let path = if let Some(path) = source {
+            path
+        } else if !installed.try_exists().map_err(|e| e.to_string())?
+            && !config
+                .on(WORDS_PATH)
+                .try_exists()
+                .map_err(|e| e.to_string())?
+            && config.first_layout_install()?
+        {
+            // Never splice a partial pair or resurrect the backup on later installs.
+            for file in [&installed, &config.on(WORDS_PATH)] {
+                if file.is_symlink() {
+                    return Err("linked robot profile".into());
+                }
+            }
+            &legacy
+        } else {
+            &installed
+        };
         if source.is_some() && path.file_name() != Some("robot.toml".as_ref()) {
             return Err("--robot expects robots/<id>/robot.toml".into());
         }

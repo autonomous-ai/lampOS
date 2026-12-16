@@ -1,4 +1,4 @@
-//! lamp-schedule's stores as earlier builds wrote them, kept as fixtures in
+//! pai-schedule's stores as earlier builds wrote them, kept as fixtures in
 //! `tests/fixtures/stores/`, one for each change of their shape: every later
 //! build reads each with its reminders and timers as they were, so an update
 //! never leaves a lamp's reminders behind (the build row "Updates cover the
@@ -58,12 +58,11 @@ fn set<P: Persistence>(engine: &mut Engine<P>, text: &str, when: When, at: u64) 
 }
 
 /// Writes this build's state, with a timer snoozed, a reminder at a time,
-/// one daily and one weekly, to the path in `LAMP_SCHEDULE_STATE_FIXTURE`.
+/// one daily and one weekly, to the path in `PAI_SCHEDULE_STATE_FIXTURE`.
 #[test]
-#[ignore = "writes a state fixture: run by hand with LAMP_SCHEDULE_STATE_FIXTURE set"]
+#[ignore = "writes a state fixture: run by hand with PAI_SCHEDULE_STATE_FIXTURE set"]
 fn write_a_state_fixture() {
-    let path =
-        std::env::var_os("LAMP_SCHEDULE_STATE_FIXTURE").expect("LAMP_SCHEDULE_STATE_FIXTURE");
+    let path = std::env::var_os("PAI_SCHEDULE_STATE_FIXTURE").expect("PAI_SCHEDULE_STATE_FIXTURE");
     let disk = Memory::default();
     let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), STORE).unwrap();
     set(
@@ -116,12 +115,11 @@ fn write_a_state_fixture() {
 }
 
 /// Writes this build's store, holding the state fixture's snapshot, as SQL
-/// to the path in `LAMP_SCHEDULE_STORE_FIXTURE`.
+/// to the path in `PAI_SCHEDULE_STORE_FIXTURE`.
 #[test]
-#[ignore = "writes a store fixture: run by hand with LAMP_SCHEDULE_STORE_FIXTURE set"]
+#[ignore = "writes a store fixture: run by hand with PAI_SCHEDULE_STORE_FIXTURE set"]
 fn write_a_store_fixture() {
-    let path =
-        std::env::var_os("LAMP_SCHEDULE_STORE_FIXTURE").expect("LAMP_SCHEDULE_STORE_FIXTURE");
+    let path = std::env::var_os("PAI_SCHEDULE_STORE_FIXTURE").expect("PAI_SCHEDULE_STORE_FIXTURE");
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("private");
     let mut store = Store::open(&dir).unwrap();

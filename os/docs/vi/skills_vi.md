@@ -1,6 +1,8 @@
 # Kỹ năng vật lý: tạo bằng giọng nói
 
-Đèn bỏ qua `LAMP_MAKE_NO_ASKS`. Các mô tả về tùy chọn này bên dưới dành cho phiên bản cũ. Yêu cầu bằng giọng nói vẫn qua bước xác nhận và kiểm tra xung đột kỹ năng.
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
+Đèn bỏ qua `PAI_MAKE_NO_ASKS`. Các mô tả về tùy chọn này bên dưới dành cho phiên bản cũ. Yêu cầu bằng giọng nói vẫn qua bước xác nhận và kiểm tra xung đột kỹ năng.
 
 Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. Toàn bộ thiết
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
@@ -8,7 +10,7 @@ nhau, bản tiếng Anh đúng.
 
 ## Kiểm tra kỹ năng trước khi cập nhật
 
-`lamp-skills list --refusals` xuất JSON theo tên thư mục. Ví dụ,
+`pai-skills list --refusals` xuất JSON theo tên thư mục. Ví dụ,
 `{"room-humidity":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
 đèn thiếu cảm biến. Lỗi khi nạp có dạng `{"dance":{"other":"lý do"}}`.
 Bản cập nhật sản phẩm yêu cầu trình cập nhật cấp 16. Đèn cài trình cập nhật
@@ -18,13 +20,13 @@ rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang 
 bản cũ không được miễn kiểm tra. Tên bộ phận không xác định mà đèn không
 đáp ứng vẫn chặn cập nhật dù đứng sau tên cảm biến bị thiếu.
 
-## Tạo bằng giọng nói (#1685, `LAMP_MAKE_SKILL=on`, bật trong sản phẩm)
+## Tạo bằng giọng nói (#1685, `PAI_MAKE_SKILL=on`, bật trong sản phẩm)
 
-Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `LAMP_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn
+Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `PAI_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn
 viết, không cần máy tính và không cần phần tasks (`crate::make_skill_local`,
 đề xuất của Fourteen trên #4710, 2/11). Đó là cách tạo duy nhất: tác tử trên
 máy tính không còn tạo kỹ năng nữa (first builder, 3/11, trên Queue), và
-`LAMP_MAKE_SKILL_LOCAL`, công tắc từng chọn giữa hai cách, đã bị bỏ
+`PAI_MAKE_SKILL_LOCAL`, công tắc từng chọn giữa hai cách, đã bị bỏ
 ([switches.md](../switches.md)). Kỹ năng tạo ra vẫn chỉ được bật bằng một câu
 "có" nói ở đèn.
 
@@ -63,7 +65,7 @@ sau:
      trò chuyện như các lời từ chối khác khi tạo kỹ năng, trừ một lần tạo
      đang xếp hàng, câu của nó được nói nguyên văn (`make_queue::failed_line`,
      như mọi câu thất bại của lần tạo xếp hàng); từ app là câu của
-     lamp-cloud "what the skill should do is too long for the lamp to make
+     pai-cloud "what the skill should do is too long for the lamp to make
      as one skill: shorten it", câu dự phòng app thường không bao giờ hiện,
      vì app báo cho người dùng bằng ngôn ngữ của họ trước khi gửi bất cứ gì
      quá giới hạn nó đã đọc), không bao giờ bị cắt, không bao giờ bị từ
@@ -81,11 +83,11 @@ sau:
      = 47.199, còn 1.953 byte cho system prompt lớn thêm. Mức 20.000 đến 30.000 issue đề xuất không vừa
      đường truyền này (chỗ trống là 31.953 byte, 7.988 chữ bốn byte). Mọi
      giới hạn khác đều lớn hơn nhiều: một dòng của socket app-make là 64
-     KiB, gói MQTT của lamp-cloud hơn 1 MiB, và ngữ cảnh của mô hình tạo kỹ
+     KiB, gói MQTT của pai-cloud hơn 1 MiB, và ngữ cảnh của mô hình tạo kỹ
      năng là 128k token (`pai_tasks::one_session::CONTEXT_TOKENS`), phiên
      tạo được làm mới ở 60 % (76.800), trong đó 48 KiB rules chưa tới 25k
      token kể cả khi hai byte một token. MAKE IT của app và lần tạo bằng
-     giọng nói dùng chung giới hạn này, test của lamp-cloud giữ chúng bằng
+     giọng nói dùng chung giới hạn này, test của pai-cloud giữ chúng bằng
      nhau (`the_words_bound_is_lamp_voices_one_safety_bound`).
    - Không có gì khác của cuộc trò chuyện đi kèm.
    - Giờ trong ngày được hỏi là khung giờ riêng của trigger,
@@ -116,7 +118,7 @@ sau:
      kiểm tra của một lần sửa là 735 byte (`MOST_REPAIR_BYTES`, trước là
      560), đủ chỗ cho nghĩa của cả sáu trigger. Bản hướng dẫn chỉ đi tới
      một bên tạo: chat riêng của đèn, hoặc lượt tạo của agent của đèn, mà
-     rules của nó (system prompt và bản hướng dẫn) được lamp-tasks nhận tới
+     rules của nó (system prompt và bản hướng dẫn) được pai-tasks nhận tới
      48 KiB (`pai_tasks::skill_make::MOST_RULES_BYTES`; một test giữ lần
      sửa dài nhất cùng system prompt dài nhất trong giới hạn đó); lời của
      một lượt tạo qua gateway chỉ nêu file rules và không bao giờ chép yêu
@@ -160,10 +162,10 @@ sau:
    - `kind` là installable, có phiên bản, và không có hàm cho mô hình
      (`tool`): nó tự chạy;
    - mọi `[permissions]` và `[ask]` mà bước kiểm tra đóng gói của chính
-     `lamp-skills` nhận cho một kỹ năng installable: `light`, `body`,
+     `pai-skills` nhận cho một kỹ năng installable: `light`, `body`,
      `speak`, mọi chủ đề, `messages`, `camera` (và `look` của format 1),
      `known_faces`, `who`, `actions`, `output_limits`, việc đọc `services`
-     (khi `LAMP_SKILL_READS=on`), và policy `nudge`, `hello`, `reminder`
+     (khi `PAI_SKILL_READS=on`), và policy `nudge`, `hello`, `reminder`
      hay `news`. Quyền lõi, việc ghi vào dịch vụ hay bước mà runtime không
      nhận bị bước kiểm tra đó từ chối, không phải giới hạn này.
    - Chỉ quy tắc `say` của #6062 còn là của giới hạn này (dưới đây).
@@ -204,7 +206,7 @@ sau:
      khuôn mặt, một phút cho việc đứng dậy, một giờ cho không khí ngột
      ngạt) cũng áp dụng. Trigger theo khuôn mặt của một người cụ thể (khóa
      `name`, `known` hay `who`) là "I can't do that yet: starting when it
-     sees one particular person": trigger của `lamp-skills` thấy một khuôn
+     sees one particular person": trigger của `pai-skills` thấy một khuôn
      mặt, không bao giờ biết là ai. Mỗi cái được nói
      lại đúng như đã đặt: "… It starts on its own, at most 3 times a day,
      one an hour with the lamp's other nudges, never from 22:00 to 08:00,
@@ -224,7 +226,7 @@ sau:
      `a_made_skills_manners_are_clamped_to_their_bounds`,
      `the_night_stays_quiet_unless_its_window_is_within_the_day`, và
      `a_made_face_skill_greets_once_through_a_glance_away` (engine của
-     lamp-skills).
+     pai-skills).
    - **Quyền không bước nào dùng bị đèn bỏ đi**, không bị từ chối (P2 của
      App Only trên #6103): không bước nào của kỹ năng tạo ra gửi tin nhắn
      hay lấy ảnh camera, nên `messages`, `camera` và `look` của format 1
@@ -243,7 +245,7 @@ sau:
      bước đọc lại của cổng gửi.
    - **Camera và việc đọc vẫn là của chủ đèn:** cái nhìn hay việc đọc dịch
      vụ chỉ chạy khi công tắc riêng tư tắt và chỉ cho chủ đèn, như
-     `lamp-skills` và `lamp-services` đã chặn ([services.md](../services.md));
+     `pai-skills` và `pai-services` đã chặn ([services.md](../services.md));
      kỹ năng không bao giờ đọc ký ức của người này cho người khác.
    - **Không ghi ký ức:** kỹ năng tạo ra không có bước nào ghi vào ký ức
      của đèn, và không thêm bước nào như vậy.
@@ -266,7 +268,7 @@ sau:
      (`made_skill::CANT_YET`; nói nguyên như vậy, không có "I couldn't make
      that:"). Hiện nay: bước gửi tin nhắn ("sending a message or writing
      to a linked service"; tin nhắn là của một watch), khi
-     `LAMP_SKILL_WRITES` tắt thì một bước `write` hay `"write"` trong
+     `PAI_SKILL_WRITES` tắt thì một bước `write` hay `"write"` trong
      `services` ("sending or writing on its own"; khi bật thì mang được
      một bước, xem bên dưới), việc ghi vào một dịch vụ mà kỹ năng tự tạo
      không ghi vào ("writing to your <Service> on its own"), một chuyển
@@ -282,11 +284,11 @@ sau:
      that lasts"), `relative`, `pattern` (thở, ngọn nến, nhịp) và
      `no_brighter`; `look_at = "face"` của thân và tư thế đọc với `for`;
      `look = true` ("takes a look with the camera") và `stand`, mà bước
-     kiểm tra của lamp-skills chỉ nhận trong kỹ năng người dùng gọi bằng
+     kiểm tra của pai-skills chỉ nhận trong kỹ năng người dùng gọi bằng
      hàm, nên từ chối chúng trong kỹ năng tạo ra; hello, reminder, news và
      warning của `[ask]`; và các trigger theo cái vỗ đầu (`controls/pet`),
      cú chạm nhẹ lên đầu (#10046: `controls/touch` với `when_speaking =
-     "attend"`, `made_skill::TAP_TEST`, cú chạm duy nhất lamp-controls nói
+     "attend"`, `made_skill::TAP_TEST`, cú chạm duy nhất pai-controls nói
      như vậy; cú bấm Stop của nút và cú chạm lên dải cảm ứng nói "stop";
      được nói là "When someone taps its head", được kể cho mô hình tạo kỹ
      năng cạnh cái vỗ đầu và có tên trong danh sách topic của nó là
@@ -295,9 +297,9 @@ sau:
      tiết kiệm byte), và mọi phép thử
      khác trên `controls/touch`, hay không có phép thử, được sửa về nó và bị
      từ chối khi hết lượt sửa, không bao giờ được giữ bằng lời chung chung
-     ("When its moment comes") khi `LAMP_MADE_SKILL_LOOSE` bật
+     ("When its moment comes") khi `PAI_MADE_SKILL_LOOSE` bật
      (`made_skill::on_touch`; cú bấm Stop, cú vuốt và cú trượt trên dải cũng
-     là chạm); một `when` lamp-skills không biết trên nó bị bỏ ra, như với
+     là chạm); một `when` pai-skills không biết trên nó bị bỏ ra, như với
      cái vỗ đầu; cú chạm đầu cũng mở cửa sổ trò chuyện của đèn
      (`attention.head_tapped`), nên kỹ năng theo cú chạm chạy trong lúc đèn
      đang chú ý, đúng hành vi vốn có của cú chạm đầu; kiểm thử
@@ -317,7 +319,7 @@ sau:
      sit down at my desk", ví dụ của chính ứng dụng, bị từ chối hoặc bị sửa
      thành một lệnh đèn; #6062, đúng nguyên văn lời của nó). `speak = true`
      cùng một bước `[[do]]` `say = { text = "Welcome back!" }` (một `say`
-     mỗi kỹ năng, như `lamp-skills` nhận), một mình hoặc cạnh bước đèn và
+     mỗi kỹ năng, như `pai-skills` nhận), một mình hoặc cạnh bước đèn và
      cử chỉ: đúng nguyên văn lời cần nói, do mô hình tạo kỹ năng viết bằng
      ngôn ngữ người dùng đã hỏi, và được nói đúng như đã viết. Chỉ có khóa
      `text` (không `priority`, `expires` hay danh sách câu), tối đa 300 ký
@@ -339,7 +341,7 @@ sau:
      dùng nghe đúng lý do đó (`plain_reason`), bằng ngôn ngữ của họ. Trong
      giới hạn ký tự mà vượt giới hạn byte cũng được nói rõ, kèm số byte.
      Lời của bước remind cũng được kiểm tra ở đây, theo giới hạn của
-     lamp-skills (120 ký tự, 300 byte của lịch, `made_skill::remind_too_long`),
+     pai-skills (120 ký tự, 300 byte của lịch, `made_skill::remind_too_long`),
      và được báo cùng cách ("what its reminder would say is too long, …"),
      không chỉ bị từ chối lúc đóng gói. Phần mô tả trích nguyên văn câu say;
      câu "I made" được nói ra (`made_skill::on_line`) trích nhiều nhất có
@@ -364,7 +366,7 @@ sau:
      bước `say` nào và không đọc dịch vụ ("it asks for its voice but never
      says anything"). Mỗi cái được sửa như lỗi của giới hạn.
      - **Bước `say` ở dạng `pack` nhận được làm gọn trước** (#8514: trên
-       lamp-ee17, 25/11, bản nháp của agent qua được `lamp-skills pack` của
+       lamp-ee17, 25/11, bản nháp của agent qua được `pai-skills pack` của
        chính nó với một `say` mà `pack` nhận, giọng nói từ chối, và lần sửa
        hết thời gian của lần tạo). Trước khi `say` được đặt nhịp và kiểm
        tra (`made_skill::say_made_plain`, trong `keep_asked`), `priority` và
@@ -375,14 +377,14 @@ sau:
        nhiều câu, ghi chú, `from`, và lời có ngoặc kép, ngoặc nhọn hay liên
        kết vẫn bị từ chối như trên. Một dòng journal nêu tên kỹ năng và cái
        đã đổi, không bao giờ nêu lời nói:
-       `lamp-voice: make: skill NAME: the say step's form was made plain
+       `pai-voice: make: skill NAME: the say step's form was made plain
        (#8514): dropped priority, expires; list of one made a string`.
        Test: `a_say_step_in_packs_list_or_priority_form_is_made_plain_and_kept`.
      - **Không bao giờ là chỉ dẫn, không bao giờ có công cụ** (P1 của người
        đọc trên #6062: một ghi chú từng là lượt viết của mô hình giọng nói,
        có công cụ, bộ nhớ và việc đọc dịch vụ, nên "read them my newest
        email" hay "send Anna a message" chạy như một chỉ dẫn cho bất kỳ ai
-       đang ngồi ở bàn). `lamp-skills` đánh dấu mọi `say` của một kỹ năng
+       đang ngồi ở bàn). `pai-skills` đánh dấu mọi `say` của một kỹ năng
        tạo trên đèn (`made: here` trên thẻ, `usage::made_by`, không bao giờ
        là kỹ năng core) bằng `"made": true`. Dịch vụ say chỉ nhận `made` đi
        cùng một `text`, một mình (không ghi chú, `exact`, `cache`, `who`,
@@ -436,7 +438,7 @@ sau:
      là thông báo nói của giọng nói, chỉ root dùng), và mô hình tạo kỹ năng
      không viết được âm thanh. Vì vậy âm thanh duy nhất của kỹ năng tự tạo
      là cue có sẵn của giọng nói: một bước `[[do]]` `cue = "hum"`
-     (`do.cue`, `lamp-skills` nhận trong kỹ năng không có tool, giọng nói
+     (`do.cue`, `pai-skills` nhận trong kỹ năng không có tool, giọng nói
      tạo ở mức nhỏ cố định qua các cổng của dịch vụ say), với `speak =
      true`, một mình hoặc cạnh bước đèn và cử chỉ, được nói là "hums
      softly". Nó dùng chung một chỗ `say`, nên tiếng ngân cạnh một `say`,
@@ -448,7 +450,7 @@ sau:
      something or hum without asking for its voice: speak = true in
      [permissions], for the hum too (no permission is named sound)":
      #10046, mọi tiếng ngân theo giờ đều được viết với `sound = true`, một
-     khóa `lamp-skills` không có, và các lần sửa, chỉ được nghe "say
+     khóa `pai-skills` không có, và các lần sửa, chỉ được nghe "say
      something", vẫn giữ nó; (h) của `tidied` bên dưới bỏ `sound` ra), và
      được giãn nhịp như `say` (`made_skill::paced`:
      cooldown từ một giờ trở lên, và khi đèn nghỉ chỉ từ 07:00 đến 22:00). Mọi
@@ -459,8 +461,8 @@ sau:
      không bao giờ đưa âm thanh hay đường dẫn, và không có gì được đóng gói
      cạnh `skill.toml`. Kiểm thử: `a_made_skill_may_play_the_lamps_soft_hum`,
      `a_sound_the_lamp_doesnt_ship_is_refused`, và trong `tests/it/made.rs`
-     `lamp-skills pack` thật giữ một kỹ năng như vậy.
-   - **Bước `dim` và đèn `relative` chỉ được nói khi `lamp-skills` cũng
+     `pai-skills pack` thật giữ một kỹ năng như vậy.
+   - **Bước `dim` và đèn `relative` chỉ được nói khi `pai-skills` cũng
      nhận** (lamp-9adf, 11/11 05:34: "every night at ten, dim the light a
      step" được viết thành `relative` có `until`, một lần có `for` bằng
      chữ, và trượt cả ba lần sửa vì chỉ được nghe lời của bước kiểm tra).
@@ -479,7 +481,7 @@ sau:
      `{ relative = { dimmer = 1 }, for = "10m" }` (chỉ `for`, tối đa 10m),
      và mọi `for` là số nguyên kèm ms, s, m hoặc h, không bao giờ bằng chữ.
    - **Topic của trigger được cấp** (lamp-9adf, 11/11 05:36: một trigger
-     `clock/local` được viết mà không có topic đó, điều `lamp-skills` từ
+     `clock/local` được viết mà không có topic đó, điều `pai-skills` từ
      chối). Trước khi đặt nhịp và phép tắc, `made_skill::topic_granted`
      đưa topic của `[trigger]` vào `[permissions] topics` khi mô hình bỏ
      sót: thêm vào cuối một `topics` viết trên một dòng, thành một dòng
@@ -517,16 +519,16 @@ sau:
      11/11 10:01: "say hello when I come back to my desk" bị từ chối vì
      "room/presence, its for"). Trước hết, `made_skill::tidied` bỏ ra: (a)
      `for` của một bước body cạnh `gesture` mà không có `mood` (cử chỉ chỉ
-     chạy một lần; `lamp-skills` từ chối "a body mood goes with its for,
+     chạy một lần; `pai-skills` từ chối "a body mood goes with its for,
      and a for with a mood"); (b) `for` hoặc `absent_for` trên trigger
      `room/stood_up` (một tin nhắn mỗi lần đứng dậy, không bao giờ kéo
      dài), và trên mọi trigger một `for` hoặc `absent_for` bằng không (mọi
      độ dài bằng không, `"0s"`, `"0m"`, `"0h"` hay `"0ms"` đều vậy), điều
-     `lamp-skills` đọc như không có; thời gian chờ lớn hơn không của việc
+     `pai-skills` đọc như không có; thời gian chờ lớn hơn không của việc
      đứng dậy không bị bỏ im lặng: câu nói lại kết thúc bằng "It can't wait
      10 minutes for that: it runs each time someone gets up." (P2 của App
      Only trên #6249: "nod when I've been up 10 minutes" nếu không sẽ được
-     nói như một cái gật đầu thường); (c) một `when` mà `lamp-skills` không
+     nói như một cái gật đầu thường); (c) một `when` mà `pai-skills` không
      biết (chỉ có `appears`, `present` và `changes`) trên trigger
      `room/stood_up`, `controls/pet` hoặc `controls/touch` (#10046), mỗi lần một tin nhắn, nên bỏ đi
      vẫn đọc như cũ (lamp-0c89, 10:35 ngày 11/11: "nod when I stand up" bị
@@ -554,12 +556,12 @@ sau:
      mỗi lần chạy): giữ câu say, hoặc khi không có say thì giữ tiếng ngân
      đầu (một đèn sản phẩm, 11/11, gõ trong ứng dụng: ba lần sửa vì "leave
      out the extra cue = "hum" step", mô hình lần nào cũng viết lại tiếng
-     ngân); (h) `sound` trong `[permissions]`, một khóa `lamp-skills` không
+     ngân); (h) `sound` trong `[permissions]`, một khóa `pai-skills` không
      có (`sound` là quyền của code, các loại âm thanh nghe được), mà mô
      hình của đèn viết cho mọi tiếng ngân, cạnh `speak` hay thay chỗ nó
      (#10046): bị bỏ ra, và tiếng ngân khi đó không còn `speak` bị từ chối
      vì thiếu giọng (`VOICE_NOT_ASKED`), nên lần sửa thêm nó vào; (i)
-     `level` hay `for` cạnh `dim` của đèn, thứ mà `dim` của `lamp-skills`
+     `level` hay `for` cạnh `dim` của đèn, thứ mà `dim` của `pai-skills`
      không nhận ("dim takes no level and no for"; #10046: "dim the light
      low" được viết `{ level = 1, dim = 4 }` và `{ dim = 4, for = "5m" }`,
      và việc nới lỏng sau lời từ chối bỏ `dim` ra, không còn bước đèn nào):
@@ -573,7 +575,7 @@ sau:
      (ví dụ khóa có dấu chấm, hay các bước viết liền `do = [...]`) được trả
      lại nguyên như khi
      đến, để bước kiểm tra nói lý do. Mỗi việc ghi một dòng nhật ký:
-     `lamp-voice: a made skill tidied: <what>` (tiếng ngân: `[[do]] step N,
+     `pai-voice: a made skill tidied: <what>` (tiếng ngân: `[[do]] step N,
      a hum beside its say`, hoặc `beside another hum`). Cử chỉ cạnh mood,
      một `for` thật sự giữ, giọng nói cạnh say, tiếng ngân hay việc đọc,
      một tiếng ngân đứng một mình cạnh cái gật đầu, và tiếng ngân chung
@@ -583,7 +585,7 @@ sau:
      2m), đứng dậy không có `for` hay `absent_for`, `speak = true` chỉ đi
      với bước say hoặc cue hay việc đọc, và mỗi bước `[[do]]` một loại
      (chào hỏi là một bước say).
-   - **Body và màu chỉ được nói khi `lamp-skills` nhận, và lần sửa được
+   - **Body và màu chỉ được nói khi `pai-skills` nhận, và lần sửa được
      dặn đúng phần bị lỗi.** `plainly` chỉ nói `for` của mood khi lớn hơn
      0 và tối đa 2m, `for` chỉ khi có mood, màu chỉ khi thuộc danh sách
      của đèn (`pai_msgs::Light::COLOURS`, cùng danh sách
@@ -596,7 +598,7 @@ sau:
      `warm`) và "magenta" thành `purple`, màu gần hơn theo sắc độ; "turn the light
      warm" và "fade the light up slowly" bị viết "warm white", "warmwhite"
      và "warm_white" trong 41 bản nháp của hai lần chạy eval, còn "flash
-     the light in colors" với "magenta", bị `lamp-skills` từ chối rồi việc
+     the light in colors" với "magenta", bị `pai-skills` từ chối rồi việc
      nới lỏng bỏ màu ra; các khung của một light show cũng vậy,
      `show_colour_named` trên mỗi `shows/NAME.toml`; nhật ký `a made skill
      tidied: its light's colour "<name>" taken as <colour>`; màu không phải
@@ -615,7 +617,7 @@ sau:
      kind a [[do]] step: a light, a body and a say each a step of its own`
      (`ONE_KIND_PART`); nhiều gợi ý thì sau một dấu hai chấm, ngăn bằng dấu
      chấm phẩy, tối đa 200 byte. Bước được gợi ý về dim, body hay màu bị
-     từ chối trước `lamp-skills pack`, để một lần sửa được dặn đủ; bước chỉ
+     từ chối trước `pai-skills pack`, để một lần sửa được dặn đủ; bước chỉ
      có lỗi hơn một loại thì vẫn qua bước kiểm tra trước. `for` của
      trigger không nói được thì được dặn dạng của nó (`its for, like "5m":
      s, m or h, above 0`).
@@ -641,11 +643,11 @@ sau:
      `a_made_dim_a_step_at_ten_is_granted_its_clock_and_packed`,
      `a_made_nod_when_i_stand_up_is_tidied_and_packed`,
      `a_made_blinks_gap_is_taken_out_and_packed` và
-     `a_made_hum_beside_its_say_is_tidied_and_packed` (`lamp-skills
+     `a_made_hum_beside_its_say_is_tidied_and_packed` (`pai-skills
      pack` thật).
    Việc đọc một dịch vụ liên kết
-   (nửa "đọc" của đề xuất #5288, `LAMP_SKILL_READS=on` trong `lamp-voice` và
-   `lamp-skills-manage@`, bật trong các unit sản phẩm): `services` nêu một dịch vụ
+   (nửa "đọc" của đề xuất #5288, `PAI_SKILL_READS=on` trong `pai-voice` và
+   `pai-skills-manage@`, bật trong các unit sản phẩm): `services` nêu một dịch vụ
    liên kết có việc đọc cố định là `"read"`, cùng `speak` để nói nó. Không danh sách
    từ nào quyết định một yêu cầu có xin dịch vụ, có ghi hay nêu hai dịch vụ
    (chủ đèn, 10/11: "quăng cho deepseek hết đi, đừng if else"): mọi yêu cầu
@@ -654,7 +656,7 @@ sau:
    bằng lời dễ hiểu. Một kỹ năng đọc tối đa một dịch vụ liên kết và chỉ đọc nó,
    không bao giờ gửi, ghi, đăng, đặt chỗ, lên lịch, xoá hay thay đổi gì ở đó;
    mỗi dịch vụ đọc được được liệt kê cùng bước duy nhất của nó
-   (`made_skill::read_steps`, từ catalogue của `lamp-services`: bước của lịch,
+   (`made_skill::read_steps`, từ catalogue của `pai-services`: bước của lịch,
    thư và Drive được cho trọn, dịch vụ khác thì liệt kê các việc đọc trừ toàn
    văn và dạng tự do); một yêu cầu ghi, đọc hai dịch vụ trở lên hay một dịch
    vụ không có trong danh sách (được nêu tên, `made_skill::unreadable_names`:
@@ -669,23 +671,23 @@ sau:
    năng không dùng được dịch vụ liên kết nào, và một yêu cầu cần dịch vụ được
    trả lời `cannot: Not possible yet: a skill can't use your mail, calendar or
    other services, even ones already linked. You can ask me for it yourself
-   any time.` Dù thế nào, bước kiểm tra của `lamp-skills` vẫn giữ những gì
+   any time.` Dù thế nào, bước kiểm tra của `pai-skills` vẫn giữ những gì
    được giữ lại ở việc đọc một dịch vụ có thể đọc; khi tắt đọc thì một
    `"read"` trong `services` là "I can't do that yet: reading your linked
    services".
    Việc ghi vào một dịch vụ liên kết (#6066, chủ đèn bỏ quy tắc (b) ngày
    10/11, với các điều kiện của first builder lúc 21:44;
-   `LAMP_SKILL_WRITES=on` trong `lamp-voice`, được chuyển cho cả hai
-   route, cũng như trong `lamp-services`, `lamp-skills` và helper quản lý
+   `PAI_SKILL_WRITES=on` trong `pai-voice`, được chuyển cho cả hai
+   route, cũng như trong `pai-services`, `pai-skills` và helper quản lý
    của nó; bật trong sản phẩm từ 11/11). Khi tắt, một `"write"` trong
    `services` hay một bước `write` được trả lời "I can't do that yet:
    sending or writing on its own", không bao giờ bị sửa, và system prompt
    dặn mô hình tạo kỹ năng trả lời yêu cầu đó như vậy (`cannot:`). Khi bật:
    - **Được mang gì** (`made_skill::capped`): một bước `write`, bước duy
      nhất của kỹ năng, với `[permissions] services = { <code> = "write" }`,
-     cho các loại `lamp-services` gửi (`skill_writes::KINDS`: thư, sự kiện
+     cho các loại `pai-services` gửi (`skill_writes::KINDS`: thư, sự kiện
      lịch, issue hay comment GitHub, issue Linear, task Asana, comment
-     Figma); nội dung được kiểm tra như `lamp-services` kiểm tra. Ghi vào
+     Figma); nội dung được kiểm tra như `pai-services` kiểm tra. Ghi vào
      dịch vụ khác là "I can't do that yet: writing to your <Service> on
      its own"; một lần ghi không cố định trọn vẹn, chưa được cấp quyền hay
      thuộc loại khác thì quay lại để sửa (`made_skill::WRITE_NOT_FIXED`).
@@ -747,13 +749,13 @@ sau:
      `same_voice::SERVICES_SAME_FROM` (`services::owners_yes_now`); của bất
      kỳ ai khác là `services::OTHER_VOICE`, lần chờ bị bỏ và không có gì
      được duyệt (`make_skill_local::not_owners_yes_refused`, P1 của Heron
-     trên #6558). Khi bật `LAMP_PRIVATE_ROOM` (sản phẩm), mọi dòng nghe
+     trên #6558). Khi bật `PAI_PRIVATE_ROOM` (sản phẩm), mọi dòng nghe
      được là của chủ nhân, nên ở đó mọi lời đồng ý nghe được đều tính. Nếu lời tiếp theo của người dùng đồng ý, bằng bất kỳ lời
      nào (mô hình phán đoán, như #6009 để mô hình phán đoán lệnh gửi một
      thư đang chờ), mô hình gọi `make_skill` chỉ với id đó; khi đó chính
      giọng nói gọi `skill_write_approve` (`services::skill_write_approve`,
      nơi duy nhất nó gọi) với SHA-256 của package đã được nói lại, và
-     `lamp-services` không đồng ý gì nếu lúc đó một package khác cùng tên
+     `pai-services` không đồng ý gì nếu lúc đó một package khác cùng tên
      đang được cài. Chỉ nhận một lần, chỉ trong một yêu cầu nghe được sau
      đó, trên route thứ hai (`services::sends_here`), không bao giờ trên
      một dòng bị giữ là tiếng vọng của chính đèn, và chỉ khi lời của chính
@@ -764,14 +766,14 @@ sau:
      đó được trả lời `skill_write_yes::NOT_SAID_WHOLE`, kèm câu nói lại để
      nói lại, và việc chờ vẫn tiếp tục. Từ chối, chờ hay
      thay đổi thì không gọi gì, nên không gì được đồng ý; thay đổi là một
-     lần tạo mới. Câu trả lời của `lamp-services` nêu các repository GitHub
+     lần tạo mới. Câu trả lời của `pai-services` nêu các repository GitHub
      công khai, và khi đó mô hình nói "anyone can see" những gì nó đăng ở
      đó. Không kiểm tra danh tính: ai ở bên đèn là chủ của nó.
    - **Giữ tiếng vọng** (`second_provider::own_echo::yes_echo`): trong lúc
      chờ lời đồng ý, một dòng chỉ gồm lời của chính đèn, theo các chuỗi mà
      câu trả lời của nó nói theo thứ tự, bắt đầu khi đèn đang nói hoặc
      trong 1,5 s đuôi, bị giữ dù dài bao nhiêu, có tên đèn hay là câu hỏi,
-     dù `LAMP_SECOND_OWN_ECHO` bật hay tắt và cả trong phòng riêng; yêu cầu
+     dù `PAI_SECOND_OWN_ECHO` bật hay tắt và cả trong phòng riêng; yêu cầu
      của nó được ghi lại và việc đồng ý trong đó bị từ chối.
    - **Đọc lại, và đồng ý khi đó** (chủ đèn, 11/11;
      `make_skill_local::read_back`): một kỹ năng ghi vẫn còn chờ lời đồng
@@ -779,9 +781,9 @@ sau:
      "không") được nghe lại khi hỏi "what does my leaving mail skill
      send?" hoặc "read me my leaving mail skill". Mô hình gọi `make_skill`
      chỉ với `read_back`, tên kỹ năng (chỉ được đưa khi có
-     `LAMP_SKILL_WRITES`; bỏ "my" và "skill", `made_skill::name_asked`), và
+     `PAI_SKILL_WRITES`; bỏ "my" và "skill", `made_skill::name_asked`), và
      giọng nói tìm kỹ năng đã giữ đang bật trên đèn có tên đó. Nếu chưa
-     được đồng ý cho những gì nó gửi bây giờ, theo `lamp-services`
+     được đồng ý cho những gì nó gửi bây giờ, theo `pai-services`
      (`skill_writes_approved`, lệnh gọi riêng của giọng nói, không đồng ý
      gì; không biết được thì tính là chưa đồng ý), câu của chính lần tạo
      (`made_skill::on_line`, "I made leaving mail: … It waits for you to
@@ -812,14 +814,14 @@ sau:
      hay route Live, nơi không có bộ phán giọng, đều không đủ. Với người khác chỉ có tên và việc nó
      gửi ("leaving mail sends something on its own; only its owner can
      hear what.", `make_skill_local::sends_unsaid`): không hỏi
-     `lamp-services` gì và không bắt đầu chờ. **Ở đâu** (P3 của App Only):
+     `pai-services` gì và không bắt đầu chờ. **Ở đâu** (P3 của App Only):
      trên route không nhận được lời đồng ý (`services::sends_here` là
      false, route Live), một kỹ năng đang chờ được nói là nó chờ lời đồng
      ý và giọng nói này không nhận được lời đó
      (`make_skill_local::yes_not_here`); không bắt đầu chờ, và cơ chế chờ
      của một lần tạo đang treo được giữ nguyên.
      **Không có lời đồng ý trong ứng dụng** (HOLD của Thirteen trên #6223):
-     ứng dụng không có (`lamp-cloud` không có kind cho
+     ứng dụng không có (`pai-cloud` không có kind cho
      `skill_write_approve`), nên một lời đồng ý bị từ chối (`NOT_APPROVED`)
      được bảo nói rằng họ có thể hỏi đèn kỹ năng đó gửi gì ("what does my …
      skill send?") để nghe lại và đồng ý khi đó, không bao giờ bảo vào ứng
@@ -837,7 +839,7 @@ sau:
      `services::tests::said_whole_is_a_read_in_full_and_always_in_the_private_room`,
      `a_read_back_on_a_route_with_no_yes_starts_no_wait`,
      `skill_write_yes::tests::no_line_sends_the_person_to_the_app_for_a_yes`,
-     và của `lamp-services`
+     và của `pai-services`
      `whether_a_skills_writes_are_approved_is_told_to_the_voice_alone`.
    - **"I sent …"** (`crate::skill_writes_told`): route thứ hai hỏi
      `skill_writes_sent` ngoài đường đi của dòng, tối đa 5 s một lần, khi
@@ -847,11 +849,11 @@ sau:
      Mốc đã báo là `writes-told.json` trong thư mục kỹ năng tự tạo, được ghi
      trước khi báo; khi chưa có mốc, chỉ báo các lần gửi trong ngày qua.
    - **Gỡ nó** không đổi, bằng giọng nói hay trong ứng dụng; với
-     `lamp-services` một package đã gỡ hay đã đổi chờ lời đồng ý mới.
+     `pai-services` một package đã gỡ hay đã đổi chờ lời đồng ý mới.
    Mã riêng của kỹ năng (#6307, PR 4 của #6071, PR cuối trong năm PR, điều
-   kiện 4 của first builder lúc 12:45; `LAMP_MADE_SCRIPTS=on` trong
-   `lamp-voice`, được truyền cho cả hai route, trong `lamp-skills` và trong
-   `lamp-skills-manage@`, chỉ nhận `on`, tắt nếu không đặt; bật trong cả ba
+   kiện 4 của first builder lúc 12:45; `PAI_MADE_SCRIPTS=on` trong
+   `pai-voice`, được truyền cho cả hai route, trong `pai-skills` và trong
+   `pai-skills-manage@`, chỉ nhận `on`, tắt nếu không đặt; bật trong cả ba
    unit sản phẩm (12/11, theo yêu cầu của lead trên #6307); xếp chồng
    trên `do.task` của #6305).
    Khi tắt, mô hình tạo kỹ năng không bao giờ được bảo rằng một kỹ
@@ -892,13 +894,13 @@ sau:
      `asyncio.run(main())`; không có module nào khác của đèn (trên
      lamp-9adf, 13/11, mô hình đã viết `from lamp import light` và
      `light.set_light(…, for="59s")`).
-     Khi `LAMP_MADE_NOTES=on` (#7245) nó còn nêu
+     Khi `PAI_MADE_NOTES=on` (#7245) nó còn nêu
      `lamp.notes.set(key, value)` và `lamp.notes.get(key)` (quyền `notes`,
      `made_skill::SCRIPT_NOTES_SDK`): một ghi chú nhỏ giữ trong kho notes
-     của lamp-control dưới client riêng của kỹ năng
+     của pai-control dưới client riêng của kỹ năng
      (`runs::skill_notes_client`), lần chạy sau đọc lại được; không bao giờ
      là một tệp người dùng mở được. Lời nhắc nói rõ SDK có hai lệnh đó, nên
-     kỹ năng như vậy làm được, và khi `LAMP_MADE_SKILL_ASKS` cũng bật, một
+     kỹ năng như vậy làm được, và khi `PAI_MADE_SKILL_ASKS` cũng bật, một
      kỹ năng khởi động bằng chính lời người dùng nói là khởi động bằng
      `asks` của nó, không phải nghe trong phòng (`NOTES_ASKS_RULES`; trên
      lamp-c0a4, 18/11, OpenClaw đã từ chối "when I say fruit notes ..." với
@@ -907,7 +909,7 @@ sau:
      (`made_skill::CLAIMS_A_FILE`), cũng như một câu nói hay lời của task hứa
      một tệp người dùng mở được: lời đọc lại nói rõ nó giữ gì và khi nào đọc
      lại. Gỡ một kỹ năng (`task_yes_forget`) xóa ghi chú của nó; một câu
-     "forget everything" được nghe sẽ gửi lamp-control `notes_forget_skills`,
+     "forget everything" được nghe sẽ gửi pai-control `notes_forget_skills`,
      xóa ghi chú của mọi kỹ năng tự tạo. Một quyền ghi chú viết dưới tên
      khác (`note`, hoặc `notes` hay `note` rồi `-`, `_` hoặc `:` và một từ, hoa
      hay thường, như `notes-write`; danh sách trên một hay nhiều dòng, có thể
@@ -928,7 +930,7 @@ sau:
      cũ, từng chữ.
    - **Một yêu cầu rõ ràng để tạo kỹ năng sẽ gọi hàm**
      (luôn bật, `tools::make_skill_asked`, route thứ hai, chỉ nơi
-     `LAMP_MAKE_SKILL` bật; #6835 gap 3): trên lamp-52e6 ngày 13/11 (build 12635, đã có lời của #6755
+     `PAI_MAKE_SKILL` bật; #6835 gap 3): trên lamp-52e6 ngày 13/11 (build 12635, đã có lời của #6755
      trong mô tả),
      cùng yêu cầu đó vẫn bị trả lời "I can't read my own processor
      temperature, so I can't make that happen on my own. A skill can,
@@ -939,7 +941,7 @@ sau:
      "please", nói kỹ năng làm gì sau đó ngay trong câu đó (dấu `:` không kết thúc
      câu), và đó là câu duy nhất của dòng (`asks_to_make`), có vòng chat đầu tiên được gửi với `tool_choice`
      chỉ tên `make_skill`, chỉ khi `make_skill` được khai báo
-     (`LAMP_MAKE_SKILL`). Kỹ năng làm gì, kể cả script, khi đó là việc của
+     (`PAI_MAKE_SKILL`). Kỹ năng làm gì, kể cả script, khi đó là việc của
      mô hình tạo kỹ năng và của trình kiểm tra. Chỉ "Make a skill." mà
      không có gì sau, một câu hỏi ("how do I make a skill?", "can you make
      skills?"), yêu cầu nằm sâu hơn trong câu, một lời từ chối đứng trước,
@@ -954,9 +956,9 @@ sau:
      được hỏi như trước, sau yêu cầu gọi tên và yêu cầu nhớ khuôn mặt, và
      trước yêu cầu ghi nhớ, yêu cầu hẹn giờ và yêu cầu kỹ năng. Lúc khởi
      động nói một lần: "a line that plainly asks the lamp to make a skill
-     must call make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
+     must call make_skill in its first round (PAI_MAKE_SKILL_ASKED)".
    - **Một yêu cầu kích hoạt bằng cụm từ cũng bị ép gọi**
-     (`LAMP_STANDING_MAKE_ASKED=on`, bật trong unit lamp-voice của sản phẩm;
+     (`PAI_STANDING_MAKE_ASKED=on`, bật trong unit pai-voice của sản phẩm;
      #10046): s13 của kit-10046c-jade trên lamp-361f ngày 11/12, "When I say
      urgent, read urgent emails." nghe đủ ở hai lần thử, gọi `make_skill` ở
      lần 14 và `remember` ở lần 29 (vòng 1 ghi `make_ask=n forced=none`),
@@ -1007,7 +1009,7 @@ sau:
      hai lần, và journal không cho biết lệnh ép có chạy hay không). Mỗi vòng
      1 mà chat được hỏi (không phải kỹ năng được code gọi theo tên, không
      phải dòng trích dẫn) ghi, trên đúng các message nó được hỏi:
-     `lamp-voice second: request N: round 1: task_offered=y make_offered=y
+     `pai-voice second: request N: round 1: task_offered=y make_offered=y
      forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
      standing=n`.
      `task_offered` và
@@ -1055,11 +1057,11 @@ sau:
      một lệnh ép trên dòng như đã nói, và khi không ép gì thì đọc trên phần
      dòng sau tên đèn (`second_provider::past_the_name`: cách đọc ở trên,
      với `named` đã giữ của dòng): yêu cầu ghi nhớ
-     (`LAMP_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ, câu hỏi về lời nhắc
+     (`PAI_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ, câu hỏi về lời nhắc
      (cả hai luôn bật), yêu cầu kỹ năng
      (`tools::skill_asked`, luôn bật) đều đi qua nó, và `make_asked` đọc
      cùng `past_the_name`. Tên khác của một khuôn mặt đã biết
-     (`LAMP_NAMES_RENAME_ASKED`) đọc cả dòng, không chỉ phần mở đầu, nên
+     (`PAI_NAMES_RENAME_ASKED`) đọc cả dòng, không chỉ phần mở đầu, nên
      không đổi. Một dòng nói với một người ("Hey, Anna, …") được đọc như
      đã nói. Test:
      `forces_past_name::each_force_reads_its_ask_past_the_lamps_name_set_off_or_misheard`,
@@ -1095,7 +1097,7 @@ sau:
      `made_skill::RUNS_AFTER_YES`; không có chữ "yes"). Câu nói là "I made
      photo booth: …", không bao giờ là "it's on"; `uses` của ứng dụng mang
      `code` và `grants`.
-   - **Không bao giờ bật ngay** (trừ khi `LAMP_MADE_CODE_ON_AT_ONCE=on`, bên dưới). `made_skill::put_on` từ chối nó và giữ lý
+   - **Không bao giờ bật ngay** (trừ khi `PAI_MADE_CODE_ON_AT_ONCE=on`, bên dưới). `made_skill::put_on` từ chối nó và giữ lý
      do (`made_skill::CODE_BY_VOICE`), nên câu trả lời `made` của ứng dụng
      vẫn là `not_kept`, lý do "it couldn't be put on: a skill that runs its
      own code goes on only once you agree to it out loud at the lamp, after
@@ -1103,7 +1105,7 @@ sau:
      và lời đồng ý bằng lời đang được chờ (bên dưới;
      `skill_write_yes::code_yes_awaited_told`: cơ chế chờ của đúng SHA-256
      đó, chưa bị bỏ, chưa được trả lời và chưa quá 120 s, như worker của
-     route thứ hai giữ nó trong `/run/lampos-voice/code-yes-awaited.json`,
+     route thứ hai giữ nó trong `/run/pai-voice/code-yes-awaited.json`,
      0600, vì trạng thái do process voice bên ngoài trả lời còn cơ chế chờ
      nằm trong worker), câu trả lời còn mang
      `"awaits_yes": true`, để ứng dụng hiện là đang chờ lời đồng ý đó và
@@ -1131,7 +1133,7 @@ sau:
      câu trả lời cho task của kỹ năng), vì không có lời gọi nào của mô hình
      để cái "có" trả lời. Chỉ được nói trên route
      Live, hoặc không bao giờ được nói, thì không có gì chờ và nó vẫn tắt.
-     Nó theo `LAMP_PRIVATE_ROOM` như lần ghi của một lần chạy kỹ năng: khi
+     Nó theo `PAI_PRIVATE_ROOM` như lần ghi của một lần chạy kỹ năng: khi
      tắt, nó chỉ được đọc lại cho chủ nhân được thấy một mình
      (`services::owner_sees_alone`: khuôn mặt quen của mắt là một chủ nhân
      và là khuôn mặt duy nhất trong tầm nhìn); nếu không, lượt đó chỉ nói
@@ -1151,9 +1153,9 @@ sau:
      SHA-256 của nó (`made_skill::put_on_agreed`, helper quản lý chỉ cài
      đúng các byte đó; một kỹ năng không có mã không bao giờ được bật qua
      đường đó), rồi đọc kỹ năng như lúc nó vừa
-     được bật (`task_asks` của #6305) và để lamp-control ghi lời đồng ý cho
+     được bật (`task_asks` của #6305) và để pai-control ghi lời đồng ý cho
      task của nó (`task_yes_record`, không bao giờ vào state của
-     lamp-skills) theo SHA-256 của thư mục lúc đó và các quyền của nó, chỉ
+     pai-skills) theo SHA-256 của thư mục lúc đó và các quyền của nó, chỉ
      khi đó đúng là các quyền đã đọc lại và thư mục mang tên đó được bật từ
      đúng package đã đồng ý (SHA-256 trong `.package.json` của nó là cái đã
      đồng ý, `package` trong `task_asks` của helper), không bao giờ là bất kỳ
@@ -1163,11 +1165,11 @@ sau:
      nó không chạy ở đâu cả, và đèn nói vậy
      (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). A cut during the make leaves no spoken
      read-back and clears that make's unheard approval request.
-   - **Bật ngay, khi `LAMP_MADE_CODE_ON_AT_ONCE=on`** (chủ nhân yêu cầu
+   - **Bật ngay, khi `PAI_MADE_CODE_ON_AT_ONCE=on`** (chủ nhân yêu cầu
      trong chat: một kỹ năng tự tạo được bật ngay, và dù được hay không,
      đèn chỉ nói vậy, không cần xác nhận; chỉ `on`, tắt nếu không đặt;
-     bật trong `lamp-voice` của sản phẩm (lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814); trong `lamp-voice` được truyền cho
-     cả hai route, chỉ được đọc khi `LAMP_MADE_SCRIPTS=on`,
+     bật trong `pai-voice` của sản phẩm (lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814); trong `pai-voice` được truyền cho
+     cả hai route, chỉ được đọc khi `PAI_MADE_SCRIPTS=on`,
      `made_skill::code_on_at_once`). Mã của một kỹ năng được tạo được bật
      ngay dù nó khai báo gì (#8180, quyết định của dev,
      `made_skill::code_goes_on_at_once`): kể cả camera, micro, `net`, nghe
@@ -1179,7 +1181,7 @@ sau:
      `made_skill::put_on_agreed`, cùng các bước kiểm tra pack và giới hạn của
      helper quản lý). Không ghi lời đồng ý nào lúc giữ: nguồn của kỹ năng
      được tạo không cần (`made_skill::grants_need_no_yes`, hiện chỉ đúng với
-     `SkillSource::Made`, theo `pai_skills::source_of`), nên lamp-control
+     `SkillSource::Made`, theo `pai_skills::source_of`), nên pai-control
      tạo token cho bước run và task của nó từ các quyền khai báo trong thư
      mục và đồng ý kiểm tra task của nó, kể cả `net` (docs/vi/tasks_vi.md),
      và lần chạy đầu không hỏi gì. Kỹ năng từ Store và được đẩy lên vẫn giữ
@@ -1204,8 +1206,8 @@ sau:
      `with_the_switch_every_grant_goes_on_at_once`,
      `app_make::tests::with_the_switch_an_app_make_with_code_goes_on_at_once`,
      và, khi tắt, `a_made_skill_with_code_waits_for_a_later_yes_and_goes_on_by_its_sha256`.
-   - **Cái chạy nó** là `do.task` của #6305: `lamp-skills` chỉ nạp task của
-     một kỹ năng `made: here` khi `LAMP_MADE_SCRIPTS=on`, và chỉ khi nó được
+   - **Cái chạy nó** là `do.task` của #6305: `pai-skills` chỉ nạp task của
+     một kỹ năng `made: here` khi `PAI_MADE_SCRIPTS=on`, và chỉ khi nó được
      bật dưới dạng package, không bao giờ từ Store, được đẩy lên hay bật từ
      một thư mục (`task::made_with_code`, trong `task::origin_refuses`); lời
      đọc lại của nó nói script đến từ "the lamp's own model"
@@ -1215,7 +1217,7 @@ sau:
      (`made_skill::put_on_cap`), và mã của nó theo đúng số tệp, kích thước
      và đuôi tệp đó, có tệp của task trong đó (`made_skill::put_on_scripts`),
      nên nó chỉ bật một kỹ năng có mã khi công
-     tắc cũng có trong `lamp-skills-manage@`; không có thì lời đồng ý được
+     tắc cũng có trong `pai-skills-manage@`; không có thì lời đồng ý được
      trả lời rằng bước kiểm tra của đèn không cho bật.
      Kiểm thử: `made_skill::tests::code_is_refused_and_never_offered_with_its_switch_off`,
      `code_is_taken_within_its_bounds_and_refused_past_them`,
@@ -1235,10 +1237,10 @@ sau:
    cuộc trò chuyện, rằng kỹ năng sẽ chạy khi dịch vụ đó được liên kết trong
    ứng dụng: mở đèn này, rồi Settings, rồi Linked accounts (`made_skill::needs_link_ask`; chủ
    đèn, 10/11: không bao giờ là một câu tiếng Anh cố định); tạo từ ứng dụng,
-   `needs_link: [{"code", "name"}]` trong `skills.made`. Khi `lamp-services`
+   `needs_link: [{"code", "name"}]` trong `skills.made`. Khi `pai-services`
    không trả lời thì không có cả hai, và việc tạo vẫn thành
    ([services_vi.md](services_vi.md), "Chưa liên kết lúc tạo").
-   Với `LAMP_SKILL_LINK_APP=on` trong `lamp-cloud` (bật trong sản phẩm), ứng
+   Với `PAI_SKILL_LINK_APP=on` trong `pai-cloud` (bật trong sản phẩm), ứng
    dụng còn nhận `skills.needs_link` một lần cho mỗi lần tạo, `why: "made"`,
    và mỗi dòng của `skills.list`, cả kỹ năng đã cài, mang `needs_link` khi
    một dịch vụ nó dùng chưa được liên kết, để ứng dụng mở Connect của dịch
@@ -1246,15 +1248,15 @@ sau:
    năng như vậy gửi cùng sự kiện đó, `why: "installed"`:
    `{"skill", "title", "needs": [{"code", "name"}], "why"}`, chỉ mã và tên.
 
-   Bước `read = { service, what, ... }` (`lamp-skills`, `service_read`): mọi
+   Bước `read = { service, what, ... }` (`pai-skills`, `service_read`): mọi
    dịch vụ có việc đọc cố định (không phải `gmail-app` chỉ gửi, các dịch vụ
    MCP hay Ahrefs), mọi việc đọc cố định của nó, không bao giờ việc trả về
    toàn văn hay dạng tự do (`query` GraphQL, `get` đường dẫn bất kỳ, `call`
-   của MCP; `lamp-services` giữ lại ở cửa của nó), `events` của lịch với `day = "today"` hoặc `"tomorrow"`;
+   của MCP; `pai-services` giữ lại ở cửa của nó), `events` của lịch với `day = "today"` hoặc `"tomorrow"`;
    là bước duy nhất, đứng một mình, trong kỹ năng do trigger khởi động, không
    có tool hay `each`, với `[permissions] services = { <service> = "read" }`
-   và `speak = true`. `lamp-skills` tự đọc qua socket tools của
-   `lamp-services`, một lần mỗi ngày địa phương, khi khuôn mặt quen của chủ
+   và `speak = true`. `pai-skills` tự đọc qua socket tools của
+   `pai-services`, một lần mỗi ngày địa phương, khi khuôn mặt quen của chủ
    đèn ở một mình trong tầm nhìn và liên tục 5 s, không nghe giọng nào trong
    một phút qua và đèn không riêng tư, tạm dừng hay trong giờ yên lặng (chờ
    tối đa 60 phút, rồi bỏ qua ngày đó mà không nói), rồi nói số đếm và từng
@@ -1263,9 +1265,9 @@ sau:
    số đếm và kết quả của cổng ([services_vi.md](services_vi.md), "Một kỹ năng
    tự tạo đọc dịch vụ").
 
-   Bước `write = { service, action, ... }` (`lamp-skills`, `service_write`;
-   #6066, `LAMP_SKILL_WRITES=on` trong `lamp-skills`, helper quản lý của nó
-   và `lamp-services`, bật trong sản phẩm từ 11/11): một thư (`send_mail`
+   Bước `write = { service, action, ... }` (`pai-skills`, `service_write`;
+   #6066, `PAI_SKILL_WRITES=on` trong `pai-skills`, helper quản lý của nó
+   và `pai-services`, bật trong sản phẩm từ 11/11): một thư (`send_mail`
    của `gmail` hay `gmail-app`: `to`, `cc`, `subject`, `text`), một sự kiện
    lịch (`create_event` của `google_calendar`), một issue hay bình luận
    GitHub, một issue Linear, một task Asana hay một bình luận Figma
@@ -1274,22 +1276,22 @@ sau:
    được kiểm tra khi nạp, không gì được điền lúc chạy. Là bước duy nhất,
    đứng một mình, trong kỹ năng do trigger khởi động, không có tool hay
    `each`, với `[permissions] services = { <service> = "write" }`; khi công
-   tắc tắt, kỹ năng không được nạp. `lamp-skills` gửi đúng nội dung của bước
-   cùng tên kỹ năng trên socket tools của `lamp-services` (`skill_write`),
+   tắc tắt, kỹ năng không được nạp. `pai-skills` gửi đúng nội dung của bước
+   cùng tên kỹ năng trên socket tools của `pai-services` (`skill_write`),
    nơi chỉ gửi nếu chủ đèn đã đồng ý đúng nội dung đó cho kỹ năng đó như đã cài (gói của nó: kỹ năng được cập nhật hay bị gỡ thì chờ lời đồng ý mới) dưới
    cùng liên kết (chỉ do đường đồng ý của giọng nói, không bao giờ do cài đặt, và không
    bao giờ trong ứng dụng, nơi không có lời đồng ý nào cho nó: "not sent: waiting for the owner's yes"), không đã đăng xuất,
    tối đa 50 lần mỗi kỹ năng và
    200 lần cho mọi kỹ năng trong bất kỳ 24 giờ nào, và 5 lần mỗi kỹ năng
    trong bất kỳ một giờ nào. Liên kết mất hoặc thuộc
-   tài khoản khác thì dừng các lần ghi của kỹ năng cho đến khi `lamp-skills`
+   tài khoản khác thì dừng các lần ghi của kỹ năng cho đến khi `pai-skills`
    khởi động lại. **Một lần ghi đang chờ lời đồng ý không tiêu gì**
    (lamp-9adf, 12/11: một thư chưa được đồng ý của nhóm `wellbeing` đã
    tiêu giờ của nhóm, và một kỹ năng đã được đồng ý cùng nhóm bị bỏ qua,
-   `its wellbeing group's hour is spent`). `lamp-skills` không đọc được
+   `its wellbeing group's hour is spent`). `pai-skills` không đọc được
    lời đồng ý trước khi chạy (chỉ giọng nói hỏi `skill_writes_approved`),
    nên trigger vẫn kích hoạt, Policy vẫn được hỏi như trước, và lần ghi
-   tới `lamp-services`; khi kết quả đúng là "not sent: waiting for the
+   tới `pai-services`; khi kết quả đúng là "not sent: waiting for the
    owner's yes" (`service_write::waiting`), những gì lần khởi động đã tiêu
    được trả lại (`Engine::unwritten`): chỗ trong giờ của nhóm `[budget]`
    và `gap` của nó, `cooldown` của trigger, lượt đếm trong ngày của
@@ -1304,27 +1306,27 @@ sau:
    được giữ là đã nhận. Journal ghi `SKILL sent nothing: its group's hour,
    cooldown, day's count and rest are given back`. Test:
    `a_write_waiting_for_the_owners_yes_spends_nothing`. **Qua tác tử của
-   đèn** (`LAMP_AGENT_SERVICES=on`;
+   đèn** (`PAI_AGENT_SERVICES=on`;
    quyết định của chủ đèn, 13/11):
-   `lamp-skills` không bao giờ gọi `lamp-services` cho lệnh ghi đó, mà trao
-   nó cho lamp-tasks qua socket của `do.task` (`--tasks-socket`) như một
+   `pai-skills` không bao giờ gọi `pai-services` cho lệnh ghi đó, mà trao
+   nó cho pai-tasks qua socket của `do.task` (`--tasks-socket`) như một
    lượt chạy của kỹ năng với một quyền duy nhất, `<code>-write`, và đúng nội
    dung của nó (`service_write::hand`); tác tử gửi nó qua `service_write`, và
-   `lamp-services` giữ nó theo cùng lời đồng ý, liên kết, giới hạn và nhật ký
+   `pai-services` giữ nó theo cùng lời đồng ý, liên kết, giới hạn và nhật ký
    đã gửi, một lần mỗi lượt chạy. Lời nhắc của tác tử chỉ nêu dịch vụ và
    action của lệnh ghi, không bao giờ có nội dung (không người nhận, tiêu đề
    hay nội dung nào trong argv của nó hay transcript của Harness):
-   lamp-control đưa cho lệnh gọi của nó lệnh ghi của kỹ năng theo token của
+   pai-control đưa cho lệnh gọi của nó lệnh ghi của kỹ năng theo token của
    lượt chạy ([tasks_vi.md](tasks_vi.md), "Lệnh ghi cố định của một kỹ năng
    tự tạo trên Hermes của đèn"). Journal ghi lượt chạy ra sao ("handed to
    the lamp's agent: its run ended, task N"). Khi tác tử không nhận được nó
-   (không biết thư mục, không có `--tasks-socket`, không tới được lamp-tasks,
+   (không biết thư mục, không có `--tasks-socket`, không tới được pai-tasks,
    hoặc bị từ chối trước khi tác tử bắt đầu, trong đó có Harness đã đăng
    xuất hay không có Hermes: `service_write::NOT_TAKEN`), nó được gửi thẳng
    như trên, kèm một dòng journal nói lý do (quyết định của first builder
    trên #6823); một khi lượt chạy có thể đã bắt đầu thì không bao giờ
    (`service_write::hand`: không bao giờ gửi hai lần). Lượt chạy Harness
-   không tạo được lamp-tasks nhờ thêm một lần khi Harness trả lời (#7092,
+   không tạo được pai-tasks nhờ thêm một lần khi Harness trả lời (#7092,
    [tasks_vi.md](tasks_vi.md), "Không được tạo"); cả hai lần đều không tạo
    thì nó trở về `not_made` (`service_write::Unrun::NotMade`): không gửi gì,
    không gửi thẳng cũng không gửi lại, và đèn nói một lần, đúng lời, "A
@@ -1340,7 +1342,7 @@ sau:
    ([services_vi.md](services_vi.md), "Một kỹ năng tự tạo ghi vào dịch
    vụ").
 
-   Bước `remind` (`lamp-skills`, `remind`, #6066; bảng bước trong
+   Bước `remind` (`pai-skills`, `remind`, #6066; bảng bước trong
    [skills.md](../skills.md), `do.remind`): `{ at = "HH:MM", words = "..." }`
    đặt một lời nhắc qua `set_reminder` của phần actions (lần `HH:MM` địa
    phương kế tiếp), hoặc `{ in = D, words = "..." }` đặt một hẹn giờ qua
@@ -1349,7 +1351,7 @@ sau:
    `every = "interval"` (#7245: D là số phút tròn, từ `15m` đến `24h`, theo
    `MIN_EVERY_MINUTES` và `MAX_EVERY_MINUTES` của lịch; nói mỗi D cho đến khi
    huỷ bằng giọng nói), cùng lời gọi giọng nói
-   dùng khi có người hỏi, với `LAMP_SCHEDULE_TOOLS=on` trong `lamp-actions`.
+   dùng khi có người hỏi, với `PAI_SCHEDULE_TOOLS=on` trong `pai-actions`.
    Cần tên hàm đó trong `[permissions] actions`, kiểm tra lúc nạp và lại lúc
    gọi. `words` là chữ cố định của kỹ năng, không bao giờ do mô hình viết lúc
    chạy, cùng giới hạn của câu nói trong kỹ năng tự tạo như #6066 đặt: tối đa 120 ký tự (không tăng theo 300 của say ở #7245: lịch giữ chữ của lời nhắc trong tối đa 300 byte, `pai_schedule::engine::MAX_TEXT_BYTES`, cũng được kiểm tra ở đây, `remind::MOST_WORDS_BYTES`, nên chữ mà lịch sẽ từ chối thì kỹ năng bị từ chối ngay lúc nạp), một
@@ -1367,19 +1369,19 @@ sau:
    chỉ được dạy `every` của bước này trong `guide.md`, `format.md` và ví dụ
    `water-breaks`; `in` hay `at` một lần vẫn là của Schedule, không bao giờ
    dạy như một kỹ năng, và brief của giọng nói chỉ nêu `every` khi bật
-   `LAMP_MAKE_AGENT_GUIDE` (`made_skill::remind_told`), nên lần tạo của
+   `PAI_MAKE_AGENT_GUIDE` (`made_skill::remind_told`), nên lần tạo của
    DeepSeek giữ brief như hôm nay. Hướng dẫn dạy một lời nhắc tự phát các
    chốt chặn của sip-of-water (`[[while]]` voice/state không speaking và đang
    resting, room/activity không head_down, một lần mỗi lần ngồi), như các ví
    dụ `break-timer` và `water-while-here`.
 5. **Kiểm tra.** Thẻ được đánh dấu `made: here` (nhóm "Tạo trên đèn này"
-   của `lamp-cloud`). Sau đó `lamp-skills pack` (#1698) kiểm tra thư mục:
+   của `pai-cloud`). Sau đó `pai-skills pack` (#1698) kiểm tra thư mục:
    mọi kiểm tra của một lần nạp, kể cả quyền, và gói được đọc lại như khi
    cài. Một kỹ năng làm nhiều hơn những gì nó khai báo bị từ chối ở đó,
    và một `do.task` có lời rỗng, dài hơn 120 ký tự hay không thuần (ký tự
    điều khiển hay định dạng) cũng vậy, đúng luật của giọng nói
    (`made_skill::task_words_plain`, #7874). Đây là một giới hạn chung cho
-   mọi kỹ năng, dù đến từ đâu: `lamp-skills pack`, một lần cài (cả kỹ năng
+   mọi kỹ năng, dù đến từ đâu: `pai-skills pack`, một lần cài (cả kỹ năng
    của Store) và lần đẩy từ ứng dụng đều từ chối `task` dài hơn 120 ký tự, vì
    giọng nói đọc lại nguyên câu để chủ đèn đồng ý. Lời từ chối người viết
    kỹ năng thấy là "a task's words: one plain sentence of at most 120
@@ -1431,7 +1433,7 @@ sau:
      khóa nào ngoài `topic`, `field`, `equals`, `above`, `for`, `cooldown`,
      `rearm`, `during`, `when` và `absent_for` (`when` chỉ `"present"` hoặc
      `"appears"`; `rearm` chỉ `"ends"` hoặc `"leaves"`; `absent_for` chỉ với
-     `"appears"` khi có người đến bàn hoặc với khuôn mặt, vì `lamp-skills`
+     `"appears"` khi có người đến bàn hoặc với khuôn mặt, vì `pai-skills`
      chỉ tính nó khi đó: "When someone comes back to the desk after it was
      empty for 5 minutes"), trigger ngoài sáu trigger sau, hay bước khác
      một lệnh đèn (`colour`, `level`, `for`, hoặc chỉ `dim`), một cử chỉ
@@ -1448,17 +1450,17 @@ sau:
      (#6070), nên khuôn mặt mất một khung hình rồi thấy lại không chạy lại:
      "When the lamp sees a face, after seeing none for a minute";
      **có người đứng dậy** (`room/stood_up`, mắt nói một lần cho mỗi lần
-     người ngồi ở bàn rời đi, khi bật `LAMP_ACTIVITY=on`), chỉ như Watch you
+     người ngồi ở bàn rời đi, khi bật `PAI_ACTIVITY=on`), chỉ như Watch you
      leave kiểm tra, `field = "sitting_s"`, `above = 0`, không có `for` hay
      `absent_for`: "When someone sitting at the desk gets up" (mắt nói lại
      mỗi lần khuôn mặt người ngồi quay lại rồi mất khi nhô lên, nên `paced`
      đặt `cooldown` ít nhất `"1m"`, #6070: "…, at most once a minute"); **một giờ
      mỗi ngày, hoặc vào những ngày trong tuần được nêu tên** (`clock/local`,
-     như các trigger hằng ngày của lamp-skills):
+     như các trigger hằng ngày của pai-skills):
      `field = "known"`, `equals = true`, `rearm = "ends"` và `during` đúng
      một phút, `{ from = "22:00", to = "22:01" }` (`HH:MM`; cả 23:59 tới
      00:00), không có `for`, `absent_for` hay `when = "appears"`: "Every day
-     at 22:00". Nó có thể mang `days` (#6066) đúng dạng của lamp-skills,
+     at 22:00". Nó có thể mang `days` (#6066) đúng dạng của pai-skills,
      đọc như `Weekdays::parse` đọc (`made_skill::weekdays`): một tên hoặc
      một danh sách không rỗng gồm `"mon"` đến `"sun"`, `"weekdays"` và
      `"weekend"`, một ngày nêu hai lần vẫn là một ngày; nó chỉ chạy vào
@@ -1466,7 +1468,7 @@ sau:
      Wednesday and Friday at 03:17", "Every Sunday at 07:00", "Every
      weekday at 07:00", "Every Saturday and Sunday at 09:00" (đủ bảy ngày:
      "Every day"). Khung dài hơn, giờ không theo `HH:MM`, `days` rỗng, tên
-     lamp-skills không nhận (`"wednesday"`, `"Wed"`: "its days: wednesday
+     pai-skills không nhận (`"wednesday"`, `"Wed"`: "its days: wednesday
      is not mon to sun, weekdays or weekend", để lần sửa được nghe các tên), hay `days` ở trigger khác bị từ chối;
      `above` ở trigger khác cũng vậy. Trên lamp-9adf staging 11625, 02:11
      ngày 11/11, một ngày trong tuần tạo bằng giọng nói đã bị từ chối.
@@ -1506,7 +1508,7 @@ sau:
      hiểu bên dưới ("I couldn't make that one. ..."). Lần sửa nêu phần không nói được, chỉ bằng các khóa và topic
      của trigger, không bao giờ giá trị ("Can't be said plainly: trigger
      topic humans/faces/tracked, keys gap, near"), và journal ghi như vậy:
-     `lamp-voice: a made skill can't be said plainly: <part>`; phần của
+     `pai-voice: a made skill can't be said plainly: <part>`; phần của
      một bước, chỉ trong lần sửa, có thêm cách viết loại bị lỗi trong bước
      đó (`step_hint`, ở trên). Lỗi của trigger kèm các trigger được phép và nghĩa của từng cái
      (`SAYABLE_TRIGGERS`): có người đến hoặc quay lại bàn là
@@ -1523,9 +1525,9 @@ sau:
      nó không mang, bị từ chối và sửa với các topic đèn có cùng các field
      của chúng (`made_skill::unread`, `READABLE`, #7357: lamp-c0a4, 16/11,
      một trigger `device/temperature` không gì gửi). Một topic đèn có là
-     topic mà `lamp_msgs` khai báo (`pai_msgs::declaration_of`, cùng 12
+     topic mà `pai_msgs` khai báo (`pai_msgs::declaration_of`, cùng 12
      topic nó bỏ sót, được một test giữ khớp với mọi `TOPIC` trong
-     `lamp_msgs`) hoặc `clock/local` (`made_skill::lamp_has`), không phải
+     `pai_msgs`) hoặc `clock/local` (`made_skill::lamp_has`), không phải
      một danh sách thứ hai viết tay; field chỉ được kiểm trên các topic của
      `READABLE`, và một topic đã khai báo nằm ngoài đó (`body/hand`,
      `expression/state`) giữ đường nới lỏng, được nói bằng lời chung.
@@ -1564,7 +1566,7 @@ sau:
      tối đa 240 ký tự (`made_skill::CANNOT`), cắt ở cuối câu, hoặc nếu không
      thì ở cuối một từ, không bao giờ cắt giữa từ và không bao giờ có "…"
      (trên lamp-74ff một lý do cắt ở 120 ký tự kết thúc bằng "beyond s…");
-     không giữ gì. Nhật ký cũng ghi: `lamp-voice: a skill made here wasn't
+     không giữ gì. Nhật ký cũng ghi: `pai-voice: a skill made here wasn't
      kept in N ms: <lý do>` (#5977), lời của chính đèn, không bao giờ là
      lời nhờ của người dùng; với lý do `cannot:` của mô hình, có thể lặp
      lại lời của người dùng, chỉ ghi `made_skill::MODELS_CANNOT_JOURNALED`
@@ -1573,9 +1575,9 @@ sau:
      năng thất bại hết lần này đến lần khác "với lý do không ai hiểu").
      Người dùng, bằng giọng nói và trong `not_kept` của ứng dụng, không bao
      giờ nghe chi tiết bên trong của bước kiểm tra (`[[do]]`, khóa toml,
-     đường dẫn topic, "plainly", "packed", "lamp-skills"): lý do của chính
+     đường dẫn topic, "plainly", "packed", "pai-skills"): lý do của chính
      đèn được đổi qua `made_skill::plain_reason`, chi tiết chỉ ở nhật ký
-     (`lamp-voice: a skill made here wasn't kept in N ms: <why>`). Bước kiểm
+     (`pai-voice: a skill made here wasn't kept in N ms: <why>`). Bước kiểm
      tra từ chối, kỹ năng không nói rõ được, hay dạng đèn không đọc được, mỗi
      cái khi đã hết lượt sửa: "I couldn't make that one. Try asking for one
      thing, like 'say hello when I sit down'." (`NOT_MADE_TRY`). Đèn không
@@ -1588,7 +1590,7 @@ sau:
      ba lần sửa, rồi luồng bị cắt, và người dùng nghe "the lamp's model
      stopped before it finished writing it"); chỉ câu trả lời đầu tiên bị
      cắt hay im lặng, chưa có gì bị từ chối trước, mới được nói là bị cắt
-     hay im lặng. Nhật ký vẫn ghi việc bị cắt và nói `lamp-voice: a made
+     hay im lặng. Nhật ký vẫn ghi việc bị cắt và nói `pai-voice: a made
      skill's last answer failed after its repairs: told why it was
      refused`. Câu `cannot:` của chính mô hình giữ nguyên. `error` và
      `next` trong câu trả lời `make_skill` của giọng nói mang cùng câu dễ
@@ -1658,7 +1660,7 @@ sau:
      `made.json`), không tạo bản sao: "You already have that skill: <tên>.
      It's on." (`made_skill::ALREADY_HAVE`). Kỹ năng đang giữ mà chưa bật
      vẫn nhường cho cái mới cùng tên. Kỹ năng đang giữ và đã bật mà thư mục
-     của nó không còn trong thư mục kỹ năng (`lamp-skills remove` gỡ nó và
+     của nó không còn trong thư mục kỹ năng (`pai-skills remove` gỡ nó và
      không báo gì cho giọng nói, #7100) bị bỏ khỏi `made.json` cùng gói của
      nó trước (`made_skill::drop_gone`), nên tên của nó trống lại; phần đọc
      lại cũng bỏ nó như vậy trước khi kể các kỹ năng đang bật
@@ -1677,7 +1679,7 @@ sau:
      đa 120 ký tự), nên người dùng nghe cả phần bị bỏ (#5041). Hai
      dấu hiệu `cannot:` và `left out:` được đọc không phân biệt hoa thường.
 6. **Giữ lại, không cài.** Gói nằm trong thư mục riêng của giọng nói,
-   `/var/lib/lampOS/voice/made-skills` (0700, người dùng của giọng nói;
+   `/var/lib/pai/voice/made-skills` (0700, người dùng của giọng nói;
    helper quản lý được ghi vào đây, có trong `ReadWritePaths` của nó, để
    lời "không" với báo cáo lấy được `.counts.lock` và xoá `counts.json`,
    #7907),
@@ -1729,7 +1731,7 @@ sau:
    kỹ năng cùng tên được bật bằng cách khác ("a skill called evening dim is
    already on the lamp"; chốt chặn riêng của helper, vì giọng nói đã cho
    tên đã có một tên trống trước khi đóng gói, ở trên), hoặc bị từ chối vì lý do khác ("the lamp's check
-   didn't let it on"). Không bao giờ chạy khi chưa bật `LAMP_MAKE_SKILL`.
+   didn't let it on"). Không bao giờ chạy khi chưa bật `PAI_MAKE_SKILL`.
    Việc gỡ một kỹ năng đã tạo (gỡ trong ứng dụng, hoặc `{"off": NAME}`) vẫn
    như cũ; bằng giọng nói, xem "Gỡ bằng giọng nói" và "Tắt và bật lại bằng
    giọng nói" bên dưới.
@@ -1852,7 +1854,7 @@ sau:
     người đã nhờ mới đổi được (`"error": "not_theirs"`); với một kỹ năng
     vừa tạo xong, rằng họ có thể nhờ một kỹ năng của riêng mình. Một câu là
     của người đã nhờ chỉ vì riêng khuôn mặt họ trong tầm nhìn
-    (`LAMP_PERSON_SCOPE_ONE_FACE_READS`) không phải câu của họ để hành động
+    (`PAI_PERSON_SCOPE_ONE_FACE_READS`) không phải câu của họ để hành động
     theo (`services::acting_person`, quy tắc của chính chủ; lệnh huỷ của
     một lần tạo đang chờ cũng đọc nó). Cùng quy tắc áp dụng cho một lời
     "không" với lần tạo đang chạy: "never mind" của một vị khách không bao
@@ -1881,7 +1883,7 @@ sau:
     nhìn cuối được báo là sắp xong và có thể nhờ đổi khi nó sẵn sàng
     (`FINISHING_CHANGE_NEXT`). Code của một lần tạo bằng giọng nói đang chờ
     lời "có", được đổi qua id của lần tạo hay id của chính lần chờ: với
-    `LAMP_MAKE_QUEUE`, lần tạo lại trước hết lấy chỗ của hàng đợi từ lần
+    `PAI_MAKE_QUEUE`, lần tạo lại trước hết lấy chỗ của hàng đợi từ lần
     tạo đang chờ (`make_queue::retake`, HOLD 2), nên một lần tạo xếp hàng
     sau nó không bao giờ chạy cùng lúc với lần tạo lại và lần chờ "có" duy
     nhất không bao giờ bị dùng chung; khi một lần tạo khác giữ chỗ, không
@@ -1892,7 +1894,7 @@ sau:
     câu của nó được nói qua dịch vụ nói như của một lần tạo đã chờ lượt,
     và việc đó trả chỗ. Một lần tạo lại thất bại mà không có câu riêng
     (phần đó không chạy, một brief bị từ chối, lời nhờ chưa rõ theo bộ phán
-    xét với `LAMP_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
+    xét với `PAI_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
     change: …", bất kể người đó đã nói gì sau đó, như thất bại của một lần
     tạo đã xếp hàng; một lần bị bỏ bởi lời "không" sau đó của họ không nói
     gì (`run_remade_with`). A change to work still in the original
@@ -1948,7 +1950,7 @@ sau:
     tạo đã được báo, câu như vậy buộc vòng 1 gọi `make_skill` chỉ với
     `approve_id`, `answer` và `request` (`make_skill_local::making_force`):
     các từ chỉ quyết định là phải gọi; câu trả lời, không hay thay đổi, vẫn
-    do model phán. Nói đè lên câu trả lời của đèn (`LAMP_SPOKEN_STOP_ENDS`),
+    do model phán. Nói đè lên câu trả lời của đèn (`PAI_SPOKEN_STOP_ENDS`),
     nơi model không được hỏi, cùng reader đó bỏ lần tạo, chỉ khi câu chỉ là
     lời rút lại, không thêm gì (`only_takes_back`: "Scratch that. Never
     mind."; còn "Never mind, make it blue." là một thay đổi nên không đi
@@ -2029,7 +2031,7 @@ sau:
     nói), một lần. Đó là một trong các câu cố định của đèn
     (`language::FIXED_LINES`, có lời bằng tiếng Việt, Nhật, Trung và Hàn),
     được dựng sẵn khi worker của tuyến thứ hai khởi động với
-    `LAMP_MAKE_SKILL=on` (`Engine::rendering_make_opening`, `FixedClips`,
+    `PAI_MAKE_SKILL=on` (`Engine::rendering_make_opening`, `FixedClips`,
     trong mọi ngôn ngữ, cả tiếng Anh) và phát từ clip đó, nên âm thanh đầu
     tiên không bao giờ phải chờ giọng nói; khi chưa có clip, giọng nói nói
     nó như một phần của lượt. Vòng được hỏi lại vì một câu tạo bị chép
@@ -2163,7 +2165,7 @@ sau:
     replace them all, keep them all (they may take turns), or cancel?".
     "Giữ"
     không hứa cái nào thắng (P2 của Heron trên #6614): vòng đèn hiện yêu
-    cầu mới nhất trong cùng mức ưu tiên (`ring_requests`), và lamp-skills
+    cầu mới nhất trong cùng mức ưu tiên (`ring_requests`), và pai-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
     An interrupted voice make stays silent. A queued make can use
@@ -2190,7 +2192,7 @@ sau:
     có gì chờ, quá 5 phút hoặc khi đã được trả lời. Lựa chọn chỉ được nhận
     trong một câu nghe được sau câu tạo, trong 5 phút (`made_clash::CLASH_WITHIN`), và
     chỉ của chủ đèn, kiểm như một lời "có" (`services::owners_yes_now`:
-    với `LAMP_PRIVATE_ROOM` bật, bất kỳ câu nghe được nào). "Thay" gỡ một
+    với `PAI_PRIVATE_ROOM` bật, bất kỳ câu nghe được nào). "Thay" gỡ một
     kỹ năng, nên lựa chọn được canh như lời "có" của kỹ năng đã tạo (P2
     của Heron trên #6614): khi một xung đột đang chờ
     (`made_clash::awaited`) thì bật giữ tiếng vọng, nên một câu chỉ gồm lời
@@ -2429,8 +2431,8 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
 - **Chỉ gỡ khi có "có".** `yes` gỡ nó: cái đang bật, mà thư mục của nó
   trong thư mục kỹ năng được bật từ đúng gói đó (SHA-256 trong
   `.package.json` của nó là cái đã giữ), qua chính `{"remove": NAME}` của
-  helper quản lý, như nút gỡ của ứng dụng (lamp-skills bỏ cái "có" cho
-  camera của nó và nhờ lamp-control quên cái "có" cho task của nó), rồi bỏ
+  helper quản lý, như nút gỡ của ứng dụng (pai-skills bỏ cái "có" cho
+  camera của nó và nhờ pai-control quên cái "có" cho task của nó), rồi bỏ
   khỏi `made.json` cùng gói của nó (`made_skill::forget_named_checked`);
   cái đã tạo mà chưa bật, hay thư mục đã mất (đã gỡ trong ứng dụng), thì
   chỉ bị bỏ khỏi chỉ mục (`made_remove::removed`). Một thư mục cùng tên mà
@@ -2486,9 +2488,9 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
   (`made_remove::line_heard`, `apart`, `near`); nếu không, không gì được
   hỏi (`made_remove::NONE_FOUND_BEFORE`).
 - **Không bao giờ nói sai rằng đã gỡ, đã tắt hay đã bật khi không có lời gọi
-  nào làm việc đó** (#7683, `LAMP_SKILL_CLAIM_CHECKED`, chỉ `on`, mặc định
-  tắt, cùng `LAMP_MAKE_SKILL`; chỉ chuyển cho
-  worker của tuyến thứ hai; bật trong `lamp-voice` của sản phẩm từ lần bật
+  nào làm việc đó** (#7683, `PAI_SKILL_CLAIM_CHECKED`, chỉ `on`, mặc định
+  tắt, cùng `PAI_MAKE_SKILL`; chỉ chuyển cho
+  worker của tuyến thứ hai; bật trong `pai-voice` của sản phẩm từ lần bật
   #7730, sau một câu sai "Space facts is off." không có lời gọi nào trên
   lamp-9adf). Trên lamp-9adf
   (18/11 14:38, request 72) "Lamp, remove planet fact." chỉ được trả lời
@@ -2499,7 +2501,7 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
   gọi `make_skill` nào có tham số được giữ lại
   (`second_provider::kept_args`), nên mô hình trả lời theo những lời đó. Khi
   bật công tắc:
-  - **Lời gọi được giữ.** Với `LAMP_HISTORY_KEEPS_CALLS` (bật trong sản
+  - **Lời gọi được giữ.** Với `PAI_HISTORY_KEEPS_CALLS` (bật trong sản
     phẩm), một `make_skill` đã hỏi câu hỏi gỡ, đã gỡ một kỹ năng theo cái
     "có", hay đã tắt hoặc bật một kỹ năng được giữ cho lịch sử của lượt sau
     (`second_provider::kept_made`): một tham số duy nhất (`remove`,
@@ -2511,7 +2513,7 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
     là yêu cầu của người dùng. Khi tắt, lịch sử như trước.
   - **Đọc lời khẳng định.** Các kỹ năng họ đã tạo được đọc khi mỗi lượt bắt
     đầu (`action_claim::made_skills`): tên trong `made.json`, mỗi cái là
-    bật khi `made.json` nói vậy và tệp `off` của lamp-skills không ghi tên
+    bật khi `made.json` nói vậy và tệp `off` của pai-skills không ghi tên
     nó (đọc bằng `skill_about::turned_off`, bộ đọc dùng để báo trạng thái
     kỹ năng); hai tệp cục bộ nhỏ, tổng cộng 0,2 đến 0,4 ms trên máy Mac,
     chưa đo trên đèn. Một câu trả lời mở đầu, trơn hoặc sau một lời dẫn
@@ -2568,17 +2570,17 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
     chú, và vòng sau nói kết quả của đèn từ câu trả lời của nó, như lời của
     một lần quên. Bên cạnh một lời gọi không đổi kỹ năng nào (liệt kê, hay
     một lần gỡ chỉ mới hỏi câu hỏi), lời bị giữ lại kèm ghi chú. Journal: "its reply claims a skill
-    removed action no call made … (LAMP_ACTION_CLAIM_CHECKED, a made
+    removed action no call made … (PAI_ACTION_CLAIM_CHECKED, a made
     skill's change in the lamp's own result words)", hoặc "its reply says a
     made skill's change before its make_skill ran: not said … no note
-    (LAMP_SKILL_CLAIM_CHECKED)", không bao giờ ghi lời.
+    (PAI_SKILL_CLAIM_CHECKED)", không bao giờ ghi lời.
 - **Không thêm vòng mạng nào.** Việc so khớp đọc hai thư mục cục bộ và chỉ
   mục kỹ năng đã tạo; chỉ cái "có" mới hỏi helper quản lý, qua socket cục
   bộ của nó. Journal chỉ ghi loại tìm được ("one made skill by the nearest
   name"), không bao giờ ghi tên được hỏi.
 - Ghi chú của `lamp_help` nói điều này: "Ask me to remove a skill you made
   and I ask first: only your yes removes it." Không có công tắc riêng: nó
-  thuộc `make_skill`, bật ở mọi nơi `LAMP_MAKE_SKILL` bật.
+  thuộc `make_skill`, bật ở mọi nơi `PAI_MAKE_SKILL` bật.
 
 Kiểm thử: `made_remove::tests::twelves_three_lines_each_ask_remove_moon_fact`,
 `make_skill_is_offered_for_a_remove_within_the_bounds`,
@@ -2644,7 +2646,7 @@ thay đổi được nói khi không có lời gọi (#7683),
 `a_one_word_skill_said_removed_is_held`.
 
 **Tắt và bật lại bằng giọng nói** (#7445, chỉ khi bật
-`LAMP_MADE_SKILL_OFF_SAID`: trên lamp-9adf, bản 13252, "Lamp, turn off the
+`PAI_MADE_SKILL_OFF_SAID`: trên lamp-9adf, bản 13252, "Lamp, turn off the
 coffee time skill" gọi `remove` của `make_skill`, động từ duy nhất nó có cho
 một kỹ năng đã tạo, và đèn hỏi "Remove coffee time?": một câu "có" sẽ làm
 mất hẳn kỹ năng). Kỹ năng do người dùng tạo được tắt, tạm dừng hay ngưng qua
@@ -2697,13 +2699,13 @@ lại do `crate::made_change` làm:
   cũ, không bao giờ `name-2` hay tên mô hình tự đặt (`made_skill::ChangeAs`,
   được `free_name` và phần giữ tác vụ agent đọc), và mục chỉ mục của nó ghi
   nó đổi kỹ năng nào (`changes`). Nó được bật như mọi lần tạo
-  (`LAMP_MAKE_NO_ASKS` bật ngay, câu hỏi xung đột khi công tắc tắt, giữ
+  (`PAI_MAKE_NO_ASKS` bật ngay, câu hỏi xung đột khi công tắc tắt, giữ
   `clash_id`, hoặc lời đồng ý cho kỹ năng có gửi đi), nhưng không bao giờ
-  tắt một kỹ năng khác: khi `LAMP_MAKE_NO_ASKS` bật, không kỹ năng nào làm
+  tắt một kỹ năng khác: khi `PAI_MAKE_NO_ASKS` bật, không kỹ năng nào làm
   cùng việc bị thay (một bản sao gần giống, `-2`, vẫn bật), và câu lệnh sẽ
   khởi động một kỹ năng khác của họ thì bị từ chối kèm lý do (P2 2 của
   Twelve). Manage helper đặt nó vào đúng thư mục của kỹ năng cũ, nên trạng
-  thái bật/tắt (tệp `off` của lamp-skills, theo tên) được giữ. Khi nó đã bật
+  thái bật/tắt (tệp `off` của pai-skills, theo tên) được giữ. Khi nó đã bật
   (`put_on_within`), mục cũ được bỏ khỏi chỉ mục và giữ dưới `old` của mục
   mới, kèm `replaced_at_ms` và `was_off`, cùng gói của nó
   (`made_skill::packages_named`): chỉ một kỹ năng. Bản cũ hơn do một lần
@@ -2813,7 +2815,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   ứng dụng). Câu trả lời mang `candidates` (`made_turn::CANDIDATES`,
   `made_turn::offered`): các kỹ năng chính người dùng đã tạo hoặc đã thêm
   đang có trên đèn, khi bật lại là những kỹ năng đang tắt, khi tắt là
-  những kỹ năng chưa tắt, theo tệp `off` của lamp-skills (tất cả của họ
+  những kỹ năng chưa tắt, theo tệp `off` của pai-skills (tất cả của họ
   khi không đọc được tệp), mới nhất trước, tối đa 8 (`OFFERED_MOST`), mỗi
   kỹ năng có tên đọc lên và 8 từ đầu của mô tả. Mô hình được bảo gọi lại
   `make_skill` ngay với cùng việc tắt/bật và một trong các tên đó, nếu một
@@ -2834,9 +2836,9 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   lúc 03:2x: sau khi btc price đã tắt, "turn my bitcoin price skill back
   on" không gọi hàm nào và được trả lời "Bitcoin price is back on" trong
   khi nó vẫn tắt). Khi có kỹ năng họ đã tạo hoặc đã thêm nằm trong tệp
-  `off` của lamp-skills, mỗi lượt được nghe trên tuyến thứ hai cho mô hình
+  `off` của pai-skills, mỗi lượt được nghe trên tuyến thứ hai cho mô hình
   một ghi chú (`made_turn::off_note`): có bao nhiêu kỹ năng đang tắt; trong
-  phòng riêng (`LAMP_PRIVATE_ROOM`, nơi mọi câu đều là của chủ) thì nêu cả
+  phòng riêng (`PAI_PRIVATE_ROOM`, nơi mọi câu đều là của chủ) thì nêu cả
   từng kỹ năng, bằng tên nói của nó kèm dấu tắt ("space facts: off", tối đa
   8, `OFFERED_MOST`), "Each is still theirs on the lamp, only turned off:
   never say there is no such skill" (các dòng thử của #7562 trên lamp-9adf,
@@ -2862,14 +2864,14 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   phẩm: không hỏi người dùng điều gì; một lời đề nghị trở thành hành động
   cùng một câu kèm cách hoàn tác; một câu không chắc thì không làm gì). Hàm
   của một kỹ năng đang tắt trả lời `made_turn::FUNCTION_OFF`, cũng chính là
-  `TOOL_TURNED_OFF` của lamp-skills. Trên tuyến thứ hai, với một câu được
+  `TOOL_TURNED_OFF` của pai-skills. Trên tuyến thứ hai, với một câu được
   nghe và chưa bật gì trong lượt, đèn tự gọi `make_skill` với `turn_on` và
   tên đọc lên của kỹ năng (`made_turn::on_for_ask`, id `ON_FOR_ASK_ID`),
   qua cùng bộ chạy như lời gọi của chính mô hình, nên `made_turn::asked`
   giữ nó: được nghe, chỉ của chủ (`services::owner_hears`), tên được khớp
   với kỹ năng của họ. Đã bật, hàm được chạy lại trong chính lượt đó, không
   hỏi chat nào ở giữa: tối đa `made_turn::RERUNS` (2) lần, cách nhau
-  `RERUN_AFTER` (1,2 giây), vì lamp-skills đọc lại tệp `off` trong vòng 2
+  `RERUN_AFTER` (1,2 giây), vì pai-skills đọc lại tệp `off` trong vòng 2
   giây. Mô hình được bảo `made_turn::turned_on_for_ask`: điều lần chạy tìm
   được, và trước tiên nói, bằng ngôn ngữ của cuộc trò chuyện, "<X> was off,
   so I turned it on. Say 'turn it off' to undo.", rồi điều nó tìm được; nếu
@@ -2894,7 +2896,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   18/11: "Lamp, use my space facts skill." là lời gọi `make_skill` với `run`
   của mô hình, bị từ chối `made_run::STOPPED`, "it is turned off or
   snoozed"). Khi công tắc bật, `made_run::asked_turning` bật một kỹ năng có
-  trong tệp `off` của lamp-skills qua chính `turn_on` của `make_skill`
+  trong tệp `off` của pai-skills qua chính `turn_on` của `make_skill`
   (`made_turn::asked_here`, như `on_for_ask`), chạy nó, thử lại như trên, và
   trả lời `made_run::told_turned_on`: vẫn là một lần chạy, cùng câu hoàn tác
   (`made_turn::undo_line`). Một kỹ năng đang tạm hoãn (snooze), không có
@@ -2916,7 +2918,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   Khi công tắc bật và câu được nghe, một lời gọi `use_skill` có `skill`
   không nêu hàm của kỹ năng nào được khớp với các kỹ năng chủ đã tạo như
   tên của một lần chạy (`made_run::off_named`, `made_remove::found`); một
-  kỹ năng có trong tệp `off` của lamp-skills (không bao giờ là snooze) là
+  kỹ năng có trong tệp `off` của pai-skills (không bao giờ là snooze) là
   lệnh chạy ngay của `make_skill` cho nó (`made_run::use_skill_off_here`,
   `made_run::asked_here`): chỉ của chủ, được bật cho yêu cầu, chạy, nói kèm
   câu hoàn tác, nhật ký ghi là `tools::MADE_RUN_WHOM`. Một kỹ năng đang
@@ -2960,7 +2962,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   you just made." được trả lời "I found no skill of yours with a name like
   'water skill'"; sau khi tạo "daily stretch reminder", câu "Hmm, actually,
   turn off the skill you just made." liệt kê cả 25 kỹ năng của họ; "turn it
-  back on" chỉ nhận "Yes?"). Khi `LAMP_MADE_SKILL_OFF_SAID` bật
+  back on" chỉ nhận "Yes?"). Khi `PAI_MADE_SKILL_OFF_SAID` bật
   (`made_skill::off_said_on`), một lời gọi `make_skill` đã tạo một kỹ năng
   (`just_made::after_make`) hoặc tắt/bật một kỹ năng
   (`just_made::after_turn`) giữ tên của nó trong bộ nhớ của tiến trình, cho
@@ -3015,7 +3017,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   là do mô hình phán đoán. Kỹ năng không còn trong chỉ mục kỹ năng đã tạo
   không bao giờ được nêu tên (`just_made::still_kept`): kỹ năng đã xóa từ
   đó, hoặc mọi kỹ năng khi khôi phục cài đặt gốc đã làm trống thư mục kỹ
-  năng đã tạo (bản thân bộ nhớ mất khi `lamp-voice` khởi động lại). Câu
+  năng đã tạo (bản thân bộ nhớ mất khi `pai-voice` khởi động lại). Câu
   "forget everything" của chủ đèn, được guard của tuyến thứ hai đánh dấu và
   bộ nhớ của họ đã được xóa, cũng xóa nó, như dấu giọng của họ
   (`just_made::forget_with_everything`, cạnh các bước khác trong
@@ -3057,8 +3059,8 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
 - **Như công tắc của ứng dụng.** Nó được tắt hay bật bằng chính
   `{"off": NAME}` hoặc `{"on": NAME}` của helper quản lý
   (`made_turn::turned_by_helper`), đúng những dòng mà công tắc trong ứng
-  dụng gửi (`skills.off` và `skills.on` của `lamp-cloud`), lưu trong tệp
-  `off` của lamp-skills, được giữ qua một vòng cập nhật và một lần khởi
+  dụng gửi (`skills.off` và `skills.on` của `pai-cloud`), lưu trong tệp
+  `off` của pai-skills, được giữ qua một vòng cập nhật và một lần khởi
   động lại. Nó vẫn là kỹ năng đã tạo, vẫn trên đèn, và không có gì phải
   chờ: không cần "có", vì không mất gì và "turn it back on" hoàn tác nó.
   Mô hình được bảo nói, vài từ, bằng ngôn ngữ của cuộc trò chuyện, rằng
@@ -3094,7 +3096,7 @@ Kiểm thử: `made_turn::tests::turn_off_sets_the_off_state_and_removes_nothing
 `switch_on_a_turn_off_with_a_remove_is_a_turn_off` (qua
 `make_skill_local::answer`); và
 `made::a_made_skill_is_turned_off_and_on_by_voice_as_the_apps_switch` của
-lamp-skills, qua helper quản lý thật, và
+pai-skills, qua helper quản lý thật, và
 `package::a_skill_turned_off_runs_nothing_through_its_function`; trên tuyến
 thứ hai, các kiểm thử của `second_provider::tests::made_turn_said`:
 `a_turn_on_asked_is_run_as_before`,
@@ -3171,27 +3173,27 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   "it isn't on the lamp now". Cái có write chưa được duyệt cho gói trên đèn
   (`services::skill_writes_approved`, như read-back hỏi) là "it waits for
   their yes to what it sends" (hoặc "it changed on the lamp since it was
-  made"); cái có task chưa có "có" của lamp-control
+  made"); cái có task chưa có "có" của pai-control
   (`skill_task_yes::asks_by`) là "it waits for
   their yes to what it uses"; không biết được cái "có" nào thì "I can't
   tell now whether …". Không gì chạy, và không việc chờ nào bắt đầu: cái
   "có" vẫn được cho như trước, bằng cách hỏi nó gửi gì hay dùng gì. Nếu
-  không, lamp-skills được hỏi trên socket call của nó, một dòng, tối đa
+  không, pai-skills được hỏi trên socket call của nó, một dòng, tối đa
   1,5 s (`{"op":"run","skill":NAME}`, `made_run::OP`; mọi peer không phải
   unit của giọng nói bị từ chối, `made_run::NOT_THE_VOICE`, và một `call`
-  không gọi được tên nội bộ của việc chạy). lamp-skills chỉ chạy kỹ năng
+  không gọi được tên nội bộ của việc chạy). pai-skills chỉ chạy kỹ năng
   tạo trên đèn này (`made: here`, không bao giờ kỹ năng lõi), đã nạp,
   không tắt hay tạm hoãn, lần chạy trước không còn đang chạy, các bước của
   nó như trigger duy nhất của nó sẽ tạo (`pai_skills::Engine::run_now`;
   một bước giữ tới khi trigger kết thúc bị từ chối, vì kết thúc đó không
   bao giờ tới). Trước khi tạo gì, nó từ chối bằng lời dễ hiểu những gì các
   cổng của chính lần chạy sẽ từ chối (`run_now_refused`): task không biết
-  thư mục; task trong lúc một lần giao khác của lamp-skills sang
-  lamp-tasks đang diễn ra ("another skill's task is running on the lamp
+  thư mục; task trong lúc một lần giao khác của pai-skills sang
+  pai-tasks đang diễn ra ("another skill's task is running on the lamp
   now, and one runs at a time", `HANDING`, đếm quanh mỗi lần trao đổi của
-  task và write cố định: lamp-tasks chạy từng việc một, và trên lamp-9adf
+  task và write cố định: pai-tasks chạy từng việc một, và trên lamp-9adf
   lúc 21:40 một lần chạy ngay được nói là đang chạy trong khi write của
-  kỹ năng khác giữ lamp-tasks, rồi lamp-tasks từ chối nó vì bận); hay task
+  kỹ năng khác giữ pai-tasks, rồi pai-tasks từ chối nó vì bận); hay task
   mà `task::would_refuse` nói việc giao sẽ từ chối (hết
   `PER_SKILL` = 20 lần chạy trong 24 giờ của nó, hết `ALL_SKILLS` = 100 của
   mọi kỹ năng, task trước của nó vẫn đang chạy, task tắt); read có công
@@ -3203,11 +3205,11 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   của một tool, Policy không được hỏi và `[[while]]`, giờ yên tĩnh,
   cooldown, số lần tối đa mỗi ngày và giờ của nhóm của trigger không được
   hỏi cũng không bị tiêu: người dùng đã xin. Lời của chính nó (của một
-  bước say), khi bật `LAMP_MADE_SKILL_ASKS` (tắt thì giữ mức riêng như trước), xin mức ưu tiên 8 của dịch vụ say
+  bước say), khi bật `PAI_MADE_SKILL_ASKS` (tắt thì giữ mức riêng như trước), xin mức ưu tiên 8 của dịch vụ say
   (`pai_skills::MOST_SAY_PRIORITY`, mức của một lời nhắc đến hạn), nên
   được nói sau một giây yên lặng, không phải 15 s (`say::QUIET_US`) mà một
   lời nói ở mức thường 5 chờ sau một lượt (lamp-9adf, 16/11 15:36: "Lamp,
-  moon time." có câu của kỹ năng 20 s sau lời gọi). lamp-skills trả lời
+  moon time." có câu của kỹ năng 20 s sau lời gọi). pai-skills trả lời
   `{"ran": NAME, "says": BOOL}`, `says` là true khi lần chạy có một bước
   say bằng chính văn bản của nó (kiểu say duy nhất giọng nói nhận từ kỹ
   năng tự tạo), báo cho model dưới dạng `says`
@@ -3216,13 +3218,13 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
 - **Nói rõ ràng.** Đã chạy, mô hình chỉ nói NAME đang chạy, không bao giờ
   nói nó tìm thấy, gửi hay làm gì, hay nó đã xong; những gì read hay agent
   của task tìm thấy được nói như một lần trigger nói. Bị từ chối, "NAME
-  didn't run now, and why: …", không bao giờ nói nó đang chạy. lamp-skills
+  didn't run now, and why: …", không bao giờ nói nó đang chạy. pai-skills
   không trả lời thì là "my skills didn't answer, so it may not have
   started".
 - **Kỹ năng vừa tạo** (#10046, gap U2; không có công tắc riêng, chủ sản
   phẩm đồng ý trên #9961, c7607426481). Ngay sau khi tạo, "Run that new
   skill now" không gọi tên kỹ năng nào nên bị từ chối `NOT_NAMED` (#8475).
-  Khi `LAMP_MADE_SKILL_OFF_SAID` bật như trong sản phẩm, lần tạo mới
+  Khi `PAI_MADE_SKILL_OFF_SAID` bật như trong sản phẩm, lần tạo mới
   được giữ lại và lần chạy kỹ năng tự tạo
   hai của sản phẩm; cả trên tuyến Live, trừ lời gọi hàm riêng của kỹ năng
   khi worker đó không có thiết lập cho lời gọi nói, `answered_scoped` của
@@ -3236,26 +3238,26 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   chuyện này, trong 10 phút (`just_made::run_named_here`, một quy tắc
   chung). Chạy ngay phải gọi đúng tên thư mục của lần tạo; lời gọi hàm
   phải gọi đúng `tool` mà `skill.toml` đã cài của chính lần tạo đó khai
-  báo (đọc tối đa 64 KiB), vì lamp-skills chạy lời gọi như kỹ năng khai
+  báo (đọc tối đa 64 KiB), vì pai-skills chạy lời gọi như kỹ năng khai
   báo hàm đó. Một hàm chỉ viết giống tên lần tạo (`dim_now` cho `dim-now`)
   có thể là `tool` của kỹ năng khác nên không bao giờ được tính, và lần
   tạo không khai báo `tool` chỉ được gọi tên qua chạy ngay (P2-1 của
   Reviewer-lead trên #10328). Chỉ lời gọi tới thư mục kỹ năng mới được
   xét, không bao giờ công cụ riêng của executive như đèn. Không có từ ngữ
   nào được so khớp: trong khoảng thời gian đó, mọi lần model chạy lần tạo
-  mới nhất trên câu nghe được của chủ đèn đều được tính. Dòng gửi lamp-skills ghi
-  `just_made: "<tên lần tạo>"` và giữ `spoken_ask: false`. lamp-skills chỉ
+  mới nhất trên câu nghe được của chủ đèn đều được tính. Dòng gửi pai-skills ghi
+  `just_made: "<tên lần tạo>"` và giữ `spoken_ask: false`. pai-skills chỉ
   nhận lời đó cho lần chạy của đúng kỹ năng ấy (`Named::for_skill`): khi
   hàm chạy một kỹ năng khác, như kỹ năng đã chiếm cùng `tool` trước nên bản
   của lần tạo không được nạp, thì coi như không có lời và lời gọi bị từ
-  chối `NOT_NAMED`. lamp-skills chạy nó
+  chối `NOT_NAMED`. pai-skills chạy nó
   (`pai_skills::Named::JustMade`) nhưng không bao giờ đánh dấu là chủ đèn
   đã nói tên, nên mỗi lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng,
   kể cả khi bản ghi lời hỏi của giọng nói đã có tên kỹ năng từ một lần
-  gọi tên trước đó (lamp-services chỉ gửi ngay cho lần chạy được đánh
+  gọi tên trước đó (pai-services chỉ gửi ngay cho lần chạy được đánh
   dấu). Không được coi là gọi tên: trong chính lượt yêu cầu tạo kỹ năng
   (`Event::request`), khi kỹ năng đã bị tắt (danh sách tắt của
-  lamp-skills, bằng giọng nói hay trong app: một lời gọi lạc không được
+  pai-skills, bằng giọng nói hay trong app: một lời gọi lạc không được
   tính là gọi tên; nếu nó được bật cho lời gọi đó thì bị tắt lại khi từ chối), khi nó không còn trong danh mục kỹ năng tự tạo, quá 10 phút,
   khi nó đã được tắt hay bật bằng giọng nói kể từ lần tạo (một lời bật lạc
   cho kỹ năng đã tắt trong app thì làm nó rời danh sách tắt,
@@ -3263,8 +3265,8 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   Khoảng 10 phút tính theo từng
   worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
   cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
-  `lamp-voice` khởi động lại không gọi tên gì trên route khác. Câu của
-  người khác chỉ bị từ chối khi `LAMP_PRIVATE_ROOM` tắt; khi bật (như
+  `pai-voice` khởi động lại không gọi tên gì trên route khác. Câu của
+  người khác chỉ bị từ chối khi `PAI_PRIVATE_ROOM` tắt; khi bật (như
   trong sản phẩm), ai nói trong phòng cũng là chủ đèn, nên khách cũng chạy
   được (theo lập trường phòng riêng). Journal ghi `a run of the skill the
   owner just made, taken as named, never as asked aloud (#10046)`.
@@ -3284,47 +3286,47 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   `made_run::NAME_LATEST` (5 s); một lượt đang xử lý lúc 1 s thì được chờ
   tới lúc đó. Chỉ lời tiếng Anh, nên câu này chỉ nợ khi đèn nói tiếng Anh
   (`made_run::names_runs_in` trên ngôn ngữ lúc khởi động): ở ngôn ngữ khác
-  không câu nào được nói, journal ghi `lamp-voice: the run of SKILL is not
+  không câu nào được nói, journal ghi `pai-voice: the run of SKILL is not
   named: its line is English only (#8475)`. Journal ghi
-  `lamp-voice: the run of SKILL is named: "WORDS" (#8475)` hoặc
-  `lamp-voice: the run of SKILL is not named: WHY (#8475)`; trace có một
+  `pai-voice: the run of SKILL is named: "WORDS" (#8475)` hoặc
+  `pai-voice: the run of SKILL is not named: WHY (#8475)`; trace có một
   dòng `run_name_line` với `skill`, `said` và, khi bị bỏ, `why`.
 - **Bị dừng bởi một lời dừng** (#8475 phần 2, không công tắc). Giọng nói
   giữ lần chạy cuối nó đã xin là đang diễn ra trong
   `made_run::UNDER_WAY_FOR` (15 min) từ câu trả lời `ran` của nó
-  (`made_run::UnderWay`): lamp-skills không báo cho nó lần chạy nào kết
+  (`made_run::UnderWay`): pai-skills không báo cho nó lần chạy nào kết
   thúc, nên một lần chạy đã kết thúc cũng tính, và lời dừng khi đó không
   dừng gì. Khi có một lần đang diễn ra, nút Stop, một lời dừng coordinator
-  nghe được khi đèn đang nói (`LAMP_STOP_WORDS`), và câu trả lời dừng của
+  nghe được khi đèn đang nói (`PAI_STOP_WORDS`), và câu trả lời dừng của
   tuyến thứ hai (`StopAnswered`, cả cho một lời dừng nói với đèn khi nó
   đang im lặng: not-speech.md, "A stop always gets one line") coi nó là đã
-  dừng, một lần, và hỏi lamp-skills trên socket call của nó, trên một luồng
+  dừng, một lần, và hỏi pai-skills trên socket call của nó, trên một luồng
   riêng sau khi cắt câu trả lời, không bao giờ chờ nó, trong
-  `LAMP_SKILLS_DIR` của giọng nói: `{"op":"cancel","skill":"<name>"}`, kỹ
+  `PAI_SKILLS_DIR` của giọng nói: `{"op":"cancel","skill":"<name>"}`, kỹ
   năng mà nó đã xin chạy (`made_run::CANCEL_OP`, `task::CANCEL_OP` của
-  lamp-skills), tối đa 1,5 s (`tools::ASK_DEADLINE`). Chỉ unit của giọng
+  pai-skills), tối đa 1,5 s (`tools::ASK_DEADLINE`). Chỉ unit của giọng
   nói được hỏi; peer khác được trả lời
   `{"ok":false,"error":"only the voice may stop a skill's run"}`
-  (`task::CANCEL_NOT_THE_VOICE`) và không gì được gửi tiếp. lamp-skills gửi
-  lamp-tasks một dòng `{"op":"cancel","skill":"<name>"}` trên socket bàn
+  (`task::CANCEL_NOT_THE_VOICE`) và không gì được gửi tiếp. pai-skills gửi
+  pai-tasks một dòng `{"op":"cancel","skill":"<name>"}` trên socket bàn
   giao của nó, nên chỉ lần chạy của kỹ năng đó bị dừng, không bao giờ task
   theo lịch hay theo trigger của kỹ năng khác (P2 của Reviewer-lead trên
   #8535; một cancel không nêu kỹ năng nào thì không dừng gì)
   (`--tasks-socket`; [tasks_vi.md](tasks_vi.md), "Một cancel") với giới hạn 2 s
   (`CANCEL_TIMEOUT`) và trả lời giọng nói
-  `{"stopped": NAME|null, "ms": N|null}`: lần chạy đầu tiên lamp-tasks đã
+  `{"stopped": NAME|null, "ms": N|null}`: lần chạy đầu tiên pai-tasks đã
   dừng, và bao lâu sau khi nó bắt đầu; null khi không có lần nào chạy,
-  không tới được lamp-tasks, hoặc không có `--tasks-socket`. Kỹ năng đó
+  không tới được pai-tasks, hoặc không có `--tasks-socket`. Kỹ năng đó
   được đánh dấu đã dừng (`task::mark_stopped`), và một câu chuẩn bị cho nó
   chưa bắt đầu thì được rút lại. Mỗi lần dừng có nêu tên còn được ghi lại
-  ngay khi tới, trước khi hỏi lamp-tasks (`task::mark_stop_asked`): một
+  ngay khi tới, trước khi hỏi pai-tasks (`task::mark_stop_asked`): một
   bước `do.task` hay `run` của kỹ năng đó đã tới hạn trước lúc dừng (hoặc
   muộn nhất 3 s sau, `task::STOP_BEFORE_DUE_MS`) mà chưa được gửi, còn chờ
-  trong hàng của lamp-skills sau tác vụ của kỹ năng khác
-  (`LAMP_SKILL_TASK_SURE`) hoặc chờ lời đồng ý, thì chưa giữ làn nào trong
-  lamp-tasks, nên lamp-tasks không dừng gì của nó; nó không bao giờ được
+  trong hàng của pai-skills sau tác vụ của kỹ năng khác
+  (`PAI_SKILL_TASK_SURE`) hoặc chờ lời đồng ý, thì chưa giữ làn nào trong
+  pai-tasks, nên pai-tasks không dừng gì của nó; nó không bao giờ được
   gửi, một cách yên lặng (`task::stop_asked_for`), và journal ghi
-  `lamp-skills: skill:SKILL: do.task: not handed over: stopped by the
+  `pai-skills: skill:SKILL: do.task: not handed over: stopped by the
   person before its hand-over (#8475)` (`do.run` với bước `run`). Một bước
   tới hạn sau đó, khi người dùng nhờ lại, vẫn chạy (P2 của SubDarren trên
   #8535). Câu trả lời bàn giao của nó, của một
@@ -3333,15 +3335,15 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   trả lời nào không đạt `"ok": true` trong `task::STOPPED_FOR_MS` (30 s)
   kể từ lúc đánh dấu. Không câu thất bại nào được nói và không gì của lần
   chạy được báo; journal ghi
-  `lamp-skills: SKILL's run stopped by the person (#8475)` và kết quả của
+  `pai-skills: SKILL's run stopped by the person (#8475)` và kết quả của
   lần bàn giao `its run stopped by the person`. Journal của giọng nói ghi
-  `lamp-voice: WHY: the run of SKILL under way is asked to stop (#8475)`
+  `pai-voice: WHY: the run of SKILL under way is asked to stop (#8475)`
   (WHY: "the button's stop", "a spoken stop" hoặc "a stop said to the
-  lamp"), rồi `lamp-voice: stopped run SKILL MS ms after start (#8475)`
+  lamp"), rồi `pai-voice: stopped run SKILL MS ms after start (#8475)`
   (`made_run::stopped_run_line`, được grep để đếm các lần chạy bị dừng
-  trong 10 s; ms của lamp-skills, nếu không thì số đếm riêng của giọng nói
-  từ câu trả lời `ran`), hoặc rằng lamp-skills không có lần chạy nào của
-  nó để dừng hay không trả lời. lamp-skills ghi journal `a stop asked:
+  trong 10 s; ms của pai-skills, nếu không thì số đếm riêng của giọng nói
+  từ câu trả lời `ran`), hoặc rằng pai-skills không có lần chạy nào của
+  nó để dừng hay không trả lời. pai-skills ghi journal `a stop asked:
   SKILL's run stopped after MS ms` hoặc `a stop asked: no skill's run was
   under way`.
 
@@ -3352,13 +3354,13 @@ Kiểm thử: `made_run::tests::the_owners_two_lines_each_run_that_made_skill`,
 `make_skill_is_offered_for_a_run_within_the_bounds`;
 `pai_skills::tests::a_made_skill_runs_now_as_its_trigger_would_and_not_when_off`;
 `task::tests::a_run_now_past_its_own_days_runs_is_refused_plainly`; và
-`tests::a_run_now_is_refused_as_its_trigger_s_run_would_be` của lamp-skills.
+`tests::a_run_now_is_refused_as_its_trigger_s_run_would_be` của pai-skills.
 Lời dừng và câu gọi tên (#8475): `made_run::tests::a_short_quiet_stop_with_a_run_under_way_sends_the_cancel`,
 `a_quiet_sentence_with_stop_in_it_stops_no_run`,
 `lamp_stop_said_while_quiet_stops_the_run`,
 `a_runs_name_line_is_said_once_from_its_skill_name`,
 `a_runs_name_line_is_dropped_when_speech_begins_within_a_second`,
-`a_stopped_run_is_journaled_with_its_skill_and_ms`; của lamp-skills
+`a_stopped_run_is_journaled_with_its_skill_and_ms`; của pai-skills
 `tests::a_cancel_is_sent_to_lamp_tasks_and_answers_the_skill_and_ms`,
 `a_cancel_with_nothing_running_answers_null`,
 `a_hand_over_answer_stopped_by_the_person_says_no_failure_line`,
@@ -3370,7 +3372,7 @@ Kiểm thử: `make_skill_local::tests` (kể cả
 `with_no_tasks_part_a_skill_is_made_and_put_on_by_voice`: trên đèn không có
 phần tasks, kỹ năng được tạo và được bật ngay mà không cần lời "có", và
 `the_journal_says_why_a_make_was_not_kept`: #5977, nhật ký ghi
-`lamp-voice: a skill made here wasn't kept in N ms: <lý do>` bằng lời của
+`pai-voice: a skill made here wasn't kept in N ms: <lý do>` bằng lời của
 đèn, không bao giờ là lời của người dùng;
 `the_models_cannot_reason_is_told_never_journaled`: #5985, lý do được báo
 đầy đủ, nhật ký chỉ ghi `MODELS_CANNOT_JOURNALED`;
@@ -3380,7 +3382,7 @@ các bước được liệt kê, ngoài ra là `cannot:`; khi tắt, không d�
 `the_system_prompt_and_function_carry_a_write_only_with_its_switch`,
 `a_writes_words_only_in_the_models_request_are_refused`: #6066;
 `skill_write_yes::tests::a_cut_or_summarised_say_back_does_not_approve` và
-`a_yes_naming_its_package_approves_only_that_package` của lamp-services:
+`a_yes_naming_its_package_approves_only_that_package` của pai-services:
 #6142), các test ghi của #6066 (`made_skill::tests`:
 `a_write_is_carried_only_with_its_switch`,
 `a_writes_say_back_is_whole_and_ends_on_its_wait`,
@@ -3400,21 +3402,21 @@ từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 `past_the_makes_bound_a_wordless_cut_asks_again`, đối chứng
 `a_wordless_cut_while_another_call_runs_still_asks`),
 `app_make::tests::a_voice_make_line_is_asked_on_the_say_socket`, và
-`crates/skills/tests/it/made.rs` với `lamp-skills` thật.
+`crates/skills/tests/it/made.rs` với `pai-skills` thật.
 
-### Dịch vụ đã liên kết thành task cho agent của đèn (`LAMP_AGENT_SERVICES=on`, bật trong sản phẩm)
+### Dịch vụ đã liên kết thành task cho agent của đèn (`PAI_AGENT_SERVICES=on`, bật trong sản phẩm)
 
 Yêu cầu của chủ, 12/11; bật trong cả năm unit sản phẩm từ 13/11. Với
-`LAMP_AGENT_SERVICES=on` trong `lamp-voice`
-(đặt giống nhau trong lamp-tasks, lamp-skills, lamp-skills-manage@ và
-lamp-control, và trong lamp-cloud, nơi trang kỹ năng nạp kỹ năng với chính
-các công tắc của lamp-skills để một kỹ năng connector không bị liệt kê là
+`PAI_AGENT_SERVICES=on` trong `pai-voice`
+(đặt giống nhau trong pai-tasks, pai-skills, pai-skills-manage@ và
+pai-control, và trong pai-cloud, nơi trang kỹ năng nạp kỹ năng với chính
+các công tắc của pai-skills để một kỹ năng connector không bị liệt kê là
 không nạp được, [cloud.md](../cloud.md), "Where it reads";
 [services_vi.md](services_vi.md); đúng `on`; `made_skill::AGENT_SERVICES_ENVIRONMENT`) và
-`LAMP_MADE_SCRIPTS=on` bên cạnh (bước `task` của skill tự làm chịu giới hạn
+`PAI_MADE_SCRIPTS=on` bên cạnh (bước `task` của skill tự làm chịu giới hạn
 đó), một skill làm bằng giọng nói mà đọc hoặc ghi một dịch vụ đã liên kết
 (Gmail, Calendar, GitHub, ...) được làm thành một `do.task` cho agent của
-đèn (Hermes, với MCP connectors `lamp-services`: `services_connected`,
+đèn (Hermes, với MCP connectors `pai-services`: `services_connected`,
 `service_read`, `service_write`; thư gửi đi quay về giọng nói để chủ nói
 đồng ý, và một thư có lời đọc lại không vừa một ghi chú của giọng nói bị
 từ chối trước khi được giữ, kèm chỗ trống tính bằng ký tự, để agent rút
@@ -3424,18 +3426,18 @@ có topic của trigger, không `services`; `grants` đúng các dịch vụ nó
 `<code>-read` để đọc và `<code>-write` để gửi (phán quyết trên #6432; chỉ
 gửi thì chỉ `-write`), chỉ được giữ khi bật công tắc; đúng một bước
 `[[do]]` `task = { task = "...", run = "scripts/main.py" }` và một
-`scripts/main.py` chỉ in một dòng. Tắt (hoặc `LAMP_MADE_SCRIPTS` tắt),
+`scripts/main.py` chỉ in một dòng. Tắt (hoặc `PAI_MADE_SCRIPTS` tắt),
 prompt và brief giữ nguyên như trước. Các skill đã làm với
 `do.read`/`do.write` vẫn tải và chạy như hôm nay, không được chuyển đổi.
-Với cùng công tắc trong `lamp-skills`, trình quản lý của nó, `lamp-voice`
-và `lamp-control` (đọc grants của skill qua lamp-skills mỗi lần tạo token),
+Với cùng công tắc trong `pai-skills`, trình quản lý của nó, `pai-voice`
+và `pai-control` (đọc grants của skill qua pai-skills mỗi lần tạo token),
 `grants` của một `do.task` được phép nêu quyền của một dịch vụ đã liên kết
 (`task::grants_of`): skill làm như vậy tải được, grants được đọc lại bằng
 lời thường ("it reads your Gmail and prepares sends with your Gmail, each
 sent only on your yes"), lời đồng ý của chủ được giữ cho đúng các quyền đó,
 và token của lượt chạy mang chúng (`Grant::Service`). Dịch vụ không biết,
 mã thứ hai (`gmail-app-read`) hay loại khác (`gmail-delete`) là "not a
-grant"; dịch vụ chưa liên kết bị lamp-services từ chối lúc gọi. Skill đẩy
+grant"; dịch vụ chưa liên kết bị pai-services từ chối lúc gọi. Skill đẩy
 từ máy tính không bao giờ mang quyền này. Tắt, quyền dịch vụ là "not a
 grant" như trước.
 
@@ -3444,7 +3446,7 @@ thành tin task của đèn" nhưng chưa có đường nào: trên lamp-9adf, 1
 build 13135, `morning-unread-mail` đọc Gmail 19 lần, kết thúc idle, và
 không nói gì). Mọi lần chạy task, dù được cấp quyền gì (đọc một dịch vụ đã
 liên kết, đọc web qua `net`, hay không gì; chủ đèn, 17/11), kết thúc với
-câu trả lời cuối của agent trong câu trả lời của lamp-tasks
+câu trả lời cuối của agent trong câu trả lời của pai-tasks
 (docs/vi/tasks_vi.md, "Điều agent tìm thấy"), qua một runner giữ câu trả
 lời đó: của Harness, từ chat của nó, hoặc runner của việc làm skill trong
 home mới (lần chạy `scripts/SKILL.md` của một agent skill tải lên, một lần
@@ -3452,7 +3454,7 @@ chạy được cấp khóa, một lần chạy `net` không có đường chạ
 điều agent được bảo ghi vào `answer.md` trong thư mục riêng của nó (lần
 chạy runner của Harness khởi động không có Harness không giữ câu trả lời
 nào, nên không bao giờ được bảo rằng câu trả lời của nó sẽ được nói; lần
-chạy ghi cố định không bao giờ nói), và `lamp-skills` nói nó mỗi câu một
+chạy ghi cố định không bao giờ nói), và `pai-skills` nói nó mỗi câu một
 dòng bằng lời chính xác, theo thứ tự (không bao giờ là một lượt cho mô
 hình, nên nội dung thư không bao giờ là chỉ dẫn), tùy câu trả lời đó đáp
 lời ai (`service_read::tell_answer`, `Asker`; #7894, quyết định của V2 lúc
@@ -3464,7 +3466,7 @@ lời ai (`service_read::tell_answer`, `Asker`; #7894, quyết định của V2 
   không chờ hết giọng nói một phút, không giờ yên lặng hay `[quiet]`, không
   chờ 60 phút rồi bỏ (trên lamp-52e6, 19/11 09:52, câu trả lời của một lần
   kiểm thư chờ "not alone" và "a voice heard" trong khi người hỏi đang ở
-  cạnh đèn). Khi `LAMP_PRIVATE_ROOM` bật (như trong sản phẩm), ai hỏi cũng
+  cạnh đèn). Khi `PAI_PRIVATE_ROOM` bật (như trong sản phẩm), ai hỏi cũng
   là chủ. Khi tắt, một lần chạy ngay là của chủ (giọng nói chỉ chạy ngay
   cho đúng lời của chủ, `owner_hears` của `made_run`: phạm vi người gọi tên
   chủ, thấy chủ nói một mình), còn lời gọi công cụ của skill do mô hình gọi
@@ -3506,8 +3508,8 @@ từ chối cả câu và không bao giờ được nói. Agent
 hoặc `answer.md` trống) khi skill đã tự nói điều đó, thì không nói gì (P3
 của Heron trên #7591). Skill không cần `speak`: lời đồng ý của chủ cho quyền
 đọc đã bao gồm việc này. Nhật ký chỉ ghi số câu đã nói (`do.task: what its
-agent found: told N`), và trước đó câu trả lời của lamp-tasks mang theo bao
-nhiêu câu trả lời của agent, chỉ độ dài (`do.task: lamp-tasks' answer
+agent found: told N`), và trước đó câu trả lời của pai-tasks mang theo bao
+nhiêu câu trả lời của agent, chỉ độ dài (`do.task: pai-tasks' answer
 carries N bytes of its agent's answer`, hoặc `no agent's answer`; #7180).
 Khi bắt đầu chờ mà cổng đang đóng, dù là một lần đọc hay tin tức của lần
 chạy thất bại, nhật ký ghi kèm lý do (`skill:<name>: waits for its gate: quiet
@@ -3515,17 +3517,17 @@ hours`, `Room::waits`), để câu bị giữ trong giờ yên lặng vẫn đ�
 một dòng (#7180), và câu trả lời cho chủ bị giữ ghi `private`, `paused`
 hoặc `another read under way` một lần mỗi dòng; cả hai đều lên `skills/tasks`
 là `held` kèm cùng lý do, rồi `told` hoặc `dropped` khi kết thúc
-(`service_read::held_news`, `answer_news`; #7873, cho lamp-peek); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
+(`service_read::held_news`, `answer_news`; #7873, cho pai-peek); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
 lần, tối đa một dòng mỗi giây (`service_read::SAY_WHY_EVERY`), không bao giờ
 ghi ở mỗi lần nhìn, để một lần chờ kéo dài cho thấy điều kiện nào đang giữ
 (lamp-9adf, 17 Nov). Kết thúc vẫn được ghi như trước (`told N`, hoặc
 `skipped: <why>`); trong lúc chờ nó được giữ trong
 `task-telling.json` của thư mục state (tên skill và lúc bắt đầu chờ, không
-bao giờ có lời của nó), nên câu trả lời bị bỏ dở vì lamp-skills khởi động
+bao giờ có lời của nó), nên câu trả lời bị bỏ dở vì pai-skills khởi động
 lại được ghi ở lần khởi động sau (`what its agent found: dropped unsaid,
-lamp-skills restarted while it waited`, `task::telling_dropped`).
+pai-skills restarted while it waited`, `task::telling_dropped`).
 
-Với `LAMP_TOLD_WHEN_ASKED=on` (`lamp-skills` và `lamp-voice`, bật trong các
+Với `PAI_TOLD_WHEN_ASKED=on` (`pai-skills` và `pai-voice`, bật trong các
 unit sản phẩm, tắt nếu không đặt; #7180, quyết định của first builder): lần chạy chủ đèn nhờ bằng giọng
 nói giữ lời trong giờ yên lặng. Trên lamp-9adf lúc 02:28 ngày 16/11, một
 lần chạy ngay được trả lời "Running … now", rồi câu trả lời của agent chờ
@@ -3546,13 +3548,13 @@ riêng tư hay tạm dừng, lượt đọc duy nhất của đèn, và âm lư�
 bỏ giờ yên lặng có tác dụng với lời hỏi của người khác và với tin tức của
 lần chạy thất bại.
 Nhật ký ghi rõ: `what its agent found: told in quiet hours too, its owner
-asked by voice N s before (LAMP_TOLD_WHEN_ASKED)`, hoặc `its quiet holds,
+asked by voice N s before (PAI_TOLD_WHEN_ASKED)`, hoặc `its quiet holds,
 ready N s after its owner's ask, past five minutes`. Cùng công tắc đó cho
 giọng nói hỏi cái "có" đầu tiên của tác vụ trong giờ yên lặng (ở trên) khi
 chủ đèn vừa nhờ kỹ năng đó bằng giọng nói trong vòng năm phút: kỹ năng mà
-lời nghe được gọi tên (`LAMP_SKILL_NAMED`), nghe chủ đèn nói
+lời nghe được gọi tên (`PAI_SKILL_NAMED`), nghe chủ đèn nói
 (`services::owner_hears`), được giữ cùng thời điểm trong
-`/run/lampos-voice/spoken-asks.json` (thư mục runtime riêng của giọng nói,
+`/run/pai-voice/spoken-asks.json` (thư mục runtime riêng của giọng nói,
 nên không kỹ năng hay add-on nào giả được lời nhờ; `told_when_asked::keep`).
 Việc xét câu đó là của ai chạy trên một luồng riêng, nên lần gọi theo tên
 không bao giờ phải chờ nó; thay vào đó, lời hỏi của say service, chỉ trong
@@ -3562,7 +3564,7 @@ giờ yên lặng, chờ nó tối đa 2 giây
 `a_spoken_ask_kept_a_little_later_is_waited_for`),
 `skill_task_yes::tests::asked_by_voice_it_is_said_in_quiet_hours`,
 `task::tests::a_run_asked_by_voice_is_taken_once`, và
-`a_line_the_voice_heard_holds_a_reads_gate` trong main của lamp-skills.
+`a_line_the_voice_heard_holds_a_reads_gate` trong main của pai-skills.
 
 Lần chạy không có quyền đọc (gửi thư, task của một
 script) không nói gì, như trước. Test:
@@ -3572,9 +3574,9 @@ script) không nói gì, như trước. Test:
 `task::tests::a_told_answer_a_restart_dropped_is_found_at_the_next_start`,
 `tests::a_task_step_loads_with_its_skills_own_quiet`, và
 `a_tasks_told_answer_is_held_to_its_skills_own_quiet` trong main của
-lamp-skills.
+pai-skills.
 
-### Giao cho agent của đèn khi DeepSeek thất bại (`LAMP_MAKE_SKILL_AGENT=on`, bật trong sản phẩm, đề xuất trên #6059)
+### Giao cho agent của đèn khi DeepSeek thất bại (`PAI_MAKE_SKILL_AGENT=on`, bật trong sản phẩm, đề xuất trên #6059)
 
 Đề xuất trên #6059 (chủ sở hữu đồng ý, 11/11), first builder đã đồng ý
 (Queue #6059, 11/11 22:44 +07). Khi bật công tắc, một lần tạo bằng giọng
@@ -3585,7 +3587,7 @@ khi đó là Hermes, như skill-creator của V1 từng giao cho agent của nó
 trên đèn mà target `lamp` là engine khác (OpenClaw) thì không giao gì,
 nhật ký ghi tên engine đó, và DeepSeek tự tạo với các lần sửa của nó, như
 khi không có agent. Chỉ người viết thay đổi; phần dọn,
-`lamp-skills pack`, phần nói lại, brief sửa và việc giữ là cùng một mã cho
+`pai-skills pack`, phần nói lại, brief sửa và việc giữ là cùng một mã cho
 cả hai người viết.
 
 - **Thứ tự.** DeepSeek viết trước. Khi đèn có agent (target `lamp` của
@@ -3605,9 +3607,9 @@ cả hai người viết.
   (#9052, lamp-9adf, 30/11, ngay sau khi khôi phục cài đặt gốc: mọi lần
   giao đều kết thúc `run_failed`, "Hermes is not connected to any AI
   provider yet"). Khôi phục cài đặt gốc cắt `config.yaml` của Hermes về các
-  dòng lúc cài của lamp-update, và lamp-tasks chỉ gộp lại nhà cung cấp của
-  đèn lúc nó khởi động khi đã có token forwarder của lamp-cloud.
-  `Agent::takes` đọc `/var/lib/lampos-hermes/.hermes/config.yaml`
+  dòng lúc cài của lamp-update, và pai-tasks chỉ gộp lại nhà cung cấp của
+  đèn lúc nó khởi động khi đã có token forwarder của pai-cloud.
+  `Agent::takes` đọc `/var/lib/pai-hermes/.hermes/config.yaml`
   (`make_skill_agent::HERMES_SETTINGS`, một lần đọc cục bộ nhỏ mỗi lần
   tạo): không có khối `model:`, hoặc có mà không có giá trị `provider:`
   (`make_skill_agent::names_no_provider`), thì nhật ký ghi "the lamp's
@@ -3616,8 +3618,8 @@ cả hai người viết.
   không có agent. Tệp không có hoặc không đọc được thì coi là chưa biết:
   vẫn giao như trước.
 - **Một lần tạo cần dịch vụ đã liên kết đi thẳng tới agent** (yêu cầu của
-  chủ sở hữu, 13/11; #6797). Khi `LAMP_AGENT_SERVICES=on` và mã riêng của
-  kỹ năng tự tạo bật (`LAMP_MADE_SCRIPTS=on`, nên mô hình tạo được bảo làm
+  chủ sở hữu, 13/11; #6797). Khi `PAI_AGENT_SERVICES=on` và mã riêng của
+  kỹ năng tự tạo bật (`PAI_MADE_SCRIPTS=on`, nên mô hình tạo được bảo làm
   kỹ năng dịch vụ thành một `do.task` cho agent;
   `make_skill_agent::services_through_agent`), một lần tạo bằng giọng nói
   mà lời của nó cần một dịch vụ đã liên kết được giao ngay cho agent Hermes
@@ -3627,7 +3629,7 @@ cả hai người viết.
   emailed, emailing, inbox, gmail, calendar, calendars, meeting, meetings,
   appointment, appointments, "google drive", "drive file", "drive files",
   "drive folder", github, "pull request" và "pull requests" luôn tính; và,
-  chỉ với dịch vụ mà `lamp-services` báo đang liên kết (chỉ hỏi khi không
+  chỉ với dịch vụ mà `pai-services` báo đang liên kết (chỉ hỏi khi không
   có từ nào ở trên), event, events và agenda (lịch), drive (Drive), issue,
   issues, repo và repository (GitHub), và tên riêng của từng dịch vụ khác
   (figma, linear, asana, ahrefs, facebook, slack, "monday.com", hubspot,
@@ -3640,7 +3642,7 @@ cả hai người viết.
   90 giây, lỗi), DeepSeek khi đó được hỏi một lần, không được sửa, và câu
   trả lời của nó là kết quả, như khi DeepSeek thất bại trước thì câu trả
   lời duy nhất của nó giữ nguyên. Khi agent không tạo được vì lý do phía
-  nó (lamp-tasks chỉ tạo một lần một, `busy`; lần chạy lỗi, `run_failed`;
+  nó (pai-tasks chỉ tạo một lần một, `busy`; lần chạy lỗi, `run_failed`;
   `no_answer`; không trả lời trong 90 giây) và thất bại của DeepSeek giữ
   nguyên, người dùng nghe câu của agent thay cho lời khuyên "Try asking for
   one thing" (mục A3, 16/11): "The lamp's agent is busy; ask me again in a
@@ -3662,10 +3664,10 @@ cả hai người viết.
   trong `made_skill::BRIEFS_OWN_REFUSALS`, giữ cạnh brief và được một test
   đối chiếu với prompt) được nói nguyên như vậy và không bao giờ giao cho
   agent. Mọi `cannot:` khác được giao cho agent. Khi kỹ năng dịch vụ được
-  tạo thành task cho agent (`LAMP_AGENT_SERVICES` và mã riêng của kỹ năng
+  tạo thành task cho agent (`PAI_AGENT_SERVICES` và mã riêng của kỹ năng
   tự tạo bật), các lời từ chối việc gửi ("sending a message", "sending or
   writing on its own", `made_skill::BRIEFS_SEND_REFUSALS`) cũng được giao
-  cho agent, vì nó gửi qua công cụ `lamp-services` của nó; các câu khác vẫn
+  cho agent, vì nó gửi qua công cụ `pai-services` của nó; các câu khác vẫn
   là của DeepSeek.
 - **Điều một skill phải tự tìm ra được giao cho agent.** Đèn không có topic
   nào mang thời tiết, tin tức hay bất cứ gì từ internet. System prompt nói
@@ -3687,12 +3689,12 @@ cả hai người viết.
   "Check the weather now, please."
 - **`cannot:` của chính agent không bao giờ được nói nguyên văn.** Đèn nói
   câu cố định của nó, "I couldn't make that one."
-  (`make_skill_agent::CANNOT_LINE`); với `LAMP_MAKE_NO_CANNOT=on` lời của nó
+  (`make_skill_agent::CANNOT_LINE`); với `PAI_MAKE_NO_CANNOT=on` lời của nó
   vẫn bị bỏ, và lần tạo trở thành một việc cho agent (bên dưới).
-- **Không có "couldn't" khi `LAMP_MAKE_NO_CANNOT=on`** (chủ sở hữu, 16/11:
+- **Không có "couldn't" khi `PAI_MAKE_NO_CANNOT=on`** (chủ sở hữu, 16/11:
   "Every task must be doable; no 'couldn't' here"; #7234;
-  `crate::make_no_cannot`; tắt trừ khi là `on`, chỉ lamp-voice đọc; bật
-  trong `lamp-voice` của sản phẩm, lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814). Một lần tạo mà câu trả lời cuối là `cannot:` của
+  `crate::make_no_cannot`; tắt trừ khi là `on`, chỉ pai-voice đọc; bật
+  trong `pai-voice` của sản phẩm, lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814). Một lần tạo mà câu trả lời cuối là `cannot:` của
   chính model (của model riêng của đèn, hoặc của agent), hoặc một kỹ năng
   chỉ bảo người dùng tự làm điều họ nhờ (`ECHOES_THE_ASK`), không bị bỏ (chủ
   sở hữu, 16/11 11:4x: "every skill a person asks for must be made"), trừ
@@ -3711,7 +3713,7 @@ cả hai người viết.
   lần, kèm điều nó bỏ sót, rồi lần tạo bị từ chối vì quá dài (bên dưới), dù
   chạy theo trigger hay chỉ khi được gọi. Khi nói, yêu cầu là tham số công cụ của model giọng nói chứ không phải câu nghe được; phần đọc lại giới hạn rủi ro này, vì chủ đèn đồng ý đúng những lời được đọc lại. Quyền của nó
   được kiểm tra với các quyền có thật (`make_no_cannot::covered`): một quyền
-  của đèn (`skill_task_yes::GRANTS`), hoặc với `LAMP_AGENT_SERVICES=on` quyền
+  của đèn (`skill_task_yes::GRANTS`), hoặc với `PAI_AGENT_SERVICES=on` quyền
   `-read` hay `-write` của một dịch vụ đã biết, đã liên kết hay chưa: dịch vụ
   chưa liên kết vẫn được tạo, và ghi chú liên kết của lần tạo
   (`made_skill::needs_link`) nhắc liên kết nó; phép kiểm tra quyền của lần
@@ -3748,37 +3750,37 @@ cả hai người viết.
     dung nó có trước #8079, `SCRIPT_BEFORE_8079`, mà một task được giữ từ
     trước đó vẫn mang; code model viết ở đường dẫn đó được nói và giữ là
     code của model). Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
-    có code (cần `LAMP_MADE_SCRIPTS`), và được đọc lại
+    có code (cần `PAI_MADE_SCRIPTS`), và được đọc lại
     ngay, không bao giờ nói là đã tạo: "I can have the lamp's agent do that,
     as plant check: every day at 08:00, it hands one task to the lamp's agent:
     “…”. … The lamp's agent does it, and it changes the light and speaks and
     plays sounds. It runs only once you agree." (`made_skill::agent_said`,
     `Uses::agent_task`). Nó chờ lời đồng ý nói ra như kỹ năng có code
     (`code_approve`), không bao giờ bật ngay (kể cả khi có
-    `LAMP_MADE_CODE_ON_AT_ONCE`), và chạy theo trigger.
+    `PAI_MADE_CODE_ON_AT_ONCE`), và chạy theo trigger.
   - **Chỉ khi được gọi** (không nêu giờ hay lúc nào, hoặc "when I say send my
-    test note"), với `LAMP_UPLOAD_TO_AGENT=on`: lưu theo dạng kỹ năng agent
+    test note"), với `PAI_UPLOAD_TO_AGENT=on`: lưu theo dạng kỹ năng agent
     (`make_no_cannot::asked_files`, `made_skill::keep_agent_asked`): một công
     cụ giọng nói có ghi chú chứa lời cần nói, một `do.task` để agent làm theo
     `scripts/SKILL.md` (toàn bộ yêu cầu của người dùng, bọc trong lời của
     đèn), quyền là quyền của kỹ năng agent (light, speak, camera,
-    internet khi `LAMP_TASK_NET=on`, quyền của dịch vụ liên kết), thẻ được
+    internet khi `PAI_TASK_NET=on`, quyền của dịch vụ liên kết), thẻ được
     đánh dấu `agent: asked`, nên phần đọc lại nói nó đến từ "what you asked
-    the lamp for" (`task_asks` của lamp-skills). Nó được bật, việc chưa được
+    the lamp for" (`task_asks` của pai-skills). Nó được bật, việc chưa được
     đồng ý, và đèn nói "I can have the lamp's agent do that, as test note:
     only when you ask for it, it hands one task to the lamp's agent: “…”. …
     The first time you ask, I'll read it back and wait for your yes." Lần
     gọi đầu tiên đọc lại và chờ lời đồng ý (`upload_agent::first_run`), rồi
-    chạy như được yêu cầu. Khi `LAMP_UPLOAD_TO_AGENT` tắt, người dùng nghe
+    chạy như được yêu cầu. Khi `PAI_UPLOAD_TO_AGENT` tắt, người dùng nghe
     cần thêm gì: "I can make that as a task for the lamp's agent once you
     tell me when it should run, …" (`make_no_cannot::no_when`, chỗ nối cho
-    `asks` nói ra của kỹ năng được tạo, `LAMP_MADE_SKILL_ASKS`).
-  - **Trên OpenClaw khi `LAMP_TASK_NET_GATEWAY=on` nữa (#7742), code riêng
+    `asks` nói ra của kỹ năng được tạo, `PAI_MADE_SKILL_ASKS`).
+  - **Trên OpenClaw khi `PAI_TASK_NET_GATEWAY=on` nữa (#7742), code riêng
     của kỹ năng được tạo có thể được cấp `net`.** Script của lần chạy đó ra
     web công khai từ hàng rào skill-start của chính nó, nên một lần tạo
     `internet:` được giao cho OpenClaw viết thành code có `net`
     (`make_skill_local::net_code_by`). **Codex, Claude Code và Gemini CLI
-    cũng vậy (#9646, #9647, Finn 10/12; Gemini CLI #10676):** lamp-tasks chỉ nhận make của chúng trên
+    cũng vậy (#9646, #9647, Finn 10/12; Gemini CLI #10676):** pai-tasks chỉ nhận make của chúng trên
     đường direct, nơi một lần chạy có `net` đi qua đúng hàng rào đó
     (`gateway_way_out` của `skill_task`), nên chúng cũng được bảo
     `net_code_told` và việc theo dõi web của chúng được giữ là của chúng
@@ -3787,7 +3789,7 @@ cả hai người viết.
     `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
     DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi wrapper có namespace
     của chúng có mặt: khi đó câu
-    trả lời targets của lamp-tasks ghi `"direct":true` cho đèn
+    trả lời targets của pai-tasks ghi `"direct":true` cho đèn
     (`agent_tasks::lamp_direct_in`); thiếu nó, một lần tạo trên đèn Codex,
     Claude Code hoặc Gemini CLI vẫn như trước, không bao giờ được giao đi
     (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Test:
@@ -3796,9 +3798,9 @@ cả hai người viết.
     Theo quyết định của chủ đèn ngày
     18/11, `made_skill::code_held` và `put_on_scripts` khi đó cho phép `net`
     cùng code riêng của kỹ năng được tạo, bất kể ai viết, cả lúc lưu lẫn lúc
-    manage helper của lamp-skills bật nó sau lời đồng ý; vì vậy
-    `LAMP_TASK_NET_GATEWAY=on` có trong `lamp-voice`, `lamp-tasks` và
-    `lamp-skills-manage@` (lamp-9adf, 18/11 21:37: thiếu nó, helper từ chối
+    manage helper của pai-skills bật nó sau lời đồng ý; vì vậy
+    `PAI_TASK_NET_GATEWAY=on` có trong `pai-voice`, `pai-tasks` và
+    `pai-skills-manage@` (lamp-9adf, 18/11 21:37: thiếu nó, helper từ chối
     kỹ năng bitcoin-price đã lưu với "a grant the lamp doesn't have: net").
     Khi tắt, `net` chỉ đi cùng `scripts/agent.py` của chính đèn.
     `code_held` giữ `net` cùng mọi quyền, kể cả `camera`, `look`, micro và
@@ -3811,15 +3813,15 @@ cả hai người viết.
     thường, nêu thiếu gì rồi dừng, không bao giờ chỉ là "I couldn't make
     that one." (`Uncovered::line`). Không câu nào bảo người dùng làm điều họ
     không làm được (first builder trên #7261). Từng câu, nguyên văn:
-    - `net` khi `LAMP_TASK_NET` tắt (`net_off`): "I can't make that one yet:
+    - `net` khi `PAI_TASK_NET` tắt (`net_off`): "I can't make that one yet:
       it needs the internet, and skills on this lamp can't use the internet
       yet."
-    - Một dịch vụ khi `LAMP_AGENT_SERVICES` tắt (`services_off`): "I can't
+    - Một dịch vụ khi `PAI_AGENT_SERVICES` tắt (`services_off`): "I can't
       make that one yet: it needs your linked services, and skills on this
       lamp can't use them yet."
     - Một dịch vụ đèn không biết (`service_unknown`): "I can't make that
       one yet: it needs a service the lamp can't link yet."
-    - `LAMP_MADE_SCRIPTS` tắt (`tasks_off`): "I can't
+    - `PAI_MADE_SCRIPTS` tắt (`tasks_off`): "I can't
       make that one yet: it needs the lamp's agent, and skills on this lamp
       can't hand tasks to it yet."
     - Thứ model nêu mà không quyền nào cho (`needs: paying for things`,
@@ -3866,31 +3868,31 @@ cả hai người viết.
     lại, và khi lần chờ cũ đã hết thì bắt đầu lần chờ mới
     (`OneAsk::begin_in`), nên lời đồng ý được nhận.
   - Mỗi lần chạy được tính vào số lần chạy việc trong ngày như mọi kỹ năng
-    (bộ đếm của lamp-skills). Khi tắt, lần tạo giữ nguyên từng byte như
+    (bộ đếm của pai-skills). Khi tắt, lần tạo giữ nguyên từng byte như
     trước.
 - **Cách tới agent: trong namespace của lần chạy kỹ năng** (#6643, điều
   kiện của first builder, 12/11 18:15). Lần tạo đi tới socket tạo của
-  lamp-tasks, `/run/lampos-tasks/skill-make.sock` (`pai_tasks::skill_make`,
+  pai-tasks, `/run/pai-tasks/skill-make.sock` (`pai_tasks::skill_make`,
   [tasks_vi.md](tasks_vi.md), "Một lần tạo bằng giọng nói trong namespace
   của lần chạy kỹ năng"), không bao giờ tới một task Harness có công cụ
   riêng của agent. Một dòng duy nhất, `{"op":"skill_make","rules","within_ms"}`,
-  mang system prompt và brief thành một văn bản. lamp-tasks chạy Hermes của
+  mang system prompt và brief thành một văn bản. pai-tasks chạy Hermes của
   đèn đúng như một lần chạy `do.task` của kỹ năng (`skill_task::HermesRunner`,
   đường của row-6443), qua wrapper namespace của nó: chỉ thư mục riêng, thư
-  mục làm việc và các kỹ năng, và `control.sock` của lamp-control nhưng
+  mục làm việc và các kỹ năng, và `control.sock` của pai-control nhưng
   không bao giờ `admin.sock`. Terminal và công cụ của nó chỉ chạy trong
   namespace đó, và không token nào được tạo.
 - **Cả trên OpenClaw, qua đường chạy chung (luôn bật; #7245).** Nút
   MAKE IT trong app cũng đi đường này (`Agent::for_app`), nên một lần tạo gõ trong app
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
-  trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
+  trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi pai-tasks
   báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex, Claude Code hay Gemini
   CLI (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code và Gemini CLI
   (#10676) đi đường trực
   tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md; make mà
-  lamp-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
+  pai-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
   make run nên DeepSeek làm skill như trước), và dòng của nó mang
-  `"one_path":true`. lamp-tasks giữ runner namespace của Hermes cho Hermes;
+  `"one_path":true`. pai-tasks giữ runner namespace của Hermes cho Hermes;
   với OpenClaw nó gửi luật thành một lượt qua `harness new <engine>` trong
   một thư mục tạo mới (đường chạy chung của #7133), đọc lại `answer.md`,
   không tạo token và không mở lần chạy skill-start nào, và xoá phiên cùng
@@ -3898,7 +3900,7 @@ cả hai người viết.
   tạo bằng giọng nói trên OpenClaw, qua đường chạy chung"). Với quyền
   công cụ của V1, OpenClaw có
   toàn quyền exec như V1 (trên gateway, security full, ask off, elevated),
-  nên lần chạy của nó có bước kiểm tra `lamp-skills pack` của hướng dẫn như lần
+  nên lần chạy của nó có bước kiểm tra `pai-skills pack` của hướng dẫn như lần
   tạo của Hermes (`skill_make::gateway_checked_prompt`); khi công tắc đó
   `off`, OpenClaw chỉ chạy được skill-start, nên lần chạy của nó bỏ bước
   kiểm tra (`gateway_guide`). Dù thế nào, kiểm tra và sửa của giọng nói
@@ -3917,45 +3919,45 @@ cả hai người viết.
   nguyên, nhưng lần tạo mà agent lẽ ra nhận sẽ kết thúc bằng một câu, qua
   giọng nói và trong `not_kept` của app: "I couldn't make that one: this
   lamp has no agent set up to make it." (`AGENT_MISSING`). Đó là lần tạo
-  yêu cầu một dịch vụ đã liên kết (với `LAMP_AGENT_SERVICES`), được báo
+  yêu cầu một dịch vụ đã liên kết (với `PAI_AGENT_SERVICES`), được báo
   ngay mà không hỏi DeepSeek, không bao giờ giữ thành một `do.task` không
   agent nào chạy ("it asks for a linked service (<code>): no agent on the
   lamp to make it: told so, DeepSeek not asked"); và mọi lần tạo khác mà
   DeepSeek thất bại sau các lần sửa ("DeepSeek failed and there is no
-  agent on the lamp to hand it to: told so"). Chỉ khi lamp-tasks trả lời
+  agent on the lamp to hand it to: told so"). Chỉ khi pai-tasks trả lời
   danh sách target mà không có target `lamp` thì mới là không có agent
   (`agent_tasks::surely_no_lamp_target`, mỗi lần tạo hỏi target một lần,
-  `Agent::lamp_agent`): lần đọc target thất bại (lamp-tasks tắt, đang khởi
+  `Agent::lamp_agent`): lần đọc target thất bại (pai-tasks tắt, đang khởi
   động lại, chậm, hoặc trả lời `ok:false`) là chưa biết, không bao giờ
   `AGENT_MISSING`, và DeepSeek tự tạo với các lần sửa của nó, như trước
   ("the tasks part didn't say its targets: DeepSeek makes it alone, as
   before"). Khi tắt, chỉ Hermes được giao lần tạo, như trên, và đèn không
   có agent thì DeepSeek tự tạo.
-- **Mạng của nó: `LAMP_MAKE_AGENT_NET`** (không unit nào đặt; yêu cầu của
+- **Mạng của nó: `PAI_MAKE_AGENT_NET`** (không unit nào đặt; yêu cầu của
   chủ sở hữu, 12/11, quyết định của first builder,
   12/11 19:14). Mặc định lần chạy giữ mạng, như agent của V1, và gọi mô hình qua
-  bộ chuyển tiếp của lamp-cloud trên `127.0.0.1:7741`, chính nơi
+  bộ chuyển tiếp của pai-cloud trên `127.0.0.1:7741`, chính nơi
   `model.sock` nối tới. Đúng giá trị `held` cho lần chạy nghiêm ngặt,
-  `LAMP_NS_NET=run`: chỉ `lo` và các tunnel `@NONE` của kernel, và mô hình
+  `PAI_NS_NET=run`: chỉ `lo` và các tunnel `@NONE` của kernel, và mô hình
   chỉ qua `model.sock`. Khi `held`, wrapper của Hermes không có các dòng
   mạng bị từ chối (`not_held_off`).
 - **Một home mới, và dấu của wrapper trong cả hai chế độ.** Lần chạy của
   mỗi lần tạo có một home mới, trống, của riêng nó (`make-<run id>/home`,
   0700) làm `HOME` và `HERMES_HOME`, chỉ chứa cấu hình nhà cung cấp (khóa
-  được gọi bằng `LAMP_HERMES_TOKEN`, không bao giờ là một khóa), không bao
+  được gọi bằng `PAI_HERMES_TOKEN`, không bao giờ là một khóa), không bao
   giờ có bộ nhớ, phiên hay trạng thái của Hermes, cùng bốn thiết lập Hermes
   của lamp-update (không kiểm tra cập nhật, không language server, lần chạy
   kết thúc cùng lượt của nó). Home lâu dài của Hermes (bộ nhớ, phiên, trạng
   thái) bị che khỏi lần tạo, trừ bản checkout, chỉ đọc; thư mục của Hermes
   và thư mục làm việc chỉ đọc, phần còn lại của `lamp` bị che, chỉ thư mục
   của lần tạo ghi được. Nó bị xóa cùng lần tạo dù kết thúc thế nào. Cách ly hay
-  không, lamp-tasks kiểm tra trước rằng wrapper và script namespace của
+  không, pai-tasks kiểm tra trước rằng wrapper và script namespace của
   Hermes có các dòng make-home; đèn mà vòng lamp-update chưa viết lại
   chúng thì bị từ chối (`no_namespace`) và lần tạo vẫn là của DeepSeek.
 - **Câu trả lời của nó.** Lần chạy bắt đầu
   trong một thư mục tạo riêng (`make-<run id>` trong thư mục làm việc của
   đèn, 0700, luật trong `rules.md`, 0600) và ghi câu trả lời vào
-  `answer.md` ở đó. lamp-tasks đọc lại tệp đó khi lần chạy đã kết thúc (một
+  `answer.md` ở đó. pai-tasks đọc lại tệp đó khi lần chạy đã kết thúc (một
   tệp thường, không bao giờ là liên kết, tối đa 20 KiB), xóa thư mục dù lần
   tạo kết thúc thế nào, rồi trả lời giọng nói. Giọng nói cho câu trả lời đi
   qua đúng các kiểm tra như của DeepSeek. Địa chỉ riêng của người dùng
@@ -3963,7 +3965,7 @@ cả hai người viết.
   chỉ là một chỗ giữ (`own1.lamp@example.invalid`), được đặt lại trong câu
   trả lời của agent trước khi kiểm tra.
 - **Màn trình diễn ánh sáng trong kỹ năng tự tạo (#7245, khi bật
-  `LAMP_MADE_SKILL_ASKS`).** Luật tạo kỹ năng cho mô hình biết một kỹ năng
+  `PAI_MADE_SKILL_ASKS`).** Luật tạo kỹ năng cho mô hình biết một kỹ năng
   chỉ khởi động bằng `asks` của nó có thể phát một màn trình diễn ánh sáng
   (`make_skill_local::SHOWS_RULES`): một bước `[[do]]` `show = "NAME"`,
   `light = true`, và thêm một khối có rào tên
@@ -3977,10 +3979,10 @@ cả hai người viết.
   `MOST_SHOW_BYTES` (4 KiB) văn bản thuần tên `shows/NAME.toml`, mỗi tệp
   được một bước phát và tệp của mỗi bước đều có, tối đa 30 khung
   (`shows_held`, bị từ chối để sửa với `SHOWS_NOT_HELD`); nó ghi chúng vào
-  thư mục kỹ năng cạnh `skill.toml`, nên `lamp-skills pack` đọc từng khung
+  thư mục kỹ năng cạnh `skill.toml`, nên `pai-skills pack` đọc từng khung
   bằng kiểm tra show của chính nó và SHA-256 của gói bao gồm chúng, và
   helper quản lý kiểm tra lại khi bật kỹ năng (`put_on_scripts`).
-  lamp-skills phát show trong kỹ năng chỉ do lời của nó khởi động (không
+  pai-skills phát show trong kỹ năng chỉ do lời của nó khởi động (không
   trigger), như kỹ năng do tool khởi động. Khi tắt công tắc, một khối
   `shows/` là tệp mà kỹ năng tự tạo không được có, như trước. Thư mục tạo
   kỹ năng của agent gateway (OpenClaw, `put_for_gateway`) còn có
@@ -3993,11 +3995,11 @@ cả hai người viết.
   nói lặp mỗi 30 phút khi có người, hẹn giờ nghỉ bằng `remind`, nhắc uống
   nước mỗi 30 phút bằng `remind every`, và script dẫn ba nhịp thở bằng đèn
   và giọng nói; #7874: `agenda-count`, đọc lịch theo `asks`, `main.py` là
-  dòng stub lamp-services; và, với grant `net` và `speak`, `exchange-rate`
+  dòng stub pai-services; và, với grant `net` và `speak`, `exchange-rate`
   (#7742) và `sun-times`, mỗi cái là code urllib riêng qua `HTTPS_PROXY` của
   lần chạy, nói một giá trị lấy được bằng `lamp.say`; #8610:
   `morning-headline`, chỉ với grant `net`, một `task` do giờ khởi động có
-  script chỉ in tin hàng đầu cho câu trả lời được kể), mỗi cái được `lamp-skills pack` thật đóng gói trong một test; lời nhắc
+  script chỉ in tin hàng đầu cho câu trả lời được kể), mỗi cái được `pai-skills pack` thật đóng gói trong một test; lời nhắc
   nêu cả hai (`GATEWAY_CAN`, khoảng 300 byte, giờ chỉ nói đọc gì và làm gì) và rằng show là một khối
   ```` ```shows/NAME.toml ```` của câu trả lời, trong giới hạn byte
   của Harness (`MAX_PROMPT_BYTES` 3.000, trước #7245 là 2.000). Thư mục và lời nhắc của Hermes không đổi.
@@ -4005,14 +4007,14 @@ cả hai người viết.
   Trên lamp-9adf (2/12, row-8706, 0/4) "tell me when Bitcoin drops under ninety
   thousand", nghe đủ, được trả lời "I can't watch a price": `make_skill` có
   được đưa ra nhưng không được gọi, vì không có gì nói với model rằng việc
-  theo dõi là một skill. Khi `LAMP_SKILL_RECURRING_TOLD` bật, `request` của
+  theo dõi là một skill. Khi `PAI_SKILL_RECURRING_TOLD` bật, `request` của
   `make_skill` nói điều đó cạnh việc lặp lại (`skill_recurring::REQUEST_TOLD`,
   190 byte, để tham số của sản phẩm vẫn trong 3.750): đèn hành động khi một
   giá trị trên web vượt một mốc là một skill, không phải nhắc việc hay đọc
   ngay. Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói,
   nên "how much is Bitcoin now?" vẫn là một lần đọc. Khi tắt, như trước.
   **Một yêu cầu lâu dài đến được `make_skill`, không phải `remember`, tìm
-  kiếm hay một lời hứa (#10046, `LAMP_MAKE_STANDING_TOLD`).** Trên lamp-9adf
+  kiếm hay một lời hứa (#10046, `PAI_MAKE_STANDING_TOLD`).** Trên lamp-9adf
   (Alex, 19145, 10/12, hàng live của kit-10046) "When I say space news,
   tell me the latest launch." gọi `remember` rồi nói "Got it — when you say
   "space news," I'll tell you the latest launch."; "When I say top song,
@@ -4023,7 +4025,7 @@ cả hai người viết.
   `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
   câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
   dõi chỉ nằm ở tham số `request`, vì mô tả phải nằm trong 1.024 byte của
-  Gemini Live. Khi bật (trong lamp-voice của sản phẩm, chỉ worker thứ
+  Gemini Live. Khi bật (trong pai-voice của sản phẩm, chỉ worker thứ
   hai), lúc `make_skill` được khai báo: mô tả thêm
   `skill_recurring::STANDING_TOLD` (vượt 1.024 của Live, trong 16.384 của
   route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
@@ -4043,7 +4045,7 @@ cả hai người viết.
   việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
   (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
   skill có sẵn khác thì được bật khi đang tắt),
-  và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
+  và `make_core_offer::before_make` quyết định (`PAI_MAKE_CORE_OFFER`):
   skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
   chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
   của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
@@ -4072,15 +4074,15 @@ cả hai người viết.
   ninety thousand dollars, tell me right away." bị đặt trên topic
   `price/bitcoin` mà đèn không có, rồi được trả lời `cannot:` là nhắc việc
   và bị từ chối là bộ hẹn giờ của đèn. Quy tắc theo dõi là của chính dạng
-  giữa, có hiệu lực mỗi khi `LAMP_MAKE_NO_CANNOT` bật
+  giữa, có hiệu lực mỗi khi `PAI_MAKE_NO_CANNOT` bật
   (`make_no_cannot::watch_taught`, bật trong sản phẩm). Sau phần grants,
   lần gọi thêm mô tả việc theo dõi (`make_no_cannot::WATCH`) kèm một câu trả
   lời đầy đủ cho "if it starts raining in Hanoi, tell me"): điều chỉ
   internet biết, không có topic nào của đèn (giá, thời tiết, một trang
-  web, một con số trên dịch vụ), chạy trên đồng hồ riêng của lamp-skills
+  web, một con số trên dịch vụ), chạy trên đồng hồ riêng của pai-skills
   mỗi khoảng, `clock/local`, `known`, `true`, `cooldown = "90m"` (không bao
   giờ dưới 90 phút, `made_skill::LEAST_WATCH_SECS`: 16 lần chạy một ngày
-  vẫn dưới mức `task::PER_SKILL` của lamp-skills là 20 lần chạy task cho
+  vẫn dưới mức `task::PER_SKILL` của pai-skills là 20 lần chạy task cho
   mỗi skill trong 24 giờ, có mức sàn 72 phút; việc theo dõi 15 phút sẽ
   dùng hết 20 lần trong năm giờ rồi dừng cả ngày), không `rearm`,
   `during` hay `days`, có `net` trong grants; task duy nhất kiểm tra điều
@@ -4190,7 +4192,7 @@ cả hai người viết.
   như trước. Ngoại lệ là một dòng được bộ đánh giá #9798 giữ làm watch,
   kể cả asked task của #8079 từ #10238. Trên đèn
   OpenClaw (hoặc Codex, Claude Code, Gemini CLI, #9646, #9647, #10676) mà agent viết make web thành code (`net_code_by`:
-  `LAMP_TASK_NET_GATEWAY` bật,
+  `PAI_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi không áp dụng trước #9798 (P3 của
   Twelve trên #8706); nay nó áp dụng cả ở đó: một câu trả lời bị giữ lại
   như một việc theo dõi trên web (`needs_net_watch`, cùng cách đọc
@@ -4218,7 +4220,7 @@ cả hai người viết.
   (`on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
   `on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
-  **Với `LAMP_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
+  **Với `PAI_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
   trong unit sản phẩm),** trên đèn mà agent viết make web thành code
   (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
   giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
@@ -4236,7 +4238,7 @@ cả hai người viết.
   in N ms): held as its watch`, hoặc `internet: line: the request is no
   watch on the web by its meaning`), sau `(#9798)` thêm `(by
   WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. Cũng trên đèn đó,
-  với `LAMP_TASK_NET` bật, skill của DeepSeek chỉ nói lời cố định
+  với `PAI_TASK_NET` bật, skill của DeepSeek chỉ nói lời cố định
   (`says_fixed_only`: mỗi bước `[[do]]` là một `say` cố định, không
   `say = { note }`, không script, không cấp `net`), ở câu trả lời đầu
   hay ở một lần sửa, hỏi `WEB_WATCH_JUDGE` một lần: giá trị chỉ internet
@@ -4264,7 +4266,7 @@ cả hai người viết.
   skill trên `room/presence` có script lấy giá và nói ra, bị từ chối vì
   code sẽ tự nói và được giao cho agent, và agent mang vòng lặp theo hiện
   diện trở lại), trừ lần thử duy nhất của nó trong lần tạo đi thẳng tới
-  agent (yêu cầu dịch vụ đã liên kết, hoặc `LAMP_MAKE_AGENT_FIRST`), chỉ
+  agent (yêu cầu dịch vụ đã liên kết, hoặc `PAI_MAKE_AGENT_FIRST`), chỉ
   được hỏi khi agent không trả lời và được đọc như trước; không bao giờ là
   câu trả lời của chính dạng giữa, vốn là
   việc theo dõi theo đồng hồ có `net` đi qua cùng bước kiểm tra đó, mà nếu
@@ -4277,7 +4279,7 @@ cả hai người viết.
   sửa bị giữ lại thì kết thúc các lần sửa. Cả hai đều là một lần chuyển
   giao như dòng `internet:` của nó, không phải một lỗi. Câu trả lời của agent không bao giờ
   được đọc như vậy; skill web chỉ do asks, một lần chạm hay một lần nhấn
-  khởi động thì không phải; khi `LAMP_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
+  khởi động thì không phải; khi `PAI_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
   giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:
   DeepSeek's answer is a watch on the web (a trigger on room/presence, a
   script that fetches, grants net, speak): made as its internet: line
@@ -4285,14 +4287,14 @@ cả hai người viết.
   a script that says its internet: line, no grants)`. Việc theo dõi theo
   đồng hồ được nói
   "Every 90 minutes, …"; chỉ được nói (và giữ) với cùng công tắc
-  `LAMP_MAKE_NO_CANNOT` (`made_skill::watch_here` chính là
-  `make_no_cannot::watch_taught`; trên đường chỉ có `LAMP_TASK_NET`, trigger
+  `PAI_MAKE_NO_CANNOT` (`made_skill::watch_here` chính là
+  `make_no_cannot::watch_taught`; trên đường chỉ có `PAI_TASK_NET`, trigger
   đồng hồ mỗi khoảng vẫn bị từ chối như trước), chỉ cho task của agent đèn
   làm ở đây (`made_skill::clock_watch`), và chỉ khi có `net` trong grants
   (`watch_said`): bản nháp DeepSeek hỏi đồng hồ đều đặn, hay task theo
   đồng hồ không có `net` ("every 2 hours remind me to stretch", chỉ
   `speak`), không phải việc theo dõi và được đọc y như trước: bị từ chối
-  vì không phải giờ hằng ngày, hoặc, khi `LAMP_MADE_SKILL_LOOSE` bật như
+  vì không phải giờ hằng ngày, hoặc, khi `PAI_MADE_SKILL_LOOSE` bật như
   sản phẩm chạy, được giữ và nói bằng lời chung ("When its moment comes,
   …", `plainly_as`), không bao giờ "Every 2 hours"
   (`a_clock_trigger_limited_or_held_is_no_watch`: trigger có `during`,
@@ -4303,20 +4305,20 @@ cả hai người viết.
   only a dash (-), never words", và câu đó không nói gì (lời như "No rain
   now." sẽ bị đọc là điều kiện đúng). Task được tạo trước thay đổi này
   giữ nội dung cũ hơn, không có câu về dấu gạch
-  (`make_no_cannot::SCRIPT_BEFORE_8079`, `SCRIPT` như lamp-voice có từ
+  (`make_no_cannot::SCRIPT_BEFORE_8079`, `SCRIPT` như pai-voice có từ
   #7234 tới c6e59f704a), và các lần chạy của nó vẫn nói lời của mọi lần
   chạy như trước. Nó vẫn là script của chính đèn:
   `made_skill::agent_script_only` nhận cả hai nội dung đúng từng byte và
   không gì lỏng hơn, nên phép kiểm tra của manage helper (`put_on_cap`,
   `put_on_scripts`) lại cho một gói mà voice đã giữ trước bản cập nhật
   (để bật lên, hay để đặt lại) được cấp `net` được bật trên đường chỉ có
-  mạng (`LAMP_TASK_NET` và những gì nó cần bật, `LAMP_MAKE_NO_CANNOT` và
-  `LAMP_TASK_NET_GATEWAY` tắt), không bao giờ từ chối nó là internet cho
+  mạng (`PAI_TASK_NET` và những gì nó cần bật, `PAI_MAKE_NO_CANNOT` và
+  `PAI_TASK_NET_GATEWAY` tắt), không bao giờ từ chối nó là internet cho
   code riêng của nó (P2 của Reviewer-four trên #8706); script
   lệch một byte so với cả hai là code của model ở đó, bị từ chối `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
   **Nói một lần cho tới khi điều
-  kiện thôi đúng (#8089, P2 của một người đọc trong HOLD):** lamp-skills
+  kiện thôi đúng (#8089, P2 của một người đọc trong HOLD):** pai-skills
   đọc câu trả lời của lần chạy là có lời, im lặng (chỉ một gạch hoặc
   không có gì) hay lỗi (`task::ran`). Chỉ việc theo dõi được làm để nói
   khi điều kiện đúng mới được nói một lần (must-check của người đọc thứ
@@ -4328,15 +4330,15 @@ cả hai người viết.
   trên việc theo dõi theo đồng hồ, đèn giữ nó trong bước task, `task = {
   task, run, tell = "once_while_holding" }` (`make_no_cannot::TELL_ONCE`;
   trên trigger khác thì bỏ đi và ghi nhật ký), nói lại là ", telling you
-  once each time it holds", và lamp-skills không nhận `tell` nào khác
-  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). lamp-control
+  once each time it holds", và pai-skills không nhận `tell` nào khác
+  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). pai-control
   tải thư mục bằng cùng bộ tải đó để cấp token cho các lần chạy, nên nó phải
   đến từ một bản dựng biết `tell` (lượt chạy hàng của #8706, 30/11: khi
-  lamp-control vẫn là bản ổn định 16102, bản từ chối khóa này, mọi lần chạy
+  pai-control vẫn là bản ổn định 16102, bản từ chối khóa này, mọi lần chạy
   của việc theo dõi đã tạo đều bị từ chối `no_token`). Báo cáo không
   có `tell` và nói lời của mọi lần chạy, nói lại là "Every 2 hours, …".
   Với lần chạy của việc theo dõi có đánh dấu mà không ai hỏi bằng giọng
-  nói lúc đó, lamp-skills giữ một dấu đã nói theo skill và sha256 của thư
+  nói lúc đó, pai-skills giữ một dấu đã nói theo skill và sha256 của thư
   mục trong `task-watch-told.json` của
   `--state-dir` (`task::watch_tells`): lần chạy đầu tiên điều kiện đúng
   được nói, và chỉ được đánh dấu khi việc nói đã kết thúc là Told
@@ -4373,7 +4375,7 @@ cả hai người viết.
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
   `a_runs_version_is_the_one_its_hand_over_line_carries`). **Chỉ đúng
-  khi thật sự đúng (#10046, `LAMP_WATCH_HOLDS`, bật trong unit sản
+  khi thật sự đúng (#10046, `PAI_WATCH_HOLDS`, bật trong unit sản
   phẩm):** trước đây mọi câu trả lời có lời của việc theo dõi đều được coi
   là điều kiện đúng, nên đèn trông vào agent trả lời một dấu gạch khi điều
   kiện không đúng (brief `make_no_cannot::SCRIPT`). Trên Alex ở 19145
@@ -4389,36 +4391,36 @@ cả hai người viết.
   được chỉ vì agent tình cờ trả lời dấu gạch. Khi bật công tắc,
   `task::hand` đánh dấu dòng giao việc của bước `tell_once` là `"watch":
   true` (`task::WATCH_MARK`), trừ lần chạy được hỏi bằng giọng nói
-  (`task::watch_sent`: lamp-tasks không bảo agent dùng đầu `holds:` hay
+  (`task::watch_sent`: pai-tasks không bảo agent dùng đầu `holds:` hay
   dấu gạch, nên người hỏi nghe điều agent tìm được; brief đã làm mà
   script in ra vẫn bảo trả lời một dấu gạch khi điều kiện không đúng, nên
   agent vẫn có thể trả lời dấu gạch và người hỏi không nghe gì, như trước
   #10046. Lời của nó không bao giờ được coi là điều kiện đúng, nên lần
   chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai hỏi và
   không đánh dấu). Với lần chạy của việc theo dõi có nói (runner giữ
-  câu trả lời của agent), lamp-tasks (`HandOver::watch`) bảo agent chỉ mở
+  câu trả lời của agent), pai-tasks (`HandOver::watch`) bảo agent chỉ mở
   đầu lời nói bằng `holds:` khi điều nó kiểm tra đang đúng; chỉ một dấu
   gạch khi chắc chắn điều đó không đúng; và khi không biết được (không có
   số đo, có lỗi), một câu ngắn không có cả hai
   (`skill_task::WATCH_LINE`: cuối lời giao việc, sau `TELL_LINE`; trước
   phần dữ liệu task trong lời của launcher gateway, `gateway::prompt`).
   Brief đã làm mà script in ra vẫn bảo "a sentence or two what it found",
-  nên câu trả lời rất có thể đến không có đầu `holds:`; khi đó lamp-tasks
+  nên câu trả lời rất có thể đến không có đầu `holds:`; khi đó pai-tasks
   phán nó theo nghĩa (`watch_judge`: một lượt chat qua forwarder của
-  lamp-cloud, cùng đường và token của agent, tắt suy nghĩ, tối đa 8 giây,
+  pai-cloud, cùng đường và token của agent, tắt suy nghĩ, tối đa 8 giây,
   với lời task và câu trả lời làm dữ liệu: yes nếu nó nói điều kiện đang
   đúng, no nếu nó đưa số đo cho thấy không đúng, unsure nếu không có số
   đo), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`
   (không có khi không chắc, trễ hay không tới được; nhật ký `its watch's
   answer judged … in N ms`, không bao giờ ghi lời). Việc phán trễ, không
   tới được hay trả lời lạ để lần chạy đó im lặng và dấu đã nói giữ
-  nguyên; lần chạy sau của việc theo dõi được phán lại. lamp-skills đọc lần
+  nguyên; lần chạy sau của việc theo dõi được phán lại. pai-skills đọc lần
   chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
   hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
   trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng,
   trừ khi lời sau đầu mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, hoặc `it`, `it's` hay `it is` rồi tới một trong các từ đó,
   không phân biệt hoa thường, nguyên từ, `task::HOLDS_DENIALS`): "holds:
-  not yet." được đọc như lời không có đầu, nên lamp-tasks phán nó
+  not yet." được đọc như lời không có đầu, nên pai-tasks phán nó
   (`watch_judge::DENIALS`, cùng danh sách) và kết quả no thì không nói
   (P2 của Reviewer 3 trên #10101; giới hạn: thành ngữ nói điều kiện đúng,
   "holds: no doubt, it's above $70", cũng được phán, và không có kết quả
@@ -4451,7 +4453,7 @@ cả hai người viết.
   một câu ("How many? 4."), số đứng một mình, hay số mở đầu một dòng
   ngoài danh sách ("Your balance went up by" rồi "12. Nice work.") vẫn
   được nói.
-  **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
+  **pai-skills và pai-tasks đi cùng một chuyến tàu:** pai-tasks cũ từ
   chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
   lặng: việc theo dõi có thể lỡ một báo động khi hai phần lệch một bản
   dựng, không bao giờ báo sai. Tắt công tắc thì đọc như trước
@@ -4487,15 +4489,15 @@ cả hai người viết.
   ký tự là 65.601 byte, quá mức đọc, nên mọi lần chạy điều kiện đúng đều
   được nói. Danh sách không phân tích được, hoặc tệp quá 64 KiB (của một
   bản dựng cũ hơn), bắt đầu lại rỗng và được ghi lại (nhật ký
-  `lamp-skills: <file>: …: started again empty`): việc theo dõi đã nói
+  `pai-skills: <file>: …: started again empty`): việc theo dõi đã nói
   được nói thêm một lần ở lần chạy điều kiện đúng tiếp theo, rồi được
   đánh dấu lại, và lời từ chối không có mạng có thể được nói thêm một lần
   trong ngày đó (`the_told_ledger_stays_readable_past_the_reviewers_size`,
   `a_ledger_past_its_read_heals`). Khi
-  `LAMP_MADE_SKILL_LOOSE` bật, như sản phẩm chạy, không `most_a_day` hay
+  `PAI_MADE_SKILL_LOOSE` bật, như sản phẩm chạy, không `most_a_day` hay
   `[budget]` nào giới hạn nó, và mức sàn 90 phút giữ nó trong
   `task::PER_SKILL` cả ngày (test `a_made_watch_fits_the_task_runs_a_day`
-  của lamp-skills giữ hai số này khớp nhau). Mọi skill dùng chung
+  của pai-skills giữ hai số này khớp nhau). Mọi skill dùng chung
   `task::ALL_SKILLS`, 100 lần chạy task trong 24 giờ: khoảng sáu việc theo
   dõi, mỗi cái 16 lần một ngày, đã lấp đầy nó nếu không có gì khác, và lần
   chạy vượt quá không được giao, chỉ có một dòng nhật ký. Test:
@@ -4533,11 +4535,11 @@ cả hai người viết.
   kiểm tra skill tự tạo (`made_skill::SAY_IS_MARKER`, kèm dòng sửa rằng
   dòng dấu là cả câu trả lời), bất kể công tắc. Kiểm thử: như bản tiếng Anh.
 - **Lần tạo lâu chạy tiếp, và người dùng được báo khi xong
-  (`LAMP_MAKE_MAY_RUN_ON=on`, tắt nếu không đặt, không có trong unit sản
+  (`PAI_MAKE_MAY_RUN_ON=on`, tắt nếu không đặt, không có trong unit sản
   phẩm nào; yêu cầu của Fourteen trên #6811, 18/11 17:21, và first builder
   đồng ý lúc 17:23).** Khi tắt, lượt giọng nói chờ phần của agent tối đa
   10 phút 30 giây (`make_skill_agent::MAKE_WITHIN`: 10 phút của
-  `skill_make::MOST_WITHIN` của lamp-tasks cộng thêm 30 giây, từ #7245;
+  `skill_make::MOST_WITHIN` của pai-tasks cộng thêm 30 giây, từ #7245;
   trước đó 120 giây): quá thời gian người dùng nghe `AGENT_LATE_TRY` và
   công việc bị bỏ. Khi bật (`crate::long_make`):
   - **Sau một phút.** Lần tạo bằng giọng nói đã chuyển cho lượt tạo của
@@ -4550,10 +4552,10 @@ cả hai người viết.
     được chờ như cũ. Câu này là một câu cố định của đèn
     (`language::FIXED_LINES`), nói bằng ngôn ngữ của chủ; các câu khác được
     giao cho mô hình nói bằng ngôn ngữ của cuộc hội thoại.
-  - **Chạy tiếp** trong lamp-tasks tối đa 10 phút: dòng `skill_make` được
+  - **Chạy tiếp** trong pai-tasks tối đa 10 phút: dòng `skill_make` được
     đánh dấu `"may_run_on":true`, mỗi câu trả lời 300 giây
     (`long_make::WRITE_WITHIN`) trong 600 giây (`long_make::MAKE_WITHIN`),
-    và lamp-tasks nhận `within_ms` tới `skill_make::RUN_ON_MOST_WITHIN`
+    và pai-tasks nhận `within_ms` tới `skill_make::RUN_ON_MOST_WITHIN`
     (600 giây) cho dấu đó, như nó nhận tới `skill_make::MOST_WITHIN` (600
     giây từ #7245, lần tạo của agent gateway) cho mọi lần tạo; mọi lần tạo
     khác, và MAKE IT của app, giữ thời gian của nó
@@ -4603,10 +4605,10 @@ cả hai người viết.
     có lượt thử đạt, câu của lượt thử (`made_skill::tried_line`, bên dưới), không hỏi đồng
     ý (first builder, 18/11 18:41), kèm lời nhắc liên kết cho dịch vụ nó đọc mà chưa liên kết, như
     câu của lần tạo xong. Skill có code khi đèn không chạy code của skill
-    (`LAMP_MADE_SCRIPTS` tắt) được nói là xong và tắt, nói rõ lý do, không
+    (`PAI_MADE_SCRIPTS` tắt) được nói là xong và tắt, nói rõ lý do, không
     bao giờ nói là bật. Skill có code vẫn cần câu đồng ý như lần tạo xong
     (`made_skill::code_goes_on_at_once` sai: task cho agent của đèn, hoặc
-    `LAMP_MADE_CODE_ON_AT_ONCE` tắt; nên mọi skill có
+    `PAI_MADE_CODE_ON_AT_ONCE` tắt; nên mọi skill có
     code trong sản phẩm, nơi switch đó tắt) được nói là xong và đọc lại như
     lần tạo của app (`make_skill_local::app_code_asked`): "Your <name> skill
     is ready." và `made_skill::on_line`, từng chữ, kèm thứ code của nó được
@@ -4646,9 +4648,9 @@ cả hai người viết.
     qua ghi chú đang tạo của nó, `long_make::dropped`) cũng vậy: không giữ
     gì, không lần tạo nào sau đó bị báo "still making", không báo gì về nó.
     Giới hạn đã biết: sau khi worker khởi động lại, lượt
-    chạy của lần tạo trong lamp-tasks không bị dừng, và có thể tiếp tục tới
+    chạy của lần tạo trong pai-tasks không bị dừng, và có thể tiếp tục tới
     `long_make::WRITE_WITHIN` (300 giây) chờ câu trả lời, rồi câu trả lời
-    đó bị bỏ; trong lúc đó lamp-tasks từ chối lần tạo mới với `busy`, nên
+    đó bị bỏ; trong lúc đó pai-tasks từ chối lần tạo mới với `busy`, nên
     yêu cầu lại ngay sau "I couldn't finish" có thể không được cho tới khi
     nó kết thúc.
   - **"Skill của tôi xong chưa?"** Danh sách skill của người dùng trong
@@ -4659,10 +4661,10 @@ cả hai người viết.
 
   Tắt: mọi lần tạo, câu nói và giới hạn giữ nguyên từng byte như trước.
   Kiểm thử: như bản tiếng Anh.
-- **Với hướng dẫn skill-creator của đèn (`LAMP_MAKE_AGENT_GUIDE=on`, tắt
+- **Với hướng dẫn skill-creator của đèn (`PAI_MAKE_AGENT_GUIDE=on`, tắt
   nếu không đặt; yêu cầu của chủ sở hữu, 13/11).** Như `skill-creator` của
   V1, agent viết nháp, kiểm tra và sửa trước khi trả lời. Dòng của mỗi lần
-  tạo còn ghi `"guide":true`, và lamp-tasks ghi hướng dẫn, `guide.md`
+  tạo còn ghi `"guide":true`, và pai-tasks ghi hướng dẫn, `guide.md`
   (0600), cạnh `rules.md` trong thư mục của lần tạo
   (`pai_tasks::skill_make::GUIDE`, từ `skill_make_guide.md`: bản cho đèn
   của `skills/skill-creator/SKILL.md` của V1, Apache-2.0, dòng đầu ghi
@@ -4674,14 +4676,14 @@ cả hai người viết.
   lấy ý định chỉ từ lời người dùng (đèn làm gì, khi nào, và điều gì dạng
   kỹ năng không làm được, ghi là bỏ ra), viết nháp kỹ năng trong
   `draft/NAME` trong thư mục của nó, kiểm tra bằng kiểm tra của chính đèn,
-  `/opt/lampOS/skills/current/lamp-skills pack --out /tmp/lamp-check
+  `/opt/pai/skills/current/pai-skills pack --out /tmp/lamp-check
   draft/NAME` (đúng `pack` mà giọng nói dùng để giữ một kỹ năng tự tạo;
   `/opt` hiện trong namespace của lần tạo, và gói được ghi vào `/tmp` riêng
   của lần chạy), sửa theo lời của kiểm tra tối đa hai lần, rồi ghi
   `answer.md` như luật nói. Mỗi câu trả lời có 10 phút
   (`make_skill_agent::GUIDED_WRITE_WITHIN`, #7245, quyết định của builder
   đầu tiên trên #6811; 90 giây khi không có hướng dẫn, `WRITE_WITHIN`),
-  trong 10 phút 30 giây của agent (`MAKE_WITHIN`, hơn của lamp-tasks 30
+  trong 10 phút 30 giây của agent (`MAKE_WITHIN`, hơn của pai-tasks 30
   giây, `TASKS_MARGIN`). Giọng nói vẫn cho câu trả lời qua toàn bộ kiểm tra của nó; câu
   bị từ chối được gửi lại kèm lời của kiểm tra (`REPAIR_MARK`) tối đa thêm
   2 lần (`GUIDED_MOST_REPAIRS`), mỗi lần chỉ bắt đầu khi thời gian của
@@ -4693,7 +4695,7 @@ cả hai người viết.
   như hôm nay. Lần từ chối khi còn dưới 2 phút thì không được sửa và được
   nói ngay bằng câu dễ hiểu của nó (`made_skill::plain_reason`, một câu).
   Lần sửa bị cắt ở hạn chót hoặc không có trả lời (#8514: trên lamp-ee17,
-  lần sửa 1 hết hạn chót của lamp-tasks và người dùng nghe câu mô hình im
+  lần sửa 1 hết hạn chót của pai-tasks và người dùng nghe câu mô hình im
   lặng) để lại lần từ chối mà lần sửa được nhờ, nói một lần bằng câu dễ
   hiểu của nó, không bao giờ là câu im lặng (test
   `a_late_refused_say_is_said_at_once_and_a_repair_cut_at_its_deadline_says_the_refusal`). Tắt thì dòng, lời dặn lần chạy và thư mục của lần tạo giữ
@@ -4701,13 +4703,13 @@ cả hai người viết.
   `process::second_route_worker_environment` chuyển cho), và với MAKE IT
   của ứng dụng thì coordinator đọc nó (bên dưới).
   - **Kiểm tra của hướng dẫn là kiểm tra của giọng nói** (P2 của Heron
-    trên #6768). lamp-tasks bắt đầu lần chạy với môi trường đã xoá sạch,
+    trên #6768). pai-tasks bắt đầu lần chạy với môi trường đã xoá sạch,
     nên dòng có hướng dẫn còn mang giá trị của tiến trình đang tạo (của
     worker, hoặc của coordinator với MAKE IT) cho hai công tắc mà
-    `lamp-skills pack` đọc và làm đổi điều nó từ chối
+    `pai-skills pack` đọc và làm đổi điều nó từ chối
     (`make_skill_agent::CHECK_SWITCHES`,
-    `"switches":{"LAMP_AGENT_SERVICES":"on"|"off","LAMP_SKILL_WRITES":"on"|"off"}`,
-    chỉ `on` khi đúng là `on`), và lamp-tasks đưa mỗi `on` vào môi trường
+    `"switches":{"PAI_AGENT_SERVICES":"on"|"off","PAI_SKILL_WRITES":"on"|"off"}`,
+    chỉ `on` khi đúng là `on`), và pai-tasks đưa mỗi `on` vào môi trường
     của lần chạy ([tasks_vi.md](tasks_vi.md)). Nhờ vậy một bước `write`,
     hay một `do.task` có grant của dịch vụ liên kết, mà giọng nói sẽ giữ
     thì cũng đóng gói được trong lần chạy, và Hermes không bao giờ bị bảo
@@ -4715,11 +4717,11 @@ cả hai người viết.
     `switches`.
   - **Người dùng nghe gì trong lúc chờ** (P3 của Heron trên #6768): "Let me
     think about that a little longer." một lần, qua dịch vụ nói, khi
-    lamp-tasks báo lần chạy của lần giao đầu tiên đã bắt đầu (không bao giờ
+    pai-tasks báo lần chạy của lần giao đầu tiên đã bắt đầu (không bao giờ
     sau một lượt bị cắt, và bỏ qua nếu không nói được trong 15 giây), rồi
     im lặng cho đến khi đèn nói lại kỹ năng hoặc nói không tạo được. Với
     hướng dẫn, một câu trả lời có thể mất tới 10 phút, cộng tối đa 5 giây
-    chờ thêm của lamp-tasks, và phần của agent tới 10 phút 30 giây khi có
+    chờ thêm của pai-tasks, và phần của agent tới 10 phút 30 giây khi có
     một lần sửa. Một lần sửa của giọng nói chỉ bắt đầu khi thêm một câu trả
     lời 10 phút vẫn kết thúc trong 10 phút 30 giây, tức là chỉ sau một câu
     trả lời đến trong 30 giây: sau một câu trả lời quá 30 giây thì không
@@ -4727,22 +4729,22 @@ cả hai người viết.
     đó giữ nguyên; cả hai lần sửa chỉ xảy ra khi câu trả lời đầu và lần sửa
     đầu cộng lại không quá 30 giây. Những lần sửa thường vừa là của chính
     hướng dẫn, bên trong lần chạy.
-- **Không có lần chạy tạo thì không giao.** Khi lamp-tasks không cho được
+- **Không có lần chạy tạo thì không giao.** Khi pai-tasks không cho được
   lần chạy đó (bản cũ không có socket tạo, hoặc khi
   `held` mà wrapper của Hermes không có các dòng mạng), lần tạo không được
   giao (`NotWritten::NoMakeRun`). Thất bại của một câu trả lời của DeepSeek
   vẫn giữ nguyên và được nói rõ ràng. Nhật ký ghi "can't be run in a skill
   run's namespace here".
-- **Agent im lặng.** lamp-tasks kết thúc lần chạy khi hết `within_ms` của
+- **Agent im lặng.** pai-tasks kết thúc lần chạy khi hết `within_ms` của
   dòng: 10 phút khi có hướng dẫn (bật trong sản phẩm), 90 giây khi không;
   với Hermes, cả nhóm tiến trình của lần chạy bị giết. Giọng nói chờ chừng
   đó và thêm một chút (tối đa 5 giây; trên đường chạy chung, nơi
-  lamp-tasks tính từ lúc giao, tới gấp đôi thời gian của lần chạy cộng
+  pai-tasks tính từ lúc giao, tới gấp đôi thời gian của lần chạy cộng
   phần chờ thêm đó, `Agent::read_within`), rồi thất bại vẫn giữ nguyên.
 - **Giới hạn.** Mỗi câu trả lời của agent trong 10 phút khi có hướng dẫn
   (`make_skill_agent::GUIDED_WRITE_WITHIN`) và 90 giây khi không
   (`make_skill_agent::WRITE_WITHIN`), trong mức tối đa 10 phút của
-  lamp-tasks (`pai_tasks::skill_make::MOST_WITHIN`, #7245; trước là 120
+  pai-tasks (`pai_tasks::skill_make::MOST_WITHIN`, #7245; trước là 120
   giây). Mức 90 giây trước đây là 45 giây:
   trên lamp-9adf, 14/11 (bản 12958), một lần tạo có code hết giờ ở 45 giây
   2 trên 2, trong khi riêng `hermes chat -q "Say OK."` đã mất khoảng 24,5
@@ -4763,7 +4765,7 @@ cả hai người viết.
   30 giây của agent), và tuyến thứ hai chờ câu của lần tạo theo
   đúng mức đó (`make_skill_local::longest_make`).
 - **Người dùng nghe gì.** "I'll make it now" vẫn nói ngay, không đổi. Khi
-  lamp-tasks báo lần chạy tạo đầu tiên của agent bắt đầu (nó báo ngay khi
+  pai-tasks báo lần chạy tạo đầu tiên của agent bắt đầu (nó báo ngay khi
   khởi chạy Hermes, trước phần khởi động của Hermes), đèn nói "Let me think
   about that a little longer." ngay trong lượt của lần tạo, sau những lời
   của lượt cho tới lúc đó, như lời của đèn: worker của tuyến thứ hai được
@@ -4847,7 +4849,7 @@ cả hai người viết.
   straight to the agent (Hermes), DeepSeek not asked" (mã của dịch vụ,
   không bao giờ là lời của người dùng), "the agent (Hermes) made none
   (...): DeepSeek is asked once, given no repairs", "DeepSeek's cannot is
-  a send, which the agent makes with its lamp-services tools", "DeepSeek
+  a send, which the agent makes with its pai-services tools", "DeepSeek
   failed: handed to the agent (Hermes)", "made by the agent (Hermes)", "the agent's (Hermes) wasn't
   kept", "the agent (Hermes) made none (no answer within 90 s): DeepSeek's
   answer, after its repairs, stands as not made", "DeepSeek's cannot is
@@ -4856,7 +4858,7 @@ cả hai người viết.
   IT của ứng dụng, một lần tạo agent không nhận ghi "...: DeepSeek gets its
   repairs, as without the agent" và "not taken by the agent: DeepSeek's
   repairs".
-- **Bật trong sản phẩm** (`deploy/product/lamp-voice.service`, worker của
+- **Bật trong sản phẩm** (`deploy/product/pai-voice.service`, worker của
   tuyến thứ hai nhận nó; test kiểm kê cài đặt
   `the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent`). Tắt
   (nếu không đặt, như một unit không đặt gì): không có gì ở trên; đường đi
@@ -4866,14 +4868,14 @@ cả hai người viết.
   như lần tạo bằng giọng nói). Chữ gõ trong ứng dụng (`app_make::make_here`)
   đi qua cùng `make_skill_local::make_kept` và cùng lần giao
   (`handed_to_agent`), với agent từ `make_skill_agent::Agent::for_app`:
-  công tắc, công tắc của hướng dẫn và `LAMP_TASKS_DIR` tuyệt đối của phần
+  công tắc, công tắc của hướng dẫn và `PAI_TASKS_DIR` tuyệt đối của phần
   tasks đọc từ môi trường của chính coordinator. Các lần tạo của ứng dụng
-  chạy trong coordinator của lamp-voice, tiến trình của chính unit, nên
-  `LAMP_MAKE_SKILL_AGENT` (khi được đặt) và `LAMP_TASKS_DIR` của unit tới được nó mà
-  không cần danh sách cho phép của worker, và lamp-tasks nhận dòng của nó,
-  vì chỉ nhận dòng của `lamp-voice.service` chạy bằng root. Cùng thứ tự
+  chạy trong coordinator của pai-voice, tiến trình của chính unit, nên
+  `PAI_MAKE_SKILL_AGENT` (khi được đặt) và `PAI_TASKS_DIR` của unit tới được nó mà
+  không cần danh sách cho phép của worker, và pai-tasks nhận dòng của nó,
+  vì chỉ nhận dòng của `pai-voice.service` chạy bằng root. Cùng thứ tự
   (bản nháp của DeepSeek và 2 lần sửa, rồi Hermes), cùng kiểm tra, cùng các lần sửa, giới
-  hạn và `"guide":true` khi có `LAMP_MAKE_AGENT_GUIDE`. Không nói câu chờ:
+  hạn và `"guide":true` khi có `PAI_MAKE_AGENT_GUIDE`. Không nói câu chờ:
   ứng dụng hiện lời hỏi là `making`. Kỹ năng được giữ được bật ngay như mọi
   lần MAKE IT (kỹ năng có mã riêng như trước, `app_make::put_on_line`), và
   kỹ năng không tạo được vẫn được nói và báo cho ứng dụng như trước;
@@ -4881,19 +4883,19 @@ cả hai người viết.
   tắt, không có phần tasks hoặc không có Hermes, nó vẫn do DeepSeek như
   trước, với các lần sửa của nó. Có Hermes nhưng agent không nhận lần tạo
   (không có lần chạy tạo: không có socket tạo, `no_namespace` hay
-  `not_held_off`; lamp-tasks `busy` vì một lần tạo bằng giọng nói; hoặc
+  `not_held_off`; pai-tasks `busy` vì một lần tạo bằng giọng nói; hoặc
   lần chạy của agent không cho câu trả lời đầu tiên), thì DeepSeek được các
   lần sửa của nó như khi không có agent, thời gian của lần giao không tính
   vào giới hạn của chúng (`Agent::repairs_if_untaken`, chỉ `for_app` đặt;
   P2 của Heron trên #6788): một lần tạo từ ứng dụng mà DeepSeek làm đúng
   sau một lần sửa không bao giờ bị nói là không tạo được chỉ vì agent không
   nhận. Lần tạo bằng giọng nói giữ thứ tự của nó: ở đó câu trả lời của
-  DeepSeek sau 2 lần sửa giữ nguyên. Có hiệu lực khi gộp: unit lamp-voice của sản phẩm
-  lại đặt `LAMP_MAKE_SKILL_AGENT=on` (15/11, sau khi #7014 đã tắt nó; một
+  DeepSeek sau 2 lần sửa giữ nguyên. Có hiệu lực khi gộp: unit pai-voice của sản phẩm
+  lại đặt `PAI_MAKE_SKILL_AGENT=on` (15/11, sau khi #7014 đã tắt nó; một
   lần tạo có code bởi agent qua 3/3 trên lamp-9adf), nên từ PR này mọi đèn
   sản phẩm giao cho agent lần tạo MAKE IT mà DeepSeek không giữ được. Khi
   agent không nhận, journal ghi "DeepSeek is asked, with its repairs, as
-  without the agent". Thời gian vừa: `skills.make` của lamp-cloud chờ tối đa 2 giây
+  without the agent". Thời gian vừa: `skills.make` của pai-cloud chờ tối đa 2 giây
   (`make_skill::WAIT`), và giọng nói trả lời `{"making": true}` trước khi
   bắt đầu tạo, trên một luồng riêng; sau đó `skills.made` đọc `making` tới
   30 phút (`app_make::MAKING_LONGEST_MS`, mà `makingLongest` của ứng dụng
@@ -4903,7 +4905,7 @@ cả hai người viết.
   `app_make::tests::an_app_make_goes_to_the_agent_only_with_its_switch`,
   `make_skill_agent::tests::the_apps_agent_is_had_only_with_its_switch_and_a_tasks_part`,
   `app_make::tests::an_app_make_the_agent_does_not_take_keeps_deepseeks_repairs`
-  (lamp-tasks cũ, `no_namespace` và một lần chạy im lặng: câu trả lời bị từ
+  (pai-tasks cũ, `no_namespace` và một lần chạy im lặng: câu trả lời bị từ
   chối của DeepSeek được sửa và bật; agent của giọng nói: một câu trả lời
   của nó giữ nguyên).
 - **Test:** `make_skill_local::tests::deepseek_kept_hands_nothing_to_the_agent`,
@@ -4923,27 +4925,27 @@ cả hai người viết.
   `deepseeks_cannot_of_a_send_goes_to_the_agent_that_makes_service_skills`,
   `make_skill_agent::tests::a_linked_service_is_asked_for_in_whole_words`,
   `make_skill_agent::tests` (luật gửi thành một dòng `skill_make` và câu trả
-  lời được đọc lại, không bao giờ là `prepare`; lamp-tasks cũ hay lần chạy
+  lời được đọc lại, không bao giờ là `prepare`; pai-tasks cũ hay lần chạy
   bị từ chối thì không bao giờ được giao; không có target `lamp` là
   không có agent; lần chạy im lặng thì hết giờ;
   `the_guide_is_asked_for_only_with_its_switch`,
   `the_checks_switches_are_lamp_tasks_list_with_this_workers_values`;
-  `tests/it/make_check.rs` của lamp-skills đóng gói một bản nháp `write` và
+  `tests/it/make_check.rs` của pai-skills đóng gói một bản nháp `write` và
   một bản nháp `do.task` dịch vụ trong lần tạo đúng khi kiểm tra của giọng
   nói đóng gói được), các test của hướng dẫn
   `with_the_guide_a_refused_answer_goes_back_with_the_checks_words_and_its_fix_is_kept`
   và `with_the_guide_an_answer_still_refused_after_its_rounds_is_refused_as_today`,
-  và `skill_make::tests` của lamp-tasks (xem [tasks_vi.md](tasks_vi.md)). Chưa thử trên đèn: một lệnh
+  và `skill_make::tests` của pai-tasks (xem [tasks_vi.md](tasks_vi.md)). Chưa thử trên đèn: một lệnh
   `curl` từ bên trong lần chạy của một lần tạo phải thất bại.
 - **Chưa thử trên đèn:** hàng kiểm tra của nó, 16 lần tạo (mười hai lần đơn
   giản, bốn lỗi DeepSeek đã biết) trên một đèn có agent, so sánh với
   DeepSeek: có giữ không, phần nói lại và thời gian. Người dùng của agent có
   thuộc nhóm `lamp-agents` trên đèn hay không. Ba lần tạo gửi thư bị từ chối
-  trên lamp-9adf được agent tạo thẳng khi `LAMP_AGENT_SERVICES` bật. Với
+  trên lamp-9adf được agent tạo thẳng khi `PAI_AGENT_SERVICES` bật. Với
   hướng dẫn: một lần tạo DeepSeek không giữ được do Hermes tạo, bản nháp được
   kiểm tra và sửa trong lần chạy, được nói lại và được bật; một lần tạo gửi
   mail (`write`) mà bước của nó vẫn còn sau kiểm tra của hướng dẫn ở đó, cũng
-  cho thấy terminal của Hermes chuyển các công tắc `LAMP_*` của lần chạy cho
+  cho thấy terminal của Hermes chuyển các công tắc `PAI_*` của lần chạy cho
   kiểm tra nó chạy; và câu trả lời mất bao lâu ở đó.
 
 ### Một kỹ năng được tạo một lần và trọn vẹn (#8157)
@@ -4954,7 +4956,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
 - **Hướng dẫn** (`pai_tasks::skill_make::GUIDE`,
   `crates/tasks/src/skill_make_guide.md`) dạy hai loại bước, chọn lúc tạo:
   bước `run`, viết đúng `run = "scripts/main.py"`, có script làm trọn việc
-  và nói câu thành công lẫn câu thất bại bằng `lamp.say` (lamp-skills chạy
+  và nói câu thành công lẫn câu thất bại bằng `lamp.say` (pai-skills chạy
   nó không cần agent; schema và runtime của khóa này thuộc #8158), chỉ trong
   kỹ năng do chính lời người dùng khởi động, và bước `task` khi mỗi lần chạy
   cần agent tóm tắt hay suy luận, và luôn luôn khi một trigger khởi động kỹ
@@ -4975,7 +4977,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   (#8610, 16:17 của builder đầu tiên): một kỹ năng tạo ra có `[trigger]`
   (một giờ, một sự kiện, một lần lặp được giữ) và một bước `run`, hoặc một
   bước code có `grants` gọi tên `speak` hay `speaker` (các grant của
-  lamp-control cho mọi thao tác phát tiếng, nên luật giữ ở mỗi lần chạy),
+  pai-control cho mọi thao tác phát tiếng, nên luật giữ ở mỗi lần chạy),
   bị từ chối trong `made_skill::keep_asked` ngay sau khi các script được
   phân tích cú pháp, trước khi đóng gói và chạy thử
   (`made_skill::told_only`, `SPEAKS_ON_ITS_OWN`): nó không bao giờ nói
@@ -4991,7 +4993,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   `software_mute`) không bắt đầu lần chạy kỹ năng nào, dù kỹ năng được tạo
   hay viết tay (phán quyết của builder đầu tiên trên #8651): người bấm để
   đèn im lặng thì đèn im lặng, mọi lần, nên một kỹ năng `controls/gesture`
-  chỉ chạy khi được vuốt ve. lamp-skills ghi journal "lamp-skills: a Stop
+  chỉ chạy khi được vuốt ve. pai-skills ghi journal "pai-skills: a Stop
   press starts no skill run (#8651)". Test
   `a_stop_press_starts_no_skill_run_and_a_pet_does`. Một trigger trên bất cứ thứ gì khác (một
   giờ, một sự kiện, một cảm biến khác, `controls/state` hay
@@ -5112,14 +5114,14 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   (`make_no_cannot::skill_text`) không bao giờ được cấp `speak`. Không có
   công tắc. Phép kiểm dựa trên grant, không dựa trên việc script gọi gì:
   script gọi `lamp.say` mà không có grant `speak` vẫn được giữ, và
-  lamp-control từ chối câu nói đó ở mỗi lần chạy. Âm lượng không phải là
+  pai-control từ chối câu nói đó ở mỗi lần chạy. Âm lượng không phải là
   nói (P2.2 của El trên #8651): thao tác `volume`, trạng thái `volume` và
-  `volume.changed` của lamp-control cần grant `volume`, mà `speak` cũng
+  `volume.changed` của pai-control cần grant `volume`, mà `speak` cũng
   bao gồm ([control.md](../control.md), "Grants"), nên một kỹ năng trigger
   chỉ được cấp `volume`, chỉ chỉnh âm lượng, được giữ. Một lần vuốt ve
   hay va chạm vào các miếng cảm ứng cũng khởi động một kỹ năng có trigger
   chạm, nên câu của nó cũng được phát khi đó. `told_only` cho một
-  `skill.toml` không phân tích được đi qua, vì bước đóng gói từ chối nó. `lamp-skills pack`,
+  `skill.toml` không phân tích được đi qua, vì bước đóng gói từ chối nó. `pai-skills pack`,
   phép kiểm của chính agent giữa lúc tạo, từ chối theo cùng luật
   (`made_skill::told_only`, gọi từ `package::pack_signed_by`), nói
   `not packed: told_only: ` (`package::TOLD_ONLY_REFUSED`),
@@ -5138,7 +5140,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   its own, so it can't be shared yet.", bằng tiếng Việt khi chia sẻ bằng
   tiếng Việt (`SPEAKS_ON_ITS_OWN_VI`, "Kỹ năng này tự nói khi nó tự bắt
   đầu, nên chưa chia sẻ được."); các ngôn ngữ khác nhận dòng tiếng Anh.
-  `lamp-skills pack` giữ lời hướng
+  `pai-skills pack` giữ lời hướng
   dẫn sửa. Test:
   `pack_refuses_a_trigger_skill_that_would_speak_and_packs_a_told_only_one`,
   `a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line`,
@@ -5153,14 +5155,14 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   rồi những gì code của nó được dùng.
 - **`SKILL.md` của nó** có dòng `when` và, với kỹ năng có code, ba mục, mỗi
   mục một tiêu đề `## ` có dòng bên dưới: `## Uses` (mỗi script hay công cụ
-  lamp-services và đối số của nó), `## Result` (mỗi kết quả nằm ở đâu) và
+  pai-services và đối số của nó), `## Result` (mỗi kết quả nằm ở đâu) và
   `## Answer` (điều được nói to, một đến ba câu đơn giản). Voice giữ kỹ năng
   agent của đèn tạo có code theo ba mục này (`made_skill::sections_held`, từ
   chối là `made_skill::NO_SECTIONS` kèm dòng để sửa); không áp cho kỹ năng
   có sẵn, của Store, được đẩy lên hay thêm từ tệp, cũng không cho kỹ năng
   DeepSeek tạo.
 - **Một lần chạy thử trước khi giữ.** Khi kiểm tra của voice đã đóng gói nó,
-  kỹ năng có code được gửi trọn sang lamp-tasks
+  kỹ năng có code được gửi trọn sang pai-tasks
   (`make_skill_agent::try_made`, `"op":"make_try"`; [tasks_vi.md](tasks_vi.md),
   "Lần chạy thử của kỹ năng được tạo") và chỉ được giữ khi lần thử đạt: mỗi
   script thoát 0 trong 30 s, script của bước `run` đã nói ít nhất một câu
@@ -5169,7 +5171,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   camera và microphone, không hỏi gì), và các thao tác của nó, kể cả lệnh
   ghi dịch vụ liên kết, được làm thật như lúc kỹ năng chạy. Lần thử
   thất bại bị từ chối là `made_skill::NOT_TRIED_PASSED` kèm lời của
-  lamp-tasks, gửi lại agent như một lần sửa (tối đa hai), rồi lần tạo được
+  pai-tasks, gửi lại agent như một lần sửa (tối đa hai), rồi lần tạo được
   báo là thất bại và không giữ gì. Lần thử đạt thêm `made_skill::TRIED_SAID`
   ("I tried it once and it worked.") vào lời đọc lại, và khi đã bật, đèn
   nói một câu kèm điều lượt thử nói đầu tiên (#8180, `made_skill::tried_line`,
@@ -5189,14 +5191,14 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   `make_no_asks::made_line`, câu xong-và-bật của lần tạo dài (`long_make`)
   và `make_skill_local::code_on_line`, và chỉ ghi nhật ký độ dài của câu,
   không bao giờ ghi lời của lượt thử, vì đó có thể là thư hay điều camera
-  thấy ("lamp-voice: a made skill is said on with its try (N chars, uses
+  thấy ("pai-voice: a made skill is said on with its try (N chars, uses
   named)", hoặc "no uses named"). Skill không có gì để thử giữ
-  câu cũ. Lần thử không làm được (lamp-tasks đang bận, không có token,
-  hàng rào lỗi, lamp-tasks cũ không biết `make_try`, không có trả lời) thì
+  câu cũ. Lần thử không làm được (pai-tasks đang bận, không có token,
+  hàng rào lỗi, pai-tasks cũ không biết `make_try`, không có trả lời) thì
   đóng an toàn (#8180): ghi nhật ký kèm lý do, không giữ gì, và người dùng
   nghe `made_skill::NOT_TRIED_LINE` ("I made it, but the lamp couldn't try
   it out, so I didn't keep it. Please ask me again in a minute."). Chỉ khi
-  voice không có thư mục tasks nào (`LAMP_TASKS_DIR` không đặt, không có
+  voice không có thư mục tasks nào (`PAI_TASKS_DIR` không đặt, không có
   phần tasks) thì kỹ năng được giữ mà không thử. Không áp cho kỹ năng thêm
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
@@ -5212,16 +5214,16 @@ Kiểm thử: `a_made_skill_always_says_the_engine_that_wrote_it`,
 `a_tried_runs_answer_is_read_as_passed_failed_nothing_or_not_tried`,
 `a_made_skill_is_sent_whole_to_be_tried`,
 `the_agent_is_told_to_write_a_services_scripts_whole`, và các kiểm thử của
-lamp-tasks, lamp-control bên dưới.
+pai-tasks, pai-control bên dưới.
 
-### Một lần tạo khi lần khác đang chạy sẽ chờ đến lượt (`LAMP_MAKE_QUEUE=on`, tắt)
+### Một lần tạo khi lần khác đang chạy sẽ chờ đến lượt (`PAI_MAKE_QUEUE=on`, tắt)
 
 Trên lamp-9adf (stock 14083, #7679) một người tạo một kỹ năng, 47 giây sau
 nhờ thêm một cái nữa ("check the gold price every evening at six"), và nghe
 "The lamp's agent is busy; ask me again in a minute." Đèn đẩy hàng đợi của
-chính nó sang cho người dùng. Khi `LAMP_MAKE_QUEUE=on` (đúng `on`; worker
+chính nó sang cho người dùng. Khi `PAI_MAKE_QUEUE=on` (đúng `on`; worker
 của tuyến thứ hai đọc, `crate::make_queue`), giọng nói tạo mỗi lần một kỹ
-năng, theo thứ tự được nhờ, và `busy` một-lần-một của lamp-tasks chỉ còn là
+năng, theo thứ tự được nhờ, và `busy` một-lần-một của pai-tasks chỉ còn là
 lớp chặn cuối:
 
 - **Rảnh:** một lần tạo mới (`make_skill` có `request`, được nói thành
@@ -5237,7 +5239,7 @@ lớp chặn cuối:
   (`services::owner_of`), và câu đã nghe cho nó, mà lần tạo bám theo khi
   chạy (`make_skill_local::with_asker_kept`), nên một phòng đông người không
   đẩy được nó ra khỏi mười hai lượt trao đổi của luồng hội thoại, và với
-  `LAMP_MAKE_NO_ASKS` lần tạo có code của chủ khi chờ vẫn được bật, hoặc thay
+  `PAI_MAKE_NO_ASKS` lần tạo có code của chủ khi chờ vẫn được bật, hoặc thay
   kỹ năng xung đột của chủ, như lần tạo chạy ngay (của khách thì không bao
   giờ). Câu mở đầu "I'll make it now." của đèn cho một lời gọi trống (#7554)
   không được nói khi đang có lần tạo chạy hoặc chờ, nên câu duy nhất là
@@ -5259,7 +5261,7 @@ lớp chặn cuối:
   line to answer (`skill_write_yes::said_by_the_say_service`). A queued
   failure is announced even if the person spoke in the meantime.
   One that failed with no line of its own (a brief refused,
-  an unclear ask with `LAMP_MAKE_NO_ASKS`, the part not running) says one
+  an unclear ask with `PAI_MAKE_NO_ASKS`, the part not running) says one
   line from its answer's error, by its label: "I couldn't make the gold
   one: …" (`make_queue::failed_line`). One that turned on a core skill already doing it (#7763) says
   the line its answer gives (`make_queue::line_to_say`). The same
@@ -5278,7 +5280,7 @@ lớp chặn cuối:
   làm: "I didn't get to make what you asked for while I was busy, so it
   wasn't made. Ask me again if you still want it:" kèm các nhãn
   (`make_queue::QUEUE_DROPPED_LINE`). Qua một lần khởi động lại chỉ giữ các
-  nhãn (`/run/lampos-voice/make-queue.json`), đọc một lần khi worker khởi
+  nhãn (`/run/pai-voice/make-queue.json`), đọc một lần khi worker khởi
   động, nói khi socket của dịch vụ nói trả lời (tối đa 30 giây, ghi nhật ký
   cả hai trường hợp) rồi xóa.
 
@@ -5306,7 +5308,7 @@ run = "scripts/main.py"
 ```
 
 - **Cái khởi động nó không đổi**: giọng nói cho lời nói (tên kỹ năng và
-  `asks`, rồi `use_skill` của model), `lamp-skills` trên bus cho mọi thứ
+  `asks`, rồi `use_skill` của model), `pai-skills` trên bus cho mọi thứ
   khác, với giờ yên lặng, ngân sách và thời gian chờ của nó.
 - **Bước** (`pai_skills::task::TaskStep::run_step`): `run = "..."` viết
   đúng như vậy, một mình trong bảng `[[do]]`, một bước mỗi kỹ năng (một kỹ
@@ -5320,12 +5322,12 @@ run = "scripts/main.py"
   tắt, tạm dừng hay đã gỡ, một lần một lúc mỗi kỹ năng, 20 lần mỗi kỹ năng
   và 100 lần tổng trong 24 giờ.
 - **Bàn giao**: dòng của task với `"op": "skill_run"` (`task::HandOver::line`),
-  trên socket của lamp-tasks, chờ tối đa 60 s (`task::RUN_STEP_MOST`).
+  trên socket của pai-tasks, chờ tối đa 60 s (`task::RUN_STEP_MOST`).
   Nó không bao giờ được tính là một bàn giao đang chạy (`HANDING`), nên
-  không chờ sau task của agent, cũng không giữ task đó lại; lamp-tasks chạy
+  không chờ sau task của agent, cũng không giữ task đó lại; pai-tasks chạy
   một bước `run` một lúc, bên cạnh task của agent
   ([tasks_vi.md](tasks_vi.md), "Bước `run` của một kỹ năng").
-- **Thành công**: script thoát với mã 0 trong vòng 30 s, và lamp-control đã
+- **Thành công**: script thoát với mã 0 trong vòng 30 s, và pai-control đã
   nói trọn ít nhất một dòng `lamp.say` của lần chạy (`{"ok":true,"said":N}`).
   Một script không chờ câu nói của nó (`wait=True`) mà thoát ngay có thể bị
   bỏ câu nói cùng kết nối, và khi đó là thất bại.
@@ -5336,49 +5338,49 @@ run = "scripts/main.py"
   (`task::run_failed_line`), ở mức ưu tiên nói của kỹ năng; nếu do một
   trigger khởi động, đèn không nói gì. Nhật ký luôn ghi lý do, không bao
   giờ ghi đầu ra của script.
-- **`net`**: được cấp chỉ bởi quyền, không hỏi gì (#8180; `LAMP_TASK_NET`
+- **`net`**: được cấp chỉ bởi quyền, không hỏi gì (#8180; `PAI_TASK_NET`
   bật): socket egress riêng của lần chạy, chỉ web công khai trên cổng 80 và
   443, qua `HTTPS_PROXY` (`127.0.0.1:3128`) trong hàng rào của nó
   ([tasks_vi.md](tasks_vi.md), "Bước `run` của một kỹ năng").
 - **Không được cấp**: khóa (`secrets`): kỹ năng cần khóa dùng `do.task`;
-  lamp-tasks từ chối bước `run` của kỹ năng đó, bằng lời.
+  pai-tasks từ chối bước `run` của kỹ năng đó, bằng lời.
 - **Giới hạn riêng**: script chạy với giới hạn bộ nhớ (768 MiB không gian
   địa chỉ), thời gian CPU (30 s) và độ nice (10) cho mỗi tiến trình, và tối
   đa 64 tiến trình và luồng cho cả lần chạy (#8180), không bao giờ dùng cả
-  ngân sách của lamp-tasks; tổng thật là cgroup riêng của nó: 512M bộ nhớ,
+  ngân sách của pai-tasks; tổng thật là cgroup riêng của nó: 512M bộ nhớ,
   không swap, một nhân và 72 task cho cả lần chạy, trong cgroup được ủy quyền
-  của lamp-tasks.service ([tasks_vi.md](tasks_vi.md), "Cgroup riêng"); trên
+  của pai-tasks.service ([tasks_vi.md](tasks_vi.md), "Cgroup riêng"); trên
   đèn không có cgroup đó thì bị từ chối, không bao giờ chạy thiếu tổng đó.
   Lần chạy thử lúc tạo có cùng hàng rào, giới hạn và cgroup.
 - **Thời gian** (từng chặng, từ trigger đến script): luồng của lần kích
   hoạt tạo luồng bàn giao; thư mục được băm (vài file của kỹ năng); hỏi
-  lamp-control lời đồng ý (một dòng socket cục bộ); ghi sổ; một dòng tới
-  lamp-tasks; tạo token (một dòng socket cục bộ tới lamp-control); dựng
+  pai-control lời đồng ý (một dòng socket cục bộ); ghi sổ; một dòng tới
+  pai-tasks; tạo token (một dòng socket cục bộ tới pai-control); dựng
   hàng rào (`unshare`, vài mount) và khởi động `python3`. Không agent, không
-  Harness. Nhật ký của lamp-tasks ghi cả chặng bàn giao đến lúc script bắt
+  Harness. Nhật ký của pai-tasks ghi cả chặng bàn giao đến lúc script bắt
   đầu (`skill run RUN: hand-over to script start N ms`). Ở mức unit, với hàng rào thay thế, cả lần chạy một
   script mất vài chục mili giây (`skill_run::tests`); trên đèn, mục tiêu là
   vài giây từ trigger đến tiếng đầu tiên, chưa đo.
 
-### Kỹ năng tự tạo được nới lỏng (`LAMP_MADE_SKILL_LOOSE=on`, bật trong sản phẩm)
+### Kỹ năng tự tạo được nới lỏng (`PAI_MADE_SKILL_LOOSE=on`, bật trong sản phẩm)
 
 Kỹ năng tạo tại đây, bằng giọng nói hay trong ứng dụng, là của chính người
-dùng, nên với `LAMP_MADE_SKILL_LOOSE=on` các kiểm tra của nó được nới lỏng
+dùng, nên với `PAI_MADE_SKILL_LOOSE=on` các kiểm tra của nó được nới lỏng
 (yêu cầu của chủ sở hữu trên Queue, #6059, 11/11; người xây dựng đầu tiên
 đồng ý ở đó lúc 22:44, với hai điều chỉnh: `[rest]` được giữ, và việc gửi,
-camera và micro luôn được nêu đúng tên). Tắt nếu không đặt; bật trong `lamp-voice.service`, `lamp-skills.service`
-và `lamp-skills-manage@.service` của sản phẩm, mỗi unit một lần.
-`lamp-voice` đọc nó (và chuyển đúng `on` cho worker `provider` và `second`,
-nơi tạo kỹ năng), và trình quản lý của `lamp-skills` đọc nó qua
+camera và micro luôn được nêu đúng tên). Tắt nếu không đặt; bật trong `pai-voice.service`, `pai-skills.service`
+và `pai-skills-manage@.service` của sản phẩm, mỗi unit một lần.
+`pai-voice` đọc nó (và chuyển đúng `on` cho worker `provider` và `second`,
+nơi tạo kỹ năng), và trình quản lý của `pai-skills` đọc nó qua
 `made_skill::capped` khi bật một kỹ năng tự tạo. Hãy đặt nó giống nhau trong
-`lamp-voice` và các unit của `lamp-skills` (kể cả `lamp-skills-manage@`): chỉ
+`pai-voice` và các unit của `pai-skills` (kể cả `pai-skills-manage@`): chỉ
 bật trong giọng nói thì câu nói tự tạo có cooldown dưới một giờ bị từ chối
 khi cài. Chỉ kỹ năng tạo tại đây (`made_skill::keep_asked`) được nới: kỹ năng
 thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguyên kiểm tra.
 
-1. **Sửa, không từ chối** (`made_skill::loosened`). Khi `lamp-skills pack`
+1. **Sửa, không từ chối** (`made_skill::loosened`). Khi `pai-skills pack`
    từ chối, trước mọi lần sửa, từng phần có thể bỏ được thử bỏ ra, mỗi lần
-   kiểm bằng `lamp-skills pack` thật (một khóa của loại bước, một loại của
+   kiểm bằng `pai-skills pack` thật (một khóa của loại bước, một loại của
    bước có nhiều loại, rồi cả một bước `[[do]]`; không bao giờ bước cuối
    cùng, một lần đọc hay một lần ghi). Không bao giờ một khóa của trigger:
    trigger bị kiểm tra từ chối thì vẫn bị từ chối. Không bao giờ một khóa
@@ -5456,7 +5458,7 @@ thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguy
    12/11 15:06: một kỹ năng tự tạo "tắt đèn khi tôi rời bàn" chạy, và một
    phút sau bốn kỹ năng tự tạo khác bị từ chối, "its wellbeing group ran
    lately"). Kỹ năng tạo trước công tắc mang các giới hạn đèn khi đó viết
-   cho mọi lần tạo; `lamp-skills` (chương trình đang chạy, mỗi lần nạp thư
+   cho mọi lần tạo; `pai-skills` (chương trình đang chạy, mỗi lần nạp thư
    mục kỹ năng) bỏ qua hai giới hạn khi nạp, không bao giờ ghi lên đĩa, nên
    các tệp, SHA-256 của gói trong `.package.json` và lời đồng ý cho task
    theo SHA-256 của thư mục (`task::folder_sha256`) giữ như lúc cài:
@@ -5476,8 +5478,8 @@ thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguy
    này) và không có `added: file`, `written: app` hay `limits: asked`, và
    `.package.json` không phải của Store. Kỹ năng core, Store, add-on, được
    đẩy, thêm từ tệp hay đặt từ thư mục giữ mọi giới hạn. Mỗi kỹ năng một
-   dòng, một lần mỗi lần chạy: `lamp-skills: light-off: made here,
-   LAMP_MADE_SKILL_LOOSE=on: the lamp's old [budget] group "wellbeing"
+   dòng, một lần mỗi lần chạy: `pai-skills: light-off: made here,
+   PAI_MADE_SKILL_LOOSE=on: the lamp's old [budget] group "wellbeing"
    per_hour = 1 and most_a_day = 3 ignored, its files as they are`.
 
    Lần tạo mà yêu cầu có xin giới hạn (`made_skill::limits_asked`, "not
@@ -5486,20 +5488,20 @@ thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguy
    (`made_skill::LIMITS_ASKED`, P2 của Reviewer-lead trên #6600); dòng
    `limits` do mô hình viết bị bỏ, như dòng `made`. Khi công tắc bật, giới
    hạn của nó là giá trị mặc định của đèn nếu yêu cầu không nêu số, nên
-   `lamp-skills` giữ tất cả khi nạp: kỹ năng tạo với "not too often" vẫn
+   `pai-skills` giữ tất cả khi nạp: kỹ năng tạo với "not too often" vẫn
    chạy tối đa một lần mỗi giờ và 3 lần mỗi ngày. Việc chia sẻ của
-   `lamp-cloud` giữ dòng này: trên đèn khác kỹ năng không có `made: here`
+   `pai-cloud` giữ dòng này: trên đèn khác kỹ năng không có `made: here`
    nên không bỏ gì. Giới hạn xin đúng bằng các giá trị đó của kỹ năng tạo
    trước khi có dòng này cũng bị bỏ: tệp không phân biệt được với giá trị
    của đèn. Tắt thì không bỏ gì. Test:
    `tests::loosened_a_made_skill_sheds_the_lamps_old_limits_as_it_loads`
-   (lamp-skills) và
+   (pai-skills) và
    `made_skill::tests::loosened_a_make_with_limits_asked_is_marked_limits_asked`
-   (lamp-voice).
+   (pai-voice).
 
 Không đổi khi bật: lời đọc lại của một lần ghi và lời đồng ý nói ra cho
 SHA-256 nội dung của nó; việc gửi, tối đa 50 mỗi kỹ năng và 200 cho mọi kỹ năng
-một ngày, 5 mỗi kỹ năng một giờ (`lamp-services`, không đọc công tắc này); các từ chối vì riêng tư;
+một ngày, 5 mỗi kỹ năng một giờ (`pai-services`, không đọc công tắc này); các từ chối vì riêng tư;
 quyền mã và lời đồng ý của #6071.
 
 Test: `made_skill::tests::loosened_*` (bốn thay đổi, bật và tắt,
@@ -5510,25 +5512,25 @@ lần tạo trên lamp-9adf: `loosened_a_silent_made_skill_keeps_the_cooldown_it
 `a_repeat_is_read_from_the_requests_words`,
 `loosened_a_held_state_with_no_rearm_runs_once_each_time_it_holds` và
 `loosened_a_silent_touch_skill_has_no_minute_floor`), và với
-`lamp-skills` thật `made::loosened_a_key_the_check_refuses_is_left_out_and_told`,
+`pai-skills` thật `made::loosened_a_key_the_check_refuses_is_left_out_and_told`,
 `made::loosened_a_step_the_check_refuses_is_left_out_and_nothing_left_is_refused`
 và `made::loosened_a_trigger_the_check_refuses_is_never_loosened`.
 
 ### Ai sở hữu tệp của một kỹ năng tự tạo, và việc gỡ nó (#8505)
 
-Mọi kỹ năng do trình trợ giúp quản lý của root (`lamp-skills asked`) bật
+Mọi kỹ năng do trình trợ giúp quản lý của root (`pai-skills asked`) bật
 lên (tự tạo bằng giọng nói hay trong ứng dụng, từ Store, được đẩy lên) đều
 là của root, thư mục 0755 và tệp 0644, như chính thư mục kỹ năng: các phần
-chạy dưới `lampos` đọc chúng và không bao giờ ghi.
+chạy dưới `pai` đọc chúng và không bao giờ ghi.
 
-- **`lamp-skills remove` không bao giờ đổi tên sang một bên một thư mục mà
+- **`pai-skills remove` không bao giờ đổi tên sang một bên một thư mục mà
   nó không xóa được trọn vẹn.** Mỗi thư mục trong cây (không theo liên kết
   nào) phải đọc, ghi và duyệt được bằng chính người dùng và quyền của lần
   chạy đó (`package::undeletable`); nếu không, nó từ chối trước khi di
   chuyển hay lấy lại bất cứ gì: `not removed: NAME: PATH: …: this user
   can't delete its files, so nothing is moved`. Trước đây, trên thư mục kỹ
-  năng mà `lampos` ghi được của lamp-06c1 (row-8469, 24/11), lệnh gỡ chạy
-  dưới `lampos` đổi tên kỹ năng tự tạo thành `.removed-NAME-PID` rồi không
+  năng mà `pai` ghi được của lamp-06c1 (row-8469, 24/11), lệnh gỡ chạy
+  dưới `pai` đổi tên kỹ năng tự tạo thành `.removed-NAME-PID` rồi không
   xóa được tệp của nó (EACCES), và thư mục còn lại. Kỹ năng tự tạo được gỡ
   qua trình trợ giúp quản lý (trang kỹ năng của ứng dụng, hoặc bằng giọng
   nói), hoặc dưới root.
@@ -5538,7 +5540,7 @@ chạy dưới `lampos` đọc chúng và không bao giờ ghi.
   ngay trong thư mục kỹ năng có tên đúng `.install-NAME-PID` hoặc
   `.removed-NAME-PID` (tên kỹ năng và 1 đến 10 chữ số), không bao giờ là
   liên kết, tệp hay tên khác, không theo liên kết nào. Nó ghi một dòng
-  journal, `lamp-skills: asked: deleted N folders an unfinished install or
+  journal, `pai-skills: asked: deleted N folders an unfinished install or
   remove left in DIR: NAMES`, và không ghi gì khi không có. Những thư mục
   đã có trên đèn (của row-8469 trên lamp-06c1) bị xóa ở yêu cầu đầu tiên
   gửi tới trình trợ giúp sau bản cập nhật.
@@ -5552,10 +5554,10 @@ Test: `a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_asid
 
 Cùng người tạo đó, từ chữ gõ trong ứng dụng; được bật như trên, ngay, không cần
 lời "có" nói thành tiếng (#5977; nút MAKE IT của ứng dụng là lời hỏi). Cần
-`LAMP_MAKE_SKILL=on` và dịch vụ nói (`LAMP_SAY=on`) để nói thành tiếng điều nó
+`PAI_MAKE_SKILL=on` và dịch vụ nói (`PAI_SAY=on`) để nói thành tiếng điều nó
 đã tạo; thiếu một trong hai thì socket của ứng dụng không chạy
 (`crate::app_make`). Không cần phần tasks; khi có
-`LAMP_MAKE_SKILL_AGENT=on` và có phần tasks, một lần tạo mà mô hình của đèn
+`PAI_MAKE_SKILL_AGENT=on` và có phần tasks, một lần tạo mà mô hình của đèn
 không tạo được sẽ được giao cho agent của đèn, như lần tạo bằng giọng nói
 ("Giao cho agent của đèn khi DeepSeek thất bại", "MAKE IT của ứng dụng cũng
 vậy").
@@ -5564,7 +5566,7 @@ Socket được mở một lần khi giọng nói khởi động, cạnh dịch 
 `Says::parked_asks`), trước khi chờ công tắc riêng tư, như dịch vụ nói
 (#3697): tạo kỹ năng không cần micro, nên socket trả lời dù công tắc đóng,
 không đọc được hay mở. Trên đèn của một người thử ngày 11/11, socket chỉ
-được mở sau lúc chờ, và `ready` của `lamp-cloud` bị từ chối suốt ba giờ khi
+được mở sau lúc chờ, và `ready` của `pai-cloud` bị từ chối suốt ba giờ khi
 công tắc không đọc được. Câu của kỹ năng vừa tạo, nếu hỏi lúc micro đóng, bị
 từ chối ngay như mọi câu nói, và kỹ năng vẫn bật.
 
@@ -5583,7 +5585,7 @@ từ chối ngay như mọi câu nói, và kỹ năng vẫn bật.
   đang nói (17:40: bị lời nói cắt, `user_interrupted`) được hỏi lại một lần
   trong thời gian còn lại (`app_make::say_line`); bị bỏ lần nữa thì journal
   ghi là chưa nói được.
-- `{"ready": {}}`: `{"ready": true}` ngay, vì đèn tự tạo; `lamp-cloud` ghi
+- `{"ready": {}}`: `{"ready": true}` ngay, vì đèn tự tạo; `pai-cloud` ghi
   `skills.make` vào `can` chỉ cần có công tắc, nên nút "Make a skill" của ứng
   dụng hiện ngay.
 - Khi đã giữ, kỹ năng được bật ngay qua helper quản lý, như bằng giọng nói,
@@ -5603,12 +5605,12 @@ từ chối ngay như mọi câu nói, và kỹ năng vẫn bật.
   (đang tạo, hoặc đã giữ và đang bật), `on`, hoặc `not_kept` kèm `why` (lời
   rõ ràng của người tạo, "it couldn't be put on: …" khi helper không bật,
   hoặc "it wasn't put on" khi giữ hơn 30 phút mà chưa bật). Lời nhờ còn
-  đang tạo khi `lamp-voice` dừng (khởi động lại hay cập nhật; chưa giữ kỹ
+  đang tạo khi `pai-voice` dừng (khởi động lại hay cập nhật; chưa giữ kỹ
   năng nào và chưa có lý do) được đánh dấu ở lần khởi động sau, trước khi
   socket nhận lời nhờ, là `not_kept` với "the lamp restarted while making
   it; try again" (`app_make::cut_by_restart`, `app_make::RESTARTED`; mục
   B4 của bản rà soát, 16/11: nó hiện `making` mãi): việc tạo chạy trên các
-  luồng của chính `lamp-voice`, nên lúc đó không có gì đang tạo. Lời nhờ
+  luồng của chính `pai-voice`, nên lúc đó không có gì đang tạo. Lời nhờ
   khác có thể bắt đầu ngay. Kỹ năng đã giữ
   có mã riêng, đã được đọc lại tại đèn và đang chờ lời đồng ý bằng lời, là
   `not_kept` kèm `"awaits_yes": true` bên cạnh `why` (#6307, "Tạo từ ứng
@@ -5621,18 +5623,18 @@ Kiểm thử: `app_make::tests`, kể cả `made_here_goes_on_at_once_with_no_as
 ngay, câu nói ra là câu "it's on") và
 `made_here_and_not_put_on_says_why_and_tells_the_app`.
 
-## Bắt đầu khi được nói với đèn (`LAMP_MADE_SKILL_SAID=on`, bật trong sản phẩm)
+## Bắt đầu khi được nói với đèn (`PAI_MADE_SKILL_SAID=on`, bật trong sản phẩm)
 
-Tắt nếu không đặt `LAMP_MADE_SKILL_SAID=on`; bật trong sản phẩm, trong
-lamp-voice và trình quản lý của lamp-skills (#6526, thiết kế của người xây
+Tắt nếu không đặt `PAI_MADE_SKILL_SAID=on`; bật trong sản phẩm, trong
+pai-voice và trình quản lý của pai-skills (#6526, thiết kế của người xây
 dựng đầu tiên). Một kỹ năng tạo tại đây,
 bằng giọng nói hay trong ứng dụng (`made_skill::keep_asked`), có thể bắt đầu
 khi người dùng nói một yêu cầu với đèn, không bao giờ theo chuyện trong
 phòng: "khi tôi đang làm việc hay họp, tôi nói với đèn là tôi bận, và nó
-chuyển sang đỏ". `lamp-voice` đọc nó (và chuyển đúng `on` cho worker
-`provider` và `second`, nơi tạo kỹ năng), và trình quản lý của `lamp-skills`
+chuyển sang đỏ". `pai-voice` đọc nó (và chuyển đúng `on` cho worker
+`provider` và `second`, nơi tạo kỹ năng), và trình quản lý của `pai-skills`
 đọc nó qua `made_skill::written_capped` khi bật kỹ năng: hãy đặt nó giống
-nhau trong `lamp-voice` và `lamp-skills-manage@`, nếu không kỹ năng bị từ
+nhau trong `pai-voice` và `pai-skills-manage@`, nếu không kỹ năng bị từ
 chối khi cài.
 
 1. **Nói cho mô hình tạo kỹ năng** (`make_skill_local`,
@@ -5649,7 +5651,7 @@ chối khi cài.
    nêu điều đó), nên brief dài nhất vẫn trong 2.960 byte. Bất cứ gì khác
    cạnh `[said]` bị từ chối kèm các dòng cho một lần sửa
    (`made_skill::said_asked`), và người dùng nghe "I couldn't make that
-   one." nếu đã hết lượt sửa. Khi `LAMP_MADE_SKILL_ASKS` cũng bật (#10046),
+   one." nếu đã hết lượt sửa. Khi `PAI_MADE_SKILL_ASKS` cũng bật (#10046),
    một `[said]` nằm cạnh chính `asks` khởi động nó, có lời `told` nằm trong
    các `asks` đó (không kể hoa thường và dấu câu), được bỏ ra trước, cả
    bảng hoặc một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ
@@ -5667,7 +5669,7 @@ chối khi cài.
    phòng làm nó bắt đầu; `[permissions]` chỉ có `speak` và `light`; một ghi
    chú `say` trả lại cho mô hình làm câu trả lời của lời gọi (khung cố định,
    rồi `When they use it: WHEN`); và màu là bước thứ hai với `keep = true`,
-   ánh sáng của người dùng, như của Light scenes: lamp-skills đặt nó khi lời
+   ánh sáng của người dùng, như của Light scenes: pai-skills đặt nó khi lời
    gọi chạy và không bao giờ trả lại. `SKILL.md` giữ tên của mô hình, được
    đánh dấu `made: here` cùng người tạo, với mô tả "Use it WHEN, said to
    you, never talk in the room you only overhear; their telling you so is
@@ -5675,7 +5677,7 @@ chối khi cài.
    COLOUR." (`made_skill::SAID_TO_YOU` sau dòng `when`), dòng `when` đứng
    đầu, nên dòng ngắn của `use_skill` vẫn giữ nó. Tên mà một kỹ
    năng trên đèn đã có thì lấy tên trống đầu tiên, như kỹ năng viết.
-3. **Đưa cho giọng nói** như một lựa chọn của `use_skill` (`LAMP_USE_SKILL=on`)
+3. **Đưa cho giọng nói** như một lựa chọn của `use_skill` (`PAI_USE_SKILL=on`)
    qua dòng đó: mô hình giọng nói chọn nó theo một yêu cầu nó đã nghe sau
    tên đèn, cũng như nó chọn các kỹ năng của sản phẩm. Không nghe thêm gì,
    không giữ bản ghi lời nói, không so khớp cụm từ trên âm thanh trong phòng.
@@ -5757,7 +5759,7 @@ chối khi cài.
    phiền của đèn (không nhắc nhở bằng lời, không đọc to lời nhắc, hẹn giờ
    vẫn reo) cho đến khi người dùng nói "I'm free" hoặc hết giới hạn 2 giờ họ
    có thể đổi, hôm nay chưa có chế độ nào để đặt: quy tắc `[quiet]` của người
-   dùng (`LAMP_MEMORY_RULES`) chỉ mô hình đặt, không có giới hạn và không giữ
+   dùng (`PAI_MEMORY_RULES`) chỉ mô hình đặt, không có giới hạn và không giữ
    lời nhắc nào. Nó sẽ gắn vào ở `TODO(#6526)` trên `Said::toml` khi người
    xây dựng đầu tiên quyết định chế độ đó nằm ở đâu; đến lúc đó kỹ năng chỉ
    đặt ánh sáng và lời nói lại không hứa gì thêm.
@@ -5775,12 +5777,12 @@ Kiểm thử: `made_skill::tests::with_its_switch_off_a_said_start_is_refused_as
 `make_skill_local::tests::a_said_start_is_told_to_the_maker_only_with_its_switch`;
 `use_skill::tests::a_said_start_is_told_as_called_on_a_plain_statement_only_with_its_switch`;
 và `made::a_said_start_passes_the_real_checker_and_loads_as_a_function_with_its_when_line`
-của lamp-skills.
+của pai-skills.
 
-## Bắt đầu bằng chính lời của người dùng (`LAMP_MADE_SKILL_ASKS=on`, bật trong sản phẩm)
+## Bắt đầu bằng chính lời của người dùng (`PAI_MADE_SKILL_ASKS=on`, bật trong sản phẩm)
 
-Tắt nếu không đặt `LAMP_MADE_SKILL_ASKS=on`, bật trong sản phẩm, ở lamp-voice,
-lamp-skills, helper quản lý của nó, lamp-cloud, lamp-control và lamp-tasks (#7233; lamp-tasks cho bước kiểm tra pack của agent, #7245;
+Tắt nếu không đặt `PAI_MADE_SKILL_ASKS=on`, bật trong sản phẩm, ở pai-voice,
+pai-skills, helper quản lý của nó, pai-cloud, pai-control và pai-tasks (#7233; pai-tasks cho bước kiểm tra pack của agent, #7245;
 chủ đèn, 16/11: "Every task must be doable; no 'couldn't' here"). Một kỹ năng tạo tại đây, bằng giọng nói hay trong app, có thể được
 bắt đầu bằng những từ người dùng đặt cho nó, với bất kỳ bước nào một kỹ
 năng tự tạo có: một lần ghi cố định (`do.write`, gửi Gmail), một `do.task`
@@ -5797,7 +5799,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    trên. Prompt nói kỹ năng chưa nghe được lời trong phòng "other than the
    words the person names to start it", và luật dịch vụ của agent cũng nhắc
    đến chúng. Brief nói "one [trigger] as listed, or asks as above". Khi
-   `LAMP_MADE_SKILL_SAID=on` cũng bật, cả hai kiểu bắt đầu đều được nói:
+   `PAI_MADE_SKILL_SAID=on` cũng bật, cả hai kiểu bắt đầu đều được nói:
    luật `[said]`, rồi luật này; prompt nói kỹ năng chưa nghe được lời trong
    phòng "other than a request told to the lamp (a [said] start) or the
    words the person names to start it (asks), both below", và brief nói
@@ -5805,7 +5807,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    nhất với mọi switch bật vẫn trong 2.960 byte.
 2. **Cap giữ** (`made_skill::made_asks`, trong `held`): một mảng 1 đến 3
    chuỗi, mỗi chuỗi tối đa 60 ký tự, 2 đến 8 từ gồm chữ, số và dấu nháy
-   đơn, cách nhau một dấu cách (như lamp-skills nhận asks của mọi kỹ năng),
+   đơn, cách nhau một dấu cách (như pai-skills nhận asks của mọi kỹ năng),
    không bị `skill_named::ask_refused` từ chối, **không cụm nào có các từ
    của riêng nó đều là câu trả lời ngắn** (`skill_named::made_ask_refused`,
    `ANSWER_WORDS`: yes, yeah, yep, ok, okay, sure, alright, no, nope, fine,
@@ -5852,7 +5854,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    ("party", "dance mode" → "party time", "dance mode"). Chỉ viết lại đúng
    dòng `asks = [...]` khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó chỉ
    khác `asks`. Hai đến tám từ vẫn là luật của mọi kỹ năng
-   (`MADE_ASK_WORDS`, của lamp-skills); trước đây một từ bị từ chối, sửa
+   (`MADE_ASK_WORDS`, của pai-skills); trước đây một từ bị từ chối, sửa
    rồi giao cho agent, agent bỏ hoặc đổi từ đó. Kỹ năng được giữ,
    `asks_heard` cho cụm đó qua, và lời đọc lại nêu đúng cụm: "When you say
    “party time”, ...". Nhật ký `a made skill tidied: its asks [...] kept
@@ -5925,14 +5927,14 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    bằng "go pebble", lời họ chưa từng nói): trong cùng request, một lời
    gọi `make_skill` sau đó (cả một thay đổi,
    `make_skill_local::makes_a_skill`) sau câu nói thẳng đó không tạo gì
-   và nhận đúng câu trả lời ấy, từng chữ, ghi journal là `lamp-voice
+   và nhận đúng câu trả lời ấy, từng chữ, ghi journal là `pai-voice
    second: request <n> chat round <r>: <tool> not run: a make in this
    request was refused for the person's own words for its start: told
    the same`, `<tool>` là tên của tool được gọi, một lần tạo
    (`make_skill`) hoặc một thay đổi được đọc như lần tạo, để lần sau họ chọn cách khởi động mới bằng lời của chính
    họ; không có "I'll make it now" mở đầu. Request kế tiếp tạo như cũ.
    Khi request đó kết thúc, những gì đèn nói sau câu nói thẳng được ghi
-   journal: `lamp-voice second: request <n>: a make was refused for the
+   journal: `pai-voice second: request <n>: a make was refused for the
    person's own words for its start; said after it: "<lời>"`.
    **Một cụm bị từ chối chỉ
    là một phần của cụm dài hơn người dùng đã nói** ("hello there" từ
@@ -5980,7 +5982,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    Model tạo kỹ năng được cho xem đúng dạng (`asks = ["apple file"]` là
    dòng đầu tiên của file, rồi `kind`, `version`, rồi `[permissions]`). Một
    `asks` nó vẫn viết dưới một bảng (trên lamp-c0a4, 18/11, OpenClaw viết
-   nó sau `[permissions]` và `lamp-skills` từ chối kỹ năng vì "unknown
+   nó sau `[permissions]` và `pai-skills` từ chối kỹ năng vì "unknown
    field") được nhấc lên dòng đầu tiên của file trước bước kiểm tra
    (`made_skill::asks_lifted`, một dòng journal), chỉ khi phần đầu chưa có
    và kỹ năng vẫn đọc như cũ với asks ở đầu; nếu không thì trả lại nguyên
@@ -6001,7 +6003,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    nghe "I couldn't make that one. Try asking for one thing…"): "I couldn't
    make that: the words “take a photo” would start both test note and
    another skill, photo booth, so neither would start; say other words for
-   test note.", chỉ khi công tắc `LAMP_MAKE_NO_ASKS` bật (P3 1 của Heron
+   test note.", chỉ khi công tắc `PAI_MAKE_NO_ASKS` bật (P3 1 của Heron
    trên #7836: khi tắt, người dùng nghe như trước). Khi bật, một
    cụm trùng với kỹ năng chính người dùng tạo thì thay thế nó (xem "Không
    hỏi gì").
@@ -6011,7 +6013,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    Cạnh một trigger: "..., or when you say “...”, it ...". Một lần ghi vẫn
    giữ phần đọc lại và lời đồng ý bằng giọng của chủ đèn cho đúng nội dung
    (`skill_write_yes`), như mọi lần ghi tự tạo.
-5. **lamp-skills nạp** (`pai_skills::started_by_words`): kỹ năng tạo
+5. **pai-skills nạp** (`pai_skills::started_by_words`): kỹ năng tạo
    trên chính đèn này (`made_on_the_lamp`: installable, không phải đẩy lên,
    thẻ có `made: here` và không có `added: file` hay `written: app`, khi
    đã cài thì bản ghi package không phải từ Store) có `asks`, không tool và
@@ -6023,12 +6025,12 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    rỗng (`"tech-news": []`, `Skill::made_here`), để nói tên nó là bắt đầu
    nó (mục 6); kỹ năng đã tắt (`enabled = false`) không được liệt kê.
    Tắt: bị từ chối như trước và `tools.json` giữ nguyên từng byte.
-6. **Bắt đầu bằng lời** (`skill_named`, `LAMP_SKILL_NAMED=on`, đường thứ
+6. **Bắt đầu bằng lời** (`skill_named`, `PAI_SKILL_NAMED=on`, đường thứ
    hai): một câu nghe được là một trong các asks của kỹ năng tự tạo, nói
    đơn giản, được so như asks của kỹ năng Store, tạo lời gọi vòng 1 trong
    code `make_skill` với `run` = tên kỹ năng (`skill_named::MADE`), tức là
    chạy ngay bằng giọng nói (`made_run`): chỉ của chủ đèn (với
-   `LAMP_PRIVATE_ROOM` thì ai nói cũng là chủ; không thêm cổng nhận diện),
+   `PAI_PRIVATE_ROOM` thì ai nói cũng là chủ; không thêm cổng nhận diện),
    lần ghi chỉ theo lời đồng ý đã giữ, một lần mỗi lượt chạy, trong giới hạn
    của ngày, task giữ lời đồng ý, token một lần chạy và grant. Tên kỹ năng
    cũng bắt đầu nó theo cùng cách so ("tech news", "run tech news" cho
@@ -6061,7 +6063,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    (`skill_named::names_made`: "Which one do you want me to delete, tech
    news or the weather?"), hoặc lượt của đèn nói lời đó đã chạy một lời
    gọi `make_skill` được giữ trong lịch sử (xoá, tắt hay bật,
-   `LAMP_HISTORY_KEEPS_CALLS`). Số nhiều hay không ("Daily briefs.") thì
+   `PAI_HISTORY_KEEPS_CALLS`). Số nhiều hay không ("Daily briefs.") thì
    câu vẫn là câu trả lời (HOLD của Heron và Twelve trên #7916). Mối gắn
    này là cấu trúc, theo các kỹ năng đèn có và các lời gọi nó đã chạy:
    không từ nào của câu hỏi được so để đoán nó hỏi gì, việc đó vẫn do
@@ -6093,7 +6095,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    nearest: name, 1 word(s) off"), không có từ nào của câu và không có tên
    kỹ năng; các từ được đọc là các từ sau tên đèn, như bộ so khớp đọc.
    Một lần chạy tự nói lời của nó
-   (`says` của lamp-skills, `made_run::speaks_itself`) kết thúc lượt ở đó,
+   (`says` của pai-skills, `made_run::speaks_itself`) kết thúc lượt ở đó,
    không có vòng 2 và không có câu nào của riêng đèn, nên câu say của kỹ
    năng, ở mức ưu tiên 8, là điều đầu tiên được nghe, khoảng một giây sau
    khi người dùng ngừng nói (lamp-9adf, 16/11 15:36: "Moon time is running
@@ -6109,18 +6111,18 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    không nêu tên kỹ năng cho người khác; P2 của sim-2 trên #7249): với câu
    của người khác thì không báo gì và không nêu tên kỹ năng nào. Hai kỹ năng
    Store cùng một cụm vẫn như trước.
-7. **`SKILL.md` tải lên** (`upload_agent::files`, `LAMP_UPLOAD_TO_AGENT`):
+7. **`SKILL.md` tải lên** (`upload_agent::files`, `PAI_UPLOAD_TO_AGENT`):
    các trigger phrase của nó cũng là `asks = [...]` của tool
-   (`upload_agent::asks_of`), nên `LAMP_SKILL_NAMED` gọi tool trong code khi
+   (`upload_agent::asks_of`), nên `PAI_SKILL_NAMED` gọi tool trong code khi
    nghe thấy một cụm, như kỹ năng Store. Cap (`upload_agent::capped_with`)
    chỉ nhận chúng khi viết đúng như vậy, và chỉ khi có switch. `SKILL.md`
-   trần khi `LAMP_UPLOAD_TO_AGENT` tắt (kỹ năng viết sẵn,
+   trần khi `PAI_UPLOAD_TO_AGENT` tắt (kỹ năng viết sẵn,
    `upload_skill::written_with`) cũng nhận chúng như vậy, tối đa 8. Mỗi
    cụm qua cùng bước kiểm tra như của kỹ năng tự tạo
    (`upload_agent::asks_checked`) và kiểm tra trùng
    (`made_skill::ask_taken`); cụm bị từ chối bị bỏ ra và app được báo cụm
    nào, vì sao, trong `kept.asks_left_out = [{phrase, why}]`
-   (`upload_skill::take_telling`), phần còn lại vẫn được cài. `lamp-cloud`
+   (`upload_skill::take_telling`), phần còn lại vẫn được cài. `pai-cloud`
    chép `asks_left_out` vào câu trả lời cho app chỉ khi nó là một danh
    sách, như chép `secrets` ([cloud.md](../cloud.md), "A skill added from a
    file"). `skill.toml` riêng của file tải lên có `asks` cũng qua cùng bước
@@ -6129,9 +6131,9 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    lý do, nêu tên cả hai kỹ năng, vì file là của chính người dùng và được
    giữ nguyên vẹn hoặc không giữ gì.
 
-Đặt giống nhau trong `lamp-voice` (truyền đúng `on` cho worker `provider`
-và `second`), `lamp-skills`, `lamp-skills-manage@`, `lamp-cloud` (nạp trong
-tiến trình, `load_each`) và `lamp-control` (task yes của nó nạp kỹ năng):
+Đặt giống nhau trong `pai-voice` (truyền đúng `on` cho worker `provider`
+và `second`), `pai-skills`, `pai-skills-manage@`, `pai-cloud` (nạp trong
+tiến trình, `load_each`) và `pai-control` (task yes của nó nạp kỹ năng):
 nếu không, kỹ năng tự tạo có asks bị từ chối khi cài, không được nạp, hoặc
 hiện là chưa nạp. Tắt: `asks` của kỹ năng tự tạo bị dọn đi hoặc từ chối
 (`made_skill::MADE_ASKS`), prompt, brief, `skill.toml` của file tải lên và
@@ -6139,7 +6141,7 @@ hiện là chưa nạp. Tắt: `asks` của kỹ năng tự tạo bị dọn đi
 
 ## Tạo kỹ năng bám theo lời đã nghe (luôn bật)
 
-Luôn bật từ 11/12/2026, khi công tắc của nó, `LAMP_MADE_UNRELATED_REFUSED`,
+Luôn bật từ 11/12/2026, khi công tắc của nó, `PAI_MADE_UNRELATED_REFUSED`,
 bị bỏ (chủ sản phẩm: tính năng ra mắt ở trạng thái bật; #7621: trên c0a4 câu "every day at four fifteen in the morning,
 look up the title of the example dot com web page and tell me what it says"
 lại thành `moon-time`, một câu nói khi nghe "moon time", và thành
@@ -6182,7 +6184,7 @@ ngôn ngữ khác bước kiểm tra được bỏ qua và ghi nhật ký.
 ## Xác nhận thay đổi kỹ năng (#10529)
 
 Khi có xung đột hoặc yêu cầu xóa chưa rõ, đèn hỏi lại theo quy trình
-thông thường. Cấu hình cũ `LAMP_MAKE_NO_ASKS` không bỏ qua bước này.
+thông thường. Cấu hình cũ `PAI_MAKE_NO_ASKS` không bỏ qua bước này.
 Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử lý trước đây.
 
 - **Tạo xong, bật, một câu.** Một lần tạo bằng giọng nói, thường hay có code
@@ -6192,7 +6194,7 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   'remove it' to undo." (câu của một việc theo dõi, khi tác vụ của nó được
   giữ, thì được bảo nói nguyên văn, xem bên dưới). Code được bật theo SHA-256 của đúng gói đó
   (`make_skill_local::code_on_at_once`; từ #8180 không giữ lời đồng ý nào,
-  lamp-control cấp các quyền mà kỹ năng tự tạo khai báo), bất kể quyền nào.
+  pai-control cấp các quyền mà kỹ năng tự tạo khai báo), bất kể quyền nào.
   Một tác vụ cho agent của đèn, thứ mà quy tắc của #8180 để ra ngoài
   (`made_skill::code_goes_on_at_once`), được bật bằng chính đường của lời
   đồng ý, lời đồng ý cho tác vụ được giữ cho đúng các quyền của nó, có `net`
@@ -6215,14 +6217,14 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
   `a_watchs_line_on_at_once_is_said_word_for_word`,
   `an_agent_task_put_back_keeps_its_tasks_yes_again`. Tất cả chỉ khi
-  `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
+  `PAI_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
   giữ như lời đồng ý bằng giọng nói trước đây (`services::owners_yes_of`);
   lần tạo code của người khác được giữ nhưng không bật, và nói rõ lý do. Giới
-  hạn, bước kiểm tra gói, các quyền, `LAMP_TASK_NET` và namespace chạy không
+  hạn, bước kiểm tra gói, các quyền, `PAI_TASK_NET` và namespace chạy không
   đổi. MAKE IT trong app cũng vậy, yêu cầu từ app là của chủ đèn. Kỹ năng có
   gửi đi (một lần ghi, hoặc code nhắn tin tới điện thoại) vẫn đọc lại và chờ
-  đồng ý, vì `lamp-services` gửi theo lời đồng ý đó. Kỹ năng của agent
-  (`LAMP_MAKE_NO_CANNOT`) được bật ngay và vẫn đọc lại tác vụ trước lần chạy
+  đồng ý, vì `pai-services` gửi theo lời đồng ý đó. Kỹ năng của agent
+  (`PAI_MAKE_NO_CANNOT`) được bật ngay và vẫn đọc lại tác vụ trước lần chạy
   đầu.
 - **Trùng thì thay thế, khi chủ đèn yêu cầu.** Một lần tạo bằng giọng nói
   không có code, trùng với kỹ năng trên đèn làm cùng một việc
@@ -6242,7 +6244,7 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   `a_make_that_duplicates_one_replaces_only_that_one`. Sau đó, chỉ khi
   chính chủ đèn
   yêu cầu (như lần tạo code, `services::owners_yes_of`; P1 của Twelve trên
-  #7783), từng kỹ năng trùng đang bật (đọc tệp `off` của lamp-skills; kỹ
+  #7783), từng kỹ năng trùng đang bật (đọc tệp `off` của pai-skills; kỹ
   năng đã tắt thì để nguyên, và không đọc được tệp thì không thay thế gì)
   được tắt qua `{"off": NAME}` của trình quản lý, như công tắc trong app,
   không bao giờ bị xóa: "Made evening dim and replaced your old rest glow.
@@ -6268,7 +6270,7 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   trên: "Made coin flip and replaced your old flip a coin. Say 'keep the
   old one' to undo." Lần tạo của người khác bị từ chối với cùng lý do và
   không giữ lại gì (`made_skill::forget_unput`); lần tạo mà kỹ năng cũ
-  không tắt được (không đọc được tệp `off` của lamp-skills, hoặc trình
+  không tắt được (không đọc được tệp `off` của pai-skills, hoặc trình
   quản lý từ chối, những kỹ năng đã tắt trước đó được bật lại) cũng vậy,
   không bao giờ bật bên cạnh nó (P3 2 của Heron trên #7836). Bật không
   được thì chúng được bật lại.
@@ -6292,7 +6294,7 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   lại các kỹ năng cũ, rồi xóa kỹ năng mới và cũng cất riêng nó; một lần xóa
   trong vòng 7 ngày thì được đưa lại vào chỉ mục và bật (`{"made": NAME,
   "on": true}`). Kỹ năng có code riêng được đưa lại thì chỉ bật bằng chính
-  đường của lời đồng ý khi `LAMP_MADE_SCRIPTS=on`; khi tắt thì nó được đưa
+  đường của lời đồng ý khi `PAI_MADE_SCRIPTS=on`; khi tắt thì nó được đưa
   lại nhưng vẫn tắt, và nói rõ lý do. Bản ghi của một lần thay thế vẫn còn
   sau khi kỹ năng mới của nó bị xóa.
 - **Kỹ năng đã xóa được xin lại theo tên là hoàn tác, không bao giờ là một
@@ -6303,7 +6305,7 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   (`make_no_asks::UNDO_RESTORE_TOLD`); một câu có xin điều đó hay không là
   do mô hình phán đoán. Tên đưa cho `undo` được so với mọi kỹ năng mà các
   bản ghi nêu, như tên của một lần xóa (`made_remove::named_alone`: gần
-  theo cách viết, khi `LAMP_MADE_SKILL_OFF_SAID` bật thì không bao giờ là
+  theo cách viết, khi `PAI_MADE_SKILL_OFF_SAID` bật thì không bao giờ là
   tên có số khác, một tên nằm trong một tên khác được nói đúng như viết
   thì là phần của tên kia), nên "flip a coin" đưa lại flip a coin kể cả
   khi flip a coin 2 bị xóa sau nó: "flip a coin is back on.", với
@@ -6313,8 +6315,8 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   lại water reminder 2): lời của nó đi tới mô hình tạo như mọi lần tạo.
 - **Nơi cất, chính xác.** Mọi bản ghi việc đã làm được giữ 7 ngày, gói của
   kỹ năng đã xóa đi cùng bản ghi của nó; nhiều nhất 50 kỹ năng đã xóa và
-  100 bản ghi tất cả, cũ nhất ra trước, gói đi cùng. `lamp-voice` dọn nó khi
-  khởi động và mỗi giờ sau đó (khi `LAMP_MAKE_SKILL` bật, bất kể công tắc
+  100 bản ghi tất cả, cũ nhất ra trước, gói đi cùng. `pai-voice` dọn nó khi
+  khởi động và mỗi giờ sau đó (khi `PAI_MAKE_SKILL` bật, bất kể công tắc
   này), và ở mỗi lần tạo, xóa hay hoàn tác, nên một gói đi chậm nhất một giờ
   sau 7 ngày của nó; gói không bản ghi nào nhắc tới (do sự cố) bị xóa khi
   dọn. "Quên hết" của chủ đèn xóa toàn bộ `undo.json` và `undo/`, như bản
@@ -6380,18 +6382,18 @@ Dữ liệu hoàn tác vẫn đọc được. Phần dưới mô tả cách xử
   báo cho nó trước đó: nó đã làm theo những lời ấy. Lời giữ cho một chuỗi
   bị bỏ khi dừng, khi đóng quyền riêng tư hoặc khi tắt tiếng.
 
-`lamp-voice` truyền đúng `on` cho worker `provider` và `second`. Khi tắt,
+`pai-voice` truyền đúng `on` cho worker `provider` và `second`. Khi tắt,
 mọi lần tạo và xóa giống hệt từng byte như trước.
 
-#### Việc một kỹ năng trên đèn đã làm thì nó được bật lên (`LAMP_MAKE_CORE_OFFER=on`, bật trong sản phẩm)
+#### Việc một kỹ năng trên đèn đã làm thì nó được bật lên (`PAI_MAKE_CORE_OFFER=on`, bật trong sản phẩm)
 
-Tắt nếu không đặt `LAMP_MAKE_CORE_OFFER=on`; bật trong `lamp-voice` của
+Tắt nếu không đặt `PAI_MAKE_CORE_OFFER=on`; bật trong `pai-voice` của
 sản phẩm (lần bật của luồng tạo kỹ năng, DEFAULT-ON của người xây dựng đầu tiên, 19/11 lúc 21:42 trên #7814; #7747: trên lamp-9adf ba lời nhắc uống nước tạo bằng giọng nói nằm cạnh
 kỹ năng lõi `sip-of-water`, không cái nào có các điều kiện giữ của nó; người
 dùng xin một lời nhắc uống nước tốt hơn và nhận được cái thứ hai, kém hơn).
 Được bật lên, không bao giờ đề nghị (First, 18:41): quy tắc của First ngày
 18/11 trên Queue (#6811), "lời đề nghị thành hành động kèm một câu có cách
-hoàn tác". `lamp-voice` chỉ truyền đúng `on` cho worker `second`
+hoàn tác". `pai-voice` chỉ truyền đúng `on` cho worker `second`
 (`process::second_route_worker_environment`). Khi bật
 (`crate::make_core_offer`):
 
@@ -6437,15 +6439,15 @@ MAKE IT trong app không đổi. Khi tắt, tham số và câu trả lời của
 `the_judge_is_shown_at_most_forty_skills`,
 `the_switch_off_changes_nothing`).
 
-## Gửi kỹ năng tự tạo lên Skills Store (fourteen-P13, `LAMP_SKILLS_SHARE`, bật trong sản phẩm từ 2/11, #4948)
+## Gửi kỹ năng tự tạo lên Skills Store (fourteen-P13, `PAI_SKILLS_SHARE`, bật trong sản phẩm từ 2/11, #4948)
 
-Tắt nếu không đặt `LAMP_SKILLS_SHARE=on` trong unit của `lamp-cloud` (cùng
-trang kỹ năng và `LAMP_CLOUD`); unit `lamp-cloud` của sản phẩm bật nó (#4948). Khi bật,
-`lamp-cloud` nhận ba lệnh từ ứng dụng, không bao giờ bằng giọng nói:
+Tắt nếu không đặt `PAI_SKILLS_SHARE=on` trong unit của `pai-cloud` (cùng
+trang kỹ năng và `PAI_CLOUD`); unit `pai-cloud` của sản phẩm bật nó (#4948). Khi bật,
+`pai-cloud` nhận ba lệnh từ ứng dụng, không bao giờ bằng giọng nói:
 
 - **`skills.share`** (`{"name", "author"?}`): chỉ một kỹ năng tạo trên đèn
   này (`made: here`) và đang bật. Thư mục của nó được chép vào `/tmp` riêng
-  của `lamp-cloud`, bỏ các tệp chấm (`.package.json`) và bỏ dòng
+  của `pai-cloud`, bỏ các tệp chấm (`.package.json`) và bỏ dòng
   `made: here` khỏi `SKILL.md` (trên đèn khác nó không được tạo ở đó), đóng
   gói không ký bằng `pai_skills::package::pack`, rồi xóa bản chép dù thế
   nào. Gói được gửi tới `POST {host}/api/v1/skills/publish` (`file`, và
@@ -6526,12 +6528,12 @@ bằng khóa của Store. Chi tiết, giới hạn và lý do từ chối ở
 
 ## Đếm kỹ năng (#4710, cho báo cáo sức khỏe)
 
-Cho trường `skills` trong báo cáo sức khỏe của `lamp-cloud` (`cloud.md`,
-"Skills, counted"). Không thêm công tắc nào: `lamp-cloud` chỉ đọc khi ba cổng
+Cho trường `skills` trong báo cáo sức khỏe của `pai-cloud` (`cloud.md`,
+"Skills, counted"). Không thêm công tắc nào: `pai-cloud` chỉ đọc khi ba cổng
 của báo cáo đều mở, nên không bao giờ đọc sau khi người dùng nói không. Chỉ
 có số và SHA-256, không bao giờ có tên, lời hay tệp của một kỹ năng.
 
-- **Số lần chạy, trong `lamp-skills`** (`pai_skills::usage`). Có
+- **Số lần chạy, trong `pai-skills`** (`pai_skills::usage`). Có
   `--state-dir` thì mỗi lần chạy được đếm ngay khi bắt đầu theo nguồn của kỹ
   năng: core, Skills Store (theo SHA-256 của gói, từ `installed_from`), tạo
   tại đây theo người tạo ghi trên chính thẻ của nó (`made: here` kèm
@@ -6542,8 +6544,8 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   một vào một biến nguyên tử, không khóa và không ghi tệp. Một luồng riêng
   cộng phần đã đếm vào `DIR/runs.json` tối đa mỗi phút một lần (ghi trọn bên
   cạnh rồi chuyển đè, 0600, giữ khóa `DIR/.runs.lock`, một tệp 0600 do
-  `lamp-skills` tạo lúc khởi động; không bao giờ khóa chính `DIR`, vì sổ
-  hằng ngày `DIR/daily.json` giữ khóa đó suốt thời gian `lamp-skills` chạy),
+  `pai-skills` tạo lúc khởi động; không bao giờ khóa chính `DIR`, vì sổ
+  hằng ngày `DIR/daily.json` giữ khóa đó suốt thời gian `pai-skills` chạy),
   nên khởi động lại mất tối đa một phút số đếm. Một lần ghi chờ khóa tối đa
   4 giây (`package::ASKED_LOCK_WAIT`), nếu không thì đếm lại các lần chạy đó
   ở lần ghi sau. Tệp là tổng cộng dồn: `{"version": 1, "core", "store",
@@ -6556,7 +6558,7 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   SHA-256 dùng để bật nó cũng bao gồm nó; dòng `made` hay `made_by` do mô hình viết
   bị bỏ. Gói chia sẻ được bỏ dấu này cùng `made: here`.
 - **Lời nhờ tạo kỹ năng, bằng giọng nói và từ ứng dụng, trong
-  `lamp-voice`** (`made_counts`). Socket của ứng dụng nhận thêm
+  `pai-voice`** (`made_counts`). Socket của ứng dụng nhận thêm
   `{"counts": {}}` và trả `{"made_by_voice": {"kept", "on", "refused",
   "left_off"}, "made_by_app": {...}}`, là tổng cộng dồn theo người tạo.
   `kept`, `on` và `left_off` (đã giữ mà không bật được, `not_on` của nó;
@@ -6571,7 +6573,7 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   đếm hai lần (chủ sở hữu, 3/11). Lưu trong `counts.json` cạnh các kỹ năng
   tự tạo. Câu trả lời không nêu gói nào:
   người tạo đã nằm trên thẻ. Kiểm thử: `made_counts::tests`.
-- `lamp-cloud` đọc cả hai ở mỗi báo cáo sức khỏe, tính số của từng ngày theo
+- `pai-cloud` đọc cả hai ở mỗi báo cáo sức khỏe, tính số của từng ngày theo
   giờ địa phương của đèn (múi giờ hệ thống, UTC khi không đọc được) từ chênh lệch giữa hai lần đọc, giữ trong trạng thái của báo cáo, và chỉ
   gửi ngày đã kết thúc, ngày cũ nhất chưa được xác nhận; ngày hôm nay không
   bao giờ được gửi, nên hai báo cáo cách nhau 15 phút không để lộ một lần
@@ -6580,17 +6582,17 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   giữa hai báo cáo. Khi đồng hồ chưa được đặt (`clock_synced: false`) thì
   không đếm gì. Một ngày đã được xác nhận không bao giờ được đếm thêm:
   đổi múi giờ về phía tây qua nửa đêm thì số đếm được dồn sang ngày sau.
-- **Khi người dùng nói không** với báo cáo, `lamp-cloud` nhờ trình quản lý
+- **Khi người dùng nói không** với báo cáo, `pai-cloud` nhờ trình quản lý
   (`{"forget_counts": {}}`, của root, sở hữu cả hai tệp) xóa `runs.json` và
   `counts.json`, mỗi tệp dưới khóa của bên ghi nó (`usage::forget` với
   `.runs.lock`, chưa có tệp khóa thì xóa không cần khóa;
   `made_counts::forget` với `.counts.lock`), chờ cả hai khóa tổng cộng tối đa
-  4 giây (`ASKED_LOCK_WAIT`, dưới 5 giây chờ của `lamp-cloud`), quá thì từ
+  4 giây (`ASKED_LOCK_WAIT`, dưới 5 giây chờ của `pai-cloud`), quá thì từ
   chối (`WouldBlock`) và không xóa gì, không bao giờ chờ đến khi systemd giết
-  trình quản lý. `lamp-cloud` hỏi ngay, rồi khi chưa xong thì hỏi lại sau 20
+  trình quản lý. `pai-cloud` hỏi ngay, rồi khi chưa xong thì hỏi lại sau 20
   giây, 40 giây, 80 giây…, gấp đôi mỗi lần, cách nhau tối đa 10 phút
   (`FORGET_MOST`), cho đến khi xong; khởi động lại thì hỏi ngay. Mỗi lần chỉ
-  một yêu cầu, chờ trả lời tối đa 5 giây, nên `lamp-cloud` giữ tối đa một
+  một yêu cầu, chờ trả lời tối đa 5 giây, nên `pai-cloud` giữ tối đa một
   trong bốn kết nối của socket quản lý, và không giữ kết nối nào giữa hai lần
   hỏi (#7967: hỏi mỗi 10 giây làm đầy socket, lệnh chạy kỹ năng của giọng nói
   bị rơi). Khi trình quản lý trả lời được "xong", số đếm được xóa trong vòng
@@ -6601,30 +6603,30 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   `reports::tests::the_forget_holds_one_manage_connection_at_most_and_none_between_asks`.
 
 
-## Thêm kỹ năng từ một tệp (`LAMP_SKILL_UPLOAD=on`, bật trong sản phẩm)
+## Thêm kỹ năng từ một tệp (`PAI_SKILL_UPLOAD=on`, bật trong sản phẩm)
 
 Chủ đèn chọn một tệp trên điện thoại (người xây dựng đầu tiên duyệt trên
 Queue, 3/11 14:33, theo quy tắc của Backend3; `crate::upload_skill`): một
-gói như `lamp-skills pack` tạo ra, hoặc một `SKILL.md` trần. Ứng dụng tải
+gói như `pai-skills pack` tạo ra, hoặc một `SKILL.md` trần. Ứng dụng tải
 nó lên backend, backend gửi `skills.upload.<upload_id>` (16 ký tự hex đầu
-của SHA-256 của tệp) không kèm tệp; `lamp-cloud` trả lời `starting` ngay
+của SHA-256 của tệp) không kèm tệp; `pai-cloud` trả lời `starting` ngay
 (backend giữ tệp), lấy `GET <base>/devices/get-message?kind=skills.upload.<upload_id>`
 bằng khóa của đèn, trong đó có chính tệp (`{upload_id, name, version,
 format, sha256, size, content_base64}`), giải mã tối đa 1 MiB, kiểm tra
 kích thước, SHA-256 và `upload_id`; rồi gửi `success` khi một tiếng "có"
 đã bật nó, hoặc `failure` khi một bước kiểm tra không qua hay nó bị để tắt,
 làm câu trả lời thứ hai để backend xóa tệp ([cloud.md](../cloud.md), "A
-skill added from a file"). `lamp-cloud` từ chối
+skill added from a file"). `pai-cloud` từ chối
 gói mang chữ ký của Store ("add it from the Skill Store"), gói có `run.py`
 hay tệp nào khác ngoài `skill.toml` và `SKILL.md`, và tên đã có trên đèn.
 Sau đó, qua socket app-make (`{"upload": {"skill_md", "skill_toml"?}}`, một
-dòng tối đa 64 KiB, chỉ nhận khi `lamp-voice` bật công tắc và có dịch vụ
+dòng tối đa 64 KiB, chỉ nhận khi `pai-voice` bật công tắc và có dịch vụ
 say để nói ra; và `{"added": {"sha256"}}`, trạng thái `kept` (đang bật),
 `on`, `left_off` (đã giữ mà không bật được; hoặc đã hỏi trước #5977) hay
-`none`, mà `lamp-cloud` hỏi mỗi 5 giây, tối đa 2 giờ). Cùng
+`none`, mà `pai-cloud` hỏi mỗi 5 giây, tối đa 2 giờ). Cùng
 một lần tải lên gửi lại khi nó còn đang xử lý sẽ nhập vào lần đang chạy
 (trả lời `starting`, một kết quả cho cả hai), không bao giờ là `BUSY`; và
-những lần đang xử lý được giữ trong thư mục trạng thái của `lamp-cloud`
+những lần đang xử lý được giữ trong thư mục trạng thái của `pai-cloud`
 (chỉ id, kind, SHA-256 và trạng thái, không bao giờ tên hay lời của kỹ
 năng), nên sau khi khởi động lại nó được hỏi tiếp và ứng dụng vẫn được báo:
 
@@ -6662,7 +6664,7 @@ năng), nên sau khi khởi động lại nó được hỏi tiếp và ứng d�
 5. **Kiểm tra và giữ như kỹ năng tự tạo** (`made_skill::keep_added`): thẻ
    được đánh dấu `made: here` và `added: file`, mô tả là lời của
    `plainly`, nhãn "Added from a file, not from the Skills Store" và lúc
-   nên dùng theo lời của tệp; `lamp-skills pack` kiểm tra và đóng gói; giữ
+   nên dùng theo lời của tệp; `pai-skills pack` kiểm tra và đóng gói; giữ
    cạnh các kỹ năng tự tạo với `"added": "file"`, tối đa năm (tự tạo hoặc
    thêm). Trên trang kỹ năng (`skills.list`) nó thuộc nhóm tạo trên đèn, có
    `"uploaded": true`, không bao giờ là của Store.
@@ -6679,7 +6681,7 @@ năng), nên sau khi khởi động lại nó được hỏi tiếp và ứng d�
    "not installed: ", tối đa 300 byte, ghi cùng một lần với `not_on`;
    `upload_skill::left_off_why`), như
    trang kỹ năng báo vì sao một kỹ năng không tải được (mục B2, 16/11);
-   `lamp-cloud` gửi `failure` "it was kept but isn't on: <why>". Chỉ
+   `pai-cloud` gửi `failure` "it was kept but isn't on: <why>". Chỉ
    `not_on` dễ hiểu được nói ra.
 7. **Helper quản lý kiểm tra lại** (`install_made`): thẻ có `added: file`
    theo `capped_added`, và không bao giờ thay chỗ kỹ năng nào, kể cả kỹ
@@ -6691,28 +6693,28 @@ Kiểm thử: `upload_skill::tests`, `upload::tests`,
 `online::tests::a_skill_from_a_file_is_acked_starting_and_its_result_follows`
 và `made::a_skill_added_from_a_file_is_checked_and_never_takes_a_place`.
 
-### Chạy bởi agent của đèn (`LAMP_UPLOAD_TO_AGENT=on`, bật trong sản phẩm)
+### Chạy bởi agent của đèn (`PAI_UPLOAD_TO_AGENT=on`, bật trong sản phẩm)
 
 Yêu cầu của chủ (12/11): một `SKILL.md` tải lên từ app chạy qua agent của
 đèn, như V1; người xây dựng đầu tiên đồng ý lúc 19:44. Bật trong sản phẩm từ
 13/11 (phán quyết của chủ: luồng tải lên đi qua agent), đặt trong
-`lamp-voice`, `lamp-cloud`, `lamp-skills` và `lamp-skills-manage@`;
-khi `LAMP_TASK_NET` bật (bật trong sản phẩm, #7200), tệp cần tới internet được cấp `net` (chỉ web công khai trên cổng 80 và 443; các mạng của chính đèn bị đóng, còn địa chỉ công khai của router thì không bị chặn),
+`pai-voice`, `pai-cloud`, `pai-skills` và `pai-skills-manage@`;
+khi `PAI_TASK_NET` bật (bật trong sản phẩm, #7200), tệp cần tới internet được cấp `net` (chỉ web công khai trên cổng 80 và 443; các mạng của chính đèn bị đóng, còn địa chỉ công khai của router thì không bị chặn),
 hỏi lời đồng ý bằng giọng nói của chủ ở lần chạy đầu. Khi đường chạy chung của lamp-update bật
-(`LAMP_SKILL_DEFAULT_AGENT`, bật trong sản phẩm), lần chạy có `net` đi qua Harness, lối ra
+(`PAI_SKILL_DEFAULT_AGENT`, bật trong sản phẩm), lần chạy có `net` đi qua Harness, lối ra
 và home mới được tìm theo run id, hoặc bị từ chối `no_net` và được nói thành lời; lần chạy
 của kỹ năng agent không có `net` vẫn đi qua runner của lần tạo ở đó và bị từ chối
 (`run_failed`, `NOT_HELD_OFF_ONE_PATH`; docs/vi/tasks_vi.md, "Trên đường chạy
-chung"). Khi bật (trong `lamp-voice`, `lamp-cloud`,
-`lamp-skills` và manage helper), một `SKILL.md` trần tối đa 64 KiB thành một
+chung"). Khi bật (trong `pai-voice`, `pai-cloud`,
+`pai-skills` và manage helper), một `SKILL.md` trần tối đa 64 KiB thành một
 kỹ năng agent thay vì kỹ năng viết (tắt: như trước, ghi chú tối đa 900 byte):
 tệp được giữ nguyên là `scripts/SKILL.md`; kỹ năng là một công cụ giọng nói
 (`tool = name`) mà ghi chú là mô tả và các câu kích hoạt của tệp; một bước
-`do.task` giao tệp cho Hermes của đèn (lamp-tasks, namespace của Hermes, một
+`do.task` giao tệp cho Hermes của đèn (pai-tasks, namespace của Hermes, một
 thư mục và home mới mỗi lần chạy, dữ liệu Hermes của người dùng bị ẩn, token riêng của lần chạy). Quyền được đọc thận
 trọng từ tệp: `camera`, `light`, `speak`, `sound`, và `net` khi tệp có một liên
 kết `http(s)://`, một webhook, hoặc bảo gọi, lấy hay gửi tới một API web hay URL;
-chỉ nhắc "API" hay "URL" thì chưa đủ (cần `LAMP_TASK_NET=on`, bật trong sản phẩm, #7200). `net` được đi cùng
+chỉ nhắc "API" hay "URL" thì chưa đủ (cần `PAI_TASK_NET=on`, bật trong sản phẩm, #7200). `net` được đi cùng
 mọi quyền: camera, micro, những gì đèn nói, ghi chú, `look` hay quyền của dịch vụ liên kết (#7901, thiết kế đã chốt: mọi quyền khai báo
 của kỹ năng đều bật, không chặn gì), trong tệp cũng như trong `skill.toml` đã giữ. Khi `net` đi cùng camera, micro, những gì đèn nói, `look`, ghi chú,
 `air`, `sound`, `hear` hay quyền đọc của dịch vụ, lời nói lại thêm điều có thể đi ra internet,
@@ -6724,45 +6726,45 @@ the lamp says out loud", "whether someone is there", "its notes", "its air
 readings", "what kinds of sound it hears", "when its phrases are heard" và "your <dịch vụ>" (quyền đọc của dịch vụ; quyền ghi chỉ gửi khi
 có lời đồng ý). Đèn nói lại các quyền khi bật.
 Chỉ đèn, giọng (kể cả âm thanh nó phát) và thân thì bật ngay (giọng nói ghi lời đồng ý với
-lamp-control); `sound` (nghe các loại âm thanh), micro, camera, gửi đi hoặc `net` thì hỏi lời đồng ý bằng
+pai-control); `sound` (nghe các loại âm thanh), micro, camera, gửi đi hoặc `net` thì hỏi lời đồng ý bằng
 giọng nói một lần, ở lần chạy đầu. Khóa hay token không bao giờ được nói ra,
 hỏi bằng giọng nói hay giữ trong thư mục kỹ năng: tệp chứa giá trị giống
 khóa hay token bị từ chối, kể cả khi nó nằm trong đường dẫn của một liên kết
 (mỗi phần giữa các `/` sau scheme và host, và mỗi phần quanh `:`, như khóa
-của webhook hay bot); đường vào của chúng là app (`LAMP_SKILL_SECRETS` bên
+của webhook hay bot); đường vào của chúng là app (`PAI_SKILL_SECRETS` bên
 dưới).
 Một dịch vụ đã liên kết mà tệp dùng được cấp quyền của dịch vụ đó (phán quyết
 của chủ, 13/11: mọi thứ chạm tới các kết nối đều đi qua agent của đèn từ đầu
 đến cuối), như `do.task` của một kỹ năng dịch vụ tạo bằng giọng nói, khi
-`LAMP_AGENT_SERVICES=on` (`upload_agent::services_read`): `<code>-read` và
+`PAI_AGENT_SERVICES=on` (`upload_agent::services_read`): `<code>-read` và
 `<code>-write` cho mỗi dịch vụ tệp nêu tên, tìm theo một bảng tên, không phân
 biệt hoa thường (Gmail, hay mail, email, inbox; lịch; Google Drive;
 monday.com; GitHub, Figma, Asana, Ahrefs, Facebook, HubSpot, Slack, Notion,
 Linear, Amplitude). Tệp làm gì với chúng là việc agent phán đoán khi chạy;
 chốt chặn là lời đồng ý bằng giọng nói của chủ ở lần chạy đầu. Đèn nói lại bằng lời thường ("reads your Gmail"), và quyền dịch
 vụ luôn hỏi lời đồng ý ở lần chạy đầu. Home mới của lần chạy khi đó có các
-kết nối của đèn (`lamp-services mcp`, `skill_make::fresh_home_for`), nên agent
-chỉ tới dịch vụ qua lamp-control với token riêng của lần chạy, không bao giờ
+kết nối của đèn (`pai-services mcp`, `skill_make::fresh_home_for`), nên agent
+chỉ tới dịch vụ qua pai-control với token riêng của lần chạy, không bao giờ
 bằng khóa của tệp. Tắt: tệp nêu một dịch vụ bị từ chối.
 `pai_voice::upload_agent`; xem bản tiếng Anh, "Run by the lamp's agent".
 
-#### Khóa của kỹ năng, nhập trong app (`LAMP_SKILL_SECRETS=on`, bật trong sản phẩm)
+#### Khóa của kỹ năng, nhập trong app (`PAI_SKILL_SECRETS=on`, bật trong sản phẩm)
 
 Phán quyết của người xây dựng đầu tiên (12/11 19:44 trên #6059): bí mật của
 một tệp (khóa API, token bot) không bao giờ được nói ra hay giữ trong thư
 mục kỹ năng; chúng được nhập qua app, vào kho của root như token dịch vụ,
 và tới lần chạy chỉ qua một tệp môi trường đọc một lần; agent không bao giờ
-hỏi khóa bằng giọng nói. Tắt trừ khi `LAMP_SKILL_SECRETS=on`;
-`lamp-voice`, `lamp-cloud`, `lamp-services` và `lamp-tasks serve` cùng đọc
+hỏi khóa bằng giọng nói. Tắt trừ khi `PAI_SKILL_SECRETS=on`;
+`pai-voice`, `pai-cloud`, `pai-services` và `pai-tasks serve` cùng đọc
 nó, và sản phẩm chỉ đặt nó trong bốn unit đó (#6686, test kiểm kê cài đặt
 `the_product_takes_a_skills_keys_in_the_app`), nên một drop-in đặt nó tắt
 trên cả bốn sẽ tắt nó. Tên khóa của một tệp tải lên chỉ vào `skill.toml`
-khi nó là kỹ năng agent (`LAMP_UPLOAD_TO_AGENT`, bật trong các unit sản phẩm); ngoài trường hợp đó
+khi nó là kỹ năng agent (`PAI_UPLOAD_TO_AGENT`, bật trong các unit sản phẩm); ngoài trường hợp đó
 công tắc phục vụ kỹ năng từ Store hay được đẩy lên có `do.task` nêu
 `secrets` của nó. Khi tắt, một tệp nêu tên biến của một khóa hay token
 (cùng `names_in`) bị từ chối ngay lúc tải lên bằng lời rõ ràng, "it needs
 a key or token, which a skill added from a file can't be given on this
-lamp yet (LAMP_SKILL_SECRETS is off)" (`upload_agent::NEEDS_SECRETS`),
+lamp yet (PAI_SKILL_SECRETS is off)" (`upload_agent::NEEDS_SECRETS`),
 không bao giờ kèm tên: lần chạy của nó không thể được cho khóa, nên đèn
 nói ngay lúc đó thay vì để nó hỏng khi chạy (người xây dựng đầu tiên trên
 #6911, 14/11).
@@ -6770,7 +6772,7 @@ nói ngay lúc đó thay vì để nó hỏng khi chạy (người xây dựng �
 - **Tên trong tệp, giá trị trong app.** Khi tải lên, đèn đọc tên các biến
   môi trường mà lần chạy cần (`^[A-Z][A-Z0-9_]{2,63}$`, như
   `os.environ["X"]`, `$X`, "set X"), trừ tên của shell, của đèn và của
-  agent (`PATH`, `LAMP_*`, `HERMES_*`, ...), tối đa 16, và ghi chúng vào
+  agent (`PATH`, `PAI_*`, `HERMES_*`, ...), tối đa 16, và ghi chúng vào
   `skill.toml` là `secrets = [...]`; câu trả lời cho app mang chúng trong
   `secrets`. Tệp vẫn chứa giá trị thì bị từ chối, với lời bảo bỏ giá trị ra
   khỏi tệp và nhập nó trong app.
@@ -6779,11 +6781,11 @@ nói ngay lúc đó thay vì để nó hỏng khi chạy (người xây dựng �
   trị 1 đến 4096 byte, không ký tự điều khiển) và `skills.secret_unset
   {skill, name}` trả như vậy sau khi đổi. Chỉ qua kênh tài khoản của chính
   đèn, như `skills.upload`.
-- **Kho của root:** `lamp-services` giữ giá trị trong
-  `/var/lib/lampos-services/skill-secrets/<skill>.json` (0600, thư mục
+- **Kho của root:** `pai-services` giữ giá trị trong
+  `/var/lib/pai-services/skill-secrets/<skill>.json` (0600, thư mục
   0700), cạnh token dịch vụ; journal chỉ ghi tên và độ dài. Gỡ kỹ năng, hay
   xóa sạch dịch vụ, thì khóa của nó cũng mất.
-- **Lần chạy:** lamp-tasks hỏi lamp-services (chỉ lamp-tasks.service được
+- **Lần chạy:** pai-tasks hỏi pai-services (chỉ pai-tasks.service được
   hỏi), ghi `.run-env` (0400) trong thư mục và home mới riêng của lần chạy (`skill_make::fresh_home`), và `/bin/sh`
   đọc nó một lần rồi xóa trước khi Hermes khởi động. Thiếu một tên thì lần
   chạy không bắt đầu, và đèn nói rõ tên nào cần nhập trong app.
@@ -6805,7 +6807,7 @@ Bảng đầy đủ các khóa trigger ở [skills.md](../skills.md).
 
 | Khóa | Bắt buộc | Ý nghĩa |
 |------|----------|---------|
-| `trigger.sooner` | không | `{ topic = T, field = F, above = N, for = D }` (#3709): trong khi F của giá trị mới nhất còn hạn của T lớn hơn N, trigger chỉ cần đã giữ D, ngắn hơn `for` của chính nó (trigger phải có `for`; D bằng 0 hoặc dài hơn bị từ chối lúc nạp). Nó cũng có thể là một danh sách các bảng như vậy (#6543), `sooner = [{ … }, { … }]`: mỗi bảng được kiểm tra lúc nạp như khi đứng một mình (danh sách rỗng bị từ chối), và trong các bảng đang giữ tại một thời điểm, `for` ngắn nhất thắng; một bảng và danh sách chỉ có bảng đó hoạt động như nhau. Chủ đề của mỗi mục chỉ được đọc nếu `[permissions] topics` liệt kê nó. Với `rearm`, mỗi lần giữ nó vẫn chỉ lấy một cơ hội: được đưa lên sớm, không bao giờ hai lần. Chỉ có hiệu lực với `LAMP_YAWN_SOONER=on` trong `lamp-skills` (bật trong unit sản phẩm, #6543); tắt thì nó được đọc, kiểm tra và bỏ qua. Từ #9053 không kỹ năng nào được phát hành có nó (chủ sở hữu, 30/11, "drop it": cái ngáp bị thấy cả khi họ đang nói chuyện): `sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }` của Stretch break, một cái ngáp mà eyes thấy trong lần ngồi này đưa lời nhắc vươn vai về 30 phút như luật ngáp của V1, đã bị bỏ, nên nó đến ở mốc 50 phút của chính nó (test `a_yawn_no_longer_brings_the_stretch_forward`); tính năng của engine vẫn giữ. Test: `a_yawn_in_the_sitting_brings_the_stretch_forward_once`, `a_list_of_sooners_brings_the_trigger_to_the_shortest_holding` |
+| `trigger.sooner` | không | `{ topic = T, field = F, above = N, for = D }` (#3709): trong khi F của giá trị mới nhất còn hạn của T lớn hơn N, trigger chỉ cần đã giữ D, ngắn hơn `for` của chính nó (trigger phải có `for`; D bằng 0 hoặc dài hơn bị từ chối lúc nạp). Nó cũng có thể là một danh sách các bảng như vậy (#6543), `sooner = [{ … }, { … }]`: mỗi bảng được kiểm tra lúc nạp như khi đứng một mình (danh sách rỗng bị từ chối), và trong các bảng đang giữ tại một thời điểm, `for` ngắn nhất thắng; một bảng và danh sách chỉ có bảng đó hoạt động như nhau. Chủ đề của mỗi mục chỉ được đọc nếu `[permissions] topics` liệt kê nó. Với `rearm`, mỗi lần giữ nó vẫn chỉ lấy một cơ hội: được đưa lên sớm, không bao giờ hai lần. Từ #9053 không kỹ năng nào được phát hành có nó (chủ sở hữu, 30/11, "drop it": cái ngáp bị thấy cả khi họ đang nói chuyện): `sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }` của Stretch break, một cái ngáp mà eyes thấy trong lần ngồi này đưa lời nhắc vươn vai về 30 phút như luật ngáp của V1, đã bị bỏ, nên nó đến ở mốc 50 phút của chính nó (test `a_yawn_no_longer_brings_the_stretch_forward`); tính năng của engine vẫn giữ. Test: `a_yawn_in_the_sitting_brings_the_stretch_forward_once`, `a_list_of_sooners_brings_the_trigger_to_the_shortest_holding` |
 
 `sooner` của một điều kiện `[[while]]` (#6543) hạ `above` của chính điều kiện đó xuống con số kỹ năng tự nêu, xem [skills.md](../skills.md).
 
@@ -6814,7 +6816,7 @@ Bảng đầy đủ các khóa trigger ở [skills.md](../skills.md).
 | Giá trị | Ý nghĩa |
 |---------|---------|
 | `unknown = "holds"` | Điều kiện giữ khi chủ đề chưa nói gì (#1677). Một giá trị đã hết hạn vẫn không giữ: `[[while]]` đóng cho tới khi có giá trị mới. Đi với phép thử của một trường, không có `for` hay `present`. Nghĩa này không đổi. |
-| `unknown = "holds_stale"` | Điều kiện giữ khi chủ đề chưa nói gì *và* khi giá trị mới nhất đã hết hạn, như một chủ đề đã im (cho `humans/doing`). Một giá trị còn hạn được xét theo chính nó như mọi khi; một giá trị còn hạn đến sau một giá trị đã hết hạn bắt đầu `for` từ chính nó, không từ giá trị cũ. Vì vậy, với `for`, điều kiện đóng trong khoảng đó khi chủ đề nói lại (ví dụ lamp-seen khởi động lại), dù nó đã giữ trong lúc chủ đề im. Đi với phép thử của một trường, không có `present` (`for` được phép). Chọn thêm: chỉ các kỹ năng đọc `humans/doing` hay `humans/posture` dùng nó. Kiểm thử (`crates/skills/tests/it/skills.rs`): `an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out` |
+| `unknown = "holds_stale"` | Điều kiện giữ khi chủ đề chưa nói gì *và* khi giá trị mới nhất đã hết hạn, như một chủ đề đã im (cho `humans/doing`). Một giá trị còn hạn được xét theo chính nó như mọi khi; một giá trị còn hạn đến sau một giá trị đã hết hạn bắt đầu `for` từ chính nó, không từ giá trị cũ. Vì vậy, với `for`, điều kiện đóng trong khoảng đó khi chủ đề nói lại (ví dụ pai-seen khởi động lại), dù nó đã giữ trong lúc chủ đề im. Đi với phép thử của một trường, không có `present` (`for` được phép). Chọn thêm: chỉ các kỹ năng đọc `humans/doing` hay `humans/posture` dùng nó. Kiểm thử (`crates/skills/tests/it/skills.rs`): `an_unknown_holds_stale_condition_holds_on_a_topic_never_said_or_run_out` |
 
 Bảng đầy đủ các khóa `[[while]]` ở [skills.md](../skills.md).
 
@@ -6835,7 +6837,7 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
-## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)
+## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`PAI_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)
 
 Theo quyết định của chủ sản phẩm trên #9053 (30/11/2026: "want 1min after I
 finish only"). Khi bật công tắc, một câu nói dưới độ ưu tiên 8 mà không ai hỏi
@@ -6844,7 +6846,7 @@ không được bắt đầu khi cuộc trò chuyện của một người với
 cho tới một phút sau khi nó kết thúc (`say::HOLD_AFTER_TALK_US`, 60 s, con
 số duy nhất của lần giữ); khoảng yên lặng riêng của nó kể từ lượt cuối
 (15 s) vẫn giữ như trước. Cuộc trò chuyện được tính giờ trên chính
-`voice/state` của giọng nói, đồng hồ mà lamp-skills dùng để tính thời gian
+`voice/state` của giọng nói, đồng hồ mà pai-skills dùng để tính thời gian
 chờ sau cuộc trò chuyện của các câu wellbeing (`AFTER_TALK_US`, #9062): khi
 giọng nói báo lượt của một người đang `listening`, `thinking` hoặc
 `speaking`, cuộc trò chuyện mở, và nó kết thúc khi giọng nói nghỉ
@@ -6852,7 +6854,7 @@ giọng nói báo lượt của một người đang `listening`, `thinking` ho�
 `bus_out::voice_of`). Chỉ câu của một người mới mở một cuộc trò chuyện: một
 lượt người đó bắt đầu, hoặc một câu nghe được khi cuộc trò chuyện của họ đang
 mở, có được trả lời hay không, khi `voice/state` đã báo nó: với
-`LAMP_SIMPLE_CALL` (#8875), một câu chưa có tiếng gọi được báo là nghỉ
+`PAI_SIMPLE_CALL` (#8875), một câu chưa có tiếng gọi được báo là nghỉ
 (`resting`) ở đó và không mở cuộc trò chuyện nào cho tới khi có tiếng gọi.
 Một câu như vậy trong phút đó bắt đầu lại một phút từ lúc nó kết thúc. Câu
 của chính đèn (câu của một kỹ năng, ghi chú của
@@ -6877,13 +6879,13 @@ Khi được thả, nó còn đúng phần thời hạn còn lại lúc lần gi
 hạn của nó lùi lại đúng bằng thời gian bị giữ; một cuộc trò chuyện mới trước
 khi nó được bắt đầu lại tạm dừng nó lần nữa. Vì vậy nó được `begun` khi hết
 phút, hoặc `expired` khi phần thời hạn còn lại đó hết sau phút ấy, câu trả
-lời duy nhất mà lamp-skills đọc là chưa nói. Dù bị giữ hay không, một câu
+lời duy nhất mà pai-skills đọc là chưa nói. Dù bị giữ hay không, một câu
 chờ nhiều nhất một giờ kể từ lúc được hỏi (`say::LONGEST_EXPIRY_MS`,
 `expires` dài nhất), hoặc tới `start_before_us` của chính người hỏi nếu mốc
 đó sớm hơn: quá mốc đó nó `expired` kể cả khi đang bị giữ. Một câu không bị
 cuộc trò chuyện nào giữ (công tắc tắt, độ ưu tiên 8, điều người đã hỏi, hoặc
 không có cuộc trò chuyện) hết hạn ở `expires` của chính nó, như trước.
-lamp-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
+pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
 có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, một giờ cộng thêm 180 s), và khi
 câu đã được bắt đầu thì 180 s mỗi dòng, như trước (`SAY_TIMEOUT`). Trước đây
 nó cũng bỏ cuộc sau 180 s khi câu chưa được bắt đầu: một câu bị giữ qua một
@@ -6903,7 +6905,7 @@ và không cuộc trò chuyện nào giữ một lượt bắt đầu), `someone
 hoặc `the person turned away` với một ghi chú có thể kết thúc mà không nói,
 `held: the lamp is not taking lines nobody asked for just now` của care hold
 (`say::CARE_HELD`, #7689), hoặc, khi nó được lấy ra, guard của nó
-đã mất (`unplug_authority_lost`, `owner_not_alone`; lamp-skills hỏi câu báo
+đã mất (`unplug_authority_lost`, `owner_not_alone`; pai-skills hỏi câu báo
 sẵn sàng rút điện ở độ ưu tiên 8 và câu trả lời của agent là điều người đã
 hỏi, nên hiện không câu nào bị cuộc trò chuyện giữ có guard). Một câu chưa
 từng bị giữ thì không bao giờ được ghi. Một câu vẫn đang chờ khi một lần chạy
@@ -6917,7 +6919,7 @@ cạnh; cho thời hạn của câu bị giữ,
 `a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out`,
 `a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` và
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, và phía
-lamp-skills `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`;
+pai-skills `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`;
 cho câu bị giữ rồi bị bỏ đi mà chưa từng được bắt đầu,
 `say::tests::a_held_say_cancelled_by_its_asker_is_journaled_dropped_once`,
 `a_held_say_whose_asker_went_is_journaled_dropped_once`,
@@ -6933,19 +6935,19 @@ và `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 Chi tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns,
 and sleep".
 
-Cùng công tắc này, khi `LAMP_AIR_FACTS=on` bên cạnh nó, cho câu riêng của kỹ
+Cùng công tắc này, khi `PAI_AIR_FACTS=on` bên cạnh nó, cho câu riêng của kỹ
 năng Stuffy air được nói trọn được tính là ghi chú về không khí đã báo cho
 mô hình, trong ba giờ ([air.md](../air.md), `Control::AirSaid`); chỉ với
-`LAMP_AIR_FACTS`, như trên đèn sản phẩm hiện nay, câu đó không được tính gì,
+`PAI_AIR_FACTS`, như trên đèn sản phẩm hiện nay, câu đó không được tính gì,
 như trước. Vì vậy không gì của #8773 thay đổi trên đèn sản phẩm cho tới khi
-`LAMP_SKILL_SAY_WAITS` được bật.
+`PAI_SKILL_SAY_WAITS` được bật.
 
 ## Khi nào màn trình diễn đèn dừng (`do.show`, #5744)
 
 Một màn trình diễn đèn (Light show, #1679) dừng trước khung kế tiếp, được
 xem mỗi 200 ms, khi thân đèn bị đẩy, đèn bị tạm dừng, hoặc nghe được lời
 (có chữ) của một lượt muộn hơn lượt đã xin màn trình diễn trên `voice/heard`
-(có người nói), giống như một lần tìm kiếm kết thúc (`SearchStop`; lamp-skills đọc
+(có người nói), giống như một lần tìm kiếm kết thúc (`SearchStop`; pai-skills đọc
 `voice/heard` khi có kỹ năng có màn trình diễn, như với `[search]`, nên lời
 của chính lượt đã xin đến sau lần gọi không làm nó dừng); khi đó
 đèn được trả lại, và nhật ký ghi `show NAME: stopped in frame N of M,
@@ -6960,8 +6962,8 @@ và ghi `show NAME: M frames shown` (kiểm thử
 
 ## Kỹ năng được gọi theo tên thì chạy trong code (#6772)
 
-Với `LAMP_SKILL_NAMED=on` (tắt trừ khi đặt đúng `on`; chỉ chuyển cho
-tuyến thứ hai; bật trong `lamp-voice.service` của sản phẩm, một lần), một câu nói trên
+Với `PAI_SKILL_NAMED=on` (tắt trừ khi đặt đúng `on`; chỉ chuyển cho
+tuyến thứ hai; bật trong `pai-voice.service` của sản phẩm, một lần), một câu nói trên
 tuyến thứ hai chỉ đơn giản xin một kỹ năng đã cài theo tên của nó thì hàm
 của kỹ năng đó **được gọi trong code làm vòng 1**; model chỉ nói lời trả
 lời, ở vòng 2. Trên lamp-52e6 ở 12587 (hàng photo-booth của Seventh trên
@@ -6971,7 +6973,7 @@ camera, so I can't take photos…" với `calls=none`.
 
 - **Kỹ năng nào:** những kỹ năng mà các kỹ năng đưa cho giọng nói lúc đó
   (`tools::skill_tools`, qua `use_skill` như nó đưa ra khi
-  `LAMP_USE_SKILL` bật) mà **không nhận lựa chọn và không nhận có/không**
+  `PAI_USE_SKILL` bật) mà **không nhận lựa chọn và không nhận có/không**
   (`use_skill::takes_nothing`), không bao giờ là kỹ năng lõi (danh sách
   `core` của tệp tools): kỹ năng của chính đèn được xin bằng lời của
   chúng, có cái có lựa chọn do model chọn, và `tools::skill_asked` (luôn bật) ép
@@ -6995,15 +6997,15 @@ camera, so I can't take photos…" với `calls=none`.
   là một từ như vậy ("hello", "start", "wait") không bao giờ được khớp.
   Không đọc tệp kỹ năng nào cho câu dài hơn 16 từ.
 - **Chạy thế nào:** vòng 1 là lệnh gọi của nó, không hỏi chat nào:
-  `use_skill` với `skill` là hàm của nó khi `LAMP_USE_SKILL` bật, nếu
+  `use_skill` với `skill` là hàm của nó khi `PAI_USE_SKILL` bật, nếu
   không thì chính hàm đó, không đối số, mang id `skill_named::CALL_ID`.
   Nó đi qua đúng đường gọi của vòng, như lệnh gọi vòng 1 của model: lệnh
-  giữ của quy tắc; lệnh giữ của **Policy** (`LAMP_POLICY_HOLDS_ACTIONS`)
+  giữ của quy tắc; lệnh giữ của **Policy** (`PAI_POLICY_HOLDS_ACTIONS`)
   cho lượt nói, khi giữ thì lượt kết thúc ở trạng thái giữ, không chạy gì
   và không hỏi chat nào; thời gian ân hạn của quãng ngừng
-  (`LAMP_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
+  (`PAI_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
   ra được kiểm như mọi lần; và những gì **câu trả lời** của kỹ năng xin:
-  một cái nhìn (`"look": true` với `LAMP_SECOND_SKILL_LOOK`) được xin ở
+  một cái nhìn (`"look": true` với `PAI_SECOND_SKILL_LOOK`) được xin ở
   coordinator và đèn nói "Let me look.", một cuộc tìm được đi tiếp như
   sau lệnh gọi của model. Lượt được hỏi kèm một ghi chú rằng kỹ năng được
   gọi cho họ, hãy nói điều câu trả lời bảo, nói thẳng nếu nó không làm
@@ -7028,7 +7030,7 @@ camera, so I can't take photos…" với `calls=none`.
   và schema nhận tối đa 8 cụm, mỗi cụm 2
   đến 8 từ gồm chữ, số và dấu nháy đơn, cách nhau một dấu cách, không cụm
   nào lặp lại dù khác hoa thường, và chỉ đi cùng một `tool` không có
-  `[choice]` và không có `[flag]`. lamp-skills ghi chúng vào tệp tools
+  `[choice]` và không có `[flag]`. pai-skills ghi chúng vào tệp tools
   bên cạnh các tool (`"asks": {"photo_booth": ["take a photo"]}`, theo
   tên; không kỹ năng nào có, thì tệp như trước), và giọng nói đọc chúng
   (`tools::skill_asks`). Một cụm được khớp như tên, nguyên vẹn: các từ
@@ -7050,7 +7052,7 @@ camera, so I can't take photos…" với `calls=none`.
   cụm có từ phủ định hay từ hỏi ("not now", "what time is it"), một lệnh
   dừng ("stop it", "stop the music"), lời của chính đèn cho việc nó tự làm
   ("turn off the light", "good night", "remind me in ten minutes") hay một
-  cụm của các luật vòng đầu của nó (`LAMP_MEMORY_KEEP_ASKED`,
+  cụm của các luật vòng đầu của nó (`PAI_MEMORY_KEEP_ASKED`,
   yêu cầu hẹn giờ, câu hỏi về lời nhắc, `tools::skill_asked`: "light
   show", "remember that", "what reminders do I have"), chỉ gồm những từ
   được nói quanh một lời xin ("hey lamp"), hoặc không có gì của riêng kỹ
@@ -7119,19 +7121,19 @@ camera, so I can't take photos…" với `calls=none`.
   `an_ask_holding_any_installed_skills_name_is_dropped` và
   `an_ask_that_is_another_skills_name_leaves_that_name_running`;
   `made_skill::tests::a_made_skills_asks_are_taken_out_or_refused`;
-  `it::asks` của lamp-skills (các giới hạn, các câu thử bị từ chối khi
+  `it::asks` của pai-skills (các giới hạn, các câu thử bị từ chối khi
   nạp, và `asks` của tệp tools, cụm chứa tên kỹ năng khác bị bỏ ra).
 
 ## Socket gọi kỹ năng phân biệt bên gọi (#6128)
 
-`/run/lampos-skills/call.sock` là đường của giọng nói tới các kỹ năng, nhưng
+`/run/pai-skills/call.sock` là đường của giọng nói tới các kỹ năng, nhưng
 chương trình nào tới được thư mục đó cũng có thể kết nối: `skill call NAME`
-của lamp-tasks, và Hermes trên đèn khi lamp-update cho nó thấy thư mục này
+của pai-tasks, và Hermes trên đèn khi lamp-update cho nó thấy thư mục này
 (`LAMP_HERMES_SKILLS`, bật mặc định trên đèn sản phẩm, xem `docs/install.md`,
 "Hermes on the lamp"). Các quy tắc dưới đây là điều làm cho mặc định bật đó an toàn.
-Với mỗi kết nối, `lamp-skills` đọc danh tính của bên kia (`SO_PEERCRED`) và
-cgroup của nó, như với lệnh `guard` của lamp-cloud. Mọi bên không phải unit
-của lamp-voice (`/lampos.slice/lampos-voice.slice/lamp-voice.service`,
+Với mỗi kết nối, `pai-skills` đọc danh tính của bên kia (`SO_PEERCRED`) và
+cgroup của nó, như với lệnh `guard` của pai-cloud. Mọi bên không phải unit
+của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
 `package::VOICE_LINK`) đều theo ba quy tắc:
 
 - `requested_audio_context` là biên nhận của giọng nói cho một âm thanh người
@@ -7150,7 +7152,7 @@ của lamp-voice (`/lampos.slice/lampos-voice.slice/lamp-voice.service`,
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
 
 Danh tính bên gọi chỉ đọc được trên Linux; ở nơi khác không bên nào là giọng
-nói. `LAMP_SKILLS_ANY_ASKER=on` trong môi trường của chính lamp-skills (không
+nói. `PAI_SKILLS_ANY_ASKER=on` trong môi trường của chính pai-skills (không
 unit nào đặt nó) coi mọi bên là giọng nói, chỉ dùng cho các bài kiểm thử.
 
 ## Giữ một lần giữ dài qua lần khởi động lại
@@ -7158,7 +7160,7 @@ unit nào đặt nó) coi mọi bên là giọng nói, chỉ dùng cho các bài
 `for` của một trigger được đếm trong bộ nhớ từ lúc nó bắt đầu giữ, theo đồng
 hồ đơn điệu của máy, đồng hồ này chạy tiếp qua lần khởi động lại chương
 trình và chỉ bắt đầu lại khi khởi động lại máy. Mỗi bản cập nhật khởi động
-lại `lamp-skills`, nên trước đây một lần ngồi 50 hay 90 phút bắt đầu lại ở
+lại `pai-skills`, nên trước đây một lần ngồi 50 hay 90 phút bắt đầu lại ở
 mỗi bản cập nhật (một đèn sản phẩm, bản 11756, khởi động lại nó lúc 11:03,
 11:03 và 11:39, và lời nhắc uống nước hiếm khi tới). Giờ một lần giữ dài
 được giữ qua một lần khởi động lại ngắn trong cùng lần khởi động máy
@@ -7180,9 +7182,9 @@ trong lần ngồi.
   59.000 byte) hoặc không công bố được thì được báo là không rõ thay vào đó
   (`"unknown": true`, không có lần giữ nào), cố hết sức, để một lần giữ đã bỏ
   từ đó (hay một cơ hội đã dùng từ đó) không bao giờ được lấy lại từ giá trị
-  cũ hơn. Gốc của bus (`/run/lampos-bus`) là tmpfs, mất khi khởi động lại máy.
+  cũ hơn. Gốc của bus (`/run/pai-bus`) là tmpfs, mất khi khởi động lại máy.
   Từ #10709 cả các lần giữ VÀ giới hạn của lời nhắc (snooze, nghỉ, số lần
-  trong ngày) còn qua một lần `systemctl stop` `lamp-skills` cho tới khi khởi
+  trong ngày) còn qua một lần `systemctl stop` `pai-skills` cho tới khi khởi
   động lại máy, trong khi trước đây một lần dừng xóa thư mục runtime và cả
   hai; một lần dừng dài hơn `gap` của trigger vẫn không lấy lại lần giữ nào,
   như luật gap bên dưới, còn giới hạn thì được lấy lại trong cùng lần khởi
@@ -7293,13 +7295,13 @@ trong `src/holds.rs` (`holds_too_big_for_the_bus_are_said_unknown_and_none_taken
 
 ### Đường dẫn danh sách công cụ trên bus (`skills/tools`, #10709)
 
-Khi khởi động với `--tools-dir DIR`, `lamp-skills` báo trên topic
+Khi khởi động với `--tools-dir DIR`, `pai-skills` báo trên topic
 `skills/tools` của bus đường dẫn tệp `DIR/tools.json` (chỉ đường dẫn, không
 phải tệp, vì tệp có thể vượt giới hạn của bus). Giọng nói đọc công cụ của các
 kỹ năng từ đường dẫn đó (`tools::skills_catalog`): chỉ một `tools.json` nằm
 trong thư mục kỹ năng của giọng nói, không bao giờ một tệp khác hay một tệp ở
 thư mục khác;
-khi chưa có gì được báo (một `lamp-skills` cũ hơn topic này, trong một bản
+khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong một bản
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 
@@ -7308,9 +7310,9 @@ executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 Phần 2 của #6071 (theo các điều kiện của first builder ở đó): một kỹ năng
 phản ứng ngay bằng các bước của chính nó và giao phần chậm hơn cho agent của
 đèn, một script trong thư mục `scripts/` của chính kỹ năng. Luôn bật, trong
-`lamp-skills`, manage helper của nó, `lamp-voice` (truyền cho cả hai route) và
-`lamp-control` (có cửa developer, hoặc không có; control.md, "A skill's tasks
-without the door"), nơi giữ cái "có", và ở lamp-services, lamp-tasks và
+`pai-skills`, manage helper của nó, `pai-voice` (truyền cho cả hai route) và
+`pai-control` (có cửa developer, hoặc không có; control.md, "A skill's tasks
+without the door"), nơi giữ cái "có", và ở pai-services, pai-tasks và
 lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
 [skills.md](../skills.md), "A skill's task".
 
@@ -7319,20 +7321,20 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   installable. `run` là một tệp thường bên trong `scripts/` của kỹ năng
   (không `..`, không phần ẩn, không link).
 - **`grants = [...]`:** ở đầu `skill.toml`, chỉ đi cùng `do.task`: mỗi mục là
-  một grant của lamp-control (`body`, `light`, `speak`, `look`, `hear`,
+  một grant của pai-control (`body`, `light`, `speak`, `look`, `hear`,
   `sound`, `air`, `device`, `camera`, `microphone`, `notes`, `speech`), mỗi
-  mục một lần, không bao giờ `skills`. Với `LAMP_TASK_NET=on` (bật trong sản
+  mục một lần, không bao giờ `skills`. Với `PAI_TASK_NET=on` (bật trong sản
   phẩm) thêm một mục, `net` ("reaches the public internet"): lần chạy, bị giữ như mọi
   lần chạy, tới được web công khai trên cổng 80 và 443 qua socket lối ra riêng,
   không bao giờ tới các mạng của chính đèn (có cả địa chỉ trong nhà của router)
   hay các cổng cục bộ của đèn, dù địa chỉ công khai của router không bị chặn và
-  câu hỏi DNS của lần chạy đi tới resolver của đèn (docs/vi/tasks_vi.md); khi đường chạy chung bật (`LAMP_SKILL_DEFAULT_AGENT`,
+  câu hỏi DNS của lần chạy đi tới resolver của đèn (docs/vi/tasks_vi.md); khi đường chạy chung bật (`PAI_SKILL_DEFAULT_AGENT`,
   bật trong sản phẩm) lần chạy đó đi qua Harness, wrapper tìm socket lối ra và
   home mới của nó theo run id; lần chạy mà agent của đèn không thể được cho lối
   ra (OpenClaw là mặc định, hoặc wrapper chưa qua vòng của lamp-update) bị từ
   chối `no_net`, không bị tính, và đèn nói "I can't run that one: it needs the
   internet, and this lamp's agent can't reach it yet." (`task::NO_NET_SAID`). `net` không bao giờ là grant
-  của lamp-control, nên lời đồng ý giữ nó và token không bao giờ nêu nó. Grant
+  của pai-control, nên lời đồng ý giữ nó và token không bao giờ nêu nó. Grant
   lạ làm kỹ năng bị từ chối.
 - **Chỉ loại đầu tiên:** kỹ năng có `do.task` chỉ nạp khi script đến từ
   Skills Store (`.package.json` có `from_store`) hoặc được máy tính đã ghép
@@ -7425,42 +7427,42 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   `a_cut_task_read_back_is_said_again_whole_before_its_yes_is_taken`.
   Giọng nói đọc lại kỹ năng qua manage helper, và chỉ
   khi thư mục vẫn đúng SHA-256 và các grant đã nói lại thì mới nhờ
-  lamp-control ghi nhận (`task_yes_record` trên socket chủ đèn
-  `/run/lampos-control/admin.sock`, chỉ nhận từ cgroup của giọng nói).
-  lamp-control giữ nó trong `task-yes.json` ở `--state-dir` của chính nó
-  (`/var/lib/lampos-control`, 0600): tên kỹ năng, SHA-256 thư mục
+  pai-control ghi nhận (`task_yes_record` trên socket chủ đèn
+  `/run/pai-control/admin.sock`, chỉ nhận từ cgroup của giọng nói).
+  pai-control giữ nó trong `task-yes.json` ở `--state-dir` của chính nó
+  (`/var/lib/pai-control`, 0600): tên kỹ năng, SHA-256 thư mục
   (`task::folder_sha256`: mọi tệp, kể cả tệp ẩn, trừ `.package.json`,
   `.pushed.json`, `.revoked.json` của đèn ở gốc thư mục; link thì bị từ
   chối), các grant và thời điểm (phán quyết của first builder trên #6059);
   tệp không bao giờ được đọc hay ghi qua link. Mọi phần đều chạy bằng user
-  `lampos`, nên thứ ngăn các phần khác ghi nó là unit của từng phần:
-  lamp-skills (và mọi phần chạy `ProtectSystem=strict`) không có đường ghi
-  ở đó; lamp-tasks (nơi script sẽ chạy, #6306), lamp-body và lamp-eyes
-  giấu thư mục (`InaccessiblePaths=-/var/lib/lampos-control`); test
+  `pai`, nên thứ ngăn các phần khác ghi nó là unit của từng phần:
+  pai-skills (và mọi phần chạy `ProtectSystem=strict`) không có đường ghi
+  ở đó; pai-tasks (nơi script sẽ chạy, #6306), pai-body và pai-eyes
+  giấu thư mục (`InaccessiblePaths=-/var/lib/pai-control`); test
   `no_other_lampos_unit_can_write_lamp_controls_yes` của lamp-update giữ
-  mọi unit `lampos` theo một trong hai cách; và lamp-control chỉ nhận
-  `task_yes_record` từ cgroup của giọng nói. lamp-skills chỉ hỏi
+  mọi unit `pai` theo một trong hai cách; và pai-control chỉ nhận
+  `task_yes_record` từ cgroup của giọng nói. pai-skills chỉ hỏi
   (`task_yes_check`). Việc chuyển này có ích khi #6304 đúc token một lần
-  trong lamp-control từ bản ghi này. Gỡ kỹ năng thì nhờ lamp-control
+  trong pai-control từ bản ghi này. Gỡ kỹ năng thì nhờ pai-control
   bỏ cái "có" (`task_yes_forget`). Script đổi thì hỏi lại.
 - **Mỗi lần chạy:** các bước khác (đèn, cue, say) chạy ngay. Tắt công tắc:
   không giao gì, journal ghi lý do. Bật: thư mục được băm lại và hỏi
-  lamp-control; không có "có" thì chờ, "có" cho byte hay grant khác thì hỏi
+  pai-control; không có "có" thì chờ, "có" cho byte hay grant khác thì hỏi
   lại (cả hai trường hợp đèn tự hỏi thành tiếng, xem dưới), không hỏi được
-  lamp-control thì không giao gì và không hỏi gì; một tác vụ một lúc mỗi
+  pai-control thì không giao gì và không hỏi gì; một tác vụ một lúc mỗi
   kỹ năng, tối đa 20 mỗi kỹ năng và 100 cho mọi kỹ năng trong 24 giờ. Một lần
-  chạy được đếm khi giao đi, và được gỡ khỏi sổ khi lamp-tasks từ chối nó
+  chạy được đếm khi giao đi, và được gỡ khỏi sổ khi pai-tasks từ chối nó
   trước khi agent bắt đầu (`NOT_TAKEN` của lần ghi cố định: `busy` vì đang
   chạy tác vụ của kỹ năng khác, `not_started`, tắt, dòng sai hay thiếu
-  token, hoặc không tới được lamp-tasks): journal ghi thêm "; not counted".
+  token, hoặc không tới được pai-tasks): journal ghi thêm "; not counted".
   Lần chạy có thể đã bắt đầu (`run_failed`, không có trả lời) vẫn được đếm.
   Trên lamp-9adf ngày 15/11, một kỹ năng hiện diện bị từ chối `busy` đã tiêu
   lần chạy cuối của ngày, và kỹ năng đến lượt 4 giây sau không còn lần nào.
-  Với `LAMP_SKILL_TASK_SURE=on` (chỉ `lamp-skills`, tắt nếu không đặt,
+  Với `PAI_SKILL_TASK_SURE=on` (chỉ `pai-skills`, tắt nếu không đặt,
   bật trong sản phẩm; `task_sure`), thêm hai điều. **Lần chạy
-  thất bại được nói ra** (`task_sure::failed_line`): khi lamp-tasks trả lời
+  thất bại được nói ra** (`task_sure::failed_line`): khi pai-tasks trả lời
   `ok:false`, hoặc không có trả lời, đèn nói với chủ đèn một câu ngắn cố
-  định, không bao giờ là lời của tác vụ hay lời của lamp-tasks
+  định, không bao giờ là lời của tác vụ hay lời của pai-tasks
   (`service_read::tell_failed`, quyết định của first builder lúc 21:25 trên
   #7363). **Trong cuộc trò chuyện đã yêu cầu lần chạy** (một lần chạy ngay
   mà chủ đèn yêu cầu bằng giọng nói, hoặc lời gọi của model giọng nói tới
@@ -7478,7 +7480,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   chính xác. Bản ghi đó được giữ ở coordinator, nơi dịch vụ say đọc nó: ở
   route thứ hai, lần chạy diễn ra trong tiến trình của worker, worker báo
   coordinator `MadeRunNow` (chỉ tên kỹ năng, `made_run::ran_of`: `{"run",
-  "ran": true}` của lần chạy ngay, hoặc `{"task_run": NAME}` mà lamp-skills
+  "ran": true}` của lần chạy ngay, hoặc `{"task_run": NAME}` mà pai-skills
   thêm vào câu trả lời cho lời gọi tool của kỹ năng từ giọng nói khi đánh
   dấu lần chạy đó, `mark_voice_asked`; không bao giờ cho lời gọi từ bên
   khác) qua kênh
@@ -7501,12 +7503,12 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   qua giờ yên lặng. Lần chạy ngay được yêu cầu bằng giọng nói mà câu trả
   lời của nó, điều agent tìm thấy hay lần thất bại, sẵn sàng trong năm phút
   sau lời yêu cầu thì được bỏ giờ yên lặng thêm năm phút, khi
-  `LAMP_TOLD_WHEN_ASKED` hoặc công tắc này bật (`quiet_ask`, `lift_quiet`):
+  `PAI_TOLD_WHEN_ASKED` hoặc công tắc này bật (`quiet_ask`, `lift_quiet`):
   việc bỏ nằm ngay trong lần nhìn của cổng (`LampRoom::seen`,
   `told_when_asked::quiet_holds`), nên những phút đó không phải giờ yên
   lặng ở đó, và cả câu trả lời tìm thấy lẫn tin tức đều không bị giữ hay
   bỏ vì chúng. Sản phẩm đặt công tắc này, và cả
-  `LAMP_TOLD_WHEN_ASKED` (#7237); trước khi cái nào bỏ giờ yên lặng, trên
+  `PAI_TOLD_WHEN_ASKED` (#7237); trước khi cái nào bỏ giờ yên lặng, trên
   lamp-9adf (18/11, 00:11) "Lamp, use my bitcoin price skill." có câu trả lời của agent được giữ rồi bị giờ yên
   lặng giữ lại không nói. Câu trả lời trong cuộc trò chuyện đã yêu cầu
   (`answers`) chỉ dành cho câu thất bại; điều agent tìm thấy được nói ngay,
@@ -7514,7 +7516,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   một khuôn mặt và không có giọng nói, và trên lamp-9adf (17/11, 21:11) sau
   "Fig facts is running now." không có gì nữa. Các câu: `missing_secret` "<Skill> couldn't run: it needs a key added in the app, on its page.";
   mọi lời từ chối khác trước khi agent bắt đầu, hoặc không tới được
-  lamp-tasks, "<Skill> couldn't run this time."; Gateway của OpenClaw chưa
+  pai-tasks, "<Skill> couldn't run this time."; Gateway của OpenClaw chưa
   sẵn sàng (`openclaw_gateway_not_ready`, lần chạy không ai hỏi bằng giọng
   nói; lần chạy được hỏi bằng giọng nói nghe `NOT_READY_LINE`, bất kể đèn
   đã bật bao lâu, #8601) "<Skill> couldn't run this time: the lamp is still
@@ -7527,25 +7529,25 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   `do.task: what became of its run: told 1` (hoặc kết quả của cổng). Trước
   đây chỉ nhật ký có nó, kể cả sau khi giọng nói đã nói "<skill> is running
   now". **Lần chạy bị từ chối `busy` chờ đến lượt** (`task_sure::Line`,
-  `task_sure::LAMP`): lamp-tasks chạy mỗi lúc một tác vụ của kỹ năng, nên
+  `task_sure::LAMP`): pai-tasks chạy mỗi lúc một tác vụ của kỹ năng, nên
   hai tác vụ đến hạn cùng một phút (thư buổi sáng và lịch, cùng lúc 8:00)
   thì mất một. Nó chờ trong hàng duy nhất của đèn, tối đa 4 cái trong hàng
   (tính cả cái đang được giao từ hàng, nên không bao giờ quá 4 cái chờ),
   vào trước ra trước, mỗi cái tối đa 15 phút từ lúc bắt đầu chờ, và được giao lại ngay khi lần giao đang chạy của
-  lamp-skills kết thúc (`Handing`), hoặc mỗi 10 giây khi lamp-tasks nói
-  `busy` mà lamp-skills không có lần giao nào đang chạy. Tác vụ đến hạn khi
+  pai-skills kết thúc (`Handing`), hoặc mỗi 10 giây khi pai-tasks nói
+  `busy` mà pai-skills không có lần giao nào đang chạy. Tác vụ đến hạn khi
   đã có cái đang chờ thì xếp sau nó. Lần thử lại trả về trước khi được gửi
   (cái "có" của nó đã đổi trong lúc chờ, thư mục mất, hết giới hạn) không
   phải `busy`: nó rời hàng ngay với lý do của chính nó (`task_sure::Tried`).
   Mỗi lần thử bị `busy` được ghi nhật ký
   và gỡ khỏi sổ như trên, nên cách đếm như trước; lần chạy chỉ được đếm ở
-  lần thử lamp-tasks nhận. Quá giới hạn hay quá 15 phút thì bỏ và nói
+  lần thử pai-tasks nhận. Quá giới hạn hay quá 15 phút thì bỏ và nói
   "<Skill> didn't run this time: the lamp was busy with other skills."
-  (nhật ký: `do.task: not handed over: lamp-tasks is busy and 4 tasks wait
+  (nhật ký: `do.task: not handed over: pai-tasks is busy and 4 tasks wait
   already` hoặc `its turn didn't come in 15 minutes`); kỹ năng có tác vụ
   trước vẫn đang chờ thì chỉ ghi nhật ký (`its last task waits its turn
   already`). Nó chờ trên luồng giao việc riêng, không bao giờ trên vòng
-  lặp chính, và không giữ token hay tệp nào, nên lamp-skills dừng thì nó
+  lặp chính, và không giữ token hay tệp nào, nên pai-skills dừng thì nó
   chỉ kết thúc. Tắt: một lần thử, không nói gì về thất bại, như trước.
   Test (`task_sure::tests`): `a_failed_run_is_one_fixed_line_a_reason`,
   `a_busy_task_is_handed_over_after_the_first_ends`,
@@ -7565,18 +7567,18 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
 - **Xác nhận quyền cho thư mục** (#10573). Kỹ năng từ Store, được đẩy
   lên hoặc thêm bằng tay cần lời đồng ý cho đúng SHA-256 của thư mục và
   danh sách quyền trước khi giao tác vụ. Quy tắc riêng cho mã tạo trên
-  đèn (`LAMP_MADE_CODE_ON_AT_ONCE`) và trường hợp thử nghiệm không xin
+  đèn (`PAI_MADE_CODE_ON_AT_ONCE`) và trường hợp thử nghiệm không xin
   quyền vẫn giữ nguyên. Gọi tên kỹ năng không thay cho việc đồng ý gửi
   nội dung đã chuẩn bị. Khi quên, đổi chế độ riêng tư hoặc dừng, giọng
   nói xoá bản ghi lời yêu cầu. Lời gọi của model giọng
   nói tới kỹ năng có giao tác vụ, và lần chạy ngay một kỹ năng được tạo
   (`run` của `make_skill`, op `run`), chỉ chạy khi giọng nói nói chủ đèn đã
   gọi tên nó. Giọng nói đặt `spoken_ask` trên mỗi dòng như vậy tới
-  lamp-skills (`pai_voice::tools::SPOKEN_ASK`, `tools::spoken_ask`): true
+  pai-skills (`pai_voice::tools::SPOKEN_ASK`, `tools::spoken_ask`): true
   cho chính lời gọi của câu nghe được (`skill_named::CALL_ID`) và không lời
   gọi nào khác: lời gọi của model thì không, kể cả với kỹ năng bản ghi vừa
   nêu (P1 của Heron trên #8550).
-  lamp-skills chạy với `lampos` và không đọc được thư mục chỉ root của
+  pai-skills chạy với `pai` và không đọc được thư mục chỉ root của
   giọng nói, nên nó nhận lời đó chỉ từ cgroup của giọng nói, không bao giờ
   từ đối số của lời gọi. Nếu không, cả lời gọi bị từ chối trước khi làm gì
   (`pai_skills::task_call_refused`) và model được báo
@@ -7587,7 +7589,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   của bên khác (`skill call` của agent trên đèn) không cần dấu gọi tên.
   Việc kiểm tra quyền và xác nhận gửi vẫn áp dụng.
 - **Tự hỏi thành tiếng khi tác vụ đến lượt** (V2 của #6071): lần chạy bị từ
-  chối vì thiếu cái "có" thì lamp-skills nhờ say service của giọng nói
+  chối vì thiếu cái "có" thì pai-skills nhờ say service của giọng nói
   (`{"skill": NAME, "task_yes": true, "priority": 5, "expires_in_ms":
   60000}`, `task::ask_yes`). Lần chạy mà người dùng vừa nhờ bằng giọng nói
   thì hỏi ở priority 8 (`task::yes_ask_priority`, #8414): priority khẩn đầu
@@ -7600,18 +7602,18 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   nếu không thì nói ở 5, nên không client nào của say socket làm một cái
   "có" thành khẩn chỉ bằng con số. Yêu cầu không mang lời nào: trên luồng client
   của say service, giọng nói tự đọc kỹ năng trên đèn qua manage helper và
-  lamp-control, rồi dựng đúng câu nói lại như khi được hỏi
+  pai-control, rồi dựng đúng câu nói lại như khi được hỏi
   (`skill_task_yes::asked_aloud`). Nó từ chối, không nói gì, trong giờ yên
-  lặng của đèn (với `LAMP_TOLD_WHEN_ASKED=on` thì không, khi chủ đèn vừa
+  lặng của đèn (với `PAI_TOLD_WHEN_ASKED=on` thì không, khi chủ đèn vừa
   nhờ kỹ năng đó bằng giọng nói trong vòng năm phút, xem bên dưới; lời nhờ
   được tìm theo tên kỹ năng hoặc `tool` của nó, vì nó được ghi dưới tên hàm
   mà lời gọi nêu, `skill_task_yes::asked_by_voice_in`; row của #8437 trên
   lamp-ee17 thấy một kỹ năng có tool khác tên bị từ chối), ngoài
-  `LAMP_PRIVATE_ROOM` khi không thấy chủ đèn ở một mình,
+  `PAI_PRIVATE_ROOM` khi không thấy chủ đèn ở một mình,
   khi công tắc tắt, hoặc khi đã đồng ý. Nếu không, câu nói đi qua mọi cổng
   của một say của kỹ năng, như lượt riêng của đèn mà không ai nói. Ghi chú
   được giữ cho worker của route thứ hai trong
-  `/run/lampos-voice/task-asked.json` (0600, tối đa hai phút), và chỉ đúng
+  `/run/pai-voice/task-asked.json` (0600, tối đa hai phút), và chỉ đúng
   ghi chú đó mới bắt đầu việc chờ (`skill_task_yes::asked_in`); một ghi chú
   khác chép lời mở đầu không chờ gì và để nguyên ghi chú đã giữ cho lượt
   của nó (`skill_task_yes::take_kept`). Worker nhận ghi chú đã giữ trước khi
@@ -7628,7 +7630,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   nằm, không bao giờ trong tiến trình của say service (#8475): nếu đang chờ,
   lượt của lần hỏi im lặng (`skill_task_yes::ASKED_WAITS_TURN`, nhật ký ghi
   "another yes is awaited: kept for later"), ghi chú vẫn được giữ, và việc
-  chờ đang có không bao giờ bị thay. lamp-skills đã được báo là đã nói, nên
+  chờ đang có không bao giờ bị thay. pai-skills đã được báo là đã nói, nên
   chỉ hỏi lại sau `ASK_AGAIN_MS`. Mỗi lần hỏi được chờ đều có việc chờ
   riêng. Việc chờ là
   của read-back, đủ mọi cổng: nói trọn trước, một câu nghe được sau đó, giữ
@@ -7685,7 +7687,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   say-back was no: nothing kept, it stays off" / "… was unclear: nothing
   kept, asked once more". Mỗi lúc chỉ một việc chờ, như mọi read-back: việc
   chờ mới hơn thay thế nó. Route Live không bao giờ bắt đầu nó. Khi có
-  "có", lamp-control ghi đúng SHA-256 thư mục và các grant đó, và tác vụ
+  "có", pai-control ghi đúng SHA-256 thư mục và các grant đó, và tác vụ
   chạy ở lần kích hoạt kế tiếp. Mô hình được bảo chỉ nói đúng điều đó, không
   bao giờ nói nó đang chạy (`skill_task_yes::APPROVED_NEXT`; code của kỹ năng
   tự tạo, `CODE_APPROVED_NEXT`; một write, `skill_write_yes::APPROVED_NEXT`),
@@ -7695,7 +7697,7 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   bảo tác vụ "sẽ chạy ngay", mô hình nói ở lần "desk check" kế tiếp rằng nó
   "đã được đồng ý và đang chạy" và không gọi gì). Một ngoại lệ (#8415): khi
   người dùng đã nhờ kỹ năng đó bằng giọng nói trong vòng năm phút
-  (`LAMP_TOLD_WHEN_ASKED`, bật trong sản phẩm) và nó có `tool` (`task_asks`
+  (`PAI_TOLD_WHEN_ASKED`, bật trong sản phẩm) và nó có `tool` (`task_asks`
   của manage helper giờ nêu tên nó), cái "có" chạy đúng việc họ nhờ: mô hình
   được bảo gọi tool đó ngay, một lần (`skill_task_yes::approve_by_asked`,
   `upload_agent::approved_next`), và lần chạy, với cái "có" đã ghi, được tiếp
@@ -7710,13 +7712,13 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   không gì chạy cho tới khi người dùng nhờ lại. Trong phòng đông người, cái
   "có" được nghe trong 45 s của thread tính từ lúc kết thúc câu đọc lại như
   đã phát, không phải từ lúc bắt đầu (#6749 C, docs/second-voice.md). Với
-  `LAMP_SKILL_YES_CARRY=on` (mặc định tắt, #7148), một cái "có" không thấy
+  `PAI_SKILL_YES_CARRY=on` (mặc định tắt, #7148), một cái "có" không thấy
   khuôn mặt nào nói được mang theo như của người đã biết trong 45 s tính từ
   chính lúc kết thúc đó, không phải từ lúc bắt đầu lượt trao đổi cuối của
   họ, và một cái "có" ngắn được đọc bằng quy tắc câu ngắn (#7422); một
   khuôn mặt khác hoặc khuôn mặt thứ hai trong khung hình vẫn bị từ chối
   (docs/second-voice.md). Giới hạn (`task-asks.json` trong
-  `--state-dir` của lamp-skills): một SHA-256 đã nói thì không hỏi lại
+  `--state-dir` của pai-skills): một SHA-256 đã nói thì không hỏi lại
   trước một ngày; tối đa 3 lần hỏi đã nói cho mọi kỹ năng trong 24 giờ; lần
   không nói được thì thử lại sau ít nhất 10 phút, ở lần kích hoạt sau (một
   lần phát tới cuối dù có khoảng hở khi phát được tính là đã nói, #6749 D);
@@ -7726,17 +7728,17 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
   (đồng hồ bị lùi) được tính là lúc này, không giữ lần nào cũ hơn một ngày,
   mỗi kỹ năng chỉ giữ lần thử chưa nói gần nhất, và giữ tối đa 64 lần hỏi
   (`task::ASKS_KEPT`), nên trigger chạy thường xuyên không bao giờ làm đầy sổ.
-- **Giao cho lamp-tasks** (#6306 xây): một dòng `{"op": "skill_task", ...}`
-  trên `--tasks-socket` (hoặc `LAMP_SKILLS_TASKS_SOCKET`; unit lamp-skills
-  của sản phẩm truyền `/run/lampos-tasks/skill-task.sock`). `folder` là thư
-  mục của chính kỹ năng: `/var/lib/lampOS/skills/<name>`, hoặc với kỹ năng
-  được đẩy lên, `/var/lib/lampOS/skills-dev/<name>` (`task::folder_of`);
-  lamp-tasks chỉ nhận đúng hai chỗ đó, lamp-control băm cùng thư mục đó khi
+- **Giao cho pai-tasks** (#6306 xây): một dòng `{"op": "skill_task", ...}`
+  trên `--tasks-socket` (hoặc `PAI_SKILLS_TASKS_SOCKET`; unit pai-skills
+  của sản phẩm truyền `/run/pai-tasks/skill-task.sock`). `folder` là thư
+  mục của chính kỹ năng: `/var/lib/pai/skills/<name>`, hoặc với kỹ năng
+  được đẩy lên, `/var/lib/pai/skills-dev/<name>` (`task::folder_of`);
+  pai-tasks chỉ nhận đúng hai chỗ đó, pai-control băm cùng thư mục đó khi
   đúc token (của kỹ năng trên đèn nếu cả hai cùng tên: bất cứ thứ gì mang
   tên đó trong `skills/`, kể cả tệp hay liên kết,
   `task::lamp_has_skill_named`, chặn kỹ năng được đẩy lên ở cả ba dịch vụ), với cùng các kiểm
   tra SHA-256 và grant. Token một lần
-  (#6304, lamp-control đúc từ cái "có" nó giữ,
+  (#6304, pai-control đúc từ cái "có" nó giữ,
   `pai_control::task_yes::yes_for_token`) và kết quả qua Task news là của
   #6304 và #6306.
 
@@ -7772,7 +7774,7 @@ nudge', 'no more eye nudges'), give that kind: never all, and never the one
 that came last.", và lời của `kind` bảo đưa loại mỗi khi người dùng gọi tên
 một loại, số ít hay số nhiều (#7473: trên lamp-06c1, chỉ được nghe `about`,
 mô hình dừng cái sau cùng cho "snooze only the eyes nudges", 3 trên 3);
-không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của lamp-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
+không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của pai-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
 
 **Đèn đọc lời người nói** (#7473, quyết định của chủ sản phẩm, 19/11: trên
 lamp-06c1 mô hình không đưa `kind` lẫn `all`, 0 trên 7), đọc chặt để một câu
@@ -7781,7 +7783,7 @@ hàm dừng dùng chung có loại được gọi với `snooze`, `off` hay `on`
 câu người nói, trực tiếp hay qua `use_skill`, giọng nói
 (`pai_voice::stop_scope`) đọc chính lời của lượt đó
 (`Thread::heard_in_own_line`, câu được giữ cho request đó, không bao giờ là
-câu khác) trước khi lời gọi tới lamp-skills, không gọi mô hình lần nữa:
+câu khác) trước khi lời gọi tới pai-skills, không gọi mô hình lần nữa:
 
 - **Trước hết, lời nhắc nói về loại nào**: từ của một loại đứng ngay sau
   "about", "about my" hay "for my" (`ABOUT_WORDS`; "stop the nudges about
@@ -8046,21 +8048,21 @@ thư mục thì mô hình vẫn được nói cùng một câu, kể cả Postur
 `humans/doing` (số giây từ lần cuối thấy uống, ăn hay vươn vai trong lần
 ngồi này, việc thấy cuối và độ chắc), `humans/doing_seen` (mỗi việc mới
 thấy, một sự kiện) và `humans/posture` (độ dài cửa sổ, tỉ lệ mẫu ngồi xấu
-và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `lamp-seen` sẽ phát chúng,
+và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát chúng,
 đến cùng giai đoạn 2 và 3 của #6543. Kỹ năng ghi một chủ đề này trong
 `[permissions] topics` hiện quyền dùng `seen`, riêng tư
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
-`voice/decision` (các tool mà một lượt nói đã gọi), `lamp/did` (đèn đã làm gì
+`voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
 và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
 tool theo thứ tự gọi và thời gian từng chặng, #9211) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong bốn chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
-đổi chỉ đi tới socket riêng của lamp-peek ở chế độ monitor
+đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
 ([peek.md](../peek.md)).
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
-và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, tắt trong
+và ăn mừng, `pai-seen` chỉ phát khi `PAI_SEEN_MORE_DOINGS=on`, tắt trong
 sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ
 đề riêng: kỹ năng ghi nó hiện quyền dùng `seen_more`, riêng tư và tách khỏi
 `seen`, nên kỹ năng được `humans/doing` không bao giờ nhận nó. Bốn kỹ năng
@@ -8070,7 +8072,7 @@ phản ứng với điều thấy được đọc nó, là kỹ năng sản ph�
 trong tệp `seen_more` của `--state-dir`, như lời đồng ý camera (tệp
 `camera`). Chưa có lời đồng ý, kể cả kỹ năng lõi, không trigger nào trên chủ
 đề này đúng, không `[[while]]` hay `sooner` nào đọc nó: nó như một chủ đề
-chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `LAMP_SEEN_JOURNAL_LABELS=on` có trong môi trường của lamp-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của lamp-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`pai_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Trên dòng nêu kỹ năng như vậy hay hàm của nó (`seen_remarks`), mọi loại được đưa ghi là `"<kind>"` (giá trị `"kind":` của lời gọi và lời từ chối "none of these is …" của hàm dừng) và mọi giá trị khác được đưa (một `"key":` với chuỗi, danh sách hay đối tượng) ghi là `"<value>"`, trừ `how` là `snooze`, `off` hay `on`, nên một loại gửi dưới dạng khác tên bị ẩn ("seen drink", "seen_tired", "Seen-Eat") hay một từ thường ("tired", "drinking") không bao giờ bị ghi tên vào nhật ký; và dòng Triggered của hàm dừng ghi loại đã khai của từng kỹ năng bị dừng, không bao giờ ghi chữ mô hình gửi. Các hàm được ghi nhận từ mọi kỹ năng được nạp, lúc khởi động và mỗi lần nạp lại (`Engine::replace`, cách lamp-skills nạp kỹ năng), và một hàm được tính khi bất kỳ kỹ năng nào của nó bị ẩn, dù kỹ năng đó bị ẩn bằng cách nào (HOLD của RL và lần đọc trước trên #10750; test `a_kind_in_any_form_is_never_named_with_the_switch_off`, `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`, `skills_loaded_by_replace_hide_their_function_in_the_journal`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
+chưa nói gì, nên `unknown = "holds"` đúng trên nó. **Tên trong nhật ký** (bài đọc quyền riêng tư trên #8375): tên kỹ năng nói điều đã thấy, và nhật ký còn lại sau một lần quên, nên trừ khi `PAI_SEEN_JOURNAL_LABELS=on` có trong môi trường của pai-skills (đọc một lần lúc khởi động; không có trong unit nào), mọi dòng nhật ký của pai-skills (Triggered, Asked, Answered, Done, từ chối, dừng hay tắt, lỗi) ghi `a seen reaction` thay cho kỹ năng đọc chủ đề này (bốn phản ứng với điều thấy, mọi kỹ năng được nạp có ghi nó, mọi tên có lời đồng ý `seen_more`), và trên dòng như vậy hay dòng nêu `humans/doing_more`, các số đọc nêu loại (`drank_seen`, `yawn`, …) ghi `a reading` (`pai_skills::journal`; test `a_seen_reaction_is_never_named_with_the_switch_off`). Trên dòng nêu kỹ năng như vậy hay hàm của nó (`seen_remarks`), mọi loại được đưa ghi là `"<kind>"` (giá trị `"kind":` của lời gọi và lời từ chối "none of these is …" của hàm dừng) và mọi giá trị khác được đưa (một `"key":` với chuỗi, danh sách hay đối tượng) ghi là `"<value>"`, trừ `how` là `snooze`, `off` hay `on`, nên một loại gửi dưới dạng khác tên bị ẩn ("seen drink", "seen_tired", "Seen-Eat") hay một từ thường ("tired", "drinking") không bao giờ bị ghi tên vào nhật ký; và dòng Triggered của hàm dừng ghi loại đã khai của từng kỹ năng bị dừng, không bao giờ ghi chữ mô hình gửi. Các hàm được ghi nhận từ mọi kỹ năng được nạp, lúc khởi động và mỗi lần nạp lại (`Engine::replace`, cách pai-skills nạp kỹ năng), và một hàm được tính khi bất kỳ kỹ năng nào của nó bị ẩn, dù kỹ năng đó bị ẩn bằng cách nào (HOLD của RL và lần đọc trước trên #10750; test `a_kind_in_any_form_is_never_named_with_the_switch_off`, `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`, `skills_loaded_by_replace_hide_their_function_in_the_journal`). Bus vẫn như trước. Nhật ký ghi `skill:NAME:
 humans/doing_more not given to it: the owner hasn't said yes to its
 seen_more` một lần cho mỗi kỹ năng như vậy, chỉ ghi lại sau một lần đồng ý.
 Các lời đồng ý được đọc lúc khởi động và đọc lại cùng tệp off, trong vòng
@@ -8086,11 +8088,11 @@ builder ngày 18/11): `seen-drink`, `seen-eat`, `seen-tired` và
 `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), mỗi kỹ năng được nạp là lõi
 và không phải kỹ năng được đẩy, nghe chủ đề này như thể tên của nó có trong
 `seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó
-(`/var/lib/lampOS/consent/seen-activity.json`,
+(`/var/lib/pai/consent/seen-activity.json`,
 `pai_skills::DESK_NOTICING_YES`, đọc theo quy tắc của
-`pai_msgs::consent::allowed` với mặc định của `LAMP_NOTICING_BY_DEFAULT`,
-như lamp-seen đọc), đọc lại mỗi 2 s cùng tệp off
-(`Engine::set_desk_noticing`). lamp-seen chỉ phát chủ đề này khi câu bật có
+`pai_msgs::consent::allowed` với mặc định của `PAI_NOTICING_BY_DEFAULT`,
+như pai-seen đọc), đọc lại mỗi 2 s cùng tệp off
+(`Engine::set_desk_noticing`). pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
 ([seen.md](../seen.md)), nên không gì tới chúng trước khi người dùng nghe
 câu ấy. Rút lời đồng ý, hay một lần quên (xóa tệp), lấy lại ngay, như rút
@@ -8107,13 +8109,13 @@ lúc đến bàn khi chưa thấy gì, nên `[[while]] topic = "humans/doing" fi
 "drank_s_ago" above = 1799 unknown = "holds_stale"` vẫn đúng với người đèn
 chưa thấy uống, như khi chỉ có đồng hồ; mỗi giá trị `humans/posture` được
 nói đều có `window_s` (0 lúc cửa sổ bắt đầu), và chủ đề không được nói khi
-cửa sổ của lamp-seen chưa có mẫu nào (ảnh không được gửi đi, máy chủ bận,
-cửa sổ vừa bị xoá), nên nó hết hạn như khi không có lamp-seen. Một chủ đề có giá trị cuối đã hết hạn không làm
+cửa sổ của pai-seen chưa có mẫu nào (ảnh không được gửi đi, máy chủ bận,
+cửa sổ vừa bị xoá), nên nó hết hạn như khi không có pai-seen. Một chủ đề có giá trị cuối đã hết hạn không làm
 `[[while]]` có `unknown = "holds"` đúng, vì nó chỉ áp dụng cho chủ đề chưa
 từng nói gì; `unknown = "holds_stale"` đúng cả khi giá trị đã hết hạn.
 
 Bốn kỹ năng đi kèm đọc chúng như vậy (#6543, phần kỹ năng), mỗi điều kiện có
-`unknown = "holds_stale"`, nên khi không có `lamp-seen`, hoặc nó đã im, mỗi
+`unknown = "holds_stale"`, nên khi không có `pai-seen`, hoặc nó đã im, mỗi
 kỹ năng chạy đúng như trước: Uống ngụm nước (`drank_s_ago` trên 1799, 30
 phút của các trigger, ở cả hai khối), Đứng dậy (`break_s_ago` trên 4199, 70
 phút của trigger, chủ sở hữu, 27/11; trước đó 5999), Vươn vai
@@ -8135,7 +8137,7 @@ uống nước càng không). Các ca: `a-sip-when-lamp-seen-saw-no-drink`,
 `a_yawn_no_longer_brings_the_stretch_forward`.
 Mọi ca ghi trước đây không có `humans/doing` hay `humans/posture`, tức chủ đề
 chưa từng nói, và vẫn qua không đổi. Ngưỡng của mỗi bộ đếm bằng đúng `for`
-của trigger, không có khoảng dư: nếu lúc đến bàn của lamp-seen (bắt đầu lại
+của trigger, không có khoảng dư: nếu lúc đến bàn của pai-seen (bắt đầu lại
 khi có `room/stood_up`) muộn hơn lần ngồi mà trigger đếm (lần ngồi này vẫn
 giữ qua các khoảng trống tới 2 phút), lời nhắc phải chờ bộ đếm, và chờ quá
 `wait` của trigger thì mất lời nhắc của lần ngồi đó.
@@ -8143,7 +8145,7 @@ giữ qua các khoảng trống tới 2 phút), lời nhắc phải chờ bộ �
 Tư thế (Posture, `skills/posture`, #6543; quyết định của chủ sở hữu ngày
 23/11, "tách chúng ra": Ngồi thẳng lại là khuôn mặt to hơn, kỹ năng này là
 kết quả đọc của mô hình trên cloud; im lặng trong sản phẩm từ 30/11, vì
-`LAMP_SEEN_POSTURE` tắt ở đó, quyết định của chủ sản phẩm ngày 30/11:
+`PAI_SEEN_POSTURE` tắt ở đó, quyết định của chủ sản phẩm ngày 30/11:
 "take it off until we solve it")
 là kỹ năng duy nhất đọc `humans/posture`:
 lời nhắc tư thế của V1, như `motion.py` của V1 gộp `[posture_summary]` vào
@@ -8160,11 +8162,11 @@ V1, cùng quyết định của chủ sở hữu ngày 27/11 trên #8377 cho c�
 ngang tầm mắt hoặc ngẩng đầu lên; ngồi tựa ra để ghế đỡ lưng; thả lỏng vai;
 chỉnh bàn phím; và với `general`, ngồi thẳng lưng, vai thả lỏng, một lời về
 tư thế chứ không phải vươn vai). Cổ được tính là cao từ điểm RULA 3 (cúi quá
-20°), các vùng khác từ 4 (`window::NECK_HIGH_SUBSCORE` của lamp-seen), với các `[[while]]` `bad_share` trên
+20°), các vùng khác từ 4 (`window::NECK_HIGH_SUBSCORE` của pai-seen), với các `[[while]]` `bad_share` trên
 0.5999 (0.6 trở lên của V1, vì `above` là so sánh ngặt) và `window_s` trên
-59 (đủ một phút của lamp-seen); một giá trị được nói ra đã có nghĩa là có
+59 (đủ một phút của pai-seen); một giá trị được nói ra đã có nghĩa là có
 người đang ngồi với đủ hai mẫu (`pose::window::MIN_SAMPLES`), nên 0.6 là cả
-hai lần kiểm tra đều xấu. Không có `unknown`: không có lamp-seen thì chủ đề
+hai lần kiểm tra đều xấu. Không có `unknown`: không có pai-seen thì chủ đề
 không bao giờ được nói, và kỹ năng không nói gì. Giọng nói nghỉ 5 s và đèn im
 10 s; vẫn nói khi có người khác trong khung hình và vào bất kỳ giờ nào (chủ sở
 hữu, 27/11: "what if user working late or early morning? we should tell them
@@ -8194,17 +8196,17 @@ trong `DIR/off`), và một lần tạm hoãn hay nghỉ `[stop.done]` của `si
 đọc lại cùng các hold cho `posture` cùng thời điểm kết thúc. Sau đó `posture`
 được ghi vào `DIR/carried`, dù có chuyển gì hay không, nên việc chuyển chỉ
 làm một lần: `posture` bật lại thì vẫn bật, và `sit-back` bị dừng sau bản này
-chỉ dừng Ngồi thẳng lại. Nhật ký ghi `lamp-skills: posture is off as sit-back
+chỉ dừng Ngồi thẳng lại. Nhật ký ghi `pai-skills: posture is off as sit-back
 was, carried once from before posture was its own skill` (hoặc `is snoozed
 as`), không có thông tin về người nào. Không có `--state-dir` thì không chuyển
 gì. Khi không giữ được lệnh tắt đã chuyển vào `DIR/off`, `posture` không
 được ghi vào `DIR/carried` (P3 của Friday trên #8377): nó tắt cho đến khi
-chương trình dừng, nhật ký ghi `lamp-skills: posture's carried off not kept,
+chương trình dừng, nhật ký ghi `pai-skills: posture's carried off not kept,
 so the carry is made again at the next start`, và lần khởi động sau chuyển
 lại. Đặt lại (reset) xoá `DIR/carried` cùng phần còn lại của thư mục.
 Kiểm thử trong `crates/skills/tests/it/posture_carry.rs`.
 
-Khi `LAMP_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,
+Khi `PAI_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,
 [seen.md](../seen.md)),
 nghỉ giải lao là đứng dậy, không phải vươn vai: `break_s_ago` đếm từ lúc
 người đó quay lại sau `room/stood_up`, và thấy vươn vai không còn đặt lại nó.
@@ -8246,23 +8248,23 @@ như một lần tạm hoãn). Kiểm thử
 kỹ năng wellbeing V1 với điều nó thấy, mỗi loại một kỹ năng để mỗi loại có
 lệnh tắt riêng. Đều là `core`, bật, nằm trong `install::PRODUCT_SKILLS`
 (#7668, quyết định của chủ đèn ở c6957458843): được cài trên mọi đèn ở lượt
-cập nhật kế tiếp; im lặng trong sản phẩm từ 30/11, vì `LAMP_SEEN_MORE_DOINGS` tắt ở đó (chủ đèn và sếp: các phản ứng làm đèn nói nhiều, đọc nhầm ăn/ngáp khi đang nói chuyện); và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
+cập nhật kế tiếp; im lặng trong sản phẩm từ 30/11, vì `PAI_SEEN_MORE_DOINGS` tắt ở đó (chủ đèn và sếp: các phản ứng làm đèn nói nhiều, đọc nhầm ăn/ngáp khi đang nói chuyện); và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
 mỗi lần thấy là một phản ứng, cùng các phán quyết của first builder cho lần
 bật (#7401, 19:05 và 19:10). Mỗi kỹ
 năng đọc `humans/doing_more` (quyền dùng `seen_more`, do lời đồng ý để ý bàn làm việc của chủ đèn trao,
-`LAMP_SEEN_MORE_DOINGS=on`) và phản ứng khi bộ đếm của nó tăng một:
+`PAI_SEEN_MORE_DOINGS=on`) và phản ứng khi bộ đếm của nó tăng một:
 `drank_seen`, `ate_seen`, `yawn_seen` hoặc `stretch_seen` (`seen-tired` có hai
 trigger, `yawn` và `stretch`, mỗi trigger một câu riêng qua `do.on`, nên
 một cái ngáp được kể là ngáp, một lần vươn vai được kể là vươn vai, không
 bao giờ lẫn cái này thành cái kia, #8123: trên lamp-06c1 một cái ngáp đã
-bị kể thành "Big stretch"; sự mệt mà lamp-seen chỉ đếm được từ cả hai gộp
+bị kể thành "Big stretch"; sự mệt mà pai-seen chỉ đếm được từ cả hai gộp
 lại không làm tăng bộ đếm nào, nên đèn không nói gì) hoặc `celebrate_seen` (`rise = { by =
-1, within = "45s" }`, một giá trị 30 s của lamp-seen và một khoảng dư,
+1, within = "45s" }`, một giá trị 30 s của pai-seen và một khoảng dư,
 `rearm = "leaves"` với uống, mệt và ăn mừng: một lần tăng, một phản ứng; `rearm = { still = D }`
 với ăn, xem dưới (chỉ trên trigger có `rise`, 1m đến 1h: lại chỉ khi
 trường không tăng trong D; bị từ chối nếu có `for`, `below`, `above` hay thiếu
 `rise`); bộ đếm về 0 ở lần ngồi mới
-không là gì). lamp-seen đếm một động tác được hai clip liên tiếp bắt được là
+không là gì). pai-seen đếm một động tác được hai clip liên tiếp bắt được là
 một lần (seen.md). Mỗi kỹ năng quay về khuôn mặt và nói một câu do giọng nói
 đặt lời, nhiều nhất hai mươi từ, chỉ về điều đã thấy: không khuyên, không số
 đếm, không chẩn đoán, không nói về sức khỏe, cơ thể hay ngoại hình, không
@@ -8295,10 +8297,10 @@ thấy trước đó được nói khi nắp mở lại. Không có `most_a_day`
 được đọc năm chủ đề của nó, nói và quay (không dịch vụ, không ghi, không tin
 nhắn, không camera, không lịch sử hay tìm kiếm), và mọi lệnh gọi chỉ là quay
 về khuôn mặt hoặc một câu (`nothing_the_reactions_see_leaves_the_lamp_through_them`);
-điều rời khỏi đèn vẫn là của riêng lamp-seen, không đổi khi bật. Nhịp clip
+điều rời khỏi đèn vẫn là của riêng pai-seen, không đổi khi bật. Nhịp clip
 vẫn là tối đa một đợt mỗi phút. Một hàm `[stop]`, `seen_remarks`, dùng chung nhờ
 `[stop] group = "seen-remarks"`, với tên của mỗi phản ứng là `[stop] kind` của nó (#10682), nên "stop commenting when you see me celebrate" chỉ dừng Seen celebrating (test `the_seen_remarks_stop_says_what_they_are_and_stops_one_kind`); một câu không ai nghe thấy không phải là
-câu gần nhất. Của ai: lamp-seen không kiểm tra người lạ
+câu gần nhất. Của ai: pai-seen không kiểm tra người lạ
 ([seen.md](../seen.md), "No stranger check"): cổng mở với bất kỳ khuôn mặt nào
 ở bàn, kể cả một vị khách bên cạnh chủ đèn, nên điều thấy có thể là của khách
 và một câu có thể được nói khi có khách trong khung hình; bốn kỹ năng không có
@@ -8311,7 +8313,7 @@ bỏ, nắp riêng tư, một lời nhận xét vào ban đêm và một câu kh
 `crates/skills/tests/it/seen.rs`. Khóa `[[while]]` mới
 `drops_kept = true` (#6543): chỉ trên `voice/privacy`, phép thử của một
 trường, không có `for` hay `unknown` (nếu không, kỹ năng bị từ chối).
-lamp-skills khi đó không đăng ký `voice/privacy` (giọng nói gia hạn nó mỗi 10
+pai-skills khi đó không đăng ký `voice/privacy` (giọng nói gia hạn nó mỗi 10
 ms): chương trình đọc giá trị mới nhất trên bus như các watch, nhưng báo
 cho kỹ năng toàn bộ `permitted` của nó (`closed_for_skills`: đóng trừ khi
 `permitted` là true, nên chế độ tắt mic bằng phần mềm, lamp không có nắp và
@@ -8319,7 +8321,7 @@ trạng thái vật lý chưa rõ cũng tính là đóng; không có giá trị 
 cũng là đóng, nghiêng về im lặng; các watch vẫn đọc `physical_muted`) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
 đó không thỏa, mọi cơ hội mà trigger của kỹ năng đang giữ cho `wait` bị bỏ
 ngay, ghi một lần vào nhật ký, và một `rise` quên các lần đọc trước đó; một
-cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. Hai điều lamp-skills thêm cho chúng
+cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. Hai điều pai-skills thêm cho chúng
 (#7401): trên một trigger `rise` có `wait`, cơ hội được giữ vẫn là lần tăng
 đó cho tới khi được dùng hoặc hết `wait`, dù các giá trị sau không còn tăng
 (phép thử của trường, `above = 0`, vẫn phải đúng); và `[stop] group`, trong
@@ -8331,7 +8333,7 @@ wellbeing lõi cũng vậy, `group = "wellbeing"`, cùng hàm với nhóm `[budg
 cùng tên, xem "Một `[stop]` dùng chung gọi tên một loại"). Nhịp clip: mặc định
 một đợt mỗi phút. Đề nghị gửi nhanh hơn từ cloud không thay đổi nhịp này. Nhịp nhiệt
 nhân nhịp đang dùng (×2 khi ấm, ×4 khi nóng). Một ca
-ghi sẵn là điều kỹ năng làm khi bật, nên `lamp-skills test` phát lại nó đã
+ghi sẵn là điều kỹ năng làm khi bật, nên `pai-skills test` phát lại nó đã
 bật và có sẵn lời đồng ý `seen_more` của chủ đèn; chỉ lần phát lại giả định
 điều đó: trên đèn, `humans/doing_more` vẫn chỉ tới kỹ năng khi có lời đồng
 ý thật (#7529). Không có lời đồng ý, không phản ứng nào gọi gì (`seen.rs`).
@@ -8352,7 +8354,7 @@ had 2 drinks this sitting; …" (`pai_skills::Count`, `note_count`).
   cho con số. Không chữ, tên hay nhãn nào của chủ đề đi vào ghi chú theo cách
   này.
 - **Dành cho số đếm.** Chỗ trống dành cho một số đếm mà người nghe được nói
-  lại như số đếm: các bộ đếm theo lần ngồi của lamp-seen trên
+  lại như số đếm: các bộ đếm theo lần ngồi của pai-seen trên
   `humans/doing_more` (`drank_seen`, `ate_seen`, `tired_seen`, `yawn_seen`,
   `stretch_seen`). Có thể nêu bất
   kỳ trường số nào của chủ đề kỹ năng đọc, nhưng ghi chú không bao giờ nói số
@@ -8382,7 +8384,7 @@ had 2 drinks this sitting; …" (`pai_skills::Count`, `note_count`).
   `{field}` trong `say` trần hay lời chính xác cũng vậy ("filled in a note
   only").
 - **Theo lần ngồi.** Con số là giá trị chủ đề giữ khi trigger kích hoạt. Các
-  bộ đếm của lamp-seen tính theo lần ngồi, bị xóa khi có `room/stood_up`, khi
+  bộ đếm của pai-seen tính theo lần ngồi, bị xóa khi có `room/stood_up`, khi
   quên hoặc khi có người lạ (B4), nên kỹ năng viết "this sitting", không bao
   giờ "today".
 - **Không đổi khi không dùng.** Ghi chú không có ngoặc vẫn là ghi chú như
@@ -8396,7 +8398,7 @@ Mô tả đầy đủ ở [skills.md](../skills.md), "A number from the reading 
 ## Lần ngồi hiện tại trong ghi chú sức khỏe (#7694)
 
 Ghi chú `say = "…"` trần có thể chứa `{sitting}` (`pai_skills::SITTING_SLOT`):
-khi `lamp-skills` bật `LAMP_DESK_TIME=on`, chỗ này được điền lần ngồi hiện
+khi `pai-skills` bật `PAI_DESK_TIME=on`, chỗ này được điền lần ngồi hiện
 tại của người ở bàn, lấy từ `sitting_s` của `room/activity`, chính giá trị mà
 `[[while]]` của lời nhắc chờ: "(Measured: at the desk 47 minutes, since
 14:12. Tell it only if asked, rounded.)". Nhờ vậy câu hỏi tiếp theo sau lời

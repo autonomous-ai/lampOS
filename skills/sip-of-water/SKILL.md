@@ -37,7 +37,7 @@ What it says and when:
   yet" or "I'll have some later" rests nothing. The other nudges are as
   before.
 
-With the lamp's `LAMP_NUDGES_PRESENT` switch on (#5207, off unless set), it
+With the lamp's `PAI_NUDGES_PRESENT` switch on (#5207, off unless set), it
 comes after 30 minutes at the desk, and again while you stay, at most once
 an hour (the wellbeing hour, above).
 

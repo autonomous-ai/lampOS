@@ -54,7 +54,7 @@ pub const NEAR_ASKER_DB: f32 = 6.0;
 /// the asker: as many as commit it (`Confirmation::speech_blocks`).
 pub const NEAR_ASKER_BLOCKS: usize = 6;
 /// The effective [`CUT_IN_OVER_BED_ENVIRONMENT`] switch, given what stop
-/// words are heard (`LAMP_STOP_WORDS`), and the voice's one journal line at
+/// words are heard (`PAI_STOP_WORDS`), and the voice's one journal line at
 /// start about it. It takes effect only with `heard-always`, whose stop
 /// listener hears every block the lamp speaks and stops the answer as the
 /// hand does, including when no yield is in force.
@@ -68,13 +68,13 @@ pub fn over_bed_switch(
         (true, true) => (
             true,
             Some(
-                "lamp-voice: cut-ins over a bed: in a room busy as the answer began, talk alone ends no answer, only a stop word, the lamp's name, a tap or the button",
+                "pai-voice: cut-ins over a bed: in a room busy as the answer began, talk alone ends no answer, only a stop word, the lamp's name, a tap or the button",
             ),
         ),
         (true, false) => (
             false,
             Some(
-                "lamp-voice: cut-in over a bed: off, it needs LAMP_STOP_WORDS=heard-always (a \"Stop.\" must be heard whether or not the lamp has paused)",
+                "pai-voice: cut-in over a bed: off, it needs PAI_STOP_WORDS=heard-always (a \"Stop.\" must be heard whether or not the lamp has paused)",
             ),
         ),
     }
@@ -297,7 +297,7 @@ impl PlaybackMask {
     pub fn is_duplex(&self) -> bool {
         self.duplex.is_some()
     }
-    /// Listening gaps (#828, `LAMP_LISTEN_GAPS=on`): a sentence end of a
+    /// Listening gaps (#828, `PAI_LISTEN_GAPS=on`): a sentence end of a
     /// long reply is held quiet ([`crate::listen_gaps`]), and speech in the
     /// lamp's own silence is heard as a person over it
     /// (`Hearing::silence_heard`). Only with ears.
@@ -418,7 +418,7 @@ impl PlaybackMask {
         }
     }
     /// The yield in force waits for the words said in it, with
-    /// `LAMP_STOP_WORDS=heard` (#828): see `Interruption::await_words`.
+    /// `PAI_STOP_WORDS=heard` (#828): see `Interruption::await_words`.
     pub fn await_words(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.interruption.await_words();
@@ -456,7 +456,7 @@ impl PlaybackMask {
             duplex.interruption.words(stop, backchannel);
         }
     }
-    /// `LAMP_BACKCHANNEL_HOLDS=on` (#2939): a yield's commit is held for
+    /// `PAI_BACKCHANNEL_HOLDS=on` (#2939): a yield's commit is held for
     /// its words, and a backchannel resumes the reply. See
     /// `Interruption::hold_backchannels`. Only with ears. A commit held to
     /// the yield's deadline (1.1 s) keeps its pre-roll and onset with it,
@@ -492,7 +492,7 @@ impl PlaybackMask {
         self.duplex.as_ref()?.interruption.still_blocks()
     }
     /// Whether the latest yield was settled by a commit, for its words'
-    /// listener (`LAMP_STOP_WORDS_COMMIT_WAITS`, #5076).
+    /// listener (`PAI_STOP_WORDS_COMMIT_WAITS`, #5076).
     pub fn last_yield_committed(&self) -> bool {
         self.duplex
             .as_ref()
@@ -2101,7 +2101,7 @@ mod tests {
         assert_eq!(steps, [Step::Yield, Step::Commit]);
         let line = line.expect("one start line");
         assert!(
-            line.contains("off") && line.contains("LAMP_STOP_WORDS=heard-always"),
+            line.contains("off") && line.contains("PAI_STOP_WORDS=heard-always"),
             "{line}"
         );
         assert!(over_bed_switch(true, Listen::Always).0);

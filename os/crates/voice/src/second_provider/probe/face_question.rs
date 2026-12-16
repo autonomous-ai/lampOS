@@ -1,6 +1,6 @@
-//! `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --face`:
+//! `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --face`:
 //! does the model call `remember_my_face` for a question whether the lamp
-//! knows them (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff, 19 Nov: "Did you
+//! knows them (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff, 19 Nov: "Did you
 //! remember my face then?" and "Do you remember my face?", right after the
 //! face was kept, each called it). No word list judges the line in the
 //! product (the owner's 13 Nov rule): the description's
@@ -228,8 +228,8 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let (base, key) = super::tools::deepseek_route(&config, credentials.as_deref())?;
     let model = &config.hosted.deepseek_model;
     let chat = |arm| {
@@ -239,7 +239,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     };
     let (before, now) = (chat(Arm::Before)?, chat(Arm::Now)?);
     println!(
-        "face: remember_my_face for a question whether known (LAMP_FACE_QUESTION_NOT_ASK), DeepSeek's {model} {}, thinking off, {} lines, {runs} runs of each arm",
+        "face: remember_my_face for a question whether known (PAI_FACE_QUESTION_NOT_ASK), DeepSeek's {model} {}, thinking off, {} lines, {runs} runs of each arm",
         super::super::worker::deepseek_where(&config.hosted),
         LINES.len()
     );

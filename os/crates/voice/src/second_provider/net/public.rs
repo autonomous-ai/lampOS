@@ -512,7 +512,7 @@ async fn attempt(
 /// begun, and when. No word of the URL.
 fn told_opened(winner: usize, begun: usize, addresses: usize, began: Instant) {
     eprintln!(
-        "lamp-voice second: a public service's connection {} of {begun} begun ({addresses} addresses) opened first, after {} ms",
+        "pai-voice second: a public service's connection {} of {begun} begun ({addresses} addresses) opened first, after {} ms",
         winner + 1,
         began.elapsed().as_millis()
     );
@@ -524,17 +524,17 @@ fn told_elsewhere(more: &Result<usize>, asked_at: Instant) {
     let took = asked_at.elapsed().as_millis();
     match more {
         Ok(more) => eprintln!(
-            "lamp-voice second: a public service's name looked up through another resolver gave {more} address(es) more, after {took} ms"
+            "pai-voice second: a public service's name looked up through another resolver gave {more} address(es) more, after {took} ms"
         ),
         Err(error) => eprintln!(
-            "lamp-voice second: a public service's name looked up through another resolver failed after {took} ms: {error}"
+            "pai-voice second: a public service's name looked up through another resolver failed after {took} ms: {error}"
         ),
     }
 }
 
 fn told_unopened(began: Instant, begun: usize, addresses: usize) {
     eprintln!(
-        "lamp-voice second: no connection to a public service opened in {} ms, {begun} begun ({addresses} addresses)",
+        "pai-voice second: no connection to a public service opened in {} ms, {begun} begun ({addresses} addresses)",
         began.elapsed().as_millis()
     );
 }
@@ -1131,7 +1131,7 @@ pub(crate) mod tests {
         assert_eq!(asked_elsewhere.load(Ordering::SeqCst), 0);
     }
 
-    /// `LAMP_WEATHER_DOH`: off unless exactly `on`; off, the
+    /// `PAI_WEATHER_DOH`: off unless exactly `on`; off, the
     /// lamp's ways have no second lookup at all.
     #[test]
     fn the_second_lookup_is_off_unless_switched_on() {

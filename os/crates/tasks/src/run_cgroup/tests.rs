@@ -5,7 +5,7 @@ use crate::skill_task::{MEASURED_PEAK_MEMORY_MB, MEASURED_TASKS, MEMORY_HIGH_MB,
 /// name none, and `serve` already in its leaf is under the unit's root.
 #[test]
 fn its_own_cgroup_is_read_from_the_unified_line() {
-    let unit = "/lampos.slice/lampos-parts.slice/lamp-tasks.service";
+    let unit = "/pai.slice/pai-parts.slice/pai-tasks.service";
     assert_eq!(own_cgroup(&format!("0::{unit}\n")), Some(unit));
     assert_eq!(
         own_cgroup(&format!("12:memory:/x\n1:name=systemd:/x\n0::{unit}\n")),
@@ -160,15 +160,15 @@ fn serve_moves_into_its_leaf_and_hands_the_controllers_down() {
 
 /// On a lamp (Linux, a delegated cgroup v2 with `+memory +pids` in its
 /// `subtree_control` and no process of its own, named by
-/// `LAMP_TASKS_CGROUP_TEST_ROOT`, e.g. under `systemd-run --user -p
+/// `PAI_TASKS_CGROUP_TEST_ROOT`, e.g. under `systemd-run --user -p
 /// Delegate=yes`): a process past its run's `memory.max` is killed, the
 /// test process (as `serve`) stays, and the run's cgroup is removed.
 /// Skipped elsewhere.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_run_past_its_memory_max_is_killed_while_serve_stays() {
-    let Some(root) = std::env::var_os("LAMP_TASKS_CGROUP_TEST_ROOT") else {
-        eprintln!("skipped: no LAMP_TASKS_CGROUP_TEST_ROOT (a delegated cgroup) here");
+    let Some(root) = std::env::var_os("PAI_TASKS_CGROUP_TEST_ROOT") else {
+        eprintln!("skipped: no PAI_TASKS_CGROUP_TEST_ROOT (a delegated cgroup) here");
         return;
     };
     let root = PathBuf::from(root);

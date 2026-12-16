@@ -95,7 +95,7 @@ const LOOK_EVERY_US: u64 = 20_000;
 /// answering as the lamp finishes (lamp-52e6, row 10: names begun 237 to
 /// 478 ms before the end). It is not a
 /// try: its sound sits under the lamp's own voice, and the ears flag
-/// `own_voice` for 0.5 s past the end (`lamp-ears`, `own_tail_ms`), so its
+/// `own_voice` for 0.5 s past the end (`pai-ears`, `own_tail_ms`), so its
 /// rise can't be read; nor can it be told from the lamp's own last word
 /// heard as the name. The prompt is offered again under [`MOST_REOFFERS`].
 /// The detector's own allowance, `crate::activity::CALL_BEFORE_US`.
@@ -104,8 +104,8 @@ const OVER_PROMPT_MS: u64 = crate::activity::CALL_BEFORE_US / 1_000;
 /// after the prompt's end, is the lamp's own "Hey Lamp" or its echo
 /// (lamp-52e6, 9 Nov: hits at 0.96 to 0.997 over and 1.1 s after the
 /// lamp's own prompt): never a call, nor a gap that offers the prompt again.
-/// Only a hearing begun after it is judged on its score. lamp-voice has no
-/// echo tail of its own; this is lamp-body's `first_stand::ECHO_TAIL_US`.
+/// Only a hearing begun after it is judged on its score. pai-voice has no
+/// echo tail of its own; this is pai-body's `first_stand::ECHO_TAIL_US`.
 const ECHO_TAIL_MS: u64 = 1_500;
 /// A prompt cut before it played whole (someone spoke over it), or answered
 /// over its last word ([`OVER_PROMPT_MS`]), is offered again with its own
@@ -605,7 +605,7 @@ impl Ears {
     /// Only with the bus switched on; a bus that cannot be used leaves the
     /// step unavailable.
     pub(crate) fn from_environment() -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let bus = pai_bus::Bus::from_environment().ok()?;
@@ -996,7 +996,7 @@ impl Onboarding {
         let offer = self.near.offer.take().expect("a bound offer");
         // The cue a test driven from outside times its answer by (#3504).
         eprintln!(
-            "lamp-voice onboarding: how_you_sound prompt {} played {} ({})",
+            "pai-voice onboarding: how_you_sound prompt {} played {} ({})",
             offer.prompt,
             match delivery {
                 Delivery::Whole => "whole",
@@ -1514,7 +1514,7 @@ impl Onboarding {
     /// session's record of it, with the reason and the numbers that decided
     /// it. Numbers only: nothing of the sound or the words.
     fn note_try(&mut self, record: serde_json::Value) {
-        eprintln!("lamp-voice onboarding: how_you_sound try: {record}");
+        eprintln!("pai-voice onboarding: how_you_sound try: {record}");
         self.records.push(record);
     }
 

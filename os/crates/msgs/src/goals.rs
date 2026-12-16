@@ -87,7 +87,7 @@ impl Default for Goals {
 }
 
 impl Goals {
-    pub const TYPE: &str = "lamp_msgs/Goals";
+    pub const TYPE: &str = "pai_msgs/Goals";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "goals/state";
 
@@ -181,7 +181,7 @@ pub struct GoalSet {
 }
 
 impl GoalSet {
-    pub const TYPE: &str = "lamp_msgs/GoalSet";
+    pub const TYPE: &str = "pai_msgs/GoalSet";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "goals/set";
 

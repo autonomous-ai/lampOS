@@ -1,8 +1,8 @@
 //! The home's Wi-Fi changed from the app after setup, without a reset
 //! (#1959, `docs/setup.md`, "The Wi-Fi changed after setup").
 //!
-//! `lamp-cloud` hands one line to root's helper, `lamp-setup wifi`, on a
-//! socket of its own (`lamp-setup-wifi.socket`): the names and the zone's
+//! `pai-cloud` hands one line to root's helper, `pai-setup wifi`, on a
+//! socket of its own (`pai-setup-wifi.socket`): the names and the zone's
 //! helper has no network, and this one must have it. The change never
 //! strands the lamp:
 //! 1. the old network's file is kept beside it ([`Rejoin::keep_previous`])
@@ -10,7 +10,7 @@
 //! 2. the new file is written with setup's own writer ([`wifi::wpa_conf`])
 //!    and the radio is switched with V1's script, as setup's join does;
 //! 3. the new network is proven only when it is the one joined, with a
-//!    station address, and the broker `lamp-cloud` is using takes a TCP
+//!    station address, and the broker `pai-cloud` is using takes a TCP
 //!    connection, within [`JOIN_WAIT`]; and it is kept only once the app
 //!    confirms it, within [`CONFIRM_WAIT`] (#1959's P1);
 //! 4. otherwise the old file goes back, `wpa_cli reconfigure` first so the
@@ -21,7 +21,7 @@
 //!    hotspot, so the hotspot would strand it;
 //! 5. a helper cut before it ends (killed, `RuntimeMaxSec`, a power cut)
 //!    leaves `.lamp-previous`, which [`restore`] puts back: the unit's
-//!    `ExecStopPost=` and `lamp-setup-wifi-restore.service` at boot.
+//!    `ExecStopPost=` and `pai-setup-wifi-restore.service` at boot.
 //!
 //! The password is in the request line and in the network file, nowhere
 //! else: never in a reply, an error or a journal line, and [`Asked`]'s
@@ -36,10 +36,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch on `lamp-cloud`, beside `LAMP_SETTINGS_CHANGE=on`: `on` takes
+/// The switch on `pai-cloud`, beside `PAI_SETTINGS_CHANGE=on`: `on` takes
 /// `wifi.set`. Its own, since this is the one change that can take the lamp
 /// off the network the app reaches it on.
-pub const ENVIRONMENT: &str = "LAMP_SETTINGS_WIFI";
+pub const ENVIRONMENT: &str = "PAI_SETTINGS_WIFI";
 
 /// The longest request line read, in bytes.
 pub const LINE_MOST: usize = 1_024;
@@ -54,12 +54,12 @@ pub const BACK_TRIES: u32 = 3;
 /// it the lamp goes back as if the join had failed (#1959's P1: the app
 /// closed, the phone gone).
 pub const CONFIRM_WAIT: Duration = Duration::from_secs(120);
-/// How long a proven new network waits for `lamp-cloud`'s link to be up
+/// How long a proven new network waits for `pai-cloud`'s link to be up
 /// again over it, before its [`CONFIRM_WAIT`] starts (the reviewer-lead's
 /// P2 on #2617): the window is the app's, from when it can reach the lamp.
 pub const ONLINE_WAIT: Duration = Duration::from_secs(60);
-/// How late after the window a confirmation `lamp-cloud` took within it may
-/// reach the helper: the line crossing the local socket. `lamp-cloud` takes
+/// How late after the window a confirmation `pai-cloud` took within it may
+/// reach the helper: the line crossing the local socket. `pai-cloud` takes
 /// none after the window's end, so a confirmation is answered once.
 pub const CONFIRM_SLACK: Duration = Duration::from_millis(500);
 /// The broker's TCP connection, name lookup included: 5 s, as setup's
@@ -71,7 +71,7 @@ pub const BROKER_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Asked {
     pub ssid: String,
     pub password: String,
-    /// `host:port`, the broker `lamp-cloud` is on now.
+    /// `host:port`, the broker `pai-cloud` is on now.
     pub broker: String,
 }
 
@@ -100,7 +100,7 @@ fn broker_ok(address: &str) -> bool {
         && port.parse::<u16>().is_ok_and(|port| port != 0)
 }
 
-/// The one line `lamp-cloud` sends, checked: exactly
+/// The one line `pai-cloud` sends, checked: exactly
 /// `{"wifi": {"ssid": s, "password": s, "broker": "host:port"}}`. A refusal
 /// is setup's page's words, never a value asked.
 pub fn parse(line: &str, country: &str) -> Result<Asked, String> {
@@ -364,7 +364,7 @@ fn forget_previous<H: Rejoin>(host: &mut H, conf: &[u8]) {
     }
     if host.keep_previous(Some(conf)).is_err() {
         eprintln!(
-            "lamp-setup: wifi: the old Wi-Fi's kept file could not be removed or replaced; a restore would undo this change"
+            "pai-setup: wifi: the old Wi-Fi's kept file could not be removed or replaced; a restore would undo this change"
         );
     }
 }
@@ -459,7 +459,7 @@ pub enum Restored {
 /// re-reads the file and the radio restarts, within [`RESTORE_MOST`] (in
 /// practice one try: a second's 55 s no longer fits), the old network judged back by its name
 /// and an address (no broker is known at the stop). The kept file goes only once that has worked (the first
-/// builder's P3 1 on #2617). At boot (`lamp-setup-wifi-restore.service`,
+/// builder's P3 1 on #2617). At boot (`pai-setup-wifi-restore.service`,
 /// before wpa_supplicant and dhcpcd) only the file.
 pub fn restore(host: &mut impl Rejoin, live: bool) -> Restored {
     let previous = match host.read_previous() {
@@ -553,7 +553,7 @@ pub const SAY_BACK: &str = "I couldn't join that one, so I've gone back to the o
 pub const SAY_LOST: &str = "I can't reach any Wi-Fi. If you changed your Wi-Fi's name or password, push a paperclip into the hole marked reset on the back of my base and hold it for five seconds. That erases me and starts setup again.";
 /// The voice's recording of [`SAY_LOST`], by the name the say service takes
 /// (`recording`), the failure notice `wifi_lost` in
-/// `/opt/lampOS/voice/notices`, placed by install (`docs/failure-notices.md`,
+/// `/opt/pai/voice/notices`, placed by install (`docs/failure-notices.md`,
 /// #1844).
 pub const RECORDING_LOST: &str = "wifi_lost";
 /// [`SAY_LOST`] at most this often.
@@ -638,7 +638,7 @@ pub fn say_after(
                 return 0;
             }
             if host.now_ms().saturating_sub(started) >= HOTSPOT_LINE_WAIT.as_millis() as u64 {
-                eprintln!("lamp-setup: wifi: the hotspot's line did not come: the no-Wi-Fi line");
+                eprintln!("pai-setup: wifi: the hotspot's line did not come: the no-Wi-Fi line");
                 break;
             }
             host.sleep(Duration::from_secs(5));
@@ -679,8 +679,8 @@ pub const PLAY_ANSWER_WAIT: Duration = Duration::from_secs(2);
 impl SayService {
     pub fn product() -> Self {
         Self {
-            socket: std::env::var_os("LAMP_SAY_SOCKET")
-                .map_or_else(|| "/run/lampos-say/say.sock".into(), PathBuf::from),
+            socket: pai_env::var_os("PAI_SAY_SOCKET")
+                .map_or_else(|| "/run/pai-say/say.sock".into(), PathBuf::from),
         }
     }
 }
@@ -693,7 +693,7 @@ impl Mouth for SayService {
     fn play(&mut self, recording: &str) -> bool {
         match self.play_recording(recording) {
             Some(said) => {
-                eprintln!("lamp-setup: wifi: {said}");
+                eprintln!("pai-setup: wifi: {said}");
                 false
             }
             None => true,
@@ -709,7 +709,7 @@ impl SayService {
         use std::io::Write;
         let ask = json!({"skill": skill, "text": text, "priority": 7, "expires_in_ms": 60_000});
         let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&self.socket) else {
-            eprintln!("lamp-setup: {skill}: the voice's say service is not there; nothing said");
+            eprintln!("pai-setup: {skill}: the voice's say service is not there; nothing said");
             return;
         };
         // A client gone before the outcome changes nothing for the say
@@ -793,11 +793,11 @@ pub fn confirmed_on_stdio(ssid: &str, most: Duration) -> bool {
 /// The asker's side of a proven new network (#1959's P1, the reviewer-lead's
 /// P2 and P3 and the first builder's P2-1 on #2617). The helper writes
 /// `{"joined": {"ssid", "online_within_ms", "confirm_within_ms"}}`;
-/// `lamp-cloud` drops its link, makes it again over the new network, says
+/// `pai-cloud` drops its link, makes it again over the new network, says
 /// `wifi.joined` to the app and, once the broker acks it, starts its copy
 /// of the window and says `{"online": true}` within `online_most`. Only
-/// then does the helper's window of `most` start, so `lamp-cloud`'s never
-/// ends after it; a confirmation `lamp-cloud` took within its own may take
+/// then does the helper's window of `most` start, so `pai-cloud`'s never
+/// ends after it; a confirmation `pai-cloud` took within its own may take
 /// [`CONFIRM_SLACK`] more to cross the socket. Anything else, the socket
 /// closed, or nothing in time, is no confirmation.
 pub fn confirmed_on<R: io::BufRead + Send + 'static>(

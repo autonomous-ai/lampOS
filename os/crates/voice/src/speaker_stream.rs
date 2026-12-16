@@ -1,7 +1,7 @@
 //! A paired computer's sound for the speaker, taken in off the bus while a
 //! stream of its is open (`speaker.stream`, docs/control.md "The speaker").
 //!
-//! lamp-control opens a stream on the say socket (`{"skill":"control",
+//! pai-control opens a stream on the say socket (`{"skill":"control",
 //! "stream":{"by":COMPUTER},"expires_in_ms":N}`) and publishes the computer's
 //! sound on `speaker/audio` ([`Audio::SPEAKER_TOPIC`], 24 kHz mono S16LE,
 //! source `control`). The stream is a say the voice admits like an exact line
@@ -20,7 +20,7 @@
 //! chunks of 240 samples after a prefill, bounded at 300 ms of held sound,
 //! and the last chunk is faded when its computer closes the connection. The
 //! stats line says `blocks`, `lost` and `stray` once a second. It is off unless
-//! `LAMP_SPEAKER_STREAM=on`; off, a stream is refused with the words a voice
+//! `PAI_SPEAKER_STREAM=on`; off, a stream is refused with the words a voice
 //! from before it gives, "this lamp's voice does not take a stream".
 //!
 //! The connection's thread is the client's, never the voice's: nothing here

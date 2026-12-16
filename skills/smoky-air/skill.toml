@@ -1,7 +1,7 @@
 # Smoky air (#1684, the design approved by the first builder on 12:56): the
 # air at the desk suddenly smoky or very dusty. One exact line, a small lift
-# and a soft amber breath, once a spell. Written to lamp-skills' schema
-# (docs/skills.md, "The schema, as lamp-skills reads it"). Installed
+# and a soft amber breath, once a spell. Written to pai-skills' schema
+# (docs/skills.md, "The schema, as pai-skills reads it"). Installed
 # disabled (`install::PRODUCT_SKILLS_OFF`) until the four real
 # traces (kettle steam, toast, a candle blown out, a match) are recorded and
 # its numbers are decided from them.
@@ -36,7 +36,7 @@ cooldown = "30m"
 
 [ask]
 # The design's own act (§4). The Policy has no `warning` yet, so with
-# `LAMP_SKILLS_ASK=policy` it is asked as `unprompted`; the product skips
+# `PAI_SKILLS_ASK=policy` it is asked as `unprompted`; the product skips
 # the ask.
 policy = "warning"
 

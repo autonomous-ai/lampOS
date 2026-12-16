@@ -1,4 +1,4 @@
-//! A short sound let through in a quiet room (`LAMP_SHORT_SOUNDS=quiet-room`)
+//! A short sound let through in a quiet room (`PAI_SHORT_SOUNDS=quiet-room`)
 //! and checked (`quiet-room-checked`, #800), through the worker's own loop
 //! against the scripted service: the request's sound is ended marked as a
 //! sound, the service writes down what it heard, and the model answers.
@@ -103,7 +103,7 @@ async fn a_sound_heard_as_another_language_is_held_and_a_short_word_is_answered(
 /// sounds with it (`second_provider`'s own test holds the answer).
 #[test]
 fn both_workers_take_the_flag_that_checks_sounds() {
-    let dir = std::path::Path::new("/run/lamp-voice");
+    let dir = std::path::Path::new("/run/pai-voice");
     let flags = |list: &[&str]| {
         list.iter()
             .map(|flag| (*flag).to_owned())
@@ -112,7 +112,7 @@ fn both_workers_take_the_flag_that_checks_sounds() {
     let checked = flags(&[
         "--attention",
         crate::first_output::FLAG,
-        "/run/lamp-voice/first-output",
+        "/run/pai-voice/first-output",
         crate::not_speech::CHECKED_FLAG,
     ]);
     let (_, files, visual) = parse_flags(dir, &checked).unwrap();
@@ -398,7 +398,7 @@ fn has_note(told: &[String]) -> bool {
 /// #828, the first builder at 05:07 on 19 October: of 59 "Sorry?" turns the
 /// model was asked for after a misheard cut-in, it said "Sorry?" 13 times
 /// and went back to its story about 40 (the Fourth's reader). With
-/// `LAMP_MISHEARD_HUM`, a misheard cut-in is said unclear for the
+/// `PAI_MISHEARD_HUM`, a misheard cut-in is said unclear for the
 /// coordinator's "hm?" in place of a model turn, and the next request,
 /// once, is told it wasn't caught. A line held as unclear that was no cut-in
 /// is asked again as before, and the request after it told nothing; so is a

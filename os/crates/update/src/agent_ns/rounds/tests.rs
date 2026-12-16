@@ -32,7 +32,7 @@ fn look(said: &[(&str, &str)]) -> HarnessLook {
 
 fn root() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    for dir in ["usr/local/bin", "usr/local/lib/lampos", "var/lib"] {
+    for dir in ["usr/local/bin", "usr/local/lib/pai", "var/lib"] {
         fs::create_dir_all(root.path().join(dir)).unwrap();
     }
     root
@@ -138,7 +138,7 @@ fn a_round_writes_each_engine_and_again_only_when_not_there() {
             "{engine}"
         );
         assert!(
-            !at(root.path(), &format!("/var/lib/lampos-agents/{engine}")).exists(),
+            !at(root.path(), &format!("/var/lib/pai-agents/{engine}")).exists(),
             "{engine}"
         );
     }
@@ -260,7 +260,7 @@ fn without_lampos_ids_nothing_is_written() {
         &said,
         SHOWN,
         &mut said_before,
-        &mut || Err("id -u lampos gave no user id".to_owned()),
+        &mut || Err("id -u pai gave no user id".to_owned()),
         &mut wrapper_found,
         &mut own_program,
         &mut |line| lines.push(line.to_owned()),
@@ -450,7 +450,7 @@ fn no_ids_is_said_once() {
             &said,
             SHOWN,
             &mut before,
-            &mut || Err("id -u lampos gave no user id".to_owned()),
+            &mut || Err("id -u pai gave no user id".to_owned()),
             &mut wrapper_found,
             &mut own_program,
             &mut |line| lines.push(line.to_owned()),
@@ -493,7 +493,7 @@ fn a_wrapper_whose_engine_harness_no_longer_reports_is_taken_out() {
             SHOWN,
             wrapper_found("made-up").as_deref()
         ));
-        assert!(at(root.path(), "/var/lib/lampos-agents/codex").is_dir());
+        assert!(at(root.path(), "/var/lib/pai-agents/codex").is_dir());
         assert!(at(root.path(), wrapper::NS).exists());
         let (_, again) = run(root.path(), &gone, &mut before, &mut wrapper_found);
         assert!(again.is_empty(), "said once: {again:?}");

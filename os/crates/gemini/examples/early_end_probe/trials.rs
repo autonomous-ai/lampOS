@@ -78,7 +78,7 @@ pub const HANDLE_WAIT: Duration = Duration::from_secs(3);
 /// The note sent with the whole question after a piece ended early.
 pub const NOTE: &str = "The person paused and then went on: the request just before this one was cut off by that pause, and this is the whole of it. Answer only this.";
 /// The note sent with the rest of the question: the voice's own
-/// (`CUT_OFF_NOTE` in `lamp-voice`'s provider worker), word for word.
+/// (`CUT_OFF_NOTE` in `pai-voice`'s provider worker), word for word.
 pub const REST_NOTE: &str = "The person paused and then went on: the request just before this one was cut off by that pause, and this is the rest of it. Answer all of it as one request.";
 
 /// What one request heard back.

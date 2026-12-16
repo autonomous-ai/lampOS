@@ -1,8 +1,8 @@
-//! Redo or edit a write from its record (`LAMP_SERVICE_REDO`, the
+//! Redo or edit a write from its record (`PAI_SERVICE_REDO`, the
 //! connector records plan, PR 1d): "do it again at 8 PM" after a cancelled
 //! event, or "add Mai too", needs nothing repeated.
 //!
-//! Off unless the second worker has `LAMP_SERVICE_REDO=on` and
+//! Off unless the second worker has `PAI_SERVICE_REDO=on` and
 //! [`super::ENVIRONMENT`] on too; off, `service_write` is offered and
 //! answered exactly as before.
 //!
@@ -31,7 +31,7 @@
 //!   `save_draft` or `update_draft` record and `update_draft` or
 //!   `delete_draft`: its `draft_id` is the record's `result_id` (its id in
 //!   Drafts), and only what the call gave besides ([`edit_of`]); one with
-//!   no `result_id` is refused ([`NO_DRAFT_ID`]). Only while lamp-services
+//!   no `result_id` is refused ([`NO_DRAFT_ID`]). Only while pai-services
 //!   lists `update_draft` (read from its
 //!   `tools.json`, [`drafts_listed`]): otherwise neither the refusal of a
 //!   saved draft ([`DRAFT_DONE_OFF`]) nor [`FIELD`]'s description names an
@@ -48,7 +48,7 @@ use serde_json::{Map, Value, json};
 
 /// Only the exact value `on`, with [`super::ENVIRONMENT`], on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_REDO";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_REDO";
 
 /// `service_write`'s field: the key of the record to redo.
 pub const FIELD: &str = "from_record";
@@ -59,12 +59,12 @@ pub const DESCRIPTION: &str = "To redo or change a past service write of theirs 
 pub const NO_RECORD: &str = "Not done: no service action of theirs has that record key. Use a key from their past service actions, or ask for the whole write again.";
 pub const A_READ: &str = "Not done: a search or read is not redone from a record. Call service_read again if they want it.";
 pub const OTHER_KIND: &str = "Not done: that record is another service's or another action's. Keep the record's own service and action, or ask for a new write in full.";
-/// What [`FIELD`]'s description adds while lamp-services lists
+/// What [`FIELD`]'s description adds while pai-services lists
 /// `update_draft`, as [`description`] gives it.
 pub const DRAFT_NOTE: &str = " A Gmail draft they saved (done) likewise, with action update_draft (or delete_draft): its draft_id is filled in.";
 /// [`DESCRIPTION`]'s last sentence, [`DRAFT_NOTE`] told before it.
 pub const TOLD_LAST: &str = " Read back and send as always.";
-/// What a redo of a saved Gmail draft is told while lamp-services lists
+/// What a redo of a saved Gmail draft is told while pai-services lists
 /// `update_draft`: it is changed or deleted by
 /// its id, never saved again beside the old one (a tester's lamp, 11 Nov).
 pub const DRAFT_DONE: &str = "Not done: that draft is already saved in their Gmail Drafts, so it is not saved again beside it. To change or delete it, call service_write with action update_draft (or delete_draft) and from_record set to its key, giving only what changed.";
@@ -89,7 +89,7 @@ const ASK_DEADLINE: std::time::Duration = std::time::Duration::from_millis(1_500
 #[cfg(not(test))]
 fn own_on() -> bool {
     static ON: std::sync::LazyLock<bool> =
-        std::sync::LazyLock::new(|| std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
+        std::sync::LazyLock::new(|| pai_env::var(ENVIRONMENT).as_deref() == Ok("on"));
     *ON
 }
 
@@ -123,8 +123,8 @@ thread_local! {
     static DRAFTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether lamp-services' `tools.json` lists `update_draft`
-/// (listed by lamp-services), as the
+/// Whether pai-services' `tools.json` lists `update_draft`
+/// (listed by pai-services), as the
 /// voice last read it: set each time its functions are read
 /// ([`crate::services::tools`]); never read, nothing is listed.
 pub fn drafts_listed(listed: bool) {
@@ -252,7 +252,7 @@ pub fn bring_with(owner: Option<&str>, args: &Value, ask: impl FnOnce(&Value) ->
                 .and_then(|row| from_memory(&person, row))
         });
     eprintln!(
-        "lamp-voice: a redo's record {key} {} in the memory (LAMP_SERVICE_REDO)",
+        "pai-voice: a redo's record {key} {} in the memory (PAI_SERVICE_REDO)",
         if found.is_some() {
             "was found"
         } else {
@@ -325,7 +325,7 @@ pub fn fill(owner: &str, args: &mut Value) -> Result<(), &'static str> {
     }
     if let Some(edit) = edit_of(&record, &given)? {
         eprintln!(
-            "lamp-voice: a {} {} filled from service record {key}: its id (LAMP_SERVICE_REDO)",
+            "pai-voice: a {} {} filled from service record {key}: its id (PAI_SERVICE_REDO)",
             record.service,
             edit["action"].as_str().unwrap_or_default()
         );
@@ -386,7 +386,7 @@ pub fn fill(owner: &str, args: &mut Value) -> Result<(), &'static str> {
     filled.insert("action".into(), json!(record.action));
     filled.insert(FIELD.into(), json!(key));
     eprintln!(
-        "lamp-voice: a write filled from service record {key} ({}): {changed} field(s) changed{} (LAMP_SERVICE_REDO)",
+        "pai-voice: a write filled from service record {key} ({}): {changed} field(s) changed{} (PAI_SERVICE_REDO)",
         record.status.wire(),
         if follow_up { ", a follow-up mail" } else { "" }
     );

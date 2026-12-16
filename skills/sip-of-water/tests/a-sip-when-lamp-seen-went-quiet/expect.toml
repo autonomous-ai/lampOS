@@ -1,7 +1,7 @@
-# 10:00, 100 minutes; lamp-seen saw a drink at 10 minutes, then went quiet at
+# 10:00, 100 minutes; pai-seen saw a drink at 10 minutes, then went quiet at
 # 20 (#6543): its last value ran out 90 s on, so at 30 minutes the
 # condition holds (unknown = "holds_stale") and the sip comes as without
-# lamp-seen, though the last value said a drink 20 minutes ago.
+# pai-seen, though the last value said a drink 20 minutes ago.
 clock = "10:00"
 
 [[expect]]

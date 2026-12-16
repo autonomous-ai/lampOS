@@ -11,7 +11,7 @@
 //! - The server's public key: `GET <v1 base>/crypto/public-key`, the body a
 //!   PEM, with `X-API-Key` (V1's `fetch_public_key`), unless a local PEM is
 //!   given (V1's `DL_PUBLIC_KEY_FILE`).
-//! - The key: the lamp's account key (`/etc/lampOS/voice/credential`), sent
+//! - The key: the lamp's account key (`/etc/pai/voice/credential`), sent
 //!   as `X-API-Key`, as V1 sent `llm_api_key`.
 //!
 //! The key goes only to the company relay, `https://campaign-api.autonomous.ai`

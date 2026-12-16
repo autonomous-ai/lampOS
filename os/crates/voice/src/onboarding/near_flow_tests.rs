@@ -233,7 +233,7 @@ fn play_as(walk: &mut Onboarding, now: u64, unix_ms: u64, turn: u64, delivery: D
 /// Mic1's level every 100 ms from the prompt's end through 7 s, 2 dB over
 /// the quiet, rising `rise_db` at `peak_ms` after the prompt. As the ears
 /// send them: flagged the lamp's own through 0.5 s past the end
-/// (`lamp-ears`, `own_tail_ms`).
+/// (`pai-ears`, `own_tail_ms`).
 fn room(walk: &mut Onboarding, prompt: &Prompt, peak_ms: u64, rise_db: f32) {
     for after in (0..=7_000).step_by(100) {
         let level_db = FLOOR + if after == peak_ms { rise_db } else { 2.0 };
@@ -1789,7 +1789,7 @@ fn the_step_is_the_sentences_whatever_the_name_part_came_to() {
 }
 
 /// lamp-52e6, 27 October (#3504): the person at the seat answered every
-/// name prompt as the lamp finished, and lamp-name heard "Lamp" four times
+/// name prompt as the lamp finished, and pai-name heard "Lamp" four times
 /// at 0.98 to 1.00. None could be measured (three over the prompt's last
 /// word, one in its tail; the fifth prompt's call was missed), so the name
 /// part made no bar. The sentence was then held to the near rule's 18 dB

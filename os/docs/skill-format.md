@@ -4,7 +4,7 @@ A skill is a folder the lamp runs without writing code: rules that say
 **when** (triggers and conditions) and **what** (steps). This page is that
 folder's public format, for people who write skills outside
 lampOS and for the Store, the SDKs' `lamp skill check` and the app's
-install screen. It describes today's format as `lamp-skills` reads it. Its
+install screen. It describes today's format as `pai-skills` reads it. Its
 shape is [`skill-format.schema.json`](skill-format.schema.json), and a test
 keeps every skill in the repo valid against it
 (`crates/skills/tests/it/format.rs`).
@@ -32,18 +32,18 @@ A packaged skill adds `lamp-skill.json`, with `format: 1`, the skill's
 `version` and the SHA-256 of every file, and a signature,
 `lamp-skill.sig` ([skills.md](skills.md), "Core and installable skills",
 `crates/skills/src/package.rs`): the Store's, or for a package its author
-shares, the author's own, carrying their public key (`lamp-skills pack
+shares, the author's own, carrying their public key (`pai-skills pack
 --key-file KEY --author`; skills.md, "A shared package"). A folder with a `run.py`, or any script,
 is refused: script skills are a later format, except the `scripts/` of a skill whose `[[do]]` has a
 `task = { task, run }` (with an optional `tell = "once_while_holding"`: what the agent found is
 told once while it holds and again only after a run finds it not holding, the agent answering a
-lone dash; with `LAMP_WATCH_HOLDS` on, the product's, it holds only when the agent's answer starts
+lone dash; with `PAI_WATCH_HOLDS` on, the product's, it holds only when the agent's answer starts
 with `holds:` (not followed by a denial such as "no" or "not yet") or the lamp's model judges its words say so, and unsure words are never told
 unasked, #10046; written by a voice make for a watch on the lamp's clock, its draft's shape or, with
-`LAMP_MAKE_WEB_JUDGED`, the request's meaning telling it a watch (#10046), and any skill may write it,
+`PAI_MAKE_WEB_JUDGED`, the request's meaning telling it a watch (#10046), and any skill may write it,
 #8079; skills.md, "Told once until it stops holding") or a `run = "scripts/main.py"` step
 (in either format, with its top-level `grants`; skills.md, "A skill's task" and "A skill's `run` step"):
-`lamp skill check` holds that as the lamp does, and a push may carry it. `lamp-skills pack` refuses a
+`lamp skill check` holds that as the lamp does, and a push may carry it. `pai-skills pack` refuses a
 task whose words are empty, longer than 120 characters or not plain (#7874).
 
 **`SKILL.md`** starts with front matter between two `---` lines. Two keys
@@ -62,7 +62,7 @@ code of its own, never a built-in, Store or pushed skill's) has three more
 sections, each a `## ` heading with lines under it, which the voice checks
 before it keeps it ([skills.md](skills.md), "A made skill is made once and
 whole"):
-- `## Uses`: each script or lamp-services tool it uses, and its arguments;
+- `## Uses`: each script or pai-services tool it uses, and its arguments;
 - `## Result`: where each script's result is (what it prints, a file);
 - `## Answer`: what is said aloud, in one to three plain sentences: the
   agent's final answer is only the spoken summary, or, only in a skill the
@@ -85,10 +85,10 @@ for a minute, and it isn't quiet hours ([skills.md](skills.md), "A skill's
 task"). The voice refuses such a made skill by what it may do, a `run`
 step or a code step granted `speak` or `speaker`, before its check and its
 try (`made_skill::told_only`), so a repair reshapes it. A script that calls
-`lamp.say` with neither grant is not refused at the make; lamp-control
+`lamp.say` with neither grant is not refused at the make; pai-control
 refuses its say at each run. The volume is not speaking: a trigger skill
-whose code only sets the volume is granted `volume`, which lamp-control's
-`volume` op needs (`speak` holds it too), and is kept. `lamp-skills pack`
+whose code only sets the volume is granted `volume`, which pai-control's
+`volume` op needs (`speak` holds it too), and is kept. `pai-skills pack`
 refuses by the same rule, so the agent's own check learns the shape before
 the keep. A `run` step,
 and code that says its own line, are only for a skill the person's own
@@ -152,7 +152,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `needs` | list of strings | what the skill needs of the lamp (for the Store's listing) |
 | `tool` | `[a-z][a-z0-9_]{0,47}` | a function the model may call to run the steps. Its description is `SKILL.md`'s, at most 1024 bytes |
 | `still` | 1 to 256 bytes | with `tool`: what the model is told while a run that holds no pose is under way |
-| `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `LAMP_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); lamp-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `LAMP_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
+| `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `PAI_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); pai-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `PAI_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
@@ -207,7 +207,7 @@ uses are the protocol's events, read where they come from:
 | `name.heard` | `topic = "name/heard"` | `hear` (today: the topic) |
 | `sound.heard` | `topic = "ears/classes"`, a `field` test on the class | `sound` (today: the topic) |
 | `time` | `topic = "clock/local"` with `field` and `during` | none |
-| `lamp.changed` | `topic = "voice/state"`, `lamp/pause`, … | none |
+| `lamp.changed` | `topic = "voice/state"`, `robot/pause`, … | none |
 | `touch` | `topic = "controls/touch"` (night-sleep's wake, and a `[[while]]`'s `broken_by`) | none |
 | `button` | `topic = "controls/gesture"` | none |
 
@@ -250,7 +250,7 @@ A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `humans/faces/tracked`, `unknown = "holds"` or `unknown = "holds_stale"`
 (#6543: also holds on a value that has run out), `through` with
 `broken_by`, and `drops_kept = true` (#6543, #7668: only on `voice/privacy`,
-a field's test without `for` or `unknown`; the slide is told by lamp-skills on
+a field's test without `for` or `unknown`; the slide is told by pai-skills on
 a change, never subscribed, and its closing drops every chance the skill
 keeps for its `wait`, and a `rise` forgets what it read before).
 
@@ -267,7 +267,7 @@ it) or `if_choice` (the tool's values it runs for).
 | `look` (`at = "face"`) | `body = { look_at = "face" }` | `body`, and `humans/faces/tracked` in `topics` (the protocol asks `body` and `look`) |
 | (none) | `body = { mood = "reading", for, toward }`: the reading pose | `body` |
 | `light` | `light = "NAME"` (`lights/NAME.toml`) or `light = { colour, level 1–5, for ≤ 10m, pattern, … }` | `light` |
-| (none) | `show = "NAME"`: `shows/NAME.toml`, 2 to 30 frames, 60 s at most; only in a skill its tool, or its own words (`asks`, `LAMP_MADE_SKILL_ASKS`), alone starts | `light` |
+| (none) | `show = "NAME"`: `shows/NAME.toml`, 2 to 30 frames, 60 s at most; only in a skill its tool, or its own words (`asks`, `PAI_MADE_SKILL_ASKS`), alone starts | `light` |
 | `express` | (none yet: a feeling is the `feelings` skill's, #3691) | `body` and `light` |
 | `say` | `say = "a note the model speaks from"`, `say = { note = "…" }`, or `say = { text = "said as it is" }`, each with `priority` (0 to 8) and `expires` (1 s to 1 h); `text` or `note` may be a list of 2 to 16 different lines, one said each run (#3997); a `note` may name one number field every trigger running it tests, `{drank_seen}`, filled as a whole number or dropped; any other brace is said as written, and refused only for a new skill ([skills.md](skills.md), "A number from the reading in a note"); a `note` may add `may_end_unsaid = true` (#6543): the voice lets it go, unsaid, once someone talks or the face leaves before it begins, and the run is given back | `speak` |
 | `sound` | `sound = "NAME"`: `sounds/NAME.wav`; not with a tool | `speak` |
@@ -276,8 +276,8 @@ it) or `if_choice` (the tool's values it runs for).
 | (none) | `stand = N`: a percent of the lamp's own stand, 1 to 100, kept until the next ask; tool only | `body` |
 | (none) | `rest = { op = "rest"\|"wake"\|"cancel", during, resettle }` | `body` |
 | (none) | `remind = { in = "25m", words = "…" }`, `remind = { at = "22:00", words = "…" }` or `remind = { every = "30m", words = "…" }`: one timer, reminder or repeating reminder (every 15 m to 24 h, until cancelled by voice) set in the lamp's schedule, said when due; its words fixed (at most 120 characters, one or two sentences); at most 3 a day, none stacked; never in a skill with a tool | `actions = ["set_timer"]` for `in`, `["set_reminder"]` for `at`, `["repeat_reminder"]` for `every` |
-| (none) | `run = "scripts/main.py"`: the skill's own Python script, a plain file in its `scripts/`, run by lamp-tasks with no agent in its own fence for at most 30 s; it succeeds when it exits 0 and something it asked `lamp.say` for was said, and a failure started by the person's words says "<name> couldn't finish this time."; alone in its `[[do]]`, the skill's one task, never beside a `task` (#8158; skills.md, "A skill's `run` step"); a made skill has one only when the person's words alone start it, never with a trigger but a hand's (#8610; a touch, a pat or a button press, #8651) | the top-level `grants`, as a `task`'s |
-| (none) | `read = { service, what, ... }`: a read of one of the owner's linked services, said to them alone behind its gate; the skill's only step, alone, from a trigger, no tool or `each`; only with `LAMP_SKILL_READS=on` ("Reading a linked service", below) | `speak` and `services = { <service> = "read" }` |
+| (none) | `run = "scripts/main.py"`: the skill's own Python script, a plain file in its `scripts/`, run by pai-tasks with no agent in its own fence for at most 30 s; it succeeds when it exits 0 and something it asked `lamp.say` for was said, and a failure started by the person's words says "<name> couldn't finish this time."; alone in its `[[do]]`, the skill's one task, never beside a `task` (#8158; skills.md, "A skill's `run` step"); a made skill has one only when the person's words alone start it, never with a trigger but a hand's (#8610; a touch, a pat or a button press, #8651) | the top-level `grants`, as a `task`'s |
+| (none) | `read = { service, what, ... }`: a read of one of the owner's linked services, said to them alone behind its gate; the skill's only step, alone, from a trigger, no tool or `each`; only with `PAI_SKILL_READS=on` ("Reading a linked service", below) | `speak` and `services = { <service> = "read" }` |
 
 Light values are the protocol's: colours `yellow`, `red`, `green`,
 `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, levels 1 to 5,
@@ -296,7 +296,7 @@ caught before install.
 
 ### Reading a linked service
 
-Proposal #5288's read half, only with `LAMP_SKILL_READS=on`, which the
+Proposal #5288's read half, only with `PAI_SKILL_READS=on`, which the
 product units set ([services.md](services.md), "A made skill's read"):
 
 ```toml
@@ -329,7 +329,7 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
 - `[permissions] services` lists its service as `"read"`, and only
   `"read"`: a skill never writes.
 
-The schema says every key but three rules, which `lamp-skills` alone holds:
+The schema says every key but three rules, which `pai-skills` alone holds:
 a whole text or a free-form `what`, a calendar's `events` with no
 `day`, and a `query` that is an order. What is said is the
 count, then each event's time and title, each mail's sender and subject,
@@ -362,7 +362,7 @@ propose = { act = "light", why = "evening", sure = 0.7, holds = "20s",
 `[permissions]` is the skill's manifest. A skill without it may do
 nothing. It is read at load, where a skill that reads or does more than
 it declares is not loaded and the journal says what it lacks, and again
-at every call where the call leaves `lamp-skills`
+at every call where the call leaves `pai-skills`
 ([skills.md](skills.md), "Permissions"). Before install, the app and the
 Store show it as plain words.
 
@@ -388,13 +388,13 @@ for the first builder on #3504, 27 Oct, from Ten's proposal there):
   sees when the skill runs (a `look = true` step). It is its own grant.
   - The app and the Store show it apart, with a strong warning.
   - It is never given by default, and the owner can take it back.
-  - On the lamp, the owner's yes is kept by name in `lamp-skills`'
-    state folder (`/var/lib/lampos-skills-state/camera`, written by the
+  - On the lamp, the owner's yes is kept by name in `pai-skills`'
+    state folder (`/var/lib/pai-skills-state/camera`, written by the
     manage helper at the app's `skills.camera`; #3504's piece C,
     [skills.md](skills.md), "The manage helper"). A skill that is not core
     gets the picture only while its name is there, read at each call, and
     the Store installs a package that asks `camera` only once it is.
-  - lamp-control has no such grant: a client never gets a frame.
+  - pai-control has no such grant: a client never gets a frame.
 - **Format 1 keeps working.** A skill written before `camera` that says
   `look = true` for the picture still loads and runs. Its `look` is read
   as the camera too (`Permissions::sees_picture`), and it is shown to the
@@ -428,7 +428,7 @@ for the first builder on #3504, 27 Oct, from Ten's proposal there):
 | `light` | `light = true` | "changes the light" | yes: at load, at `light/request` and the actions part's light functions |
 | `speak` | `speak = true` | "speaks" | yes: at load for say, sound and cue, and at the say service |
 | `look` | format 2: `look = true`, which gives the presence topics; format 1: the presence topics in `topics` (`humans/faces/tracked`, `room/stood_up`), since a format 1 `look = true` is the camera ("The camera", above) | "knows when someone arrives" | yes, as topics: a trigger or condition on a topic not listed doesn't load |
-| (none: never through lamp-control) | `camera = true` | "can see a picture of your room through the lamp's camera when it runs", apart, with a strong warning | yes: at load for every `look = true` step, and at each call (`Call::Look`) |
+| (none: never through pai-control) | `camera = true` | "can see a picture of your room through the lamp's camera when it runs", apart, with a strong warning | yes: at load for every `look = true` step, and at each call (`Call::Look`) |
 | `hear` | `voice/heard` or `name/heard` in `topics` | "hears its phrases" | partly: the topic is checked, the phrases aren't (see the gaps) |
 | `sound` | `ears/classes` in `topics` | "hears knocks, music…" | partly: the topic is checked, the classes aren't (see the gaps) |
 
@@ -467,7 +467,7 @@ gap's code change is its own follow-up PR.
 6. ~~**`net`** is for script skills, a later format.~~ Done: `net` among a `task`/`run` step's top-level `grants` (#7200).
 7. ~~**No `format` key.**~~ Done in format 2: `format = 2` is read, and a
    format a lamp doesn't read is refused by name.
-8. ~~**No check without installing.**~~ Done: `lamp-skills check [--dir
+8. ~~**No check without installing.**~~ Done: `pai-skills check [--dir
    DIR] SKILL_DIR...` holds each folder to every check a push from the
    developer kit meets, and installs nothing and writes no package: its
    files plain and within bounds, every `skill.toml` and `SKILL.md` rule as
@@ -481,14 +481,14 @@ gap's code change is its own follow-up PR.
 ## Checking a skill
 
 `lamp skill check` (the SDKs, phase 2) and the Store hold a package to the
-schema for its shape, and a lamp holds it to `lamp-skills`' load check for
+schema for its shape, and a lamp holds it to `pai-skills`' load check for
 the rest:
 - the rules between keys;
 - that the permissions cover every read and call;
 - the moves' bounds and the sounds' form.
 
-On a lamp, `lamp-skills install DIR` runs the same load before it
-installs, and refuses with why a skill wouldn't load. `lamp-skills check
+On a lamp, `pai-skills install DIR` runs the same load before it
+installs, and refuses with why a skill wouldn't load. `pai-skills check
 DIR` runs it with nothing installed (gap 8, done): every check a push from
 the developer kit meets, a `version` and the lamp's own skills' names among
 them, one plain line a folder, such as `pep-talk 1.0.0: ready to push. It

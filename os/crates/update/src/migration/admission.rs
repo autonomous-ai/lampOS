@@ -1,0 +1,73 @@
+//! Distinguish an ordinary in-layout update from a first switch. A partial
+//! or ambiguous installation must never fall through to the "no changes"
+//! path, which would acknowledge a release without switching its units.
+use std::{fs, io, path::Path};
+
+fn entry(path: &Path) -> Result<Option<fs::Metadata>, &'static str> {
+    match fs::symlink_metadata(path) {
+        Ok(m) => Ok(Some(m)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("cannot inspect product layout"),
+    }
+}
+
+pub(crate) fn settled(root: &Path) -> Result<(), &'static str> {
+    if entry(&root.join("etc/systemd/system/.lampos-rename-fence"))?.is_some() {
+        return Err("product migration still fenced");
+    }
+    super::transaction::settled(root)
+}
+
+pub(crate) fn ordinary(dir: &Path, renamed: bool) -> Result<(), &'static str> {
+    let target = dir.join("pai.target");
+    let old = dir.join("lampos.target");
+    let new = entry(&target)?;
+    if !renamed {
+        return if new.is_none() {
+            Ok(())
+        } else {
+            Err("a legacy release cannot replace a renamed product")
+        };
+    }
+    if !new.is_some_and(|file| file.is_file()) {
+        return Err("first product rename requires the migration job");
+    }
+    if let Some(m) = entry(&old)?
+        && !(m.is_symlink()
+            && fs::read_link(&old).is_ok_and(|dest| dest == Path::new("pai.target")))
+    {
+        return Err("ambiguous product targets");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn only_an_installed_target_or_its_exact_alias_allows_an_ordinary_update() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let old = dir.join("lampos.target");
+        let new = dir.join("pai.target");
+        assert!(ordinary(dir, true).is_err());
+        fs::write(&old, "old").unwrap();
+        ordinary(dir, false).unwrap();
+        assert!(ordinary(dir, true).is_err());
+        fs::write(&new, "new").unwrap();
+        assert!(ordinary(dir, true).is_err());
+        assert!(ordinary(dir, false).is_err());
+        fs::remove_file(&old).unwrap();
+        ordinary(dir, true).unwrap();
+        symlink("wrong.target", &old).unwrap();
+        assert!(ordinary(dir, true).is_err());
+        fs::remove_file(&old).unwrap();
+        symlink("pai.target", &old).unwrap();
+        ordinary(dir, true).unwrap();
+        fs::remove_file(&new).unwrap();
+        symlink("elsewhere", &new).unwrap();
+        assert!(ordinary(dir, true).is_err());
+    }
+}

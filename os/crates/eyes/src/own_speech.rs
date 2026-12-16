@@ -1,6 +1,6 @@
-//! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157): whether
+//! The eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, #9157): whether
 //! someone near the lamp is making speech sound now, from the microphone's
-//! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`)
+//! sound itself, so the speaking read's line gate (`PAI_EYES_SPEAKING_HEARD`)
 //! opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
 //! `voice/heard`'s finished lines. The voice's line detector is made for
@@ -31,7 +31,7 @@
 //!   `data/attention-own-vad-20261209/lampmic-cv/`); every fold chose the
 //!   union, the eyes' spans filling in talk the voice's lines miss.
 //! - **From:** `mic2/audio` on the bus, the voice's echo-cancelled 16 kHz
-//!   blocks (`LAMP_BUS_AUDIO`, on in the product): what lamp-name hears.
+//!   blocks (`PAI_BUS_AUDIO`, on in the product): what pai-name hears.
 //!   Each block is timed by its sequence from the smallest publish delay of
 //!   the last 5 s. A block lost, a
 //!   voice that restarted, a hole its count does not show ([`HOLE_US`]), or
@@ -46,7 +46,7 @@
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
 //!   while its newest window is speech, up to [`GAP_US`] past that window's
 //!   end: a look asked while the talk goes on is in it, and a look in a
-//!   pause is not until the talk comes back. `LAMP_EYES_SPEAKING_SPAN`'s
+//!   pause is not until the talk comes back. `PAI_EYES_SPEAKING_SPAN`'s
 //!   line and its veto's start are
 //!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
 //!   its speech marks, kept here since the look's thread reads no
@@ -86,8 +86,8 @@
 //!   The spans' lock is taken for each push alone ([`SpansAt`]), never
 //!   across a model call, so a look never waits for a burst.
 //!
-//! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
-//! start, and only with `LAMP_EYES_SPEAKING_HEARD` in force: off, nothing
+//! Off unless `PAI_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
+//! start, and only with `PAI_EYES_SPEAKING_HEARD` in force: off, nothing
 //! is loaded, nothing is subscribed and the gate reads `voice/heard` as
 //! before.
 
@@ -106,11 +106,11 @@ use tract_onnx::prelude::*;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The switch: `on` exactly; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_EYES_SPEECH_OWN";
+pub const ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN";
 /// The model's path, for a test or a lamp run: [`MODEL_FILE`] unless set.
-pub const MODEL_ENVIRONMENT: &str = "LAMP_EYES_SPEECH_OWN_MODEL";
+pub const MODEL_ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN_MODEL";
 /// Where the product's eyes models are.
-pub const MODEL_FILE: &str = "/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx";
+pub const MODEL_FILE: &str = "/opt/pai/eyes/models/silero_vad_16k_op15.onnx";
 /// The pinned model's size: the silero-vad 6.3 wheel's
 /// `silero_vad/data/silero_vad_16k_op15.onnx` (MIT), `models/speech/SOURCE.md`.
 pub const MODEL_BYTES: u64 = 1_250_932;
@@ -261,7 +261,7 @@ impl Default for Gate {
 
 impl Gate {
     /// Whether the model reads `window`: in the hold, or at or over
-    /// `bar_dbfs` ([`GATE_DBFS`] in lamp-eyes).
+    /// `bar_dbfs` ([`GATE_DBFS`] in pai-eyes).
     fn reads(&self, window: &[f32], bar_dbfs: f64) -> bool {
         self.since < GATE_HOLD_WINDOWS || loud_at(window, bar_dbfs)
     }
@@ -283,7 +283,7 @@ impl Gate {
 
 /// The model's path: [`MODEL_ENVIRONMENT`] if set, else [`MODEL_FILE`].
 pub fn model_path() -> PathBuf {
-    model_path_from(std::env::var_os(MODEL_ENVIRONMENT))
+    model_path_from(pai_env::var_os(MODEL_ENVIRONMENT))
 }
 
 /// [`model_path`] from the variable's value.
@@ -303,7 +303,7 @@ pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us:
     if let Some(spans) = own {
         spans.looked(now_us);
         heard.own_line(spans.speech_at(look_us), now_us);
-        // `LAMP_EYES_SPEAKING_SPAN`'s line, with the voice's own line
+        // `PAI_EYES_SPEAKING_SPAN`'s line, with the voice's own line
         // (`mesh::Heard::span`, the union), and where its veto's mean begins:
         // the span that covers the look's frame.
         heard.own_span(spans.span_at(look_us));
@@ -520,7 +520,7 @@ pub struct Spans {
     /// keeps its one: each request, its first `speaking` mark and its last,
     /// the newest [`VOICE_LINES_KEPT`] ([`Spans::voice_line_mark`]).
     /// [`Spans::span_at`] joins them with the eyes' own span:
-    /// `LAMP_EYES_SPEAKING_SPAN`'s line and where its veto begins.
+    /// `PAI_EYES_SPEAKING_SPAN`'s line and where its veto begins.
     voice_lines: VecDeque<(u64, u64, u64)>,
     /// Spans opened since start, for the journal.
     pub opened: u64,
@@ -672,8 +672,8 @@ impl Spans {
     /// One `voice/activity` message as the detector's thread takes it, at
     /// `at_us`, its mark (`speaking`, `request`) if it parsed: the voice's
     /// parts ([`Spans::voice_message`], the line gate), and with `line`
-    /// (`LAMP_EYES_HEARD_ACTIVITY`, which SPAN's voice line needs) its line
-    /// ([`Spans::voice_line_mark`], `LAMP_EYES_SPEAKING_SPAN`'s) too.
+    /// (`PAI_EYES_HEARD_ACTIVITY`, which SPAN's voice line needs) its line
+    /// ([`Spans::voice_line_mark`], `PAI_EYES_SPEAKING_SPAN`'s) too.
     pub fn voice_activity(
         &mut self,
         restarted: bool,
@@ -712,10 +712,10 @@ impl Spans {
         }
     }
 
-    /// The start of `LAMP_EYES_SPEAKING_SPAN`'s line at `at_us`, if one holds
+    /// The start of `PAI_EYES_SPEAKING_SPAN`'s line at `at_us`, if one holds
     /// it: the earlier of the eyes' own span covering it and the newest of
     /// the voice's lines that does (from its request's first speech mark to
-    /// [`VOICE_HOLD_US`] past its last, `mesh::SPAN_HOLD_US`'s shape). With `LAMP_EYES_SPEECH_OWN` the
+    /// [`VOICE_HOLD_US`] past its last, `mesh::SPAN_HOLD_US`'s shape). With `PAI_EYES_SPEECH_OWN` the
     /// eyes read neither `voice/heard` nor `voice/activity` on the look's own
     /// thread, so `mesh::Heard::span`'s own voice line is never fed: this is
     /// where the voice's line joins the union.
@@ -893,8 +893,8 @@ impl<P: Probability> Feed<P> {
 
     /// The gate's bar at `dbfs` in place of [`GATE_DBFS`], for an offline
     /// check only (the `own_speech_sweep` example): `f64::NEG_INFINITY`
-    /// gives every window to the model, as lamp-eyes read them before
-    /// #10240. lamp-eyes itself never calls it.
+    /// gives every window to the model, as pai-eyes read them before
+    /// #10240. pai-eyes itself never calls it.
     pub fn with_gate_dbfs(mut self, dbfs: f64) -> Self {
         self.gate_dbfs = dbfs;
         self
@@ -1255,7 +1255,7 @@ pub fn reading_words<P: Probability>(feed: &Feed<P>) -> String {
 /// then reads the sound on a thread of its own: only while looks are made
 /// ([`Shared::looked`]) and the lamp is not speaking itself; otherwise each
 /// block is dropped unread and an open span ends. With `voice_line`
-/// (`LAMP_EYES_HEARD_ACTIVITY`), the voice's lines by its speech marks join
+/// (`PAI_EYES_HEARD_ACTIVITY`), the voice's lines by its speech marks join
 /// SPAN's line ([`Spans::voice_activity`]); without it, only the line gate
 /// reads the voice's parts.
 pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
@@ -1272,7 +1272,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
         Ok(marks) => Some(marks),
         Err(error) => {
             eprintln!(
-                "lamp-eyes: {ENVIRONMENT}: {} cannot be read ({error}): the line is the eyes' own spans alone",
+                "pai-eyes: {ENVIRONMENT}: {} cannot be read ({error}): the line is the eyes' own spans alone",
                 pai_msgs::PersonActivity::TOPIC
             );
             None
@@ -1338,7 +1338,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                     Err(error) => {
                         // Said once; then counted in the minute's line.
                         if unread == 0 {
-                            eprintln!("lamp-eyes: {ENVIRONMENT}: {TOPIC} could not be read ({error})");
+                            eprintln!("pai-eyes: {ENVIRONMENT}: {TOPIC} could not be read ({error})");
                         }
                         unread += 1;
                         std::thread::sleep(Duration::from_millis(200));
@@ -1377,7 +1377,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         feed.spent.as_secs_f64() * 1_000.0 / feed.windows as f64
                     };
                     eprintln!(
-                        "lamp-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}",
+                        "pai-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}",
                         feed.windows,
                         feed.breaks,
                         feed.holes,
@@ -1402,7 +1402,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         };
                         let holes = filler.take_holes();
                         eprintln!(
-                            "lamp-eyes: the eyes' own MFCCs, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
+                            "pai-eyes: the eyes' own MFCCs, last minute: {} blocks made {} MFCC frames for Light-ASD, {mean_us:.1} us a block, {} us at most, {} holes",
                             filler.blocks,
                             filler.made,
                             filler.most.as_micros(),

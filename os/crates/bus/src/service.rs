@@ -111,17 +111,18 @@ struct Protocol {
 }
 impl Protocol {
     fn new(name: &str, ty: &str) -> io::Result<Self> {
-        // Match the service pairs that lamp-bus lists, including nested action endpoints.
-        if !name.contains('/') || !matches!(ty.rsplit_once('/'), Some(("lamp_msgs", _))) {
+        let ty = crate::compat::schema_for(ty, crate::compat::native_robot());
+        // Match the service pairs that pai-bus lists, including nested action endpoints.
+        if !name.contains('/') || !matches!(ty.rsplit_once('/'), Some(("pai_msgs", _))) {
             return Err(io::Error::new(
                 E::InvalidInput,
-                "expected part/verb and lamp_msgs/Type",
+                "expected part/verb and pai_msgs/Type",
             ));
         }
         let request = format!("{name}/request");
         let reply = format!("{name}/reply");
         crate::name::topic(&request)?;
-        crate::name::type_name(ty)?;
+        crate::name::type_name(&ty)?;
         let question = Declaration::new(&format!("{ty}Request"), 1, Kind::Event);
         let answer = Declaration::new(&format!("{ty}Reply"), 1, Kind::Event);
         question.check()?;
@@ -371,7 +372,7 @@ impl Server {
         let done = if private {
             Some(bus.publisher_declared(
                 &format!("{name}/done"),
-                &Declaration::new("lamp_msgs/ServiceDone", 1, Kind::Event),
+                &Declaration::new("pai_msgs/ServiceDone", 1, Kind::Event),
                 source,
             )?)
         } else {

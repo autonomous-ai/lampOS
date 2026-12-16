@@ -1,5 +1,5 @@
 //! Labelled speech for comparing the exact and fast models
-//! (`lamp-turn-end agree`), and the comparison itself.
+//! (`pai-turn-end agree`), and the comparison itself.
 //!
 //! A clip directory holds 16 kHz mono 16-bit WAV files and a `manifest.json`:
 //! `{"clips": [{"file", "id", "label", "dataset", "language", "samples",

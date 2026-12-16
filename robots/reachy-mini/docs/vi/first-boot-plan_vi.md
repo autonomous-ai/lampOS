@@ -1,5 +1,7 @@
 # Reachy Mini Kế Hoạch Khởi Động Lần Đầu
 
+> Trang này ghi lại quy trình v1. Để cài bản hiện tại, xem [hướng dẫn cài pai](../../INSTALL_vi.md).
+
 Kế hoạch từng bước cho phiên thử nghiệm thiết bị thật đầu tiên. Chạy một lần
 khi máy Wireless về, sau đó cập nhật `runtime.md`, `.env`, và `setup.sh` với
 kết quả.
@@ -630,5 +632,5 @@ ship NHIỀU con Reachy; với 1 con dev, `spike.sh` + `setup.sh`-cài-chồng l
 - [Thông số phần cứng](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/hardware)
 - [Hướng dẫn reflash](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/reflash_the_rpi_ISO)
 - [BLE reset](https://wiki.seeedstudio.com/reachymini_platforms_reachy_mini_reset/)
-- [Autonomous setup.sh](../../../../scripts/provision/setup.sh)
+- [Autonomous setup.sh](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/scripts/provision/setup.sh)
 - [Autonomous imager](../../../../robots/lamp/imager/README.md)

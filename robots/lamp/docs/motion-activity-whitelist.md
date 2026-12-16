@@ -1,5 +1,7 @@
 # Motion Activity Whitelist
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Only these Kinetics action classes are forwarded to OpenClaw as `motion.activity` events. All others are filtered at HAL level to save tokens.
 
 Chỉ những action classes dưới đây được forward lên OpenClaw dạng `motion.activity`. Còn lại bị filter ở HAL để tiết kiệm token.

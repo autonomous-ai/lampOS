@@ -1,11 +1,11 @@
-//! `lamp-sim run DIR --tasks`: a STAND-IN for lamp-tasks, so a computer's
-//! `agent.task` can be tried on the virtual lamp with the real lamp-control
+//! `pai-sim run DIR --tasks`: a STAND-IN for pai-tasks, so a computer's
+//! `agent.task` can be tried on the virtual lamp with the real pai-control
 //! (docs/control.md, "A task for the lamp's agent"). No agent runs: each task
 //! gets two scripted steps on the virtual bus (`tasks/step`) and then ends
 //! (`tasks/status`, settled `idle`), and every word it says is
 //! [`STAND_IN`]. Product tasks do not accept this route.
 //!
-//! It answers lamp-control's requests as lamp-tasks does, on
+//! It answers pai-control's requests as pai-tasks does, on
 //! `DIR/tasks/request.sock` (`status`, `targets`) and `DIR/tasks/app.sock`
 //! (`prepare`, `confirm`), one JSON line each way.
 use pai_bus::Bus;
@@ -20,22 +20,22 @@ use std::time::Duration;
 
 /// What the stand-in says in every answer a team sees.
 pub const STAND_IN: &str = "stand-in brain on the virtual lamp: no real agent ran";
-/// Its store's id, as lamp-tasks names a store.
+/// Its store's id, as pai-tasks names a store.
 const STORE: &str = "57a7d1e0000000000000000000000000";
 const SESSION: &str = "virtual-lamp";
 
-/// Whether `lamp-sim run` was asked for the stand-in.
+/// Whether `pai-sim run` was asked for the stand-in.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--tasks")
 }
 
-/// Whether `lamp-sim run` was told the REAL lamp-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
-/// `DIR/tasks/{request,app,voice}.sock`): no stand-in then, but lamp-control is given the same `--tasks-dir`.
+/// Whether `pai-sim run` was told the REAL pai-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
+/// `DIR/tasks/{request,app,voice}.sock`): no stand-in then, but pai-control is given the same `--tasks-dir`.
 pub fn outside(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--tasks-outside")
 }
 
-/// Its sockets' folder, which lamp-control is given as `--tasks-dir`.
+/// Its sockets' folder, which pai-control is given as `--tasks-dir`.
 pub fn folder(lamp: &Path) -> PathBuf {
     lamp.join("tasks")
 }
@@ -47,7 +47,7 @@ struct Store {
     prepared: HashMap<u64, (String, String)>,
 }
 
-/// Serves both sockets until lamp-sim ends; the tasks' news on `bus`.
+/// Serves both sockets until pai-sim ends; the tasks' news on `bus`.
 pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let listen = |name: &str| -> io::Result<UnixListener> {
@@ -107,7 +107,7 @@ fn answer(
     writeln!(&stream, "{reply}")
 }
 
-/// One request's answer: lamp-tasks' shapes, its route's rule (prepare and
+/// One request's answer: pai-tasks' shapes, its route's rule (prepare and
 /// confirm only on the app socket), and `started` called for a confirmed task.
 fn reply(
     request: &Value,
@@ -125,7 +125,7 @@ fn reply(
             json!({"ok": true, "targets": [{"alias": "lamp", "engine": "openclaw", "note": STAND_IN}]})
         }
         Some("prepare" | "confirm") if !on_app => {
-            refused("untrusted", "This operation requires lamp-control's route.")
+            refused("untrusted", "This operation requires pai-control's route.")
         }
         Some("prepare") => {
             let Some(text) = request["text"]
@@ -157,7 +157,7 @@ fn reply(
         }
         _ => refused(
             "not_on_this_route",
-            "The stand-in answers lamp-control only.",
+            "The stand-in answers pai-control only.",
         ),
     }
 }

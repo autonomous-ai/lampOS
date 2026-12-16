@@ -1,5 +1,5 @@
 //! Whether a line was said to the lamp, by the face and eyes toward it and
-//! by what is said (`LAMP_SAID_TO_ME=on`, #7442; the design on #7442). One
+//! by what is said (`PAI_SAID_TO_ME=on`, #7442; the design on #7442). One
 //! predicate, [`judge`], read by the second route's worker
 //! (`second_provider::worker::Heeding::not_said_to_me`) before a line is
 //! judged: what it holds leaves the line no face sign and no conversation
@@ -18,7 +18,7 @@
 //!    ([`Line::lamp_asked`]): a person head down talking at a phone just
 //!    after the lamp answered is not going on with it (#7721, lamp-74ff,
 //!    18 Nov). A pose unread lets it out ([`Said::PoseUnread`]), but with
-//!    [`Line::looks_needed`] (`LAMP_NAME_SIGN_TIED`, #8092) a line with no
+//!    [`Line::looks_needed`] (`PAI_NAME_SIGN_TIED`, #8092) a line with no
 //!    look is held, but for one answer to the lamp's waiting question or
 //!    one line that cut in over the lamp's own answer ([`Line::cut_in`],
 //!    #8205), sharing that one use;
@@ -67,16 +67,16 @@
 //! 17 Nov).
 
 /// Where the second route's worker reads the switch: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SAID_TO_ME";
+pub const ENVIRONMENT: &str = "PAI_SAID_TO_ME";
 
 /// Where the second route's worker reads whether only a hearing of the
 /// name that counts for the line's own sound
 /// ([`crate::attention::hearing_counts_for_line`]) makes it named
 /// ([`Line::name_heard`]), not any hearing drained with it, however old:
 /// `on` only (#8384).
-pub const NAME_IN_LINE_ENVIRONMENT: &str = "LAMP_SAID_TO_ME_NAME_IN_LINE";
+pub const NAME_IN_LINE_ENVIRONMENT: &str = "PAI_SAID_TO_ME_NAME_IN_LINE";
 
-/// Where the second route's worker reads `LAMP_FOLLOW_UPS`, the product
+/// Where the second route's worker reads `PAI_FOLLOW_UPS`, the product
 /// owner's rules of 25 Nov 2026 (#7570, 18:16 and 18:30): `on` only. A
 /// line in a live conversation's window is said to the lamp, looking or
 /// not, unless another voice than the conversation's said it
@@ -84,17 +84,17 @@ pub const NAME_IN_LINE_ENVIRONMENT: &str = "LAMP_SAID_TO_ME_NAME_IN_LINE";
 /// sign alone (its look, its mouth, its pose), as the camera can't yet tell
 /// them reliably (lamp-74ff, 25 Nov: the mouth unread in 1,085 of 1,125
 /// frames, "looking away" in 40 of 40 while the owner looked at the lamp).
-pub const FOLLOW_UPS: &str = "LAMP_FOLLOW_UPS";
+pub const FOLLOW_UPS: &str = "PAI_FOLLOW_UPS";
 
-/// Whether `LAMP_FOLLOW_UPS` is on in this process's environment.
+/// Whether `PAI_FOLLOW_UPS` is on in this process's environment.
 pub fn follow_ups_on() -> bool {
-    std::env::var(FOLLOW_UPS).ok().as_deref() == Some("on")
+    pai_env::var(FOLLOW_UPS).ok().as_deref() == Some("on")
 }
 
-/// Where the second route's worker reads `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`:
+/// Where the second route's worker reads `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`:
 /// `on` only. With [`FOLLOW_UPS`], a line begun over the lamp's own answer
 /// takes no follow-up pass ([`Line::follow_ups`] is off for it), and it is
-/// judged as it was before `LAMP_FOLLOW_UPS`. The product owner's rule 2 of
+/// judged as it was before `PAI_FOLLOW_UPS`. The product owner's rule 2 of
 /// 25 Nov 2026 is for follow-ups after the lamp's answer. A line said over
 /// the answer gets no voice print (the worker prints only lines begun with
 /// the lamp quiet), so the window could never tell another voice there. On
@@ -102,12 +102,12 @@ pub fn follow_ups_on() -> bool {
 /// let 41 lines of two people's talk over the lamp's answers out as
 /// follow-ups, and 40 were answered. Their talk was left alone 11 times in
 /// 29, against 74.7% in October.
-pub const FOLLOW_UPS_AFTER_THE_ANSWER: &str = "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER";
+pub const FOLLOW_UPS_AFTER_THE_ANSWER: &str = "PAI_FOLLOW_UPS_AFTER_THE_ANSWER";
 
-/// Whether `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER` is on in this process's
+/// Whether `PAI_FOLLOW_UPS_AFTER_THE_ANSWER` is on in this process's
 /// environment.
 pub fn follow_ups_after_the_answer_on() -> bool {
-    std::env::var(FOLLOW_UPS_AFTER_THE_ANSWER).ok().as_deref() == Some("on")
+    pai_env::var(FOLLOW_UPS_AFTER_THE_ANSWER).ok().as_deref() == Some("on")
 }
 
 /// A line of this many words or fewer is a short line.
@@ -130,12 +130,12 @@ pub const QUESTION_WAITS: std::time::Duration = crate::services::PENDING_FOR;
 /// The head's pitch, in degrees, down positive as `pai_msgs::Face::pitch`
 /// (radians) has it, inside which a face is facing the lamp: a head down to a
 /// phone or a desk is not. The eyes' own window, copied (the voice does not
-/// depend on the eyes): `lamp-eyes` `facing::MAX_PITCH_UP_DEG` (20) up and
+/// depend on the eyes): `pai-eyes` `facing::MAX_PITCH_UP_DEG` (20) up and
 /// `facing::MAX_PITCH_DOWN_DEG` (25) down. A guess, set on the row (#7442).
 pub const PITCH_DEG: std::ops::RangeInclusive<f32> = -20.0..=25.0;
 
 /// The pitch, in degrees, the eyes give for marks no head could make
-/// (`lamp-eyes` `facing::LOST_DEG`, copied): not a measure of the head, so
+/// (`pai-eyes` `facing::LOST_DEG`, copied): not a measure of the head, so
 /// the speaker's pose in a conversation reads it as unread, not down
 /// (#7721: on lamp-74ff the mouth went unread in 1085 of 1125 looks).
 pub const LOST_DEG: f32 = 90.0;
@@ -147,7 +147,7 @@ pub fn lost(pitch: f32) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 thread_local! {
@@ -238,7 +238,7 @@ pub struct Line<'a> {
     /// (`skill_write_yes::answer_awaited`) within its own wait. Unlike
     /// [`Self::lamp_asked`], never a question gone stale.
     pub question_waits: bool,
-    /// `LAMP_ASKED_LOOKS=on` (#8395): [`Self::lamp_asked`] lets the line
+    /// `PAI_ASKED_LOOKS=on` (#8395): [`Self::lamp_asked`] lets the line
     /// skip the pose checks in the window only with
     /// [`Self::first_after_asked`].
     pub asked_looks: bool,
@@ -274,7 +274,7 @@ pub struct Line<'a> {
     /// far side, a video, someone off camera), or seen spoken by two faces.
     /// Faces and looks only: no voice print (#7891).
     pub second_voice: bool,
-    /// `LAMP_NAME_SIGN_TIED` (#8092): in the window, a line with no look
+    /// `PAI_NAME_SIGN_TIED` (#8092): in the window, a line with no look
     /// (no face turned to the lamp, the speaker's pose unread:
     /// [`Said::PoseUnread`] counts as no look) is held, but for one answer
     /// to the lamp's waiting question ([`Said::AnswerNoLook`]).
@@ -306,7 +306,7 @@ pub struct Line<'a> {
     /// (`untied_going_on::corrects`), or are a short reply to the lamp's
     /// question.
     pub cut_in_tied: bool,
-    /// `LAMP_FOLLOW_UPS=on` ([`FOLLOW_UPS`]): in the window, only
+    /// `PAI_FOLLOW_UPS=on` ([`FOLLOW_UPS`]): in the window, only
     /// [`Self::another_voice`] holds the line.
     pub follow_ups: bool,
     /// Another voice in the conversation: this line's voice print under
@@ -384,7 +384,7 @@ pub enum Said {
     /// nothing (#8205: lamp-52e6's core row w3, "Hey Lamp, ..." said over
     /// the lamp's story, its name not heard).
     CutInNoLook,
-    /// With `LAMP_FOLLOW_UPS`, in the window and not said by another voice
+    /// With `PAI_FOLLOW_UPS`, in the window and not said by another voice
     /// than the conversation's: its pose, look and mouth are not read (the
     /// product owner's rules, 25 Nov 2026).
     FollowUp,
@@ -406,7 +406,7 @@ impl Said {
             }
             Self::CutInNoLook => "a cut-in over the lamp's own answer, no look: it renews nothing",
             Self::FollowUp => {
-                "said to the lamp, in a conversation, looking or not: no camera sign holds it alone (LAMP_FOLLOW_UPS)"
+                "said to the lamp, in a conversation, looking or not: no camera sign holds it alone (PAI_FOLLOW_UPS)"
             }
             Self::ToTheLamp => "said to the lamp, facing and seen speaking",
             Self::Held(held) => held.reason(),
@@ -433,7 +433,7 @@ pub fn judge(line: Line<'_>) -> Said {
         return Said::Stands;
     }
     if line.going_on {
-        // `LAMP_FOLLOW_UPS`, the product owner's rules (25 Nov 2026, #7570
+        // `PAI_FOLLOW_UPS`, the product owner's rules (25 Nov 2026, #7570
         // 18:16 and 18:30): a follow-up in a conversation is said to the
         // lamp, looking or not, and no line is held on a camera sign alone.
         // On lamp-74ff that evening follow-ups were held "looking away" in
@@ -446,11 +446,11 @@ pub fn judge(line: Line<'_>) -> Said {
         if line.follow_ups {
             return Said::FollowUp;
         }
-        // `LAMP_NAME_SIGN_TIED` (#8092): no look, no renewal; one answer
+        // `PAI_NAME_SIGN_TIED` (#8092): no look, no renewal; one answer
         // to the lamp's waiting question, or one line that cut in over the
         // lamp's own answer (#8205), only.
         if line.looks_needed && !line.turned && line.pitch.is_none() && line.looking.is_none() {
-            // `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`: over the answer, only a
+            // `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`: over the answer, only a
             // line its words tie to the conversation.
             let untied_over = line.cut_in_held && !line.cut_in_tied;
             return if line.look_free_answered {
@@ -566,7 +566,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_FOLLOW_UPS`, the product owner's rules of 25 Nov 2026: in a
+    /// `PAI_FOLLOW_UPS`, the product owner's rules of 25 Nov 2026: in a
     /// conversation's window no camera sign holds a line alone. lamp-74ff
     /// that evening held the owner's follow-ups "looking away" (pitch -15,
     /// 40 looks, all looking false) while they looked straight at the lamp,
@@ -826,7 +826,7 @@ mod tests {
         assert_eq!(awaiting_yes(true, || judge(held_yes)), Said::Stands);
     }
 
-    /// #8395 (lamp-74ff, 23 Nov 16:09-16:21): with `LAMP_ASKED_LOOKS` the
+    /// #8395 (lamp-74ff, 23 Nov 16:09-16:21): with `PAI_ASKED_LOOKS` the
     /// lamp's question lets only the first line soon after its words skip
     /// the pose checks; a later line, or one long after the question
     /// (request 132: asked 423 s before), is judged by its look.
@@ -1045,7 +1045,7 @@ mod tests {
     /// #8092, the first builder's ruling 3 (12:45): lamp-74ff, build 14967,
     /// 20 Nov, a meeting: after a line taken as the name, about 10 lines of
     /// meeting talk with 0 looks were let out as the conversation going on
-    /// ("pitch unread, looking unread, 0 looks"). With `LAMP_NAME_SIGN_TIED`,
+    /// ("pitch unread, looking unread, 0 looks"). With `PAI_NAME_SIGN_TIED`,
     /// in the window a line with no look (no face turned, the pose unread)
     /// is held; the one exception is an answer to the lamp's waiting
     /// question, let out once ([`Said::AnswerNoLook`], which renews

@@ -1,7 +1,7 @@
 //! A voice make the lamp's own model couldn't make, handed to the lamp's
 //! own agent (a proposal on #6059, the owner's OK and the first builder's
-//! yes, 11 Nov): with `LAMP_MAKE_SKILL_AGENT=on` ([`ENVIRONMENT`], off
-//! unless set; on in the product's lamp-voice again since 15 Nov, after
+//! yes, 11 Nov): with `PAI_MAKE_SKILL_AGENT=on` ([`ENVIRONMENT`], off
+//! unless set; on in the product's pai-voice again since 15 Nov, after
 //! #7014 had it off, a code make by the agent passing 3 of 3 on lamp-9adf).
 //!
 //! The order: DeepSeek writes first ([`crate::make_skill_local`]). With
@@ -18,31 +18,31 @@
 //! agent within [`WRITE_WITHIN`], or its run busy or failed, DeepSeek's
 //! failure stands, said as the agent's ([`not_made_try`]). A Hermes whose
 //! settings ([`HERMES_SETTINGS`]) name no AI provider (a factory reset
-//! before lamp-cloud's forwarder token is there) is never handed a make
+//! before pai-cloud's forwarder token is there) is never handed a make
 //! ([`Agent::takes`]): DeepSeek makes it alone, with its repairs.
 //!
 //! The agent writes in a skill run's namespace (#6643, the first builder's
-//! guard, 12 Nov 18:15): the make goes to lamp-tasks' make socket
+//! guard, 12 Nov 18:15): the make goes to pai-tasks' make socket
 //! ([`MAKE_SOCKET_NAME`], `pai_tasks::skill_make`), which runs the lamp's
 //! Hermes exactly as a skill's `do.task` run is started (row-6443's path),
 //! through its namespace wrapper: `control.sock` alone and never
 //! `admin.sock`. Its network is kept by default, as V1's agent had it (the
-//! owner's ask, 12 Nov); lamp-tasks' `LAMP_MAKE_AGENT_NET=held` gives the
-//! strict run, `LAMP_NS_NET=run`: only `lo` and the kernel's `@NONE`
+//! owner's ask, 12 Nov); pai-tasks' `PAI_MAKE_AGENT_NET=held` gives the
+//! strict run, `PAI_NS_NET=run`: only `lo` and the kernel's `@NONE`
 //! tunnels, the model only through `model.sock`. It writes its answer in a
-//! make's folder of its own, which lamp-tasks reads back. Never through a
-//! Harness task with the agent's own tools: when lamp-tasks can't give that
+//! make's folder of its own, which pai-tasks reads back. Never through a
+//! Harness task with the agent's own tools: when pai-tasks can't give that
 //! run (an older build with no make socket, the switch off, a wrapper that
 //! can't hold it off when held, or a wrapper or namespace script with no
 //! make-home line, `no_namespace`), the make is not handed over and DeepSeek's
 //! failure stands ([`NotWritten::NoMakeRun`]).
 //!
-//! With [`GUIDE_ENVIRONMENT`] `on` too (`LAMP_MAKE_AGENT_GUIDE`, off unless
+//! With [`GUIDE_ENVIRONMENT`] `on` too (`PAI_MAKE_AGENT_GUIDE`, off unless
 //! set; the owner's ask, 13 Nov: the agent makes a skill as V1's
-//! `skill-creator` did), each make's line asks lamp-tasks for the lamp's
+//! `skill-creator` did), each make's line asks pai-tasks for the lamp's
 //! skill-creator guide (`"guide":true`, `pai_tasks::skill_make::GUIDE`):
 //! Hermes takes the intent from the person's words, drafts the skill,
-//! checks it with the lamp's own check (`lamp-skills pack`, the voice's
+//! checks it with the lamp's own check (`pai-skills pack`, the voice's
 //! own) and fixes it before it answers, each answer given
 //! [`GUIDED_WRITE_WITHIN`] for that. The voice still puts every answer
 //! through its whole check, and one it refuses goes back with the check's
@@ -50,8 +50,8 @@
 //! [`MAKE_WITHIN`]. Off, the line is today's, byte for byte.
 //!
 //! With the guide, the line also carries this process's values of the
-//! switches `lamp-skills` reads as it packs a skill ([`CHECK_SWITCHES`],
-//! `"switches"`, Heron's P2 on #6768): lamp-tasks starts the make with a
+//! switches `pai-skills` reads as it packs a skill ([`CHECK_SWITCHES`],
+//! `"switches"`, Heron's P2 on #6768): pai-tasks starts the make with a
 //! cleared environment, so without them the guide's check would refuse a
 //! `write` step or a `do.task`'s service grant the voice's own check
 //! accepts, and Hermes would take the asked-for step out.
@@ -59,7 +59,7 @@
 //! The one run path is always on (#7245): a make goes to the lamp's agent
 //! when it is one the
 //! one run path takes ([`ONE_PATH_ENGINES`]: Hermes, OpenClaw, Codex or Claude Code), and its
-//! line carries `"one_path":true` so lamp-tasks' make socket picks its
+//! line carries `"one_path":true` so pai-tasks' make socket picks its
 //! runner by `default_agent_takes_runs` (#7133's `HarnessRunner` for a
 //! gateway agent). A `cannot:` answer is passed on verbatim, as before (#7234). It is
 //! the voice's make's, and the app's MAKE IT's from the coordinator's own
@@ -69,7 +69,7 @@
 //! The app's MAKE IT (`crate::app_make`, the owner's ask, 13 Nov) makes the
 //! same way: its typed words go through the same order and this same
 //! hand-over ([`Agent::for_app`]), read from the coordinator's own
-//! environment, where the app's makes run (its `LAMP_TASKS_DIR`, the
+//! environment, where the app's makes run (its `PAI_TASKS_DIR`, the
 //! directory the second route's worker is given). No waiting line is said
 //! for it: the app shows the ask as making until it is on or not kept.
 use crate::agent_tasks;
@@ -83,9 +83,9 @@ use std::{
 };
 
 /// The switch: `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_MAKE_SKILL_AGENT";
+pub const ENVIRONMENT: &str = "PAI_MAKE_SKILL_AGENT";
 /// The longest one of the agent's answers is waited for, from the hand-over
-/// to its answer kept: the make run's own deadline, within lamp-tasks'
+/// to its answer kept: the make run's own deadline, within pai-tasks'
 /// most (`pai_tasks::skill_make::MOST_WITHIN`, 10 minutes). 45 s before #6749:
 /// on lamp-9adf (an Orange Pi, build 12958) a make with code ran out at
 /// 45 s 2 of 2, where `hermes chat -q "Say OK."` alone takes about 24.5 s,
@@ -97,18 +97,18 @@ pub const WRITE_WITHIN: Duration = Duration::from_secs(90);
 /// repair is begun only while one more answer ([`WRITE_WITHIN`]) still
 /// ends within it.
 // #7245: 10 minutes, then the make is told failed (the first builder's
-// call on #6811, 18 Nov 17:23), and [`TASKS_MARGIN`] over lamp-tasks' own
-// 10 minutes, so lamp-tasks' failed answer reaches the voice before the
+// call on #6811, 18 Nov 17:23), and [`TASKS_MARGIN`] over pai-tasks' own
+// 10 minutes, so pai-tasks' failed answer reaches the voice before the
 // voice gives up (Twelve's P2 on #7737).
 pub const MAKE_WITHIN: Duration = Duration::from_secs(10 * 60 + TASKS_MARGIN.as_secs());
-/// How much longer the voice waits for the agent's make than lamp-tasks
+/// How much longer the voice waits for the agent's make than pai-tasks
 /// runs it ([`GUIDED_WRITE_WITHIN`], the line's `within_ms`): the voice
-/// counts from before the hand-over, lamp-tasks from it.
+/// counts from before the hand-over, pai-tasks from it.
 pub const TASKS_MARGIN: Duration = Duration::from_secs(30);
 /// The guide's switch: `on`, and nothing else; off unless set.
-pub const GUIDE_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_GUIDE";
+pub const GUIDE_ENVIRONMENT: &str = "PAI_MAKE_AGENT_GUIDE";
 /// With the guide, the longest one of the agent's answers is waited for: a
-/// draft, its check and up to two fixes in one run, within lamp-tasks'
+/// draft, its check and up to two fixes in one run, within pai-tasks'
 /// most (`pai_tasks::skill_make::MOST_WITHIN`, 10 minutes) and the agent's
 /// [`MAKE_WITHIN`].
 // #7245 (the owner, 18 Nov 14:5x): no short cut on the agent's make; it is
@@ -118,7 +118,7 @@ pub const GUIDED_WRITE_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// With the guide, the most times an answer the voice's check refused goes
 /// back to the agent with the check's words.
 pub const GUIDED_MOST_REPAIRS: usize = 2;
-/// lamp-tasks' make socket in its folder (`pai_tasks::skill_make::MAKE_SOCKET`).
+/// pai-tasks' make socket in its folder (`pai_tasks::skill_make::MAKE_SOCKET`).
 pub const MAKE_SOCKET_NAME: &str = "skill-make.sock";
 /// What the lamp says as the agent begins, so the person isn't left in
 /// silence: in the make's own voice turn when one waits on it
@@ -475,24 +475,24 @@ const WAITING_WITHIN_MS: u64 = 15_000;
 const SEND_WITHIN: Duration = Duration::from_secs(5);
 /// The most of an answer taken, as the lamp's own model's.
 const MOST_ANSWER_BYTES: usize = 20 * 1024;
-/// lamp-tasks' refusals that mean no make run can be had here.
+/// pai-tasks' refusals that mean no make run can be had here.
 /// `no_namespace`: the wrapper or the namespace script has no make-home
 /// line yet (an older lamp-update round).
 /// `not_taken`: the lamp's default agent (Codex, Claude Code, Gemini CLI) takes no
 /// make here, off its direct path or outside its namespace
 /// (`pai_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
 const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
-/// lamp-tasks' refusal of a make that can't start because Harness or the
+/// pai-tasks' refusal of a make that can't start because Harness or the
 /// gateway isn't ready yet (#7245, `pai_tasks::skill_make::NOT_READY`).
 const NOT_READY_CODE: &str = "not_ready";
 /// The one engine a make is handed to: only Hermes has a namespace runner
-/// for a make today (lamp-tasks' `MakeHermes`, #6643's 19:14 ruling).
+/// for a make today (pai-tasks' `MakeHermes`, #6643's 19:14 ruling).
 pub const MAKE_ENGINE: &str = "Hermes";
 /// The one run path's removed switch for a make (#7245; always on since
 /// 11 Dec), kept as the name the coordinator passes on.
-pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
+pub const ONE_PATH_ENVIRONMENT: &str = "PAI_MAKE_AGENT_ONE_PATH";
 /// The engines a make is handed to on the one run path:
-/// lamp-tasks takes each through the one run path (#7133), Codex, Claude
+/// pai-tasks takes each through the one run path (#7133), Codex, Claude
 /// Code and Gemini CLI on their direct path only while their program is lamp-update's
 /// namespaced one, as its targets answer says ([`DIRECT_ONLY_ENGINES`]),
 /// refused there otherwise (#9646, #9647, #10676).
@@ -503,16 +503,16 @@ pub const ONE_PATH_ENGINES: [&str; 5] = [
     "Claude Code",
     "Gemini CLI",
 ];
-/// Of [`ONE_PATH_ENGINES`], those handed a make only while lamp-tasks says
+/// Of [`ONE_PATH_ENGINES`], those handed a make only while pai-tasks says
 /// it takes theirs on their direct path (the targets answer's
 /// `"direct":true`, [`Agent::takes`]): off, as before this path (#9646,
 /// #9647).
 pub const DIRECT_ONLY_ENGINES: [&str; 3] = ["Codex", "Claude Code", "Gemini CLI"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
-/// where lamp-tasks merges the lamp's provider in at its start
+/// where pai-tasks merges the lamp's provider in at its start
 /// (`pai_tasks::hermes_config`), and the one run path's Hermes reads it.
-pub const HERMES_SETTINGS: &str = "/var/lib/lampos-hermes/.hermes/config.yaml";
+pub const HERMES_SETTINGS: &str = "/var/lib/pai-hermes/.hermes/config.yaml";
 
 #[cfg(test)]
 thread_local! {
@@ -529,8 +529,8 @@ pub(crate) fn set_hermes_settings_here(path: Option<PathBuf>) {
 
 /// Whether Hermes's settings `text` name no model provider: no `model:`
 /// block, or one with no `provider:` value (a factory reset cuts it to
-/// lamp-update's install-time lines, and lamp-tasks merges the provider
-/// back only once lamp-cloud's forwarder token is there).
+/// lamp-update's install-time lines, and pai-tasks merges the provider
+/// back only once pai-cloud's forwarder token is there).
 pub fn names_no_provider(text: &str) -> bool {
     let named = |value: &str| !matches!(value.trim(), "" | "\"\"" | "''" | "~" | "null");
     let mut lines = text.lines();
@@ -578,7 +578,7 @@ pub(crate) fn rules_of(system: &str, brief: &str) -> String {
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_with(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether `value` turns the switch on: `on`, and nothing else.
@@ -663,7 +663,7 @@ pub fn waiting_due(request: u64) -> bool {
 
 /// Whether the guide's switch is on ([`GUIDE_ENVIRONMENT`]).
 pub fn guide_on() -> bool {
-    on_with(std::env::var(GUIDE_ENVIRONMENT).ok().as_deref())
+    on_with(pai_env::var(GUIDE_ENVIRONMENT).ok().as_deref())
 }
 
 /// The one run path is always on: its switch was removed (it was on in the
@@ -672,14 +672,14 @@ pub fn one_path_on() -> bool {
     true
 }
 
-/// The switches `lamp-skills pack` reads as it loads a skill, so that change
+/// The switches `pai-skills pack` reads as it loads a skill, so that change
 /// what it refuses: a `do.task`'s linked service grants and a `write` step
 /// or permission (`pai_tasks::skill_make::CHECK_SWITCHES`, the only names
-/// lamp-tasks takes). The voice's check runs with the environment of the
+/// pai-tasks takes). The voice's check runs with the environment of the
 /// process that makes: the second route's worker, which has each as `on`
 /// exactly or not at all (`process::agent_services_worker_environment`,
 /// `skill_writes_worker_environment`), or the coordinator for the app's
-/// MAKE IT, with lamp-voice's own unit's.
+/// MAKE IT, with pai-voice's own unit's.
 pub const CHECK_SWITCHES: [&str; 2] = [
     crate::made_skill::AGENT_SERVICES_ENVIRONMENT,
     crate::made_skill::WRITES_ENVIRONMENT,
@@ -700,7 +700,7 @@ pub fn check_switches_with(var: impl Fn(&str) -> Option<String>) -> Value {
 
 /// [`check_switches_with`] this process's environment.
 pub fn check_switches() -> Value {
-    check_switches_with(|name| std::env::var(name).ok())
+    check_switches_with(|name| pai_env::var(name).ok())
 }
 
 /// The tasks part's folder, as the second route's worker was given it
@@ -714,26 +714,26 @@ pub fn set_tasks_dir(directory: PathBuf) {
 
 /// #8157: the tasks part's folder a made skill's tried run is asked in:
 /// the second route's worker's (`--tasks-dir`), else the coordinator's
-/// `LAMP_TASKS_DIR` (the app's MAKE IT), absolute only; none, and nothing
+/// `PAI_TASKS_DIR` (the app's MAKE IT), absolute only; none, and nothing
 /// is tried (tests, a lamp with no tasks part).
 pub fn try_tasks_dir() -> Option<PathBuf> {
     TASKS.get().cloned().or_else(|| {
-        std::env::var(agent_tasks::ENVIRONMENT)
+        pai_env::var(agent_tasks::ENVIRONMENT)
             .ok()
             .map(PathBuf::from)
             .filter(|dir| dir.is_absolute())
     })
 }
 
-/// The longest a made skill's tried run is waited for: lamp-tasks runs up
+/// The longest a made skill's tried run is waited for: pai-tasks runs up
 /// to 4 scripts of 30 s each (`pai_tasks::make_try`), and a margin.
 pub const TRY_WITHIN: Duration = Duration::from_secs(4 * 30 + 30);
 
-/// A made skill's tried run (#8157), as lamp-tasks answered it.
+/// A made skill's tried run (#8157), as pai-tasks answered it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tried {
     /// Each script ran and passed; a `run` step's said `said` lines, the
-    /// first of them `said_first` (#8180, lamp-control's words, one line
+    /// first of them `said_first` (#8180, pai-control's words, one line
     /// of at most 120 characters).
     Passed {
         said: u32,
@@ -741,15 +741,15 @@ pub enum Tried {
     },
     /// The skill has no script: nothing to try.
     Nothing,
-    /// A script failed its try: lamp-tasks' words, for a repair.
+    /// A script failed its try: pai-tasks' words, for a repair.
     Failed(String),
-    /// The try couldn't be made (an older lamp-tasks, its fence, its
+    /// The try couldn't be made (an older pai-tasks, its fence, its
     /// token, busy): why, journaled. The skill is not kept (#8180: a made
     /// skill with code is kept only once a try passed).
     NotTried(String),
 }
 
-/// [`Tried`] of lamp-tasks' `answer` to a try's line.
+/// [`Tried`] of pai-tasks' `answer` to a try's line.
 pub fn tried_of(answer: &Value) -> Tried {
     if answer["ok"] != true {
         return Tried::NotTried(code(answer));
@@ -773,12 +773,12 @@ pub fn tried_of(answer: &Value) -> Tried {
                 .unwrap_or("it failed when tried")
                 .to_owned(),
         ),
-        _ => Tried::NotTried("lamp-tasks' answer can't be read".into()),
+        _ => Tried::NotTried("pai-tasks' answer can't be read".into()),
     }
 }
 
 /// A made skill `name` with its `files` (path in its folder to text) tried
-/// once by lamp-tasks in `tasks` (#8157, `"op":"make_try"` on its make
+/// once by pai-tasks in `tasks` (#8157, `"op":"make_try"` on its make
 /// socket), whichever agent made it.
 pub fn try_made(
     tasks: &std::path::Path,
@@ -787,7 +787,7 @@ pub fn try_made(
 ) -> Tried {
     let asked = || -> Result<Value, String> {
         let mut stream = UnixStream::connect(tasks.join(MAKE_SOCKET_NAME))
-            .map_err(|error| format!("lamp-tasks can't be reached: {error}"))?;
+            .map_err(|error| format!("pai-tasks can't be reached: {error}"))?;
         stream
             .set_write_timeout(Some(SEND_WITHIN))
             .and_then(|()| stream.set_read_timeout(Some(TRY_WITHIN)))
@@ -802,8 +802,8 @@ pub fn try_made(
         let mut text = String::new();
         BufReader::new(std::io::Read::take(stream, MOST_ANSWER_BYTES as u64))
             .read_line(&mut text)
-            .map_err(|error| format!("lamp-tasks' answer: {error}"))?;
-        serde_json::from_str(&text).map_err(|_| "lamp-tasks' answer can't be read".to_owned())
+            .map_err(|error| format!("pai-tasks' answer: {error}"))?;
+        serde_json::from_str(&text).map_err(|_| "pai-tasks' answer can't be read".to_owned())
     };
     match asked() {
         Ok(answer) => tried_of(&answer),
@@ -833,7 +833,7 @@ pub struct Agent {
     /// with no turn waiting ([`Agent::for_app`], Heron's P2 on #6788); a
     /// voice make's one answer stands, as before.
     pub repairs_if_untaken: bool,
-    /// A voice make that may run on past a minute (`LAMP_MAKE_MAY_RUN_ON`,
+    /// A voice make that may run on past a minute (`PAI_MAKE_MAY_RUN_ON`,
     /// [`crate::long_make`]): its line carries `"may_run_on":true`, each
     /// answer given [`crate::long_make::WRITE_WITHIN`] within
     /// [`crate::long_make::MAKE_WITHIN`]. Off, as before.
@@ -845,7 +845,7 @@ pub struct Agent {
 pub enum NotWritten {
     /// The tasks part has no `lamp` target, or couldn't be asked.
     NoAgent,
-    /// lamp-tasks can't run the agent in a skill run's namespace here: an
+    /// pai-tasks can't run the agent in a skill run's namespace here: an
     /// older build with no make socket, its switch off, or (held) a wrapper
     /// that can't hold it off. Never handed over any other way.
     NoMakeRun,
@@ -867,7 +867,7 @@ impl std::fmt::Display for NotWritten {
 }
 
 /// What the person hears when the agent made nothing for a reason of its
-/// own side (`why`, a [`NotWritten`] as [`Agent::write`] says it): lamp-tasks
+/// own side (`why`, a [`NotWritten`] as [`Agent::write`] says it): pai-tasks
 /// makes one at a time (`busy`), [`crate::made_skill::AGENT_BUSY_TRY`]; no
 /// answer within [`WRITE_WITHIN`], [`crate::made_skill::AGENT_LATE_TRY`];
 /// no agent after all ([`NotWritten::NoAgent`]),
@@ -881,7 +881,7 @@ pub fn not_made_try(why: &str) -> &'static str {
     } else if why == NotWritten::Timeout.to_string() {
         crate::made_skill::AGENT_LATE_TRY
     } else if why
-        == NotWritten::Failed(format!("lamp-tasks didn't make it ({BUSY_CODE})")).to_string()
+        == NotWritten::Failed(format!("pai-tasks didn't make it ({BUSY_CODE})")).to_string()
     {
         crate::made_skill::AGENT_BUSY_TRY
     } else {
@@ -889,7 +889,7 @@ pub fn not_made_try(why: &str) -> &'static str {
     }
 }
 
-/// lamp-tasks' code for a make while another is made
+/// pai-tasks' code for a make while another is made
 /// (`pai_tasks::skill_make`, one at a time).
 const BUSY_CODE: &str = "busy";
 
@@ -929,11 +929,11 @@ impl Agent {
     /// The agent for a make typed in the app's MAKE IT
     /// (`crate::app_make`), with the switch on and a tasks part: the
     /// coordinator's own environment, where the app's makes run, its
-    /// `LAMP_TASKS_DIR` the directory the second route's worker is given
+    /// `PAI_TASKS_DIR` the directory the second route's worker is given
     /// as `--tasks-dir`; none otherwise. The guide as [`Agent::for_voice`]
     /// has it. No waiting line: the app shows the ask as making.
     pub fn for_app() -> Option<Self> {
-        let var = |name: &str| std::env::var(name).ok();
+        let var = |name: &str| pai_env::var(name).ok();
         Self::for_app_with(
             var(ENVIRONMENT).as_deref(),
             var(GUIDE_ENVIRONMENT).as_deref(),
@@ -1003,7 +1003,7 @@ impl Agent {
         self.lamp_agent().0.map(|(engine, _)| engine)
     }
 
-    /// The lamp's agent ([`Agent::engine`]) with whether lamp-tasks takes
+    /// The lamp's agent ([`Agent::engine`]) with whether pai-tasks takes
     /// its make on its direct path (`"direct":true`, Codex or Claude Code,
     /// #9646, #9647, [`Agent::takes`]), and whether there is surely none,
     /// from one targets ask (#7375): `(None, true)` only when the tasks part
@@ -1031,7 +1031,7 @@ impl Agent {
     /// when the one run path takes it ([`ONE_PATH_ENGINES`]).
     /// How long the make's answer is waited for: [`Agent::within`] and a
     /// grace; with the one run path, the hand-over's own [`Agent::within`]
-    /// too, as lamp-tasks counts a gateway make's deadline from it (#7245).
+    /// too, as pai-tasks counts a gateway make's deadline from it (#7245).
     pub fn read_within(&self, grace: Duration) -> Duration {
         match self.one_path {
             true => self.within * 2 + grace,
@@ -1049,13 +1049,13 @@ impl Agent {
     /// no agent ([`Agent::engine`] none) from one whose agent isn't taken.
     /// Hermes with no AI provider ([`hermes_has_no_provider`]) is never
     /// handed a make: DeepSeek makes it alone, with its repairs. Codex and
-    /// Claude Code ([`DIRECT_ONLY_ENGINES`]) only with `direct`: lamp-tasks
+    /// Claude Code ([`DIRECT_ONLY_ENGINES`]) only with `direct`: pai-tasks
     /// takes their make on their direct path alone, so without it the make
     /// is as before (#9646, #9647, P2 on #9947).
     pub fn takes(&self, engine: &'static str, direct: bool) -> Option<&'static str> {
         if engine == MAKE_ENGINE && hermes_has_no_provider() {
             eprintln!(
-                "lamp-voice: a skill made here: the lamp's agent is {engine}, with no AI provider \
+                "pai-voice: a skill made here: the lamp's agent is {engine}, with no AI provider \
                  in its settings yet: not handed over, DeepSeek makes it alone"
             );
             return None;
@@ -1065,18 +1065,18 @@ impl Agent {
         }
         if self.one_path && DIRECT_ONLY_ENGINES.contains(&engine) && !direct {
             eprintln!(
-                "lamp-voice: a skill made here: the lamp's agent is {engine}, whose make lamp-tasks takes only on its direct path, not on here: not handed over, DeepSeek makes it alone"
+                "pai-voice: a skill made here: the lamp's agent is {engine}, whose make pai-tasks takes only on its direct path, not on here: not handed over, DeepSeek makes it alone"
             );
             return None;
         }
         if self.one_path && ONE_PATH_ENGINES.contains(&engine) {
             eprintln!(
-                "lamp-voice: a skill made here: the lamp's agent is {engine}: handed over on the one run path"
+                "pai-voice: a skill made here: the lamp's agent is {engine}: handed over on the one run path"
             );
             return Some(engine);
         }
         eprintln!(
-            "lamp-voice: a skill made here: the lamp's agent is {engine}: only Hermes has a namespace runner for a make today: not handed over, DeepSeek makes it alone"
+            "pai-voice: a skill made here: the lamp's agent is {engine}: only Hermes has a namespace runner for a make today: not handed over, DeepSeek makes it alone"
         );
         None
     }
@@ -1093,7 +1093,7 @@ impl Agent {
         };
         let line = waiting_line(self.one_path);
         let _ = std::thread::Builder::new()
-            .name("lamp-voice-make-waiting".into())
+            .name("pai-voice-make-waiting".into())
             .spawn(move || {
                 crate::app_make::say_waiting_at(&socket, line, WAITING_WITHIN_MS);
             });
@@ -1101,12 +1101,12 @@ impl Agent {
 
     /// The agent's answer to `system` and `brief`, as it wrote it in its
     /// make run, within [`Agent::within`]. With `waiting`,
-    /// [`WAITING_LINE`] is said once lamp-tasks says the run starts, never
+    /// [`WAITING_LINE`] is said once pai-tasks says the run starts, never
     /// when it was refused at once.
     pub fn write(&self, system: &str, brief: &str, waiting: bool) -> Result<String, NotWritten> {
         let mut stream = UnixStream::connect(self.tasks.join(MAKE_SOCKET_NAME))
             .map_err(|_| NotWritten::NoMakeRun)?;
-        // lamp-tasks ends the run at `within`; its answer comes just after.
+        // pai-tasks ends the run at `within`; its answer comes just after.
         let grace = (self.within / 2).min(Duration::from_secs(5));
         let mut line = json!({
             "op": "skill_make",
@@ -1122,14 +1122,14 @@ impl Agent {
         }
         // The one run path asked for only with its switch: off, the line
         // is as above, byte for byte.
-        // Marked to run on only with `LAMP_MAKE_MAY_RUN_ON`: off, the line
+        // Marked to run on only with `PAI_MAKE_MAY_RUN_ON`: off, the line
         // is as above, byte for byte.
         if self.may_run_on {
             line["may_run_on"] = json!(true);
         }
         if self.one_path {
             line["one_path"] = json!(true);
-            // The lamp's agent as seen here, so lamp-tasks never makes an
+            // The lamp's agent as seen here, so pai-tasks never makes an
             // OpenClaw lamp's skill as a Hermes make (#7245).
             if let Some(engine) = self.engine() {
                 line["engine"] = json!(engine);
@@ -1144,9 +1144,9 @@ impl Agent {
         let mut read = || -> Result<Value, NotWritten> {
             let mut text = String::new();
             match lines.read_line(&mut text) {
-                Ok(0) => Err(NotWritten::Failed("lamp-tasks gave no answer".into())),
+                Ok(0) => Err(NotWritten::Failed("pai-tasks gave no answer".into())),
                 Ok(_) => serde_json::from_str(&text)
-                    .map_err(|_| NotWritten::Failed("lamp-tasks' answer can't be read".into())),
+                    .map_err(|_| NotWritten::Failed("pai-tasks' answer can't be read".into())),
                 Err(error)
                     if matches!(
                         error.kind(),
@@ -1155,7 +1155,7 @@ impl Agent {
                 {
                     Err(NotWritten::Timeout)
                 }
-                Err(error) => Err(NotWritten::Failed(format!("lamp-tasks' answer: {error}"))),
+                Err(error) => Err(NotWritten::Failed(format!("pai-tasks' answer: {error}"))),
             }
         };
         let mut answer = read()?;
@@ -1183,13 +1183,13 @@ impl Agent {
             return Err(NotWritten::Failed(crate::made_skill::NOT_READY_LINE.into()));
         }
         Err(NotWritten::Failed(format!(
-            "lamp-tasks didn't make it ({code})"
+            "pai-tasks didn't make it ({code})"
         )))
     }
 }
 
 /// Whether a make of a skill that uses a linked service is the lamp's
-/// agent's (the owner's ask, 13 Nov): with `LAMP_AGENT_SERVICES` on and a
+/// agent's (the owner's ask, 13 Nov): with `PAI_AGENT_SERVICES` on and a
 /// made skill's code on, as the making model is then told to make such a
 /// skill as one `do.task` for the agent (`make_skill_local::agent_services`).
 pub fn services_through_agent() -> bool {
@@ -1249,7 +1249,7 @@ const LINKED_WORDS: &[(&str, &[&str])] = &[
 
 /// The code of the linked service `words` ask for, when they do: one of
 /// [`SERVICE_WORDS`], or one of [`LINKED_WORDS`] for a service `linked`
-/// (the codes `lamp-services` tells linked now, asked only when no word of
+/// (the codes `pai-services` tells linked now, asked only when no word of
 /// the first list is there) names. Whole words only, in any case: "mail"
 /// in "voicemail" or "Monday" alone is none. None asks for none.
 pub fn service_asked(
@@ -1270,7 +1270,7 @@ pub fn service_asked(
 
 /// The service `words` may mean, linked or not, by [`SERVICE_WORDS`] or
 /// [`LINKED_WORDS`]: only a hint for the lamp's own model, which decides
-/// by naming the grant (`LAMP_MAKE_NO_CANNOT`; the lead's rule, the first
+/// by naming the grant (`PAI_MAKE_NO_CANNOT`; the lead's rule, the first
 /// builder on #7261: the bare word decides nothing). None names none.
 pub fn service_hint(words: &str) -> Option<&'static str> {
     let words = words_of(words);
@@ -1285,14 +1285,14 @@ pub fn service_hint(words: &str) -> Option<&'static str> {
 
 /// Whether a draft's grant of the service `code` is one the request means
 /// (#10046): `words` name it by [`SERVICE_WORDS`] or [`LINKED_WORDS`],
-/// linked or not, or `linked` (the codes `lamp-services` tells linked now,
+/// linked or not, or `linked` (the codes `pai-services` tells linked now,
 /// asked only when no word names it, as for [`service_asked`]) holds it,
 /// so "every morning at eight, read me my schedule" granted
 /// `google_calendar-read` is a service skill with the calendar linked. A
-/// grant of a service neither named nor in a list `lamp-services` tells
+/// grant of a service neither named nor in a list `pai-services` tells
 /// was copied from the services example
 /// (`make_skill_local::web_task_for_agent`: `github-read` for "the latest
-/// SpaceX launch"); with no list told (`lamp-services` down or late), every
+/// SpaceX launch"); with no list told (`pai-services` down or late), every
 /// grant counts, as before #10046. Whole words, any case.
 pub fn service_meant(
     words: &str,
@@ -1323,7 +1323,7 @@ fn says(words: &[String], phrase: &[&str]) -> bool {
         .any(|run| run.iter().zip(phrase).all(|(word, wanted)| word == wanted))
 }
 
-/// lamp-tasks' code only, never the run's words.
+/// pai-tasks' code only, never the run's words.
 fn code(answer: &Value) -> String {
     answer
         .get("error")
@@ -1467,7 +1467,7 @@ pub(crate) mod tests {
                                     engine => engine,
                                 };
                                 let mut lamp = json!({"alias":"lamp","engine":engine});
-                                // lamp-tasks' Codex or Claude Code on its
+                                // pai-tasks' Codex or Claude Code on its
                                 // direct path (#9646, #9647); not so with
                                 // its direct switch off.
                                 if matches!(engine, "codex" | "claude")
@@ -1535,7 +1535,7 @@ pub(crate) mod tests {
         );
         let sent = tasks.sent.lock().unwrap().clone();
         let make = sent.iter().find(|line| line["op"] == "skill_make").unwrap();
-        // The make's line, as lamp-tasks' make run takes it, and
+        // The make's line, as pai-tasks' make run takes it, and
         // never a Harness task with the agent's own tools.
         assert_eq!(make["within_ms"], 1_500);
         assert_eq!(
@@ -1571,7 +1571,7 @@ pub(crate) mod tests {
     /// Fourteen on lamp-9adf (12958, #6749): a make with code ran out at
     /// 45 s, 2 of 2, where `hermes chat -q "Say OK."` alone takes about
     /// 24.5 s, 13 s of it before Hermes's own session. A voice make is
-    /// sent 90 s, within lamp-tasks' most, and the voice waits that and
+    /// sent 90 s, within pai-tasks' most, and the voice waits that and
     /// its grace; the agent's part keeps room for that one answer, and the
     /// second route's wait for the whole make stays past both parts.
     #[test]
@@ -1582,7 +1582,7 @@ pub(crate) mod tests {
         assert!(MAKE_WITHIN >= Duration::from_secs(10 * 60));
         assert!(GUIDED_WRITE_WITHIN >= Duration::from_secs(10 * 60));
         assert!(crate::make_skill_local::MAKE_WITHIN + MAKE_WITHIN <= Duration::from_secs(13 * 60));
-        // The voice waits past lamp-tasks' run by its margin, so lamp-tasks'
+        // The voice waits past pai-tasks' run by its margin, so pai-tasks'
         // failed answer comes first.
         assert_eq!(GUIDED_WRITE_WITHIN, pai_tasks::skill_make::MOST_WITHIN);
         assert_eq!(MAKE_WITHIN, GUIDED_WRITE_WITHIN + TASKS_MARGIN);
@@ -1599,7 +1599,7 @@ pub(crate) mod tests {
     }
 
     /// #6749: with a voice turn waiting on this thread's make, the waiting
-    /// line goes to that turn once lamp-tasks says the run starts, never to
+    /// line goes to that turn once pai-tasks says the run starts, never to
     /// the say service; told once. With none waiting, the say service is
     /// asked, as before.
     #[test]
@@ -1640,7 +1640,7 @@ pub(crate) mod tests {
     }
 
     /// A stub whose lamp's agent is Codex on its direct path by its targets
-    /// answer, yet whose lamp-tasks refuses the make `not_taken` (its
+    /// answer, yet whose pai-tasks refuses the make `not_taken` (its
     /// wrapper replaced between the two asks).
     pub(crate) const CODEX_NOT_TAKEN: &str = "codex_not_taken";
     /// A stub whose lamp's agent is Codex with its direct switch off: its
@@ -1648,7 +1648,7 @@ pub(crate) mod tests {
     pub(crate) const CODEX_NOT_DIRECT: &str = "codex_not_direct";
 
     /// #9646, #9647 (P2 on #9947): with the one run path on, a Codex lamp
-    /// whose lamp-tasks takes no make on its direct path (its targets
+    /// whose pai-tasks takes no make on its direct path (its targets
     /// answer without `"direct":true`) is not taken ([`Agent::hermes`]
     /// none), as before Codex was a one-path engine. With `"direct":true`,
     /// it is.
@@ -1675,7 +1675,7 @@ pub(crate) mod tests {
     }
 
     /// #9646, #9647 (P2-3 on #9947): with the one run path on, a make on a
-    /// Codex lamp whose lamp-tasks takes none (`not_taken`) is
+    /// Codex lamp whose pai-tasks takes none (`not_taken`) is
     /// [`NotWritten::NoMakeRun`], so DeepSeek makes the skill as before.
     #[test]
     fn a_make_codex_is_not_taken_for_is_no_make_run() {
@@ -1689,7 +1689,7 @@ pub(crate) mod tests {
     }
 
     /// The first builder's guard on #6643: no make run, no hand-over.
-    /// An older lamp-tasks with no make socket, or one whose run can't be
+    /// An older pai-tasks with no make socket, or one whose run can't be
     /// held off, is [`NotWritten::NoMakeRun`]; nothing is prepared.
     #[test]
     fn no_make_run_is_never_handed_over() {
@@ -1900,7 +1900,7 @@ pub(crate) mod tests {
     /// #10046: a grant's service is meant when the words name it, linked or
     /// not, by either list, or when it is linked on the lamp (a request in
     /// other words, or another language); one neither named nor linked was
-    /// copied from the services example. With no list told (`lamp-services`
+    /// copied from the services example. With no list told (`pai-services`
     /// down or late) every grant is meant, as before.
     #[test]
     fn a_service_is_meant_when_the_words_name_it_or_it_is_linked() {
@@ -1961,7 +1961,7 @@ pub(crate) mod tests {
 
     /// The first builder on #7261 (the lead's rule): the bare word never
     /// routes a make to the agent for a service not linked, with
-    /// `LAMP_MAKE_NO_CANNOT` on or off; it is only a hint for the lamp's own
+    /// `PAI_MAKE_NO_CANNOT` on or off; it is only a hint for the lamp's own
     /// model ([`service_hint`]), linked or not.
     #[test]
     fn a_service_word_unlinked_routes_nothing_and_is_only_a_hint() {
@@ -1980,7 +1980,7 @@ pub(crate) mod tests {
         assert_eq!(service_hint("glow green at nine"), None);
     }
 
-    /// `LAMP_MAKE_AGENT_GUIDE`: with it each make's line asks lamp-tasks
+    /// `PAI_MAKE_AGENT_GUIDE`: with it each make's line asks pai-tasks
     /// for the guide, the rules the same; without it the line is today's,
     /// its three keys alone (above).
     #[test]
@@ -2009,13 +2009,13 @@ pub(crate) mod tests {
             crate::make_skill_local::MOST_REPAIRS
         );
         assert_eq!(tasks.guided().most_repairs(), GUIDED_MOST_REPAIRS);
-        // Within lamp-tasks' most and the agent's part.
+        // Within pai-tasks' most and the agent's part.
         const { assert!(GUIDED_WRITE_WITHIN.as_secs() <= pai_tasks::skill_make::MOST_WITHIN.as_secs()) };
         const { assert!(GUIDED_WRITE_WITHIN.as_secs() <= MAKE_WITHIN.as_secs()) };
     }
 
     /// Heron's P2 on #6768: the guided line's switches are this worker's
-    /// values of exactly lamp-tasks' list, `on` only for an exact `on`.
+    /// values of exactly pai-tasks' list, `on` only for an exact `on`.
     #[test]
     fn the_checks_switches_are_lamp_tasks_list_with_this_workers_values() {
         assert_eq!(CHECK_SWITCHES, pai_tasks::skill_make::CHECK_SWITCHES);
@@ -2024,24 +2024,24 @@ pub(crate) mod tests {
         };
         assert_eq!(
             check_switches_with(given(&[], "on")),
-            json!({"LAMP_AGENT_SERVICES": "off", "LAMP_SKILL_WRITES": "off"})
+            json!({"PAI_AGENT_SERVICES": "off", "PAI_SKILL_WRITES": "off"})
         );
         assert_eq!(
-            check_switches_with(given(&["LAMP_SKILL_WRITES"], "on")),
-            json!({"LAMP_AGENT_SERVICES": "off", "LAMP_SKILL_WRITES": "on"})
+            check_switches_with(given(&["PAI_SKILL_WRITES"], "on")),
+            json!({"PAI_AGENT_SERVICES": "off", "PAI_SKILL_WRITES": "on"})
         );
         assert_eq!(
             check_switches_with(given(&CHECK_SWITCHES, "on")),
-            json!({"LAMP_AGENT_SERVICES": "on", "LAMP_SKILL_WRITES": "on"})
+            json!({"PAI_AGENT_SERVICES": "on", "PAI_SKILL_WRITES": "on"})
         );
         for not_on in ["1", "true", "ON", "on ", ""] {
             assert_eq!(
                 check_switches_with(given(&CHECK_SWITCHES, not_on)),
-                json!({"LAMP_AGENT_SERVICES": "off", "LAMP_SKILL_WRITES": "off"}),
+                json!({"PAI_AGENT_SERVICES": "off", "PAI_SKILL_WRITES": "off"}),
                 "{not_on:?}"
             );
         }
-        // What lamp-tasks takes, whole.
+        // What pai-tasks takes, whole.
         let line = json!({
             "op": "skill_make", "rules": "R", "within_ms": 2_000, "guide": true,
             "switches": check_switches_with(given(&CHECK_SWITCHES, "on")),
@@ -2050,8 +2050,8 @@ pub(crate) mod tests {
         assert_eq!(
             make.switches.unwrap().env(),
             [
-                ("LAMP_AGENT_SERVICES", "on".to_owned()),
-                ("LAMP_SKILL_WRITES", "on".to_owned())
+                ("PAI_AGENT_SERVICES", "on".to_owned()),
+                ("PAI_SKILL_WRITES", "on".to_owned())
             ]
         );
     }
@@ -2059,7 +2059,7 @@ pub(crate) mod tests {
     /// #7245, lamp-c0a4 (13333, OpenClaw, 11:46): with the one run path
     /// (always on), a make on an OpenClaw lamp is handed
     /// to OpenClaw, never "DeepSeek makes it alone", and its line asks
-    /// lamp-tasks for the one run path.
+    /// pai-tasks for the one run path.
     #[test]
     fn with_the_one_path_on_a_make_on_openclaw_is_handed_over_on_it() {
         let tasks = stub(Some("openclaw"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -2079,7 +2079,7 @@ pub(crate) mod tests {
     }
 
     /// #9646, #9647: on the one run path, a make on a Codex or Claude
-    /// Code lamp is handed over on it as OpenClaw's (lamp-tasks takes it on
+    /// Code lamp is handed over on it as OpenClaw's (pai-tasks takes it on
     /// the agent's direct path only through its namespaced wrapper), its
     /// card marked as that agent's; a test's own agent without it is not.
     #[test]
@@ -2146,7 +2146,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_one_path_switch_is_on_only_when_set_on() {
-        assert_eq!(ONE_PATH_ENVIRONMENT, "LAMP_MAKE_AGENT_ONE_PATH");
+        assert_eq!(ONE_PATH_ENVIRONMENT, "PAI_MAKE_AGENT_ONE_PATH");
         assert_eq!(
             ONE_PATH_ENGINES,
             ["Hermes", "OpenClaw", "Codex", "Claude Code", "Gemini CLI"]
@@ -2176,9 +2176,9 @@ pub(crate) mod tests {
     /// only with its own switch, as the voice's; no waiting line is said.
     #[test]
     fn the_apps_agent_is_had_only_with_its_switch_and_a_tasks_part() {
-        let tasks = Some("/run/lampos-tasks");
+        let tasks = Some("/run/pai-tasks");
         let agent = Agent::for_app_with(Some("on"), None, tasks).unwrap();
-        assert_eq!(agent.tasks, PathBuf::from("/run/lampos-tasks"));
+        assert_eq!(agent.tasks, PathBuf::from("/run/pai-tasks"));
         assert_eq!(agent.say, None);
         assert!(!agent.guide);
         assert!(agent.repairs_if_untaken);
@@ -2208,7 +2208,7 @@ pub(crate) mod tests {
     /// OpenClaw, its line carrying `one_path`.
     #[test]
     fn the_apps_make_takes_the_one_run_path() {
-        let tasks = Some("/run/lampos-tasks");
+        let tasks = Some("/run/pai-tasks");
         let on = Agent::for_app_with(Some("on"), None, tasks).unwrap();
         assert!(on.one_path);
         assert_eq!(on.say, None);
@@ -2224,9 +2224,9 @@ pub(crate) mod tests {
         assert_eq!(make["one_path"], json!(true));
     }
 
-    /// #6811 (`LAMP_MAKE_MAY_RUN_ON`): a voice make that may run on is
+    /// #6811 (`PAI_MAKE_MAY_RUN_ON`): a voice make that may run on is
     /// marked so on its line and given past its usual time, within its ten
-    /// minutes, which lamp-tasks takes for that mark (and, since #7245, for
+    /// minutes, which pai-tasks takes for that mark (and, since #7245, for
     /// any make, `MOST_WITHIN`); past them it is refused; without the switch
     /// the agent and its line are as before.
     #[test]
@@ -2257,7 +2257,7 @@ pub(crate) mod tests {
         );
         assert_eq!(makes[1]["may_run_on"], true);
         assert_eq!(makes[1]["within_ms"], 300_000);
-        // lamp-tasks takes the marked line's time, and refuses one past its
+        // pai-tasks takes the marked line's time, and refuses one past its
         // ten minutes.
         assert!(pai_tasks::skill_make::MakeLine::parse(makes[1].to_string().as_bytes()).is_ok());
         let mut past = makes[1].clone();
@@ -2273,7 +2273,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// #8157: lamp-tasks' answer to a made skill's try, read as it is.
+    /// #8157: pai-tasks' answer to a made skill's try, read as it is.
     #[test]
     fn a_tried_runs_answer_is_read_as_passed_failed_nothing_or_not_tried() {
         assert_eq!(
@@ -2305,7 +2305,7 @@ pub(crate) mod tests {
             tried_of(&json!({"ok": false, "error": "not_tried", "message": "no token"})),
             Tried::NotTried("not_tried".into())
         );
-        // An older lamp-tasks that reads it as no make's line.
+        // An older pai-tasks that reads it as no make's line.
         assert!(matches!(
             tried_of(&json!({"ok": false, "error": "bad_request"})),
             Tried::NotTried(_)

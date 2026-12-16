@@ -1,17 +1,17 @@
-//! A skill's keys for its run (`LAMP_SKILL_SECRETS`, off unless `on`, on
+//! A skill's keys for its run (`PAI_SKILL_SECRETS`, off unless `on`, on
 //! in the product; the first builder's ruling, 12 Nov 19:44 on #6059: a file's
 //! secrets "go in through the app, into root's store like service tokens,
 //! and reach the run only as an environment file read once").
 //!
-//! - **Asked of root's lamp-services** ([`ServicesKeys`]): its tools socket
-//!   ([`SOCKET`]), which answers lamp-tasks.service alone,
+//! - **Asked of root's pai-services** ([`ServicesKeys`]): its tools socket
+//!   ([`SOCKET`]), which answers pai-tasks.service alone,
 //!   `{"op":"run_secrets","skill"}` answered with the set values of the
 //!   names the skill's `skill.toml` needs and the names missing
-//!   (`pai_services::skill_secrets`). lamp-tasks never keeps them.
+//!   (`pai_services::skill_secrets`). pai-tasks never keeps them.
 //! - **A name missing, no run** ([`MISSING`]): the run is refused before
 //!   its token is minted, in plain words naming what to add in the app.
 //! - **The environment file** ([`write_env_file`]): `.run-env` in the run's
-//!   own fresh folder, 0400, lamp-tasks' user's (the run's), one
+//!   own fresh folder, 0400, pai-tasks' user's (the run's), one
 //!   `export NAME='value'` a line. The run is started through
 //!   [`LAUNCH`]: `/bin/sh` reads it once, deletes it, and only then starts
 //!   the lamp's Hermes, so the values are in its environment alone. On the
@@ -29,12 +29,12 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The switch, `on` exactly, as lamp-services, lamp-cloud, lamp-voice and
-/// lamp-skills read it.
-pub const SWITCH: &str = "LAMP_SKILL_SECRETS";
-/// lamp-services' tools socket, where lamp-tasks.service alone may ask a
+/// The switch, `on` exactly, as pai-services, pai-cloud, pai-voice and
+/// pai-skills read it.
+pub const SWITCH: &str = "PAI_SKILL_SECRETS";
+/// pai-services' tools socket, where pai-tasks.service alone may ask a
 /// run's keys (`pai_services::skill_secrets::RUN_ASKER_CGROUP`).
-pub const SOCKET: &str = "/run/lampos-services/tools/call.sock";
+pub const SOCKET: &str = "/run/pai-services/tools/call.sock";
 /// The ask's `op` (`pai_services::skill_secrets::RUN_OP`).
 pub const RUN_OP: &str = "run_secrets";
 /// How long the ask may take, each way: a small file read.
@@ -85,7 +85,7 @@ pub trait Keys {
     fn of(&self, skill: &str) -> Result<RunKeys, String>;
 }
 
-/// lamp-services' tools socket ([`SOCKET`]).
+/// pai-services' tools socket ([`SOCKET`]).
 pub struct ServicesKeys {
     pub socket: PathBuf,
     pub wait: Duration,
@@ -100,7 +100,7 @@ impl Default for ServicesKeys {
     }
 }
 
-/// Whether `name` is a plain variable's name as lamp-services keeps one:
+/// Whether `name` is a plain variable's name as pai-services keeps one:
 /// `[A-Z][A-Z0-9_]{2,63}` (its reserved ones are refused there).
 fn name_plain(name: &str) -> bool {
     (3..=64).contains(&name.len())
@@ -110,18 +110,18 @@ fn name_plain(name: &str) -> bool {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// lamp-services' answer read as a run's keys: each name plain, each value
+/// pai-services' answer read as a run's keys: each name plain, each value
 /// one line of at most [`MOST_VALUE_BYTES`], at most [`MOST_NAMES`] of them.
 pub fn keys_of(answer: &Value) -> Result<RunKeys, String> {
     if answer["ok"] != true {
         return Err(answer["error"]
             .as_str()
-            .unwrap_or("lamp-services refused the run's keys")
+            .unwrap_or("pai-services refused the run's keys")
             .chars()
             .take(200)
             .collect());
     }
-    let unread = || "lamp-services' answer for the run's keys is not one lamp-tasks reads";
+    let unread = || "pai-services' answer for the run's keys is not one pai-tasks reads";
     let mut keys = RunKeys::default();
     for (name, value) in answer["values"].as_object().ok_or_else(unread)? {
         let value = value.as_str().ok_or_else(unread)?;
@@ -149,8 +149,7 @@ pub fn keys_of(answer: &Value) -> Result<RunKeys, String> {
 
 impl Keys for ServicesKeys {
     fn of(&self, skill: &str) -> Result<RunKeys, String> {
-        let unreachable =
-            |error: std::io::Error| format!("lamp-services is not reachable: {error}");
+        let unreachable = |error: std::io::Error| format!("pai-services is not reachable: {error}");
         let mut stream = UnixStream::connect(&self.socket).map_err(unreachable)?;
         stream
             .set_read_timeout(Some(self.wait))
@@ -166,7 +165,7 @@ impl Keys for ServicesKeys {
             .read_line(&mut answer)
             .map_err(unreachable)?;
         let answer: Value = serde_json::from_str(answer.trim())
-            .map_err(|_| "lamp-services' answer is not JSON".to_owned())?;
+            .map_err(|_| "pai-services' answer is not JSON".to_owned())?;
         keys_of(&answer)
     }
 }
@@ -182,7 +181,7 @@ pub fn missing_line(skill: &str, missing: &[String]) -> String {
 }
 
 /// Whether the skill's `skill.toml` in `folder` names any `secrets`, by a
-/// line of its own: when lamp-services can't be asked, a skill that names
+/// line of its own: when pai-services can't be asked, a skill that names
 /// none still runs, and one that does is refused.
 pub fn names_secrets(folder: &Path) -> bool {
     std::fs::read_to_string(folder.join("skill.toml")).is_ok_and(|text| {
@@ -210,7 +209,7 @@ pub fn env_text(values: &[(String, String)]) -> String {
 
 /// The environment file in the run's own `folder`: made new (never over
 /// another or through a link), 0400 from its first byte, its user
-/// lamp-tasks' own, the run's.
+/// pai-tasks' own, the run's.
 pub fn write_env_file(folder: &Path, values: &[(String, String)]) -> std::io::Result<PathBuf> {
     let path = folder.join(ENV_FILE);
     let mut file = std::fs::OpenOptions::new()

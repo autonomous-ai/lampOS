@@ -59,7 +59,7 @@ pub const PATIENCE: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Door {
     Main,
-    /// The app's and lamp-control's: `forget_person` and an app's
+    /// The app's and pai-control's: `forget_person` and an app's
     /// `forget_app_facts` only.
     Forget,
 }
@@ -680,10 +680,10 @@ mod tests {
 
     #[test]
     fn a_group_is_found_by_its_whole_name_only() {
-        let file = "root:x:0:\nlamp-app:x:1001:lamp\nlamp:x:1000:\nbroken:x:\n";
-        assert_eq!(group_in(file, "lamp-app"), Some(1001));
-        assert_eq!(group_in(file, "lamp"), Some(1000));
-        assert_eq!(group_in(file, "lamp-ap"), None);
+        let file = "root:x:0:\npai-memory:x:1001:pai\npai:x:1000:\nbroken:x:\n";
+        assert_eq!(group_in(file, "pai-memory"), Some(1001));
+        assert_eq!(group_in(file, "pai"), Some(1000));
+        assert_eq!(group_in(file, "pai-memor"), None);
         assert_eq!(group_in(file, "broken"), None);
         assert_eq!(group_in(file, "x"), None);
     }

@@ -318,7 +318,7 @@ fn reference_processes_pass_the_same_twelve_operation_contract() {
         let state = root.0.join("state");
         let revision = "0".repeat(40);
         let result = pai_memory_bench::smoke::run_with_args(
-            std::path::Path::new(env!("CARGO_BIN_EXE_lamp-memory-bench")),
+            std::path::Path::new(env!("CARGO_BIN_EXE_pai-memory-bench")),
             &["arm".into(), revision.clone()],
             arm,
             &revision,

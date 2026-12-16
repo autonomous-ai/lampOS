@@ -32,7 +32,7 @@ const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
 );";
 
 /// The model's file and its tokenizer's, in the directory
-/// `LAMP_MEMORY_SEMANTIC_MODEL` names.
+/// `PAI_MEMORY_SEMANTIC_MODEL` names.
 pub const MODEL_FILE: &str = "model.onnx";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
 
@@ -110,7 +110,7 @@ impl Local {
                 let vector = match embed_caught(&embedder, &text) {
                     Some(made) => made.ok(),
                     None => {
-                        eprintln!("lamp-memory: backlog embed panicked, item skipped");
+                        eprintln!("pai-memory: backlog embed panicked, item skipped");
                         None
                     }
                 };
@@ -209,7 +209,7 @@ impl Local {
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
-        // On the server's own thread: a panic here would end lamp-memory.
+        // On the server's own thread: a panic here would end pai-memory.
         embed_caught(&self.embed, text)
             .and_then(|made| made.ok())
             .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
@@ -228,7 +228,7 @@ impl Local {
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
         if self.within_running.swap(true, Ordering::AcqRel) {
-            eprintln!("lamp-memory: hits meaning embed busy, none started");
+            eprintln!("pai-memory: hits meaning embed busy, none started");
             return Ok(None);
         }
         let (embed, text) = (self.embed.clone(), text.to_owned());
@@ -268,7 +268,7 @@ impl Local {
         self.dropped += 1;
         if self.dropped.is_power_of_two() {
             eprintln!(
-                "lamp-memory: semantic index queue full: {} dropped, queued again by a later find",
+                "pai-memory: semantic index queue full: {} dropped, queued again by a later find",
                 self.dropped
             );
         }
@@ -378,7 +378,7 @@ impl Local {
                 .count();
             // Counts only, never a line's words.
             eprintln!(
-                "lamp-memory: semantic_missing={} queued={queued} pending={}",
+                "pai-memory: semantic_missing={} queued={queued} pending={}",
                 missing.len(),
                 self.pending.len()
             );

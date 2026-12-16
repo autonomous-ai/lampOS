@@ -1,6 +1,8 @@
 # Air: the air sensor
 
-`lamp-air` (`crates/air`) reads the lamp's Sensirion SEN63C every five
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
+`pai-air` (`crates/air`) reads the lamp's Sensirion SEN63C every five
 seconds and says on the bus what the air is like. It decides nothing. With
 it stopped the lamp runs on as before.
 
@@ -25,10 +27,10 @@ sent by hand. The cause is not reproduced: at 20:13 to 20:19 the swapped
 sensor, measuring, gave no `0xff` filler at 400 kHz or at 100 kHz (0 in
 3,360 bytes each), and at 20:42 to 20:44, stopped (`0x0104`) and idle, it
 gave none either (0 in 480) and its name read clean; the installed
-`lamp-air` restarted it as it should (the first builder, #705 18:28 to
+`pai-air` restarted it as it should (the first builder, #705 18:28 to
 20:44). So the filler decode and the start when the name fails are guards,
 not a shown fix; what is shown is that a sensor just started reads CO2
-`0x7FFF` (the old `lamp-air` took it as 32,767 ppm, very stuffy). What was
+`0x7FFF` (the old `pai-air` took it as 32,767 ppm, very stuffy). What was
 seen at 18:2x, in the swapped sensor's first minutes on the bus: the SEN6x
 speaks I2C standard mode only (100 kHz) and stretches the clock; lamp-4ace's
 bus 0 runs at 400 kHz (`twi@2510000`'s `clock-frequency`), the master read
@@ -65,14 +67,14 @@ every one nobody acknowledges ("ACK not received"): on lamp-cb94, which
 has no sensor, a look every 200 ms made about 300 kernel lines a minute,
 and the journal kept only about 90 minutes. The journal hears of it twice,
 the first miss and when the sensor counts as absent. The health report
-says it steadily: a sensor that never answered since `lamp-air` started is
+says it steadily: a sensor that never answered since `pai-air` started is
 `ok`, "not fitted" (a lamp without one is well), and one that answered, by
 name or with words that failed their CRC, and gives no reading is a
 warning with the last error. A reading already kept on `air/state` this
-boot counts as an answer, so a restart of `lamp-air` never takes a fitted
+boot counts as an answer, so a restart of `pai-air` never takes a fitted
 sensor that now only refuses for an absent one (#1324). A sensor that stops answering is
 looked for again 5 s later, then the same way; one plugged back in is found
-within ten minutes, or at once after `systemctl restart lamp-air`. A bus
+within ten minutes, or at once after `systemctl restart pai-air`. A bus
 that cannot be opened (no `/dev/i2c-0`, or no permission) makes no
 transaction, so it is looked at again every five seconds.
 
@@ -85,7 +87,7 @@ limit. It is not shown to be what made the sensor fail: on lamp-4ace on
 18:36 they read clean at 400 kHz as at 100 kHz (0 filler bytes in 3,360,
 20 of 20 readings each), after a start measurement sent by hand; a sensor
 that was not measuring is the likelier cause (#1366). The
-Allwinner controller takes a new rate at run time: `lamp-air limit-clock`
+Allwinner controller takes a new rate at run time: `pai-air limit-clock`
 (`src/clock.rs`) reads the rate from
 `/sys/class/i2c-adapter/i2c-0/device/info` (`twi->freqency`, the kernel's
 spelling; the device tree's `clock-frequency` is only the rate it booted
@@ -94,12 +96,12 @@ back. A rate still above 100 kHz, a refused write, no rate, or no adapter after
 10 s is an error,
 and the unit fails; a bus already that slow is never written, and another
 controller is left. V1's HAL does the same (`hal/drivers/environment/i2c.py`).
-The product runs it as root at every start, before `lamp-air` and
-`lamp-controls` (`deploy/product/lamp-air-clock.service`); a reboot puts the
+The product runs it as root at every start, before `pai-air` and
+`pai-controls` (`deploy/product/pai-air-clock.service`); a reboot puts the
 device tree's rate back. Neither reader needs it to start.
 
 The base's touch strip (the MPR121, 0x5A) is on the same bus and works at
-100 kHz. The product reads no MPR121 today: `lamp-controls` starts its strip
+100 kHz. The product reads no MPR121 today: `pai-controls` starts its strip
 worker only when the pins file sets `base` (`crates/controls/src/main.rs`),
 and neither the product's nor lamp-4ace's does (#711). When it does, each
 read checks a fifth of the configuration in turn (#1374), 354 clock bits
@@ -130,18 +132,18 @@ were. Where the sensor sits in the base is the hardware team's question
 | Topic | Type | Kind | What |
 |---|---|---|---|
 | `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), and `feel`: fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
-| `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `lamp-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
+| `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `pai-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
 
 The bands follow carbon dioxide because that is what a person at the desk
 feels as a stuffy room; they are round figures, not a standard.
 
 ## On the lamp
 
-    lamp-air --bus-number 0 --bus-root /run/lampos-bus
-    lamp-air once        # the sensor's name and one reading, no bus
-    lamp-air limit-clock --bus-number 0   # the bus at 100 kHz (root)
+    pai-air --bus-number 0 --bus-root /run/pai-bus
+    pai-air once        # the sensor's name and one reading, no bus
+    pai-air limit-clock --bus-number 0   # the bus at 100 kHz (root)
 
-Unit `lamp-air.service`, in the product's units (`deploy/product/`) and
+Unit `pai-air.service`, in the product's units (`deploy/product/`) and
 lamp-4ace's and lamp-52e6's deploy folders. Running on
 lamp-4ace since 2026-10-14 17:43: CO2 1,856 to 1,872 ppm ("stuffy"), PM2.5
 102 to 105 ug/m3 in the office at work.
@@ -149,7 +151,7 @@ lamp-4ace since 2026-10-14 17:43: CO2 1,856 to 1,872 ppm ("stuffy"), PM2.5
 ## What the creature does with it
 
 See [creature.md](creature.md). The voice's part, behind
-`LAMP_AIR_FACTS=on` in its unit (off unless set, and set in the product's
+`PAI_AIR_FACTS=on` in its unit (off unless set, and set in the product's
 voice unit; `crates/voice/src/air_told.rs`;
 on lamp-4ace since 2026-10-14, 18:46, when the room read 1,560 ppm, "stuffy";
 first told at 19:45 that evening, beside a played request for a story, and
@@ -165,10 +167,10 @@ model is also told in one short line how the air is now, in V1's bands
 over 1,000 ppm "a bit stuffy", PM2.5 over 35 µg/m³ "a bit dusty", both
 known and neither over "fine: nothing stands out"), with no numbers, so
 "how's the air?" is answered from the sensor in one short sentence: from
-the reading the worker already holds (read every 5 s, with `lamp/health`),
+the reading the worker already holds (read every 5 s, with `robot/health`),
 never a read per request, and only while it is at most 15 s old. With no
 such reading the line is V1's "can't feel the air right now"; on a lamp
-whose `lamp/health` says the air sensor is "not fitted", it says the lamp
+whose `robot/health` says the air sensor is "not fitted", it says the lamp
 has no air sensor, so asked about the air it says so rather than guess
 (the lead on #9608). Temperature and humidity stay out of it: they are the
 base's. Test: `air_told::tests::the_air_now_is_told_in_v1s_bands_without_numbers`,
@@ -177,7 +179,7 @@ and on the second route
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), available separately
 since #10603.
-With `LAMP_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
+With `PAI_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
 [switches.md](switches.md)), that skill's own line ("maybe open a window")
 said whole counts as the note told, for the same three hours: the voice's
 coordinator, which knows the say came from `stuffy-air` (`air_told::SKILL`)
@@ -222,17 +224,17 @@ out, a match) are placeholders, to be replaced by the real recording
 Smoky air is off unless put on. Dusty air is available separately.
 `lamp-update install` and a round write it disabled, `enabled = false`
 above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
-switch to turn on. It says `kind = "core"`, so `lamp-skills install`
+switch to turn on. It says `kind = "core"`, so `pai-skills install`
 refuses it ("a core skill comes with the lamp"). For a trial, as root on
 the lamp, copy the folder's own files over the installed ones, which
-`lamp-skills` looks at every 2 s:
+`pai-skills` looks at every 2 s:
 
-    cp skills/smoky-air/skill.toml skills/smoky-air/SKILL.md /var/lib/lampOS/skills/smoky-air/
+    cp skills/smoky-air/skill.toml skills/smoky-air/SKILL.md /var/lib/pai/skills/smoky-air/
 
-`lamp-skills list` then shows it enabled. With no air sensor, publish `air/state`
+`pai-skills list` then shows it enabled. With no air sensor, publish `air/state`
 by hand, as Stuffy air's check did
 (`docs/verification/stuffy-air-lamp-06c1-20261017/`). To turn them off,
-put `enabled = false` back at the top of each `skill.toml` (`lamp-skills
+put `enabled = false` back at the top of each `skill.toml` (`pai-skills
 remove` refuses a core skill); a later round keeps a file the lamp changed.
 
 ### Four synthetic traces, and replaying one on a lamp (#1684)
@@ -267,38 +269,38 @@ user, in a 15-minute slot (`--check` prints its preconditions and changes
 nothing):
 
 - **It refuses** unless every precondition holds, and says each: the trace
-  fits the slot, `lamp-skills` runs, both skills are installed with the
+  fits the slot, `pai-skills` runs, both skills are installed with the
   `[trigger]` the traces were shaped for, Smoky air has not run in the last
-  45 minutes, and only `lamp-air` says `air/state`.
+  45 minutes, and only `pai-air` says `air/state`.
 - **It turns the two skills on** as above: the `enabled = false` line out
-  of each installed `skill.toml`, nothing else, and `lamp-skills` is not
+  of each installed `skill.toml`, nothing else, and `pai-skills` is not
   restarted.
-- **It stops `lamp-air` for the replay** and starts it again. Beside a live
+- **It stops `pai-air` for the replay** and starts it again. Beside a live
   sensor the room's own reading every 5 s crosses the trace, and any
   replayed level 100 above the room's then reads to Smoky air as a sudden
   rise, a slow climb too (the test
   `a_rooms_own_readings_between_a_traces_spoil_the_replay`). On a lamp
   with no sensor nothing is stopped.
-- **It records** `air/state`, `voice/state` and `lamp-skills`' journal
+- **It records** `air/state`, `voice/state` and `pai-skills`' journal
   lines about the two skills into a temp folder, and **prints a verdict**:
   what each skill did, against the tests, and VOID if any reading but the
   replay's was on `air/state` in the window.
 - **It puts back** at every exit, Ctrl-C and a dropped ssh too: each
-  `skill.toml` copied back and read back the same, `lamp-air` active with
+  `skill.toml` copied back and read back the same, `pai-air` active with
   its own reading on the bus again. After a power cut, `--put-back`.
 - **Which traces:** `smoke.jsonl` (11.5 minutes) and `cooking-spike.jsonl`
   (8 minutes), one a slot and 45 minutes apart on one lamp, since after a
   run Smoky air says nothing for 30 minutes. The dust and the slow rise
   last 96 minutes and more and are test-only.
 - **While it runs** everything that reads `air/state` sees the trace: the
-  app's air readout (lamp-cloud's `environment.status`, #9608,
+  app's air readout (pai-cloud's `environment.status`, #9608,
   [cloud.md](cloud.md)) shows its figures. Its CO2 is "not known", so
   Stuffy air neither starts nor ends a spell on it. If Smoky air runs, the
   lamp says its line aloud once; on the smoke Dusty air says its own once
   too, 485 s in.
 
 Not run on a lamp yet: it was checked on a Mac against the real
-`lamp-skills` and `lamp-bus`, with stand-ins for systemd, the journal and
+`pai-skills` and `pai-bus`, with stand-ins for systemd, the journal and
 the sensor.
 
 ## Not shown

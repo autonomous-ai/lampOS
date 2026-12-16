@@ -1,5 +1,5 @@
 //! Fake-runtime scenarios: the runner's event triggering and the evaluator's
-//! findings against lamp-voice's directed turn policy. No audio is produced.
+//! findings against pai-voice's directed turn policy. No audio is produced.
 use crate::common;
 
 use pai_voice_eval::{

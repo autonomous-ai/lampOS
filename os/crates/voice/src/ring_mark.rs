@@ -1,7 +1,7 @@
 //! The ring's mark while a computer sees or hears through the lamp
 //! (`light/mark`, `pai_msgs::RingMark`; docs/control.md, "The camera").
 //!
-//! lamp-control asks for it while a computer streams the camera (later the
+//! pai-control asks for it while a computer streams the camera (later the
 //! microphone), renewing it each second at most 3 s ahead, and once as a
 //! blink for each snapshot. The ring draws one small steady dot, the top
 //! pixel ([`MARK_PIXEL`]), red as a camera's recording light, over every
@@ -12,7 +12,7 @@
 //! breath around the whole ring, nor as the lamp's own mood. It goes
 //! when every claim has lapsed, so an asker that stops can't leave it lit.
 //! Never over the shutdown's warning. After each frame shown with it, the
-//! ring says so on `light/mark_drawn` ([`Marks::drew`]): lamp-control sends
+//! ring says so on `light/mark_drawn` ([`Marks::drew`]): pai-control sends
 //! no picture without that word.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{RingMark, RingMarkDrawn};
@@ -70,7 +70,7 @@ impl Marks {
     /// The ring showed a frame with the mark at `now_us`: each asker whose
     /// mark it was is told (`light/mark_drawn`), at most every
     /// [`RingMarkDrawn::EVERY_US`] each. Only after a frame is shown: a mark
-    /// asked but never drawn is never said, so the asker stops (lamp-control
+    /// asked but never drawn is never said, so the asker stops (pai-control
     /// sends no picture without it; Thirteen's P2 on #4521).
     pub fn drew(&mut self, now_us: u64) {
         let Some(drawn) = self.drawn.as_mut() else {
@@ -247,7 +247,7 @@ mod tests {
 
     /// Thirteen's P2 on #4521: the ring says each mark it drew, for its
     /// asker, at most every 250 ms each, and nothing for a mark lapsed or
-    /// never drawn, so lamp-control stops the pictures.
+    /// never drawn, so pai-control stops the pictures.
     #[test]
     fn a_drawn_mark_is_said_for_its_asker_and_an_undrawn_one_never() {
         let (mut marks, root) = marks_at();

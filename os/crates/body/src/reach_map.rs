@@ -7,7 +7,7 @@
 //! says (the page guard, the Python port and this module must all give those answers); [`read_trusted`] is the one place
 //! that touches the file (read only, `O_NOFOLLOW`, a regular file owned by the trusted uid and writable by no one else).
 //! REFUSE-ONLY: the map can hold a goal at the edge of the safe run or not send it; it never widens what the body allows.
-//! The body reads it whenever the lamp has one (`crate::body`), and lamp-control's door with it.
+//! The body reads it whenever the lamp has one (`crate::body`), and pai-control's door with it.
 
 use std::path::Path;
 
@@ -593,26 +593,26 @@ pub fn read_trusted(path: &Path, trusted_uid: u32) -> Result<String, String> {
     Ok(text)
 }
 
-/// The per-lamp file (root's, read only: [`read_trusted`]); `LAMP_BODY_REACH_MAP_FILE` names another.
-pub const REACH_MAP_FILE: &str = "LAMP_BODY_REACH_MAP_FILE";
-pub const REACH_MAP_PATH: &str = "/var/lib/lampos-body/reach-map.json";
+/// The per-lamp file (root's, read only: [`read_trusted`]); `PAI_BODY_REACH_MAP_FILE` names another.
+pub const REACH_MAP_FILE: &str = "PAI_BODY_REACH_MAP_FILE";
+pub const REACH_MAP_PATH: &str = "/var/lib/pai-body/reach-map.json";
 /// Counts the shadow keeps off the map's edges (the page guard's margin).
 pub const SHADOW_MARGIN: f64 = 48.0;
 /// A pose that went outside is back inside only this many counts farther in, so one riding the edge is said once, not every step.
 pub const HYSTERESIS: f64 = 8.0;
 
-/// `LAMP_BODY_REACH_MAP_VIRTUAL=UNIT`, in lamp-control's environment on the virtual lamp only (lamp-sim sets it; no unit does,
-/// pinned by lamp-body's `nothing_deployed_passes_a_test_flag`): the door looks for the map as the virtual lamp's body does, naming
+/// `PAI_BODY_REACH_MAP_VIRTUAL=UNIT`, in pai-control's environment on the virtual lamp only (pai-sim sets it; no unit does,
+/// pinned by pai-body's `nothing_deployed_passes_a_test_flag`): the door looks for the map as the virtual lamp's body does, naming
 /// UNIT (the body's `--unit-id`) in place of the host's name and taking a map owned by its own user (the body's
 /// `--reach-map-owner-self on`), still never one anyone else may write. Unset or empty: the host's name and root's file.
-pub const REACH_MAP_VIRTUAL: &str = "LAMP_BODY_REACH_MAP_VIRTUAL";
+pub const REACH_MAP_VIRTUAL: &str = "PAI_BODY_REACH_MAP_VIRTUAL";
 
-/// Whether the door (lamp-control, which cannot ask the body) finds the map as the body would: the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
+/// Whether the door (pai-control, which cannot ask the body) finds the map as the body would: the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
 /// and naming this lamp (its host name, the body's `--unit-id %H`); on the virtual lamp, [`REACH_MAP_VIRTUAL`]'s unit and its own
 /// user's file. The body's stand check it cannot make; the body's own gate covers it.
 pub fn door_map_guards() -> bool {
-    let path = std::env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
-    let (unit, owner) = match std::env::var(REACH_MAP_VIRTUAL)
+    let path = pai_env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
+    let (unit, owner) = match pai_env::var(REACH_MAP_VIRTUAL)
         .ok()
         .filter(|unit| !unit.is_empty())
     {
@@ -1034,15 +1034,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("map.json");
         let mut v: Value = serde_json::from_str(MAP).unwrap();
-        v["unit"] = serde_json::json!("lamp-sim");
+        v["unit"] = serde_json::json!("pai-sim");
         std::fs::write(&file, v.to_string()).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
         let me = rustix::process::geteuid().as_raw();
-        assert!(map_names(&file, "lamp-sim", me));
+        assert!(map_names(&file, "pai-sim", me));
         assert!(!map_names(&file, "lamp-75c9", me), "another lamp's unit");
-        assert!(!map_names(&file, "lamp-sim", me + 1), "another owner");
+        assert!(!map_names(&file, "pai-sim", me + 1), "another owner");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o666)).unwrap();
-        assert!(!map_names(&file, "lamp-sim", me), "writable by others");
+        assert!(!map_names(&file, "pai-sim", me), "writable by others");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

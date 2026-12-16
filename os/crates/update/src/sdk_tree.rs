@@ -23,15 +23,76 @@ use std::{
 
 include!("sdk_tree_files.rs");
 
-/// Where the one copy is, as the lamp names it.
+/// Original SDK. A confirmed updater can precede its product by many rounds.
 pub const DIR: &str = "/usr/local/lib/lampos/sdk-python";
+
+pub(crate) const PRODUCT: &str = "/usr/local/lib/pai/sdk-python";
+
+pub fn directory(root: &Path) -> &'static str {
+    if on(root, "/etc/systemd/system/pai.target").is_file() {
+        PRODUCT
+    } else {
+        DIR
+    }
+}
+
+// Never let a writer refresh on an installed target change the SDK used
+// by the old services. A partial switch is also ineligible. The standalone
+// writer retains its original operation on images with no product target.
+pub(crate) fn standalone(root: &Path) -> bool {
+    ["lampos.target", "pai.target", ".lampos-rename-fence"]
+        .iter()
+        .all(|name| {
+            matches!(fs::symlink_metadata(root.join(crate::writer_unit::FOLDER).join(name)),
+                 Err(e) if e.kind() == io::ErrorKind::NotFound)
+        })
+}
+
+pub fn admitted(root: &Path) -> bool {
+    crate::migration::admission::settled(root).is_ok()
+        && crate::migration::admission::ordinary(&root.join(crate::writer_unit::FOLDER), true)
+            .is_ok()
+}
+
+/// Used by the fenced migration and subsequent admitted refreshes. The old
+/// SDK stays at its original location even when this step is interrupted.
+pub(crate) fn stage_product(root: &Path) -> Result<(), String> {
+    let parent = on(root, "/usr/local/lib/pai");
+    let mut dir = root.to_path_buf();
+    for component in ["usr", "local", "lib", "pai"] {
+        dir.push(component);
+        if dir == parent
+            && matches!(fs::symlink_metadata(&dir), Err(e) if e.kind()==io::ErrorKind::NotFound)
+        {
+            fs::DirBuilder::new()
+                .mode(0o755)
+                .create(&dir)
+                .map_err(|_| "cannot create SDK parent")?;
+            crate::records::sync_parent(&dir).map_err(|_| "cannot persist SDK parent")?;
+        }
+        let meta = fs::symlink_metadata(&dir).map_err(|_| "missing SDK parent")?;
+        if !meta.is_dir()
+            || meta.mode() & 0o022 != 0
+            || meta.uid() != fs::metadata(root).map_err(|_| "missing SDK root")?.uid()
+        {
+            return Err("unsafe SDK parent".into());
+        }
+    }
+    if !present_at(root, PRODUCT) {
+        write_at(root, PRODUCT)?;
+    }
+    if !present_at(root, PRODUCT) {
+        return Err("staged SDK differs".into());
+    }
+    Ok(())
+}
 
 fn on(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
 }
 
 /// Every plain file under `dir`, by its path in the folder; `None` for a link or a name that is not UTF-8.
-fn found(dir: &Path) -> Option<BTreeSet<String>> {
+fn found(dir: &Path, owner: Option<u32>) -> Option<BTreeSet<String>> {
     let mut names = BTreeSet::new();
     let mut folders = vec![(dir.to_path_buf(), String::new())];
     while let Some((folder, prefix)) = folders.pop() {
@@ -44,6 +105,9 @@ fn found(dir: &Path) -> Option<BTreeSet<String>> {
                 format!("{prefix}/{name}")
             };
             let meta = fs::symlink_metadata(entry.path()).ok()?;
+            if owner.is_some_and(|uid| meta.uid() != uid || meta.mode() & 0o022 != 0) {
+                return None;
+            }
             // Python's own byte-code cache, made by a root run that imported the SDK, is never the build's
             // and never counts against it: otherwise every round would ask for the SDK again (the
             // Reviewer-lead's P3 on #7899). A write replaces the whole folder, cache and all.
@@ -65,8 +129,20 @@ fn found(dir: &Path) -> Option<BTreeSet<String>> {
 /// Whether [`DIR`] under `root` holds exactly [`FILES`]: every file there with these bytes, root's alone to
 /// write (not group- or world-writable), and no other file or link.
 pub fn present(root: &Path) -> bool {
-    let dir = on(root, DIR);
-    let Some(names) = found(&dir) else {
+    present_at(root, directory(root))
+}
+
+fn present_at(root: &Path, path: &str) -> bool {
+    let dir = on(root, path);
+    let Ok(owner) = fs::metadata(root).map(|m| m.uid()) else {
+        return false;
+    };
+    if !fs::symlink_metadata(&dir)
+        .is_ok_and(|m| m.is_dir() && m.uid() == owner && m.mode() & 0o022 == 0)
+    {
+        return false;
+    }
+    let Some(names) = found(&dir, Some(owner)) else {
         return false;
     };
     if names != FILES.iter().map(|(name, _)| (*name).to_owned()).collect() {
@@ -82,7 +158,11 @@ pub fn present(root: &Path) -> bool {
 /// [`FILES`] written to a new folder beside [`DIR`] under `root` (folders 0755, files 0644), then renamed in
 /// place of the old one, which is removed. The folder above [`DIR`] must be there.
 pub fn write(root: &Path) -> Result<(), String> {
-    let dir = on(root, DIR);
+    write_at(root, directory(root))
+}
+
+fn write_at(root: &Path, path: &str) -> Result<(), String> {
+    let dir = on(root, path);
     let (staged, old) = (
         dir.with_file_name("sdk-python.new"),
         dir.with_file_name("sdk-python.old"),
@@ -111,6 +191,7 @@ pub fn write(root: &Path) -> Result<(), String> {
         fs::rename(&dir, &old).map_err(|e| failed(&dir.display().to_string(), e))?;
     }
     fs::rename(&staged, &dir).map_err(|e| failed(&dir.display().to_string(), e))?;
+    crate::records::sync_parent(&dir).map_err(|e| failed("sync SDK", e))?;
     let _ = fs::remove_dir_all(&old);
     Ok(())
 }
@@ -137,7 +218,7 @@ mod tests {
             ("lampos", "../tasks/script-helper/src/lampos"),
             ("websockets", "../tasks/script-helper/runtime/websockets"),
         ] {
-            let all = found(&here.join(folder)).unwrap();
+            let all = found(&here.join(folder), None).unwrap();
             let all: BTreeSet<String> = all
                 .into_iter()
                 .filter(|name| !name.contains("__pycache__"))

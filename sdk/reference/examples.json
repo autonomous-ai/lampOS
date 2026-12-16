@@ -6,7 +6,7 @@
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/AccountState"
+   "type": "pai_msgs/AccountState"
   },
   "air/state": {
    "count": 2,
@@ -32,67 +32,67 @@
     "temperature": 34.98
    },
    "seconds": 4.0,
-   "type": "lamp_msgs/AirState"
+   "type": "pai_msgs/AirState"
   },
   "apps/call": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppCall"
+   "type": "pai_msgs/AppCall"
   },
   "apps/called": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppCalled"
+   "type": "pai_msgs/AppCalled"
   },
   "apps/context": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppContext"
+   "type": "pai_msgs/AppContext"
   },
   "apps/help": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppHelps"
+   "type": "pai_msgs/AppHelps"
   },
   "apps/remember": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppRemember"
+   "type": "pai_msgs/AppRemember"
   },
   "apps/remembered": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppRemembered"
+   "type": "pai_msgs/AppRemembered"
   },
   "apps/took": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppTook"
+   "type": "pai_msgs/AppTook"
   },
   "apps/tools": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppTools"
+   "type": "pai_msgs/AppTools"
   },
   "apps/trigger": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppTrigger"
+   "type": "pai_msgs/AppTrigger"
   },
   "apps/triggers": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/AppTriggers"
+   "type": "pai_msgs/AppTriggers"
   },
   "attention/addressed": {
    "count": 0,
@@ -110,7 +110,7 @@
    },
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/BoardHeat"
+   "type": "pai_msgs/BoardHeat"
   },
   "board/state": {
    "count": 1,
@@ -133,19 +133,19 @@
    },
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/BoardState"
+   "type": "pai_msgs/BoardState"
   },
   "body/gesture": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/BodyGesture"
+   "type": "pai_msgs/BodyGesture"
   },
   "body/hand": {
    "count": 51,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Hand"
+   "type": "pai_msgs/Hand"
   },
   "body/joint_states": {
    "count": 51,
@@ -225,7 +225,7 @@
     ]
    },
    "seconds": 4.0,
-   "type": "lamp_msgs/JointState"
+   "type": "pai_msgs/JointState"
   },
   "body/limits": {
    "count": 1,
@@ -272,121 +272,121 @@
    },
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/BodyLimits"
+   "type": "pai_msgs/BodyLimits"
   },
   "body/stand_asked": {
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/StandAsked"
+   "type": "pai_msgs/StandAsked"
   },
   "body/unplug_state": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_body/UnplugState"
+   "type": "pai_body/UnplugState"
   },
   "character/energy": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Energy"
+   "type": "pai_msgs/Energy"
   },
   "controls/gesture": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/ControlGesture"
+   "type": "pai_msgs/ControlGesture"
   },
   "controls/pet": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/HeadPet"
+   "type": "pai_msgs/HeadPet"
   },
   "controls/state": {
    "count": 196,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ControlsState"
+   "type": "pai_msgs/ControlsState"
   },
   "controls/touch": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/TouchEvent"
+   "type": "pai_msgs/TouchEvent"
   },
   "controls/touch_state": {
    "count": 41,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/TouchState"
+   "type": "pai_msgs/TouchState"
   },
   "diagnostics": {
    "count": 76,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Diagnostic"
+   "type": "pai_msgs/Diagnostic"
   },
   "ears/classes": {
    "count": 9,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/SoundClasses"
+   "type": "pai_msgs/SoundClasses"
   },
   "ears/level": {
    "count": 41,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/RoomSound"
+   "type": "pai_msgs/RoomSound"
   },
   "ears/sudden": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/SuddenSound"
+   "type": "pai_msgs/SuddenSound"
   },
   "expression/body": {
    "count": 200,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionBody"
+   "type": "pai_msgs/ExpressionBody"
   },
   "expression/light": {
    "count": 200,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionLight"
+   "type": "pai_msgs/ExpressionLight"
   },
   "expression/rest_request": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionRestRequest"
+   "type": "pai_msgs/ExpressionRestRequest"
   },
   "expression/rest_state": {
    "count": 21,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionRestState"
+   "type": "pai_msgs/ExpressionRestState"
   },
   "expression/sleep_claim": {
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionSleepClaim"
+   "type": "pai_msgs/ExpressionSleepClaim"
   },
   "expression/state": {
    "count": 21,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ExpressionState"
+   "type": "pai_msgs/ExpressionState"
   },
   "eyes/camera_closed": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/CameraClosed"
+   "type": "pai_msgs/CameraClosed"
   },
   "goals/set": {
    "count": 0,
@@ -398,37 +398,37 @@
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Goals"
+   "type": "pai_msgs/Goals"
   },
   "humans/doing": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HumanDoing"
+   "type": "pai_msgs/HumanDoing"
   },
   "humans/doing_more": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HumanDoingMore"
+   "type": "pai_msgs/HumanDoingMore"
   },
   "humans/doing_seen": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/DoingSeen"
+   "type": "pai_msgs/DoingSeen"
   },
   "humans/faces/tracked": {
    "count": 7,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Faces"
+   "type": "pai_msgs/Faces"
   },
   "humans/familiar": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HumanFamiliar"
+   "type": "pai_msgs/HumanFamiliar"
   },
   "humans/hands/tracked": {
    "count": 0,
@@ -440,49 +440,49 @@
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HandsWanted"
+   "type": "pai_msgs/HandsWanted"
   },
   "humans/posture": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HumanPosture"
+   "type": "pai_msgs/HumanPosture"
   },
   "humans/seems": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/HumanSeems"
+   "type": "pai_msgs/HumanSeems"
   },
-  "lamp/health": {
+  "robot/health": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Health"
+   "type": "pai_msgs/Health"
   },
-  "lamp/online": {
+  "robot/online": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Online"
+   "type": "pai_msgs/Online"
   },
-  "lamp/pause": {
+  "robot/pause": {
    "count": 0,
    "lamp_kind": "unknown",
    "seconds": 4.0,
    "type": "json"
   },
-  "lamp/selftest": {
+  "robot/selftest": {
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/SelfTest"
+   "type": "pai_msgs/SelfTest"
   },
-  "lamp/shutdown_request": {
+  "robot/shutdown_request": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/ShutdownRequest"
+   "type": "pai_msgs/ShutdownRequest"
   },
   "light/command": {
    "count": 1,
@@ -493,7 +493,7 @@
    },
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Light"
+   "type": "pai_msgs/Light"
   },
   "light/drawn": {
    "count": 5,
@@ -509,37 +509,37 @@
     "on": true
    },
    "seconds": 4.0,
-   "type": "lamp_msgs/Light"
+   "type": "pai_msgs/Light"
   },
   "light/mark": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/RingMark"
+   "type": "pai_msgs/RingMark"
   },
   "light/mark_drawn": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/RingMarkDrawn"
+   "type": "pai_msgs/RingMarkDrawn"
   },
   "light/outranked": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/LightOutranked"
+   "type": "pai_msgs/LightOutranked"
   },
   "light/reached": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/LightReached"
+   "type": "pai_msgs/LightReached"
   },
   "light/request": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/LightRequest"
+   "type": "pai_msgs/LightRequest"
   },
   "light/state": {
    "count": 5,
@@ -555,7 +555,7 @@
     "on": true
    },
    "seconds": 4.0,
-   "type": "lamp_msgs/Light"
+   "type": "pai_msgs/Light"
   },
   "light/test": {
    "count": 0,
@@ -573,7 +573,7 @@
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/Rules"
+   "type": "pai_msgs/Rules"
   },
   "messages/out": {
    "count": 0,
@@ -585,7 +585,7 @@
    "count": 195,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Audio"
+   "type": "pai_msgs/Audio"
   },
   "mood/state": {
    "count": 0,
@@ -597,37 +597,37 @@
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/NameHeard"
+   "type": "pai_msgs/NameHeard"
   },
   "name/near": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/NameHeard"
+   "type": "pai_msgs/NameHeard"
   },
   "name/rising": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/NameHeard"
+   "type": "pai_msgs/NameHeard"
   },
   "onboarding/pending": {
    "count": 9,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/OnboardingPending"
+   "type": "pai_msgs/OnboardingPending"
   },
   "output/caps": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/OutputCaps"
+   "type": "pai_msgs/OutputCaps"
   },
   "policy/decisions": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Decision"
+   "type": "pai_msgs/Decision"
   },
   "privacy/observation": {
    "count": 0,
@@ -651,49 +651,49 @@
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/ReportsRequest"
+   "type": "pai_msgs/ReportsRequest"
   },
   "reports/state": {
    "count": 2,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ReportsState"
+   "type": "pai_msgs/ReportsState"
   },
   "room/activity": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/RoomActivity"
+   "type": "pai_msgs/RoomActivity"
   },
   "room/presence": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/RoomPresence"
+   "type": "pai_msgs/RoomPresence"
   },
   "room/state": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/RoomState"
+   "type": "pai_msgs/RoomState"
   },
   "room/stood_up": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/StoodUp"
+   "type": "pai_msgs/StoodUp"
   },
   "schedule/due": {
    "count": 4,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/ScheduleDue"
+   "type": "pai_msgs/ScheduleDue"
   },
   "selftest/speaker": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/SpeakerCheck"
+   "type": "pai_msgs/SpeakerCheck"
   },
   "selftest/speaker/request": {
    "count": 0,
@@ -705,43 +705,43 @@
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/SkillAsk"
+   "type": "pai_msgs/SkillAsk"
   },
   "skills/events": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/SkillEvent"
+   "type": "pai_msgs/SkillEvent"
   },
   "skills/tasks": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/SkillTask"
+   "type": "pai_msgs/SkillTask"
   },
   "speaker/audio": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Audio"
+   "type": "pai_msgs/Audio"
   },
   "speaker/state": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/SpeakerState"
+   "type": "pai_msgs/SpeakerState"
   },
   "speaker/volume": {
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/SpeakerVolume"
+   "type": "pai_msgs/SpeakerVolume"
   },
   "tasks/status": {
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/TaskStatus"
+   "type": "pai_msgs/TaskStatus"
   },
   "tasks/step": {
    "count": 0,
@@ -771,13 +771,13 @@
    "count": 1,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/UpdateStatus"
+   "type": "pai_msgs/UpdateStatus"
   },
   "voice/activity": {
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/PersonActivity"
+   "type": "pai_msgs/PersonActivity"
   },
   "voice/arrival": {
    "count": 0,
@@ -789,37 +789,37 @@
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceDecision"
+   "type": "pai_msgs/VoiceDecision"
   },
   "voice/exchange": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceExchange"
+   "type": "pai_msgs/VoiceExchange"
   },
   "voice/heard": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Speech"
+   "type": "pai_msgs/Speech"
   },
   "voice/line": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/SaidLine"
+   "type": "pai_msgs/SaidLine"
   },
   "voice/link": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceLink"
+   "type": "pai_msgs/VoiceLink"
   },
   "voice/mute": {
    "count": 4,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceMute"
+   "type": "pai_msgs/VoiceMute"
   },
   "voice/permission": {
    "count": 0,
@@ -831,49 +831,49 @@
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoicePlayout"
+   "type": "pai_msgs/VoicePlayout"
   },
   "voice/privacy": {
    "count": 368,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/MicrophonePrivacy"
+   "type": "pai_msgs/MicrophonePrivacy"
   },
   "voice/progress": {
    "count": 51,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceProgress"
+   "type": "pai_msgs/VoiceProgress"
   },
   "voice/said": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/Speech"
+   "type": "pai_msgs/Speech"
   },
   "voice/sound": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceSound"
+   "type": "pai_msgs/VoiceSound"
   },
   "voice/state": {
    "count": 5,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceState"
+   "type": "pai_msgs/VoiceState"
   },
   "voice/timing": {
    "count": 51,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceTiming"
+   "type": "pai_msgs/VoiceTiming"
   },
   "voice/turn": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
-   "type": "lamp_msgs/VoiceTurn"
+   "type": "pai_msgs/VoiceTurn"
   },
   "voice/turn_record": {
    "count": 0,
@@ -885,7 +885,7 @@
    "count": 0,
    "lamp_kind": "latest",
    "seconds": 4.0,
-   "type": "lamp_msgs/WorldState"
+   "type": "pai_msgs/WorldState"
   }
  }
 }

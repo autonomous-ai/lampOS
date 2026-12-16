@@ -162,7 +162,7 @@ median was 2, the ninetieth percentile 10 and the ninety-ninth 29.
 
 First Rust pilot, `51bd815e9`, one question and one reply of 1.37 s, its
 certified diagnostic bundle replayed on the host with
-`lamp-audio replay-aec`. `recorded` is the device's own microphone and its
+`pai-audio replay-aec`. `recorded` is the device's own microphone and its
 own cancelled signal. No device was touched and the recording stays outside
 Git.
 
@@ -228,7 +228,7 @@ are that lamp's.
 
 ## Scoring a recording
 
-`lamp-audio replay-aec` now writes, on every `capture_pair` line of
+`pai-audio replay-aec` now writes, on every `capture_pair` line of
 `operations.jsonl`:
 
 ```json

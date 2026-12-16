@@ -13,6 +13,7 @@ cat >"$T/lamp" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"$FAKE/calls"
 echo $$ >"$FAKE/ssh.pid"
+[[ $1 == "for u in lamp-body "* && -e $FAKE/renamed ]] && exit 1
 [[ $1 == *FAILME* ]] && exit 1
 [[ $1 == *PROOF* ]] && echo "PROOF-OUT"
 [[ $1 == *SLOW* ]] && sleep 5
@@ -324,7 +325,7 @@ cat >"$T/lampbin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 case $1 in
   is-active) [[ $2 == --quiet ]] && shift; grep -qx -- "${2%.service}" "$FAKE/active" ;;
-  list-units) sed 's/$/.service loaded active running x/' "$FAKE/active" ;;
+  list-units) [[ $* == *'pai-*'* && $* == *'lamp-*'* ]] || exit 1; sed 's/$/.service loaded active running x/' "$FAKE/active" ;;
   show) echo 4242 ;;
   *) echo "systemctl $* was not to run" >>"$FAKE/calls"; exit 1 ;;
 esac
@@ -338,7 +339,7 @@ cat >"$T/tr/trials.sh" <<'EOF'
 #!/usr/bin/env bash
 [[ ${2:-} == --dry ]] || { echo "trials.sh $* was not to run" >>"$FAKE/calls"; exit 9; }
 case $1 in
-  nudges) printf '  setup: cp -a @SRC@/rest-your-eyes @SKILLS_DIR@/rest-your-eyes\n  switch: lamp-skills.service|LAMP_SKILL_NUDGES=on\n' ;;
+  nudges) printf '  setup: cp -a @SRC@/rest-your-eyes @SKILLS_DIR@/rest-your-eyes\n  switch: pai-skills.service|PAI_SKILL_NUDGES=on\n' ;;
   *) echo "no row '$1'" >&2; exit 2 ;;
 esac
 EOF
@@ -353,7 +354,7 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$T/lamp-exec" "$T/lampbin/"* "$T/tr/trials.sh" "$T/bin/gh"
-printf 'lamp-body\nlamp-skills\n' >"$T/active"
+printf 'pai-body\npai-skills\n' >"$T/active"
 # The voice's session (the stand-in's InvocationID is 4242): its end-of-speech
 # worker loading, then ready.
 mkdir -p "$T/sessions/4242/metadata"
@@ -374,7 +375,7 @@ row | 1 | Ready | moves | 1 min
 do | a
 watch | b
 sheet | s
-need | running | lamp-body
+need | running | pai-body
 need | merged | 11
 need | there | true
 need | on the Mac | mac: true
@@ -389,7 +390,7 @@ row | 2 | Missing | still | 1 min
 do | a
 watch | b
 sheet | s
-need | running | lamp-body lamp-gone
+need | running | pai-body lamp-gone
 need | merged | 12
 need | a thing on the lamp | false
 need | a thing on the Mac | mac: false
@@ -408,7 +409,7 @@ sed -i '' -e "s/@SHA@/$sha/" -e "s/@OTHER@/$(printf '%064d' 0)/" "$T/rows-pf" 2>
 preflight() { ARM_LAMP=$T/lamp-exec ARM_TRIALS=$T/tr/trials.sh ARM_ROWS_FILE=$T/rows-pf PATH=$T/bin:$PATH "$SCRIPT" --preflight "$@" >"$T/out" 2>&1 </dev/null; }
 reset
 preflight; check "--preflight with a row missing" 1 $?
-has "--preflight: the lamp's parts" "$T/out" "lamp-body.service: ? ?"
+has "--preflight: the lamp's parts" "$T/out" "pai-body.service: ? ?"
 has "--preflight: sudo" "$T/out" "sudo without a password: yes"
 has "--preflight: the end-of-speech worker" "$T/out" "the voice's end-of-speech worker: ready"
 has "--preflight: a ready row" "$T/out" "row 1, Ready: ready"
@@ -472,18 +473,57 @@ hasnt "--preflight sent no file" "$T/calls" "scp"
 
 # A trial's skill not beside trials.sh, and its switched unit not running.
 reset
-rm -rf "$T/skills/rest-your-eyes"; echo lamp-body >"$T/active"
+rm -rf "$T/skills/rest-your-eyes"; echo pai-body >"$T/active"
 preflight --only 1; check "--preflight, a trial not ready" 1 $?
 has "--preflight: the trial's skill" "$T/out" "skill rest-your-eyes not beside trials.sh"
-has "--preflight: the trial's unit" "$T/out" "lamp-skills.service not running"
+has "--preflight: the trial's unit" "$T/out" "pai-skills.service not running"
 # The real table: a line for each of its 22 rows, and none of its steps run.
 reset
-printf 'lamp-body\n' >"$T/active"
+printf 'pai-body\n' >"$T/active"
 ARM_ROWS_FILE= ARM_LAMP=$T/lamp-exec ARM_TRIALS=$T/tr/trials.sh PATH=$T/bin:$PATH "$SCRIPT" --preflight >"$T/out" 2>&1 </dev/null
 [[ $(grep -c '^row [0-9a-z]*, ' "$T/out") == 22 ]] && ok || bad "the real table's preflight has $(grep -c '^row [0-9a-z]*, ' "$T/out") row lines, not 22"
 hasnt "the real table's preflight ran nothing it shouldn't" "$T/calls" "was not to run"
 hasnt "the real table's preflight installed nothing" "$T/calls" "install -D"
 hasnt "the real table's preflight restarted nothing" "$T/calls" "systemctl restart"
+
+cp "$T/out" "$T/real-preflight"
+# The two hash-pinned helpers predate pai. Keep the real artifact move
+# and remote command lines. Substitute a local download directory, omit
+# network steps and waits, and let the recording lamp stand in for sudo.
+for row in 1 8; do
+  reset
+  grep "^row $row, " "$T/real-preflight" | grep -q 'MISSING: historical helper requires lamp-body' && ok || bad "row $row preflight missed old units"
+  case $row in
+    1) files="lamp-voice lamp-expression lamp-body lamp-skills" ;;
+    8) files="lamp-skills lamp-health" ;;
+  esac
+  mkdir -p "$T/art$row/a"
+  for file in $files; do touch "$T/art$row/a/$file"; done
+  sed -n "/^row | $row |/,/^end$/p" "$SCRIPT" |
+    sed -e 's@^mac | .* && mv \(.*\) && rm -rf \$d/a .*@mac | d="$FAKE/art'"$row"'"; mv \1@' \
+        -e '/^mac | .*ARM_SCP/d' -e '/^back | mac:/d' -e '/^wait |/d' >"$T/pinned"
+  if ! grep -q '^mac | d="\$FAKE/art' "$T/pinned" || grep -q 'gh api\|ARM_SCP\|mac: rm' "$T/pinned"; then
+    bad "row $row fixture still contains external commands"
+    continue
+  fi
+  # A renamed lamp must refuse before download, staging or cleanup.
+  touch "$T/renamed"
+  printf '\ny\n' | ARM_ROWS_FILE=$T/pinned ARM_LAMP=$T/lamp "$SCRIPT" --only "$row" >"$T/out" 2>&1
+  check "row $row without old units" 1 $?
+  has "row $row explains the block" "$T/out" "Cannot stage the historical helper"
+  hasnt "row $row no staging or cleanup" "$T/calls" "fifth"
+  reset
+  rm "$T/renamed"
+  ARM_ROWS_FILE=$T/pinned run '\ny\n\n\n\n\n\n\n\n\n\n\n\n' --only "$row"
+  check "row $row with original units" 0 $?
+  hasnt "row $row completed" "$T/out" "FAILED"
+  for file in $files; do [[ -f $T/art$row/$file ]] && ok || bad "row $row missing $file"; done
+  helper="/var/lib/lampos-fifth/row$row/fifth-rows.sh $row"
+  has "row $row stages the helper" "$T/calls" "/tmp/fifth-row$row/fifth-rows.sh $row preflight"
+  order "$T/calls" "$helper install" "$helper proof" && ok || bad "row $row install and proof"
+  has "row $row restores the staged helper" "$T/calls" "[ ! -d /var/lib/lampos-fifth/row$row ] || sudo bash $helper back"
+  hasnt "row $row no renamed staging path" "$T/calls" "/var/lib/pai-fifth"
+done
 
 # A TERM during the row's own put-back: it runs to its end, each back line
 # once and in order, and the stop comes after it (the reviewer, #2058: stop()

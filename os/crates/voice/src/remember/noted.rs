@@ -1,10 +1,10 @@
 //! The journal's line for each `remember` call, with
-//! `LAMP_MEMORY_REPLACES=on` (#2510): counts and yes/no only, never a word
+//! `PAI_MEMORY_REPLACES=on` (#2510): counts and yes/no only, never a word
 //! of the call, what was heard or what was kept.
 //!
 //! On lamp-06c1 a correction ("it's green now") was never kept as one, and
 //! nothing in the journal said whether the model sent no `replaces` or a
-//! sentence the store, or `LAMP_MEMORY_KEEP_HEARD`, would not take. The line
+//! sentence the store, or `PAI_MEMORY_KEEP_HEARD`, would not take. The line
 //! says, for one call: whether the model sent `replaces`; whether that id
 //! was among the ids this session was shown of the call's scope; how many
 //! content words of the model's text are neither the old fact's nor heard
@@ -23,7 +23,7 @@ use serde_json::Value;
 use std::{cell::RefCell, path::Path, sync::atomic::Ordering};
 
 /// The journal line's beginning.
-pub const LINE: &str = "lamp-voice provider: remember:";
+pub const LINE: &str = "pai-voice provider: remember:";
 
 thread_local! {
     /// The store's answer kind for this thread's last `remember`, set as
@@ -114,7 +114,7 @@ pub struct Remembered {
     pub new_words: usize,
     /// The old fact's text was known to count against.
     pub old: bool,
-    /// With `LAMP_MEMORY_KEEP_HEARD`: whether the heard line was sent in
+    /// With `PAI_MEMORY_KEEP_HEARD`: whether the heard line was sent in
     /// place of the model's text. `None` with it off.
     pub heard_kept: Option<bool>,
     /// [`answer_kind`], or `none` when the store gave no answer.
@@ -323,7 +323,7 @@ mod tests {
         };
         assert_eq!(
             remembered.line(),
-            "lamp-voice provider: remember: replaces=y shown=y new_words=2 old=n keep_heard=model answer=replaced"
+            "pai-voice provider: remember: replaces=y shown=y new_words=2 old=n keep_heard=model answer=replaced"
         );
         remembered.replaces = false;
         remembered.shown = None;
@@ -331,7 +331,7 @@ mod tests {
         remembered.answer = "kept".to_owned();
         assert_eq!(
             remembered.line(),
-            "lamp-voice provider: remember: replaces=n shown=- new_words=2 old=n answer=kept"
+            "pai-voice provider: remember: replaces=n shown=- new_words=2 old=n answer=kept"
         );
     }
 }
