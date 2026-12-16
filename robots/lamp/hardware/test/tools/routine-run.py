@@ -4,7 +4,7 @@
 # as the hardware lead's bench test lamp_fulltest.py does.
 #
 # Run on the lamp, as root, at a console (the steps ask the person), wrapped in
-# the lamp's lock from the builder's machine (lampOS/tools/lamp-lock.sh):
+# the lamp's lock from the builder's machine (os/tools/lamp-lock.sh):
 #
 #   lamp-lock.sh <lamp> run <builder> <session> routine -- \
 #     ssh -t orangepi@<lamp> sudo python3 /var/lib/lamp-test/tools/routine-run.py --unit-id <lamp>

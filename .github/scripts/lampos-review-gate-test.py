@@ -373,32 +373,32 @@ class Readme(unittest.TestCase):
         # The exception is the front page's alone: the guide's start page is counted whole.
         before = "# Guide\n## How your lamp works\nx\n## Reference\ny\n"
         after = "# Guide\n## How your lamp works\nx\nz\n## Reference\ny\n"
-        self.files["lampOS/dev/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["lampOS/dev/README.md longer (5 -> 6 lines)"])
+        self.files["os/dev/README.md"] = (before, after, "+z")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["os/dev/README.md longer (5 -> 6 lines)"])
 
     def test_a_longer_part_one_is_flagged(self):
         before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
         after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
-        self.files["lampOS/dev/tutorials/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["lampOS/dev/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
+        self.files["os/dev/tutorials/README.md"] = (before, after, "+z")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["os/dev/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
 
     def test_an_added_ros_line_is_flagged(self):
-        self.files["lampOS/dev/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["lampOS/dev/README.md adds ROS"])
+        self.files["os/dev/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["os/dev/README.md adds ROS"])
 
     def test_the_lamps_own_readme_is_not_ruled(self):
-        self.files["lampOS/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
+        self.files["os/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
 
 class TextLane(unittest.TestCase):
     def test_the_real_filters_and_both_sides_of_renames(self):
-        docs = [{"filename": "lampOS/docs/joining.md"}, {"filename": "goals/dashboard.html"}]
+        docs = [{"filename": "os/docs/joining.md"}, {"filename": "goals/dashboard.html"}]
         self.assertTrue(G.text_only(docs, 2))
         self.assertFalse(G.text_only([], 0))
         self.assertFalse(G.text_only(docs, 3))
-        for path in ("lampOS/docs/switches.md", "lampOS/docs/install.md", "lampOS/dev/README.md",
-                     "lampOS/skills/move/SKILL.md", "lampOS/goals/x.html", "code.py"):
+        for path in ("os/docs/switches.md", "os/docs/install.md", "os/dev/README.md",
+                     "os/skills/move/SKILL.md", "os/goals/x.html", "code.py"):
             with self.subTest(path=path):
                 self.assertFalse(G.text_only(docs + [{"filename": path}], 3))
                 self.assertFalse(G.text_only([dict(docs[0], previous_filename=path)], 1))
@@ -406,7 +406,7 @@ class TextLane(unittest.TestCase):
     def test_only_the_read_is_waived(self):
         from unittest.mock import patch
         request = dict(pr(), changed_files=1)
-        change = {"filename": "lampOS/docs/joining.md"}
+        change = {"filename": "os/docs/joining.md"}
         compare = {"files": [change], "merge_base_commit": {"sha": OLD}}
         with patch.object(G, "api", lambda path: compare if "/compare/" in path else request), \
                 patch.object(G, "comments", return_value=[]) as comments:
@@ -414,7 +414,7 @@ class TextLane(unittest.TestCase):
             comments.return_value = [note(1, f"HOLD {HEAD}\n{THEIRS}")]
             self.assertIn("HOLD", G.gate(1)[1])
             comments.return_value = []
-            change["filename"] = "lampOS/docs/switches.md"
+            change["filename"] = "os/docs/switches.md"
             self.assertIn("no READ-OK", G.gate(1)[1])
 
 

@@ -1,6 +1,6 @@
 # Codex on Reachy Mini Wireless
 
-[Tiếng Việt](README_vi.md) · [Product installer](../../../lampOS/docs/install.md) · [Task routing](../../../lampOS/docs/tasks.md)
+[Tiếng Việt](README_vi.md) · [Product installer](../../../os/docs/install.md) · [Task routing](../../../os/docs/tasks.md)
 
 Use this optional step after the signed Reachy install and owner setup. Keep
 Pollen’s Debian image and daemon. First check voice, camera and audio without
@@ -107,7 +107,7 @@ On M2 with Podman or Docker, Python 3, curl, tar, Rust and cgroup v2, run
 from the repository root with the container machine already running.
 
 ```sh
-cd lampOS
+cd os
 CARGO_BUILD_JOBS=2 cargo test --locked -p lamp-agent-gateway --test reachy_codex -- --ignored --nocapture --test-threads=2
 ```
 

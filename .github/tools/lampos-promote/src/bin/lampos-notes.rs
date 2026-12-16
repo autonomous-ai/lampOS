@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let scratch = std::env::var_os("RUNNER_TEMP").map_or_else(std::env::temp_dir, Into::into);
-    match lampos_promote::notes::fill(Path::new("lampOS"), sequence, &scratch) {
+    match lampos_promote::notes::fill(Path::new("os"), sequence, &scratch) {
         Ok(done) => {
             println!("{done}");
             ExitCode::SUCCESS

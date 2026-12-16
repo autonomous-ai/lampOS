@@ -8,7 +8,7 @@ vibe-coded ones too. 🤖
 | You want to… | You write… | Start from |
 |---|---|---|
 | Teach every robot something new | `skills/<name>/SKILL.md` | [`skills/guard/`](skills/guard/) · [`skill-creator`](skills/skill-creator/) |
-| Run the OS on your robot | `robots/<id>/robot.toml` and `ROBOT.md` | [Voice-only template](robots/_template/) · [Porting guide](lampOS/docs/porting.md) |
+| Run the OS on your robot | `robots/<id>/robot.toml` and `ROBOT.md` | [Voice-only template](robots/_template/) · [Porting guide](os/docs/porting.md) |
 | Support new hardware (open SDK) | a class in `hal/drivers/<subsystem>/` + one factory line | [`motors/reachy_service.py`](hal/drivers/motors/reachy_service.py) · [`camera/rpicam_capture_device.py`](hal/drivers/camera/rpicam_capture_device.py) |
 | Support new hardware (closed SDK) | a small HTTP service speaking `MotionService` — [#204](https://github.com/autonomous-ai/Physical-AI-Operating-System/issues/204), not in-tree yet | [`base.py`](hal/drivers/motors/base.py) |
 | Support a new board | one entry in `hal/board/boards.json` | [`boards.json`](hal/board/boards.json) |
@@ -18,7 +18,7 @@ vibe-coded ones too. 🤖
 | Turn a chat platform into a robot sense | a small Go program posting to `/api/sensing/event` (the web-chat bridge is ~230 lines) | [`integrations/chat-bridges/`](integrations/chat-bridges/) |
 | Give the robot new eyes (a perception model) | a predictor in `integrations/perception-service/` or `hal/drivers/sensing/perceptions/` | [`perception-service/`](integrations/perception-service/) |
 | Add a safety bound | a field + pure gate in `hal/safety/policy.py`, documented in [`SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md) | [`policy.py`](hal/safety/policy.py) |
-| Make the robot checks stricter | a profile test in `lampOS/crates/selftest/` | [Robot compliance tests](lampOS/crates/selftest/tests/robots.rs) |
+| Make the robot checks stricter | a profile test in `os/crates/selftest/` | [Robot compliance tests](os/crates/selftest/tests/robots.rs) |
 
 You never fork the OS to add a device. If you're forking, the contract is missing something —
 open an issue and let's fix it.
@@ -26,7 +26,7 @@ open an issue and let's fix it.
 ## A few norms (not rules)
 
 - Keep PRs focused; green CI helps us merge faster.
-- Discuss changes to the [robot profile format](lampOS/docs/porting.md) in an issue first.
+- Discuss changes to the [robot profile format](os/docs/porting.md) in an issue first.
 - Two licenses: everything outside `hal/` is Apache-2.0; `hal/` is GPL-3.0 (see the [License](README.md#license) section). A driver under `hal/` ships GPL-3.0.
 - Be kind.
 

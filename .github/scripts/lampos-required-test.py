@@ -12,7 +12,7 @@ RUN = dict(id=1, run_number=1, path=gate["WATCHED"][0], event="pull_request", he
 class Required(unittest.TestCase):
     def setUp(self):
         gate["api"] = self.api
-        self.files = ["lampOS/crates/a/src/lib.rs"]
+        self.files = ["os/crates/a/src/lib.rs"]
         self.runs = [RUN]
         self.jobs = [dict(name="lampOS — build and test on Linux ARM64 (" + name + ")", conclusion="success")
                      for name in ("build", "release", "1/1")]
@@ -39,10 +39,10 @@ class Required(unittest.TestCase):
 
     def test_paths(self):
         self.runs = []
-        self.files = ["lampOS/docs/joining.md", "goals/a.json"]
+        self.files = ["os/docs/joining.md", "goals/a.json"]
         self.assertEqual(gate["evaluate"](SHA, 7)[0], "success")
         self.assertEqual(gate["evaluate"](SHA, None)[0], "pending")
-        self.files.append("lampOS/crates/a/src/lib.rs")
+        self.files.append("os/crates/a/src/lib.rs")
         self.assertEqual(gate["evaluate"](SHA, 7)[0], "pending")
 
     def test_latest_attempt(self):

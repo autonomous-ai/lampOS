@@ -56,7 +56,7 @@ esac
 # A train whose checks are still running: its merge-when-green.sh goes on waiting.
 RUNNING = [check("build and test", "IN_PROGRESS", None), check("clippy")]
 NC_RUNNING = [check(CI_CHECKS[0]["name"], "IN_PROGRESS", None)]
-THIRD = "lampOS/crates/x/src/third.rs"
+THIRD = "os/crates/x/src/third.rs"
 # The looks 10 s apart in the wait between two rounds: 3 min while a lane's train runs, a minute with none.
 LOOKS, LOOKS_IDLE = 18, 6
 

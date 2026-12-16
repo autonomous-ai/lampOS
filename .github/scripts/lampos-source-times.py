@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Give lampOS's unchanged source files back the times they had when the
-cached lampOS/target was built, so cargo rebuilds only what changed (#1806;
+cached os/target was built, so cargo rebuilds only what changed (#1806;
 the first builder's ask of 21 Oct 2026 to cut the ARM64 run to about ten
 minutes).
 
@@ -9,7 +9,7 @@ built from it. A checkout gives every file the time of the checkout, so every
 run rebuilt all of lampOS's crates (4.4 to 7.5 minutes before any test) and the
 cache saved only the dependencies' time.
 
-The cache now carries lampOS/target/source-times.json: each tracked file's git
+The cache now carries os/target/source-times.json: each tracked file's git
 blob and the time it had for that run's build. Here, a file whose blob is the
 same gets that time back. A changed or new file keeps the checkout's time,
 which is newer than anything in the cache, so its crate and every crate built
@@ -23,13 +23,13 @@ import json
 import os
 import subprocess
 
-RECORD = "lampOS/target/source-times.json"
+RECORD = "os/target/source-times.json"
 
 
 def tracked():
-    """Each tracked file under lampOS/ with the blob of what is on disk now,
+    """Each tracked file under os/ with the blob of what is on disk now,
     symlinks and submodules left out."""
-    out = subprocess.run(["git", "ls-files", "-s", "-z", "--", "lampOS"],
+    out = subprocess.run(["git", "ls-files", "-s", "-z", "--", "os"],
                          check=True, capture_output=True).stdout
     paths = []
     for entry in out.split(b"\0"):

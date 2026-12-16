@@ -4,7 +4,7 @@ How a hardware builder puts lampOS V2 on a bench lamp that still runs V1
 (`hal`, `os-server`) and takes it through `deploy/factory/steps.sh`, so the
 routine run (#1849, `cases/test-cases-v0.toml`) can start. Shown on
 lamp-dbda on 19 Oct 2026 by `hw-member1` with its person at the lamp;
-[lampOS/deploy/lamp-dbda/README.md](../../../../lampOS/deploy/lamp-dbda/README.md)
+[os/deploy/lamp-dbda/README.md](../../../../os/deploy/lamp-dbda/README.md)
 is the result. It follows lampOS `docs/install.md` and `docs/updates.md`
 ("by hand"), with what they do not yet say.
 
@@ -45,7 +45,7 @@ From a lampOS checkout at the commit of a green `lampOS on ARM64` run of
 
 ```sh
 gh run download B -R autonomous-ai/lampOS -n lampos-arm64-SHA -D ~/lampos-channel
-cargo build --release -p lamp-update            # in lampOS/
+cargo build --release -p lamp-update            # in os/
 ```
 
 The **test key is made by the person**, not the agent (an agent's

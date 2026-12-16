@@ -2,7 +2,7 @@
 # ARM64 fixture for the lamp-agent-gateway integration test. No host mounts.
 set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
-update=$here/../../../lampOS/crates/update
+update=$here/../../../os/crates/update
 runtime=podman
 if ! command -v podman >/dev/null; then runtime=docker; fi
 limit=$(sed -n 's/^MemoryMax=//p' "$here/limits.conf")

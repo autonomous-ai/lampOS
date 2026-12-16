@@ -22,7 +22,7 @@ FAKE_GH = test_lanes.FAKE_GH.replace('case "$*" in\n', 'case "$*" in\n' + EXTRA,
 EARLY = r"""  *statusCheckRollup*) r=$(( $(cat "$FAKE_DIR/reads" 2>/dev/null || echo 0) + 1 )); echo $r > "$FAKE_DIR/reads"; if [ $r -le $(cat "$FAKE_DIR/early-reads") ]; then cat "$FAKE_DIR/checks-early.json"; else cat "$FAKE_DIR/checks.json"; fi; exit 0 ;;
 """
 FAKE_GH_EARLY = FAKE_GH.replace('case "$*" in\n', 'case "$*" in\n' + EARLY, 1)
-CRATE = "lampOS/crates/x/src/lib.rs"
+CRATE = "os/crates/x/src/lib.rs"
 
 
 def check(name, status="COMPLETED", conclusion="SUCCESS"):
@@ -130,15 +130,15 @@ class FailureRead(Red):
         self.assertIn("test_local", log)
 
     def test_an_sdk_failure_names_the_prs_that_workflow_takes(self):
-        self.fakefile("files-7.txt", "lampOS/sdk/python/client.py\n")
+        self.fakefile("files-7.txt", "os/sdk/python/client.py\n")
         self.fakefile("files-8.txt", CRATE + "\n")
-        self.fakefile("files-9.txt", "lampOS/docs/controls.md\n" + TOOL + "\n")
+        self.fakefile("files-9.txt", "os/docs/controls.md\n" + TOOL + "\n")
         r = run(["zsh", "-c", 'REPO=autonomous-ai/lampOS; source "$1"; coord_prs_taken origin/lamp-voice lampos-sdk.yml 7 8 9', "x", LIB],
                 self.work, env=self.env)
         self.assertEqual(r.stdout.split(), ["7", "9"])
 
     def test_an_unread_workflow_takes_nobody(self):
-        self.fakefile("files-7.txt", "lampOS/sdk/python/client.py\n")
+        self.fakefile("files-7.txt", "os/sdk/python/client.py\n")
         r = run(["zsh", "-c", 'REPO=autonomous-ai/lampOS; source "$1"; coord_prs_taken origin/lamp-voice nope.yml 7', "x", LIB],
                 self.work, env=self.env)
         self.assertEqual(r.stdout, "")
@@ -161,7 +161,7 @@ class Eligible(Red):
 
     def two(self):
         h7 = self.pr(7, [CRATE])
-        h8 = self.pr(8, ["lampOS/crates/x/src/lib.rs", "Cargo.lock"])
+        h8 = self.pr(8, ["os/crates/x/src/lib.rs", "Cargo.lock"])
         self.heads()
         return h7, h8
 
@@ -285,7 +285,7 @@ class Eligible(Red):
         h7, h8 = self.two()
         self.round(["7 %s 2026-11-12T07:00:00Z" % h7, "8 %s 2026-11-12T07:00:00Z" % h8])
         # #7 has a new comment (updatedAt moved); #8 a new head.
-        h8b = self.pr(8, ["lampOS/crates/x/src/other.rs"], base=h8)
+        h8b = self.pr(8, ["os/crates/x/src/other.rs"], base=h8)
         self.heads()
         r, lines = self.round(["7 %s 2026-11-12T07:05:00Z" % h7, "8 %s 2026-11-12T07:00:00Z" % h8b])
         calls = self.calls()
@@ -298,7 +298,7 @@ class Eligible(Red):
         # red by the cut (09:35Z); build_train reads each PR's checks again just before cherry-picking it. Since train 841
         # a running ARM64 run already waits at the round, so here another check is the one still running and red by the cut.
         self.pr(7, [CRATE])
-        h8 = self.pr(8, ["lampOS/crates/x/src/other.rs"])
+        h8 = self.pr(8, ["os/crates/x/src/other.rs"])
         self.heads()
         self.fakefile("checks-8.json", json.dumps({"statusCheckRollup": ARM_GREEN + [check("doc links", "IN_PROGRESS", None)]}))
         r, lines = self.round(["7", "8"])
@@ -358,7 +358,7 @@ class Eligible(Red):
 
     def test_a_no_crates_pr_with_no_arm64_is_still_carried(self):
         self.pr(7, [CRATE])
-        self.pr(8, ["lampOS/docs/other.md"])
+        self.pr(8, ["os/docs/other.md"])
         self.heads()
         self.fakefile("checks-8.json", json.dumps({"statusCheckRollup": [check("doc links")]}))
         r, lines = self.round(["7", "8"])
@@ -368,15 +368,15 @@ class Eligible(Red):
 CI_YML = """name: CI
 on:
   push:
-    paths-ignore: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-*.py']
+    paths-ignore: ['os/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-*.py']
   pull_request:
-    paths-ignore: ['lampOS/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-*.py']
+    paths-ignore: ['os/**', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-*.py']
 jobs:
 """
 INLINE_YML = """on:
   pull_request:
     branches: [lamp-voice]
-    paths: ['lampOS/sdk/**', "lampOS/docs/control*"]
+    paths: ['os/sdk/**', "os/docs/control*"]
 """
 SCHEDULED_YML = """on:
   schedule:
@@ -404,14 +404,14 @@ class ReviewerLeadP3s(Red):
 
     def test_1_paths_ignore_inline_takes_a_pr_with_a_file_not_ignored(self):
         self.workflows()
-        self.fakefile("files-7.txt", "system/main.go\nlampOS/crates/x/src/lib.rs\n")
-        self.fakefile("files-8.txt", "lampOS/crates/x/src/lib.rs\n.github/scripts/lampos-route.py\n")
+        self.fakefile("files-7.txt", "system/main.go\nos/crates/x/src/lib.rs\n")
+        self.fakefile("files-8.txt", "os/crates/x/src/lib.rs\n.github/scripts/lampos-route.py\n")
         self.assertEqual(self.taken("ci.yml", "7", "8"), ["7"])
 
     def test_1_an_inline_paths_list_reads_as_a_block_list(self):
         self.workflows()
-        self.fakefile("files-7.txt", "lampOS/docs/controls.md\n")
-        self.fakefile("files-8.txt", "lampOS/crates/x/src/lib.rs\n")
+        self.fakefile("files-7.txt", "os/docs/controls.md\n")
+        self.fakefile("files-8.txt", "os/crates/x/src/lib.rs\n")
         self.assertEqual(self.taken("inline.yml", "7", "8"), ["7"])
 
     def test_1_a_workflow_with_no_pull_request_trigger_takes_nobody(self):

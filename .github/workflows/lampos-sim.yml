@@ -1,6 +1,6 @@
 name: lampOS virtual lamp
 
-# The SDKs against the virtual desktop lamp (lampOS/crates/sim, docs/simulator-lamp.md),
+# The SDKs against the virtual desktop lamp (os/crates/sim, docs/simulator-lamp.md),
 # on the pull requests that could change what a program sees (the first builder's list, #6059
 # 12:14 GMT+7: sim, body, control, skills, the SDKs, the control doc and schema, the model, the two
 # tools; a change elsewhere is the ARM64 and clippy runs', not this one's): the real
@@ -15,36 +15,36 @@ on:
   pull_request:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/crates/sim/**'
-      - 'lampOS/crates/body/**'
-      - 'lampOS/crates/control/**'
-      - 'lampOS/crates/skills/**'
-      - 'lampOS/crates/audio/**'
-      - 'lampOS/crates/voice/**'
-      - 'lampOS/dev/bridge/**'
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/lamp.model.json'
-      - 'lampOS/tools/lamp-sim-check.sh'
-      - 'lampOS/tools/lamp-sim-conformance.sh'
-      - '!lampOS/docs/**/*.md'
+      - 'os/crates/sim/**'
+      - 'os/crates/body/**'
+      - 'os/crates/control/**'
+      - 'os/crates/skills/**'
+      - 'os/crates/audio/**'
+      - 'os/crates/voice/**'
+      - 'os/dev/bridge/**'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/lamp.model.json'
+      - 'os/tools/lamp-sim-check.sh'
+      - 'os/tools/lamp-sim-conformance.sh'
+      - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   push:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/crates/sim/**'
-      - 'lampOS/crates/body/**'
-      - 'lampOS/crates/control/**'
-      - 'lampOS/crates/skills/**'
-      - 'lampOS/crates/audio/**'
-      - 'lampOS/crates/voice/**'
-      - 'lampOS/dev/bridge/**'
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/lamp.model.json'
-      - 'lampOS/tools/lamp-sim-check.sh'
-      - 'lampOS/tools/lamp-sim-conformance.sh'
-      - '!lampOS/docs/**/*.md'
+      - 'os/crates/sim/**'
+      - 'os/crates/body/**'
+      - 'os/crates/control/**'
+      - 'os/crates/skills/**'
+      - 'os/crates/audio/**'
+      - 'os/crates/voice/**'
+      - 'os/dev/bridge/**'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/lamp.model.json'
+      - 'os/tools/lamp-sim-check.sh'
+      - 'os/tools/lamp-sim-conformance.sh'
+      - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sim.yml'
   workflow_dispatch:
 
@@ -108,10 +108,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('lampOS/Cargo.lock') }}
+          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-registry-
       - name: build the virtual lamp and its real parts (release)
-        working-directory: lampOS
+        working-directory: os
         run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills
       - uses: actions/setup-node@v4
         with:
@@ -122,12 +122,12 @@ jobs:
       - name: the SDKs, as a developer installs them
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e lampOS/sdk/python
-          cd lampOS/sdk/js && npm install --no-audit --no-fund --omit=optional
+          python -m pip install -e os/sdk/python
+          cd os/sdk/js && npm install --no-audit --no-fund --omit=optional
       - name: SDK tour and a Python round trip against the virtual lamp
-        run: bash lampOS/tools/lamp-sim-check.sh "$GITHUB_WORKSPACE/lampOS/target/release"
+        run: bash os/tools/lamp-sim-check.sh "$GITHUB_WORKSPACE/os/target/release"
       - name: every SDK example against the virtual lamp
-        run: bash lampOS/tools/lamp-sim-conformance.sh "$GITHUB_WORKSPACE/lampOS/target/release"
+        run: bash os/tools/lamp-sim-conformance.sh "$GITHUB_WORKSPACE/os/target/release"
 
   # lamp-sim's own side on macOS arm64 (sim-3-P2, the first builder on #6811, 13 Nov 18:15): it
   # builds, is clippy-clean under macOS's cfg, and its tests pass there; lamp-body's too; and the whole lamp
@@ -158,45 +158,45 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: lampos-sim-macos-registry-${{ hashFiles('lampOS/Cargo.lock') }}
+          key: lampos-sim-macos-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-macos-registry-
       - name: build lamp-sim and the parts it starts
-        working-directory: lampOS
+        working-directory: os
         run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked -p lamp-sim --all-targets -- -D warnings
       # lamp-body on macOS, while ten makes its runtime portable (#6931 and after; ten's ask on #6931): clippy
       # under macOS's cfg and its tests, so a change to crates/body that breaks the Mac shows here first.
       - name: clippy for lamp-body under macOS's cfg
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked -p lamp-body --all-targets -- -D warnings
       - name: lamp-body's tests
-        working-directory: lampOS
+        working-directory: os
         run: cargo test --locked -p lamp-body
       # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
       - name: clippy for lamp-bridge under macOS's cfg
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
       - name: lamp-bridge's tests
-        working-directory: lampOS
+        working-directory: os
         run: cargo test --locked -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
       - name: clippy for lamp-audio under macOS's cfg
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked -p lamp-audio --all-targets -- -D warnings
       - name: lamp-audio's lib tests
-        working-directory: lampOS
+        working-directory: os
         run: cargo test --locked -p lamp-audio --lib
       # lamp-voice under macOS's cfg (step 3, C2: the capture and speaker workers, with `bus:` devices, build off
       # Linux; the ALSA arms are cfg(linux)): clippy, and the lib tests of the two modules C2 made portable.
       - name: clippy for lamp-voice under macOS's cfg
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked -p lamp-voice --all-targets -- -D warnings
       - name: lamp-voice's bus speaker and worker tests
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked -p lamp-voice --lib bus_speaker::
           cargo test --locked -p lamp-voice --lib bus_capture::
@@ -209,11 +209,11 @@ jobs:
       # runner fault can be told from a fault in the speaker loop. Read it, then decide; C5b follow-up.
       - name: lamp-voice's speaker chunk test, ignored on a Mac (reads only)
         continue-on-error: true
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked -p lamp-voice --lib speaker_chunk_tests:: -- --ignored --nocapture
       - name: lamp-sim's tests
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked -p lamp-sim
       # lamp-voice on a Mac (step 3, C5a): `directed-fixture` is the one voice entry a Mac has, and off Linux it takes
@@ -222,7 +222,7 @@ jobs:
       # step proves exactly that, four ways, with no lamp and no sockets. It does NOT prove a start: run 4 of the
       # first attempt reached `listening_ready` on a Mac and then ended on a reference fault (C5b).
       - name: lamp-voice's directed-fixture takes no host sound on a Mac
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo build --locked -p lamp-voice
           root=$(mktemp -d /tmp/lcs.XXXXXX)
@@ -258,7 +258,7 @@ jobs:
       # the `rm -rf`; the step's exit is the voice's result, never the `rm`'s.
       - name: lamp-voice starts on a Mac with no host sound and the no-slide gate
         continue-on-error: true # until a runner's stall can't end the privacy reading (#7657, 18 Nov)
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo build --locked -p lamp-voice -p lamp-controls
           # Under $HOME/.lampsim, as the whole-lamp step puts its folder: lamp-body refuses a lock folder under /tmp
@@ -336,7 +336,7 @@ jobs:
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).
       - name: the whole lamp runs on macOS with the real body
-        working-directory: lampOS
+        working-directory: os
         run: |
           dir="$HOME/.lampsim/ci"; mkdir -p -m 700 "$HOME/.lampsim"
           LAMP_SIM_SPEAKER=silent target/debug/lamp-sim run "$dir" --bin-dir target/debug --listen 127.0.0.1:7799 > sim.log 2>&1 &

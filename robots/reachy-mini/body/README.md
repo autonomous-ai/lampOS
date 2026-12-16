@@ -3,7 +3,7 @@
 The Reachy Mini profile sets `[body].program` to
 `/opt/lampOS/robots/reachy-mini/body/main.py`. Run it in the robot's Python
 3.11+ environment instead of the serial body process. Install
-`lampOS/sdk/python`, NumPy, SciPy and `reachy-mini==1.16.0`. Put the
+`os/sdk/python`, NumPy, SciPy and `reachy-mini==1.16.0`. Put the
 `lamp-bus` binary on the service PATH. The service needs the local Pollen
 daemon, the lampos user's bus access and the runtime directory
 `/run/lampos-body`. Use a simple service with restart on failure and no
@@ -34,8 +34,8 @@ Use a Python 3.11+ virtual environment. Tests use a fake motion client and a
 temporary bus. The integration test skips if `lamp-bus` is missing.
 
 ```sh
-python -m pip install ./lampOS/sdk/python numpy scipy
-(cd lampOS && cargo build --locked -p lamp-bus --bin lamp-bus)
-export PATH="$PWD/lampOS/target/debug:$PATH"
+python -m pip install ./os/sdk/python numpy scipy
+(cd os && cargo build --locked -p lamp-bus --bin lamp-bus)
+export PATH="$PWD/os/target/debug:$PATH"
 python -m unittest discover -s robots/reachy-mini/body -v
 ```

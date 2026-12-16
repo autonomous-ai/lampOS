@@ -7,8 +7,8 @@ on:
   pull_request:
     branches: ['lamp-voice']
     paths:
-      - 'lampOS/crates/controls/tests/release_pair*'
-      - 'lampOS/crates/controls/tests/release_pair/**'
+      - 'os/crates/controls/tests/release_pair*'
+      - 'os/crates/controls/tests/release_pair/**'
       - '.github/workflows/lampos-controls-pair.yml'
   workflow_dispatch:
 
@@ -83,10 +83,10 @@ jobs:
           path: |
             /github/home/.cargo/registry
             /github/home/.cargo/git
-            lampOS/target
+            os/target
           key: lampos-controls-pair-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: fetch and verify the exact published Controls artifacts
         shell: bash
@@ -114,7 +114,7 @@ jobs:
             > /tmp/controls-pair-output/downloaded.sha256
           chmod 0555 /tmp/controls-pair-artifacts/{6408,6498} /tmp/controls-pair-artifacts
       - name: execute exactly two released Controls pair cases
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         env:
           LAMP_COMPAT_OUTPUT: /tmp/controls-pair-output

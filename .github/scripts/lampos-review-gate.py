@@ -14,10 +14,10 @@ A pull request passes when:
   later "PM-HOLD-STANDS c<id>" takes it back). No sentence lifts anything. Another reader's READ-OK never lifts someone else's HOLD (joining.md:
   "A HOLD still blocks until its writer lifts it"). A writer's later HOLD takes the place of their earlier
   one, so their newest verdict is where they stand;
-- it breaks no README rule (the owner, 10 Dec): README.md and lampOS/dev/README.md not longer, the
+- it breaks no README rule (the owner, 10 Dec): README.md and os/dev/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
   README.md's "## How your lamp works" section, from that heading to the next "## " line, is left out of its
-  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); lampOS/dev/README.md
+  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); os/dev/README.md
   is still counted whole.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
@@ -51,9 +51,9 @@ from pathlib import Path
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
-README_FILES = ("README.md", "lampOS/dev/README.md")  # not lampOS/README.md (the PM, 10 Dec 20:53)
+README_FILES = ("README.md", "os/dev/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
 DIAGRAMS = "## How your lamp works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
-PART_ONE = ("lampOS/dev/README.md", "lampOS/dev/tutorials/README.md")
+PART_ONE = ("os/dev/README.md", "os/dev/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
