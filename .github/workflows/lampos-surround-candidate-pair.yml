@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           rustc +1.96.0 --version --verbose > "$PAIR_HOST/evidence/rustc-version.txt"
           set +e
-          cargo +1.96.0 test --locked --release -p lamp-surround --test release_pair \
+          cargo +1.96.0 test --locked --release -p pai-surround --test release_pair \
             --no-run --message-format=json > "$PAIR_HOST/evidence/build.jsonl" \
             2> "$PAIR_HOST/evidence/build.stderr"
           build_status=$?
@@ -85,8 +85,8 @@ jobs:
           test "$build_status" = 0
           cargo +1.96.0 metadata --locked --offline --no-deps --format-version 1 \
             > "$PAIR_HOST/metadata.json"
-          package=$(jq -er '[.packages[] | select(.name == "lamp-surround") | .id] |
-            if length == 1 then .[0] else error("exactly one lamp-surround package") end' "$PAIR_HOST/metadata.json")
+          package=$(jq -er '[.packages[] | select(.name == "pai-surround") | .id] |
+            if length == 1 then .[0] else error("exactly one pai-surround package") end' "$PAIR_HOST/metadata.json")
           jq -se 'map(select(.reason == "build-finished")) |
             length == 1 and .[0].success == true' "$PAIR_HOST/evidence/build.jsonl" > /dev/null
           jq -s --arg package "$package" '[.[] | select(.reason == "compiler-artifact" and

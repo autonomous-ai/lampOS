@@ -91,12 +91,12 @@ jobs:
       - name: build (release)
         working-directory: os
         run: |
-          cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
-            -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name -p lamp-tasks \
-            -p lamp-schedule -p lamp-expression -p lamp-controls \
-            -p lamp-voice -p lamp-same-voice -p lamp-memory -p lamp-policy --features lamp-tasks/sim-paths,lamp-voice/sim-paths
-          cargo build --release --locked -p lamp-cloud --example forwarder
-          cargo build --release --locked -p lamp-update --bin lamp-update
+          cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge \
+            -p pai-actions -p pai-phonon -p pai-ears -p pai-name -p pai-tasks \
+            -p pai-schedule -p pai-expression -p pai-controls \
+            -p pai-voice -p pai-same-voice -p pai-memory -p pai-policy --features pai-tasks/sim-paths,pai-voice/sim-paths
+          cargo build --release --locked -p pai-cloud --example forwarder
+          cargo build --release --locked -p pai-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit
         working-directory: os
         run: |

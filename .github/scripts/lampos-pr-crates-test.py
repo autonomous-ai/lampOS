@@ -162,7 +162,7 @@ class Planning(unittest.TestCase):
             m["packages"][0][field] = value
             cases.append(m)
         m = copy.deepcopy(self.meta)
-        m["workspace_members"].remove("lamp-update-id")
+        m["workspace_members"].remove("pai-update-id")
         cases.append(m)
         m = copy.deepcopy(self.meta)
         m["workspace_members"].append("missing-id")
@@ -187,8 +187,8 @@ class Planning(unittest.TestCase):
         cases = [{}, dict(valid, mode="unknown"), dict(valid, args=""),
                  dict(valid, filter="all()"), dict(valid, filter=valid["filter"] + " | all()"),
                  dict(valid, args=valid["args"] + " -p unknown"),
-                 dict(valid, members="lamp-cloud"),
-                 dict(valid, args=valid["args"] + " -p lamp-update"),
+                 dict(valid, members="pai-cloud"),
+                 dict(valid, args=valid["args"] + " -p pai-update"),
                  dict(selector.full(), filter=""), dict(selector.full(), mode="selected")]
         for plan in cases:
             self.assertEqual(selector.validate(plan), selector.full())
@@ -276,33 +276,33 @@ class Contracts(unittest.TestCase):
         voice = ("M", ("os/crates/voice/src/lib.rs",))
         bus = ("M", ("os/crates/bus/src/lib.rs",))
         tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
-        owners = {"crates/voice": "lamp-voice", "crates/bus": "lamp-bus"}
+        owners = {"crates/voice": "pai-voice", "crates/bus": "pai-bus"}
         with patch.object(selector, "changes") as changes, patch.object(
                 selector.subprocess, "check_output", return_value="{}"), patch.object(
                 selector, "workspace", return_value=(owners, {})), patch.object(
                 selector.subprocess, "run") as run:
             changes.return_value = [voice]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("os", ["-p", "lamp-voice", "--no-run"])])
+                             [("os", ["-p", "pai-voice", "--no-run"])])
             changes.return_value = [voice, bus, tool]
             selector.main(["--quick"])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["cargo", "clean", "--profile", "dev"],
-            ["cargo", "test", "--locked", "-p", "lamp-voice", "--no-run"],
-            ["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "-p", "pai-voice", "--no-run"],
+            ["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
             ["cargo", "test", "--locked", "--manifest-path",
              ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
         ])
 
     def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
         tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
-        targets = [("os", ["-p", "lamp-bus"]), (".", tool)]
+        targets = [("os", ["-p", "pai-bus"]), (".", tool)]
         with patch.object(selector, "quick_tests", return_value=targets), patch.object(
                 selector.subprocess, "run") as run:
             selector.main(["--quick"])
         self.assertEqual([(c.args[0], c.kwargs) for c in run.call_args_list], [
             (["cargo", "clean", "--profile", "dev"], dict(cwd="os", check=True)),
-            (["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            (["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
              dict(cwd="os", check=True)),
             (["cargo", "test", "--locked", *tool, "--", "--test-threads=1"],
              dict(cwd=".", check=True)),
@@ -311,7 +311,7 @@ class Contracts(unittest.TestCase):
     def test_fake_nextest_consumer(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")
         script = re.sub(r"\$\{\{.*?\}\}", "1", script)
-        base = "not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))"
+        base = "not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))"
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / "cargo-nextest"
@@ -351,7 +351,7 @@ class Contracts(unittest.TestCase):
     def test_consumer_validator_crash_or_missing_runs_full(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")
         script = re.sub(r"\$\{\{.*?\}\}", "1", script)
-        base = "not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))"
+        base = "not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))"
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             (tmp / "os").mkdir()
