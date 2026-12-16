@@ -36,6 +36,8 @@ struct Job {
     release: String,
     old: State,
     baseline: host::Baseline,
+    #[serde(default)]
+    parents: host::Parents,
     running: std::collections::BTreeSet<String>,
 }
 
@@ -109,6 +111,7 @@ impl Job {
         if self.running != starts::capture(&self.baseline.enabled, manager)? {
             return Err("activation changed while staging".into());
         }
+        self.parents.create(root)?;
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts. Originals stay in place.
@@ -167,6 +170,7 @@ impl Job {
             graph.finish(false, manager)?;
         }
         host::programs::restore(root, build)?;
+        self.parents.undo(root)?;
         self.baseline.verify_restored(root)?;
         if records.legacy_state()? != self.old {
             return Err("restored product receipt differs".into());
@@ -196,6 +200,7 @@ pub fn migrate(
     let baseline = host::capture(&config.root, &old)?;
     let running = starts::capture(&baseline.enabled, manager)?;
     let mut job = Job {
+        parents: host::Parents::capture(&config.root)?,
         running,
         old,
         baseline,
@@ -343,6 +348,7 @@ mod tests {
         let baseline = host::capture(&root, &old).unwrap();
         let mut job = Job {
             phase: Phase::Programs,
+            parents: host::Parents::capture(&root).unwrap(),
             release: "offline test".into(),
             running: Default::default(),
             old: old.clone(),
@@ -352,6 +358,7 @@ mod tests {
         host::programs::stage(&root, &build, &files).unwrap();
         host::programs::verify(&root, &build).unwrap();
         assert!(admission::settled(&root).is_err());
+        job.parents.create(&root).unwrap();
         drop(job);
         let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
         let prior: Job = serde_json::from_slice(&saved).unwrap();
@@ -361,6 +368,8 @@ mod tests {
         assert!(admission::settled(&root).is_ok());
         assert_eq!(records.legacy_state().unwrap(), old);
         assert!(host::programs::verify(&root, &build).is_err());
+        assert!(!root.join("var/lib/pai-setup").exists());
+        assert!(!root.join("opt/pai").exists());
         prior.baseline.verify_restored(&root).unwrap();
     }
 
