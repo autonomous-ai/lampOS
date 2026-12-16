@@ -4670,6 +4670,9 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
+The job reserves `.pai-migration-launcher` beside the script. Before
+sealing a return it clears only a checked partial or complete write at that
+name. The installer’s own `.harness.lampos-pin` stays untouched.
 
 Install checks the new Controls pins against all four shipped readers
 before writing anything. Ordinary updates select the reader family from

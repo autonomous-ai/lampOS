@@ -1,6 +1,7 @@
 //! The public launcher follows the Tasks store. The namespace hook is a
 //! separate regular file. Never follow a public link into a writable home.
 use super::path;
+use crate::harness_install::launcher::{Pinned, Scratch, rewrite};
 use crate::{install::HARNESS, records};
 use std::{
     fs, io,
@@ -88,7 +89,7 @@ pub(super) fn switch(root: &Path, present: bool, forward: bool) -> Result<(), St
 // bytes so there is no write before the store seal has been checked.
 pub(in crate::migration::host) fn snapshot(root: &Path) -> Result<String, String> {
     let mut saved = None;
-    crate::harness_install::launcher::rewrite(&root.join(&NEW[1..]), |text| {
+    rewrite(&root.join(&NEW[1..]), Scratch::Reserve, |text| {
         if text
             .lines()
             .any(|line| line.trim_start().starts_with("exec "))
@@ -108,15 +109,21 @@ pub(in crate::migration::host) fn launcher(
     original: &str,
     forward: bool,
 ) -> Result<(), String> {
-    use crate::harness_install::launcher::{Pinned, rewrite};
     let moved = original.replace("/var/lib/lampos-tasks/", "/var/lib/pai-tasks/");
-    let result = rewrite(&root.join(&NEW[1..]), |text| {
-        if forward {
-            (text == original || text == moved).then_some(moved)
-        } else {
-            Some(original.to_owned())
-        }
-    })
+    let result = rewrite(
+        &root.join(&NEW[1..]),
+        Scratch::Move {
+            original,
+            moved: &moved,
+        },
+        |text| {
+            if forward {
+                (text == original || text == moved).then(|| moved.clone())
+            } else {
+                Some(original.to_owned())
+            }
+        },
+    )
     .map_err(|_| BAD)?;
     if forward && result == Pinned::Missing {
         return Err(BAD.into());
