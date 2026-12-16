@@ -113,7 +113,7 @@ class Cuts(unittest.TestCase):
             matrix.events(b"PAI-CUT {}", fields, ["boundary"])
         with self.assertRaises(ValueError):
             matrix.events(b"", fields, ["boundary"])
-        for changed in ("disk", "snapshot", "power", "drift", "none"):
+        for changed in ("disk", "snapshot", "power", "drift", "dark", "both", "missing", "none"):
             def run(args, **kwargs):
                 _, stage, case, pin, nonce, _ = args
                 host = dict(event="host", stage=stage, disk=DISK, offline=True,
@@ -125,8 +125,17 @@ class Cuts(unittest.TestCase):
                 row = dict(event="boundary" if stage == "cut" else stage,
                            sequence=21609, baseline=21233, entries=22, integrity=True,
                            tables=34, ok=stage != "audit" or changed != "drift")
+                items = [row, host]
+                if stage in ("recover", "retry") and changed != "missing":
+                    items.insert(0, dict(event="targets", stage=stage,
+                                         legacy="active" if stage == "recover" else "inactive",
+                                         renamed="active" if stage == "retry" else "inactive"))
+                    if changed == "dark":
+                        items[0]["legacy"] = "inactive"
+                    if changed == "both":
+                        items[0]["renamed"] = "active"
                 data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
-                               + "\n" for item in (row, host))
+                               + "\n" for item in items)
                 return subprocess.CompletedProcess(args, 0, data.encode())
 
             with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):

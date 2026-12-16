@@ -92,6 +92,15 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
 
+Mỗi trường hợp có một dòng `targets` riêng. Sau khi gây lỗi không cắt điện
+và sau khi khôi phục, chỉ `lampos.target` được hoạt động. Sau khi thử lại
+thành công, chỉ `pai.target` được hoạt động. Khi cắt điện, lần đo đầu tiên
+diễn ra lúc khôi phục. Máy khách kiểm tra cả hai cùng lúc và gửi `stage`,
+`legacy` và `renamed` kể cả khi khôi phục hoặc thử lại thất bại. Chuyển dòng
+này sau `injected` hoặc trước `recover` và `retry`. Thiếu bằng chứng, trạng thái
+đang chuyển, cả hai cùng chạy hoặc cùng dừng đều không đạt. Hệ thống cũ
+đang chạy không có nghĩa là đã hoàn tác thành công.
+
 Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
 một dòng có `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
 `offline=true` và `disk` (SHA-256 của mã riêng cố định của bản sao).

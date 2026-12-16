@@ -16,11 +16,12 @@ import guest_cuts as cuts
 import guest_inventory as inventory
 import guest_migration as guest
 import guest_retry
+import guest_targets as targets
 from guest_migration import require
 
 STAGES = ("cut", "recover", "audit", "retry")
 MODULES = ("guest_cuts", "guest_faults", "guest_inventory", "guest_matrix",
-           "guest_migration", "guest_retry")
+           "guest_migration", "guest_retry", "guest_targets")
 
 
 def key(case, pin, nonce):
@@ -43,12 +44,11 @@ def recovered(pin, prior, step):
     old = guest.outcome(cuts.UNDONE, pin)
     require(old["sequence"] == prior and guest.read(guest.RECORDS / cuts.STATE)["installed"] == old,
             "recovery missing")
-    subprocess.run(["systemctl", "is-active", "--quiet", "lampos.target"], timeout=15, check=True)
 
 
 def inside(stage, case, pin, nonce):
     fields = key(case, pin, nonce)
-    baseline, _, step, _ = dict(cuts.cases())[case]
+    baseline, _, step, fault = dict(cuts.cases())[case]
     if stage == "audit":
         # This observer boots from a third disk. It sees both powered-down
         # guests read-only and keeps the private receipts off the serial line.
@@ -63,12 +63,25 @@ def inside(stage, case, pin, nonce):
             return
     require(guest.synthetic() == "lamp-f3a7", "wrong guest")
     if stage == "cut":
-        cuts.attempt(case, pin, nonce)
+        try:
+            cuts.attempt(case, pin, nonce)
+        finally:
+            if fault != "power":
+                targets.observe(stage, fields)
     elif stage == "recover":
-        recovered(pin, baseline, step)
+        try:
+            recovered(pin, baseline, step)
+        finally:
+            # Record darkness even when the reversal receipt is incomplete.
+            targets.observe(stage, fields)
         cuts.event("recover", **fields, baseline=baseline)
     else:
-        result = guest_retry.retry(baseline, pin, case)
+        switched = False
+        try:
+            result = guest_retry.retry(baseline, pin, case)
+            switched = True
+        finally:
+            targets.observe(stage, fields, switched)
         cuts.event("retry", nonce=nonce, **result)
 
 
@@ -128,9 +141,17 @@ def run_row(case, pin, folder, driver, seen):
         names = [stage]
         if stage == "cut":
             names = ["boundary"] if fault == "power" else ["boundary", "injected"]
+        if stage in ("recover", "retry"):
+            names.insert(0, "targets")
+        elif stage == "cut" and fault != "power":
+            names.append("targets")
         rows = events(output, fields, names + ["host"])
         host = rows.pop()
         require(host["stage"] == stage and host["offline"] is True, "guest still running")
+        if "targets" in names:
+            target = rows.pop(names.index("targets"))
+            inventory.save(folder / (stage + "-targets.json"), target)
+            targets.validate(target, stage, stage == "retry")
         if stage == "cut":
             disk = host["disk"]
             require(host["fresh"] is True and re.fullmatch("[0-9a-f]{64}", disk)

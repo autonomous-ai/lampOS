@@ -93,6 +93,14 @@ For manual ISO preparation, use
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
 
+Each case has a separate `targets` row. After a non-power injection and after
+recovery, only `lampos.target` may be active. After a successful retry, only
+`pai.target` may be active. A power cut gets its first observation on recovery.
+The guest queries both units together and emits `stage`, `legacy` and `renamed`
+even if recovery or retry fails. Relay this row after `injected` or before
+`recover` and `retry`. Missing evidence, a transition, both active or both down
+blocks the row. An active legacy target cannot turn an incomplete undo into a pass.
+
 Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append
 one such line with `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
 `offline=true` and `disk` (stable SHA-256 of the unique working clone ID).
