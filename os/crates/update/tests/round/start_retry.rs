@@ -188,3 +188,63 @@ fn a_hold_on_the_second_attempt_cannot_lapse_after_a_reboot_or_a_day() {
     assert!(!state.forget_refusal(3));
     assert!(matches!(lamp.round(), Outcome::Refused(_)));
 }
+
+#[test]
+fn a_start_failure_after_an_owner_retried_hold_is_final() {
+    let mut lamp = ready();
+    lamp.systemd.held_at_restart.push(BODY.into());
+    assert!(matches!(lamp.round(), Outcome::RolledBack { .. }));
+    let records = records(&lamp);
+    assert_eq!(records.peek_state().refusal(3).unwrap().reason(), "held");
+    lamp.systemd.held_at_restart.clear();
+    lamp.systemd.status.clear();
+
+    lamp_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
+    assert!(records.peek_state().refusal(3).is_none());
+    fail_start(&mut lamp);
+    assert_eq!(attempts(&lamp), Some(2));
+    let state = records.peek_state();
+    assert!(state.refusal(3).unwrap().retried);
+    assert!(!state.startup.unwrap().armed);
+
+    let calls = lamp.calls().len();
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    lamp_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert_eq!(lamp.calls().len(), calls);
+    assert_eq!(attempts(&lamp), Some(2));
+}
+
+#[test]
+fn recovery_remembers_the_held_attempt_before_a_failed_start() {
+    let mut lamp = ready();
+    lamp.systemd.held_at_restart.push(BODY.into());
+    assert!(matches!(lamp.round(), Outcome::RolledBack { .. }));
+    lamp.systemd.held_at_restart.clear();
+    lamp.systemd.status.clear();
+    let records = records(&lamp);
+    let mut state = records.peek_state();
+    assert_eq!(state.refusal(3).unwrap().reason(), "held");
+    state.refused[0].at_unix_ms = 0;
+    records.save_state(&state).unwrap();
+
+    lamp.systemd
+        .refused_restarts
+        .extend([BODY.into(), BODY.into()]);
+    let mut starts = 0;
+    lamp.systemd.at_call = Some(Box::new(move |call| {
+        if call == "restart lamp-body.service" {
+            starts += 1;
+        }
+        starts == 3
+    }));
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
+    assert!(cut.is_err());
+    lamp.systemd.at_call = None;
+    assert!(records.journal().unwrap().unwrap().startup.is_some());
+    assert!(matches!(lamp.round(), Outcome::RolledBack { .. }));
+    assert_eq!(attempts(&lamp), Some(2));
+    let calls = lamp.calls().len();
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert_eq!(lamp.calls().len(), calls);
+}

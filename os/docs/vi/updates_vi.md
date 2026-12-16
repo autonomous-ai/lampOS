@@ -30,7 +30,9 @@ hẹn giờ mới. Lỗi kỹ năng, mất điện, lỗi sau khi dịch vụ đ
 nhân không rõ không được cấp lượt thử này.
 
 Đèn ghi nhận đã dùng lượt thứ hai trước khi đổi tệp. Mất điện, khởi động
-lại hoặc yêu cầu từ ứng dụng không tạo lượt thứ ba. Khi cài thành công,
+lại hoặc yêu cầu từ ứng dụng không tạo lượt thứ ba. Nếu chủ đèn yêu cầu
+thử lại hoặc thời gian tạm giữ đã hết, lỗi khởi động trong lần thử đó
+vẫn được tính là lần cài thứ hai. Khi cài thành công,
 đèn bỏ bản ghi từ chối. Trường `retry` trong `update/status` và `update.status`
 ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
 (`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).
