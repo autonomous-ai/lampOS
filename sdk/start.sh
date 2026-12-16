@@ -71,8 +71,8 @@ main() {
     lamp=$(sed -n 's/^ *export ROBOT=//p' "$out/hello")
     if [ "$status" = 3 ]; then # pai's "can't connect": the install itself worked, so no error line
         printf 'The kit is installed. No robot answered.\n'
-        printf '  To try the simulator, run this in a second terminal and leave it running:\n    "%s/pai" sim\n' "$bin"
-        printf '  Copy the export ROBOT= line it prints into this terminal.\n'
+        printf '  To try the simulator, run:\n    "%s/pai" sim --background\n' "$bin"
+        printf '  With no ROBOT or saved choice, pai uses the only local simulator.\n'
         printf '  Have one? Join the same network and run pai doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
