@@ -1,6 +1,6 @@
 //! `room/presence` (#1677): someone at the lamp, or nobody for how long.
 use pai_bus::Kind;
-use pai_msgs::{RoomPresence, SeenBy, declaration_of, first_topics, presence_topics};
+use pai_msgs::{HeldPresence, RoomPresence, SeenBy, declaration_of, first_topics, presence_topics};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -138,5 +138,76 @@ fn the_topic_is_kept_said_each_second_and_good_for_three_apart_from_the_first_to
         first_topics()
             .iter()
             .all(|(topic, _)| *topic != RoomPresence::TOPIC)
+    );
+}
+
+/// A reader that acts on a leaving keeps its 20 s (16 Dec): the eyes end
+/// `someone` 5 s after the last evidence once they see the room empty, and
+/// `HeldPresence` holds it until nobody for `SOMEONE_WITHIN_S`, as before.
+#[test]
+fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {
+    let s = 1_000_000u64;
+    let said = |someone: bool, nobody_s: u32| RoomPresence {
+        someone,
+        someone_now: Some(someone),
+        nobody_s,
+        by: someone.then_some(SeenBy::Face),
+    };
+    let mut held = HeldPresence::default();
+    // Nobody from the start: nobody, at once.
+    assert!(!held.read(said(false, 3), s).someone);
+    // Someone (said each second), then the room seen empty 5 s after the
+    // last face: still someone, nobody_s 0, `someone_now` as it came.
+    for second in 2..=6 {
+        assert_eq!(held.read(said(true, 0), second * s), said(true, 0));
+    }
+    for (second, nobody_s) in [(7, 5), (8, 6)] {
+        let turned = held.read(said(false, nobody_s), second * s);
+        assert_eq!(
+            (turned.someone, turned.nobody_s, turned.someone_now),
+            (true, 0, Some(false))
+        );
+        turned.check().unwrap();
+    }
+    // Back: someone. Then away for good: nobody once nobody_s is 20.
+    assert!(held.read(said(true, 0), 9 * s).someone);
+    for (second, nobody_s) in (10..=28).zip(1..=19u32) {
+        assert!(
+            held.read(said(false, nobody_s), second * s).someone,
+            "{nobody_s}"
+        );
+    }
+    assert_eq!(held.read(said(false, 20), 29 * s), said(false, 20));
+    assert!(!held.read(said(false, 21), 30 * s).someone);
+    // A gap past a value's life (the eyes stopped saying): nothing held.
+    let mut gap = HeldPresence::default();
+    gap.read(said(true, 0), s);
+    assert!(!gap.read(said(false, 2), 5 * s).someone);
+    // As a payload: room/presence's held, other fields kept; others untouched.
+    let mut json = HeldPresence::default();
+    let at = |x: u64| x * s;
+    assert_eq!(
+        json.payload("room/presence", br#"{"someone":true,"nobody_s":0}"#, at(1)),
+        None
+    );
+    let rewritten = json
+        .payload(
+            "room/presence",
+            br#"{"someone":false,"someone_now":false,"nobody_s":6,"added_later":1}"#,
+            at(2),
+        )
+        .unwrap();
+    let value: Value = serde_json::from_slice(&rewritten).unwrap();
+    assert_eq!(
+        value,
+        json!({"someone": true, "someone_now": false, "nobody_s": 0, "added_later": 1})
+    );
+    assert_eq!(
+        json.payload("room/state", br#"{"someone":false}"#, at(8)),
+        None
+    );
+    assert_eq!(
+        json.payload("room/presence", br#"{"present":true}"#, at(8)),
+        None
     );
 }

@@ -7859,6 +7859,10 @@ pub struct Engine {
     /// The newest thing heard on `voice/heard`, its pieces joined as the
     /// voice joins them. An event topic: the bus keeps no latest of it.
     heard: Heard,
+    /// `room/presence` as a reader that acts on a leaving reads it: held
+    /// 20 s, so a made skill's `rearm = "ends"`, Light out and Who was here
+    /// never take a turn away for a leaving (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
     skip_ask: bool,
     ask_policy: bool,
     /// The local time: minutes east of UTC, and one moment on both clocks.
@@ -8255,6 +8259,7 @@ impl Engine {
             holding: HashMap::new(),
             tool_ran: HashMap::new(),
             heard: Heard::default(),
+            presence_held: pai_msgs::HeldPresence::default(),
             skip_ask,
             ask_policy: false,
             clock: None,
@@ -10511,6 +10516,10 @@ impl Engine {
         payload: &[u8],
         expires_ms: Option<u64>,
     ) -> Vec<Run> {
+        // `room/presence`'s someone held 20 s, as every skill read it before
+        // the eyes could see the room empty (`pai_msgs::HeldPresence`).
+        let held = self.presence_held.payload(topic, payload, now_us);
+        let payload = held.as_deref().unwrap_or(payload);
         let Ok(value) = serde_json::from_slice::<Value>(payload) else {
             return Vec::new();
         };

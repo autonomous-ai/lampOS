@@ -59,6 +59,9 @@ pub struct Readings {
     /// list; `None` while not exactly one valid face with a non-empty id.
     alone: Option<(String, [f32; 4])>,
     asleep: Option<(Option<bool>, u64)>,
+    /// `room/presence` held 20 s, as the gate read it before the eyes could
+    /// see the room empty (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
 }
 
 fn fresh<T: Copy>(kept: Option<(T, u64)>, last_us: u64, now_us: u64) -> Option<T> {
@@ -75,7 +78,10 @@ impl Readings {
     }
 
     pub fn presence(&mut self, presence: &RoomPresence, now_us: u64) {
-        let someone = presence.check().is_ok().then_some(presence.someone);
+        let someone = presence
+            .check()
+            .is_ok()
+            .then(|| self.presence_held.read(*presence, now_us).someone);
         self.presence = Some((someone, now_us));
     }
 

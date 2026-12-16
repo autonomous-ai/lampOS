@@ -3780,7 +3780,9 @@ in view", below). A run that finds no sure body is the body looked for and
 nobody found: after 3 such runs at least 1 s apart since the newest
 evidence (`away::LOOKED_RUNS`), `someone` ends 5 s after that evidence
 instead of 20, the room seen empty; `nobody_s` still counts from the
-evidence ([presence.md](presence.md), "A room seen empty ends the pause").
+evidence, and every reader that acts on a leaving still waits its 20 s
+(`pai_msgs::HeldPresence`; [presence.md](presence.md), "A room seen empty
+ends the pause").
 With no
 look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also

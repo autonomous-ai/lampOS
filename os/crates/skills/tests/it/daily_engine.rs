@@ -1744,3 +1744,50 @@ fn days_are_checked_at_load() {
     assert!(error.contains("days goes with during"), "{error}");
     assert!(!refused(&on_days("[1, 2]", "07:00", "08:00")).is_empty());
 }
+
+/// #11135's review: the eyes end `room/presence`'s someone 5 s after the last
+/// face once they see the room empty. A made skill "when I come back to my
+/// desk" (`someone` true, `rearm = "ends"`) still re-arms only on a leaving of
+/// 20 s (`pai_msgs::HeldPresence`): a 6 s turn away brings no second welcome.
+#[test]
+fn a_turn_away_of_six_seconds_never_rearms_a_presence_skill() {
+    let root = private_root();
+    let loaded = skill(
+        root.path(),
+        "",
+        "topic = \"room/presence\"\nfield = \"someone\"\nequals = true\nrearm = \"ends\"",
+    );
+    let mut engine = Engine::new(vec![loaded], true);
+    let mut fired = Vec::new();
+    let mut say = |engine: &mut Engine, second: u64, someone: bool, nobody_s: u64| {
+        let message =
+            format!(r#"{{"someone":{someone},"someone_now":{someone},"nobody_s":{nobody_s}}}"#);
+        if !calls(engine.observe(
+            "room/presence",
+            second * 1_000_000,
+            message.as_bytes(),
+            None,
+        ))
+        .is_empty()
+        {
+            fired.push(second);
+        }
+    };
+    // At the desk, said each second; turned away from 10 s, the room seen
+    // empty at 15 and 16 s; back at 17 s.
+    for second in 0..=14 {
+        say(&mut engine, second, true, 0);
+    }
+    say(&mut engine, 15, false, 5);
+    say(&mut engine, 16, false, 6);
+    for second in 17..=20 {
+        say(&mut engine, second, true, 0);
+    }
+    // Gone for good from 21 s: nobody for 20 s at 40 s ends it, and the
+    // next arrival is welcomed again.
+    for second in 21..=45 {
+        say(&mut engine, second, false, second - 20);
+    }
+    say(&mut engine, 46, true, 0);
+    assert_eq!(fired, [0, 46]);
+}
