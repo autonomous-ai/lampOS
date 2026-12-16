@@ -32,7 +32,7 @@ These you can run on their own:
 - `twopeople829.sh ROUNDS LABEL`, about 4 minutes a round: the two-person
   scenes alone.
 - `quietroom.sh TRIALS LABEL`, about 1.5 minutes a trial (#2650/#2663,
-  `LAMP_SAME_VOICE_CALLER_ONLY`): a caller's named question, then one
+  `PAI_SAME_VOICE_CALLER_ONLY`): a caller's named question, then one
   second voice's statement not for the lamp, inside the conversation's
   window; trials 70 s apart, so the room stays quiet (the two-person scenes
   make it busy by themselves). It prints whether each statement was
@@ -42,7 +42,7 @@ These you can run on their own:
   sign-in's code is told once, and once more only when asked for again. It
   puts the stand-in Harness in as `ask-again.sh` does, with its code held
   (`code_hold_until`) until the script lets the question come. It counts
-  lamp-tasks' journal lines `code handed to a start` and `code claimed`,
+  pai-tasks' journal lines `code handed to a start` and `code claimed`,
   which carry no digits: one after the first ask, still one 20 s later, two
   after "say the code again", still two 20 s later. Then it releases the
   question and answers no, so nothing signs in. FIXTURE and `TASKS=` are as
@@ -50,25 +50,25 @@ These you can run on their own:
 - `ask-again.sh LABEL FIXTURE`, about 3 minutes (#2702): a sign-in's
   question cut short is asked again 30 s later, then heard whole, and the
   yes after it is taken. It uses a stand-in Harness, so nothing signs in for
-  real: FIXTURE is an ARM64 `lamp-tasks-harness-fixture` from a lampOS
-  ARM64 run's artifact. It puts it in as lamp-tasks' Harness, with
-  `--sign-in-by-code` and the voice's `LAMP_TASKS_SIGN_IN=on`, through
+  real: FIXTURE is an ARM64 `pai-tasks-harness-fixture` from a lampOS
+  ARM64 run's artifact. It puts it in as pai-tasks' Harness, with
+  `--sign-in-by-code` and the voice's `PAI_TASKS_SIGN_IN=on`, through
   `/run` drop-ins that it removes when it ends. It prints PASS or FAIL for
   each step, and hand-overs fail while it runs. A lamp whose own
-  lamp-tasks is older than #2702 (no `--sign-in-by-code` in the binary) is told so, and
-  nothing is played. Give `TASKS=` an ARM64 `lamp-tasks` from the same
+  pai-tasks is older than #2702 (no `--sign-in-by-code` in the binary) is told so, and
+  nothing is played. Give `TASKS=` an ARM64 `pai-tasks` from the same
   artifact, and it's used for the run only. The lamp side is
-  `stand-in.sh`, run as root, giving lamp-tasks an empty store of its own for the run (the real one is never touched), with the stand-in's HOME given to
-  lamp-tasks' own user. It runs on a lamp with no Harness CLI too
+  `stand-in.sh`, run as root, giving pai-tasks an empty store of its own for the run (the real one is never touched), with the stand-in's HOME given to
+  pai-tasks' own user. It runs on a lamp with no Harness CLI too
   (lamp-06c1): the product unit's `ConditionPathExists=/usr/local/bin/harness`
-  would have systemd skip lamp-tasks, so nothing could be handed over, and the
+  would have systemd skip pai-tasks, so nothing could be handed over, and the
   stand-in's drop-in clears it, needing its own wrapper instead; the put-back
-  leaves lamp-tasks skipped again. If a setup step fails, it says which, and nothing
+  leaves pai-tasks skipped again. If a setup step fails, it says which, and nothing
   is played. `stand-in-test.sh` runs that setup against a stand-in
   `systemctl`, with no lamp and no root: run it after changing the setup.
 - `addon-say.sh LABEL ["the kept text"]`, about 2 minutes (#2675): an
   add-on's quoted say on the second route. A `/run` drop-in turns
-  `LAMP_ADDON_SAY` on for the run and is removed on exit; the lamp says one
+  `PAI_ADDON_SAY` on for the run and is removed on exit; the lamp says one
   quoted line, and the script counts the kept words it said in order, those
   it changed or added, and any refusal (`$PLAYED_OUT/scenarios/addon-say-LABEL.txt`).
   Its stand-in test is `addon-say-test.sh`.
@@ -79,12 +79,12 @@ These you can run on their own:
   fixed skill, and once the lamp asks "Shall I put it on the lamp?", the
   voice answers "Yes, go ahead." (made, asked, that SHA-256 installed only
   after the yes, enabled, loaded, removed) or "No, not now." (nothing
-  installed). `LAMP_MAKE_SKILL=on` rides on the stand-in's `/run` drop-ins,
+  installed). `PAI_MAKE_SKILL=on` rides on the stand-in's `/run` drop-ins,
   removed on exit with any skill it put on; a product unit already sets it
   on (fourteen-P15), and the run takes it as it is. The voice's made skills and told
   news are saved in `/usr/local/lib/played-make-skill-saved` (made as
-  `….part` and renamed once whole) and put back on exit with lamp-voice
-  stopped (nothing put back unless the stop worked and lamp-voice then
+  `….part` and renamed once whole) and put back on exit with pai-voice
+  stopped (nothing put back unless the stop worked and pai-voice then
   reads inactive or failed, and started again straight after either way;
   the guard exits nonzero while the copy is still there), checked folder by folder and file by file
   (SHA-256); a put-back that fails exits 8 and keeps that copy
@@ -97,8 +97,8 @@ These you can run on their own:
 
 - `stop-lines.sh LABEL [ROUNDS]`, about 8 minutes a round
   (#4710): on the second route, a stop always gets "Okay, I'll stop there."
-  (`LAMP_SPOKEN_STOP_ENDS`) and a cut-in that ended the answer with no words
-  gets "Um, excuse me, did anyone say something?" (`LAMP_CUT_IN_WORDLESS_ASKS`). Each round
+  (`PAI_SPOKEN_STOP_ENDS`) and a cut-in that ended the answer with no words
+  gets "Um, excuse me, did anyone say something?" (`PAI_CUT_IN_WORDLESS_ASKS`). Each round
   plays "Stop." and "Stop Lamp." over a story, "Stop." about 1 s after a short
   answer ended (its turn's `turn_finished` by the lamp's clock, not a playback
   interval's retirement, which a wait sound or a gap between sentences also
@@ -149,28 +149,28 @@ These you can run on their own:
 ## The work records ROW (#7930 part 1)
 
 `work-records-row.py LABEL --tasks-bin LAMP_TASKS --voice-bin LAMP_VOICE --clips DIR`, one command,
-about 15 minutes, put back in under 5. Does lamp-tasks keep a piece of work's status up to date while
+about 15 minutes, put back in under 5. Does pai-tasks keep a piece of work's status up to date while
 the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.md` "Work records" and
 "The voice asks about its work")? Only work started by `start_agent_task`/`confirm_agent_task` (kind
 `task`) keeps a record; makes, skill runs and hard asks are out of this kit. Each leg writes a verdict file under
 `$PLAYED_OUT/scenarios/work-records-LABEL/` (`L0.json` … `putback.json`, `verdict.txt`, `run.log`).
 
-- **L0, setup.** Reads the installed builds and asks lamp-tasks for its lamp target's engine. Not
+- **L0, setup.** Reads the installed builds and asks pai-tasks for its lamp target's engine. Not
   OpenClaw: refused with nothing staged (choose OpenClaw in the app, then run again). Stages both binaries (SHA-256 checked on the lamp, the installed ones
-  kept beside a state file in `/var/tmp/work-records-7930`), restarts only lamp-tasks and lamp-voice,
-  and waits until lamp-tasks answers with its lamp target on OpenClaw. A state file left by an earlier
+  kept beside a state file in `/var/tmp/work-records-7930`), restarts only pai-tasks and pai-voice,
+  and waits until pai-tasks answers with its lamp target on OpenClaw. A state file left by an earlier
   run is put back first (as below, round-aware) and the run goes on; when that put-back fails, it stops
   with nothing staged and the state kept.
 - **A lamp-update round** (its `current` links moved since L0, or its journal says `switched to build`
-  or `installed /opt/lampOS/`; its routine "OpenClaw may be installed now" is not one) is looked for before each leg and when a record can't be read: the legs stop.
+  or `installed /opt/pai/`; its routine "OpenClaw may be installed now" is not one) is looked for before each leg and when a record can't be read: the legs stop.
   lamp-update is never stopped or touched.
-- **L1, a task, no voice.** First waits up to 60 s for `request.sock` and the kept session (lamp-tasks'
+- **L1, a task, no voice.** First waits up to 60 s for `request.sock` and the kept session (pai-tasks'
   journal `kept session … idle|working`); no socket is a clear FAIL. Then the voice's own ops: `status` and `prepare` on `request.sock`, `confirm`
   on `voice.sock`. Then `{"op":"work","id":…}` every 2 s, up to 4 minutes. PASS: at least two states,
   `tools` above 0 and rising, `step` set, and `done` with an answer.
-- **`step` only with the steps switch** (c0a4-16): lamp-tasks reads tool calls into a record's `step`
-  only with `LAMP_TASKS_STEPS=on`, which is off in the product, so `step` stays null there. The kit reads
-  lamp-tasks' environment once (logged `LAMP_TASKS_STEPS=on|off`). On, L1, L4 and HW require the step as
+- **`step` only with the steps switch** (c0a4-16): pai-tasks reads tool calls into a record's `step`
+  only with `PAI_TASKS_STEPS=on`, which is off in the product, so `step` stays null there. The kit reads
+  pai-tasks' environment once (logged `PAI_TASKS_STEPS=on|off`). On, L1, L4 and HW require the step as
   above. Off, they require its state, a tool counted and its session instead (L1: `session_filled` in
   place of `step_set`; L4: `record_has_id_state_tools_session` in place of `record_has_id_state_step`;
   HW: the same check on the record as the how was heard), and the reply naming a state.
@@ -184,7 +184,7 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
   quarter" or "three quarters"; or three of its longer words), the reply naming the state (the answer
   told counts), and the record's id, state and step; the record's answer is kept. A `conflict` on the
   hand-over's prepare or confirm (another task moved the store's revision) is read again and asked again,
-  up to four times. Every lamp-voice line naming a request in each turn is kept in `L4.json`
+  up to four times. Every pai-voice line naming a request in each turn is kept in `L4.json`
   (`journal_by_request`: the read-back, a yes taken in code, the calls).
 - **L4s** (`--l4-spoken`, its own leg, never blocking): the old spoken flow, ask, yes 25 s later (after
   the lamp's read-back), then how; scored as L4 plus the hand-over call.
@@ -221,8 +221,8 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
   STOPPED` in `verdict.txt`). A signal during the put-back is held, so it always runs to its end.
 - **Put-back**, always, and alone with `--put-back`: the installed binaries back (checked against the
   SHA-256 read before), the drop-in removed, L0's ask helper (`/tmp/work-records-ask.py`) removed, both
-  units restarted, read twice (the helper gone in each), logged. A lamp-voice
-  hard-asks drop-in an older kit run left (`lamp-voice.service.d/zz-7930-row-hard-asks.conf`, under
+  units restarted, read twice (the helper gone in each), logged. A pai-voice
+  hard-asks drop-in an older kit run left (`pai-voice.service.d/zz-7930-row-hard-asks.conf`, under
   `/run` or `/etc`) is removed too, and both places are checked in its reads; with no state file, such a
   leftover is still removed and the units restarted. After a round,
   nothing is copied over the files the units now run: our build is taken out of the old release folder
@@ -233,7 +233,7 @@ lamp's credential read as root into curl and never printed) and checks each one'
 none is silent, has over 0.3 s of quiet before its first word or a pause over 0.4 s inside; each clip's
 pauses are trimmed to 200 ms first (`--trim DIR` alone), so "Hey Lamp" is never heard as a line of
 its own. `--check DIR` checks only. The dry run, no lamp: `work-records-test.sh`, against
-`work-records-stand-in.py` (a stand-in lamp-tasks with its sockets, units and journal under a temp
+`work-records-stand-in.py` (a stand-in pai-tasks with its sockets, units and journal under a temp
 folder; `WORK_SSH` and `WORK_ROOT` point the kit at it, never set for a lamp).
 
 ## The desk kit
@@ -245,10 +245,10 @@ side talk. About 7 minutes a scene, TRIALS scenes an arm (default 2).
 ```sh
 export LAMP_HOST=<your lamp's address>
 # On a shared lamp (<lamp> = lamp-52e6, lamp-75c9), under its lease; the kit takes none itself:
-ARMS="off:LAMP_X=off on:LAMP_X=on,LAMP_Y=500" BASE="LAMP_SPOKEN_TO=on" \
+ARMS="off:PAI_X=off on:PAI_X=on,PAI_Y=500" BASE="PAI_SPOKEN_TO=on" \
   os/tools/lamp-lock.sh <lamp> run <holder> <session> "desk kit d1500" -- \
   os/tools/played/desk-kit.sh d1500
-ARMS="off:LAMP_X=off" os/tools/played/desk-kit.sh --dry [SCENARIO ...]
+ARMS="off:PAI_X=off" os/tools/played/desk-kit.sh --dry [SCENARIO ...]
 ```
 
 - **Where the Mac is.** Put the Mac about 1 m from the lamp, where a
@@ -285,11 +285,11 @@ ARMS="off:LAMP_X=off" os/tools/played/desk-kit.sh --dry [SCENARIO ...]
   the colleague with no clips, rate 185, 16-bit 16 kHz), so they are the
   same on every Mac. `DESK_KIT_TAR=none` uses `DESK_KIT_AMI` and this
   Mac's `say` instead.
-- **Each arm** is `NAME:ENV=v,ENV=v`, put on lamp-voice with `BASE` through
+- **Each arm** is `NAME:ENV=v,ENV=v`, put on pai-voice with `BASE` through
   a `/run` drop-in (`zz-desk-kit.conf`), the voice restarted and its
   environment checked before anything is played; `VOICE_BIN` runs another
-  lamp-voice for the run. It refuses to start when any `/run` drop-in is
-  on lamp-voice (`zz-desk-kit.conf` included: another run's, or one left
+  pai-voice for the run. It refuses to start when any `/run` drop-in is
+  on pai-voice (`zz-desk-kit.conf` included: another run's, or one left
   behind, to be removed by hand) or its face is already shown, and stops
   on an HTTP 429 from the relay in the voice's journal since that arm
   began (by the lamp's clock, so not an earlier arm's or run's). On any
@@ -419,7 +419,7 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 - ssh to the lamp with a key, no password: the kit runs ssh with
   BatchMode, so ssh to the lamp once by hand first to accept its host key.
   The lamp's user needs `sudo -n` (the kit reads the voice's sessions under
-  `/var/lib/lampOS` and puts the speaker's volume back).
+  `/var/lib/pai` and puts the speaker's volume back).
 - The lamp's voice running.
 
 ## Settings
@@ -438,7 +438,7 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 | `NIGHT_LEVEL` | `-20` | The loudness in LUFS night.py plays every clip at (one gain, -1 dBTP ceiling), or `off` for the raw WAVs. |
 
 All ssh goes through `lamp_ssh`, which you can also use yourself:
-`lamp_ssh 'systemctl is-active lamp-voice' </dev/null`.
+`lamp_ssh 'systemctl is-active pai-voice' </dev/null`.
 
 ## Running it
 

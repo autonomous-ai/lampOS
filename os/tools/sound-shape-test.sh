@@ -23,7 +23,7 @@ for i in $(seq 0 599); do
   t=$((t + 20000))
 done >"$T/on.sound"
 "$SHAPE" "$T/on.sound" >"$T/out" 2>&1; status=$?
-check "it reads lamp-bus tap's lines, past their header" '[[ $status == 0 ]] && grep -q "^pieces 600, with sound 500, piece 20 ms$" "$T/out"'
+check "it reads pai-bus tap's lines, past their header" '[[ $status == 0 ]] && grep -q "^pieces 600, with sound 500, piece 20 ms$" "$T/out"'
 check "the levels' percentiles over pieces with sound" 'grep -q "^level p10 0.70 p25 0.70 p50 0.80 p75 0.80 p90 1.00 p99 1.00$" "$T/out"'
 check "the rises, as a ratio and as a step, fewer at x1.5 than at +0.10" 'line=$(grep "^pieces over the recent level:" "$T/out") && x=$(sed -E "s/.*x1.5 ([0-9]+),.*/\1/" <<<"$line") && a=$(sed -E "s/.*\+0.10 ([0-9]+),.*/\1/" <<<"$line") && (( x < a ))'
 check "how far ahead each piece was said, and how many 300 ms or more" 'grep -q "^said ahead (ms): p10 100 p50 100 p90 400; 300 ms or more 60 of 600$" "$T/out"'

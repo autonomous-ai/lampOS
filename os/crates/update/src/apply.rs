@@ -1877,18 +1877,35 @@ mod tests {
     /// before; any other is the lamp's own.
     #[test]
     fn unrecorded_tmpfiles_an_install_shipped_are_the_builds_and_others_the_lamps() {
-        for (there, written) in [
-            (ORIGINAL_TMPFILES, true),
-            ("d /run/mine 0755 root root -\n", false),
+        let current = "/etc/tmpfiles.d/pai.conf";
+        assert_eq!(crate::install::TMPFILES_PATH, current);
+        for (path, shipped, other) in [
+            (TMPFILES, ORIGINAL_TMPFILES, current),
+            (current, crate::install::TMPFILES, TMPFILES),
         ] {
-            let mut lamp = Lamp::new();
-            lamp.installed(&[]);
-            lamp.write(TMPFILES, there);
-            let new = "d /run/new 0755 root root -\n";
-            let envelope = lamp.envelope(2, vec![Setting::new(TMPFILES, new)]);
-            lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
-            let expected = if written { new } else { there };
-            assert_eq!(lamp.read(TMPFILES).as_deref(), Some(expected), "{there:?}");
+            for (there, written) in [(shipped, true), ("d /run/mine 0755 root root -\n", false)] {
+                let mut lamp = Lamp::new();
+                lamp.installed(&[]);
+                lamp.write(path, there);
+                lamp.write(other, "other generation");
+                let new = "d /run/new 0755 root root -\n";
+                let settings = vec![Setting::new(path, new)];
+                let envelope = if path == current {
+                    lamp.product_envelope(2, settings, Vec::new())
+                } else {
+                    lamp.envelope(2, settings)
+                };
+                lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
+                let expected = if written { new } else { there };
+                assert_eq!(lamp.read(path).as_deref(), Some(expected), "{path}");
+                assert_eq!(lamp.read(other).as_deref(), Some("other generation"));
+                let calls = usize::from(written);
+                assert_eq!(lamp.tmpfiles, vec![path; calls]);
+                lamp.run(Op::Back, 2, None).unwrap();
+                assert_eq!(lamp.read(path).as_deref(), Some(there), "{path}");
+                assert_eq!(lamp.read(other).as_deref(), Some("other generation"));
+                assert_eq!(lamp.tmpfiles, vec![path; 2 * calls]);
+            }
         }
     }
 
@@ -2333,9 +2350,18 @@ mod tests {
             ));
         }
         let envelope = lamp.product_envelope(2, Vec::new(), image);
+        let check_speaker = |commands: &[String]| {
+            let starts: Vec<_> = commands
+                .iter()
+                .filter_map(|cmd| cmd.strip_prefix("systemctl start "))
+                .collect();
+            assert_eq!(starts, ["pai-cmedia-speaker.service"]);
+        };
         lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
+        check_speaker(&lamp.commands);
+        let applied = lamp.commands.len();
         lamp.run(Op::Back, 2, None).unwrap();
-        assert!(!lamp.commands.is_empty());
+        check_speaker(&lamp.commands[applied..]);
         for command in &lamp.commands {
             assert!(!command.contains("journald"), "{command}");
             let parts: Vec<&str> = command.split(' ').collect();

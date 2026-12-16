@@ -799,10 +799,7 @@ fn a_plain_agent_on_the_one_path_reads_its_runs_token_once() {
     assert!(!again.status.success());
     assert!(String::from_utf8_lossy(&again.stderr).contains("eng: no token for run run-1"));
     // Not a run's folder: no token, no `--net`, whatever the caller says.
-    let out = lamp.run(
-        &[(TOKEN_ENV, "given"), ("PAI_NS_NET", "run")],
-        &lamp.path(),
-    );
+    let out = lamp.run(&[(TOKEN_ENV, "given"), ("PAI_NS_NET", "run")], &lamp.path());
     assert!(out.status.success(), "{out:?}");
     assert!(!lamp.read("argv").unwrap().contains("--net"));
     let env = lamp.read("env").unwrap();

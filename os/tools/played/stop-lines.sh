@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The lamp check for #4710's fixed lines on the second route: a stop always gets "Okay, I'll stop there."
-# (LAMP_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
-# words gets "Um, excuse me, did anyone say something?" (LAMP_CUT_IN_WORDLESS_ASKS). Run from the played kit:
+# (PAI_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
+# words gets "Um, excuse me, did anyone say something?" (PAI_CUT_IN_WORDLESS_ASKS). Run from the played kit:
 #
 #   LAMP_HOST=<lamp> os/tools/played/stop-lines.sh LABEL [ROUNDS]
 #
@@ -24,7 +24,7 @@
 # - What passes: over, over-name and after each fire their condition and play; wordless either fires and plays, or the
 #   yield resumed and the story went on (no 0-word request left the lamp quiet).
 #
-# STOP_LINES_ENV, optional: space-separated NAME=VALUE pairs for pai-voice (for example LAMP_CUT_IN_WORDLESS_ASKS=on),
+# STOP_LINES_ENV, optional: space-separated NAME=VALUE pairs for pai-voice (for example PAI_CUT_IN_WORDLESS_ASKS=on),
 # put on through a /run drop-in (zz-stop-lines-check.conf) and the voice restarted; on any exit the drop-in is removed
 # and the voice restarted without it. Without it nothing on the lamp is changed: it measures the voice as it runs.
 #

@@ -134,10 +134,7 @@ fn open_dir(dir: &Path) -> Result<OwnedFd, String> {
         return Err(format!("runs folder {}: not a folder", dir.display()));
     }
     if stat.st_uid != rustix::process::geteuid().as_raw() {
-        return Err(format!(
-            "runs folder {}: not pai-tasks' own",
-            dir.display()
-        ));
+        return Err(format!("runs folder {}: not pai-tasks' own", dir.display()));
     }
     if stat.st_mode as u32 & 0o077 != 0 {
         return Err(format!("runs folder {}: open to others", dir.display()));

@@ -3912,8 +3912,7 @@ mod tests {
     #[test]
     #[ignore = "writes a thread fixture: run by hand with PAI_VOICE_THREAD_FIXTURE set"]
     fn write_a_thread_fixture() {
-        let target =
-            pai_env::var_os("PAI_VOICE_THREAD_FIXTURE").expect("PAI_VOICE_THREAD_FIXTURE");
+        let target = pai_env::var_os("PAI_VOICE_THREAD_FIXTURE").expect("PAI_VOICE_THREAD_FIXTURE");
         let start = Instant::now() + Duration::from_secs(3_600);
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         // 21 Oct 2026, 02:40 UTC.
@@ -4009,14 +4008,10 @@ mod tests {
         assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
         std::fs::remove_dir_all(&directory).unwrap();
         // And its flag.
-        let flags: Vec<String> = [
-            FILE_FLAG,
-            "/run/pai-voice/thread.json",
-            "--camera-context",
-        ]
-        .iter()
-        .map(|flag| (*flag).to_owned())
-        .collect();
+        let flags: Vec<String> = [FILE_FLAG, "/run/pai-voice/thread.json", "--camera-context"]
+            .iter()
+            .map(|flag| (*flag).to_owned())
+            .collect();
         let (file, rest) = take_file(&flags).unwrap();
         assert_eq!(
             file,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for mic2-voice-table.sh with no lamp and no model: ssh runs the
-# lamp's commands here, with a stand-in lamp-bus that records a fixture, and
+# lamp's commands here, with a stand-in pai-bus that records a fixture, and
 # a stand-in same_voice_pairs that prints what it was asked.
 # Run: os/tools/mic2-voice-table-test.sh
 set -uo pipefail
@@ -34,7 +34,7 @@ cat >"$T/lamp/bin/date" <<'EOF'
 perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'
 EOF
 # The recorder: two whole lines, then one cut short, then it waits.
-cat >"$T/lamp/bin/lamp-bus" <<EOF
+cat >"$T/lamp/bin/pai-bus" <<EOF
 #!/usr/bin/env bash
 [[ \$1 == record && \$3 == mic2/audio ]] || exit 9
 echo "\$*" >"$T/lamp-bus-args"
@@ -130,7 +130,7 @@ check "a failed round is still scored" "[[ $code -eq 0 && \$(grep -c '^pairs' '$
 check "and its folder is gone" "[[ \$(left) -eq 0 ]] && untouched"
 
 # Nothing recorded: it stops before playing.
-cat >"$T/lamp/bin/lamp-bus" <<'EOF'
+cat >"$T/lamp/bin/pai-bus" <<'EOF'
 #!/usr/bin/env bash
 echo "no permission on mic2/audio" >&2
 exit 1

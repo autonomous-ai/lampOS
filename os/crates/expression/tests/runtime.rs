@@ -1188,9 +1188,7 @@ mod sleep_name {
         assert!(status.success(), "journal fixture failed: {lines}");
         assert_eq!(
             lines.lines().collect::<Vec<_>>(),
-            [
-                "pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"
-            ]
+            ["pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"]
         );
     }
 }

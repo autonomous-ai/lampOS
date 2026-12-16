@@ -2069,8 +2069,7 @@ fn own_keys_are_checked_before_the_marker_and_never_fail_setup() {
 #[test]
 #[ignore = "writes setup's reports answer as a fixture: run by hand with PAI_SETUP_REPORTS_FIXTURE set"]
 fn write_a_reports_answer_fixture() {
-    let target =
-        std::env::var_os("PAI_SETUP_REPORTS_FIXTURE").expect("PAI_SETUP_REPORTS_FIXTURE");
+    let target = std::env::var_os("PAI_SETUP_REPORTS_FIXTURE").expect("PAI_SETUP_REPORTS_FIXTURE");
     // 21 Oct 2026, 02:40 UTC.
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_792_550_400);
     // As `serve`'s `reports` writes it.

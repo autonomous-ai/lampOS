@@ -2357,10 +2357,7 @@ mod tests {
                 .join(CONFIG_FILE),
         )
         .unwrap();
-        assert!(
-            config.contains("key_env: \"PAI_HERMES_TOKEN\""),
-            "{config}"
-        );
+        assert!(config.contains("key_env: \"PAI_HERMES_TOKEN\""), "{config}");
         assert!(config.contains("127.0.0.1:7741"), "{config}");
         // Hermes's prepared runtime (#6643, c0a4): its dependency record
         // and its store, each a link to the lasting home's own, which the
@@ -3189,8 +3186,7 @@ mod tests {
         assert!(source.contains(&format!("pub const NS: &str = {NS:?};")));
         assert!(source.contains(&format!("pub const HOME_ENV: &str = {HOME_ENV:?};")));
         assert!(
-            WRAPPER_HOME_LINE
-                .contains("/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home")
+            WRAPPER_HOME_LINE.contains("/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home")
         );
         // The namespace shows control.sock alone and never names admin.sock.
         let tasks_edits = source

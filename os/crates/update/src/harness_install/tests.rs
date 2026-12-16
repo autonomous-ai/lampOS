@@ -258,8 +258,9 @@ fn the_switch_on_installs_harness_when_missing_and_never_starts_its_daemon() {
     assert!(installer.starts_with("runuser -u pai -- env HOME=/var/lib/pai-tasks"));
     assert!(!installer.contains("HARNESS_METADATA_URL"), "{installer}");
     assert!(
-        log.iter().any(|line| line
-            == "ln -sfn /var/lib/pai-tasks/.local/bin/harness /usr/local/bin/harness")
+        log.iter()
+            .any(|line| line
+                == "ln -sfn /var/lib/pai-tasks/.local/bin/harness /usr/local/bin/harness")
     );
     assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
     for never in ["service install", "harness start", "enable-linger"] {

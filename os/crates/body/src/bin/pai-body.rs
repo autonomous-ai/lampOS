@@ -993,8 +993,7 @@ fn holder_may(
     caller.is_some_and(|caller| {
         caller.uid == 0
             || Some(caller.uid) == extra
-            || (Some(caller.uid) == lampos
-                && caller.unit.as_deref() == Some("pai-control.service"))
+            || (Some(caller.uid) == lampos && caller.unit.as_deref() == Some("pai-control.service"))
     })
 }
 
@@ -2638,9 +2637,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .transpose()?;
     // What Expression asks of the head, if the unit says so. Looked at
     // each step and never waited for (docs/expression.md).
-    let mut expression = pai_body::expression_in::ExpressionIn::from_environment(|why| {
-        eprintln!("pai-body: {why}")
-    });
+    let mut expression =
+        pai_body::expression_in::ExpressionIn::from_environment(|why| eprintln!("pai-body: {why}"));
     // The lamp's name, heard, if it is to turn to a call.
     let mut name = if arguments.look_at_name {
         match pai_bus::Bus::from_environment().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
@@ -3167,10 +3165,7 @@ mod tests {
     fn every_path_is_explicit_and_nothing_else_is_accepted() {
         let value = parse(args(&FULL)).unwrap().unwrap();
         assert_eq!(value.unit_id.as_str(), "lamp-test");
-        assert_eq!(
-            value.mood_socket,
-            PathBuf::from("/run/pai-body/mood.sock")
-        );
+        assert_eq!(value.mood_socket, PathBuf::from("/run/pai-body/mood.sock"));
         assert_eq!(value.home, None);
         let with = |home: &'static str| parse(args(&[&FULL[..], &["--home", home]].concat()));
         assert_eq!(
@@ -4385,12 +4380,7 @@ mod tests {
             &["--gaze", "342,200"],
             &["--gaze-reach", "300,100"],
             &["--gaze-socket", "gaze.sock", "--gaze", "342,200"],
-            &[
-                "--gaze-socket",
-                "/run/pai-body/gaze.sock",
-                "--gaze",
-                "342",
-            ],
+            &["--gaze-socket", "/run/pai-body/gaze.sock", "--gaze", "342"],
             &[
                 "--gaze-socket",
                 "/run/pai-body/gaze.sock",

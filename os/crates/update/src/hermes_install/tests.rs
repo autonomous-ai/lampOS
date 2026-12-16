@@ -814,10 +814,7 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
     let tmpfiles = fs::read_to_string(product.join("pai.conf")).unwrap();
     for line in tmpfiles.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        if words.len() >= 5
-            && !line.starts_with('#')
-            && (words[3] == "pai" || words[4] == "pai")
-        {
+        if words.len() >= 5 && !line.starts_with('#') && (words[3] == "pai" || words[4] == "pai") {
             folders.push(words[1].to_owned());
         }
     }
@@ -2720,12 +2717,7 @@ fn the_made_scripts_switch_is_on_in_the_product() {
     let setting = format!("{name}=");
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     // Every unit whose part reads it.
-    for unit in [
-        "pai-skills",
-        "pai-skills-manage@",
-        "pai-voice",
-        "pai-cloud",
-    ] {
+    for unit in ["pai-skills", "pai-skills-manage@", "pai-voice", "pai-cloud"] {
         let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
         let lines = text.lines().filter(|line| *line == switch).count();
         assert_eq!(lines, 1, "{unit}");

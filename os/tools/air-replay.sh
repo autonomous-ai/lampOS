@@ -14,34 +14,34 @@
 # trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Dusty air is on in the product
 # since #9608, with V1's numbers: a dusty-air found on is left on.
 #
-# The live sensor. lamp-air says the room's own air/state every 5 s, and a replay beside it would not show the
+# The live sensor. pai-air says the room's own air/state every 5 s, and a replay beside it would not show the
 # trace: the two interleave, each real reading enters the 3 minutes Smoky air's rise looks back over, and any
-# replayed level 100 above the room's then counts as a sudden rise, a slow climb too. So for the replay lamp-air is
+# replayed level 100 above the room's then counts as a sudden rise, a slow climb too. So for the replay pai-air is
 # stopped (`systemctl stop`, as trials.sh pauses it for its smoky and dusty rows; "with it stopped the lamp runs on
 # as before", docs/air.md) and started again at the end. On a lamp where no air/state reading comes in 12 s (no
 # sensor) nothing is stopped. Every air/state message of the window is recorded with its source, and a reading from
 # anything but the replay makes the verdict VOID.
 #
 # What it changes, and nothing else:
-#   1. lamp-air.service is stopped for the replay, if it is saying readings, and started again.
+#   1. pai-air.service is stopped for the replay, if it is saying readings, and started again.
 #   2. Each of smoky-air and dusty-air found installed off (`enabled = false` above its skill.toml, lamp-update's
 #      install::PRODUCT_SKILLS_OFF) is turned on the way a trial is meant to (docs/air.md, "Smoky air and Dusty air
-#      on a trial lamp"): that one line taken out of the installed file, which the running lamp-skills reads again
+#      on a trial lamp"): that one line taken out of the installed file, which the running pai-skills reads again
 #      within 2 s. Its numbers are not touched: a lamp whose [trigger] is not the one the traces were shaped for is
-#      refused. One found on is left on. lamp-skills is never restarted.
+#      refused. One found on is left on. pai-skills is never restarted.
 #   3. air/state carries the trace for the window, so everything that reads it sees the trace: the app's air
 #      readout shows its figures. Its CO2 is "not known", so Stuffy air neither starts nor ends a spell on it.
 #   4. If the skill runs, the lamp says its line aloud once, lifts its head a little and breathes amber.
 # Put back, after a pass, a failure, Ctrl-C or a dropped ssh: each skill.toml copied back from its
-# set-aside and read back the same (SHA-256, owner, group, mode, modification time), `lamp-skills list` showing it
-# as found, lamp-air active and its own reading on the bus again, the topic's declaration as found. The whole kit
+# set-aside and read back the same (SHA-256, owner, group, mode, modification time), `pai-skills list` showing it
+# as found, pai-air active and its own reading on the bus again, the topic's declaration as found. The whole kit
 # runs as root from one sudo at its start, so the put-back never has to ask for a password. A power cut or kill -9
 # is the one thing it cannot catch: the set-aside is on disk (/var/tmp/air-replay.aside), a new run refuses while
 # it is there, and `--put-back` finishes the job (it also ends a replay still going). A skill.toml that something
 # else changed meanwhile (an update) is never written over: it is left, said, and the exit is 4.
 #
-# It reads no settings, keys or names: of the journal only lamp-skills' own lines about these two skills are read
-# and kept. It never reboots, never restarts lamp-skills, and touches no file but the two skill.toml, its
+# It reads no settings, keys or names: of the journal only pai-skills' own lines about these two skills are read
+# and kept. It never reboots, never restarts pai-skills, and touches no file but the two skill.toml, its
 # set-aside and its own temp folder (/tmp/air-replay.XXXXXX: the recording of air/state and voice/state, the
 # replay file, the journal lines and the verdict; kept for the builder to copy off, gone at a reboot).
 #
@@ -54,21 +54,21 @@
 #   AIR_REPLAY_SLOT_S  the slot in seconds (900)
 #   AIR_REPLAY_TMP     where its temp folder goes (/tmp)
 #   AIR_REPLAY_ASIDE   its set-aside (/var/tmp/air-replay.aside)
-#   LAMP_BUS_BIN       lamp-bus (on PATH, else /usr/local/bin/lamp-bus)
+#   LAMP_BUS_BIN       pai-bus (on PATH, else /usr/local/bin/pai-bus)
 set -u
 # A dropped ssh closes the output: a line that cannot be printed must not end the put-back.
 trap '' PIPE
 
 ME=air-replay.sh
 SLOT=${AIR_REPLAY_SLOT_S:-900}
-# Setting up and putting back, beside the trace's own length: the 12 s listen, the pause, the reload, lamp-air's
+# Setting up and putting back, beside the trace's own length: the 12 s listen, the pause, the reload, pai-air's
 # first reading after its start.
 OVERHEAD=150
 TMP_BASE=${AIR_REPLAY_TMP:-/tmp}
 ASIDE=${AIR_REPLAY_ASIDE:-/var/tmp/air-replay.aside}
-BUS=${LAMP_BUS_BIN:-$(command -v lamp-bus 2>/dev/null || echo /usr/local/bin/lamp-bus)}
-SKILLS_UNIT=lamp-skills.service
-AIR_UNIT=lamp-air.service
+BUS=${LAMP_BUS_BIN:-$(command -v pai-bus 2>/dev/null || echo /usr/local/bin/pai-bus)}
+SKILLS_UNIT=pai-skills.service
+AIR_UNIT=pai-air.service
 SKILLS="smoky-air dusty-air"
 # Smoky air says nothing for this long after a run: its 30 m cooldown, and a margin.
 MASK_MIN=45
@@ -175,20 +175,20 @@ check_lamp() {
     if [ "$(systemctl is-active "$SKILLS_UNIT" 2>/dev/null)" = active ]; then
       ok "$SKILLS_UNIT is active"
     else
-      no "$SKILLS_UNIT is not active: there is no lamp-skills to judge"
+      no "$SKILLS_UNIT is not active: there is no pai-skills to judge"
     fi
   fi
-  if [ -x "$BUS" ]; then ok "lamp-bus is $BUS"; else no "no lamp-bus at $BUS"; fi
+  if [ -x "$BUS" ]; then ok "pai-bus is $BUS"; else no "no pai-bus at $BUS"; fi
   if [ "$(id -u)" != 0 ] && [ -n "$SUDO" ] && ! command -v "${SUDO%% *}" >/dev/null 2>&1; then
     no "not root, and no $SUDO to become it"
   fi
 }
 
-# --- The running lamp-skills: its folder, its program, its bus. --------------------------------------------------
+# --- The running pai-skills: its folder, its program, its bus. --------------------------------------------------
 exec_argv() { systemctl show "$1" -p ExecStart --value 2>/dev/null | sed -n 's/.*argv\[\]=\([^;]*\) ;.*/\1/p' | head -1; }
 arg_of() { exec_argv "$1" | tr ' ' '\n' | grep -A1 -xF -- "$2" | sed -n 2p; }
 bus() { "$BUS" --root "$BUS_ROOT" "$@"; }
-# How lamp-skills itself reads a skill's folder: on, off, or why not.
+# How pai-skills itself reads a skill's folder: on, off, or why not.
 listed() { # SKILL
   local row
   row=$("$SKILLS_BIN" list --dir "$SKILLS_DIR" 2>/dev/null | awk -v name="$1" '$1 == name')
@@ -199,14 +199,14 @@ listed() { # SKILL
     *) echo on ;;
   esac
 }
-# lamp-skills' own journal lines about the two skills since EPOCH, each with its unix time first. Nothing else of
+# pai-skills' own journal lines about the two skills since EPOCH, each with its unix time first. Nothing else of
 # the journal is read out.
 journal_since() { # EPOCH
   journalctl -u "$SKILLS_UNIT" --since "@$1" -o short-unix --no-pager -q 2>/dev/null |
-    grep -E 'lamp-skills: (smoky-air|dusty-air) (Triggered|Asked|Answered|Done):|lamp-skills: not loaded: .*(smoky-air|dusty-air)'
+    grep -E 'pai-skills: (smoky-air|dusty-air) (Triggered|Asked|Answered|Done):|pai-skills: not loaded: .*(smoky-air|dusty-air)'
 }
-# How many times lamp-skills has loaded its skills since EPOCH (the count only: the line names every skill).
-loads_since() { journalctl -u "$SKILLS_UNIT" --since "@$1" -o cat --no-pager -q 2>/dev/null | grep -c '^lamp-skills: loaded '; }
+# How many times pai-skills has loaded its skills since EPOCH (the count only: the line names every skill).
+loads_since() { journalctl -u "$SKILLS_UNIT" --since "@$1" -o cat --no-pager -q 2>/dev/null | grep -c '^pai-skills: loaded '; }
 # Who publishes air/state now: "NAME PID" a line.
 air_publishers() { bus info air/state 2>/dev/null | sed -n 's/^publisher \([^ ]*\) pid=\([0-9]*\) .*/\1 \2/p'; }
 air_declared() { bus info air/state 2>/dev/null | sed -n 's/^declaration //p'; }
@@ -219,9 +219,9 @@ check_as_root() {
   SKILLS_DIR=$(arg_of "$SKILLS_UNIT" --dir)
   SKILLS_BIN=$(exec_argv "$SKILLS_UNIT" | cut -d' ' -f1)
   BUS_ROOT=$(arg_of "$SKILLS_UNIT" --bus-root)
-  BUS_ROOT=${BUS_ROOT:-/run/lampos-bus}
+  BUS_ROOT=${BUS_ROOT:-/run/pai-bus}
   if [ -n "$SKILLS_DIR" ] && [ -d "$SKILLS_DIR" ] && [ -x "$SKILLS_BIN" ]; then
-    ok "lamp-skills runs $SKILLS_BIN on $SKILLS_DIR, bus $BUS_ROOT"
+    ok "pai-skills runs $SKILLS_BIN on $SKILLS_DIR, bus $BUS_ROOT"
   else
     no "$SKILLS_UNIT's command line names no --dir that is a folder, or no program"
     return
@@ -243,7 +243,7 @@ check_as_root() {
     fi
     if found_off "$file"; then state=off; else state=on; fi
     if [ "$(listed "$skill")" != "$state" ]; then
-      no "$skill: its file reads as $state but lamp-skills list says $(listed "$skill"): not a state this kit knows"
+      no "$skill: its file reads as $state but pai-skills list says $(listed "$skill"): not a state this kit knows"
       continue
     fi
     ok "$skill: installed $state, with the numbers the traces were shaped for$([ "$state" = on ] && echo " (found on: left on)")"
@@ -253,19 +253,19 @@ check_as_root() {
     if [ "$ran" -gt 0 ]; then
       no "Smoky air ran on this lamp in the last $MASK_MIN minutes: once a spell and its 30 m cooldown would keep it silent whatever the trace. Come back later"
     else
-      ok "the journal of lamp-skills can be read, and Smoky air has not run in the last $MASK_MIN minutes"
+      ok "the journal of pai-skills can be read, and Smoky air has not run in the last $MASK_MIN minutes"
     fi
   else
     no "the journal of $SKILLS_UNIT cannot be read"
   fi
-  if bus topics >/dev/null 2>&1; then ok "the bus at $BUS_ROOT answers"; else no "lamp-bus cannot read the bus at $BUS_ROOT"; return; fi
+  if bus topics >/dev/null 2>&1; then ok "the bus at $BUS_ROOT answers"; else no "pai-bus cannot read the bus at $BUS_ROOT"; return; fi
   [ "$(systemctl is-active "$AIR_UNIT" 2>/dev/null)" = active ] && AIR_ACTIVE=yes
   say "       listening 12 s for the room's own air/state…"
   if bus hz air/state --seconds 12 >/dev/null 2>&1; then LIVE=yes; fi
   if [ "$LIVE" = yes ] && [ "$AIR_ACTIVE" = yes ]; then
     got=$(air_publishers | awk '$1 != "air"' | tr '\n' ' ')
     if [ -n "$got" ]; then
-      no "air/state has a publisher that is not lamp-air's ($got): this kit pauses only $AIR_UNIT"
+      no "air/state has a publisher that is not pai-air's ($got): this kit pauses only $AIR_UNIT"
     else
       ok "the sensor is live: $AIR_UNIT says air/state, and is paused for the replay"
     fi
@@ -308,7 +308,7 @@ put_back() {
       continue
     fi
     if [ "$(sha_of "$file")" = "$sha" ] && [ "$(stat_of "$file")" = "$st" ] && [ "$(listed "$skill")" = "$found" ]; then
-      say "put back: $skill is $found again: $file read back the same (sha256 ${sha:0:12}, $st), lamp-skills list says $found"
+      say "put back: $skill is $found again: $file read back the same (sha256 ${sha:0:12}, $st), pai-skills list says $found"
     else
       say "PUT BACK FAILED: $file is not as found (sha256 $(sha_of "$file") against $sha, $(stat_of "$file") against $st, list says $(listed "$skill"))"
       failed=1
@@ -378,7 +378,7 @@ if [ "$MODE" = putback ]; then
   SKILLS_DIR=$(arg_of "$SKILLS_UNIT" --dir)
   SKILLS_BIN=$(exec_argv "$SKILLS_UNIT" | cut -d' ' -f1)
   BUS_ROOT=$(arg_of "$SKILLS_UNIT" --bus-root)
-  BUS_ROOT=${BUS_ROOT:-/run/lampos-bus}
+  BUS_ROOT=${BUS_ROOT:-/run/pai-bus}
   if [ ! -e "$ASIDE" ]; then say "$ME: no set-aside in $ASIDE: nothing to put back"; exit 0; fi
   if [ ! -f "$ASIDE/state" ]; then
     # The state is written before the first change: without it the run was cut off with nothing changed.
@@ -424,13 +424,13 @@ trap 'put_back' EXIT
 trap 'say "$ME: stopped"; exit 5' INT TERM HUP
 fail() { say "$ME: FAILED: $*"; exit 4; }
 
-# 1. The recording, from before anything changes: air/state and voice/state, as lamp-bus record writes them.
+# 1. The recording, from before anything changes: air/state and voice/state, as pai-bus record writes them.
 mkdir "$OUT/rec"
 "$BUS" --root "$BUS_ROOT" record "$OUT/rec" air/state voice/state --seconds $((LENGTH + 2 * OVERHEAD)) >"$OUT/record.log" 2>&1 &
 RECORD_PID=$!
 i=0
 while [ ! -e "$OUT/rec/air_state.jsonl" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
-[ -e "$OUT/rec/air_state.jsonl" ] || fail "lamp-bus record did not start: $(head -3 "$OUT/record.log")"
+[ -e "$OUT/rec/air_state.jsonl" ] || fail "pai-bus record did not start: $(head -3 "$OUT/record.log")"
 sleep 1
 # The topic declared for the replay exactly as this lamp declares it (the recording's own first line), so the
 # replay changes no declaration; on a lamp where nobody has declared it, the replay declares nothing either.
@@ -457,28 +457,28 @@ while IFS='|' read -r skill file found _ _ _; do
   cp "$ASIDE/$skill.trial" "$file" || fail "$file could not be written"
   CHANGED=$((CHANGED + 1))
   if ! found_off "$file" && [ "$(listed "$skill")" = on ]; then
-    say "$skill: on for the trial ('enabled = false' taken out of $file; lamp-skills list says on)"
+    say "$skill: on for the trial ('enabled = false' taken out of $file; pai-skills list says on)"
   else
-    fail "$skill is not on after the change (lamp-skills list says $(listed "$skill"))"
+    fail "$skill is not on after the change (pai-skills list says $(listed "$skill"))"
   fi
 done <"$ASIDE/skills"
 if [ $CHANGED -gt 0 ]; then
   i=0
   while [ "$(loads_since "$EDITED")" -lt 1 ] && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
-  [ "$(loads_since "$EDITED")" -ge 1 ] || fail "the running lamp-skills did not load the change in 15 s"
-  say "the running lamp-skills has loaded them"
+  [ "$(loads_since "$EDITED")" -ge 1 ] || fail "the running pai-skills did not load the change in 15 s"
+  say "the running pai-skills has loaded them"
 fi
-# A rise begins again at a load: the replay starts after the last of them (lamp-skills looks every 2 s, and may
+# A rise begins again at a load: the replay starts after the last of them (pai-skills looks every 2 s, and may
 # take the two files in two looks), so the trace's first 3 minutes are the rise's own.
 sleep 5
 
-# 4. The replay, in real time, by lamp-bus replay.
+# 4. The replay, in real time, by pai-bus replay.
 BOOT=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 {
   [ -z "$DECLARATION" ] || printf '%s\n' "$DECLARATION"
   i=0
   while [ $i -lt ${#AT[@]} ]; do
-    printf '{"header":{"topic":"air/state","kind":"latest","enc":"json","type":"lamp_msgs/AirState","source":"replay","boot":"%s","seq":%d,"at_us":%d,"at_unix_ms":0},"payload_b64":"%s"}\n' \
+    printf '{"header":{"topic":"air/state","kind":"latest","enc":"json","type":"pai_msgs/AirState","source":"replay","boot":"%s","seq":%d,"at_us":%d,"at_unix_ms":0},"payload_b64":"%s"}\n' \
       "$BOOT" $((i + 1)) $((AT[i] * 1000000)) "$(printf '%s' "${AIR[i]}" | base64 | tr -d '\n')"
     i=$((i + 1))
   done
@@ -517,13 +517,13 @@ put_back
 # 6. The verdict, from the journal and the recording.
 {
   say "VERDICT $NAME (replayed $(date -d "@$START" +%Y-%m-%dT%H:%M:%S 2>/dev/null || echo "@$START") to +$((END - START)) s)"
-  say "  the replay: $(tail -1 "$OUT/replay.log")$([ $REPLAY_STATUS = 0 ] || echo " (lamp-bus replay exit $REPLAY_STATUS)")"
+  say "  the replay: $(tail -1 "$OUT/replay.log")$([ $REPLAY_STATUS = 0 ] || echo " (pai-bus replay exit $REPLAY_STATUS)")"
   COUNTS=$(sed -n 's/.*"source":"\([^"]*\)".*"at_unix_ms":\([0-9]*\).*/\1 \2/p' "$OUT/rec/air_state.jsonl" |
     awk -v from="$START" -v to="$END" '$2 >= from * 1000 && $2 <= (to + 1) * 1000 { if ($1 == "replay") ours++; else other++ } END { printf "%d %d", ours, other }')
   FROM_REPLAY=${COUNTS% *}
   FROM_OTHER=${COUNTS#* }
   say "  recorded in the window: $FROM_REPLAY air/state readings from the replay of ${#AT[@]} sent, $FROM_OTHER from anything else"
-  say "  lamp-skills loaded its skills $LOADS time(s) during the replay"
+  say "  pai-skills loaded its skills $LOADS time(s) during the replay"
   VALID=yes
   [ "$REPLAY_STATUS" = 0 ] && [ "$FROM_REPLAY" = "${#AT[@]}" ] && [ "$FROM_OTHER" = 0 ] && [ "$LOADS" = 0 ] || VALID=no
   for skill in $SKILLS; do
@@ -534,8 +534,8 @@ put_back
       cooking-spike:dusty-air) expect=none ;;
       *) expect=unknown ;;
     esac
-    at=$(grep "lamp-skills: $skill Triggered:" "$OUT/journal.txt" | sed 's/^\([0-9]*\).*/\1/' | head -1)
-    runs=$(grep -c "lamp-skills: $skill Triggered:" "$OUT/journal.txt")
+    at=$(grep "pai-skills: $skill Triggered:" "$OUT/journal.txt" | sed 's/^\([0-9]*\).*/\1/' | head -1)
+    runs=$(grep -c "pai-skills: $skill Triggered:" "$OUT/journal.txt")
     if [ "$runs" = 0 ]; then
       got="nothing"
       [ "$expect" = none ] && same="as the tests" || same="NOT as the tests ($expect s)"
@@ -553,7 +553,7 @@ put_back
     fi
     [ "$expect" = unknown ] && same="the tests say nothing of this trace"
     say "  $skill: $got: $same"
-    grep "lamp-skills: $skill " "$OUT/journal.txt" | sed 's/^[^ ]* [^ ]* [^ ]* /      /'
+    grep "pai-skills: $skill " "$OUT/journal.txt" | sed 's/^[^ ]* [^ ]* [^ ]* /      /'
   done
   [ "$NAME" = cooking-spike ] && say "  A run of Smoky air on this trace is the one line its design allows for a pan (SKILL.md: frying may set it off, once)."
   if [ "$VALID" = yes ]; then
@@ -566,7 +566,7 @@ cat "$OUT/verdict.txt"
 # The builder's to copy off without sudo: nothing in it but the two topics and the two skills' own lines.
 [ -z "${SUDO_USER:-}" ] || chown -R "$SUDO_USER" "$OUT" 2>/dev/null
 say "$ME: the recording, the journal lines and the verdict are in $OUT (copy them off; /tmp goes at a reboot)"
-say "$ME: Smoky air's own cooldown runs on in lamp-skills for 30 minutes after a run; with the skill off again it holds nothing back. Another replay on this lamp: after $MASK_MIN minutes."
+say "$ME: Smoky air's own cooldown runs on in pai-skills for 30 minutes after a run; with the skill off again it holds nothing back. Another replay on this lamp: after $MASK_MIN minutes."
 [ "${PUT_BACK_FAILED:-no}" = yes ] && exit 4
 [ "$VALID" = yes ] || exit 1
 exit 0

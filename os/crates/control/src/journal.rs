@@ -274,9 +274,7 @@ pub fn went(op: &Op) -> &'static str {
         Op::CameraStream { .. } => "the eyes, by camera/image",
         Op::MicrophoneStream { .. } => "the ears, by mic1/audio",
         Op::Pose { .. } => "the NPU, by pai-npu's npu.sock",
-        Op::ServiceRead { .. } | Op::ServiceWrite { .. } => {
-            "pai-services, by its tools' call.sock"
-        }
+        Op::ServiceRead { .. } | Op::ServiceWrite { .. } => "pai-services, by its tools' call.sock",
         Op::SpeakerStream { .. } => "the voice, by speaker/audio",
         _ => "the door",
     }

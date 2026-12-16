@@ -350,9 +350,9 @@ pub fn cancel_run(
                 .and_then(|answer| stopped_of(answer, elapsed_ms));
             match (&answer, &stopped) {
                 (_, Some((stopped, ms))) => eprintln!("{}", stopped_run_line(stopped, *ms)),
-                (Some(_), None) => eprintln!(
-                    "pai-voice: {why}: pai-skills had no run of {skill} to stop (#8475)"
-                ),
+                (Some(_), None) => {
+                    eprintln!("pai-voice: {why}: pai-skills had no run of {skill} to stop (#8475)")
+                }
                 (None, None) => eprintln!(
                     "pai-voice: {why}: pai-skills didn't answer the stop of {skill}'s run (#8475)"
                 ),

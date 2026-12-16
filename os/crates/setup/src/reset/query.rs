@@ -379,11 +379,7 @@ mod tests {
             marker,
             journal: root.0.join("journal"),
             wipe: vec![data.clone()],
-            stop: vec![
-                "/bin/systemctl".into(),
-                "stop".into(),
-                "pai.target".into(),
-            ],
+            stop: vec!["/bin/systemctl".into(), "stop".into(), "pai.target".into()],
             reboot: vec!["/bin/systemctl".into(), "reboot".into()],
             detach: vec![],
         };

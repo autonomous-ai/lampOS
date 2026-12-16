@@ -1981,9 +1981,7 @@ pub fn agent_manager_unit(passwd: &str) -> Option<String> {
 fn agent_manager(effects: &mut impl Effects) -> Option<String> {
     let unit = effects.agent_manager();
     if unit.is_none() {
-        eprintln!(
-            "pai-setup: reset: no user {AGENT_USER} in {PASSWD}; its manager is not stopped"
-        );
+        eprintln!("pai-setup: reset: no user {AGENT_USER} in {PASSWD}; its manager is not stopped");
     }
     unit
 }
@@ -2219,9 +2217,7 @@ fn start_in_place(
             steps.push(Step::Started);
         }
         Err(error) => {
-            eprintln!(
-                "pai-setup: reset: setup could not be started in place ({error}); rebooting"
-            );
+            eprintln!("pai-setup: reset: setup could not be started in place ({error}); rebooting");
             reboot(plan, effects, steps);
         }
     }

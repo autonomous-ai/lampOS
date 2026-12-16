@@ -46,7 +46,7 @@ cat >"$T/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$CALLS"
 case "$1" in
-  cat) printf '# /etc/systemd/system/%s\n[Service]\nExecStart=/opt/lampOS/%s/current/%s --own-flag%s\n' "$2" "${2%.service}" "${2%.service}" "${OWN_EXTRA:-}" ;;
+  cat) printf '# /etc/systemd/system/%s\n[Service]\nExecStart=/opt/pai/%s/current/%s --own-flag%s\n' "$2" "${2%.service}" "${2%.service}" "${OWN_EXTRA:-}" ;;
   is-active) echo "${MOOD_WAS:-inactive}"; [ "${MOOD_WAS:-inactive}" = active ] ;;
 esac
 SH
@@ -58,23 +58,23 @@ chmod +x "$T/bin/systemctl" "$T/bin/systemd-run"
 for model in ferplus mesh blend; do : >"$T/models/$model.onnx"; done
 env_on() {
   CALLS="$T/calls" PATH="$T/bin:$PATH" DROPINS="$T/dropins" DIR="$T/run" SEEMS_LOG="$T/seems.log" \
-    FERPLUS="$T/models/ferplus.onnx" MESH="$T/models/mesh.onnx" BLEND="$T/models/blend.onnx" BUS=/bin/lamp-bus "$@"
+    FERPLUS="$T/models/ferplus.onnx" MESH="$T/models/mesh.onnx" BLEND="$T/models/blend.onnx" BUS=/bin/pai-bus "$@"
 }
 env_on "$SCRIPT" on 2>/dev/null
 code=$?
 check "refuse a live session before touching units" '[ "$code" = 2 ] && [ ! -e "$T/calls" ]'
-mkdir -p "$T/run" "$T/dropins/lamp-eyes.service.d"
-: >"$T/dropins/lamp-eyes.service.d/zz-seems-session.conf"
+mkdir -p "$T/run" "$T/dropins/pai-eyes.service.d"
+: >"$T/dropins/pai-eyes.service.d/zz-seems-session.conf"
 : >"$T/seems.log"
 env_on "$SCRIPT" off 2>/dev/null
 check "off: no drop-in, no log, no folder left" \
   '[ -z "$(ls -A "$T/dropins")" ] && [ ! -e "$T/seems.log" ] && [ ! -e "$T/run" ]'
-check "off: Mood stopped, as it was" 'tail -2 "$T/calls" | grep -qx "stop lamp-mood.service"'
+check "off: Mood stopped, as it was" 'tail -2 "$T/calls" | grep -qx "stop pai-mood.service"'
 : >"$T/calls"
 mkdir -p "$T/run"
 echo active >"$T/run/mood-was"
 env_on env MOOD_WAS=active "$SCRIPT" off 2>/dev/null
-check "off: Mood running again, as it was" 'tail -1 "$T/calls" | grep -qx "restart lamp-mood.service"'
+check "off: Mood running again, as it was" 'tail -1 "$T/calls" | grep -qx "restart pai-mood.service"'
 # An archived session recorded without FER+.
 mkdir -p "$T/run"
 : >"$T/run/no-fer-plus"

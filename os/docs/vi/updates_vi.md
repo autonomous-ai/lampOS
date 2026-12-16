@@ -190,6 +190,8 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
+
 Dịch vụ `lamp-update-apply.service` giữ nguyên quyền đã phát hành. Sau
 khi chuyển, `pai-settings-stage.service` chạy cùng chương trình và giao
 thức nhưng được ghi `/var/lib/pai` thay cho `/var/lib/lampOS`. Cả hai

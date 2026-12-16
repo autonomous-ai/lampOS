@@ -371,10 +371,7 @@ mod tests {
         }
         assert!(!reader_may(None, lampos));
         assert!(writer_may(Some(&named(0, "pai-voice.service")), lampos));
-        assert!(writer_may(
-            Some(&named(1_001, "pai-tasks.service")),
-            lampos
-        ));
+        assert!(writer_may(Some(&named(1_001, "pai-tasks.service")), lampos));
         for other in [
             named(1_001, "pai-voice.service"),
             named(1_001, "pai-control.service"),

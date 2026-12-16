@@ -3763,9 +3763,7 @@ fn tool_call(
         .map(|(skill, looked, _)| (skill.clone(), *looked));
     let args = match searching {
         Some((_, looked, Err(give_up))) => {
-            eprintln!(
-                "pai-skills: {name} with {args} not run: its search took its {looked} looks"
-            );
+            eprintln!("pai-skills: {name} with {args} not run: its search took its {looked} looks");
             return refuse(&give_up);
         }
         Some((_, _, Ok(look))) => look,
@@ -4119,10 +4117,7 @@ fn keep_tools(
     }
     listen(dir, asks.clone(), audio.clone(), bus.clone())?;
     write_tools(dir, engine);
-    eprintln!(
-        "pai-skills: {} had no call.sock: made again",
-        dir.display()
-    );
+    eprintln!("pai-skills: {} had no call.sock: made again", dir.display());
     Ok(())
 }
 
@@ -7032,9 +7027,7 @@ fn cancel_run(voice: bool, skill: Option<&str>, socket: Option<&Path>) -> serde_
     // ([`pai_skills::task::stop_asked_for`], SubDarren's P2 on #8535).
     pai_skills::task::mark_stop_asked(skill, unix_ms());
     let Some(socket) = socket else {
-        eprintln!(
-            "pai-skills: a stop asked: no pai-tasks hand-over on this lamp (--tasks-socket)"
-        );
+        eprintln!("pai-skills: a stop asked: no pai-tasks hand-over on this lamp (--tasks-socket)");
         return nothing;
     };
     let asked = || -> io::Result<String> {
@@ -7922,10 +7915,9 @@ mod tests {
                     let text = text.replace("\\\n", " ");
                     for flag in ["--push-dir", "--dev-dir"] {
                         assert!(
-                            !text
-                                .lines()
-                                .any(|line| line.contains("pai-skills asked")
-                                    && line.contains(flag)),
+                            !text.lines().any(
+                                |line| line.contains("pai-skills asked") && line.contains(flag)
+                            ),
                             "{} passes {flag} to the manage helper",
                             path.display()
                         );

@@ -208,13 +208,8 @@ impl Bridge {
             )?;
             services.push(Endpoint { op, server });
         }
-        let run = action::Server::bind_private(
-            bus,
-            "tasks/run",
-            "pai_msgs/TasksRun",
-            "tasks",
-            &allowed,
-        )?;
+        let run =
+            action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
         Ok(Self {
             services,
             run,

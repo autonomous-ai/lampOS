@@ -1581,11 +1581,7 @@ mod implementation {
                 "/system.slice/pai-voice.service",
             );
             fs::remove_file(unknown.join("exe")).unwrap();
-            symlink(
-                "/opt/pai/releases/x/lamp-other-voice",
-                unknown.join("exe"),
-            )
-            .unwrap();
+            symlink("/opt/pai/releases/x/lamp-other-voice", unknown.join("exe")).unwrap();
             assert!(
                 scan_processes(
                     &tree.0.join("proc"),

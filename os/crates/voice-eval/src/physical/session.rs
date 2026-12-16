@@ -2146,10 +2146,7 @@ mod runtime_flag_tests {
                 "--runtime-env",
                 "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
             ),
-            (
-                "--runtime-env",
-                "PAI_SECOND_SPEECH_MODEL=eleven_flash_v2_5",
-            ),
+            ("--runtime-env", "PAI_SECOND_SPEECH_MODEL=eleven_flash_v2_5"),
         ] {
             assert!(flags.take(flag, value).unwrap());
         }

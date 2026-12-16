@@ -496,9 +496,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         (Some(bus), Some(_)) => match bus.subscribe(pai_msgs::BodyGesture::TOPIC, "control") {
             Ok(subscriber) => Some(subscriber),
             Err(error) => {
-                eprintln!(
-                    "pai-control: no motion done, since body/gesture can't be read: {error}"
-                );
+                eprintln!("pai-control: no motion done, since body/gesture can't be read: {error}");
                 None
             }
         },

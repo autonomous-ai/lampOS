@@ -1517,15 +1517,11 @@ async fn socket_audio(socket: &mut Socket) -> Result<Option<Vec<u8>>> {
                     match socket_error(text.as_str()) {
                         // The dialogue sessions all held: no audio comes.
                         Some(said) if said.starts_with(TOO_MANY) => {
-                            eprintln!(
-                                "pai-voice second: the speech socket's service said: {said}"
-                            );
+                            eprintln!("pai-voice second: the speech socket's service said: {said}");
                             return Err(Error::Protocol(TOO_MANY));
                         }
                         Some(said) => {
-                            eprintln!(
-                                "pai-voice second: the speech socket's service said: {said}"
-                            );
+                            eprintln!("pai-voice second: the speech socket's service said: {said}");
                             continue;
                         }
                         None => return Err(Error::Protocol("speech socket answer")),

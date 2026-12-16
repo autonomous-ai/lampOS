@@ -135,7 +135,12 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus), shown by the owner's dev monitor only.
-pub const NEVER_READ: [&str; 4] = ["tasks/step", "voice/decision", "robot/did", "voice/exchange"];
+pub const NEVER_READ: [&str; 4] = [
+    "tasks/step",
+    "voice/decision",
+    "robot/did",
+    "voice/exchange",
+];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
 /// ([`breaks`]): words heard, the lamp's name heard, a new push on the
@@ -9571,9 +9576,7 @@ impl Engine {
             // apart, never in a burst; the mark never holds the retry of
             // the member that set it, which waits only [`UNHEARD_RETRY_US`].
             if self.give_back(skill, !held) {
-                eprintln!(
-                    "pai-skills: {skill}'s line was never heard: its cooldown is given back"
-                );
+                eprintln!("pai-skills: {skill}'s line was never heard: its cooldown is given back");
                 if held {
                     self.unheard_until
                         .insert(skill.to_owned(), now_us + UNHEARD_RETRY_US);

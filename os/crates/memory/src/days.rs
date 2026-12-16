@@ -453,9 +453,7 @@ fn private_file(path: &Path) -> Result<()> {
 impl Drop for Days {
     fn drop(&mut self) {
         if let Err(error) = self.write_used() {
-            eprintln!(
-                "pai-memory: the marks of use were not written as the store closed: {error}"
-            );
+            eprintln!("pai-memory: the marks of use were not written as the store closed: {error}");
         }
     }
 }

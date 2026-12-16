@@ -2422,8 +2422,9 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     assert_eq!(own.consent, std::path::Path::new(pai_msgs::consent::FOLDER));
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
     assert!(
-        unit.lines().any(|line| line.starts_with("ReadWritePaths=")
-            && line.contains(" -/var/lib/pai/consent"))
+        unit.lines()
+            .any(|line| line.starts_with("ReadWritePaths=")
+                && line.contains(" -/var/lib/pai/consent"))
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -2520,9 +2521,11 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
         std::path::Path::new(pai_msgs::privacy_light::PATH)
     );
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
-    assert!(unit.lines().any(
-        |line| line.starts_with("ReadWritePaths=") && line.contains(" -/var/lib/pai/light")
-    ));
+    assert!(
+        unit.lines().any(
+            |line| line.starts_with("ReadWritePaths=") && line.contains(" -/var/lib/pai/light")
+        )
+    );
     let tmpfiles = include_str!("../../../../deploy/product/pai.conf");
     assert!(
         tmpfiles
@@ -2546,10 +2549,7 @@ fn only_lamp_clouds_own_process_may_ask_the_privacy_light() {
         uid,
         cgroup: cgroup.into(),
     };
-    let cloud = peer(
-        LAMPOS,
-        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
-    );
+    let cloud = peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-cloud.service\n");
     assert!(change::privacy_light_asker_may(Some(&cloud), Some(LAMPOS)));
     assert!(change::privacy_light_asker_may(
         Some(&peer(
@@ -2560,10 +2560,7 @@ fn only_lamp_clouds_own_process_may_ask_the_privacy_light() {
     ));
     let others = [
         // pai-skills, which may ask the turn-off alone.
-        peer(
-            LAMPOS,
-            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
-        ),
+        peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-skills.service\n"),
         // Any other lampos part, the agent's actions among them.
         peer(
             LAMPOS,
@@ -2575,15 +2572,9 @@ fn only_lamp_clouds_own_process_may_ask_the_privacy_light() {
             "0::/user.slice/user-990.slice/user@990.service/app.slice/pai-cloud.service\n",
         ),
         peer(LAMPOS, "0::/system.slice/pai-cloud.service\n"),
-        peer(
-            LAMPOS,
-            "0::/pai.slice/pai-parts.slice/pai-cloud.service2\n",
-        ),
+        peer(LAMPOS, "0::/pai.slice/pai-parts.slice/pai-cloud.service2\n"),
         // pai-cloud's cgroup with another user's uid.
-        peer(
-            0,
-            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
-        ),
+        peer(0, "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"),
         peer(
             LAMPOS + 1,
             "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",

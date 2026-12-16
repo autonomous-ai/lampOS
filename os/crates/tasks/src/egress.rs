@@ -835,9 +835,7 @@ pub fn answer(query: &[u8], policy: &Policy, stream: bool, say: &Say) -> Option<
         return (query.len() >= 12).then(|| coded(query, 12, FORMERR));
     };
     if let Some(why) = refusal(&question, &policy.closed) {
-        say(&format!(
-            "[pai-tasks] egress: refused a name lookup: {why}"
-        ));
+        say(&format!("[pai-tasks] egress: refused a name lookup: {why}"));
         return Some(coded(query, question.end, REFUSED));
     }
     for server in (policy.servers)().into_iter().take(MOST_SERVERS) {

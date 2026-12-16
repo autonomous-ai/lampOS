@@ -174,10 +174,7 @@ mod tests {
         let skill = args("New task t1: hi", TurnKind::SkillTask);
         assert_eq!(
             skill[..2],
-            [
-                "--allowedTools",
-                "Bash(/usr/local/lib/pai/skill-start:*)"
-            ]
+            ["--allowedTools", "Bash(/usr/local/lib/pai/skill-start:*)"]
         );
         assert_eq!(skill[2..], print);
         let make = args("New task t1: hi", TurnKind::Make);

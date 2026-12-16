@@ -149,8 +149,7 @@ pub fn keys_of(answer: &Value) -> Result<RunKeys, String> {
 
 impl Keys for ServicesKeys {
     fn of(&self, skill: &str) -> Result<RunKeys, String> {
-        let unreachable =
-            |error: std::io::Error| format!("pai-services is not reachable: {error}");
+        let unreachable = |error: std::io::Error| format!("pai-services is not reachable: {error}");
         let mut stream = UnixStream::connect(&self.socket).map_err(unreachable)?;
         stream
             .set_read_timeout(Some(self.wait))

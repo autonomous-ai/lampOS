@@ -327,9 +327,7 @@ impl MicOut {
         match Bus::from_environment().and_then(|bus| Self::on(&bus, microphone)) {
             Ok(out) => Some(out),
             Err(error) => {
-                eprintln!(
-                    "pai-voice: the microphone's sound is not published on the bus: {error}"
-                );
+                eprintln!("pai-voice: the microphone's sound is not published on the bus: {error}");
                 None
             }
         }

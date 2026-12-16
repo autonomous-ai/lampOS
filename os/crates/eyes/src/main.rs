@@ -1697,8 +1697,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let request_line = line.strip_suffix(b"\n").unwrap_or(&line);
                 if let Ok(request) = pai_msgs::required_face::decode_request(request_line) {
                     let caller = pai_ipc::caller::of_stream(&stream);
-                    if !pai_ipc::caller::is_unit_as(caller.as_ref(), Some(0), "pai-voice.service")
-                    {
+                    if !pai_ipc::caller::is_unit_as(caller.as_ref(), Some(0), "pai-voice.service") {
                         answer_required(
                             &mut stream,
                             pai_eyes::required_face::runtime::unavailable_request(
@@ -3490,10 +3489,7 @@ mod tests {
                 topology: "3-1.1.4".into()
             })
         );
-        assert_eq!(
-            value.body_socket,
-            PathBuf::from("/run/pai-body/gaze.sock")
-        );
+        assert_eq!(value.body_socket, PathBuf::from("/run/pai-body/gaze.sock"));
         assert!(parse(args(&["--help"])).unwrap().is_none());
         // #1670: visits are counted only when asked for, and only where
         // faces are recognised.

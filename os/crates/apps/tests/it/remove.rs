@@ -277,10 +277,7 @@ fn a_unit_that_is_already_gone_is_done_not_an_error() {
     // 5 is systemctl's "not loaded" for a stop; a reset of the failed state and a clean say it with exit 1 and
     // their own words (systemd 255, 0c89, 20 Nov): either is the unit being gone, however it is worded.
     for verb in [Verb::Stop, Verb::ResetFailed, Verb::Clean] {
-        assert_eq!(
-            judge_status(verb, "pai-app@x.service", Some(5), ""),
-            Ok(())
-        );
+        assert_eq!(judge_status(verb, "pai-app@x.service", Some(5), ""), Ok(()));
         for said in [
             "Failed to reset failed state of unit pai-app@x.service: Unit pai-app@x.service not loaded.",
             "Failed to add reference to unit pai-app@x.service: Unit pai-app@x.service not found.",

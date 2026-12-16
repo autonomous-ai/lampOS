@@ -7034,9 +7034,7 @@ pub fn answer(
         );
     }
     if !heard {
-        eprintln!(
-            "pai-voice: a skill wasn't made: no one asked for it aloud in this turn (#5985)"
-        );
+        eprintln!("pai-voice: a skill wasn't made: no one asked for it aloud in this turn (#5985)");
         return serde_json::json!({ "error": NOT_ASKED_ALOUD });
     }
     // The undo of a skill on the lamp turned on in place of a make (#7747,

@@ -470,7 +470,7 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
             .lines()
             .filter(|line| !line.starts_with('#'))
             .collect::<Vec<_>>(),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
 
     // Users, the tmpfiles, enabled; never started, and setup's marker never written.
@@ -7771,7 +7771,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
     // A wrong /etc/timezone, a zone the lamp's zone data lacks, never
     // replaces a good file: schedule would not start on it (the reviewer).
@@ -7781,7 +7781,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=Asia/Ho_Chi_Minh", "LAMP_UTC_OFFSET_MINUTES=420"]
+        ["PAI_ZONE=Asia/Ho_Chi_Minh", "PAI_UTC_OFFSET_MINUTES=420"]
     );
     assert!(
         lamp.said.iter().any(|line| line.contains(
@@ -7796,7 +7796,7 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     lamp.install().unwrap();
     assert_eq!(
         zone_lines(&lamp),
-        ["LAMP_ZONE=America/New_York", "LAMP_UTC_OFFSET_MINUTES=0"]
+        ["PAI_ZONE=America/New_York", "PAI_UTC_OFFSET_MINUTES=0"]
     );
     assert!(
         lamp.said
@@ -7807,19 +7807,23 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     );
     // Once it names the saved zone, the file is the lamp's: kept as it is.
     let kept = "# by hand\nLAMP_ZONE=America/New_York\nLAMP_UTC_OFFSET_MINUTES=-240\n";
-    fs::write(lamp.on("/etc/pai/zone.env"), kept).unwrap();
-    lamp.said.clear();
-    lamp.install().unwrap();
-    assert_eq!(
-        fs::read_to_string(lamp.on("/etc/pai/zone.env")).unwrap(),
-        kept
-    );
-    assert!(
-        !lamp
-            .said
-            .iter()
-            .any(|line| line.contains("follows the zone"))
-    );
+    let renamed = kept.replace("LAMP_", "PAI_");
+    let mixed = format!("{renamed}LAMP_ZONE=UTC\n");
+    for kept in [kept, renamed.as_str(), mixed.as_str()] {
+        fs::write(lamp.on("/etc/pai/zone.env"), kept).unwrap();
+        lamp.said.clear();
+        lamp.install().unwrap();
+        assert_eq!(
+            fs::read_to_string(lamp.on("/etc/pai/zone.env")).unwrap(),
+            kept
+        );
+        assert!(
+            !lamp
+                .said
+                .iter()
+                .any(|line| line.contains("follows the zone"))
+        );
+    }
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice

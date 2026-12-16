@@ -436,8 +436,7 @@ mod tests {
 
     #[test]
     fn the_lamp_is_ready_when_every_part_it_carries_runs() {
-        let (_dir, release) =
-            release(&["pai-voice.service", "pai-body.service", "pai.target"]);
+        let (_dir, release) = release(&["pai-voice.service", "pai-body.service", "pai.target"]);
         let mut systemd = Fake {
             running: vec!["pai-voice.service"],
             ..Fake::default()

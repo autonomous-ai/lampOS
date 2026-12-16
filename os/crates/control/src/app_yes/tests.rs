@@ -183,9 +183,7 @@ fn the_peer_is_known_by_its_cgroup() {
     );
     // The boot start's unit, exactly: its own peer, never the helper's.
     assert_eq!(
-        peer_of_cgroup(&line(
-            "/pai.slice/pai-parts.slice/pai-apps-start.service"
-        )),
+        peer_of_cgroup(&line("/pai.slice/pai-parts.slice/pai-apps-start.service")),
         Peer::Resume
     );
     for other in [

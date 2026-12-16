@@ -26,11 +26,7 @@ impl Operation {
         match self {
             Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
             Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE]),
-            Self::Forget => (
-                "memory/forget",
-                "pai_msgs/Forget",
-                &[VOICE, CLOUD, CONTROL],
-            ),
+            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
         }
     }
 

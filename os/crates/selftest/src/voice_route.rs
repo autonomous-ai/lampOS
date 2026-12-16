@@ -395,10 +395,7 @@ mod tests {
             "[Service]\nEnvironment=\"PAI_SECOND_KEY_TERMS=Hanoi,Da Nang\" PAI_VOICE_ROUTE=gemini\nLoadCredential=\nLoadCredential=gemini.key:/k\n".into(),
         ]);
         assert_eq!(read.route.as_deref(), Some("gemini"));
-        assert_eq!(
-            read.second.as_deref(),
-            Some("/etc/pai/voice/second.json")
-        );
+        assert_eq!(read.second.as_deref(), Some("/etc/pai/voice/second.json"));
         assert_eq!(read.credentials, [("gemini.key".into(), "/k".into())]);
         assert!(!read.second_route());
         assert!(unit(PRODUCT).second_route());
@@ -418,9 +415,8 @@ mod tests {
         let none = judged(&product, &[(RELAY_KEY, Looked::Ok)], Ok(config));
         assert_eq!(none.verdict, Verdict::Fail);
         assert!(
-            none.reason.contains(
-                "the second route's configuration /etc/pai/voice/second.json is missing"
-            ),
+            none.reason
+                .contains("the second route's configuration /etc/pai/voice/second.json is missing"),
             "{none:?}"
         );
         // No key: named.
@@ -486,9 +482,11 @@ mod tests {
             Err(true),
         );
         assert_eq!(result.verdict, Verdict::Fail);
-        assert!(result.reason.contains(
-            "the unit's credential deepseek.key /etc/pai/voice/deepseek.key is missing"
-        ));
+        assert!(
+            result.reason.contains(
+                "the unit's credential deepseek.key /etc/pai/voice/deepseek.key is missing"
+            )
+        );
         assert!(result.reason.contains("the configuration is root's"));
     }
 
@@ -536,11 +534,7 @@ mod tests {
     fn live_is_not_fitted_and_a_second_route_without_its_configuration_fails() {
         let live = judged(&unit("Environment=PAI_BUS=on\n"), &[], Ok("{}"));
         assert_eq!(live.verdict, Verdict::NotFitted);
-        let bare = judged(
-            &unit("Environment=PAI_VOICE_ROUTE=second\n"),
-            &[],
-            Ok("{}"),
-        );
+        let bare = judged(&unit("Environment=PAI_VOICE_ROUTE=second\n"), &[], Ok("{}"));
         assert_eq!(bare.verdict, Verdict::Fail);
         assert!(bare.reason.contains("without PAI_VOICE_SECOND_CONFIG"));
         let unread = judge(None, |_| Looked::Ok, |_| Ok(String::new()));

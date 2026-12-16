@@ -126,10 +126,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
             let publisher = Mutex::new(publisher);
             shared.set_called_sink(Arc::new(move |called: &AppCalled| {
                 if called.check().is_err() {
-                    eprintln!(
-                        "pai-control: app {}: an answer not told, unfit",
-                        called.app
-                    );
+                    eprintln!("pai-control: app {}: an answer not told, unfit", called.app);
                     return;
                 }
                 if let Ok(mut publisher) = publisher.lock()

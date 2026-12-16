@@ -949,10 +949,7 @@ mod tests {
         // The later EnvironmentFile wins: the confirmed poses over the seated.
         assert_eq!(
             settings(BODY, "EnvironmentFile"),
-            [
-                "-/var/lib/pai-body/measured.env",
-                "-/etc/pai/body/lamp.env"
-            ]
+            ["-/var/lib/pai-body/measured.env", "-/etc/pai/body/lamp.env"]
         );
         assert!(settings(BODY, "ExecStart")[0].ends_with(" $BODY_POSES"));
     }

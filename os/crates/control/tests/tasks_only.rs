@@ -68,10 +68,7 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
     } else {
         let _ = std::fs::remove_file(&flag);
     }
-    command
-        .arg("--kit-flag")
-        .arg(flag)
-        .env("PAI_CONTROL", "on");
+    command.arg("--kit-flag").arg(flag).env("PAI_CONTROL", "on");
     command.spawn().unwrap()
 }
 

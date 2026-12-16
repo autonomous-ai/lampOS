@@ -707,9 +707,7 @@ impl SleepOwed {
                     if current.sounded {
                         self.due = Some(request);
                     } else {
-                        eprintln!(
-                            "pai-voice: request {request}: its line never sounded: no sleep"
-                        );
+                        eprintln!("pai-voice: request {request}: its line never sounded: no sleep");
                     }
                 }
                 Some(_) => {}
@@ -8720,9 +8718,7 @@ fn conversation_with_gate_inner(
                         && let Some(reminders) = reminders.as_mut()
                     {
                         reminders.stop_said(request, monotonic_us());
-                        eprintln!(
-                            "pai-voice: request {request} was a stop: a ring it cut is held"
-                        );
+                        eprintln!("pai-voice: request {request} was a stop: a ring it cut is held");
                     }
                 }
                 // The second route's times for the request, recorded with the
@@ -17799,9 +17795,7 @@ fn resynced_after(
             .as_ref()
             .is_some_and(RingChoreographer::holding),
     );
-    eprintln!(
-        "pai-voice: the ring's feedback came late ({error}); its choreography starts afresh"
-    );
+    eprintln!("pai-voice: the ring's feedback came late ({error}); its choreography starts afresh");
     record(
         trace,
         json!({"kind":"ring_resynced","at_us":monotonic_us(),"error":error.to_string()}),

@@ -823,9 +823,7 @@ impl Service {
                         // in whoever publishes it is found on a lamp.
                         let refused = self.counts.refused;
                         if refused <= 5 || refused.is_power_of_two() {
-                            eprintln!(
-                                "pai-expression: refused an input ({refused} so far): {why}"
-                            );
+                            eprintln!("pai-expression: refused an input ({refused} so far): {why}");
                         }
                     }
                 }

@@ -161,10 +161,16 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 "BindReadOnlyPaths=/run/pai-apps\n",
                 "# Older installed helpers use the old variable or the fixed path directly.\n",
                 "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps\n",
-                "Environment=PAI_APP_SOCKET=/run/pai-apps/apps.sock LAMP_APP_SOCKET=/run/pai-apps/apps.sock\n",
             ),
             1,
         ),
+        // #11108 adds one file alias after the private control socket is restored.
+        name if name.contains("-tasks-true-") && name.ends_with("-ns") => {
+            let restore = "if [ -n \"$L\" ]; then mkdir -p \"${L%/*}\" && touch \"$L\" && mount --move \"$S/l\" \"$L\" && ro \"$L\" || fail \"$L not shown\"; fi\n";
+            let alias = "if [ -n \"$L\" ]; then mkdir /run/lampos-control && ln -s \"$L\" /run/lampos-control/control.sock || fail \"legacy control socket\"; fi\n";
+            assert!(text.contains(restore), "{name}: control socket restore missing");
+            text.replacen(restore, &format!("{restore}{alias}"), 1)
+        }
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)

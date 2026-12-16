@@ -843,7 +843,7 @@ class Lamp:
     @classmethod
     async def connect_app(cls, *, path: str | None = None) -> "Lamp":
         """Connect, as an app the owner installed from the Store, to the socket the lamp made for it: `path`, or
-        `PAI_APP_SOCKET` in the environment (the unit sets it), or `/run/pai-apps/apps.sock`. No pairing, key or
+        `PAI_APP_SOCKET` in the environment (the launcher sets it), or `/run/pai-apps/apps.sock`. No pairing, key or
         token: the lamp knows the app by the kernel's word on who connects (its own cgroup), so `hello` is client `c_0`
         and a zero signature, neither read, and the grants are the installed manifest's, never the app's own word.
         `lamp.app` and `lamp.app_version` are the app's name and version, as the lamp says them. No socket is
