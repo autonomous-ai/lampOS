@@ -986,8 +986,9 @@ fn a_run_step_with_no_fence_runs_its_script_unless_a_key_is_there() {
     let place = Place::new();
     let out = place.dir.path().join("out");
     let hand = place.hand(&format!(
-        "printf '%s\\n' \"$PAI_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
-        out.display()
+        "[ \"${legacy}_CONTROL_SOCKET\" = \"$PAI_CONTROL_SOCKET\" ] && [ \"${legacy}_CONTROL_TOKEN\" = \"$PAI_CONTROL_TOKEN\" ] || exit 91\nprintf '%s\\n' \"$PAI_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
+        out.display(),
+        legacy = "LAMP",
     ));
     let mut runner = place.runner(FAILING_UNSHARE);
     runner.unfenced = Some(Unfenced {

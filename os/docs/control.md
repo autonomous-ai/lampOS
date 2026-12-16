@@ -351,6 +351,14 @@ token (default `PAI_CONTROL_TOKEN`, which pai-tasks puts in the run's environmen
 lamps serve it too (`FakeLamp(local=True)` and `mint_token`/`mintToken`, `end_run`/`endRun`), with the refusals above
 (a missing or ended token `no_grant`; `pair`, a token on the TLS door, and a real client id or signature beside the token `bad_request`).
 
+During the transition, both script launchers pass the same socket and one-run token
+under `PAI_CONTROL_SOCKET` and `PAI_CONTROL_TOKEN` and their `LAMP_` aliases.
+The Python helper honors an explicit path first, then the current variable,
+then the legacy variable. An empty current token blocks the old token.
+With no path configured, it checks the current socket before the legacy path
+under `/run/lampos-*`. It never retries a refused grant. The local agent uses
+`PAI_AGENT_SOCKET` with `LAMPOS_AGENT_SOCKET` as its fallback.
+
 **Not the local agent's socket.** The lamp's own local agent (`/run/pai-agent/agent.sock`, no token) is a different
 door for one named user the owner turned on; a skill's script never gets it. The control socket takes no connection
 without a token, and a token carries only the grants the owner said yes to for that skill and that folder's bytes: a

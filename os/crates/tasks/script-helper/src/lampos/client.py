@@ -156,18 +156,18 @@ async def _open(host: str, port: int, pin: str) -> ClientConnection:
 
 # lamp-control's control socket for a skill's run: the same WebSocket door over a unix socket, no TLS, no pairing,
 # let in by a one-run token (docs/control.md, "The control socket"). Not the local agent's socket.
-LOCAL_SOCKET = "/run/lampos-control/control.sock"
+LOCAL_SOCKET = "/run/pai-control/control.sock"
 
 
 # The local agent's socket (docs/control.md, "The local agent"): where a
 # program of the user the owner named, on the lamp itself, reaches the door
-# with no pairing. `LAMPOS_AGENT_SOCKET` names another place.
-AGENT_SOCKET = "/run/lampos-agent/agent.sock"
-AGENT_SOCKET_ENV = "LAMPOS_AGENT_SOCKET"
+# with no pairing. `PAI_AGENT_SOCKET` names another place.
+AGENT_SOCKET = "/run/pai-agent/agent.sock"
+AGENT_SOCKET_ENV = "PAI_AGENT_SOCKET"
 # An installed app's socket (#7415): the lamp gives each Store app one, named by this variable in the app's own
 # environment; the kernel's word on who connects is the trust, so there is no pairing, key or token.
-APP_SOCKET_ENV = "LAMP_APP_SOCKET"
-APP_SOCKET = "/run/lampos-apps/apps.sock"
+APP_SOCKET_ENV = "PAI_APP_SOCKET"
+APP_SOCKET = "/run/pai-apps/apps.sock"
 # What an app's panel takes (lamp-control checks them again).
 PANEL_TITLE_MAX, PANEL_LINES_MAX, PANEL_LINE_MAX = 40, 6, 80
 # How long an app's context line lasts unless it says (`context`): a minute. The lamp judges the line and its time
@@ -175,9 +175,28 @@ PANEL_TITLE_MAX, PANEL_LINES_MAX, PANEL_LINE_MAX = 40, 6, 80
 CONTEXT_FOR_MS = 60_000
 
 
+def _run_token() -> str | None:
+    # A deliberately empty new token must not revive an older grant.
+    return os.environ.get("PAI_CONTROL_TOKEN", os.environ.get("LAMP_CONTROL_TOKEN"))
+
+
+def _socket_path(path: str | None, key: str, legacy: str, default: str) -> str:
+    """Only fall back for a missing default. Never retry a configured peer or a refused grant."""
+    configured = path or os.environ.get(key) or os.environ.get(legacy)
+    if configured:
+        return configured
+    try:
+        os.stat(default)
+    except FileNotFoundError:
+        return default.replace("/run/pai-", "/run/lampos-", 1)
+    except OSError:
+        pass
+    return default
+
+
 def _agent_socket() -> str | None:
     """The agent socket's path if there is one here (a socket file), else None."""
-    path = os.environ.get(AGENT_SOCKET_ENV) or AGENT_SOCKET
+    path = _socket_path(None, AGENT_SOCKET_ENV, "LAMPOS_AGENT_SOCKET", AGENT_SOCKET)
     try:
         return path if stat.S_ISSOCK(os.stat(path).st_mode) else None
     except OSError:
@@ -781,14 +800,14 @@ class Lamp:
     ) -> "Lamp":
         """Connect to a paired lamp (by its id, or the only one paired) and
         say hello. With no pairing and no `host`, inside a skill's run on the
-        lamp (`LAMP_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`:
+        lamp (`PAI_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`:
         the run's own grants, not the local agent's. A pairing, when there is
         one, wins as before."""
         keyring = keyring or Keyring()
         pairing = keyring.pairing(lamp)
         local = None
         if pairing is None and not host:
-            token = (os.environ.get("LAMP_CONTROL_TOKEN") or "").strip()
+            token = (_run_token() or "").strip()
             if token:
                 return await cls.local(token)
         if pairing is None:
@@ -824,12 +843,12 @@ class Lamp:
     @classmethod
     async def connect_app(cls, *, path: str | None = None) -> "Lamp":
         """Connect, as an app the owner installed from the Store, to the socket the lamp made for it: `path`, or
-        `LAMP_APP_SOCKET` in the environment (the unit sets it), or `/run/lampos-apps/apps.sock`. No pairing, key or
+        `PAI_APP_SOCKET` in the environment (the unit sets it), or `/run/pai-apps/apps.sock`. No pairing, key or
         token: the lamp knows the app by the kernel's word on who connects (its own cgroup), so `hello` is client `c_0`
         and a zero signature, neither read, and the grants are the installed manifest's, never the app's own word.
         `lamp.app` and `lamp.app_version` are the app's name and version, as the lamp says them. No socket is
         `no_app_socket`, in words that name the variable."""
-        path = path or os.environ.get(APP_SOCKET_ENV) or APP_SOCKET
+        path = _socket_path(path, APP_SOCKET_ENV, "LAMP_APP_SOCKET", APP_SOCKET)
         try:
             is_socket = stat.S_ISSOCK(os.stat(path).st_mode)
         except OSError:
@@ -858,15 +877,15 @@ class Lamp:
     @classmethod
     async def local(cls, token: str | None = None, *, path: str | None = None) -> "Lamp":
         """Connect to lamp-control's control socket on the lamp itself, as a skill's run: the same door as a paired
-        computer's, over a unix socket, let in by the run's one-run `token` (default: `LAMP_CONTROL_TOKEN` in the
+        computer's, over a unix socket, let in by the run's one-run `token` (default: `PAI_CONTROL_TOKEN` in the
         environment) with exactly the grants the owner's yes for that skill named. `path` defaults to
-        `LAMP_CONTROL_SOCKET`, then `/run/lampos-control/control.sock`. No pairing and no certificate pin: the
+        `PAI_CONTROL_SOCKET`, then `/run/pai-control/control.sock`. No pairing and no certificate pin: the
         socket's owner check and the token are the trust. A missing, wrong or ended token is refused `no_grant`
         in the lamp's words; `lamp.run` is the run the lamp says this is."""
-        token = token or os.environ.get("LAMP_CONTROL_TOKEN")
+        token = token or _run_token()
         if not token:
-            raise BY_CODE["no_grant"]("no token for this run: pass one, or set LAMP_CONTROL_TOKEN")
-        path = path or os.environ.get("LAMP_CONTROL_SOCKET") or LOCAL_SOCKET
+            raise BY_CODE["no_grant"]("no token for this run: pass one, or set PAI_CONTROL_TOKEN (formerly LAMP_CONTROL_TOKEN)")
+        path = _socket_path(path, "PAI_CONTROL_SOCKET", "LAMP_CONTROL_SOCKET", LOCAL_SOCKET)
         ws = await unix_connect(path, uri=f"ws://localhost/v{schema.VERSION}", max_size=1 << 20, ping_interval=KEEPALIVE_S)
         try:
             welcome = await _welcome(ws)

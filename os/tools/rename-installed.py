@@ -178,6 +178,16 @@ class Replay:
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
+        # Keep the compatibility side of these exact pairs on a second pass.
+        if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
+            for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
+                text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
+        if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
+            text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
+                                "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")
+            app = "APP_SOCKET=/run/pai-apps/apps.sock"
+            text = text.replace(f"PAI_{app} PAI_{app}", f"PAI_{app} LAMP_{app}")
+
         if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
             # These switches belong to the unchanged lamp-update service.
             text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
