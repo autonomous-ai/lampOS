@@ -2704,6 +2704,74 @@ fn only_a_skill_that_would_stop_loading_holds_lamp_skills_back() {
     assert_eq!(lamp.calls(), ["reload", "restart lamp-skills.service"]);
 }
 
+fn skill_refusals(json: &str) -> (Lamp, String) {
+    let mut lamp = Lamp::new().with_skills(
+        &skills_with_checks("1", ""),
+        &[
+            ("room-humidity", NEW_SKILL),
+            ("room-temperature", NEW_SKILL),
+            ("smoky-air", NEW_SKILL),
+            ("dance", NEW_SKILL),
+        ],
+    );
+    let binary = format!(
+        "#!/bin/sh\n[ \"$1\" = list ] && [ \"$2\" = --refusals ] && [ \"$3\" = --dir ] || exit 1\necho '{json}'\n"
+    );
+    build_with_skills(&mut lamp, 2, &binary);
+    (lamp, binary)
+}
+
+#[test]
+fn missing_air_skills_are_named_and_the_round_switches() {
+    let (mut lamp, binary) = skill_refusals(
+        r#"{
+        "room-humidity":{"missing_part":"air"},
+        "room-temperature":{"missing_part":"air"},
+        "smoky-air":{"missing_part":"air"}
+    }"#,
+    );
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(lamp.skills_link(), sha(&binary));
+    assert!(
+        lamp.said.iter().any(|line| line.contains(
+            "room-humidity (needs air); room-temperature (needs air); smoky-air (needs air)"
+        )),
+        "{:?}",
+        lamp.said
+    );
+}
+
+#[test]
+fn skill_refusal_words_alone_never_excuse_a_blocker() {
+    let (mut lamp, _) = skill_refusals(r#"{"dance":{"other":"needs air"}}"#);
+    assert!(matches!(lamp.round(), Outcome::Refused(why) if why.contains("dance (needs air)")));
+    assert!(lamp.calls().is_empty());
+}
+
+#[test]
+fn skill_refusals_from_a_legacy_list_still_block_even_for_the_same_words() {
+    let mut lamp = Lamp::new().with_skills(&skills_with_checks("1", ""), &[("dance", NEW_SKILL)]);
+    let checks = skills_with_checks("2", "dance")
+        .replace("voice/heard is not in [permissions] topics", "needs air");
+    build_with_skills(&mut lamp, 2, &checks);
+    assert!(matches!(lamp.round(), Outcome::Refused(why) if why.contains("dance (needs air)")));
+    assert!(lamp.calls().is_empty());
+}
+
+#[test]
+fn mixed_skill_refusals_name_only_the_blockers() {
+    let (mut lamp, _) = skill_refusals(
+        r#"{
+        "room-humidity":{"missing_part":"air"},
+        "dance":{"other":"missing permissions"}
+    }"#,
+    );
+    assert!(matches!(lamp.round(), Outcome::Refused(why)
+        if why.contains("dance (missing permissions)") && !why.contains("room-humidity")));
+    assert!(lamp.calls().is_empty());
+    assert!(!lamp.said.iter().any(|line| line.contains("room-humidity")));
+}
+
 /// Install's product skills folder, as the round names its files.
 const PRODUCT_SKILLS: &str = "var/lib/lampOS/skills";
 

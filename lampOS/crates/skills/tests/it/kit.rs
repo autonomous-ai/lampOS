@@ -321,10 +321,11 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         &needs_air.replace("desk_texts", "air_check"),
     );
     let bus = lamp_bus::Bus::new(lamp.dir.path().join("bus")).unwrap();
-    let cli = || {
+    let cli = |flags: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_BUS_ROOT", bus.root())
             .arg("list")
+            .args(flags)
             .arg("--dir")
             .arg(&lamp.skills)
             .output()
@@ -333,7 +334,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         String::from_utf8(output.stdout).unwrap()
     };
     assert_eq!(listed()["done"][0]["on"], true);
-    assert!(!cli().contains("not loaded"));
+    assert!(!cli(&[]).contains("not loaded"));
     let mut health = bus
         .publisher_declared(
             lamp_msgs::Health::TOPIC,
@@ -361,7 +362,9 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     let result = listed();
     assert_eq!(result["done"][0]["on"], false);
     assert_eq!(result["done"][0]["loads"], "needs air");
-    assert!(cli().contains("not loaded: needs air"));
+    assert!(cli(&[]).contains("not loaded: needs air"));
+    let refusals: serde_json::Value = serde_json::from_str(&cli(&["--refusals"])).unwrap();
+    assert_eq!(refusals["air-check"]["missing_part"], "air");
     // Anything else there is no switch: one another could write, or other words.
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o666)).unwrap();
     assert_eq!(listed(), off);

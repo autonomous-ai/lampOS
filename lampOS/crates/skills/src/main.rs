@@ -54,7 +54,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      lamp-skills environment [--units DIR]\n       \
                      lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
-                     lamp-skills list [--dir DIR]\n       \
+                     lamp-skills list [--refusals] [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
                      [--kit-dir DIR] [--kit-flag FILE]";
@@ -503,10 +503,15 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     // `pack --author`: the signature carries the author's public key, for a
     // package they share (`package::author_signature_for`).
     let mut author = false;
+    let mut refusals = false;
     let mut named = Vec::new();
     let mut given = given.iter();
     while let Some(word) = given.next() {
         let flag = match word.as_str() {
+            "--refusals" if command == "list" => {
+                refusals = true;
+                continue;
+            }
             "--dir" if command != "pack" => &mut dir,
             "--out" if command == "pack" => &mut out,
             "--state-dir" if matches!(command, "asked" | "remove" | "install") => &mut state,
@@ -565,6 +570,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     let done = match (command, named.as_slice()) {
         ("install", [from]) => package::install(&dir, Some(&state), Path::new(from)),
         ("remove", [name]) => package::remove(&dir, Some(&state), name),
+        ("list", []) if refusals => package::refusals(&dir),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
         // answer on the standard output, as systemd hands it a connection
