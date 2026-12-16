@@ -31,4 +31,4 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
-During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text and owner. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.
+During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text, owner and any SELinux label. A different label or any other link attribute stops the switch. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.

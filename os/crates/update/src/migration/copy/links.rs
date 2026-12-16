@@ -72,16 +72,10 @@ impl Walk {
         if before.st_nlink != 1 || before.st_uid == u32::MAX || before.st_gid == u32::MAX {
             return Err(invalid());
         }
-        // Linux link attributes cannot be copied through a regular file
-        // descriptor. Reject them instead of silently dropping metadata.
+        // SELinux can label even a freshly created link. Seal the exact
+        // label and let policy assign it at the destination. Never relabel.
         #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsRawFd;
-            let entry = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
-            if fs::llistxattr(entry, &mut [0u8; 1][..])? != 0 {
-                return Err(invalid());
-            }
-        }
+        let label = link_label(parent, name)?;
         let text = fs::readlinkat(parent, name, Vec::new())?;
         let path = Path::new(OsStr::from_bytes(text.to_bytes()));
         let after = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
@@ -102,6 +96,14 @@ impl Walk {
         self.hash.update(&before.st_uid.to_le_bytes());
         self.hash.update(&before.st_gid.to_le_bytes());
         self.field(text.to_bytes());
+        #[cfg(target_os = "linux")]
+        self.hash.update(&[u8::from(label.is_some())]);
+        #[cfg(target_os = "linux")]
+        if let Some(value) = &label {
+            self.charge(value.len() as u64)?;
+            self.field(b"security.selinux");
+            self.field(value);
+        }
         if let Some((dest, leaf)) = target {
             fs::symlinkat(path, dest, leaf)?;
             fs::chownat(
@@ -111,7 +113,31 @@ impl Walk {
                 Some(Gid::from_raw(before.st_gid)),
                 AtFlags::SYMLINK_NOFOLLOW,
             )?;
+            #[cfg(target_os = "linux")]
+            if link_label(dest, leaf)? != label {
+                return Err(invalid());
+            }
         }
         Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn link_label(parent: &File, name: &OsStr) -> io::Result<Option<Vec<u8>>> {
+    use std::os::fd::AsRawFd;
+    let entry = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
+    // The buffer fits exactly one allowed name. Longer lists fail with
+    // ERANGE. Both operations inspect the link itself, never its target.
+    let mut names = [0u8; b"security.selinux\0".len()];
+    let len = fs::llistxattr(&entry, &mut names[..])?;
+    match &names[..len] {
+        b"" => Ok(None),
+        b"security.selinux\0" => {
+            let mut label = vec![0u8; 65536];
+            let size = fs::lgetxattr(&entry, "security.selinux", label.as_mut_slice())?;
+            label.truncate(size);
+            Ok(Some(label))
+        }
+        _ => Err(invalid()),
     }
 }
