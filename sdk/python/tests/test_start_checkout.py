@@ -10,7 +10,7 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[2]
 START = DEV / "start.sh"
-RELEASE = "https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-"
+RELEASE = "physical-ai-sdk=="
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="start.sh is a Mac and Linux script")
 
 

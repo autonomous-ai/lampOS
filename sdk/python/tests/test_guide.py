@@ -117,11 +117,7 @@ def found_here(monkeypatch: Any) -> None:
     monkeypatch.setattr(cli.socket, "create_connection", create_connection)
 
 
-def test_the_one_install_line_is_the_releases_wheel_from_github():
-    # The owner (3 Dec): no install from the robot's /pip/, nor a branch's archive (some 600 MB a
-    # laptop): the published wheel on GitHub, the one line. A source build's version can
-    # advance before its wheel is published; never point a new developer at a missing release.
-    # Advance this pin with the guide only after that release's install has been verified.
+def test_the_one_install_line_pins_the_pypi_release():
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [
         line.removeprefix("uv ")  # step 1 installs with uv, which fetches its own Python
@@ -129,7 +125,7 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [_version.install_line()]
+    assert lines == [f"pip install {_version.DISTRIBUTION}=={_version.__version__}"]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():
