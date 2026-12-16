@@ -3,7 +3,7 @@
 Treat this directory as the root of a standalone repository. Follow the
 [V2 live interaction scope](docs/architecture.md).
 
-A session that opens with "you are <name>" is a builder's: read [joining.md](docs/joining.md) as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
+A session that opens with "you are <name>" is a builder's: read [joining.md](docs/joining.md) as it is on `origin/main` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## How builders work together
 
@@ -52,7 +52,7 @@ It replaces the three-agent `harness send` route of 12 October.
   list is empty, with what you are doing meanwhile (a read, a test, a doc).
   "Waiting on X" is never the whole of a post.
 - **Lanes.** If a review or a merge is not yours, say whose it is in one line
-  and hand it on. Builders never push to `lamp-voice`: they push their own
+  and hand it on. Builders never push to `main`: they push their own
   branches and open pull requests, and the train bot merges them (see
   "Trains and promotes" below).
 - **Claims.** Every claim names what ran, where, and on which head, and says
@@ -70,7 +70,7 @@ It replaces the three-agent `harness send` route of 12 October.
   lead's agent's yes on its sha256, posted on #3336 with the verdict; a
   builder's own in-house lamp needs none, but its holder still posts the
   slot and does the put-back. See joining.md, "Slots, kits and lamp access".
-- **Trains and promotes.** A pull request reaches `lamp-voice` only through
+- **Trains and promotes.** A pull request reaches `main` only through
   the train bot: a non-draft pull request with a `READ-OK <sha>` naming its
   head (a plain rebase with the same patch keeps it), green ARM64 and clippy
   runs, no open `HOLD <sha>` and no merge commit. `NEXT TRAIN` is only an ask,
@@ -95,7 +95,7 @@ It replaces the three-agent `harness send` route of 12 October.
      `docs/switches.md`.
   5. **Gates:** `cargo fmt --check` and strict clippy on the Mac and on
      Linux (`#[cfg(target_os = "linux")]` for Linux-only code), on the
-     latest `lamp-voice`.
+     latest `main`.
 
 - First release: chat with a physical robot beside one person at a desk.
   Lamp is fixed on the left or right; calls and visiting colleagues are negative
@@ -187,4 +187,4 @@ It replaces the three-agent `harness send` route of 12 October.
   repository and current conversation. For a lampOS builder that authorization
   is standing for its own branches (`<name>/*`, `lamp-<name>`): it commits,
   pushes and opens its pull request once its gate passes, as `joining.md` and
-  the root `AGENTS.md` say, and never pushes to `lamp-voice` or `main`.
+  the root `AGENTS.md` say, and never pushes to `main` or `v1`.
