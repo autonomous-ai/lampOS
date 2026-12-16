@@ -4582,6 +4582,8 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
+
 The original `lamp-update-apply.service` keeps its shipped permissions.
 After cutover, `pai-settings-stage.service` runs the same fixed executable
 and request protocol with `/var/lib/pai` writable in place of

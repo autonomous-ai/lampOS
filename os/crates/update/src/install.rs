@@ -2312,9 +2312,13 @@ pub fn install_with_robot(
     let saved = saved_zone(config);
     let written = fs::read_to_string(config.on(ZONE_PATH)).ok();
     let written_zone = written.as_deref().and_then(|text| {
-        text.lines()
-            .find_map(|line| line.strip_prefix("LAMP_ZONE="))
-            .map(str::trim)
+        // Match pai-env: prefer the new spelling even if both are present.
+        ["PAI_ZONE=", "LAMP_ZONE="].into_iter().find_map(|key| {
+            text.lines()
+                .rev()
+                .find_map(|line| line.strip_prefix(key))
+                .map(str::trim)
+        })
     });
     let differs = written.is_some()
         && saved
@@ -2343,7 +2347,7 @@ pub fn install_with_robot(
         let text = format!(
             "# The lamp's zone, for schedule and skills (docs/install.md).\n\
              # Written by lamp-update install from the system's zone; setup writes it again.\n\
-             LAMP_ZONE={zone}\nLAMP_UTC_OFFSET_MINUTES={offset}\n"
+             PAI_ZONE={zone}\nPAI_UTC_OFFSET_MINUTES={offset}\n"
         );
         put(
             &config.root,
