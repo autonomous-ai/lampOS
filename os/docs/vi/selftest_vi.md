@@ -1,5 +1,8 @@
 # Kiểm tra cấu hình phần cứng của robot
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
+
 Sau khi robot khởi động và đang thức, chạy lệnh sau.
 
 ```sh

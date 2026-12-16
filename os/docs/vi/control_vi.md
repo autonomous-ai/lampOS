@@ -1,5 +1,8 @@
 # Điều khiển: lập trình đèn từ mã của bạn
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
+
 Trang này tóm tắt [control.md](../control.md), bằng tiếng Anh; nếu hai trang
 khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 [control.schema.json](../control.schema.json) (JSON Schema 2020-12), và các SDK
