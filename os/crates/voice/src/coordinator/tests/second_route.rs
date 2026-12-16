@@ -4541,6 +4541,39 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
     }
 }
 
+/// #10683 (Reviewer-lead's P2-1 on #10981): through the loop, a skill's
+/// note marked `moment` reaches the route as a `Written` marked `moment`;
+/// the same note unmarked does not. Its text is the plain note either way.
+#[test]
+fn a_marked_note_reaches_the_route_marked_and_an_unmarked_one_does_not() {
+    let _one = super::pilot_faults::one_session();
+    const NOTE: &str = "Remind the person to stretch.";
+    for marked in [false, true] {
+        let (says, _answered) =
+            crate::say::Says::note_for_test("stretch", NOTE, crate::say::URGENT_FROM);
+        let says = if marked { says.marked_for_test() } else { says };
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(800),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        let moments: Vec<bool> = run
+            .seen
+            .second
+            .iter()
+            .filter_map(|input| match input {
+                ProviderInput::Written { text, moment, .. } if text == NOTE => Some(*moment),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moments, [marked], "marked {marked}: {}", run.summary());
+    }
+}
+
 /// #8773, the P1 on #9078, through the loop, on the second route alone:
 /// Stuffy air's line as pai-skills asks it, at priority 5 with the 30 s
 /// life of a skill that names no `expires` (`pai_skills::SAY_EXPIRES_MS`),
