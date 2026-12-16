@@ -253,6 +253,58 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ops.catalog.returned_proof(key, root)
 
+    def test_deleted_app_and_public_aliases_on_both_sides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = sample()
+            for item in data["items"]:
+                (root / item["new"]).mkdir(parents=True)
+            data["phase"] = "Restoring"
+            data["moves"]["absent"] = sorted(ops.catalog.fixed().keys()
+                                              - {item["old"] for item in data["items"]})
+            data["moves"]["absent"].append("var/lib/private/lampapp-demo")
+            ops.catalog.validate(root, data)
+            for name in ("lampapp-demo", "paiapp-demo", "lampapp-unlisted"):
+                link = root / "var/lib" / name
+                link.symlink_to("private/" + name)
+                with self.assertRaises(ValueError):
+                    ops.catalog.validate(root, data)
+                with self.assertRaises(ValueError):
+                    ops.catalog.public_apps(root, "Reversed")
+                link.unlink()
+
+    def test_transient_source_alias_only_during_the_corresponding_move(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "var/lib"
+            (base / "private/paiapp-demo").mkdir(parents=True)
+            link = base / "lampapp-demo"
+            link.symlink_to("private/lampapp-demo")
+            ops.catalog.public_apps(root, "Moving")
+            for phase in ("Withdrawing", "Verified", "Reversed"):
+                with self.assertRaises(ValueError):
+                    ops.catalog.public_apps(root, phase)
+            (base / "private/paiapp-demo").rename(base / "private/lampapp-demo")
+            restored = ops.catalog.public_apps(root, "Reversed")
+            self.assertEqual(restored, {"var/lib/private/lampapp-demo": "private/lampapp-demo"})
+
+    def test_alias_recreation_does_not_consume_a_hermes_operation(self):
+        obs = ops.Observer("back", "back-link-0-create-before", ID)
+        obs.plan = sample()
+        old = "var/lib/private/lampapp-demo"
+        obs.items = [{"old": old}]
+        obs.plan["moves"]["aliases"] = {old: "private/lampapp-demo"}
+        obs.queue = list(ops.links(obs.plan, True))
+        paths = ("private/lampapp-demo", Path("/var/lib/lampapp-demo"))
+        with self.assertRaises(ValueError):
+            obs.begin("symlinkat", paths, (4,))
+        obs.moved.add(0)
+        self.assertFalse(obs.begin("symlinkat", paths, (4,)))
+        self.assertFalse(obs.end(0))
+        self.assertEqual(obs.queue[0].name, "link-0-create")
+        with self.assertRaises(ValueError):
+            obs.begin("symlinkat", ("wrong", paths[1]), (4,))
+
     def test_fd_paths(self):
         regs = {0: 5, 2: 6}
         words = {1: "old", 3: "new"}

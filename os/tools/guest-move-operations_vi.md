@@ -69,5 +69,8 @@ Nếu thiếu thư mục cha cũ, kiểm tra đồng bộ thư mục tạm, lầ
 thứ hai với định danh đã ghim, đổi tên và đồng bộ cả hai thư mục cha. Nếu
 đã đủ thư mục cha thì chỉ có một lần ghi Restoring. Sau khi khôi phục,
 quét lại tên cũ và đối chiếu mã băm có khóa của từng cặp thiết bị và inode
-cùng liên kết tuyệt đối của Hermes. Còn liên kết tạm, đổi inode hay còn
+cùng liên kết công khai của ứng dụng và liên kết tuyệt đối của Hermes.
+Kiểm tra cả hai tiền tố công khai ngay cả khi thư mục riêng đã bị xóa.
+Trong lúc đổi tên, liên kết nguồn có thể tạm mất đích cho đến khi đồng
+bộ xong hai thư mục cha và xử lý liên kết. Còn liên kết tạm, đổi inode hay còn
 tên kho mới đều thất bại. Vẫn cần kiểm kê nội dung riêng.

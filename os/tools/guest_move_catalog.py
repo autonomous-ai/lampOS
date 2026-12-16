@@ -47,6 +47,30 @@ def present(root, name):
     return True
 
 
+def public_apps(root, phase):
+    # The private directory may already be gone. Scan public names independently.
+    found = {}
+    base = root / "var/lib"
+    for link in base.iterdir():
+        if not link.name.startswith(("lampapp-", "paiapp-")):
+            continue
+        require(re.fullmatch(r"(lamp|pai)app-[a-z][a-z0-9-]{0,23}", link.name)
+                and link.is_symlink(), "invalid public app name")
+        store = "var/lib/private/" + link.name
+        target = os.readlink(link)
+        require(target in ("/" + store, "private/" + link.name), "wrong app alias")
+        if not present(root, store):
+            # drive_one reconciles the source alias only after both parent syncs.
+            prefix = {"Moving": "lampapp-", "Withdrawing": "paiapp-"}.get(phase)
+            other = "paiapp-" if phase == "Moving" else "lampapp-"
+            require(prefix and link.name.startswith(prefix)
+                    and present(root, "var/lib/private/" + other + link.name[len(prefix):]),
+                    "dangling app alias")
+        require(phase != "Reversed" or link.name.startswith("lampapp-"), "new app alias survived")
+        found[store] = target
+    return found
+
+
 def candidates(root):
     expected = fixed()
     if present(root, "var/lib/private"):
@@ -64,6 +88,13 @@ def validate(root, data):
     items = data["items"]
     live = {item["old"]: item["new"] for item in items}
     absent = data["moves"]["absent"]
+    public_apps(root, data["phase"])
+    # The return journal can remember an app removed since the forward move.
+    if data["phase"] in ("Restoring", "Withdrawing", "Reversed"):
+        for old in absent:
+            app = re.fullmatch(r"var/lib/private/lampapp-([a-z][a-z0-9-]{0,23})", old)
+            if app:
+                expected[old] = "var/lib/private/paiapp-" + app[1]
     require(len(live) == len(items) and {"var/lib/lampos-memory", "var/lib/lampos-eyes"} <= live.keys()
             and all(expected.get(k) == v for k, v in live.items())
             and sorted(absent) == sorted(expected.keys() - live.keys()), "incomplete move inventory")
@@ -81,16 +112,16 @@ def missing(root, items):
                 result.add(str(parent))
     return sorted(result)
 
-def seal(key, roots, links):
+def seal(key, roots, links, aliases):
     require(len(key) == 32, "wrong proof key")
-    payload = json.dumps([sorted(roots), sorted(links)], separators=(",", ":")).encode()
+    payload = json.dumps([sorted(roots), sorted(links), sorted(aliases.items())], separators=(",", ":")).encode()
     return hmac.new(key, payload, hashlib.sha256).hexdigest()
 
 
 def expected_proof(key, data):
     roots = [(item["old"], item["original"]) for item in data["items"]]
     links = [(link["path"], link["original"]) for link in data["moves"]["links"]["entries"]]
-    return seal(key, roots, links)
+    return seal(key, roots, links, data["moves"].get("aliases", {}))
 
 
 def returned_proof(key, root):
@@ -113,4 +144,4 @@ def returned_proof(key, root):
                     if os.path.isabs(target):
                         links.append((list(os.fsencode(path.relative_to(hermes))),
                                       list(os.fsencode(target))))
-    return seal(key, roots, links)
+    return seal(key, roots, links, public_apps(root, "Reversed"))

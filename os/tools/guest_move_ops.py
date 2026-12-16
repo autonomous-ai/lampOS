@@ -158,6 +158,14 @@ class Observer:
             self.active = Op(name, call, paths)
         elif self.queue:
             op = self.queue[0]
+            if self.back and call == "symlinkat" and paths[1].parent == Path("/var/lib"):
+                # A returning DynamicUser alias is independent of Hermes link edits.
+                store = "var/lib/private/" + paths[1].name
+                require(paths[1].name.startswith("lampapp-")
+                        and self.plan["moves"]["aliases"].get(store) == paths[0]
+                        and any(self.items[i]["old"] == store for i in self.moved),
+                        "unplanned app alias")
+                return False
             slot = op.name.endswith("-slot-sync")
             if slot and call == "fsync" and paths in ((entry.RECORDS,), (Path("/var/lib"),)):
                 return False

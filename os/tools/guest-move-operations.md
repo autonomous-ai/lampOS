@@ -80,6 +80,9 @@ A missing legacy parent adds its staging directory sync, a second Restoring
 publication with the pinned parent identities, the parent rename and both
 parent syncs. When all parents already exist, expect one Restoring write.
 During recovery compare the keyed digest of the original device and inode
-pairs and absolute Hermes links with a fresh scan under the old names. Any
+pairs, public app aliases and absolute Hermes links with a fresh scan under
+the old names. Check both public app prefixes even when the private app
+directory is gone. A source alias may briefly dangle during its rename
+until the updater finishes both parent syncs and reconciles the alias. Any
 remaining temporary link, replacement inode or new store name fails the row.
 This narrow check does not replace the separate content audit.
