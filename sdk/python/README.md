@@ -27,8 +27,9 @@ the ring shows it: True
 ```
 
 - A simulated lamp sends no light receipt: `glow.shown` is `None`.
-- `pai.connect()` uses the name you give, then `ROBOT`, your saved robot, then the only simulator on this
-  computer (`pai sim`); the `with` block closes it. A connection is
+- `pai.connect()` uses the name you give, then `ROBOT`. With rc3, copy the simulator’s `export ROBOT=…` line.
+  The rc4 checkout also tries your saved robot, then a single local simulator on macOS or Linux.
+  The `with` block closes the connection. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
   `pai.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
