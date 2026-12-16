@@ -6,8 +6,9 @@
 //! - every look: the picture's luma (`dark::luma`), and whether its light is
 //!   due on `eyes/light` (`dark::light_due`);
 //! - a lifted look, besides: the lifted copy (`dark::lifted`), and the
-//!   lifted picture made by area means of a 1280x960 frame
-//!   (`dark::lifted_from`), as the eyes make it;
+//!   lifted picture made by area means of a 1280x960 frame, as the eyes
+//!   make it (`dark::AreaMeans`, its buffers kept), over fresh frames in
+//!   turn, against the plain lift of the same frames' pictures;
 //! - saying the light on `eyes/light` (`dark::LightOut`), once a second,
 //!   here on a bus of its own in the temporary folder, with nobody listening;
 //! - a look in full light with a face in view, as the look loop makes it
@@ -76,28 +77,50 @@ fn main() {
     println!("a lifted look: luma and the lifted copy: p50 {p50:.1} us, p95 {p95:.1} us");
 
     // The lifted picture made by area means of a 1280x960 frame, as a
-    // lifted look makes it (`dark::lifted_from`).
-    let frame_rgb: Vec<u8> = (0..1280 * 960 * 3)
-        .map(|index| ((index * 7 % 97) as u32 * 24 / 96) as u8)
+    // lifted look makes it, into the buffers the look loop keeps
+    // (`dark::AreaMeans`). Each round takes the next of FRAMES fresh frames,
+    // 3.7 MB each, so the frame read is not one already in the caches, as
+    // a camera's next frame is not.
+    const FRAMES: usize = 12;
+    let frames: Vec<(pai_eyes::picture::Frame, Picture)> = (0..FRAMES)
+        .map(|n| {
+            let rgb: Vec<u8> = (0..1280 * 960 * 3)
+                .map(|index| (((index + n * 131) * 7 % 97) as u32 * 24 / 96) as u8)
+                .collect();
+            let picture = Picture::from_rgb(&rgb, 1280, 960).expect("a picture");
+            let frame = pai_eyes::picture::Frame {
+                rgb,
+                width: 1280,
+                height: 960,
+                scale: 0.25,
+            };
+            (frame, picture)
+        })
         .collect();
-    let dim_full = Picture::from_rgb(&frame_rgb, 1280, 960).expect("a picture");
-    let frame = pai_eyes::picture::Frame {
-        rgb: frame_rgb,
-        width: 1280,
-        height: 960,
-        scale: 0.25,
-    };
-    let full_luma = dark::luma(&dim_full);
-    assert!(dark::is_dark(full_luma));
+    let lumas: Vec<f32> = frames
+        .iter()
+        .map(|(_, picture)| dark::luma(picture))
+        .collect();
+    assert!(lumas.iter().all(|luma| dark::is_dark(*luma)));
+    let mut area = dark::AreaMeans::default();
+    let mut next = 0usize;
     let (p50, p95) = time(rounds, || {
-        std::hint::black_box(dark::lifted_from(
-            Some(std::hint::black_box(&frame)),
-            &dim_full,
-            full_luma,
-        ));
+        let (frame, picture) = &frames[next % FRAMES];
+        let luma = lumas[next % FRAMES];
+        next += 1;
+        std::hint::black_box(area.lifted(Some(std::hint::black_box(frame)), picture, luma));
     });
     println!(
-        "a lifted look's picture by area means of a 1280x960 frame: p50 {p50:.1} us, p95 {p95:.1} us"
+        "a lifted look's picture by area means of a 1280x960 frame: p50 {p50:.1} us, p95 {p95:.1} us ({FRAMES} fresh frames in turn, the buffers kept)"
+    );
+    let (p50, p95) = time(rounds, || {
+        let (_, picture) = &frames[next % FRAMES];
+        let luma = lumas[next % FRAMES];
+        next += 1;
+        std::hint::black_box(dark::lifted(std::hint::black_box(picture), luma));
+    });
+    println!(
+        "the same frames' plain pictures lifted (PR #10729's lifted look): p50 {p50:.1} us, p95 {p95:.1} us"
     );
 
     let folder = std::env::temp_dir().join(format!("dark-cost-{}", std::process::id()));

@@ -934,13 +934,17 @@ second row and column. In office light the camera holds it near 120.
   rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
   the looks go on lifting; one that finds none hands back to the plain
   picture.
-  - **By area means** (`dark::lifted_from`). The lifted picture is made
-    from the frame at its own size, kept from the look's one decode: each
-    of its pixels is the mean of the frame's pixels it covers (16 of a
-    1280x960 frame), times the gain. The plain picture samples one of the
-    16, so it keeps all of the camera's noise, which the gain then
-    multiplies; the mean keeps the face's light and takes out about three
-    quarters of the noise. The plain picture is unchanged.
+  - **By area means** (`dark::AreaMeans`, `dark::lifted_from`). The
+    lifted picture is made from the frame at its own size, kept from the
+    look's one decode: each of its pixels is the mean of the frame's pixels
+    it covers (16 of a 1280x960 frame; blocks of 3 or 4 when the size is
+    not a whole multiple), times the gain, into buffers kept from one lifted
+    look to the next. The plain picture samples one of those pixels, so the
+    gain multiplies that pixel's own noise; the mean lowers noise that
+    differs from pixel to pixel, and less where the camera's demosaicing
+    and JPEG have already spread it over neighbours. With no frame, or one
+    no larger than the picture (a camera at 320x240), the lifted picture is
+    the plain picture lifted, as before. The plain picture is unchanged.
   - A face found in the lifted picture is the look's, in the same picture's
     places: the body's aim, `eyes/near` and the hold take it as any face.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
@@ -1106,11 +1110,20 @@ second row and column. In office light the camera holds it near 120.
 
   | Mean luma | 25 | 15 | 10 | 6 |
   |---|---|---|---|---|
-  | 3.5 times the camera's noise | 149 → 148 | 146 → 147 | 143 → 147 | 94 → 140 |
-  | the camera's own noise | 150 → 150 | 149 → 149 | 148 → 148 | 146 → 146 |
+  | the camera's own noise, as measured (0.18 grey levels at luma 15 to 25) | 150 → 150 | 149 → 149 | 148 → 148 | 146 → 146 |
+  | 3.5 times that, added independently to each pixel and colour | 149 → 148 | 146 → 147 | 143 → 147 | 94 → 140 |
 
+  - **No change under the camera noise measured on this camera** (#10729's
+    phase 1 found its own noise "clean"). The gain at luma 6 comes only
+    under the synthetic noise, which is the best case for a mean of 16: it
+    is independent from pixel to pixel, where a camera's noise after
+    demosaicing is not. The dim light kit's run in the dark office decides.
   - Empty seconds with a face: as before, 1 of 75 at luma 25 in the
     camera's own noise, none elsewhere.
+  - Empty stretches (1,617 looks, 16 minutes, darkened to luma 25, 15, 10
+    and 6 in each noise): at most 1 look with a face in any light, as with
+    the lift by sample and the plain look alone. That says not grossly
+    more: with 0 in 16 minutes, the 95% bound is about 11 an hour.
   - DARK FACE and MPIIFaceGaze: as before. DARK FACE's crops are already
     the picture's size, so their area means are the picture; MPIIFaceGaze's
     3,651 are all found, with no false face.

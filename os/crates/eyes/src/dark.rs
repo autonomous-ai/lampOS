@@ -14,10 +14,9 @@
 //! after a miss.
 //!
 //! A lifted look's picture is made from the frame at its own size by area
-//! means ([`lifted_from`]): each of its pixels the mean of the frame's pixels
+//! means ([`AreaMeans`]): each of its pixels the mean of the frame's pixels
 //! it covers, 16 of a 1280x960 frame, in place of the one the plain picture
-//! samples. That keeps the face's light and takes most of the camera's noise
-//! out, which the lift would otherwise multiply.
+//! samples, so the gain multiplies the mean rather than one pixel's noise.
 //!
 //! The light is also said on `eyes/light` ([`LightOut`],
 //! [`pai_msgs::EyesLight`]): once each second of the clock while the eyes
@@ -118,61 +117,108 @@ pub fn lifted(picture: &Picture, luma: f32) -> Option<Picture> {
 /// at its own size that `picture` was shrunk from (`Picture::from_jpeg_full`):
 /// each pixel the mean of the frame's pixels it covers (4 by 4 of a 1280x960
 /// frame), times [`gain`] of the plain picture's `luma`, rounded and held at
-/// 255, in one pass. No frame, or one not larger than the picture: the
-/// plain picture lifted. On the desk recordings darkened with 3.5 times the
-/// camera's noise, the lift's seconds seen at a mean luma of 6 went from 94
-/// to 140 of 150 with the same detector; in the camera's own noise, as
-/// before (lamp-vision-evals `data/dim-detector-20261216`).
+/// 255. No frame, or one not larger than the picture (a 320x240 camera): the
+/// plain picture lifted. A new picture each call; the look loop reuses
+/// [`AreaMeans`]' instead.
 pub fn lifted_from(frame: Option<&Frame>, picture: &Picture, luma: f32) -> Option<Picture> {
-    if !is_dark(luma) {
-        return None;
-    }
-    let (fw, fh) = picture.filled;
-    let Some(frame) = frame.filter(|frame| {
-        frame.width > fw
-            && frame.height > fh
-            && fw <= WIDTH
-            && fh <= HEIGHT
-            && frame.rgb.len() == frame.width * frame.height * 3
-    }) else {
-        return lifted(picture, luma);
-    };
-    let by = gain(luma);
-    let plane = WIDTH * HEIGHT;
-    let mut planes = vec![0.0f32; 3 * plane];
-    let row_bytes = frame.width * 3;
-    // The frame's rows that make one picture row, summed: red, green and
-    // blue of each of its columns.
-    let mut sums = vec![0u32; row_bytes];
-    for y in 0..fh {
-        let y0 = y * frame.height / fh;
-        let y1 = ((y + 1) * frame.height / fh).max(y0 + 1);
-        sums.fill(0);
-        for row in frame.rgb[y0 * row_bytes..y1 * row_bytes].chunks_exact(row_bytes) {
-            for (sum, value) in sums.iter_mut().zip(row.iter()) {
-                *sum += u32::from(*value);
+    AreaMeans::default().lifted(frame, picture, luma).cloned()
+}
+
+/// A lifted look's picture made by area means ([`lifted_from`]), into
+/// buffers kept from one lifted look to the next: the picture's planes
+/// (1 MB), the frame's row sums, and each picture column's span in the
+/// frame, worked out again only when the sizes change.
+#[derive(Debug, Default)]
+pub struct AreaMeans {
+    picture: Option<Picture>,
+    sums: Vec<u32>,
+    /// For the sizes of the last frame and picture: each picture column's
+    /// first frame column, its last plus one, and 1 / its width.
+    columns: Vec<(usize, usize, f32)>,
+    sized: (usize, usize),
+}
+
+impl AreaMeans {
+    /// The lifted picture, as [`lifted_from`] makes it, or none if `luma`
+    /// is not dark.
+    pub fn lifted(
+        &mut self,
+        frame: Option<&Frame>,
+        picture: &Picture,
+        luma: f32,
+    ) -> Option<&Picture> {
+        if !is_dark(luma) {
+            return None;
+        }
+        let by = gain(luma);
+        let (fw, fh) = picture.filled;
+        let plane = WIDTH * HEIGHT;
+        let out = self.picture.get_or_insert_with(|| Picture {
+            planes: vec![0.0; 3 * plane],
+            filled: (0, 0),
+        });
+        if out.planes.len() != 3 * plane {
+            out.planes = vec![0.0; 3 * plane];
+        }
+        // Only the filled part is written below; the rest stays black.
+        if out.filled != picture.filled {
+            out.planes.fill(0.0);
+            out.filled = picture.filled;
+        }
+        let usable = frame.filter(|frame| {
+            frame.width > fw
+                && frame.height > fh
+                && fw <= WIDTH
+                && fh <= HEIGHT
+                && frame.rgb.len() == frame.width * frame.height * 3
+        });
+        let Some(frame) = usable else {
+            // The plain picture lifted, as `lifted` makes it.
+            for (to, from) in out.planes.iter_mut().zip(&picture.planes) {
+                *to = (from * by).round().min(255.0);
+            }
+            return self.picture.as_ref();
+        };
+        if self.sized != (frame.width, fw) {
+            self.columns = (0..fw)
+                .map(|x| {
+                    let x0 = x * frame.width / fw;
+                    let x1 = ((x + 1) * frame.width / fw).max(x0 + 1);
+                    (x0, x1, 1.0 / (x1 - x0) as f32)
+                })
+                .collect();
+            self.sized = (frame.width, fw);
+        }
+        let row_bytes = frame.width * 3;
+        self.sums.resize(row_bytes, 0);
+        for y in 0..fh {
+            let y0 = y * frame.height / fh;
+            let y1 = ((y + 1) * frame.height / fh).max(y0 + 1);
+            // The frame's rows that make this picture row, summed: red,
+            // green and blue of each of its columns.
+            self.sums.fill(0);
+            for row in frame.rgb[y0 * row_bytes..y1 * row_bytes].chunks_exact(row_bytes) {
+                for (sum, value) in self.sums.iter_mut().zip(row.iter()) {
+                    *sum += u32::from(*value);
+                }
+            }
+            let row_scale = by / (y1 - y0) as f32;
+            for (x, &(x0, x1, per_column)) in self.columns.iter().enumerate() {
+                let mut rgb = [0u32; 3];
+                for column in self.sums[x0 * 3..x1 * 3].chunks_exact(3) {
+                    rgb[0] += column[0];
+                    rgb[1] += column[1];
+                    rgb[2] += column[2];
+                }
+                let scale = row_scale * per_column;
+                let at = y * WIDTH + x;
+                out.planes[at] = (rgb[2] as f32 * scale).round().min(255.0);
+                out.planes[plane + at] = (rgb[1] as f32 * scale).round().min(255.0);
+                out.planes[2 * plane + at] = (rgb[0] as f32 * scale).round().min(255.0);
             }
         }
-        for x in 0..fw {
-            let x0 = x * frame.width / fw;
-            let x1 = ((x + 1) * frame.width / fw).max(x0 + 1);
-            let mut rgb = [0u32; 3];
-            for column in sums[x0 * 3..x1 * 3].chunks_exact(3) {
-                rgb[0] += column[0];
-                rgb[1] += column[1];
-                rgb[2] += column[2];
-            }
-            let scale = by / ((y1 - y0) * (x1 - x0)) as f32;
-            for (plane_index, value) in [rgb[2], rgb[1], rgb[0]].into_iter().enumerate() {
-                planes[plane_index * plane + y * WIDTH + x] =
-                    (value as f32 * scale).round().min(255.0);
-            }
-        }
+        self.picture.as_ref()
     }
-    Some(Picture {
-        planes,
-        filled: picture.filled,
-    })
 }
 
 /// While a print is due (a recognition check, the sitter's print) and the
@@ -296,6 +342,8 @@ pub enum Looked {
 pub struct Dark {
     pub lift: Lift,
     pub counts: Counts,
+    /// The lifted picture's buffers, kept from one lifted look to the next.
+    pub area: AreaMeans,
 }
 
 impl Dark {
@@ -303,6 +351,7 @@ impl Dark {
         Self {
             lift: Lift::default(),
             counts: Counts::new(now),
+            area: AreaMeans::default(),
         }
     }
 
@@ -338,7 +387,7 @@ impl Dark {
         let due = print_due(asking, sitter_print, at.0);
         let (found, made) = look_with(
             picture,
-            frame,
+            frame.map(|frame| (frame, &mut self.area)),
             luma,
             due,
             at.1,
@@ -445,12 +494,12 @@ pub fn look<E>(
     look_with(picture, None, luma, due, now_us, lift, counts, find)
 }
 
-/// [`look`], a lifted look's picture made from `frame` by area means
-/// ([`lifted_from`]).
+/// [`look`], a lifted look's picture made from `frame` by area means, into
+/// its buffers ([`AreaMeans::lifted`]).
 #[allow(clippy::too_many_arguments)]
 pub fn look_with<E>(
     picture: &Picture,
-    frame: Option<&Frame>,
+    frame: Option<(&Frame, &mut AreaMeans)>,
     luma: f32,
     due: PrintDue,
     now_us: u64,
@@ -459,13 +508,20 @@ pub fn look_with<E>(
     find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
 ) -> (Result<Vec<Face>, E>, Made) {
     let print_try = lift.following && lift.next && is_dark(luma) && lift.plain_owed(due, now_us);
+    let made_plainly;
     let lifted_picture = if lift.now(luma, due, now_us) {
-        lifted_from(frame, picture, luma)
+        match frame {
+            Some((frame, area)) => area.lifted(Some(frame), picture, luma),
+            None => {
+                made_plainly = lifted(picture, luma);
+                made_plainly.as_ref()
+            }
+        }
     } else {
         None
     };
     let was_lifted = lifted_picture.is_some();
-    let found = find(lifted_picture.as_ref().unwrap_or(picture)).map(|found| {
+    let found = find(lifted_picture.unwrap_or(picture)).map(|found| {
         if was_lifted {
             lifted_faces(found, picture.filled)
         } else {
@@ -1538,6 +1594,7 @@ mod tests {
         let light = luma(&picture);
         let mut lift = Lift::default();
         let mut counts = Counts::new(Instant::now());
+        let mut area = AreaMeans::default();
         let asked = std::cell::RefCell::new(Vec::new());
         let find = |looked: &Picture| -> Result<Vec<Face>, ()> {
             asked.borrow_mut().push(looked.planes[100 * WIDTH + 100]);
@@ -1545,7 +1602,7 @@ mod tests {
         };
         let (found, made) = look_with(
             &picture,
-            Some(&frame),
+            Some((&frame, &mut area)),
             light,
             PrintDue::No,
             0,
@@ -1556,7 +1613,7 @@ mod tests {
         assert_eq!((found, made), (Ok(Vec::new()), Made::Plain));
         let (_, made) = look_with(
             &picture,
-            Some(&frame),
+            Some((&frame, &mut area)),
             light,
             PrintDue::No,
             300_000,
@@ -1566,5 +1623,113 @@ mod tests {
         );
         assert_eq!(made, Made::Lifted);
         assert_eq!(*asked.borrow(), [8.0, 94.0]);
+    }
+
+    /// A dark frame whose every pixel differs from its neighbours, `width`
+    /// by `height`: red, green and blue from the pixel's place.
+    fn gradient_frame(width: usize, height: usize) -> (Frame, Picture) {
+        let rgb: Vec<u8> = (0..height)
+            .flat_map(|y| {
+                (0..width).flat_map(move |x| {
+                    [
+                        ((x + 2 * y) % 11) as u8,
+                        ((3 * x + y) % 7) as u8,
+                        ((x * y) % 13) as u8,
+                    ]
+                })
+            })
+            .collect();
+        let picture = Picture::from_rgb(&rgb, width, height).unwrap();
+        let scale = (WIDTH as f32 / width as f32).min(HEIGHT as f32 / height as f32);
+        (
+            Frame {
+                rgb,
+                width,
+                height,
+                scale,
+            },
+            picture,
+        )
+    }
+
+    /// Each picture pixel is the mean of the frame's pixels in its own
+    /// block, the block that holds the pixel the plain picture samples,
+    /// for a frame whose blocks are whole (1280x960) and one whose are not
+    /// (1000x750), in every plane; and the buffers kept between lifted looks
+    /// give the same picture again, and the right one for another size.
+    #[test]
+    fn each_lifted_pixel_is_the_mean_of_its_own_block() {
+        let mut area = AreaMeans::default();
+        for (width, height) in [(1_280, 960), (1_000, 750), (1_280, 960)] {
+            let (frame, picture) = gradient_frame(width, height);
+            let (fw, fh) = picture.filled;
+            assert_eq!((fw, fh), (320, 240), "{width}x{height}");
+            let light = luma(&picture);
+            assert!(is_dark(light), "{light}");
+            let by = gain(light);
+            let made = area.lifted(Some(&frame), &picture, light).unwrap().clone();
+            assert_eq!(made, lifted_from(Some(&frame), &picture, light).unwrap());
+            let plane = WIDTH * HEIGHT;
+            for y in 0..fh {
+                let (y0, y1) = (
+                    y * height / fh,
+                    ((y + 1) * height / fh).max(y * height / fh + 1),
+                );
+                // The plain picture's sample is in this block.
+                let sampled_y = (((y as f32 + 0.5) / frame.scale) as usize).min(height - 1);
+                assert!(
+                    (y0..y1).contains(&sampled_y),
+                    "row {y}: {sampled_y} not in {y0}..{y1}"
+                );
+                for x in 0..fw {
+                    let (x0, x1) = (
+                        x * width / fw,
+                        ((x + 1) * width / fw).max(x * width / fw + 1),
+                    );
+                    let sampled_x = (((x as f32 + 0.5) / frame.scale) as usize).min(width - 1);
+                    assert!((x0..x1).contains(&sampled_x), "column {x}");
+                    for channel in 0..3 {
+                        let mut sum = 0u32;
+                        for yy in y0..y1 {
+                            for xx in x0..x1 {
+                                sum += u32::from(frame.rgb[(yy * width + xx) * 3 + channel]);
+                            }
+                        }
+                        let n = ((y1 - y0) * (x1 - x0)) as f32;
+                        let want = (sum as f32 / n * by).round().min(255.0);
+                        // The planes are blue, green, red.
+                        let got = made.planes[(2 - channel) * plane + y * WIDTH + x];
+                        assert!(
+                            (got - want).abs() <= 1.0,
+                            "{width}x{height} at {x},{y} channel {channel}: {got} not {want}"
+                        );
+                    }
+                }
+            }
+            // The spare rows stay black, in every plane.
+            assert!((0..3).all(|p| {
+                made.planes[p * plane + 240 * WIDTH..(p + 1) * plane]
+                    .iter()
+                    .all(|value| *value == 0.0)
+            }));
+        }
+        // Back to a frame the picture is not smaller than: the plain lift,
+        // from the same buffers.
+        let (frame, picture) = speckled_frame();
+        let light = luma(&picture);
+        let small = Frame {
+            rgb: vec![8u8; 320 * 240 * 3],
+            width: 320,
+            height: 240,
+            scale: 1.0,
+        };
+        assert_eq!(
+            area.lifted(Some(&small), &picture, light).cloned(),
+            lifted(&picture, light)
+        );
+        assert_eq!(
+            area.lifted(Some(&frame), &picture, light).cloned(),
+            lifted_from(Some(&frame), &picture, light)
+        );
     }
 }
