@@ -57,10 +57,13 @@ recognizes each exact 21365 wrapper as a previous version and refreshes it to
 the 21233 bytes without reinstalling the package. A locally edited wrapper
 still fails the ownership check and is left alone.
 
-Two changes are deliberate. The CDN migration no longer names the retired
+Three changes are deliberate. The CDN migration no longer names the retired
 switch in its drop-in (#10932). The skill schema title says PhysicalAI
-(#10971). Each test applies just that edit to the historical bytes before
-comparing. For a future intentional change, review the exact difference and
+(#10971). The product's `pai-eyes.service` and `pai-npu.service` add
+`,gaze` to `PAI_EYES_NPU`, each with its comment line (#10797). Each test applies just that edit to the historical bytes before
+comparing. The `,gaze` edit's effect: with it pai-npu asks the Store for `gaze/` (unpublished so far), retrying after 30 s, the
+wait doubling up to 30 minutes, while the eyes read the mesh alone; a put-back to 21233 writes 21233's units again,
+without `,gaze`. For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
 

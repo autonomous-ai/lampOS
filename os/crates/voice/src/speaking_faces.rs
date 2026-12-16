@@ -487,14 +487,18 @@ impl SpeakingFaces {
         // The pose of the one turned face read speaking, pitch and gaze
         // from that face alone: a bystander turned to the lamp says nothing
         // about the speaker (Seventh's P2 on #7457). None with no such face
-        // or two of them.
+        // or two of them. The eyes' `looking` (#10529) is not read: no line
+        // is held, or counted fewer facing looks, on where its eyes look
+        // until that is its own change, measured per line on a lamp against
+        // both of the voice's goals (scholes, 15 Dec 2026); unread, every
+        // line is judged as before the eyes said it.
         let speaking_poses: Vec<_> = turned_faces
             .iter()
             .filter(|face| state(face) == Some(SpeakingState::Yes))
-            .filter(|face| face.pitch.is_some() || face.looking.is_some())
+            .filter(|face| face.pitch.is_some())
             .collect();
         let turned_pose = match speaking_poses.as_slice() {
-            [face] => (face.pitch, face.looking),
+            [face] => (face.pitch, None),
             _ => (None, None),
         };
         let speaker = match speaking_faces.as_slice() {
@@ -505,7 +509,8 @@ impl SpeakingFaces {
             }),
             _ => None,
         };
-        let speaker_pose = speaker.map_or((None, None), |face| (face.pitch, face.looking));
+        // As the turned pose: the speaker's pitch, never its `looking`.
+        let speaker_pose = speaker.map_or((None, None), |face| (face.pitch, None));
         let speaker_lone = speaking_faces.is_empty();
         let boot = frame
             .map(|((boot, _), _)| boot.to_owned())
@@ -2974,10 +2979,8 @@ mod tests {
         look(1, true, Some(0.75), None);
         look(2, false, Some(-0.9), Some(false));
         let to = from + EVERY * 3;
-        assert_eq!(
-            eyes.turned_pose_between(from, to),
-            (Some(0.5), Some(true), 2)
-        );
+        // The eyes' `looking` is not read (#10529).
+        assert_eq!(eyes.turned_pose_between(from, to), (Some(0.5), None, 2));
         assert_eq!(eyes.turned_pose_between(to, to), (None, None, 0));
         let phone = SpeakingFaces::default();
         let down = |index: u32, degrees: f32| {
@@ -2993,6 +2996,45 @@ mod tests {
         assert_eq!(
             (pitch.map(f32::to_degrees), looking, looks),
             (Some(40.0), None, 4)
+        );
+    }
+
+    /// #10529: the eyes now fill `looking`, and the voice reads none of it
+    /// yet: a speaker read looking away in every look gives
+    /// no pose, holds nothing, and counts every turned look as facing, as
+    /// when the eyes said nothing of it.
+    #[test]
+    fn the_eyes_looking_is_not_read_and_changes_no_line() {
+        let eyes = SpeakingFaces::default();
+        let unsaid = SpeakingFaces::default();
+        let from = Instant::now();
+        for index in 0..4u32 {
+            for (eyes, looking) in [(&eyes, Some(false)), (&unsaid, None)] {
+                let mut seen = faces(&[("f1", Yes)]);
+                seen.faces[0].facing = Some(true);
+                seen.faces[0].looking = looking;
+                eyes.look(from + EVERY * index, Some((("b", index.into()), &seen)));
+            }
+        }
+        let to = from + EVERY * 4;
+        assert_eq!(eyes.turned_pose_between(from, to), (None, None, 0));
+        assert_eq!(eyes.speaker_pose_between(from, to, true), (None, None, 0));
+        assert_eq!(eyes.turned_speaking_facing_looks(from, to), 4);
+        for (said, not) in [
+            (
+                eyes.turned_pose_between(from, to),
+                unsaid.turned_pose_between(from, to),
+            ),
+            (
+                eyes.speaker_pose_between(from, to, true),
+                unsaid.speaker_pose_between(from, to, true),
+            ),
+        ] {
+            assert_eq!(said, not);
+        }
+        assert_eq!(
+            eyes.turned_speaking_facing_looks(from, to),
+            unsaid.turned_speaking_facing_looks(from, to)
         );
     }
 
@@ -3013,10 +3055,7 @@ mod tests {
         seen.faces[1].looking = Some(true);
         eyes.look(from, Some((("b", 0), &seen)));
         let to = from + EVERY;
-        assert_eq!(
-            eyes.turned_pose_between(from, to),
-            (Some(0.1), Some(true), 1)
-        );
+        assert_eq!(eyes.turned_pose_between(from, to), (Some(0.1), None, 1));
         let both = SpeakingFaces::default();
         seen.faces[0].speaking.as_mut().unwrap().state = Yes;
         both.look(from, Some((("b", 0), &seen)));
@@ -3048,7 +3087,7 @@ mod tests {
         let to = from + EVERY * 3;
         assert_eq!(
             eyes.speaker_pose_between(from, to, true),
-            (Some(0.7), Some(false), 3)
+            (Some(0.7), None, 3)
         );
         assert_eq!(
             eyes.turned_pose_between(from, to),
@@ -3068,7 +3107,7 @@ mod tests {
         );
         assert_eq!(
             eyes.speaker_pose_between(from, to, false),
-            (Some(0.7), Some(false), 3)
+            (Some(0.7), None, 3)
         );
         let still = SpeakingFaces::default();
         look(&still, 0, No, 0.7, Some(false));

@@ -204,7 +204,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             .then(|| format!("{name}: expected reviewed bytes {installed}, installed {digest}"));
     }
     // Exact compatibility edits applied after the installed-name replay.
-    let expected = match name {
+    let mut expected = match name {
         "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
             "BindReadOnlyPaths=/run/pai-apps\n",
             concat!(
@@ -248,8 +248,28 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         ),
         _ => text.clone(),
+    };
+    // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and
+    // pai-npu add `,gaze` to PAI_EYES_NPU, each with its comment. Keep the
+    // original fixtures and allow only this exact change.
+    let gaze = match name {
+        "product/pai-eyes.service" => Some(
+            "# `,gaze`: the largest face's gaze from its mesh and the NPU's gaze model, said as `looking` on\n\
+             # humans/faces/tracked (docs/eyes.md, \"Whether a face looks at the lamp\"); the mesh alone until the model is fetched.\n",
+        ),
+        "product/pai-npu.service" => Some(
+            "# `,gaze`: the gaze model (ETH-XGaze ResNet-18), from the Store's gaze/ folder: whether a face looks at the lamp.\n",
+        ),
+        _ => None,
+    };
+    if let Some(comment) = gaze {
+        expected = expected.replacen(
+            "Environment=PAI_EYES_NPU=on,mesh,print,asd\n",
+            &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze\n"),
+            1,
+        );
     }
-    .into_bytes();
+    let expected = expected.into_bytes();
     (actual != expected).then(|| {
         let offset = actual
             .iter()

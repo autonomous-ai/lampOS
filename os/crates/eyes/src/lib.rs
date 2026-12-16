@@ -26,6 +26,10 @@
 //! neither side past the ask (#8964). With `PAI_EYES_SPEECH_OWN=on`,
 //! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
 //! talking, for the speaking read's line in place of `voice/heard` (#9157).
+//! With the NPU's mesh on and `,gaze`, [`gaze`] reads whether the largest
+//! face looks at the lamp, from the mesh's points on the frame's own crop and
+//! the gaze model's patch, on [`gaze_worker`]'s thread after each look, and
+//! the bus says it as that face's `looking`.
 pub mod activity;
 pub mod answered;
 pub mod asd;
@@ -38,6 +42,8 @@ pub mod face_repair;
 pub mod faces;
 pub mod facing;
 pub mod full_look;
+pub mod gaze;
+pub mod gaze_worker;
 pub mod identity;
 pub mod kept;
 pub mod latest;
