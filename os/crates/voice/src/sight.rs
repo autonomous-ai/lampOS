@@ -467,6 +467,60 @@ mod tests {
         assert!(take_look(&flags(&[LOOK_FLAG, "/run/../etc/passwd"])).is_err());
     }
 
+    /// An old drop-in or its mechanically renamed equivalent must neither
+    /// grant a look nor select the file read by the coordinator or worker.
+    #[test]
+    fn retired_full_look_files_cannot_enable_or_redirect_a_look() {
+        const CHILD: &str = "TEST_RETIRED_LOOK_FILE";
+        if let Ok(mode) = std::env::var(CHILD) {
+            let flags = arguments_from_environment();
+            if mode == "with-eyes" {
+                assert_eq!(
+                    flags,
+                    [LOOK_FLAG, crate::look_topic::STILL_FILE, LOOK_FULL_FLAG]
+                );
+            } else {
+                assert!(flags.is_empty(), "{flags:?}");
+            }
+            assert_eq!(
+                Look::from_environment().full,
+                Some(PathBuf::from(crate::look_topic::STILL_FILE))
+            );
+            println!("checked {mode}");
+            return;
+        }
+        // Isolate each setting from parallel tests and the developer's env.
+        for prefixes in [&["LAMP"][..], &["PAI"], &["LAMP", "PAI"]] {
+            for mode in ["without-eyes", "with-eyes"] {
+                let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+                child
+                    .args([
+                        "--exact",
+                        "sight::tests::retired_full_look_files_cannot_enable_or_redirect_a_look",
+                        "--nocapture",
+                    ])
+                    .env_clear()
+                    .env(CHILD, mode);
+                for prefix in prefixes {
+                    child.env(
+                        format!("{prefix}_EYES_FULL_LOOK_FILE"),
+                        format!("/tmp/{prefix}.jpg"),
+                    );
+                }
+                if mode == "with-eyes" {
+                    child.env(crate::body_link::EYES_ENVIRONMENT, "voice/camera_permit");
+                }
+                let output = child.output().unwrap();
+                assert!(
+                    output.status.success()
+                        && String::from_utf8_lossy(&output.stdout)
+                            .contains(&format!("checked {mode}")),
+                    "{prefixes:?} {mode}: {output:?}"
+                );
+            }
+        }
+    }
+
     /// A look's worker flags (#10152): it reads the voice's own still as a
     /// full look's, and no eyes' file at all.
     #[test]

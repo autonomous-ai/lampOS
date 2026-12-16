@@ -8428,6 +8428,9 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "--sight-from-look",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
+            "/run/pai-eyes/look.jpg",
+            "/run/pai-eyes/full-look.jpg",
+            "/run/pai-eyes/sight.jpg",
             "--permit-socket",
             "permit.sock",
             "/run/lampos-eyes/sight.jpg",
@@ -8437,20 +8440,30 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     }
     for line in voice.lines().filter(|line| !line.starts_with('#')) {
         for name in [
-            "LAMP_EYES_LOOK_FILE",
-            "LAMP_EYES_FULL_LOOK_FILE",
-            "LAMP_EYES_SIGHT_FILE",
-            "LAMP_LOOK_FROM_TOPIC",
+            "EYES_LOOK_FILE",
+            "EYES_FULL_LOOK_FILE",
+            "EYES_SIGHT_FILE",
+            "LOOK_FROM_TOPIC",
             "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
     }
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit")
-    );
+    // Updater tests survive replay with their original literals. Match
+    // the permit to the installed program and reject a mixed pair.
+    let permit = if voice
+        .lines()
+        .any(|line| line.starts_with("ExecStart=/opt/pai/voice/current/pai-voice "))
+    {
+        "Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit"
+    } else {
+        "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit"
+    };
+    let permits: Vec<_> = voice
+        .lines()
+        .filter(|line| line.starts_with("Environment=") && line.contains("EYES_PERMIT_SOCKET="))
+        .collect();
+    assert_eq!(permits, [permit]);
 }
 
 /// The eyes' permit socket is gone from the product's units and the
