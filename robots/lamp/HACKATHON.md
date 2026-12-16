@@ -41,7 +41,8 @@ uv venv --seed --python 3.12 .venv && . .venv/bin/activate
 uv pip install physical-ai-sdk==0.1.113rc3
 ```
 
-Other ways to get Python 3.10+: [Python setup](../../sdk/guide/python-setup.md).
+Other ways to get Python 3.10+: [Python setup](../../sdk/guide/python-setup.md). In JavaScript:
+[the JavaScript library](../../sdk/js/README.md).
 
 **2. Start with a real lamp:** in the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
@@ -60,9 +61,10 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**3. Without a lamp:** in a second terminal, in the same environment, run:
+**3. Without a lamp:** in a second terminal, in the same folder, run:
 
 ```sh
+. .venv/bin/activate
 pai sim
 ```
 
