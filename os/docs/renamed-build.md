@@ -77,6 +77,14 @@ republication from reacquisition before skill restoration and Restoring.
 A missing write earns no credit. Rust fault tests exercise rename, parent
 sync and Hermes link cuts separately from these guest journal rows.
 
+The observer inventories both names of every fixed pair and scans both
+DynamicUser prefixes. Every present pair must occur exactly once with the
+pinned identity. Both paths of each planned absence must be vacant. A deleted app must have no public
+alias on either side, including dangling links.
+Only a scrubbed Reversed record can omit the inventory. If Restoring
+declares missing parent directories, the next write must pin every parent
+before Withdrawing. A separate parent write is unexpected otherwise.
+
 Each baseline also has an `incomplete-old-state-full` row. Stop after
 switch-owned, start undo and fill the disk immediately after the old state
 is published. Require an open job. Every injected, recover and retry event
@@ -126,6 +134,8 @@ held or reversed job records. Never request explicit undo on this row.
 The extra `held-reacquired-idle` row per baseline repeats the unreadable
 database fault with Voice enabled but inactive. Verify both the initial
 service state and the captured activation lists before injecting the fault.
+Enabled Voice must appear in the start intent and be absent from the
+pre-switch live set.
 
 Eight of the twelve `held` cases run **cut only**. Each baseline exercises an unreadable
 live database, a source changed after Restoring sealing and insufficient

@@ -132,6 +132,13 @@ def idle_voice():
             "voice not idle")
 
 
+def check_idle_intent(job):
+    voice = "lamp-voice.service"
+    require("lampos.target.wants/" + voice in job["baseline"]["enabled"]
+            and voice in job["running"] and voice not in job["before"]["live"],
+            "idle baseline or activation intent not captured")
+
+
 def reported(schedule=False):
     receipt = guest.read(HELD)
     health = subprocess.run([str(guest.UPDATER), "migration-health"], capture_output=True, timeout=30)
@@ -300,8 +307,7 @@ def attempt(command, identity, manifest, fields, fault):
     require(guest.committed(manifest, pin) == prior, "wrong predecessor")
     if fault == "idle":
         job = guest.read(guest.RECORDS / cuts.KEPT)
-        require("lampos.target.wants/lamp-voice.service" in job["baseline"]["enabled"]
-                and "lamp-voice.service" not in job["running"], "idle baseline not captured")
+        check_idle_intent(job)
         fields["idle_voice"] = True
         fault = "unreadable"
     fixture(LIVE, person, False)

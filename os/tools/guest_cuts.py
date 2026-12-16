@@ -103,6 +103,13 @@ def classify(name, obj, pin, prior, target, back):
                 and obj["people"] == dict(scopes={}, days=None, mirror=None, faces=None),
                 "partial retirement")
         return "retired"
+    if obj["phase"] == "Restoring" and obj.get("legacy_parents"):
+        identities = list(obj["legacy_parents"].values())
+        if all(key == [0, 0] for key in identities):
+            return "restoring"
+        require(all(isinstance(key, list) and len(key) == 2 and all(type(n) is int and n > 0 for n in key)
+                    for key in identities), "partial parent inventory")
+        return "parents-pinned"
     if obj["phase"] != "Verified":
         return obj["phase"].lower()
     graph, accounts = obj["graph"], obj.get("accounts")
@@ -151,10 +158,85 @@ def changes(fd):
         found.extend(moved(buf))
 
 
+# Bench inventory, independent of the transaction it is auditing.
+# Each seed carries these expectations even if the journal omits a row.
+def catalog():
+    pairs = {
+        "opt/lampOS/apps": "opt/pai/apps",
+        "etc/lampos/decisions.key": "etc/pai/decisions.key",
+        "var/lib/lamp-journal": "var/lib/pai-journal",
+    }
+    for old, new, names in [
+        ("var/lib/lampos-", "var/lib/pai-",
+         "actions locks memory eyes seen policy peek schedule tasks skills-state cloud services "
+         "control bridge apps-state apps-staging output-caps body agents hermes hermes.old "
+         "hermes.new hermes-gateway openclaw openclaw.old openclaw.next openclaw.interrupted "
+         "openclaw.interrupted-id codex claude setup/done setup/first-update"),
+        ("var/lib/lampOS/", "var/lib/pai/", "voice light consent skills skills-dev selftest"),
+        ("etc/lampOS/", "etc/pai/",
+         "body/lamp.env person voice policy/jev.key skills/store.env zone.env setup/backend.json "
+         "setup/display-name setup/voice setup/character setup/energy setup/language setup/quiet-hours "
+         "setup/reports.json setup/wifi-setup.json sysstat-on skills/store-key.pub robot.toml ROBOT.md"),
+        ("etc/systemd/system/lamp-", "etc/systemd/system/pai-",
+         "peek.service.d/monitor.conf cmedia-speaker.service.d/zz-factory-speaker.conf "
+         "cmedia-speaker.service.d/zzz-loudness-boost.conf"),
+    ]:
+        pairs.update((old + name, new + name) for name in names.split())
+    return pairs
+
+
+def expected_inventory(root, absent):
+    pairs = catalog()
+    private = root / "var/lib/private"
+    if os.path.lexists(private):
+        require(not private.is_symlink() and private.is_dir(), "invalid private parent")
+        for child in private.iterdir():
+            if child.name.startswith(("lampapp-", "paiapp-")):
+                suffix = child.name.split("-", 1)[1]
+                require(re.fullmatch("[a-z][a-z0-9-]{0,23}", suffix)
+                        and not child.is_symlink() and child.is_dir(), "invalid dynamic root")
+                pairs["var/lib/private/lampapp-" + suffix] = "var/lib/private/paiapp-" + suffix
+    public = root / "var/lib"
+    if public.is_dir():
+        for child in public.iterdir():
+            if child.name.startswith(("lampapp-", "paiapp-")):
+                suffix = child.name.split("-", 1)[1]
+                require(re.fullmatch("[a-z][a-z0-9-]{0,23}", suffix) and child.is_symlink(),
+                        "invalid public app alias")
+                pairs["var/lib/private/lampapp-" + suffix] = "var/lib/private/paiapp-" + suffix
+    # An app removed after commit can survive only as an absence.
+    for old in absent:
+        if re.fullmatch("var/lib/private/lampapp-[a-z][a-z0-9-]{0,23}", old):
+            pairs[old] = old.replace("/lampapp-", "/paiapp-")
+    live, missing = set(), set()
+    for old, new in pairs.items():
+        if os.path.lexists(root / old) or os.path.lexists(root / new):
+            live.add((old, new))
+        else:
+            if old.startswith("var/lib/private/"):
+                require(not any(os.path.lexists(public / Path(path).name) for path in (old, new)),
+                        "deleted app has a public alias")
+            missing.add(old)
+    require(missing == set(absent) and len(missing) == len(absent), "wrong planned absences")
+    return live
+
+
 def check_locations(root, data, route):
     # The child is stopped at publication. Reject a late observation even
     # if it has not yet emitted another journal event.
     phase = data["phase"]
+    items = data["items"]
+    if phase == "Reversed" and items == []:
+        require(entry.retired_moves(data) and data.get("secret") == [0]*32
+                and data.get("accounts") is None
+                and data.get("people") == dict(scopes={}, days=None, mirror=None, faces=None),
+                "partial retirement")
+        return
+    absent = data.get("moves", {}).get("absent")
+    require(isinstance(items, list) and items and isinstance(absent, list), "missing inventory")
+    pairs = [(i["old"], i["new"]) for i in items]
+    require(len(pairs) == len(set(pairs)) and set(pairs) == expected_inventory(root, absent),
+            "incomplete or duplicate move inventory")
     if phase == "Reversing":
         # An interrupted Switch has already moved all stores. An interrupted
         # Moving publication must still precede the first rename.
@@ -178,6 +260,7 @@ def check_locations(root, data, route):
 def stop_at(proc, fd, steps, identity, back, route=None):
     deadline = time.monotonic() + 1800
     remaining = list(steps)
+    parents = set()
     while remaining:
         expected = remaining.pop(0)
         names = []
@@ -205,6 +288,11 @@ def stop_at(proc, fd, steps, identity, back, route=None):
         if name == DATA:
             check_locations(Path("/"), data, route)
         require(actual == expected and not changes(fd), "wrong journal boundary")
+        if actual == "restoring" and data.get("legacy_parents") and remaining:
+            parents = set(data["legacy_parents"])
+            remaining.insert(0, "parents-pinned")
+        if actual == "parents-pinned":
+            require(set(data["legacy_parents"]) == parents, "different parent inventory")
         if remaining:
             proc.send_signal(signal.SIGCONT)
 
