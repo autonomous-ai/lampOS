@@ -39,6 +39,33 @@ def boot():
     return Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
 
 
+PRODUCT_SLICES = ("pai.slice", "pai-parts.slice", "pai-voice.slice", "pai-apps.slice")
+
+
+def active_slices():
+    # Listing existing units avoids asking systemd to load a missing unit.
+    result = subprocess.run(["systemctl", "list-units", "--type=slice", "--state=active",
+                             "--plain", "--full", "--no-legend", "--no-pager"],
+                            capture_output=True, text=True, check=True, timeout=15)
+    units = set()
+    for line in result.stdout.splitlines():
+        if not line.strip():
+            continue
+        columns = line.split()
+        require(len(columns) >= 4 and columns[0].endswith(".slice") and columns[2] == "active",
+                "unreadable slice state")
+        units.add(columns[0])
+    require("-.slice" in units, "incomplete slice listing")
+    return sorted(units.intersection(PRODUCT_SLICES))
+
+
+def sample_slices():
+    try:
+        return active_slices()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None  # Diagnostics must not suppress the independent recovery evidence.
+
+
 def verify_people(back):
     returned = probe.snapshot("lampos")
     before = entry.read(probe.PROOF / "before.json")
@@ -60,10 +87,11 @@ def recover():
     result = matrix.recovered(pin, baseline, "operation")
     require(result["ok"] and result["product"]["pending"] is False, "pending recovery")
     matrix.check_product(result["product"], "legacy")
+    first = sample_slices()
     verify_people(direction == "back")
     proof = catalog.returned_proof((probe.PROOF / "proof.key").read_bytes(), Path("/"))
     cuts.event("recover", stores=proof, case=case, nonce=nonce, envelope_sha256=pin, baseline=baseline,
-               boot=boot(), people=True, **result)
+               boot=boot(), people=True, slices=[first, sample_slices()], **result)
 
 
 def seed(folder, stage, fields):
@@ -112,6 +140,10 @@ def check(case, evidence, seen):
             and recovery["people"] is True and recovery["product"]["pending"] is False,
             "recovery incomplete")
     matrix.check_product(recovery["product"], "legacy")
+    samples = recovery.get("slices")
+    require(isinstance(samples, list) and len(samples) == 2
+            and all(row is None or (isinstance(row, list) and all(name in PRODUCT_SLICES for name in row)
+                                    and row == sorted(set(row))) for row in samples), "missing slice evidence")
     seen.add(disk)
 
 
@@ -147,7 +179,9 @@ def run(calibration, pin, driver, folder, only=None):
                         "wrong move layout or release")
             evidence.append(records)
         check(case, evidence, seen)
-        print(case, "observed and recovered", flush=True)
+        first, last = evidence[1][0]["slices"]
+        print(case, "observed and recovered", "active candidate slices before/after proof",
+              first, last, flush=True)
 
 
 if __name__ == "__main__":

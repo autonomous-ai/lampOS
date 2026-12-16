@@ -74,3 +74,10 @@ Kiểm tra cả hai tiền tố công khai ngay cả khi thư mục riêng đã 
 Trong lúc đổi tên, liên kết nguồn có thể tạm mất đích cho đến khi đồng
 bộ xong hai thư mục cha và xử lý liên kết. Còn liên kết tạm, đổi inode hay còn
 tên kho mới đều thất bại. Vẫn cần kiểm kê nội dung riêng.
+
+Biên nhận khôi phục còn ghi hai lần các slice đang hoạt động của bản mới
+sau khi khởi động lại, trước và sau khi kiểm tra từng người và các kho.
+Đối chiếu hai danh sách trong `recover.json` với lần đo ngay sau khi hoàn
+tác trên #10966 (c7784894423). Danh sách rỗng nghĩa là không có slice nào
+đang hoạt động. Giá trị null nghĩa là không đo được. Riêng trạng thái
+slice chưa chứng minh dịch vụ đang chạy. Kiểm tra riêng nếu slice vẫn còn.

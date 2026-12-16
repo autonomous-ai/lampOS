@@ -315,12 +315,37 @@ class Tests(unittest.TestCase):
         paths, fds = probe.decode("renameat2", regs.get, words.get, lambda n: Path("/tmp") / str(n))
         self.assertEqual((paths, fds), ((Path("/tmp/5/old"), Path("/tmp/6/new")), (5, 6)))
 
+    @patch.object(host.subprocess, "run")
+    def test_active_slice_observation(self, run):
+        run.return_value.stdout = """-.slice loaded active active Root Slice
+lampos-parts.slice loaded active active Fixed updater
+pai.slice loaded active active Product
+pai-voice.slice loaded active active Voice
+pai-parts.slice loaded active active Parts
+pai-unrelated.slice loaded active active Other
+"""
+        self.assertEqual(host.active_slices(), ["pai-parts.slice", "pai-voice.slice", "pai.slice"])
+        self.assertEqual(run.call_args.args[0][:2], ["systemctl", "list-units"])
+        run.return_value.stdout = "-.slice loaded active active Root Slice"
+        self.assertEqual(host.active_slices(), [])
+        for invalid in ("", "pai.slice loaded active active", "-.slice loaded active active\npai.slice"):
+            run.return_value.stdout = invalid
+            with self.assertRaises(ValueError):
+                host.active_slices()
+            self.assertIsNone(host.sample_slices())
+
     def test_require_real_reboot_same_disk_and_fixture(self):
         evidence = [[dict(boot=NONCE, stores=PIN, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
                      dict(stage="cut", disk=PIN, offline=True, fresh=True, power_cut=True)],
-                    [dict(boot="c"*32, stores=PIN, ok=True, people=True, baseline=21233,
+                    [dict(boot="c"*32, stores=PIN, ok=True, people=True, baseline=21233, slices=[[], []],
                           product=dict(legacy="active", candidate="inactive", pending=False)),
                      dict(stage="recover", disk=PIN, offline=True)]]
+        # An active slice alone does not prove a running product service.
+        observed = deepcopy(evidence)
+        observed[1][0]["slices"] = [["pai.slice"], ["pai.slice"]]
+        host.check(CASE, observed, set())
+        observed[1][0]["slices"] = [None, []]
+        host.check(CASE, observed, set())
         seen = set()
         host.check(CASE, evidence, seen)
         with self.assertRaises(ValueError):
@@ -328,7 +353,8 @@ class Tests(unittest.TestCase):
         for row, index, key, value in ((0, 0, "edge", "before"), (0, 0, "syscall", "renameat"),
                                        (0, 1, "power_cut", False), (1, 0, "boot", NONCE),
                                        (1, 1, "disk", "d"*64), (1, 0, "people", False),
-                                       (1, 0, "stores", "d"*64)):
+                                       (1, 0, "stores", "d"*64), (1, 0, "slices", None),
+                                       (1, 0, "slices", [[]]), (1, 0, "slices", [[], ["other.slice"]])):
             altered = deepcopy(evidence)
             altered[row][index][key] = value
             with self.assertRaises(ValueError):

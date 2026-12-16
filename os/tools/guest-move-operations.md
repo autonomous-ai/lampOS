@@ -86,3 +86,10 @@ directory is gone. A source alias may briefly dangle during its rename
 until the updater finishes both parent syncs and reconciles the alias. Any
 remaining temporary link, replacement inode or new store name fails the row.
 This narrow check does not replace the separate content audit.
+
+The recovery receipt also records active candidate slices twice on the
+recovery boot, before and after checking people and stores. Compare the two
+lists in `recover.json` with the immediate rollback observation on #10966
+(c7784894423). An empty list means none were active. A null sample means
+the observation was unavailable. A slice alone does not establish that a
+product service is running. Investigate persistent slices separately.
