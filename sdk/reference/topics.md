@@ -1858,7 +1858,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HumanGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A gesture seen: a person near the lamp raised a hand, showed a thumbs-up or held an index finger up. `kind` (`raised_hand`, `thumbs_up`, `index_up`: a finger raised, not a point at something; `wave` is in the type for what comes later and not said yet); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` for the wave to come). One when the gesture is first held long enough, never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures")
+A gesture seen: a person near the lamp raised a hand, showed a thumbs-up or held an index finger up. Or waved at it. `kind` (`raised_hand`, `thumbs_up`, `index_up`: a finger raised, not a point at something; `wave`: an open hand up by the face swinging side to side, read from the same hand's points look to look); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` is not said yet). One when the gesture is first held long enough (a wave: when it has swung back twice), never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures")
 
 - **Published by:** Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures")
 - **Listened to by:** not said in docs/bus.md
