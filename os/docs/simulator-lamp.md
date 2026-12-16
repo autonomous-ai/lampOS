@@ -15,6 +15,7 @@ docker run --rm --init --network none lampos-robot:test
 ```
 
 The [fixture](../tools/virtual-lamp/robot/voice-ears/robot.toml) declares voice and ears.
+Its [ROBOT.md](../tools/virtual-lamp/robot/voice-ears/ROBOT.md) describes those parts.
 The test stages empty markers from the installed robot reader and uses
 `systemd-analyze condition` on the product units' hardware triggers. Voice,
 name, Phonon and ears must be selected. The container supervises processes
