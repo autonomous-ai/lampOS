@@ -4,6 +4,7 @@ python3 .github/scripts/workspace-paths.py --apply
 to stage the move and path edits. Without arguments, check the working tree.
 """
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -42,6 +43,11 @@ def rewrite(path, line):
             # Relative paths resolved against /etc or a systemd directory.
             if left.endswith('etc.join("') or "configuration_directories," in left:
                 return OLD
+            if (right.startswith('/"') and
+                    ("USER_AGENT" in left or path.as_posix().endswith("/weather-skill/src/lib.rs"))):
+                return OLD
+            if left.endswith('replace("/') and right.startswith('/", "/physical-ai/'):
+                return OLD
             if right.startswith("/lelamp "):  # two product names
                 return OLD
             return NEW
@@ -77,16 +83,52 @@ def candidates():
             yield Path(name)
 
 
+def kit_version():
+    """Keep both kit packages in step. No release, tag or install pin changes."""
+    dev = Path("os/dev")
+    root = dev / "python"
+    test = root / "tests/test_version.py"
+    recorded = test.read_text()
+    version, previous = re.search(r'BUILD = \("([0-9.]+)", "([0-9a-f]+)"\)', recorded).groups()
+    prefix, number = version.rsplit(".", 1)
+    following = f"{prefix}.{int(number) + 1}"
+    changes = []
+    for path, key in [(root / "pyproject.toml", "version = "),
+                      (root / "src/lamp/_version.py", "__version__ = "),
+                      (dev / "js/package.json", '"version": ')]:
+        text = path.read_text()
+        if key + f'"{version}"' not in text:
+            sys.exit(f"Unexpected kit version in {path}")
+        path.write_text(text.replace(key + f'"{version}"', key + f'"{following}"', 1))
+        changes.append(str(path))
+    # Same file set and digest as dev/python/tests/test_version.py.
+    files = [root / "pyproject.toml", root / "setup.py"]
+    for folder in (root / "src/lamp", root / "vendor", dev / "mirror/dist"):
+        files.extend(p for p in folder.rglob("*") if p.is_file() and p.name != "_version.py"
+                     and "__pycache__" not in p.parts and not p.name.startswith("."))
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(path.relative_to(dev).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    test.write_text(recorded.replace(f'BUILD = ("{version}", "{previous}")',
+                                     f'BUILD = ("{following}", "{digest.hexdigest()[:16]}")'))
+    log = dev / "CHANGELOG.md"
+    entry = f"## {following} · not released\n\n- Update source links for the move to \x60os/\x60.\n\n"
+    log.write_text(log.read_text().replace(f"## {version} ", entry + f"## {version} ", 1))
+    return changes + [str(test), str(log)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     apply = parser.parse_args().apply
     if git("rev-parse", "--show-prefix").strip():
         sys.exit("Run from the repository root")
+    moving = Path(OLD).is_dir() and not Path(NEW).exists()
     if apply:
         if git("status", "--porcelain") or re.search(rb"^S ", git("ls-files", "-t"), re.M):
             sys.exit("Use a clean, full checkout")
-        if Path(OLD).is_dir() and not Path(NEW).exists():
+        if moving:
             git("mv", OLD, NEW)
     if not Path("os/Cargo.toml").is_file() or git("ls-files", "--", OLD):
         sys.exit("Expected the Rust workspace only under os/")
@@ -107,6 +149,8 @@ def main():
             else:
                 for number in edits:
                     print(f"{path}:{number}: old workspace path")
+    if apply and moving and any(p.startswith("os/dev/python/") for p in changed):
+        changed.extend(kit_version())
     if apply and changed:
         git("add", "--", *changed)
     print(f"{len(changed)} files with workspace path changes")
