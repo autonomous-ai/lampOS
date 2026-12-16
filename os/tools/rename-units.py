@@ -135,6 +135,10 @@ def inventory(path, text):
             for reason in ('updater directory', 'alias target'):
                 yield dict(file=path, line=line, kind=kind, old=old, new=old,
                            action='keep', reason=reason)
+        if path == PRODUCT + 'lampos.conf' and kind == 'tmpfiles' and old == '/run/lampos-agent':
+            for socket in (old + '/agent.sock', mapped(old) + '/agent.sock'):
+                yield dict(file=path, line=line, kind=kind, old=old, new=socket,
+                           action='alias', reason='previous local agent socket')
         new = old if fixed else mapped(old)
         reason = 'updater' if fixed or old.startswith(PROTECTED) else (
             'product' if new != old else 'unchanged')
@@ -166,6 +170,11 @@ def check(path, text, rows):
         if bus != [['d', '/run/lampos-bus', '2770', 'root', 'pai', '-'],
                    ['L', '/run/pai-bus', '-', '-', '-', '-', '/run/lampos-bus']]:
             errors.append(f'{target}: fixed updater and product must share one bus root')
+        if ('tmpfiles', '/run/lampos-agent/agent.sock') in expected:
+            alias = [line.split() for line in current.splitlines()
+                     if line.split()[1:2] == ['/run/lampos-agent/agent.sock']]
+            if alias != [['L+', '/run/lampos-agent/agent.sock', '-', '-', '-', '-', '/run/pai-agent/agent.sock']]:
+                errors.append(f'{target}: previous agent socket must link to the current socket')
     actual = collections.Counter((k, v) for _, k, v in references(str(target), current))
     if target.stem in ('hermes_gateway', 'openclaw_install', 'tap_install'):
         units = [v for k, v in actual if k == 'unit']

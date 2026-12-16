@@ -149,9 +149,11 @@ class Replay:
         text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
         # The fixed updater's sandbox can write only the original bus.
         # Keep that directory real and give the product one root alias.
-        # On replay, normalize just these two rows before the ordinary pass.
+        # Rebuild the compatibility links after rewriting the original directories.
+        agent_alias = "L+ /run/lampos-agent/agent.sock - - - - /run/pai-agent/agent.sock\n"
         bus_file = path in (PRODUCT + "lampos.conf", PRODUCT + "pai.conf")
         if bus_file:
+            text = text.replace(agent_alias, "")
             text = text.replace("L /run/pai-bus - - - - /run/lampos-bus\n", "")
         text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
                       r"\1pai-", text)
@@ -183,6 +185,8 @@ class Replay:
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
         if bus_file:
+            agent_dir = "d /run/pai-agent 0755 pai pai -\n"
+            text = text.replace(agent_dir, agent_dir + agent_alias)
             row = "d /run/pai-bus 2770 root pai -\n"
             if text.count(row) != 1:
                 raise ValueError(f"{path}: expected one bus root")

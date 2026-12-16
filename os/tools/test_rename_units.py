@@ -86,6 +86,24 @@ Slice=lampos-parts.slice
                 target.write_text(bad)
                 self.assertTrue(check(source, text, rows))
 
+    def test_old_agent_socket_must_point_to_the_current_one(self):
+        source = "os/deploy/product/lampos.conf"
+        text = "d /run/lampos-bus 2770 root lampos -\nd /run/lampos-agent 0755 lampos lampos -\n"
+        rows = list(inventory(source, text))
+        check = audit["check"]
+        with TemporaryDirectory() as temp, patch.dict(check.__globals__, ROOT=Path(temp)):
+            target = Path(temp) / mapped(source)
+            target.parent.mkdir(parents=True)
+            dirs = ("d /run/lampos-bus 2770 root pai -\nL /run/pai-bus - - - - /run/lampos-bus\n"
+                    "d /run/pai-agent 0755 pai pai -\n")
+            alias = "L+ /run/lampos-agent/agent.sock - - - - /run/pai-agent/agent.sock\n"
+            target.write_text(dirs + alias)
+            self.assertEqual(check(source, text, rows), [])
+            for bad in ("", alias * 2, alias.replace("L+", "L"),
+                        "L+ /run/pai-agent/agent.sock - - - - /run/lampos-agent/agent.sock\n"):
+                target.write_text(dirs + bad)
+                self.assertTrue(check(source, text, rows))
+
     def test_protected_originals_are_real_and_byte_identical(self):
         check = audit["check"]
         text = "[Unit]\nDescription=Original\n"
