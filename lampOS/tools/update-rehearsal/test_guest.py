@@ -1,10 +1,31 @@
 """Offline checks for the 21161 rehearsal fixture."""
+import hashlib
+from pathlib import Path
+import tempfile
 import unittest
 
 import guest
 
 
 class Rehearsal(unittest.TestCase):
+    def test_candidate_verification_and_switch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            original = root / "baseline"
+            original.mkdir()
+            (original / "lamp-update").write_bytes(b"baseline")
+            current = root / "current"
+            current.symlink_to(original.name)
+            binary = root / "candidate"
+            binary.write_bytes(b"new")
+            binary.chmod(0o755)
+            with self.assertRaises(ValueError):
+                guest.stage(binary, "0" * 64, current)
+            self.assertEqual(current.resolve(), original)
+            guest.stage(binary, hashlib.sha256(b"new").hexdigest(), current)
+            self.assertEqual((current / "lamp-update").read_bytes(), b"new")
+            self.assertEqual((original / "lamp-update").read_bytes(), b"baseline")
+
     def test_walk(self):
         self.assertEqual(len(guest.walked()["steps"]), 9)
         for step in guest.walked()["steps"].values():

@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -49,6 +50,59 @@ def switched(n, status, installed, output, pending):
     )
 
 
+def stage(binary, digest, current):
+    if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
+        raise ValueError("candidate digest mismatch")
+    if not current.is_symlink():
+        raise RuntimeError("expected installed updater symlink")
+    folder = current.parent / digest
+    folder.mkdir()
+    shutil.copy(binary, folder / "lamp-update")
+    link = current.with_name("rehearsal-next")
+    link.symlink_to(digest)
+    link.replace(current)
+    if hashlib.sha256((current / "lamp-update").read_bytes()).hexdigest() != digest:
+        raise ValueError("wrong staged updater")
+    print("Staged updater", digest)
+
+
+def legacy_feed(binary):
+    # Separate root with no product parts. Only the mover should act here.
+    root = ROOT / "legacy"
+    units = root / "etc/systemd/system"
+    units.mkdir(parents=True)
+    cdn = "https://cdn.autonomous.ai/lampos/stable/"
+    old = "https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/"
+    unit = "lamp-update.service"
+    original = (Path("/etc/systemd/system") / unit).read_text()
+    if cdn not in original:
+        raise ValueError("unexpected baseline service")
+    (units / unit).write_text(original.replace(cdn, old))
+    drop = units / (unit + ".d") / "zz-cdn-feed.conf"
+    args = [binary, "serve", "--apply", "on", "--root", root, "--bus-root", root / "bus",
+            "--channel-url", old, "--channel", "lamp-voice", "--lamp", "lamp-7071",
+            "--key-file", "/etc/lampOS/update/key.pub"]
+    env = dict(os.environ, LAMP_UPDATE_CDN_FEED="off", LAMP_UPDATE_SELF="off")
+    with subprocess.Popen(args, env=env) as process:
+        try:
+            deadline = time.monotonic() + 150
+            while process.poll() is None and time.monotonic() < deadline:
+                if drop.is_file() and cdn in drop.read_text():
+                    argv = Path(f"/proc/{process.pid}/cmdline").read_bytes().split(b"\0")
+                    if cdn.encode() in argv and old.encode() not in argv:
+                        print("Legacy stable moved and re-executed on CDN")
+                        return
+                time.sleep(0.25)
+            raise RuntimeError("legacy feed failed to move and re-exec")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
 def main(n):
     if (n not in (21214, 21208) or os.uname().machine != "aarch64"
             or Path("/proc/1/comm").read_text().strip() != "systemd"
@@ -69,6 +123,11 @@ def main(n):
     run(installer, "install", "--channel-url", base, "--channel", "lamp-voice")
     if state() != 21161 or hashlib.sha256(Path(UPDATE).read_bytes()).hexdigest() != STABLE_SHA:
         raise RuntimeError("wrong baseline")
+    binary = ROOT / "candidate"
+    if binary.exists():
+        stage(binary, (ROOT / "digest").read_text().strip(), Path(UPDATE).parent)
+        if (ROOT / "check-legacy").exists():
+            legacy_feed(binary)
     print("Stable install seconds", round(time.monotonic() - start, 1))
     run("install", "-d", "-o", "lampos", "-g", "lampos", "-m", "0700", "/var/lib/lampos-setup")
     progress = Path("/var/lib/lampOS/voice/onboarding/progress.json")

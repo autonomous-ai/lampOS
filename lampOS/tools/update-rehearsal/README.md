@@ -1,7 +1,7 @@
 # Update rehearsal trial
 
 Only on a disposable ARM64 Linux VM with rootful Docker, systemd-container
-and sudo. Supply the trusted update public key as the only external input.
+and sudo. Supply the trusted update public key for the standard trial.
 Run `bash lampOS/tools/update-rehearsal/run.sh /path/to/key.pub`. No login,
 pairing or private keys in the guest. The signed releases point at public
 HTTPS files, so each fresh nspawn guest uses a separate Docker network
@@ -22,6 +22,22 @@ The positive control is 21214. The negative control is a 21208 NPU rollback,
 healthy previous build and refusal on a repeat. This does not exercise
 hardware, paired services, the promotion channel or long-term recovery.
 
+## Testing an updater before publication
+
+Run `bash run.sh KEY_PUB ARM64_BINARY SHA256 SOURCE_COMMIT [legacy]` with
+an updater built from the reviewed source on the trusted builder. The
+source commit labels the log. Verify the supplied digest independently.
+The host and guest check the binary before use. After installing 21161
+the guest moves only the updater symlink to a separate build directory.
+Both rounds still use the original signed releases. This tests the new
+updater as the running program, not its delivery by an older updater.
+
+For the migration change append `legacy`. The first guest also runs
+`serve` in a separate test root with a copy of the old GitHub stable unit
+and the obsolete switch off. Require both the CDN drop-in and the running
+process's new URL within 150 seconds. This checks live signed feeds and
+re-exec. A mirror behind GitHub must be investigated before retrying.
+
 ## Thử cập nhật
 
 Chỉ chạy trên máy ảo Linux ARM64 dùng một lần. Chỉ cấp khóa công khai.
@@ -37,3 +53,11 @@ Ba điều kiện trong máy khách được xác định qua các lần chạy 
 
 Nếu trình cập nhật tự thay thế, bản mới phải xác nhận thành công.
 Không kiểm tra phần cứng, dịch vụ cần ghép đôi hay phục hồi dài hạn.
+
+
+Để thử chương trình cập nhật trước khi phát hành, chạy
+`bash run.sh KEY_PUB ARM64_BINARY SHA256 SOURCE_COMMIT [legacy]`.
+Kiểm tra mã băm độc lập. Sau khi cài 21161, máy khách chỉ đổi liên kết
+đến chương trình đã kiểm tra. Hai lượt vẫn dùng bản phát hành đã ký.
+Thêm `legacy` để kiểm tra cả tệp cấu hình và tiến trình chuyển từ GitHub
+sang CDN trong 150 giây với công tắc cũ đã tắt.

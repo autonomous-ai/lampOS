@@ -5,6 +5,13 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 public=${1:?supply the production update public key file}
 [[ $(base64 -d <"$public" | sha256sum | cut -c1-16) == 54213f8d3aa2f241 ]]
+if (( $# != 1 )); then
+    [[ $# == 4 || ( $# == 5 && $5 == legacy ) ]]
+    [[ $3 =~ ^[0-9a-f]{64}$ && $4 =~ ^[0-9a-f]{40}$ ]]
+    [[ $(sha256sum <"$2" | cut -d' ' -f1) == "$3" ]]
+    binary=$2 digest=$3 source_head=$4 legacy=${5:-}
+    echo "Testing source $source_head updater $digest"
+fi
 work=$(mktemp -d)
 image=lamp-rehearse-$(basename "$work" | tr '[:upper:]' '[:lower:]')
 cleanup() {
@@ -34,6 +41,13 @@ trial() {
     docker exec "$net" cat /etc/resolv.conf | sudo tee "$root/etc/resolv.conf" >/dev/null
     echo lamp-7071 | sudo tee "$root/etc/hostname" >/dev/null
     sudo install -m 0644 "$here/guest.py" "$root/rehearse/guest.py"
+    if [[ -n ${binary:-} ]]; then
+        sudo install -m 0755 "$binary" "$root/rehearse/candidate"
+        echo "$digest" | sudo tee "$root/rehearse/digest" >/dev/null
+        if [[ $legacy == legacy && $n == 21214 ]]; then
+            sudo touch "$root/rehearse/check-legacy"
+        fi
+    fi
     sudo tee "$root/etc/systemd/system/rehearse.service" >/dev/null <<UNIT
 [Unit]
 Requires=dbus.socket
