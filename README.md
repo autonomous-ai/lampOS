@@ -37,7 +37,6 @@ Start a simulator:
 
 ```sh
 pai sim --background     # a simulated robot, no hardware
-export ROBOT=localhost
 pai mirror               # watch it in your browser
 ```
 
