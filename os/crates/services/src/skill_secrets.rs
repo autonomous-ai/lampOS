@@ -164,7 +164,8 @@ const RESERVED: [&str; 52] = [
     "RES_OPTIONS",
 ];
 /// The beginnings of names reserved the same way.
-const RESERVED_HEADS: [&str; 16] = [
+const RESERVED_HEADS: [&str; 17] = [
+    "PAI_",
     "LAMP_",
     "HERMES_",
     "LD_",

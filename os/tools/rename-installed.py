@@ -159,6 +159,12 @@ class Replay:
                 raise ValueError(f"{path}: expected one bus root")
             text = text.replace(row, "d /run/lampos-bus 2770 root pai -\n"
                                      "L /run/pai-bus - - - - /run/lampos-bus\n")
+        if path in {"os/crates/voice/src/process/switch_census_tests.rs",
+                    "os/crates/skills/tests/it/faq.rs",
+                    "os/crates/voice-eval/src/physical/session.rs"}:
+            # These readers enumerate keys by prefix, including escaped
+            # Rust source needles. Do not touch compatibility readers.
+            text = text.replace("LAMP_", self.settings["LAMP_"])
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)

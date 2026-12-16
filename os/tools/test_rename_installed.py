@@ -106,6 +106,17 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(result.count("lamp-voice.service@5521000000.json"), 2)
         self.assertEqual(replay.rewrite(path, "lamp-voice.service"), "pai-voice.service")
 
+    def test_census_uses_the_same_prefix_as_worker_settings(self):
+        path = "os/crates/voice/src/process/switch_census_tests.rs"
+        mapped = replay.rewrite(path, (tool["ROOT"] / path).read_text())
+        self.assertIn('value.starts_with("PAI_")', mapped)
+        self.assertIn(r'var(\"PAI_', mapped)
+        self.assertIn(r'var_os(\"PAI_', mapped)
+        self.assertIn('"PAI_MEMORY_REPLACES"', mapped)
+        self.assertNotIn("LAMP_", mapped)
+        secret = '["PAI_", "LAMP_"]'
+        self.assertEqual(replay.rewrite("os/crates/services/src/skill_secrets.rs", secret), secret)
+
     def test_caller_follows_account_and_provider_stays(self):
         example = 'Writer::new("lamp-control.service", "lampos") uid_named("lampos")'
         expected = 'Writer::new("pai-control.service", "pai") uid_named("pai")'
