@@ -142,7 +142,7 @@ class FakeLamp(FakeBridge):
 
     def loud_clap(self) -> None:
         """A clap loud enough for ears/sudden too: its tenth in ears/level, and ears/sudden 300 ms after it began,
-        once lamp-ears has watched it, saying so (ago_ms)."""
+        once pai-ears has watched it, saying so (ago_ms)."""
         self.clap_level(28.0)
         threading.Timer(0.3, self.clap).start()
 
