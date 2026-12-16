@@ -71,29 +71,15 @@ pai sim
 It starts a simulated lamp on your computer. Paste the `export ROBOT=…` line it prints into your
 first terminal, then `pai doctor`; `pai mirror` shows it in 3D. Port taken? `pai sim --port PORT`.
 
-For the full virtual lamp (your browser's camera and microphone, Physical Skills, a real voice with a
-key below), run instead:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
-```
-
-Port taken? End with `| bash -s -- --kit=PORT`.
+The full virtual lamp (your browser's camera and microphone, Physical Skills, a real voice) comes
+with the next kit release; this page will say how to start it then. Until then, `pai sim` above runs
+every step of the hackathon except those.
 
 Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
 
-**For the simulated lamp, to hear and talk, get a key** at https://www.autonomous.ai/api-keys/lamp-hackathon: your
-email, the link it sends you, **Get my key**. Copy it; it shows once. Put it in a `.env` file in the folder you
-run step 3 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
-
-```text
-PAI_RELAY_KEY=your-key
-```
-
-If the launcher selects an older `lamp-sim` bundle, use `LAMP_RELAY_KEY` instead.
-Never commit `.env` or share the key. Your daily limit, when it resets and when your key ends are on the
-usage page: https://www.autonomous.ai/api-keys/usage. Lost the key? Register again with the same email; the
-old one stops in a minute.
+**A key, to hear and talk on the full virtual lamp:** the organisers send how to get yours, with its
+limits, in the starter kit email on Dec 18. A real lamp needs no key. Keep a key in a `.env` file,
+never commit `.env` and never share the key.
 
 ## How your lamp works
 
