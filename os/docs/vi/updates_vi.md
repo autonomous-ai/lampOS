@@ -78,6 +78,15 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
 
+Trên bản sao máy khách dùng một lần vừa chuyển thành công, trước khi
+các tiến trình ghi chạy, gọi `guest-forward restore-cut`. Sau khi đổi tên
+cả hai tệp quy tắc khởi động, mã thoát phải là 86, hàng rào vẫn bật và
+bản ghi vẫn chỉ đến bản mới. Chạy `guest-forward restore` hai lần bằng
+hai tiến trình riêng với cùng chương trình và mã băm. Kiểm tra trạng thái,
+quy tắc, dịch vụ và bằng chứng của từng người rồi khởi động lại bản cũ.
+Phép thử ngắt tiến trình thất bại nếu mã thoát khác 86. Không bỏ qua
+thay đổi trong kho dữ liệu.
+
 Máy khách thử nâng cấp kiểm tra các tệp ghi đè systemd trong /etc và /run trước khi sao chép. Nếu tệp Store đã được sửa hoặc có cấu hình bổ sung cho tên cũ, tên mới, phiên bản của mẫu, tiền tố có dấu gạch ngang hay loại đơn vị, quá trình chuyển dừng lại. Nhật ký giữ tệp store.conf gốc nếu có. Sau khi chuyển, chỉ mẫu mới đọc /etc/pai/skills/store.env. Khi khôi phục, hệ thống rút tệp mới và trả lại đúng inode cũ hoặc để trống nếu trước đó không có tệp.
 
 Khi `/etc/asound.conf` thay đổi, trình cập nhật khởi động lại dịch vụ giọng nói theo target đã cài. Nếu tệp không đổi, trình cập nhật dùng cùng tên dịch vụ để bỏ qua lần khởi động lại. Thông báo thử khởi động lại phần thân dùng tên thực tế trên cả hai phiên bản. Trước khi chuyển, trình cập nhật chạy đúng chương trình kiểm tra kỹ năng trong từng thư mục bản dựng (`lamp-skills` hoặc `pai-skills`). Nếu thiếu chương trình của bản mới, quá trình chuyển sẽ dừng.

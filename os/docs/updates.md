@@ -4511,6 +4511,14 @@ before starting the product. A condition does not stop a running service.
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
+On a fresh disposable committed clone before writers start, run
+`guest-forward restore-cut`. Require exit 86 after both boot rule renames,
+the fence still armed and the candidate still recorded. Run
+`guest-forward restore` twice as separate processes with the same helper
+and pin. Verify the original state, rules, enabled units and person proofs,
+then reboot into the original product. This tests process interruption.
+Any other exit at the cut is a failed drill. Never bypass a changed store.
+
 The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
 
 The offline copy and verification routines in `crates/update/src/migration`
