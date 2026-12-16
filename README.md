@@ -24,13 +24,14 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 
 <a id="1-set-up"></a>
 
-## Install
+## No robot? Use the simulator
+
+<details open>
+<summary><b>CLI</b></summary>
 
 ```sh
 curl -LsSf https://autonomous.ai/pai | sh
 ```
-
-## No robot? Use the simulator
 
 Start a simulator:
 
@@ -40,8 +41,7 @@ export ROBOT=localhost
 pai mirror               # watch it in your browser
 ```
 
-<details open>
-<summary><b>CLI</b></summary>
+Try it:
 
 ```sh
 pai say "Hello, world"
@@ -59,6 +59,8 @@ pai slow "Plan my evening"     # its agent takes the task
 pip install physical-ai-sdk    # in a virtual environment
 ```
 
+Start a simulator as in CLI, then:
+
 ```python
 import pai
 
@@ -75,6 +77,8 @@ robot.gesture("nod")
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
+
+Install the CLI and start a simulator as in CLI, then:
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
