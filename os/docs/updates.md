@@ -4787,18 +4787,21 @@ at least 30 seconds apart. To reverse a kept gate switch, use the same executabl
 envelope offline. Never remove the receipt to retry.
 
 After commit, both health failure and an authorized reversal stop both
-generations before reading the current stores. If the live data changed,
-the job copies the current inventory to independent staging, including
-created stores and empty directories. It parks the retained roots, publishes
-the copies under the old names and checks both inventories, per-person
-memory, face and reminder proofs before reversing the units. Deleted data
-stays absent. Only the memory and face backups may have changed through
-selective forgetting. Interrupted copies restart from the pinned source.
+generations before reading the current stores. For a v2 journal the job
+records a fresh inventory under the writer fence, including new stores
+and empty directories. It moves each live root back to its old name
+without replacement and checks the returned data and per-person proofs.
+Deleted stores and their public aliases stay absent. Replay requires the
+recorded inode on exactly one side and a matching seal.
+
+Only a v1 journal uses staged copies for changed data. Recovery parks the
+retained roots, publishes the copies under the old names and checks both
+inventories. Interrupted copies restart from the pinned source.
 A store first created after the switch may need an old parent directory.
 The journal pins each missing parent before publishing it, parent first,
 with mode 0755 (0700 for `/var/lib/lampos-setup`). Retry checks its identity
 and mode. Existing parents retain their permissions.
-Interrupted replacements resume by inode and seal. An unreadable database,
+An unreadable database,
 insufficient space or a changed source during replay keeps the affected stores fenced.
 The job never substitutes an unverified backup. The offline comparison
 drill still requires an exact match to the original receipt.

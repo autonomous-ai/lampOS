@@ -394,7 +394,7 @@ thoát với mã 1 và in JSON gồm `status` là `held`, `held_units`,
 Không công bố toàn bộ biên nhận. Nếu chưa xác nhận khởi động an toàn,
 biên nhận đang hoạt động vẫn được giữ để khôi phục.
 
-Trước khi sao chép dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Tác vụ cũng ghi lại các thư mục cấu hình bổ sung và kích hoạt systemd còn thiếu của cả hai thế hệ. Sau khi gỡ các điều kiện tạm thời và liên kết kích hoạt, tác vụ khôi phục kiểm tra lại cùng danh sách đơn vị và chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
+Trước khi di chuyển dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Tác vụ cũng ghi lại các thư mục cấu hình bổ sung và kích hoạt systemd còn thiếu của cả hai thế hệ. Sau khi gỡ các điều kiện tạm thời và liên kết kích hoạt, tác vụ khôi phục kiểm tra lại cùng danh sách đơn vị và chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
 
 Khi còn `migration-active.json`, hệ thống tạm dừng bảo trì thông thường.
 Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi chờ giữa các vòng, trình cập nhật kiểm tra tác vụ bị gián đoạn
@@ -406,14 +406,17 @@ mỗi lần cách nhau ít nhất 30 giây.
 ngoại tuyến. Không xóa biên nhận để thử lại.
 
 Sau khi chuyển, nếu kiểm tra sức khỏe thất bại hoặc có lệnh hoàn tác hợp lệ,
-tác vụ dừng cả hai nhóm dịch vụ trước khi đọc dữ liệu. Nếu dữ liệu đã đổi,
-tác vụ sao chép các kho hiện tại vào vùng tạm riêng, kể cả kho mới và thư
-mục rỗng. Tác vụ chuyển bản dự phòng sang một bên, đặt bản sao dưới tên cũ
-rồi đối chiếu hai danh mục, bộ nhớ, khuôn mặt và lời nhắc theo từng người
-trước khi đổi lại dịch vụ. Dữ liệu đã xóa vẫn vắng mặt. Chỉ bản dự phòng
-bộ nhớ và khuôn mặt được phép thay đổi khi quên một người. Nếu gián đoạn,
-tác vụ sao chép lại từ nguồn đã xác minh hoặc tiếp tục thay thế theo inode
-và mã kiểm tra. Kho mới có thể cần thư mục cha bên tên cũ. Tác vụ ghi
+tác vụ dừng cả hai nhóm dịch vụ trước khi đọc dữ liệu. Với nhật ký v2,
+tác vụ lập lại danh mục khi đã chặn ghi, kể cả kho mới và thư mục rỗng.
+Tác vụ di chuyển từng kho hiện tại về tên cũ mà không ghi đè, rồi kiểm tra
+dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên kết công khai
+tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
+và mã kiểm tra phải khớp.
+
+Chỉ nhật ký v1 dùng bản sao tạm cho dữ liệu đã đổi. Tác vụ chuyển các kho
+dự phòng sang một bên, đặt bản sao dưới tên cũ rồi đối chiếu hai danh mục.
+Nếu gián đoạn, tác vụ sao chép lại từ nguồn đã xác minh.
+Kho mới có thể cần thư mục cha bên tên cũ. Tác vụ ghi
 định danh thư mục còn thiếu vào nhật ký rồi đặt thư mục cha trước với
 quyền 0755 (0700 cho `/var/lib/lampos-setup`). Khi thử lại, tác vụ kiểm
 tra định danh và quyền, giữ nguyên quyền của thư mục có sẵn.

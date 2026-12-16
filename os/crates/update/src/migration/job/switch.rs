@@ -231,7 +231,7 @@ impl Job {
         super::reserve::release(records.folder())?;
         self.failure = Some(why.clone());
         if self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok() {
-            // Once isolation starts, a cut must not resume normal copy-back.
+            // Once isolation starts, a cut must not resume normal store recovery.
             self.isolating = true;
             self.save(records, self.phase)?;
             let graph = self.baseline.graph(root, build.sequence)?;
@@ -407,7 +407,7 @@ pub fn held_health(folder: &std::path::Path) -> Result<serde_json::Value, String
     }
     Ok(serde_json::json!({
         "status": "held", "held_units": job.held_units, "automatic_retry": false,
-        "failure": if job.isolating { "private store verification or copy-back failed" } else { "legacy recovery incomplete" }
+        "failure": if job.isolating { "private store verification or recovery failed" } else { "legacy recovery incomplete" }
     }))
 }
 
@@ -452,14 +452,14 @@ pub fn migrate(
         Err(why) => match job.undo(&config.root, &build, &records, manager) {
             Ok(()) => Err(format!("migration failed ({why}), old product restored")),
             Err(failure) => Err(format!(
-                "migration failed ({why}), recovery incomplete ({failure}), retain both copies"
+                "migration failed ({why}), recovery incomplete ({failure}), preserve all store data and migration records"
             )),
         },
     }
 }
 
 /// Offline reversal uses the original signed bytes even after the grant
-/// expires. A later ordinary update or changed live store forbids rewind.
+/// expires. A later ordinary update forbids rewind. Undo inventories live stores.
 pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<(), String> {
     let records = Records::new(config.on(&config.records));
     let _lock = records.lock().map_err(|_| "update lock unavailable")?;
