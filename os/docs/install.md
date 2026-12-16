@@ -319,16 +319,17 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
+product lamp's declaration test counts 55 functions of its own. The voice contributes 36 (including
+`change_language` and `change_voice` on a set-up lamp,
 `PAI_DESK_TIME=on`'s `desk_time` since #7694, and
 `make_skill`'s `change_skill` beside it since #8008, and
 `PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
 and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
-`PAI_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
+`go_to_sleep` with head touch and a durable mute record, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
-`offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
+`offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product). The
+actions part contributes 18 and `use_skill` adds one, reaching Dance's `dance` and Pose's
 `set_pose`, which comes with the product since #4135, and Move's `move_lamp`
 (#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the

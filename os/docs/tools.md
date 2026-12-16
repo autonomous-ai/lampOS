@@ -738,9 +738,8 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 56 of the lamp's own
-functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 36 with these two among them (and `change_language` and
+unit sets it. The product declaration test counts 55 functions (`PRODUCT_FUNCTIONS`,
+`crates/update/tests/functions.rs`). The voice contributes 36 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
 wherever root's change helper's socket is, `change_voice` only with
 `PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
@@ -748,11 +747,11 @@ wherever root's change helper's socket is, `change_voice` only with
 `make_skill` since #8008, and pai-services' three since
 `PAI_SERVICES` is on in the product, `set_role` and `end_role`
 since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
-since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
+with head touch and a durable mute record, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
-`PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
+`PAI_SEEN_VOICE_OFFER=on`, off in the product). The actions part contributes
+18 and `use_skill` adds one, reaching Dance's `dance` and Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), Light show's `light_show` (#5745), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route

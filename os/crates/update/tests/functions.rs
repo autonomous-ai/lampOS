@@ -75,7 +75,7 @@ const SERVICES: &str = "services";
 /// product, and before them 30: pai-services'
 /// `services_connected`, `service_read` and `service_write` since
 /// `PAI_SERVICES` is on in the product, and before them 27, with
-/// onboarding's two and memory's `forget_everything` since 25 Oct,
+/// onboarding's two (the rebuild removed `forget_everything` from the model),
 /// reports' `reports_stop` and `reports_state` since #2862, a made
 /// skill's `make_skill` since fourteen-P15 (its `put_on_made_skill` gone
 /// since #5977: a made skill goes on as soon as it is kept), and
@@ -94,14 +94,14 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 56, and 60 with the route's 4 (the
+/// light's `point_light` since #5744): 55, and 59 with the route's 4 (the
 /// search, its fetch, the weather and the look), within the bound of 64;
 /// 52 was past the bound of 48 it had until #7433, which left out the
 /// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 56;
+const PRODUCT_FUNCTIONS: usize = 55;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -476,6 +476,17 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         reached.join(", ")
     );
     assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
+    // The rebuild keeps single-memory operations but removes the model's
+    // bulk deletion tool. Check the names as well as the total.
+    for name in [pai_voice::remember::REMEMBER, pai_voice::remember::FORGET] {
+        assert!(chat.iter().any(|tool| tool == name), "{name}: {chat:?}");
+    }
+    assert!(
+        !chat
+            .iter()
+            .any(|tool| tool == pai_voice::remember::FORGET_EVERYTHING),
+        "{chat:?}"
+    );
     assert_eq!(lamps.len(), PRODUCT_FUNCTIONS, "{chat:?}");
     // The product's voice has `PAI_REPORTS=on` (#2862): the person can stop
     // reports and ask about them on the product's route.
@@ -605,8 +616,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
-/// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well with the product unit's whole environment. Since #2826 Dance's is reached through
+/// link refuses `recall` too. The shorter save request fits on Live.
+/// Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -659,16 +670,21 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // Only the memory descriptions exceed the Live limit. The shorter
-    // skill definition is available on both routes.
+    // Only recall exceeds Live's description limit. The save request fits.
     assert_eq!(
         live_refused,
-        [
-            format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
-            format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-        ],
+        [format!(
+            "{} (1056 bytes described)",
+            pai_voice::remember::RECALL
+        )],
     );
-    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 2, "{declared:?}");
+    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 1, "{declared:?}");
+    assert!(
+        declared
+            .iter()
+            .any(|name| name == pai_voice::remember::REMEMBER),
+        "{declared:?}"
+    );
     assert!(
         declared
             .iter()
