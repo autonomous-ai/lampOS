@@ -311,7 +311,7 @@
   const doctorCases={
     'optional_app.lamp-doctor':{
       id:'doctor_optional_app_2026_11_27',
-      sources:['sdk/apps/lamp-doctor/app.json:6','sdk/apps/lamp-doctor/src/lamp_doctor/app.py:60','sdk/apps/lamp-doctor/src/lamp_doctor/watch.py:230'],
+      sources:['tools/conversation-scorer/app.json:6','tools/conversation-scorer/src/lamp_doctor/app.py:60','tools/conversation-scorer/src/lamp_doctor/watch.py:230'],
       cases:[
         {id:'selected_entry',basis:'source_observed',expected:'The 0.2.0 manifest selects app.main and the v1 watcher, with hear/speech/device/notes, net=false and logs=false. It does not select v2 or hold turns/report.'},
         {id:'uninstalled_or_unobserved',basis:'proposed_reference',expected:'Verify installation, selected version, grants and actual execution separately. A catalog row or empty evidence must not assert installed, running, healthy or not fitted.'},
@@ -321,7 +321,7 @@
     },
     'evaluator.lamp-doctor.watch-v1':{
       id:'doctor_name_reply_watcher_2026_11_27',
-      sources:['sdk/apps/lamp-doctor/src/lamp_doctor/watch.py:57','sdk/apps/lamp-doctor/src/lamp_doctor/watch.py:142','sdk/apps/lamp-doctor/src/lamp_doctor/watch.py:154','crates/msgs/src/lib.rs:1074','crates/control/src/watch.rs:130','crates/voice/src/bus_out.rs:1600'],
+      sources:['tools/conversation-scorer/src/lamp_doctor/watch.py:57','tools/conversation-scorer/src/lamp_doctor/watch.py:142','tools/conversation-scorer/src/lamp_doctor/watch.py:154','crates/msgs/src/lib.rs:1074','crates/control/src/watch.rs:130','crates/voice/src/bus_out.rs:1600'],
       cases:[
         {id:'mixed_delivery_boundaries',basis:'source_observed',expected:'A reply event follows completion/cut, while cached lines are emitted at start. Name-event receipt to lamp.said receipt is not a common first-write or audible-onset latency.'},
         {id:'filtered_reply',basis:'proposed_reference',expected:'Play a reference reply whose app event is withheld by owner-scope or permission filtering. The watcher may count no_answer; the experience result stays unknown without independent output evidence.'},
@@ -334,7 +334,7 @@
     },
     'evaluator.lamp-doctor.turns-v2':{
       id:'doctor_terminal_record_scorer_2026_11_27',
-      sources:['sdk/apps/lamp-doctor/src/lamp_doctor/v2.py:23','sdk/apps/lamp-doctor/src/lamp_doctor/score.py:64','sdk/apps/lamp-doctor/src/lamp_doctor/score.py:160','sdk/apps/lamp-doctor/src/lamp_doctor/report.py:25','sdk/apps/lamp-doctor/src/lamp_doctor/diagnose.py:47','crates/voice/src/turn_ledger.rs:342','crates/control/src/app_report.rs:112'],
+      sources:['tools/conversation-scorer/src/lamp_doctor/v2.py:23','tools/conversation-scorer/src/lamp_doctor/score.py:64','tools/conversation-scorer/src/lamp_doctor/score.py:160','tools/conversation-scorer/src/lamp_doctor/report.py:25','tools/conversation-scorer/src/lamp_doctor/diagnose.py:47','crates/voice/src/turn_ledger.rs:342','crates/control/src/app_report.rs:112'],
       cases:[
         {id:'terminal_population',basis:'proposed_reference',expected:'Count intended/admitted, finalized, unfinished, cancelled and lost records independently. Received non-cancelled terminals alone cannot supply the current answer-start or completion denominators.'},
         {id:'missing_fields',basis:'source_observed',expected:'The scorer converts missing timing summaries and nullable counters to zero; producer hearing/name/repeat flags are placeholders. Retain unknown coverage rather than interpreting these zeros as measured performance.'},
@@ -438,7 +438,7 @@
     sourceCommit:'bc1921510a009098774cfbb57fab12f95394afa5',
     previousSourceCommit:'4c77c6e45c71e67142003a0eb003f4321e376c71',
     applicability:'Developer publication prerequisites for the existing custom-app and authorization contracts only. Store client calls are not new lamp operations or eligible installed-app runs; preserve earlier build/reference cohorts.',
-    sources:Object.freeze(['sdk/js/src/store.js:42','sdk/js/src/store.js:175','sdk/js/src/store.js:233','sdk/js/src/store.js:251','sdk/python/src/lampos/store.py:72','sdk/python/src/lampos/store.py:280','sdk/python/src/lampos/store.py:340','sdk/python/src/lampos/store.py:355','sdk/python/src/lampos/cli.py:272','sdk/python/src/lampos/studio.py:231']),
+    sources:Object.freeze(['crates/tasks/script-helper/src/lampos/store.py:72','crates/tasks/script-helper/src/lampos/store.py:280','crates/tasks/script-helper/src/lampos/store.py:340','crates/tasks/script-helper/src/lampos/store.py:355','crates/tasks/script-helper/src/lampos/cli.py:272','crates/tasks/script-helper/src/lampos/studio.py:231']),
     measurementLimit:'This revision changes refusal guidance and listing presentation, not lamp runtime or backend enforcement. A successful upload, review approval, public request or listing does not verify installation, execution or useful app outcomes. No Store response feeds current KR scores.',
     privacy:'Do not export account tokens, email addresses, app IDs/names, packages, listing text, reviewer notes or raw Store errors. Only a separately reviewed closed refusal/state projection could become fleet evidence.',
     cases:Object.freeze([
@@ -701,7 +701,7 @@
   appendReview(taskNewsPolicyReview,['work.progress','work.fulfillment','work.failure','proactivity.quiet','proactivity.interruption'],['skill.task-news']);
   const queuedMotionReview=sourceWatchReview({
     id:'queued_motion_mode_2026_11_28',
-    sources:['crates/body/src/body.rs:1638','crates/body/src/body.rs:7600','crates/body/src/body.rs:8063','crates/body/src/body.rs:8317','crates/body/src/body.rs:8432','crates/body/src/body.rs:8553','crates/body/src/body.rs:8773','crates/control/src/protocol.rs:627','crates/control/src/parts.rs:1595','crates/control/src/motion_done.rs:7','crates/control/src/motion_done.rs:18','sdk/js/src/client.js:1008','sdk/python/src/lampos/client.py:1339'],
+    sources:['crates/body/src/body.rs:1638','crates/body/src/body.rs:7600','crates/body/src/body.rs:8063','crates/body/src/body.rs:8317','crates/body/src/body.rs:8432','crates/body/src/body.rs:8553','crates/body/src/body.rs:8773','crates/control/src/protocol.rs:627','crates/control/src/parts.rs:1595','crates/control/src/motion_done.rs:7','crates/control/src/motion_done.rs:18','tools/sim-control/src/client.js:1008','crates/tasks/script-helper/src/lampos/client.py:1339'],
     measurementLimit:'Queued move is a mode of the existing authorized move operation. Source loop transitions and body/gesture completion are software evidence, not measured joint attainment, naturalness, zero join gap or cancellation latency.',
     privacy:'Keep client identity, leases, request IDs and frame arrays local. A future aggregate uses fixed queue/owner-state/outcome categories, not arbitrary source strings or motion payloads.',
     cases:[
@@ -995,7 +995,7 @@
   appendReview(turnAccountingReview,[],['evaluation_signal.voice.turn_accounting']);
   const appTurnProjectionReview=turnWireReview({
     id:'app_turn_projection_v1_2026_11_29',
-    sources:['crates/msgs/src/doctor.rs:298','crates/control/src/app_turns.rs:14','crates/control/src/app_turns.rs:27','sdk/apps/lamp-doctor/app.json:6','sdk/apps/lamp-doctor/src/lamp_doctor/app.py:60'],
+    sources:['crates/msgs/src/doctor.rs:298','crates/control/src/app_turns.rs:14','crates/control/src/app_turns.rs:27','tools/conversation-scorer/app.json:6','tools/conversation-scorer/src/lamp_doctor/app.py:60'],
     measurementLimit:'The app receives the fixed v1 projection, not TurnRecord v2 or TurnAccounting. An app receipt, optional watcher or separately named v2 scorer cannot establish the new identity, delivery or coverage evidence. No app installation or fleet report is enabled.',
     privacy:'The turns grant is an installed-app permission, not paired-computer authority or health-report consent. The v1 projection still carries local IDs/minutes; do not copy it into fleet uploads. Test rejected content with a canary before any new projection.',
     cases:[

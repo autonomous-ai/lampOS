@@ -19,7 +19,7 @@ SDK và đèn giả đã merge. `lamp-control` (phía đèn) có trên mọi đ�
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install ./os/sdk/python
+pip install ./os/crates/tasks/script-helper
 # terminal 1 (kích hoạt môi trường ảo trong MỖI terminal)
 . ~/lampos-venv/bin/activate
 LAMPOS_HOME=/tmp/lampos-try lamp fake

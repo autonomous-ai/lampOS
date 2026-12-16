@@ -5,7 +5,7 @@ The real `lamp-control` (the protocol door) and
 the real `lamp-body` (the body's limits, gestures and lease) run as they are;
 `lamp-sim` stands in for what they touch: the servos, the ring, the voice, the
 speaker's volume, the camera, the microphone and the eyes' count of who is in
-view. A developer pairs it and drives it with the same SDKs and lamp-mcp as a
+view. A developer pairs it and drives it with the same paired control protocol as a
 real lamp, with no special mode. Design: [simulator-lamp.md](../../docs/simulator-lamp.md).
 
 Linux and macOS (the bus is Unix sockets). Not a replacement for a lamp check: it moves no real servo and
@@ -17,7 +17,7 @@ draws no real ring.
 BIN=target/debug            # or a folder with lamp-sim, lamp-body and lamp-control
 $BIN/lamp-sim run ~/.lampsim/b --bin-dir $BIN &       # the lamp, on 127.0.0.1:7731 (--listen to change)
 $BIN/lamp-sim code ~/.lampsim/b                       # a code and a pin (every grant; --grants a,b for fewer)
-python -m lampos.cli pair CODE --pin PIN --host 127.0.0.1     # the JS SDK and lamp-mcp pair the same way
+python -m lampos.cli pair CODE --pin PIN --host 127.0.0.1     # the virtual page uses this pairing protocol
 # then drive it as any lamp: lamp.gesture("nod"), lamp.light(...), lamp.say(...), look/joints under lamp.lease("body")
 $BIN/lamp-sim people 1 ~/.lampsim/b                   # someone in view; `hear`, `hand`, `touch`, `air` below
 ```
@@ -97,7 +97,7 @@ Environment: `LAMP_SIM_MEMORY_SOCKET` / `LAMP_SIM_MEMORY_DIR` (the container set
 
 `LAMP_SIM_SERVO_RANGES` sets the angle limits the simulated servos store (what `lamp-body` reads when the reach map guards motion): unset, a real lamp's: lamp-75c9's spans below, each moved by how far this body's home is from 75c9's, so the base, the roll and the pitch go exactly as far each side of home as on that lamp (`servo::real_ranges`; the shoulder and elbow 0..4095, as on 75c9); `full`, 0..4095 on all five (the body then keeps its own caps); `75c9`, lamp-75c9's read on 10 Nov (yaw 820-3268, roll 897-3153, pitch 1457-3029; shoulder and elbow stay 0..4095, their reach comes from the arm's window, and no other number is invented); or a list such as `yaw=820-3268,pitch=1457-3029` (joints `yaw`, `shoulder`, `elbow`, `roll`, `pitch`). A bad value stops lamp-sim at start.
 
-The body takes a real V1 lamp's reach, as lamp-75c9's product unit has it: lamp-sim starts it with a holding reach map and the app's reach, and writes the lamp's own reach map into the folder at each start of the body (`DIR/reach-map.json`, `reach::write_map`): the try-it page's V1 map (`sdk/js/examples/twin/reach-map-4ace-v2.json`, lamp-4ace's CAD and masses, the map 75c9's own file carries) with `unit` `lamp-sim` and this body's `frame` (its folded arm and home pitch against lamp-4ace's), given as `LAMP_BODY_REACH_MAP_FILE`. The body reads only a map no one else may write; on a lamp it must be root's, here it is the developer's, taken by `--reach-map-owner-self on` (lamp-body's opt-in for the virtual lamp; no product unit passes it). So a computer's hold takes the arm past the stand and the head's pitch to the map's edge, as on 75c9, and no farther; `get body` says `app_reach`. lamp-control gets the same switches and file, and `LAMP_BODY_REACH_MAP_VIRTUAL=lamp-sim` (the door looks for the map naming the body's unit, owned by this user, in place of root's file under the host's name; set by lamp-sim only), so the door's pre-check of a pushed `move` takes the app's reach exactly where the body does.
+The body takes a real V1 lamp's reach, as lamp-75c9's product unit has it: lamp-sim starts it with a holding reach map and the app's reach, and writes the lamp's own reach map into the folder at each start of the body (`DIR/reach-map.json`, `reach::write_map`): the try-it page's V1 map (`crates/body/fixtures/reach-map-4ace-v2.json`, lamp-4ace's CAD and masses, the map 75c9's own file carries) with `unit` `lamp-sim` and this body's `frame` (its folded arm and home pitch against lamp-4ace's), given as `LAMP_BODY_REACH_MAP_FILE`. The body reads only a map no one else may write; on a lamp it must be root's, here it is the developer's, taken by `--reach-map-owner-self on` (lamp-body's opt-in for the virtual lamp; no product unit passes it). So a computer's hold takes the arm past the stand and the head's pitch to the map's edge, as on 75c9, and no farther; `get body` says `app_reach`. lamp-control gets the same switches and file, and `LAMP_BODY_REACH_MAP_VIRTUAL=lamp-sim` (the door looks for the map naming the body's unit, owned by this user, in place of root's file under the host's name; set by lamp-sim only), so the door's pre-check of a pushed `move` takes the app's reach exactly where the body does.
 
 The speaker stream is on (lamp-control's `--speaker on`; a program granted `speaker` plays its sound on the host; `LAMP_SIM_SPEAKER=silent` makes the whole lamp silent: no spoken line, clip, stream or page sound is played), and `lamp-sim run` says in one line what it opened: `speaker stream on; camera off (start with --camera to turn it on); microphone off (start with --microphone to turn it on)`. Camera and microphone are off unless asked for. `LAMP_SIM_CAMERA` and
 `LAMP_SIM_MIC` name a device other than the default (`/dev/video0` or camera
@@ -109,7 +109,7 @@ never with more than one person in view, only while the ring shows the mark.
 JS SDK, runs the JS SDK's tour unchanged and a Python round trip, ends the lamp
 and checks that nothing is left running: the SDKs against the virtual lamp with
 no special mode. `tools/lamp-sim-conformance.sh BIN_DIR` does the same with
-every SDK example (`sdk/js/conformance/examples.js --sim`, paired with every
+every SDK example (`tools/sim-control/conformance/examples.js --sim`, paired with every
 grant): each runs as a program of its own and the lamp must show what it is for.
 Both run in CI on every pull request that can change what a program sees
 (`.github/workflows/lampos-sim.yml`, Linux, release binaries, no camera or

@@ -3,7 +3,7 @@
 **Status: a design for the owner's yes, before any code.** It changes one of
 control.md's four decisions, "Local only: nothing of it crosses the cloud",
 for one narrow door. Everything else in control.md stands. The person's
-lamp-mcp on their own computer ([sdk/mcp](../sdk/mcp/README.md), #4215) is
+lamp-mcp on their own computer ([sdk/mcp](../../sdk/mcp/README.md), #4215) is
 unchanged.
 
 ## What it is for

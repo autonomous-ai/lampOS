@@ -2,7 +2,6 @@
 # one pinned with the hashes of every file on PyPI; setuptools is there because the two SDK folders are built with it.
 # Regenerate: uv pip compile tools/native-agent/requirements.in --universal --python-version 3.10 --generate-hashes --no-header -o tools/native-agent/requirements.lock
 mcp>=1.22,<2
-websockets>=13
-cryptography>=42
+websockets>=15,<17
 tomli>=2; python_version < '3.11'
 setuptools>=77

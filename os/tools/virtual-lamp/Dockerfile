@@ -14,9 +14,9 @@ FROM node:${NODE_VERSION}-bookworm-slim AS node
 # The SDK with its one dependency (ws), installed once here so the runtime image needs no npm.
 FROM node:${NODE_VERSION}-bookworm-slim AS sdk
 WORKDIR /sdk
-COPY os/sdk/js/package.json ./
+COPY os/tools/sim-control/package.json ./
 RUN npm install --omit=dev --omit=optional --no-audit --no-fund
-COPY os/sdk/js/ ./
+COPY os/tools/sim-control/ ./
 
 # The MuJoCo body's lamp model (`--body mujoco`, tools/mujoco): built from the CAD once here, with the build-only packages (trimesh, scipy ...) left behind.
 FROM debian:bookworm-slim AS mujoco-model
@@ -55,10 +55,6 @@ COPY os/third_party ./third_party
 COPY os/deploy ./deploy
 COPY skills /src/skills
 COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
-COPY os/sdk/python/src ./sdk/python/src
-COPY os/sdk/python/README.md ./sdk/python/README.md
-COPY os/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
-COPY os/sdk/js/examples/twin/audio.js ./sdk/js/examples/twin/audio.js
 COPY os/crates ./crates
 # lamp-policy includes its checked-in local weights (include_bytes!).
 COPY models/policy/local-weights.json /src/models/policy/local-weights.json
@@ -84,11 +80,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
       [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
     done \
- && find crates ../sdk deploy ../skills docs ../models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
  && if [ -f target/.src.sum ]; then \
       LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
     else \
-      find crates ../sdk deploy ../skills docs ../models sdk vendor third_party .cargo -type f -exec touch {} +; \
+      find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
@@ -128,7 +124,7 @@ COPY os/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
 # The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
 COPY skills/ /opt/lampos/builtin-skills/
 # The Python SDK (the `lamp` command), in a venv of its own. `full` adds lamp-mcp to it.
-COPY os/sdk/python /tmp/lampos-sdk/python
+COPY os/crates/tasks/script-helper /tmp/lampos-sdk/python
 RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python && rm -rf /tmp/lampos-sdk
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
 # The folders the lamp's agent writes (state, the forwarder's token, lamp-tasks' store), open to whichever user the container runs as: there is no `lampos`
@@ -145,14 +141,15 @@ RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothi
 RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
 # A skill's `run` step (docs/tasks.md, "No fence in the virtual lamp"): the SDK a script imports, where a lamp keeps it, and lamp-control's
 # runtime folder, a link into the lamp's own folder as the others below.
-COPY os/sdk/python/src/lampos /usr/local/lib/lampos/sdk-python/lampos
+COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/lampos/sdk-python/lampos
 COPY os/deploy/sdk-runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
 RUN ln -s /tmp/lampos-run-control /run/lampos-control
 # The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
 # follow your clock, as on a lamp that was set up).
 RUN ln -sfn /tmp/lampos-localtime /etc/localtime
 # The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
-COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
+COPY --from=sdk /sdk /opt/lampos/lampOS/tools/sim-control
+COPY os/crates/sim/src/audio.mjs /opt/lampos/lampOS/crates/sim/src/audio.mjs
 COPY os/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY os/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 COPY os/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
@@ -186,10 +183,10 @@ COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-open
 RUN mkdir -p /var/lib/lampos-openclaw/node/bin /var/lib/lampos-openclaw/state \
  && ln -s /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node \
  && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state
-# OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into openclaw.json) so its say, light and look calls reach THIS lamp
-# through a pairing minted at each start (docs/openclaw-quickstart.md).
-COPY os/sdk/python /tmp/lampos-sdk/python
-COPY os/sdk/mcp /tmp/lampos-sdk/mcp
+# Install the same kit, Mirror assets and MCP server as the native agent.
+COPY sdk/python /tmp/lampos-sdk/python
+COPY sdk/apps/mirror/dist /tmp/lampos-sdk/python/mirror-dist
+COPY sdk/mcp /tmp/lampos-sdk/mcp
 RUN /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
 USER lamp
 

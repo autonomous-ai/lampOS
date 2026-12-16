@@ -1,0 +1,23 @@
+{
+  "name": "sim-control",
+  "private": true,
+  "imports": {
+    "#control": "./src/index.js",
+    "#control/testing": "./src/testing.js"
+  },
+  "version": "0.2.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "optionalDependencies": {
+    "bonjour-service": "^1.2.1"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=60000 test/*.test.js"
+  }
+}

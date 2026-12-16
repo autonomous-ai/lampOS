@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.schema.json",
+  "$id": "https://github.com/autonomous-ai/lampOS/blob/lamp-voice/os/docs/control.schema.json",
   "title": "lampOS control protocol, v1",
   "description": "Every frame on wss://<lamp>.local:7731/v1, one JSON object per text frame: a request from the client, a reply or an event from the lamp. docs/control.md says what each means; this file is what the SDKs generate from. Not served yet: lamp-control is a design (#3504).",
   "oneOf": [

@@ -4,7 +4,7 @@ For a developer whose lamp's owner has turned on developer access in the
 app. It takes about five minutes and ends with your program talking to the
 lamp. It is short on purpose: the whole protocol is
 [control.md](../control.md), every SDK call is in
-[sdk/GUIDE.md](../../sdk/GUIDE.md), and the ten-minute quick-start (the fake
+[sdk/README.md](../../../sdk/README.md), and the ten-minute quick-start (the fake
 lamp, a first program, lamp-mcp, skills) is [develop.md](../develop.md).
 
 You need:
@@ -54,7 +54,7 @@ Install from the default branch, `main`. To install without a clone, run
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install "git+https://github.com/autonomous-ai/physical-ai@main#subdirectory=os/sdk/python"
+pip install "git+https://github.com/autonomous-ai/physical-ai@main#subdirectory=os/crates/tasks/script-helper"
 ```
 
 or from a checkout:
@@ -62,11 +62,11 @@ or from a checkout:
 ```sh
 git clone --branch main https://github.com/autonomous-ai/physical-ai.git && cd physical-ai
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install ./os/sdk/python
+pip install ./os/crates/tasks/script-helper
 ```
 
 On Debian or Ubuntu, run `sudo apt install python3-venv` first. The
-JavaScript SDK is in [sdk/js](../../sdk/js/README.md).
+JavaScript SDK is in [sdk/js](../../../sdk/js/README.md).
 
 Check it installed: `lamp --help` lists `pair`, `find`, `fake`, `hello` and
 `skill` (a newer build adds more).
@@ -124,7 +124,7 @@ asyncio.run(main())
 ```
 
 The lamp says the line in its own voice. More programs are in
-[sdk/python/examples](../../sdk/python/examples/); `lamp-mcp` serves the lamp
+[crates/tasks/script-helper/examples](../../crates/tasks/script-helper/examples/); `lamp-mcp` serves the lamp
 to an agent ([develop.md](../develop.md), section 4).
 
 ## If it fails
@@ -167,7 +167,7 @@ SDK builder's Mac. A program that reconnects right after closing can be
 refused for about half a second while the loop restarts: retry once.
 
 The lamp's own refusals come back in the same shape. From
-[sdk/GUIDE.md](../../sdk/GUIDE.md), "Connect, pair, limits":
+[sdk/README.md](../../../sdk/README.md), "Connect, pair, limits":
 
 - `unpaired` "no pairing code is out: ask for one in the app" (the code ran
   out, was voided by a newer one, or the owner cancelled it): ask for a new

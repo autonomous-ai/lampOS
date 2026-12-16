@@ -67,9 +67,9 @@ The pairing steps use the app's developer access setting and its *Add a develope
 | Claim | Source |
 |---|---|
 | Python 3.10 or later; SDK 0.2.0 | `sdk/python/pyproject.toml:6-10` |
-| Not on PyPI or npm; install from a checkout | `sdk/python/README.md:21-28`, `sdk/js/README.md:22-28` (`sdk/README.md` says `pip install lampos`, which the two READMEs contradict; the page follows the READMEs) |
-| `lamp fake`, its `LAMPOS_HOME`, every grant | `sdk/python/README.md:30-57` |
-| `lamp pair CODE --pin PIN`; pin checked first; kept in `~/.config/lampos/` | `sdk/python/README.md:59-72` |
+| Not on PyPI or npm; install from a checkout | `crates/tasks/script-helper/README.md:21-28`, `sdk/js/README.md:22-28` (`sdk/README.md` says `pip install lampos`, which the two READMEs contradict; the page follows the READMEs) |
+| `lamp fake`, its `LAMPOS_HOME`, every grant | `crates/tasks/script-helper/README.md:30-57` |
+| `lamp pair CODE --pin PIN`; pin checked first; kept in `~/.config/lampos/` | `crates/tasks/script-helper/README.md:59-72` |
 | The code comes with the pin and a 5-minute expiry | `docs/control.md:297-300`, `docs/develop.md:259-261` |
 | The lamp says the first 8 characters of the pin aloud | `docs/cloud.md`, "The developer door" (`control.code`, the spoken pin check) |
 | The owner turns developer access on in the app (`control.set`), then the app asks the lamp for a code (`control.code`) with the lamp's pin; the keeper's `lamp-control code --grants body,light,speak` makes the same code | `docs/cloud.md:155`, `:1955`, `:2145`, `docs/control.md:236`, `:297-300`. The app's own screens are in `ecm-sds-mobile` and were not read; `docs/develop.md:259-262` still calls the *Add a developer computer* screen pending |
@@ -77,8 +77,8 @@ The pairing steps use the app's developer access setting and its *Add a develope
 | The owner can revoke at any time | `docs/cloud.md` (`control.revoke`), `docs/develop.md:276` |
 | The person wins | `docs/develop.md`, "What takes control back" |
 | What a program never gets | `crates/control/src/protocol.rs:118-135` (`Grant::shown`), `docs/develop.md` ("Never") |
-| A motion asked while one plays is refused `busy` with `retry_ms` | `sdk/python/README.md`, "A motion asked while another still plays" |
-| Closing the connection gives the light back | `sdk/python/README.md`, "Closing gives your light back at once" |
+| A motion asked while one plays is refused `busy` with `retry_ms` | `crates/tasks/script-helper/README.md`, "A motion asked while another still plays" |
+| Closing the connection gives the light back | `crates/tasks/script-helper/README.md`, "Closing gives your light back at once" |
 | Harness and the SDK are separate doors | `docs/tasks.md:9-15`; Mobile found nothing in the SDK or the example that calls a Harness API |
 
 ### How the example was run

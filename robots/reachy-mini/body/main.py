@@ -12,7 +12,6 @@ import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from lampos import schema
 
 from motion import MAX_DPS, MOVES, Attention, peak_head_dps
 
@@ -23,6 +22,7 @@ TOPICS = {
     "humans/faces/tracked": 1.2,
     "mood/state": 2.5,
 }
+GESTURE_PATTERN = r"^[a-z][a-z0-9_-]{0,63}$"
 SOCKET = Path("/run/lampos-body/mood.sock")
 
 
@@ -84,7 +84,7 @@ def request(raw):
     if not isinstance(msg, dict):
         return None
     name = msg.get("gesture")
-    if not isinstance(name, str) or not re.fullmatch(schema.gesture_pattern(), name):
+    if not isinstance(name, str) or not re.fullmatch(GESTURE_PATTERN, name):
         return None
     result = {"name": name}
     if isinstance(msg.get("source"), str):

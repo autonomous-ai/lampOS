@@ -164,7 +164,7 @@ staff say yes to the developer's ask, after a test on a lamp. A new version
 raises `version`: the Store refuses a version it already has with different
 bytes, and a lamp installs only a newer version than it has. `min_build`
 (above) is the lowest lamp build it installs on. The Python SDK README's
-[Publish your app](../sdk/python/README.md#publish-your-app) has every
+[Publish your app](../crates/tasks/script-helper/README.md#publish-your-app) has every
 command, the review states, the Store's refusals with what to do about each,
 and a first app's walkthrough from `lamp app pack` to listed.
 

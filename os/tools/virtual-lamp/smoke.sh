@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # smoke.sh IMAGE: the container end to end (sim-2, 30 Nov): the image comes up with the ports on 127.0.0.1 only, the page answers with
 # no key (a foreign Host or Origin is refused), a program on this computer pairs the way it pairs with a real lamp (`pair` prints `lamp pair CODE --pin PIN --host --port`, the host's
-# own `lamp pair` takes it, and the code is nowhere in the container's output), and the host's own SDK (node, sdk/js) drives
+# own `lamp pair` takes it, and the code is nowhere in the container's output), and the host's own SDK (node, tools/sim-control) drives
 # the lamp through the published door: a gesture and a move of poses, each answered by the body. Exit 0 when all of it held.
 #   needs: docker, node 20.11 or newer, curl, python3. Two free ports on 127.0.0.1 (LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT, else the kernel's).
 set -u
@@ -60,12 +60,12 @@ for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tool
 printf '%s' "$line" | grep -qE "^lamp pair [0-9]{8} --pin [0-9a-f]{64} --host 127\.0\.0\.1 --port $DOOR --name smoke\$" || fail "pair did not print the real lamp's command (got: ${line:0:30}...)"
 code=$(printf '%s' "$line" | awk '{print $3}'); pin=$(printf '%s' "$line" | awk '{print $5}')
 ! docker logs "$NAME" 2>&1 | grep -qF -e "$code" -e "$pin" || fail "the pairing code or pin is in the container's output (docker logs)"
-[ -d "$HERE/sdk/js/node_modules/ws" ] || (cd "$HERE/sdk/js" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in sdk/js"
-(cd "$FOLDER" && LAMPOS_HOME="$FOLDER/sdk" node "$HERE/sdk/js/src/cli.js" ${line#lamp } >/dev/null 2>&1) || fail "the host's own \`$(printf '%s' "$line" | cut -c1-24)...\` did not pair"
+[ -d "$HERE/tools/sim-control/node_modules/ws" ] || (cd "$HERE/tools/sim-control" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in tools/sim-control"
+(cd "$FOLDER" && LAMPOS_HOME="$FOLDER/sdk" node "$HERE/tools/sim-control/src/cli.js" ${line#lamp } >/dev/null 2>&1) || fail "the host's own \`$(printf '%s' "$line" | cut -c1-24)...\` did not pair"
 echo "smoke: paired the way a real lamp is: the printed command, run on the host; the code and pin are not in docker logs"
 # The host's own SDK, with the keyring that pairing made.
 LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
-import { Lamp } from '$HERE/sdk/js/src/index.js';
+import { Lamp } from '$HERE/tools/sim-control/src/index.js';
 const lamp = await Lamp.connect();
 console.log('smoke: connected, grants:', [...(lamp.grants ?? [])].join(',') || '(listed by hello)');
 await lamp.gesture('nod', { wait: true });

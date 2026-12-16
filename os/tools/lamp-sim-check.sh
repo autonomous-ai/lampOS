@@ -5,7 +5,7 @@
 # (every kind of call, unchanged) and a Python SDK round trip, then ends the
 # lamp and checks that no part of it is left running. Linux only (the real
 # lamp-body runs there only). Exit 0 when all of it held.
-#   needs: python3 with the lampos SDK on PYTHONPATH (sdk/python/src), node.
+#   needs: python3 with the lampos SDK on PYTHONPATH (crates/tasks/script-helper/src), node.
 set -u
 BIN=${1:?usage: lamp-sim-check.sh BIN_DIR}
 # Absolute: the scripts change folder, and a relative BIN_DIR would then point nowhere.
@@ -29,7 +29,7 @@ for _ in $(seq 1 50); do [ -S "$DIR/lamp/a.sock" ] && break; sleep 0.2; done
 [ -S "$DIR/lamp/a.sock" ] || fail "the lamp did not come up ($(tail -n 2 "$DIR/run.log"))"
 sleep 2
 
-export LAMPOS_HOME=$HOMEDIR PYTHONPATH="$HERE/sdk/python/src:${PYTHONPATH:-}"
+export LAMPOS_HOME=$HOMEDIR PYTHONPATH="$HERE/crates/tasks/script-helper/src:${PYTHONPATH:-}"
 code_json=$("$BIN/lamp-sim" code "$DIR/lamp" --grants body,light,speak,look,hear,air) || fail "no pairing code"
 code=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["code"])')
 pin=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["pin"])')
@@ -38,7 +38,7 @@ python3 -m lampos.cli pair "$code" --pin "$pin" --host 127.0.0.1 --port $PORT > 
 echo "paired: $(cat "$DIR/pair.log")"
 
 # The JS SDK's tour, unchanged: every step runs; a step may be refused, a crash is a failure.
-( cd "$HERE/sdk/js" && timeout 120 node examples/tour.js ) > "$DIR/tour.log" 2>&1 || fail "tour.js: $(tail -n 3 "$DIR/tour.log")"
+( cd "$HERE/tools/sim-control" && timeout 120 node examples/tour.js ) > "$DIR/tour.log" 2>&1 || fail "tour.js: $(tail -n 3 "$DIR/tour.log")"
 grep -q '^body lease:' "$DIR/tour.log" || fail "tour.js did not get to the end"
 echo "tour.js: $(grep -c ': ' "$DIR/tour.log") lines, $(grep -c refused "$DIR/tour.log") refused"
 
