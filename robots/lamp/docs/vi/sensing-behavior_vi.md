@@ -1,5 +1,7 @@
 # Hành vi Cảm nhận (Sensing Behavior)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 ## Độ ngắn của lời nói theo chức năng
 
 Prompt skill tách thinking gốc khỏi mọi assistant text, kể cả text quanh tool
@@ -711,7 +713,7 @@ Lamp nhận diện trạng thái cảm xúc **của người dùng** qua ba kên
    1. **Gate theo label (phía HAL)** — HAL gửi crop với `raw: true` và tự gate xác suất trả về trong `emotion_gating.py`: argmax phải vượt ngưỡng riêng của nó (`anger 0.8`, `sad 0.8`, `happy 0.5`, `surprise 0.6`, `disgust 0.7`, `fear 0.5`; chỉnh theo từng thiết bị bằng `HAL_EMOTION_LABEL_THRESHOLDS`, giá trị này thay thế toàn bộ map), nếu không sẽ bị thay bằng Neutral mang **xác suất của chính Neutral**, rồi áp `EMOTION_CONFIDENCE_THRESHOLD`. Reading không qua gate là **không có reading**, không phải Neutral. Với perception server cũ (bỏ qua `raw`), server tự gate bằng map `label_gating.py` và HAL dùng nguyên label đó. `result.json` ghi bên nào đã gate (`gate: hal|server`) và, khi HAL gate, xác suất của mọi class.
    2. **Occupancy (phía HAL)** — mỗi lần flush theo `EMOTION_FLUSH_S`, `Happy` fire chỉ với 1 frame, nhưng mọi label khác phải chiếm **đa số tuyệt đối số lần nhận diện của người đó trong 10s gần nhất**, tính cả những lần không trả về gì (hòa nhau không tính là đa số), **và phải có ít nhất 2 reading**. Số lần nhận diện đếm theo mỗi lần phát hiện mặt, không phải mỗi sensing tick, nên nếu không có sàn này thì một khuôn mặt chỉ xuất hiện 1 lần trong cửa sổ sẽ khiến 1 reading đơn lẻ trở thành "đa số" 1-của-1. Mặt quay về phía màn hình bị đọc thành Anger, nên trước đây 1 frame Anger đơn lẻ giữa cả chục response rỗng vẫn thắng vote.
    3. **Dedup theo bucket** — `(user, positive|negative)` với TTL `EMOTION_DEDUP_WINDOW_S` (300s), nên mỗi cực chỉ báo tối đa 1 lần mỗi 5 phút.
-2. **Cảm xúc giọng nói** (phụ) — event `speech_emotion.detected` từ `hal/drivers/voice/speech_emotion/`. Chạy ở cuối mỗi phiên STT đã nhận diện được speaker, cùng WAV bytes đã dùng cho speaker recognition. Dùng `emotion2vec_plus_large` trên perception-service qua HTTP. Xem [Speech Emotion Recognition](../../../../docs/speech-emotion.md) cho pipeline đầy đủ.
+2. **Cảm xúc giọng nói** (phụ) — event `speech_emotion.detected` từ `hal/drivers/voice/speech_emotion/`. Chạy ở cuối mỗi phiên STT đã nhận diện được speaker, cùng WAV bytes đã dùng cho speaker recognition. Dùng `emotion2vec_plus_large` trên perception-service qua HTTP. Xem [Speech Emotion Recognition](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/speech-emotion.md) cho pipeline đầy đủ.
 3. **Body action** (cấp 3) — emotional X3D actions từ action recognition **cố ý bị loại** khỏi `motion.activity` (giờ thuần vật lý: sedentary/drink/break/celebrate). Một event type `motion.emotional` riêng đang được lên kế hoạch.
 
 > **Đừng nhầm lẫn với Emotion Expression** (`emotion/SKILL.md`) — cái đó điều khiển cảm xúc đầu ra của Lamp (servo + LED + eyes). Emotion Detection là cảm nhận *user* đang cảm thấy gì; Emotion Expression là cách *Lamp* thể hiện cảm xúc của chính nó.
@@ -798,7 +800,7 @@ Payload event gửi kèm `current_user` rõ ràng nên sensing handler Lamp khô
 
 Hedge `(weak voice cue; ...)` trong message là tín hiệu cho model nghiêng về Comfort/Invite ở nhánh checkin thay vì Ask khi voice-only negative read, vì emotion2vec trên utterance ngắn nhiễu hơn face FER. Xem `user-emotion-detection/SKILL.md` cho rules đầy đủ.
 
-Xem [Speech Emotion Recognition](../../../../docs/speech-emotion.md) cho kiến trúc đầy đủ, threading model, configuration, và failure mode.
+Xem [Speech Emotion Recognition](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/speech-emotion.md) cho kiến trúc đầy đủ, threading model, configuration, và failure mode.
 
 ---
 

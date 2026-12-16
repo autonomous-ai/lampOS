@@ -27,13 +27,13 @@ khởi động lại Control cũ. Kit được cài trong lúc chờ sẽ dùng 
 updater giữ khóa quá 8 giây thì từ chối, không thay đổi. Lệnh tổ chức
 vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường dẫn thay thế.
 
-`pai-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `lampos` trong
+`pai-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `pai` trong
 `pai-parts.slice`; điều kiện unit dùng developer.conf và
 `ExecCondition=/opt/pai/setup/current/pai-setup kit check` kiểm tra cả
 nội dung lẫn metadata, không chỉ sự tồn tại. Không thêm khóa nhà cung cấp hay
 quyền root cho Bridge.
 
-Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `lampos`,
+Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `pai`,
 cùng user với các phần khác, nên unit của nó ẩn đường dẫn tới mọi trạng thái,
 cài đặt và thông tin xác thực của phần khác (`InaccessiblePaths=`): trạng thái,
 cài đặt, thư mục runtime riêng, credential và đường dẫn ghi được của từng unit sản phẩm,
@@ -60,7 +60,7 @@ khung khoảng 104 đến 136 kB (trung bình của hai bản ghi,
 ngang là 11 đến 17,5 kB, nên khoảng 0,7 đến 0,9 MB/s base64 tới máy của họ ở 5
 khung một giây; `lamp.thumbnail` giải mã nhiều dữ liệu hơn nên tốn hơn ở phía
 họ; `"picture": true` của một agent nhận khung đầy đủ. Cái giá về quyền riêng
-tư: unit không còn ẩn thư mục đó. Nó chạy bằng `lampos` và, khi Connect SDK
+tư: unit không còn ẩn thư mục đó. Nó chạy bằng `pai` và, khi Connect SDK
 bật, chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, nên nó đọc được
 mọi khung hình camera mà Eyes ghi khi camera mở, ở kích thước đầy đủ, trong khi
 trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang của Eyes. Bridge gửi

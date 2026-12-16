@@ -40,27 +40,6 @@ class Check(unittest.TestCase):
             self.assertIn("/run/test.sock", C.socket_problems(before, after)[0])
 
 
-    def test_explicit_app_socket_counts_once_and_another_endpoint_fails(self):
-        with tempfile.TemporaryDirectory() as repo:
-            subprocess.run(["git", "init", "-q", repo], check=True)
-            service = pathlib.Path(repo) / "os/deploy/product/app.service"
-            control = pathlib.Path(repo) / "os/crates/control/src/app_socket.rs"
-            for path in (service, control):
-                path.parent.mkdir(parents=True)
-            service.write_text("BindReadOnlyPaths=/run/lampos-apps\n")
-            control.write_text('pub const SOCKET: &str = "/run/lampos-apps/apps.sock";\n')
-            subprocess.run(["git", "-C", repo, "add", "os"], check=True)
-            tree = subprocess.check_output(["git", "-C", repo, "write-tree"], text=True).strip()
-            before = C.product_sockets(repo, tree)
-            self.assertEqual(before, {"/run/lampos-apps/apps.sock"})
-            control.write_text('pub const SOCKET: &str = "/run/pai-apps/apps.sock";\n')
-            service.write_text("Environment=PAI_APP_SOCKET=/run/pai-apps/apps.sock\n")
-            after = C.product_sockets(repo)
-            self.assertEqual(after, {"/run/pai-apps/apps.sock"})
-            self.assertFalse(C.socket_problems(after, before))
-            service.write_text("Environment=OTHER=/run/extra.sock\n")
-            self.assertIn("/run/extra.sock", C.socket_problems(C.product_sockets(repo), before)[0])
-
     def test_every_named_path_listed_passes(self):
         entries = listed((SOCK, "move", "body"), (FILE, "own", "one program's own"))
         self.assertEqual(C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, entries), [])

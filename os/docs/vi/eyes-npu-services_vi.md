@@ -8,8 +8,8 @@ xác nhận, cùng nội dung JSON của yêu cầu.
 |---|---|---|---|
 | eyes/who | EyesWho | pai-voice.service chạy bằng root | `{"who":true}` |
 | eyes/permit | EyesPermit | pai-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
-| npu/infer | NpuInfer | pai-control.service chạy bằng lampos | `{"op":"status"}` hoặc `{"op":"pose","client":"app","image":REF}` |
-| npu/faces | NpuFaces | pai-eyes.service chạy bằng lampos | `{"op":"faces","image":REF}` |
+| npu/infer | NpuInfer | pai-control.service chạy bằng pai | `{"op":"status"}` hoặc `{"op":"pose","client":"app","image":REF}` |
+| npu/faces | NpuFaces | pai-eyes.service chạy bằng pai | `{"op":"faces","image":REF}` |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện. Nếu
 camera còn quyền và kết quả dưới ba giây, chỉ bên gọi nhận who và likeness.

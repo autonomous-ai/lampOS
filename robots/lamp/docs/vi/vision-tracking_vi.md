@@ -1,5 +1,7 @@
 # Vision Tracking — Theo dõi vật thể bằng servo
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Lamp có thể theo dõi và hướng theo bất kỳ vật thể nào mà người dùng gọi tên. Một detector tìm vật thể theo tên và seed một ViT tracker, sau đó một vòng lặp vision tốc độ cao bám theo nó real-time, trong khi một servo worker tách rời điều khiển đầu trượt mượt về phía target.
 
 Toàn bộ code tracking nằm trong package `hal/drivers/tracking/`:
@@ -37,7 +39,7 @@ Yêu cầu voice không khớp rule local có thể qua nhánh Jev của OS đ�
 OS kiểm tra mục tiêu và capability motion đã khai báo rồi dùng lại rule tracking
 hiện có; Jev không cấp payload HAL tự do. Mục tiêu thiếu/không hỗ trợ, camera
 bên ngoài và quyết định chưa đủ điểm chuyển main agent, giữ nguyên đường skill
-open-vocabulary. Xem [Định tuyến intent Jev](../../../../docs/vi/os-server_vi.md#fallback-intent-jev).
+open-vocabulary. Xem [Định tuyến intent Jev](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/os-server_vi.md#fallback-intent-jev).
 
 ## Kiến trúc
 

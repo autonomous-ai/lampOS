@@ -1,5 +1,7 @@
 # Emotion → LED + Animation Mapping
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Nguồn: màu trong bảng là màu **lamp** thực sự hiển thị — `robots/lamp/presets.json` (overlay riêng cho device) merge đè lên `EMOTION_PRESETS` trong `hal/presets.py`. Overlay patch được mọi field chứ không riêng `color` — `presets_overlay.py` gọi `base[key].update(fields)`, và lamp dùng đúng cơ chế đó để override `speed` của `listening` và `servo` của `thinking`. Field nào không khai thì giữ giá trị base. Cột `Color source` cho biết màu của dòng đó đến từ `overlay` của lamp hay vẫn là giá trị `base` chưa đụng tới.
 
 | Emotion | Color (RGB) | Hex | Color source | Effect | Speed | Servo Animation |

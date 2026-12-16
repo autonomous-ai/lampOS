@@ -1,5 +1,7 @@
 # Lamp stuck in sleeping — motion.activity (và mọi event) bị suppress
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../../robot.toml) and [installation guide](../../../../os/docs/install.md).
+
 Observed 2026-04-22 trên Pi (test device). Log lelamp lặp hàng phút:
 
 ```

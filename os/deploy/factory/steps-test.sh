@@ -169,7 +169,7 @@ check "the stands wake a sagged head home first (lamp-a63e, #2396)" '[[ $(grep "
 check "each stand is told listening on its own socket, and eased back" '[[ $(grep -c "^mood --socket $T/root/tmp/factory-stand.*/mood.sock --mood listening --level 128$" "$T/log") == 2 && $(grep -c "^body eased back" "$T/log") == 2 ]]'
 check "lamp.env holds this arm's stand" 'grep -q -- "--stand 1772,2054,2033,2637,2541 " "$T/root/$ENV" && grep -q "this arm.s, stood at 100%" "$T/root/$ENV"'
 check "a written run places the key" 'cmp -s "$KEYFILE" "$T/root/etc/lampOS/update/key.pub"'
-check "a written run runs the self-test after its yes" 'grep -q "^selftest --occasion factory" "$T/log"'
+check "a written run runs the self-test after its yes" 'grep -Fxq "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" "$T/log"'
 # Step 1 left pai-body stopped: a whole run starts it before step 4 and
 # stands it, so head_move is checked (#2818).
 check "a whole run starts pai-body after step 1 and stands it for the self-test" '[[ $(grep "^measure\|systemctl start pai-body\|^mood --socket $T/root/run/pai-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "measure|systemctl start pai-body|mood|selftest|" ]]'
@@ -201,7 +201,7 @@ check "--from 4 runs only step 4" '! grep -q "^measure" "$T/log" && grep -q "ste
 # The self-test's head_move needs the lamp standing (#2232): the running body
 # is told listening on its own socket before the self-test, after the yes.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory" ]] && grep -q "folds by itself" "$T/out"'
+check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" ]] && grep -q "folds by itself" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
 check "step 4 stops pai-expression before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "pai-expression\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop pai-expression|mood|selftest|systemctl start pai-expression|" ]]'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active FAKE_SELFTEST_EXIT=1 ASK_ANSWER=y run --write --from 4; status=$?

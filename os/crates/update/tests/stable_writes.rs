@@ -2,7 +2,7 @@
 //! source rename can turn a known installed file into an apparent local edit.
 //! The fixture provenance and deliberate exceptions are in docs/updates.md.
 
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path, process::Command, sync::OnceLock};
 
 use pai_update::{
     agent_ns::{self, wrapper},
@@ -20,7 +20,12 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
     check("install-hermes.sh", hermes_install::INSTALLER);
     for (name, text) in [
         ("exit-note.conf", install::EXIT_NOTE),
-        ("lampos.conf", install::TMPFILES),
+        (
+            install::TMPFILES_PATH
+                .strip_prefix("/etc/tmpfiles.d/")
+                .unwrap(),
+            install::TMPFILES,
+        ),
         (writer_unit::UNIT, writer_unit::TEXT),
         (harness_install::UNIT, harness_install::TEXT),
         (tap_install::START_UNIT, tap_install::START_UNIT_TEXT),
@@ -81,37 +86,133 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
 
 const STABLE: &str = "tests/fixtures/21233";
 
-fn compare(name: &str, actual: &[u8]) {
-    let path = Path::new(STABLE).join(format!("{name}.fixture"));
-    let mut expected = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    // #10971 deliberately synchronized the title across the three schema copies.
-    // Keep the original fixture and allow only this exact change.
-    if name == "sdk-python/lampos/skill-format.schema.json" {
-        expected = String::from_utf8(expected)
-            .unwrap()
+// Replay the reviewed name map on the historical inputs only. The updater
+// switches and recovery slices stay literal. Build all six agent layouts once.
+fn expected_files() -> &'static BTreeMap<String, String> {
+    static FILES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    FILES.get_or_init(|| {
+        let output = Command::new("python3")
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                r#"
+import json, pathlib, runpy, sys
+sys.path.insert(0, '../../tools')
+tool = runpy.run_path('../../tools/rename-installed.py')
+replay = tool['Replay'](json.loads(tool['MAP'].read_bytes()))
+root = pathlib.Path(sys.argv[1])
+files = {}
+def add(key, text):
+    if key in files:
+        raise ValueError('duplicate fixture ' + key)
+    files[key] = text
+
+for path in root.rglob('*.fixture'):
+    name = path.relative_to(root).with_suffix('').as_posix()
+    folder, _, leaf = name.rpartition('/')
+    text = path.read_bytes().decode()
+    if folder.startswith('skills-'):
+        mapped = True
+    elif folder:
+        mapped = folder in ('product', 'lamp-4ace', 'lamp-52e6') and not leaf.startswith('lamp-update')
+    else:
+        mapped = leaf in ('lampos.conf', 'exit-note.conf', 'sysstat.conf',
+                          'lamp-skill-start-dir.service', 'codex', 'claude', 'hermes-run-env.sh')
+    if name == 'lamp-update-harness.service':
+        # Only the helper directory moves in this updater unit.
+        text = text.replace('/usr/local/lib/lampos', '/usr/local/lib/pai')
+    if not mapped or (folder == 'product' and leaf in replay.retain):
+        add(name, text)
+    if mapped:
+        source = 'os/deploy/' + name if folder else tool['PRODUCT'] + leaf
+        target = replay.destination(source).rsplit('/', 1)[1]
+        expected = replay.rewrite(source, text)
+        if folder.startswith('skills-'):
+            # These settings belong to the fixed updater and its launch protocol.
+            for key in ('HERMES_SKILLS', 'HERMES_GATEWAY', 'OPENCLAW_SKILLS',
+                        'OPENCLAW_GATEWAY', 'OPENCLAW_NPM_CI', 'SKILL_DEFAULT_AGENT'):
+                expected = expected.replace('PAI_' + key, 'LAMP_' + key)
+        add(folder + '/' + target if folder else target, expected)
+json.dump(files, sys.stdout)
+"#,
+                STABLE,
+            ])
+            .output()
+            .expect("run the installed-name replay on build 21233");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    })
+}
+
+fn difference(name: &str, actual: &[u8]) -> Option<String> {
+    let text = expected_files()
+        .get(name)
+        .unwrap_or_else(|| panic!("unexpected installed file {name}"));
+    // Exact compatibility edits applied after the installed-name replay.
+    let expected = match name {
+        "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
+            "BindReadOnlyPaths=/run/pai-apps\n",
+            concat!(
+                "BindReadOnlyPaths=/run/pai-apps\n",
+                "# Older installed helpers use the old variable or the fixed path directly.\n",
+                "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps\n",
+            ),
+            1,
+        ),
+        "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
+        "product/pai-schedule.service" => {
+            text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
+        }
+        "product/pai-eyes.service" => text
             .replacen(
-                r#""title": "lampOS skill.toml, format 1""#,
-                r#""title": "PhysicalAI skill.toml, format 1""#,
+                "Environment=PAI_EYES_VISITS=\n",
+                "# Leave both keys unset here. An empty new key would override a legacy file.\n",
                 1,
             )
-            .into_bytes();
+            .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
+        // #10971 deliberately synchronized the title across the three schema copies.
+        "sdk-python/lampos/skill-format.schema.json" => text.replacen(
+            r#""title": "lampOS skill.toml, format 1""#,
+            r#""title": "PhysicalAI skill.toml, format 1""#,
+            1,
+        ),
+        _ => text.clone(),
     }
-    if actual != expected {
+    .into_bytes();
+    (actual != expected).then(|| {
         let offset = actual
             .iter()
             .zip(&expected)
             .position(|(a, b)| a != b)
             .unwrap_or(actual.len().min(expected.len()));
-        panic!(
+        format!(
             "{name} differs from build 21233 at byte {offset}, check the installed bytes before changing the fixture"
-        );
+        )
+    })
+}
+
+fn compare(name: &str, actual: &[u8]) {
+    if let Some(message) = difference(name, actual) {
+        panic!("{message}");
     }
 }
 
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
-    assert_eq!(install::PRODUCT.len(), 65);
-    generated(compare);
+    // Both original updater slices survive alongside the renamed product ones.
+    assert_eq!(install::PRODUCT.len(), 67);
+    let mut errors = Vec::new();
+    generated(|name, actual| {
+        if let Some(message) = difference(name, actual) {
+            errors.push(message);
+        }
+    });
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
 }
 
 #[test]

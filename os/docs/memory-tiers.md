@@ -27,7 +27,7 @@ runtime dependency on V1, Voice, or Memory.
 consolidation from live inference. [MemoryOS](https://arxiv.org/abs/2506.06326)
 uses multiple retention levels. We take those architectural ideas, without
 claiming their published benchmark scores for this implementation. We reuse
-`rusqlite`, the workspace's bundled SQLite, `lamp-local-time` for IANA day
+`rusqlite`, the workspace's bundled SQLite, `pai-local-time` for IANA day
 boundaries, and the established reqwest/rustls transport dependencies.
 
 ## Store and evidence

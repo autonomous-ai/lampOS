@@ -18,7 +18,7 @@ const TEXT: &[u8] = b"[Unit]\nConditionPathExists=!/etc/systemd/system/.lampos-r
 /// optional units. Templates also need their running instances enumerated.
 pub struct Fence {
     sequence: u64,
-    root: PathBuf,
+    pub(super) root: PathBuf,
     units: BTreeSet<String>,
     marker: Vec<u8>,
 }
@@ -198,6 +198,17 @@ impl Fence {
     pub fn cancel_before_copy(&self, manager: &mut dyn Systemd) -> Result<(), String> {
         transaction::before_copy(&self.root, self.sequence)?;
         self.release(manager)
+    }
+
+    pub(super) fn require_accounts(&self) -> Result<(), String> {
+        transaction::require_accounts(&self.root, self.sequence)
+    }
+
+    pub(super) fn switch_accounts(&self) -> Result<(), String> {
+        if !exists(&self.dir()?.join(MARK), &self.marker)? {
+            return Err("missing account barrier".into());
+        }
+        transaction::accounts(&self.root, self.sequence, true, true)
     }
 
     pub(super) fn pin_graph(&self, hash: String) -> Result<(), String> {

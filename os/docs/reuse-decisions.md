@@ -141,10 +141,10 @@ can satisfy such observations. The shared gate keeps
 cannot become the latter. Blur and a qualified person decision still need
 their own measured operating points before any default-on proposal.
 
-Move the already shared required-face proof rules into `lamp-msgs`, retaining
-Voice's old proof import as a re-export. Reuse `lamp-turn-owner::BootId`,
+Move the already shared required-face proof rules into `pai-msgs`, retaining
+Voice's old proof import as a re-export. Reuse `pai-turn-owner::BootId`,
 the existing caller identity witness and monotonic acquisition clock,
-bounded `lamp-ipc::private_store` loading/replacement and the product's
+bounded `pai-ipc::private_store` loading/replacement and the product's
 stable-ID shape. One off-thread owner extends that storage pattern with a
 version-2 sidecar, source-v1 digest checks, exact-attempt receipts and a
 generation/permission permit held across rename and directory sync. It
@@ -708,7 +708,7 @@ intent, terminal episode history and a separate planning receipt keep an
 old skill or owner from resuming cancelled work. The morning Say hum waits
 for the planned wake to finish because Say itself changes the Voice owner.
 
-Reuse `lamp-local-time` for local windows and `pai-schedule::store::Store`
+Reuse `pai-local-time` for local windows and `pai-schedule::store::Store`
 for durable caps. Reuse `pai-schedule::client::exchange` for the bounded
 nonblocking private Actions hop, including connect and the complete exchange.
 Reuse light requests for the evening glow and the ring/Volume owners for
@@ -1179,7 +1179,7 @@ proves a writer has closed its output. Add age and allocated-byte limits
 across recognized closed voice invocations; retain the active writer's files.
 
 **Reuse filesystem and ownership primitives:** rustix is already used by
-[lamp-ipc](../crates/ipc/Cargo.toml); the new
+[pai-ipc](../crates/ipc/Cargo.toml); the new
 [store](../crates/records/src/store.rs) reuses it for descriptor-relative,
 no-follow operations and recoverable quarantine. Reuse the existing bus and
 diagnostic type. The
@@ -2039,7 +2039,7 @@ What was taken and what was not:
 | #681, Phonon | Not taken: weights under NDA installed by hand, a Python worker, English only, a 350 MB model. Since #8754 the open-weight Phonon 31m (Apache 2.0) runs in Rust instead: see "Phonon on the lamp" below. |
 | V1's configuration field names | `llm_base_url`, `llm_model`, `stt_base_url`, `stt_language`, `tts_base_url`, `tts_provider`, `tts_voice` as in `system/domain/device.go` and `hal/models.py`, with V1's fallback (empty STT or TTS URL or key is the LLM's). Each `*_api_key` becomes a mode-0600 `*_credential_file`, as `provider.json` has it, so a V1 `config.json` with inline keys is converted by whatever carries V1's data over. |
 | V1's protocols | Deepgram's websocket with V1's nova query (`hal/drivers/voice/stt/{deepgram,autonomous}.py`), streamed `/chat/completions`, OpenAI `tts-1` and ElevenLabs PCM as `hal/drivers/voice/tts/{openai,elevenlabs}.py` ask, the proxy's `/ai` to `/ai/v1` rule (`_ensure_openai_v1`) and the ElevenLabs voice names (`VOICE_IDS_BY_LANG`). V1's Deepgram default, `flux-general-en`, is not used. |
-| Dependencies added to `pai-voice` | `tokio-tungstenite` 0.30.0, `futures-util` 0.3.34, `rustls` 0.23 (ring, tls12), `webpki-roots` 1 and `reqwest` 0.13 with `default-features = false` and `rustls-no-provider`, so no OpenSSL on the lamp. All were already in `Cargo.lock` through `lamp-gemini` and `pai-surround`; the lock gains no package. `tokio` gains the `net`, `sync` and `io-util` features. |
+| Dependencies added to `pai-voice` | `tokio-tungstenite` 0.30.0, `futures-util` 0.3.34, `rustls` 0.23 (ring, tls12), `webpki-roots` 1 and `reqwest` 0.13 with `default-features = false` and `rustls-no-provider`, so no OpenSSL on the lamp. All were already in `Cargo.lock` through `pai-gemini` and `pai-surround`; the lock gains no package. `tokio` gains the `net`, `sync` and `io-util` features. |
 
 ## One lost spoken line retried (#705, Step B, 2026-10-18)
 
@@ -2513,7 +2513,7 @@ Mac, the ARM64 build is the pull request's ARM64 run.
 Activity's bursts (phase 2) add no package: `pai-seen` takes the socket and
 TLS crates the other clients already pin, `tokio` =1.53.1,
 `tokio-tungstenite` =0.30.0 (`connect`, `handshake`,
-`rustls-tls-webpki-roots`, as `lamp-gemini`), `futures-util` =0.3.34,
+`rustls-tls-webpki-roots`, as `pai-gemini`), `futures-util` =0.3.34,
 `rustls` 0.23 with the ring provider given to each client explicitly,
 `webpki-roots` 1, and `reqwest` 0.13 with `rustls-no-provider` for the
 public key's one GET. No OpenSSL; the lock gains no package.

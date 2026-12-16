@@ -1,7 +1,7 @@
 # Speaking first
 
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
-with the eyes' `eyes/near` and a written request in `lamp-gemini`): a
+with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
 is the Welcome back skill's alone** ([skills.md](skills.md),
@@ -196,7 +196,7 @@ tells the name. Welcome back's "their name if you know it" has the typed name
 only where a line was told it; a known face's own name is told as before
 (`person::at_the_lamp`).
 
-Tried on lamp-4ace through its relay with `lamp-voice provider-check CONFIG
+Tried on lamp-4ace through its relay with `pai-voice provider-check CONFIG
 --written NOTE`, which opens a session, sends the one request and plays
 nothing: with a note much like this the model answered "Hey! There you are.
 Good to see you.", 2.5 s of sound, the first of it 0.91 s after the note.
@@ -379,7 +379,7 @@ and Gemini away, a look's picture goes to the second voice's `llm_base_url`
 (the company relay and the chat model behind it), not to Gemini
 ([second-voice.md](second-voice.md)).
 
-Tried on lamp-4ace without a sound being played (`lamp-voice provider-check
+Tried on lamp-4ace without a sound being played (`pai-voice provider-check
 CONFIG --look PICTURE.jpg NOTE`): given a 21 KiB photograph of the office
 and a note like the one above, the model answered "I see a busy desk and a
 whole office full of chairs and computers.", the first of it 1.49 s after
@@ -398,7 +398,7 @@ wall behind your monitors looks white."
 
 A third written form tells the model a fact and asks for nothing: one
 `clientContent` message whose turn is left incomplete
-(`InputSender::try_context` in `lamp-gemini`, `wire::encode_context`). It
+(`InputSender::try_context` in `pai-gemini`, `wire::encode_context`). It
 is no request: nothing is owed for it, the next thing heard is numbered as
 if it had not been written, and it is written only at a moment when no
 request is open and no answer is unsettled (otherwise it is dropped, for
@@ -1055,7 +1055,7 @@ back's trigger, ask and say in its folder (#2825); someone present after
 three seconds and gone at once; the eyes' file counts only fresh and only for
 a near face; Mood's level read from its own fresh state only; only the lamp
 saying it will look asks for a look. `session::tests` in
-`lamp-gemini`: a written request is one message with no activity opened,
+`pai-gemini`: a written request is one message with no activity opened,
 what comes back is its own, an ordinary request follows it, and a look
 is the same one message with the picture before the note; a fact is one
 incomplete turn, is no request, and is not written while an answer is

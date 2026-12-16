@@ -1,5 +1,7 @@
 # Updating pai on a lamp
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
 second builder, proposal `second-P5`). Until now a lamp took new lampOS
 software only when the first builder copied binaries to it over SSH from
@@ -105,11 +107,11 @@ and a new one only gets its name once it is whole.
 
 - Every part is installed as `/opt/pai/<folder>/<sha256>/<binary>`, its
   unit naming that path ([joining.md](joining.md), "Installing"). On
-  lamp-4ace the voice is under `/opt/lampOS/releases/<sha256>/`, beside the
+  lamp-4ace the voice is under `/opt/pai/releases/<sha256>/`, beside the
   `pai-turn-end` worker it starts, its model and the ONNX Runtime library
   ([endpoint-detection.md](endpoint-detection.md), "Installation"); the
   controls keep their settings beside their binary
-  (`deploy/lamp-4ace/lamp-controls.service`). Both are kept as they are:
+  (`deploy/lamp-4ace/pai-controls.service`). Both are kept as they are:
   a new build goes in a new folder beside the old one, in the same parent.
 - The rule for restarting the voice: whoever restarts it first checks that
   the lamp has neither heard nor said anything for 45 seconds
@@ -1422,7 +1424,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   `install::SETTINGS` writes.
 - **For which lamp:** one with a pai-skills unit whose `--dir` is
   `/var/lib/pai/skills`, install's folder, from a build that carries the
-  file. A lamp-skills reading a folder of the lamp's own (lamp-4ace's
+  file. A pai-skills reading a folder of the lamp's own (lamp-4ace's
   `/var/lib/pai-skills`) is given nothing. The file is fetched in step 3's
   checks (a SHA-256 that doesn't match refuses the build), also with
   `--apply off`, which lists each file it would write or keep.
@@ -1502,6 +1504,8 @@ lamp-update back
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
+lamp-update sdk-refresh
+lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
                      [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
@@ -1923,7 +1927,7 @@ on lamp-e82d on 11 Nov.
    refused is taken the same way). The file is
    then removed by one transient unit of its own, as sysstat's kept files are
    (`systemd-run --wait --collect --quiet --property=ProtectSystem=strict
-   --property=ReadWritePaths=/var/lib/lampos-setup
+   --property=ReadWritePaths=/var/lib/pai-setup
    --property=NoNewPrivileges=yes /bin/rm -f -- /var/lib/pai-setup/first-update`),
    and the journal says `… its file removed` as above. A unit that fails is
    run once per file in each lamp-update run and said once (`… but its file
@@ -2605,8 +2609,8 @@ on a shipped lamp.
 ### A part's templates, sockets and timers (#3689)
 
 At updater level 7 (`manifest::COMPANIONS_UPDATER`) the publisher also
-carries, under `product`, each `lamp-<x>@.service`, `lamp-<x>.socket` and
-`lamp-<x>.timer` in `deploy/product/` that belongs to a part
+carries, under `product`, each `pai-<x>@.service`, `pai-<x>.socket` and
+`pai-<x>.timer` in `deploy/product/` that belongs to a part
 (`crate::companion`). A template belongs to the part its `ExecStart=` starts
 through that part's `current` link. A socket that accepts each connection
 belongs to its template's part. A timer belongs to the part of the service
@@ -2616,7 +2620,7 @@ carried. A socket that hands one listener to a running service is not
 carried either: systemd refuses to start such a socket again while its
 service runs. A lamp's own folder carries services only. A unit's file in
 the channel is a release asset named `<lamp>.<unit>`, and an asset's name
-can't hold `@`. So a manifest names a template `lamp-<x>.template.service`
+can't hold `@`. So a manifest names a template `pai-<x>.template.service`
 (`manifest::manifest_name`), and a round gives it back its `@` on the lamp
 (`Unit::on_lamp`). No part's service has a `.` in its name, so the two forms
 never meet, and a manifest that names a unit with an `@` is refused. Such a
@@ -2952,7 +2956,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   (`manifest::UPDATE_ENV`, `deploy/product/settings/update.env`,
   `install::UPDATE_SETTING`) is carried by every build with settings from
   updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
-  `PAI_SKILL_DEFAULT_AGENT=on` (the one run
+  `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
   path, #6685) and
   `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp),
   `LAMP_HERMES_GATEWAY=on` and
@@ -2964,7 +2968,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   home. lamp-update reads each switch at its start
   (`switches::update_switches`): set in its environment, `on` exactly (`tap`
   for the two tap switches), and that always wins; not set there at all, this file, by the models switch
-  file's rule (`PAI_SKILL_DEFAULT_AGENT` from the
+  file's rule (`LAMP_SKILL_DEFAULT_AGENT` from the
   file only on a product lamp); a
   missing or garbled file is off. The product file sets
   `LAMP_HERMES_GATEWAY=on`. This controls both Hermes and OpenClaw
@@ -3003,12 +3007,16 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   there is only what the path rules allow), `/var/lib/pai`, the records,
   `/run` (for the tmpfiles) and `/usr/local/libexec`, the update key
   read-only, no network.
-- **Head pins follow their readers (#2948).** When the signed settings carry
-  `/etc/pai/controls/controls-pins.json` and Controls actually reads that
+- **Head pins follow their readers (#2948).** The product unit `pai-controls.service`
+  reads `/etc/pai/controls/controls-pins.json`. The updater’s compatibility
+  check in `head_touch.rs` still names `lamp-controls.service`, `lamp-voice.service`,
+  `lamp-expression.service` and `lamp-body.service`. The following rules
+  describe that older layout. When the signed settings carry
+  `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
   path, build-owned pins keep
   `legacy_head: true` with old Voice and Expression units. Only the complete
-  new bundle (Voice `PAI_HEAD_TOUCH=on` and `--controls-mute`, Expression
-  `--head-touch`, and Body `PAI_HEAD_TOUCH=on`) gets false. Controls,
+  new bundle (Voice `LAMP_HEAD_TOUCH=on` and `--controls-mute`, Expression
+  `--head-touch`, and Body `LAMP_HEAD_TOUCH=on`) gets false. Controls,
   Expression and Voice's head reader
   must use the same effective bus root (explicit flag, then `LAMP_BUS_ROOT`,
   then the default). Voice's enabled privacy reader must share that root too.
@@ -3025,7 +3033,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   incompatible custom file, partial pair, or nonliteral/local override of
   the mode refuses the round rather than guessing. Harmless exit-note
   drop-ins do not block it, nor does the factory's acceleration drop-in
-  (#7946): a `pai-body.service.d/*.conf` holding exactly an `ExecStart=`
+  (#7946): a `lamp-body.service.d/*.conf` holding exactly an `ExecStart=`
   reset and the installed unit's own command, word for word but for the
   number after `--servo-acceleration` (`head_touch::acceleration_only`).
   The bench wrote it (`zz-acceleration-50.conf`) for servos whose EEPROM caps
@@ -3036,7 +3044,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   docs/body.md). A build put back, or a round cut short, puts it back where
   it was (`Journal::aside`). Any other change in such a file is refused as
   before. Nor does the HAT v2 factory kit's privacy drop-in (#9865): a
-  `pai-controls.service.d/*.conf` under `/etc` holding exactly the kit's
+  `lamp-controls.service.d/*.conf` under `/etc` holding exactly the kit's
   `[Unit]` (`Wants=` and `After=lamp-dev-privacy.service`), its two
   `ExecStartPre=` copies of the v2 controls files, an `ExecStart=` reset and
   the installed unit's own command word for word with `--privacy-from
@@ -3494,7 +3502,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   missing. 0.88 s.
 - `lamp-update manifest` on run 144's real artifact (`main` at
   `bc3fccb54`) and this repository's `deploy/`: 31 binaries (146.95 MB), 12
-  units (nine of lamp-4ace's, three of lamp-52e6's; `lamp-voice-pilot@` and
+  units (nine of lamp-4ace's, three of lamp-52e6's; `pai-voice-pilot@` and
   the templates are not parts installed by build). `check` against a lamp
   made of lamp-4ace's units, with a key made for that check and thrown
   away, printed the plan for nine units and wrote nothing.
@@ -3532,20 +3540,20 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
 1. **Room first.**
 
    ```sh
-   L 'df -h / /opt/lampOS /var/tmp; sudo du -sh /opt/lampOS/* | sort -h | tail'
+   L 'df -h / /opt/pai /var/tmp; sudo du -sh /opt/pai/* | sort -h | tail'
    ```
 
    A round needs the new folders whole (the voice's about 94 MB with its
    worker, model and library; every changed part together under about
    150 MB) and 256 MB to spare; the channel folder copied to `/var/tmp` is
    another 147 MB. If the disk is near its 10% warning, old folders in
-   `/opt/lampOS/releases/` the units do not name are the first builder's to
+   `/opt/pai/releases/` the units do not name are the first builder's to
    remove by hand: lamp-update never removes a folder it did not make.
 
 2. **What the lamp runs, written down** (joining.md):
 
    ```sh
-   L 'systemctl list-units "lamp*"; sha256sum /etc/systemd/system/lamp-*.service; ls /opt/lampOS/*/'
+   L 'systemctl list-units "pai*" "lamp-update*"; sha256sum /etc/systemd/system/pai-*.service /etc/systemd/system/lamp-update*.service; ls /opt/pai/*/ /opt/lampOS/update/'
    ```
 
 3. **A key, and the channel folder, on the Mac** (from `os/`, a
@@ -3612,7 +3620,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
 
    ```sh
    L "sudo /opt/lampOS/update/$H/lamp-update once --channel-url file:///var/tmp/lampos-channel/ --key-file /var/tmp/lampos-channel/test.pub --apply on; echo status \$?"
-   L 'sudo tail -n 5 /var/lib/lampos-update/log.jsonl; lamp-health; sudo sync'
+   L 'sudo tail -n 5 /var/lib/lampos-update/log.jsonl; pai-health; sudo sync'
    ```
 
    It waits for 45 s of quiet (up to an hour), switches, watches a minute,
@@ -3620,10 +3628,10 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
    back and why. Then speak to the lamp.
 
 8. **A rollback on purpose** (optional, attended, a few seconds without a
-   voice): a copy of the channel folder with `lamp-bus` copied over
-   `lamp-voice` and `SHA256SUMS` removed (it no longer matches), the
+   voice): a copy of the channel folder with `pai-bus` copied over
+   `pai-voice` and `SHA256SUMS` removed (it no longer matches), the
    manifest made and signed again with a greater `--sequence`. Given the
-   voice's arguments `lamp-bus` prints its usage and exits with 2, systemd
+   voice's arguments `pai-bus` prints its usage and exits with 2, systemd
    starts it again, and the round must put the voice back within seconds.
 
 9. **On:** `@UPDATE_APPLY@` `on`, and, once the CI job publishes,
@@ -3932,7 +3940,7 @@ test does (#1512):
   adding a part to a lamp stays the first builder's.
 - **The disk holding two copies.** lamp-4ace's board said 14% free on
   2026-10-14 (health.md); the disk's size is not in the repository. The
-  check counts every new file whole, and `/opt/lampOS/releases/` already
+  check counts every new file whole, and `/opt/pai/releases/` already
   holds every voice installed by hand, which lamp-update never removes.
 - **The quiet moment.** It needs the voice on the bus (`PAI_BUS=on`, as on
   lamp-4ace). In an office the 45 s may come only at night. The check is
@@ -4179,27 +4187,24 @@ methods of the `Systemd` trait. A systemd that lacks them refuses. A start
 that runs past its bound ends only the waiting: systemd's job goes on, so
 its result is read from what the command leaves, not from the start.
 
-A round runs it to refresh the settings writer ("The settings writer
-refreshed", below), and for the build's own lampos SDK (#7415). Before #7415
-only the Hermes one-shot wrote `/usr/local/lib/pai/sdk-python`, so a lamp
-where that one-shot doesn't run (OpenClaw by default, or no Hermes round)
-kept the first SDK it got: lamp-0c89 on 14420 still had 18 Nov's, with no
-`Lamp.connect_app`. Now:
+The recovery writer retains its original sandbox. On an installed lamp
+it leaves the original SDK alone, including while a confirmed updater
+waits for a product grant. Standalone images without a product target
+retain the older writer operation (#7415).
 
-- **Every run of the unit** that changes the writer, or finds it this build
-  already, also writes the build's SDK when the folder isn't exactly the
-  build's files (`sdk_tree::present`, then `sdk_tree::write`). So a newer
-  build's SDK lands with its writer. A failed write is said, never the end of
-  the writer's run.
-- **A round whose writer is this lamp-update already** (`writer_swap::holds`)
-  and whose SDK isn't the build's asks the same unit for the SDK alone
-  (`writer_swap::Op::Sdk`). The unit's program writes the SDK and nothing
-  else: the writer and its record (`writer-refresh.done`) stay as they are.
-  The round says `the build's lampos SDK is written at
-  /usr/local/lib/pai/sdk-python (it differs from this build's)`. A second
-  round finds the SDK in place and asks nothing.
-- A lamp with no writer at all, or a writer refreshed and not proved yet, is
-  not asked: the SDK comes once the writer is this build's.
+When preparing a graph with Tasks, the migration job stages the embedded
+Python SDK at `/usr/local/lib/pai/sdk-python` after stopping writers and
+before switching the units. The previous SDK remains available for rollback.
+The job checks that the parent directories are trusted and verifies the
+installed files before continuing.
+
+After the switch, a round with a confirmed writer can request an SDK refresh.
+The round checks the installed target, migration receipt and fence, then
+checks the loaded `pai-sdk-refresh.service` for local overrides. Its
+`lamp-update sdk-refresh` command requires the round lock held by another
+process and a fresh request for these exact updater bytes. With
+`ProtectSystem=strict` only the product helper directory and updater records
+are writable. The round checks the files again after the service exits.
 
 The unit has been checked by its tests' reading of the
 text and a fake systemd, not by a real systemd: neither `systemd-analyze
@@ -4503,6 +4508,14 @@ Recreate public app aliases through systemd. Keep the key local and reuse it
 for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
+
+Before switching services that require the new accounts, the updater locks
+`/etc/.pwd.lock` and checks the local name sources. It records a keyed check
+of the original passwd, group, shadow and gshadow files without recording
+their contents. It preserves numeric owners, modes and group memberships.
+After a cut, each whole file must match the old or new spelling of that
+same snapshot. A local edit blocks both directions until resolved. Rollback
+restores the original names before releasing the service barrier.
 
 During factory reset, detached setup runs `lamp-update retire-rename`
 after stopping writers and removing the setup marker, before its normal

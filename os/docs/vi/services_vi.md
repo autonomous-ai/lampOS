@@ -1,5 +1,7 @@
 # Connectors: dịch vụ của một người trên đèn (Queue #4710, đã xây, tắt trừ khi được bật)
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
 Bản tiếng Việt của [services.md](../services.md); nếu hai trang khác nhau,
 bản tiếng Anh đúng.
 
@@ -152,8 +154,8 @@ dịch vụ.
 |---|---|---|
 | `PAI_SERVICES=on` | `pai-cloud` (với `PAI_CLOUD=on`), `pai-voice` và `pai-services` | `pai-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `pai-services` không mở socket nào và thoát |
 | `PAI_SERVICES_TOLD=on` (#5523) | hai tuyến của `pai-voice`, với `PAI_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
-| `PAI_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `pai-services`, `pai-skills` (và helper `lamp-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `pai-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
-| `PAI_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `pai-services`, `pai-skills` (và helper `lamp-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `pai-services` từ chối `pai-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: PAI_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
+| `PAI_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `pai-services`, `pai-skills` (và helper `pai-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `pai-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
+| `PAI_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `pai-services`, `pai-skills` (và helper `pai-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `pai-services` từ chối `pai-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: PAI_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
 | `pai-services --run-calls` (kế hoạch bộ nhớ dịch vụ liên kết, phần 4; trong `pai-services.service` từ 19/11) | `pai-services` | Không lệnh gọi nào của lượt chạy kỹ năng được giữ và lệnh `run_calls_since` của giọng nói bị từ chối ("Giữ 64 lệnh gọi gần nhất của mọi lượt chạy", bên dưới) |
 | `PAI_SERVICE_READ_IDS_KEPT=on` (dòng C132 của bảng theo dõi; bật trong unit pai-voice của sản phẩm, cùng #6410) | tuyến thứ hai của `pai-voice`, với `PAI_SERVICES=on` | Một lần đọc lịch không giữ gì: dời hay huỷ một sự kiện từ cuộc nói chuyện trước sẽ đọc trong mỗi yêu cầu và bị quy tắc sau khi đọc từ chối ở đó ("Sau một lần đọc", bên dưới) |
 
@@ -198,7 +200,7 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 | Phần | Chạy dưới quyền | Việc nó làm ở đây |
 |---|---|---|
 | `pai-services` (`crates/services`, package và binary `pai-services`) | root không có capability nào (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, được phép dùng mạng, hệ thống chỉ-đọc trừ hai thư mục của nó, kernel, đồng hồ, hostname và control group được bảo vệ, không namespace, realtime, set-id hay bộ nhớ vừa ghi vừa chạy, system call giới hạn ở `@system-service` trừ `@privileged` và `@resources` (trả lại `setrlimit` và `prlimit64`, cho giới hạn bộ nhớ của bộ đọc PDF) | Giữ các token; thực hiện mọi lệnh gọi đến một dịch vụ; giữ một lần ghi đã chuẩn bị chờ "send" của nó |
-| `pai-cloud` (`crates/cloud/src/services.rs`) | `lampos` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
+| `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
 `pai-services` có hai cửa dưới `/run/pai-services`
@@ -207,7 +209,7 @@ lời một dòng, và mỗi cửa từ chối mọi peer khác trước khi đ�
 bằng `SO_PEERCRED` và cgroup của peer (`/proc/<pid>/cgroup`), như helper
 khoá của setup làm ([own-keys.md](../own-keys.md), "Who may ask the helper"),
 vì nhóm của socket không phân biệt được `pai-cloud` với một tiến trình
-`lampos` khác:
+`pai` khác:
 
 - **`admin.sock`** (0660): chỉ một tiến trình tại
   `/pai.slice/pai-parts.slice/pai-cloud.service` (hoặc bên dưới nó).
@@ -1942,7 +1944,7 @@ Nửa "đọc" của đề xuất #5288: một kỹ năng tự tạo có thể �
 kết của chủ đèn, bất kỳ dịch vụ nào có thứ để đọc, khi chủ đèn ở một mình với
 đèn. Nó không bao giờ ghi. Tất cả đều tắt trừ khi `PAI_SKILL_READS=on` (đúng
 `on`) có trong môi trường của `pai-services`, `pai-skills`,
-`lamp-skills-manage@` và `pai-voice`; cả bốn unit sản phẩm đặt nó từ
+`pai-skills-manage@` và `pai-voice`; cả bốn unit sản phẩm đặt nó từ
 5/11 (bài kiểm tra cài đặt của `lamp-update`
 `the_product_lets_a_made_skill_read_a_linked_service`), và một drop-in với
 `PAI_SKILL_READS=off` trên mỗi unit sẽ tắt nó.
@@ -2027,7 +2029,7 @@ Store, ứng dụng hay một máy tính (`Skill::made_refuses`,
 hay thư mới nhất nào, dưới cùng quyền. pai-skills ghi điều đó vào journal
 một lần cho mỗi kỹ năng, khi nạp nó lần đầu, theo tên kỹ năng. Nếu bị từ
 chối lúc nạp, đèn bị kẹt: vòng cập nhật của bản build 10300 trên
-lamp-9adf (5/11) không chuyển, vì lamp-skills của nó không nạp một kỹ năng
+lamp-9adf (5/11) không chuyển, vì pai-skills của nó không nạp một kỹ năng
 được tạo ở đó trước khi có bước kiểm này. Bản brief của kỹ năng được
 tạo cho trọn bước của Drive và nói điều này (`made_skill::DRIVE_READ`):
 bước đó, rồi "no other key" và lý do, bằng lời không gọi tên khóa nào.
@@ -2205,7 +2207,7 @@ cầu. Nửa runtime là `pai_services::skill_writes` và
 `pai_skills::service_write`; việc tạo, câu nói lại, lời đồng ý và "I sent
 …" của giọng nói ở bên dưới ("Phía giọng nói"). Mọi
 thứ đều tắt trừ khi `PAI_SKILL_WRITES=on` (đúng `on`) có trong môi trường
-của `pai-services`, `pai-skills` và `lamp-skills-manage@`, nơi nạp kỹ
+của `pai-services`, `pai-skills` và `pai-skills-manage@`, nơi nạp kỹ
 năng khi cài nó, và của `pai-voice`, nơi chuyển nó cho cả hai route. Bốn
 unit sản phẩm bật nó từ 11/11 (chủ đèn yêu cầu, để người thử dùng được
 #6142 và #6066); một drop-in với `PAI_SKILL_WRITES=off` tắt nó.
@@ -2305,7 +2307,7 @@ cgroup của `pai-skills.service` trên socket tools khi `PAI_SKILL_READS`
 hoặc `PAI_SKILL_WRITES` bật, và khi đó chỉ nhận `service_read` (khi đọc
 bật) hoặc `skill_write` (khi ghi bật). Tên khác nhận "a skill may only read
 a linked service or make its approved write". Mọi cgroup khác
-(`lamp-skills-manage@`, `pai-cloud`, một shell đăng nhập) bị từ chối ở cửa
+(`pai-skills-manage@`, `pai-cloud`, một shell đăng nhập) bị từ chối ở cửa
 (`Services::skill_caller`). Dòng của lần chạy là
 `{"op":"call","name":"skill_write","args":{"skill","write"}}`.
 
@@ -2854,9 +2856,9 @@ qua một socket mở.
   được giữ nguyên từng byte, dù bật hay tắt (bật thì không thêm mục của
   đèn), và không bao giờ chặn phần còn lại của bước gộp, nên các dòng
   provider vẫn được ghi. Đặt công tắc giống nhau trong pai-tasks,
-  pai-skills, lamp-skills-manage@, pai-voice và pai-control: pai-voice
+  pai-skills, pai-skills-manage@, pai-voice và pai-control: pai-voice
   làm kỹ năng kết nối thành một `do.task` ([skills_vi.md](skills_vi.md)),
-  pai-skills và lamp-skills-manage@ nhận quyền dịch vụ của nó khi nạp và
+  pai-skills và pai-skills-manage@ nhận quyền dịch vụ của nó khi nạp và
   cài, và pai-control giữ chúng trong lời đồng ý và token. Cả năm unit sản phẩm đặt
   `PAI_AGENT_SERVICES=on` từ 13/11 (yêu cầu của chủ, test
   `the_product_gives_the_lamps_agent_the_linked_services`); một drop-in
@@ -3134,7 +3136,7 @@ không có "send"); một lần đọc là `done` hoặc `no_result`.
   `memory-days_vi.md`).
 - Tắt: không giữ, không ghi gì.
 
-### Báo lại các bản ghi (`LAMP_SERVICE_RECORDS_TOLD`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, rồi tắt lại ngay đêm đó: khi báo các bản ghi, lamp-9adf tự nói lời đọc lại và nói đã dời lịch, đã gửi thư mà không gọi `service_write`; bật lại ngày 12/11, nguyên nhân đã được #6453 sửa và các dòng kiểm tra trên lamp-06c1 đã đạt)
+### Báo lại các bản ghi (`PAI_SERVICE_RECORDS_TOLD`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, rồi tắt lại ngay đêm đó: khi báo các bản ghi, lamp-9adf tự nói lời đọc lại và nói đã dời lịch, đã gửi thư mà không gọi `service_write`; bật lại ngày 12/11, nguyên nhân đã được #6453 sửa và các dòng kiểm tra trên lamp-06c1 đã đạt)
 
 Khi bật thêm `PAI_SERVICE_RECORDS_TOLD=on` (chỉ tuyến thứ hai; chỉ có tác
 dụng khi `PAI_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b,

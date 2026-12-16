@@ -18,10 +18,10 @@ Khai báo bằng
 
 Thân đèn kiểm tra cả tên dịch vụ systemd và UID do nhân hệ điều hành
 cung cấp cho từng bản tin. Hướng nhìn nhận từ pai-eyes và pai-skills
-chạy bằng `lampos`. Tư thế nhận từ pai-voice chạy bằng `root` và
-pai-skills chạy bằng `lampos`. Control và Addons vẫn gửi động tác và
+chạy bằng `pai`. Tư thế nhận từ pai-voice chạy bằng `root` và
+pai-skills chạy bằng `pai`. Control và Addons vẫn gửi động tác và
 cử chỉ qua socket. Trong chế độ nhà phát triển, cầu nối Connect SDK
-(pai-bridge.service chạy bằng `lampos`) được gửi cả hai loại với đúng
+(pai-bridge.service chạy bằng `pai`) được gửi cả hai loại với đúng
 kiểu và thời hạn ngay từ lần đầu. Tên nguồn tự khai không cấp quyền.
 Nếu không xác minh được bên gửi, socket vẫn hoạt động. Thân đèn không
 đọc bản tin đã lưu trên đĩa cho hai chủ đề này.

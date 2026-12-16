@@ -1,5 +1,7 @@
 # Đăng ký giọng nói (Speaker Enrollment) — Tài liệu kỹ thuật
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 **Trạng thái: ĐÃ TRIỂN KHAI** (2026-04)
 
 ## Tổng quan

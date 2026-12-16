@@ -5,7 +5,7 @@ For new robot programs start with the [developer kit](../../sdk/README.md). Thes
 A developer's quick-start, for decision 1, developers first. It covers:
 - turning the lamp's door on, and pairing your computer;
 - the Python and JavaScript SDKs: hello, events, say, light, and a gesture under a body lease;
-- `lamp-mcp`, for an agent;
+- `pai-mcp`, for an agent;
 - writing a skill the lamp runs on its own, then checking, pushing, signing and sharing it.
 
 The protocol itself is [control.md](control.md). The skill format is
@@ -20,7 +20,7 @@ Everything below works there, except what this table marks. The full list, with 
 
 | step | on a customer lamp (stable 11450) |
 |---|---|
-| The fake lamp, the SDKs, `lamp-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
+| The fake lamp, the SDKs, `pai-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
 | pai-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
 | Pairing through the app | works; pass the lamp's address with `--host` (no lamp announces itself by mDNS yet) |
 | Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion; the next build ends it at the body's `done` |
@@ -259,7 +259,7 @@ Use the [kit MCP server](../../sdk/mcp/README.md) with a running bridge. Install
 
 ```sh
 python -m pip install ./sdk/python ./sdk/mcp
-claude mcp add lamp -- lamp-mcp --robot 127.0.0.1:8765
+claude mcp add lamp -- pai-mcp --robot 127.0.0.1:8765
 ```
 
 The default session is read-only.
@@ -427,7 +427,7 @@ Each line says what was tried (2 Dec, on the virtual lamp) and what is read from
 
 ## Where next
 
-- [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through lamp-mcp (the hackathon path).
+- [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through pai-mcp (the hackathon path).
 - [control.md](control.md): every op, its fields, the rates and errors.
 - [crates/tasks/script-helper/README.md](../crates/tasks/script-helper/README.md), [sdk/js/README.md](../../sdk/js/README.md):
   each SDK, its examples (`greet`, `follow`, `phrase`, `pomodoro`,

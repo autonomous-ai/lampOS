@@ -155,7 +155,7 @@ and the older ones are left out. Eight exchanges at their longest and the
 note take 5,933–5,985 bytes, twelve about 8,800. With the file lamp-4ace runs
 (10,180 bytes on 18 Oct, #1549) the room is 6,036 bytes with a plain time
 line (168) and every function, so eight fit at the longest and the four
-older are left out; with lamp-4ace's `LAMP_CLOCK=on` time line (222–228
+older are left out; with lamp-4ace's `PAI_CLOCK=on` time line (222–228
 bytes) it is 5,976–5,982, so the eighth may be left out too. Shorter
 exchanges fit more of the twelve. The line of what it can't do takes 188 bytes for the light alone,
 236 for the light and the volume, and 278 with the reminders too.
@@ -165,7 +165,7 @@ exchanges fit more of the twelve. The line of what it can't do takes 188 bytes f
 The provider worker also asks for a new session itself
 (`crates/voice/src/provider_worker.rs`, `RENEW_AFTER_UNANSWERED`): when eight
 requests in a row have gone unanswered it asks the connection to end at its
-next idle moment (`InputSender::renew_when_idle` in `lamp-gemini`, the same
+next idle moment (`InputSender::renew_when_idle` in `pai-gemini`, the same
 clean boundary as an announced close: an answer in progress finishes
 first), at most once in fifteen minutes. The thread above is what makes
 this cheap: whatever the lamp and a person said in the last ten minutes

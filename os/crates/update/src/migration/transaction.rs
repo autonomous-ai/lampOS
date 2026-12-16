@@ -49,6 +49,8 @@ struct Journal {
     sequence: u64,
     phase: Phase,
     graph: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    accounts: Option<String>,
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
@@ -295,6 +297,7 @@ fn stage(
         sequence,
         phase: Phase::Copying,
         graph: None,
+        accounts: None,
         secret,
         people: people_at(root, true, &secret)?,
         items,
@@ -351,6 +354,40 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
     }
 }
 
+pub(super) fn require_accounts(root: &Path, sequence: u64) -> Result<(), String> {
+    let journal = Journal::load(root, sequence)?;
+    journal.accounts.ok_or("missing account seal")?;
+    if journal.phase == Phase::Committed {
+        return Ok(());
+    }
+    // A cut can leave only the seal, or a prefix of the four replacements.
+    // Complete and verify them before the graph publishes any new service.
+    accounts(root, sequence, true, false)
+}
+
+// The first write can happen only after a complete verified private copy
+// and a durable account seal. Replays accept only exact whole-file states.
+pub(super) fn accounts(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+    initial: bool,
+) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+
+    if journal.phase != Phase::Verified || (initial && (!forward || journal.accounts.is_some())) {
+        return Err("invalid account transaction phase".into());
+    }
+    let locked = super::accounts::files::Locked::load(root, &journal.secret, initial)?;
+    if initial {
+        journal.accounts = Some(locked.seal.clone());
+        journal.save(root)?;
+    } else if journal.accounts.as_ref() != Some(&locked.seal) {
+        return Err("local account snapshot changed".into());
+    }
+    locked.apply(forward, || Ok(()))
+}
+
 pub(super) fn pin_graph(root: &Path, sequence: u64, hash: String) -> Result<(), String> {
     let mut journal = Journal::load(root, sequence)?;
     if journal.phase != Phase::Verified || journal.graph.is_some() {
@@ -402,6 +439,9 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
         return Err("private copy not verified".into());
     }
     journal.verify(root, true)?;
+    if journal.accounts.is_some() {
+        accounts(root, sequence, true, false)?;
+    }
     journal.phase = Phase::Committed;
     journal.save(root)
 }
@@ -417,6 +457,9 @@ pub fn put_back(root: &Path, sequence: u64) -> Result<(), String> {
         return Ok(());
     }
     journal.verify(root, false)?;
+    if journal.accounts.is_some() && journal.phase == Phase::Verified {
+        accounts(root, sequence, false, false)?;
+    }
     journal.phase = Phase::Reversing;
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate().rev() {

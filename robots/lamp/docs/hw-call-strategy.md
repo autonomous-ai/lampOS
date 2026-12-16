@@ -1,5 +1,7 @@
 # HW Call Strategy: Inline Markers vs Batch API
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 ## Current: Inline Markers (SKILL.md dạy LLM viết `[HW:...]`)
 
 ```

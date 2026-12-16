@@ -1,5 +1,7 @@
 # The lamp's core loop: terms and architecture
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Status: the target was approved by the product owner on 30 Nov 2026 ("i like this
 architecture a lot. it seems to be more general purpose" and "let's build"). The
 core loop is the first builder's (the lead, 30 Oct). The parent issue is #9152.
@@ -134,7 +136,7 @@ computer's turn. The transcribed words decide nothing. For 20 s after the lamp's
 own words, after an answer *and after its own reminders*, the person just talks
 (the product owner's ruling, #9133).
 
-**Body language.** lamp-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
+**Body language.** pai-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
 and activity, faces, touch, sudden sounds, the room. It sends the pose on
 `expression/body` to pai-body, which moves the servos and reports
 `body/joint_states` at 12.5/s. A move the reply chose (a nod, a look) is a direct
@@ -244,7 +246,7 @@ live with?
 | # | Step | Issue, PR | Owner | Status |
 |---|---|---|---|---|
 | 1 | Every direct call publishes `actions/done` (no content) | #9145; PR #9168 (#9218 follows) | Builder #3 | merged 2 Dec, off |
-| 2 | `pai-world` publishes `world/state` (on in the product unit); lamp-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
+| 2 | `pai-world` publishes `world/state` (on in the product unit); pai-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
 | 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `pai-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
 | 4 | The simple-call rule decides whether the lamp answers. The comparison with policy decisions was retired after the shadow trial. | #9146; #10173 | Core Loop | comparison removed 13 Dec |
 | 5 | Feedback as a topic: each lamp judges its own actions from what happens next, with no one asked (the product owner's re-scope on #9147, 1 Dec: no thumbs in the app). Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | first builder; Tests (the implicit rows) | implicit rows in review |

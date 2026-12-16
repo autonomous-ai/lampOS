@@ -1,5 +1,7 @@
 # The policy: deciding what the lamp does
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `pai-policy` (`crates/policy`) is the part that decides what the lamp
 does. This is its first version. It makes one decision, "is this said to the
 lamp?", and it makes it in shadow mode: it says what it would do, on
@@ -80,7 +82,7 @@ way and the crate takes in nothing else), so SIGTERM ends it where it
 stands: a question that was out is not decided, and its sockets on the bus
 are left for the voice's next message to remove.
 
-It subscribes, each with its type from [lamp-msgs](msgs.md), to:
+It subscribes, each with its type from [pai-msgs](msgs.md), to:
 
 | Topic | What it takes from it |
 |---|---|
@@ -311,7 +313,7 @@ answers were measured on the state without it.
 
 These eleven numbers are a fit to a simulated sign and to no real
 hearing. They were fitted on the same 182 examples as the first sum, with
-the sign drawn at the rates `lamp-name` showed on lamp-4ace's own
+the sign drawn at the rates `pai-name` showed on lamp-4ace's own
 microphone that night: heard for 85 in 100 calls, for 60 in 100 of the
 lines the model scores as naming someone else, and for nothing else. The
 numbers are the mean of 200 such fits. On the 164 examples held out, the
@@ -730,7 +732,7 @@ askings.
 
 ## On the lamp
 
-On lamp-4ace since 01:15 on 2026-10-14, as `lamp-policy.service`, in
+On lamp-4ace since 01:15 on 2026-10-14, as `pai-policy.service`, in
 shadow mode. The owner approved, that night, sending the recognised text
 of what is said in the office to the decision model's service. The key is
 in `/etc/pai/policy/jev.key`, readable by root alone, and systemd hands
@@ -1682,12 +1684,12 @@ largest, most of it the loop's two 20 ms waits. A real Jev adds its own
 0.5 to 1 s (above). **These are the Mac's, not the lamp's.**
 
 **On the lamp** (the first builder): add `--progress --utc-offset-minutes
-420` to `lamp-policy`'s `ExecStart` beside `lamp-tasks --progress`, and
+420` to `pai-policy`'s `ExecStart` beside `pai-tasks --progress`, and
 after a day of real work handed over:
 
 ```sh
-journalctl -u lamp-policy --since yesterday | grep 'progress decision'
-sudo cat /var/lib/lampos-policy/decisions-*.jsonl | grep '"about":"progress"' > /var/tmp/progress-decisions.jsonl
+journalctl -u pai-policy --since yesterday | grep 'progress decision'
+sudo cat /var/lib/pai-policy/decisions-*.jsonl | grep '"about":"progress"' > /var/tmp/progress-decisions.jsonl
 grep -o '"took_ms":[0-9]*' /var/tmp/progress-decisions.jsonl | cut -d: -f2 | sort -n \
   | awk '{t[NR]=$1} END {print "decisions="NR, "median_ms="t[int((NR+1)/2)], "max_ms="t[NR]}'
 grep -o '"choice":"[a-z_]*"' /var/tmp/progress-decisions.jsonl | sort | uniq -c
@@ -2181,7 +2183,7 @@ service: that it takes this program's request and that the built-in roots
 trust its certificate.
 
 What was run: 81 tests of the crate. As 60, they passed 30 times in a
-row, and then in the three runs with `lamp-msgs` and `pai-bus` that
+row, and then in the three runs with `pai-msgs` and `pai-bus` that
 every change here is held to. Before that, one test of the log failed once
 in fifteen runs: it cleared the log's way before the program had finished
 with the decision before, which was then written after all. The test now
@@ -2201,7 +2203,7 @@ that held the loop to a time a loaded machine misses was widened.
   for the model and the test as the voice.
 - 3 of the built program, started, fed and killed.
 
-And the 13 tests of `lamp-msgs`, one of them for the new type.
+And the 13 tests of `pai-msgs`, one of them for the new type.
 
 Not exercised:
 
@@ -2241,6 +2243,6 @@ Not exercised:
 - **SIGTERM.** The built program was killed with SIGKILL.
 - **Hours of running.** The longest run was a few seconds. The lease of
   3 s and the once-a-second sign of life were not watched for longer.
-- **A unit in the repository.** `lamp-policy.service` runs on lamp-4ace
+- **A unit in the repository.** `pai-policy.service` runs on lamp-4ace
   and is kept with that lamp's other deploy files, outside the
   repository. Nothing in `deploy/` installs the policy yet.

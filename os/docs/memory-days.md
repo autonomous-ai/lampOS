@@ -129,7 +129,7 @@ is kept, said or read, and no model is asked. They need a pai-memory from the
 same build: an older memory refuses an unknown field (`deny_unknown_fields`),
 so a recall with one answers nothing and a session note is unavailable until
 both are updated.
-`LAMP_MEMORY_PROFILE` is back on after its played check passed on lamp-06c1
+`PAI_MEMORY_PROFILE` is back on after its played check passed on lamp-06c1
 on 6 Nov (PASS bd98421414, #5331), and `PAI_MEMORY_STRENGTH` after its
 played check on lamp-06c1 on 6 Nov showed kept entry 579 with
 `strength:"maybe"` and "Am I doing pottery?" answered "You told me you might
@@ -826,7 +826,7 @@ and is charged, so a followed part never keeps a note the rest was charged
 for (`remember::tests::with_follows_face_an_unmarked_loss_moves_nothing_and_tidies_nothing`).
 A loss is never charged to an earlier conversation alone while a later one
 keeps its note. Before, one loss skipped every
-tidy-up and talk note until lamp-voice restarted (lamp-52e6, 10 Dec: 8 of 8
+tidy-up and talk note until pai-voice restarted (lamp-52e6, 10 Dec: 8 of 8
 conversation ends in the journal kept from 13:16 skipped, #10058). Each loss logs one line, counts only:
 
     pai-voice provider: exchange not journalled (why=busy marked=true lost=1)
@@ -1136,11 +1136,11 @@ rule of 18 Nov that everything is on by default
 own legs owed (#7960's ROW passed the connector legs beside them). The
 reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`) are on too, since #7970, the
 Harness task rows (`PAI_SERVICE_RECORDS_TASKS`) since 20 Nov by the same rule,
-their ROW owed on lamp-06c1. The source tool (`LAMP_SERVICE_RECORDS_SOURCE`)
+their ROW owed on lamp-06c1. The source tool (`PAI_SERVICE_RECORDS_SOURCE`)
 stays off in the product: #8017 lands it dark, by the first builder's ruling
 of 27 Nov (18:21, on #8017) that a Mac stand-in leg cannot switch a
 sensor-dependent feature on, and it goes on in a separate switch-on pull
-request after the owner's leg on lamp-06c1. The sdk rows (`LAMP_SERVICE_RECORDS_SDK`) are on since the owner's call of
+request after the owner's leg on lamp-06c1. The sdk rows (`PAI_SERVICE_RECORDS_SDK`) are on since the owner's call of
 27 Nov, their ROW owed on lamp-06c1.
 
 - **Its own bound.** At most 16 changes wait, apart from the connector
@@ -1595,7 +1595,7 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   "more":bool}`: at most L (20 by default, 100 at most), stopping once about
   48 KiB of text is given, one always.
 - **The room's lines wait** for their conversation's end: with
-  `LAMP_MEMORY_FOLLOWS_FACE` a room line may move to the caller's scope under a
+  `PAI_MEMORY_FOLLOWS_FACE` a room line may move to the caller's scope under a
   new id (`adopt`) until then. A moved line is sent as its person's under its new
   id; the rest go as the room's when the conversation ends. A line held 30
   minutes waits for the next start.
@@ -1621,7 +1621,7 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   memory kept of a forget the worker never queued, read again at the next
   start (`history_unsent`, [memory.md](memory.md)). With it off after
   history was ever sent from this lamp (its queue file or the save's marks
-  file is in `/var/lib/lampOS/voice`, as after a rollback), a forget still
+  file is in `/var/lib/pai/voice`, as after a rollback), a forget still
   asks the memory to keep its ids (`history_forget::ever_sent`); nothing is
   queued or sent while it is off, and the first start with it on again reads
   them and deletes those turns on the account. With nothing ever sent, a
@@ -1633,7 +1633,7 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   naming no ids, never as "nothing removed". A source forgotten
   outside the voice is taken as an unnamed forget of that person's.
 - **Nothing lost at a restart, and no words on disk:** only ids are kept, in
-  `/var/lib/lampOS/voice/history-marks.json` (0600,
+  `/var/lib/pai/voice/history-marks.json` (0600,
   `{"epoch","marks":{scope:id},"offered":{scope:id}}`, written whole off the
   turn's path): a mark per scope, the last id the server took with none before
   it unsent, and the last id handed to the sender in each scope, written before
@@ -2479,7 +2479,7 @@ room was busy, and the voice's busy-room rule held the requests (including
 the call to remember: "asked for remember; not done"). To be played in a
 quiet room. At that lamp checkpoint, Voice did not use the new ranked
 response order, frozen session note or conversation-end handoff. The voice's
-switch for them, `LAMP_MEMORY_DAYS=on`, went on later: on lamp-4ace on
+switch for them, `PAI_MEMORY_DAYS=on`, went on later: on lamp-4ace on
 15 Oct (#743), and in the product unit since ([switches.md](switches.md)).
 
 ## Nightly pass B (the memory owner's extraction plan C, step B, 3 Nov)

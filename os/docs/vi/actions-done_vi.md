@@ -9,21 +9,20 @@ quyền đã hoàn tất hay kết quả đúng. [English](../actions-done.md).
 First builder phụ trách cầu nối dashboard và mũi tên Executive → Actions
 [ngoài thay đổi này](https://github.com/autonomous-ai/physical-ai/issues/9145#issuecomment-7282279040).
 
-## Socket và công tắc
+## Socket và cách bật báo cáo
 
-Chỉ `PAI_ACTIONS_DONE=on` bật báo cáo. Không đặt, `off`, `ON` hoặc giá trị
-khác đều tắt. Không sửa unit sản phẩm. Mỗi socket tạo một bộ báo cáo bên ngoài
-vòng xử lý lệnh, dùng chung cho các luồng phục vụ hiện có. Khi tắt, không tạo
-publisher, luồng hay hàng đợi và không tra cứu thêm danh tính tiến trình.
+Máy chủ lệnh không bật báo cáo qua biến môi trường. `Reporter::from_environment`
+trả về bộ báo cáo không có hàng đợi. Trong kiểm thử hoặc khi nhúng thư viện,
+hãy dùng `Reporter::new` để tạo bộ báo cáo cho máy chủ.
 
 | Máy chủ | Socket | Mốc kết thúc đo |
 |---|---|---|
-| `actions` | `lampos-actions/call.sock` | Lần ghi phản hồi cuối cùng |
-| `body_mood` | `lampos-body/mood.sock` | Quyết định nhận datagram, gồm phân xử ưu tiên |
-| `body_gaze` | `lampos-body/gaze.sock` | Quyết định nhận datagram, gồm kiểm tra bên gọi |
-| `tasks` | `lampos-tasks/request.sock` | Lần ghi phản hồi cuối, không phải khi tác vụ ủy quyền hoàn tất |
-| `say` | `lampos-say/say.sock` | Phản hồi kết thúc; thông báo `begun` không tạo thêm biên nhận |
-| `control` | `lampos-control/control.sock` | Lần gửi phản hồi WebSocket cuối, kể cả phản hồi bất đồng bộ |
+| `actions` | `/run/pai-actions/call.sock` | Lần ghi phản hồi cuối cùng |
+| `body_mood` | `/run/pai-body/mood.sock` | Quyết định nhận datagram, gồm phân xử ưu tiên |
+| `body_gaze` | `/run/pai-body/gaze.sock` | Quyết định nhận datagram, gồm kiểm tra bên gọi |
+| `tasks` | `/run/pai-tasks/request.sock` | Lần ghi phản hồi cuối, không phải khi tác vụ ủy quyền hoàn tất |
+| `say` | `/run/pai-say/say.sock` | Phản hồi kết thúc; thông báo `begun` không tạo thêm biên nhận |
+| `control` | `/run/pai-control/control.sock` | Lần gửi phản hồi WebSocket cuối, kể cả phản hồi bất đồng bộ |
 
 Datagram Body không có trả lời trực tiếp. Yêu cầu đã nhận vẫn có thể bị thay
 thế hoặc chặn sau đó bởi cơ chế an toàn chuyển động. Phạm vi Control ban đầu
@@ -122,6 +121,8 @@ trễ toàn lệnh, âm học, động cơ hay số đo trên bo mạch đèn. F
 CPU và đọc stream thực tế trước khi duyệt.
 
 ## Kiểm tra một giờ và CPU của người giữ đèn
+
+> Quy trình này áp dụng cho bản thử nghiệm cũ có công tắc báo cáo.
 
 First builder chạy trên lamp-dbda sau khi dựng đúng head đã được đọc và bật
 công tắc cho năm tiến trình sở hữu. Builder này không cài, restart, SSH hay

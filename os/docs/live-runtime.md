@@ -454,12 +454,12 @@ answer or account quota will succeed.
 
 ```sh
 cargo build --locked --release -p pai-voice
-target/release/lamp-voice provider-check /absolute/private/provider.json
-target/release/lamp-voice directed /absolute/private/provider.json 60 /new/private/run-directory
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off
+target/release/pai-voice provider-check /absolute/private/provider.json
+target/release/pai-voice directed /absolute/private/provider.json 60 /new/private/run-directory
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off
 target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/ring-run --diagnostics --ring-channel-ceiling 24
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/observed-run --cue-socket /absolute/private/session/cue.sock
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/observed-run --cue-socket /absolute/private/session/cue.sock
 ```
 
 `--cue-socket` enables the bounded local [conversation lifecycle cues](live-session-cues.md)

@@ -461,7 +461,7 @@ turned or covered, work, flicker). Without the edge and score exclusions it let 
 counted run, about 12 s; alone it catches the live third fake 0.7 s after Enter.
 
 **The live row, 7 December.**
-- **The setup:** lamp-6baf, with this switch and `LAMP_FACE_STRICT_MATCH` on (#9601's head
+- **The setup:** lamp-6baf, with this switch and `PAI_FACE_STRICT_MATCH` on (#9601's head
   `01e54e0964`), 12:56 to 13:16.
 - **The scene:** the owner worked at the desk, side-on to the lamp, facing a monitor with fake faces
   on it. The fakes were in view the whole time, at times bigger in the picture than the owner's face.

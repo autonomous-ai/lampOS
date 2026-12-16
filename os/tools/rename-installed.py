@@ -182,6 +182,10 @@ class Replay:
         if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
             for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
                 text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
+        if path == "os/crates/tasks/src/skill_run.rs":
+            # Only the second socket name in the private /run is historical.
+            alias = r'mkdir /run/pai-control && ln -s \"$so\" /run/pai-control/control.sock'
+            text = text.replace(alias, alias.replace("/run/pai-", "/run/lampos-"))
         if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
             text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
                                 "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")

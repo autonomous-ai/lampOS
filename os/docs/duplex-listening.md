@@ -14,7 +14,7 @@ decision". No default changes: the mode is still chosen by flag.
 
 ## On lamp-4ace, 2026-10-12 and 13
 
-`lamp-voice serve … --turn-taking duplex --microphone mic2 --reference-clock
+`pai-voice serve … --turn-taking duplex --microphone mic2 --reference-clock
 capture`, with played prompts from another machine's loudspeakers a metre
 away unless a line says otherwise. One evening, one room, one lamp.
 
@@ -129,7 +129,7 @@ these recordings, off the lamp, and neither is a basis for a rule:
 | A linear canceller of our own for each frequency, guarded so a person cannot throw it off, and the energy it leaves where it took little away | It took nothing off the second microphone's echo (what it left was 3 dB under what came in in one run, level with it in one, 6 dB over it in one, and in the fourth it ran away) and 5 to 7 dB off the first's. At any level the played words passed, a third or more of the lamp's own speech passed too |
 | No canceller: the energy in each of 20 bands against what the speaker's sound of that moment would put there, by a ratio learned as it speaks | At the levels where 10 of 14 words passed, the lamp's own speech passed 45 to 89 times a minute |
 | WebRTC's AEC3 on the first microphone, with the speaker's sound at the one fixed delay it has there (tried on the evening of 2026-10-14, two runs, `both-a` and `both-noagc`) | The delay held to within 0.09 ms over 68 s. It took 24.7 and 25.4 dB of the lamp's voice off over all, 20.4 to 32.6 dB in two-second stretches (the second microphone's canceller: 11.7 and 13.0 dB over all, 4.8 to 64.6 dB). But a person is 25 to 30 dB under the lamp there before cancelling, so what was left of the lamp's voice was still louder than the played word in 6 of 7 cases (by 4.0 to 31.5 dB; the seventh 2.0 dB over). With the lamp's own start rule (speech score 0.8 for six blocks) it caught 0 of the 7 played items, with no false start in 1.4 minutes of the lamp speaking; on the same recordings the second microphone's rule caught 2 of 7 (both sentences) and started falsely 9.5 times a minute. Played words added in software to the lamp's speech (139 trials, one voice) said the same: "stop." 0 of 30 on the first microphone, 7 of 30 on the second |
-| The name part (`lamp-name`, [name.md](name.md)), which listens for "Lamp" in the voice microphone's sound, as a sign someone is talking to the lamp over it (played on lamp-4ace on the evening of 2026-10-14, read from its `name/heard` records) | It heard the name in most story requests played into quiet, and in 2 of the 15 played lines that said "Lamp" over the lamp's voice ("Lamp, stop.", "Hey Lamp, how many legs..."), in one of which the lamp had already stopped itself. It hears the sound after the voice's canceller (`mic2/audio`), the same sound the voice decides on |
+| The name part (`pai-name`, [name.md](name.md)), which listens for "Lamp" in the voice microphone's sound, as a sign someone is talking to the lamp over it (played on lamp-4ace on the evening of 2026-10-14, read from its `name/heard` records) | It heard the name in most story requests played into quiet, and in 2 of the 15 played lines that said "Lamp" over the lamp's voice ("Lamp, stop.", "Hey Lamp, how many legs..."), in one of which the lamp had already stopped itself. It hears the sound after the voice's canceller (`mic2/audio`), the same sound the voice decides on |
 
 Not shown, and it matters more than any of this: **a person.** Every
 word was a synthetic voice from a loudspeaker, and the note that came
@@ -1438,7 +1438,7 @@ On `bc2f1a7df`, each from a source-only export of that commit.
 | Emulated Linux/ARM64 | `cargo clippy --locked --offline -p pai-audio -p pai-voice --all-targets --target aarch64-unknown-linux-gnu -- -D warnings` | clean |
 | Emulated | `cargo test ... --release -p pai-audio --lib -- drift duplex evidence --test-threads=1` | 21 passed |
 | Emulated | `cargo test ... --release -p pai-voice --lib -- reference turn_taking admission options coordinator::tests::duplex --test-threads=1` | 100 passed, 1 ignored |
-| Emulated | `cargo build ... --release -p pai-voice --bins --examples`, then `file` | `lamp-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
+| Emulated | `cargo build ... --release -p pai-voice --bins --examples`, then `file` | `pai-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
 
 The four-hour test ran on the host in a release build at `b09f69767`;
 `reference.rs` and `drift.rs` are the same in `bc2f1a7df`.
