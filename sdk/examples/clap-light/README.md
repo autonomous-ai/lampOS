@@ -1,6 +1,6 @@
 # Clap twice for light
 
-**Level 2 · Simple+ · sound and light** · `clap-light/main.py`, 54 lines
+**Level 1 · sound and light** · `clap-light/main.py`, 54 lines
 
 ## What you'll see the lamp do
 

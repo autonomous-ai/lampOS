@@ -1,6 +1,6 @@
-# Offline showcase tests
+# Offline tests of the folder programs
 
-CI runs the showcase pytest suites against a loopback fake lamp. Its level and
+CI runs these pytest suites against a loopback fake lamp. Its level and
 music-classification streams use separate elapsed-time deadlines, so a slow send
 does not turn a 500 ms classification period into every fifth delayed tick.
 Missed deadlines are discarded, without catch-up bursts. Real-time program

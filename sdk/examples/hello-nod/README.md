@@ -1,6 +1,6 @@
 # Hello nod
 
-**Level 1 · Simple · a reflex** · `hello-nod/main.py`, 20 lines
+**Level 1 · a reflex** · `hello-nod/main.py`, 20 lines
 
 ## What you'll see the lamp do
 

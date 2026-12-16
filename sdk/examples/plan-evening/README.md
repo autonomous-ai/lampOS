@@ -1,6 +1,6 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow** · `plan-evening/main.py`, 104 lines
+**Level 3 · think slow** · `plan-evening/main.py`, 104 lines
 
 ## What you'll see the lamp do
 

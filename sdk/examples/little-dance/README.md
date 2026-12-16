@@ -1,6 +1,6 @@
 # A little dance
 
-**Level 3 · Intermediate · `pai.move`** · `little-dance/main.py`, 89 lines
+**Level 2 · `pai.move`** · `little-dance/main.py`, 89 lines
 
 ## What you'll see the lamp do
 

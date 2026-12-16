@@ -123,19 +123,18 @@ jobs:
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
           PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
-      - name: Showcase programs, using the installed wheel and local fake lamp
+      - name: Example folder programs, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
-      - name: Require every example and showcase test module, without skips
+          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/program-tests" --junitxml="$RUNNER_TEMP/kit-programs.xml"
+      - name: Require every example test module, without skips
         run: |
           python -I - <<'PY'
           import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for suite in ('examples', 'showcase'):
-              subdir = 'examples/showcase' if suite == 'showcase' else suite
-              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir / 'tests'
+          for suite, subdir in (('examples', 'examples/tests'), ('programs', 'examples/program-tests')):
+              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir
               expected = {path.name for path in folder.glob('test_*.py')}
               root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
               cases = list(root.iter('testcase'))
@@ -158,7 +157,7 @@ jobs:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
           path: |
             ${{ runner.temp }}/kit-examples.xml
-            ${{ runner.temp }}/kit-showcase.xml
+            ${{ runner.temp }}/kit-programs.xml
           retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |

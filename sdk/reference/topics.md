@@ -20,7 +20,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
 
-**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
+**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or an example app's (`focus/state`). They belong to that program and are not in this reference.
 
 ## Index
 

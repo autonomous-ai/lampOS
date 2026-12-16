@@ -1,4 +1,4 @@
-"""What every showcase program does alike: its card shows its code as it is, line for line, with its length
+"""What every folder program does alike: its card shows its code as it is, line for line, with its length
 said right; and Ctrl-C ends it quietly, with no traceback."""
 
 import re
@@ -6,14 +6,14 @@ import time
 
 import pytest
 
-from conftest import SHOWCASE
+from conftest import FOLDER
 
 PROGRAMS = ("hello-nod", "clap-light", "little-dance", "see-you", "plan-evening", "focus-buddy")
 
 
 @pytest.mark.parametrize("name", PROGRAMS)
 def test_its_card_shows_its_code_as_it_is(name):
-    card, code = (SHOWCASE / name / "README.md").read_text(), (SHOWCASE / name / "main.py").read_text()
+    card, code = (FOLDER / name / "README.md").read_text(), (FOLDER / name / "main.py").read_text()
     shown = re.search(r"^## The code\n\n```python\n(.*?)^```$", card, re.S | re.M)
     assert shown, f"{name}'s card has no code"
     assert shown.group(1) == code, f"{name}'s card shows other code than its main.py"

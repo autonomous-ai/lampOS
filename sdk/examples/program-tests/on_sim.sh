@@ -1,6 +1,6 @@
 #!/bin/bash
-# Each showcase program, unchanged, against pai sim, the kit's simulated lamp.
-# usage: run pai sim in one terminal; in another, export ROBOT as it says, then tests/on_sim.sh
+# Each folder program, unchanged, against pai sim, the kit's simulated lamp.
+# usage: run pai sim in one terminal; in another, export ROBOT as it says, then program-tests/on_sim.sh
 # (from anywhere, with the kit installed).
 # pai sim makes no claps (pai pub ears/sudden sends one) and has no music score or room/activity:
 # a program waiting for those waits.

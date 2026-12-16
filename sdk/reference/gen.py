@@ -1662,7 +1662,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         + anchor("apps/deploy") + ")).",
         "",
         "**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as "
-        "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
+        "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or an example app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
         "## Index",

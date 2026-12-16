@@ -1,6 +1,6 @@
 # See you
 
-**Level 4 · Intermediate · think fast** · `see-you/main.py`, 49 lines
+**Level 3 · think fast** · `see-you/main.py`, 49 lines
 
 ## What you'll see the lamp do
 
