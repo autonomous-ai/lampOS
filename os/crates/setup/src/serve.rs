@@ -899,7 +899,7 @@ pub fn zone_env(zone: &str, offset_minutes: i32) -> String {
     format!(
         "# The lamp's zone, for schedule and skills (docs/install.md).\n\
          # Written by pai-setup from the zone the person's phone gave.\n\
-         PAI_ZONE={zone}\nLAMP_UTC_OFFSET_MINUTES={offset_minutes}\n"
+         PAI_ZONE={zone}\nPAI_UTC_OFFSET_MINUTES={offset_minutes}\n"
     )
 }
 
