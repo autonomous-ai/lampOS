@@ -249,7 +249,7 @@ export class Robot {
       throw new RangeError(`seconds is a number above 0, or null until released; not ${String(seconds)}`);
     }
     if (source !== null) checkSource(source);
-    const claimed = claimName(source ?? "skill:pai-js", `#${process.pid.toString(16)}-${++lightSequence}`);
+    const claimed = claimName(source ?? "skill:pai-js", `#${lightPrefix}-${++lightSequence}`);
     const glow = new Glow(this, { source: claimed, priority: "skill" }, { on: true, colour, level }, seconds);
     await glow._ask();
     return glow;
@@ -507,7 +507,8 @@ export class Robot {
 }
 
 const COLOURS = ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"];
-// Connections in this process can share the same robot and source prefix.
+// Distinguish tabs and processes, then number claims across all their connections.
+const lightPrefix = crypto.getRandomValues(new Uint32Array(2)).join("-");
 let lightSequence = 0;
 const LIGHT_HOLD = 10;
 const LIGHT_RENEW = 4;
@@ -812,7 +813,7 @@ function checkSource(source) {
   if (
     typeof source !== "string" ||
     source === "" ||
-    Buffer.byteLength(source) > MOST_SOURCE_BYTES ||
+    utf8.encode(source).length > MOST_SOURCE_BYTES ||
     /[\u0000-\u001f\u007f-\u009f]/u.test(source)
   ) {
     throw new RangeError(`a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not ${JSON.stringify(source)}`);
@@ -821,10 +822,10 @@ function checkSource(source) {
 
 // A light's claim: the base cut at a character's edge so base + tail stays within 64 bytes (Python's _claim_name).
 function claimName(base, tail) {
-  const room = MOST_SOURCE_BYTES - Buffer.byteLength(tail);
+  const room = MOST_SOURCE_BYTES - utf8.encode(tail).length;
   let cut = "";
   for (const character of base) {
-    if (Buffer.byteLength(cut + character) > room) break;
+    if (utf8.encode(cut + character).length > room) break;
     cut += character;
   }
   return cut + tail;
