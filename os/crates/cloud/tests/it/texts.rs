@@ -187,36 +187,28 @@ fn lines_until(lamp: &mut Real, enough: usize) -> Vec<pai_cloud::unasked::Piece>
     due
 }
 
-/// The eyes' who socket at `socket`, a stand-in: `{"tellable_check":[ids]}`
-/// answered by whether each id is that of one of the names it is given, as
-/// the eyes check them (#10152); the names, to change as the test goes.
-fn eyes(socket: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+/// The eyes on the bus at `bus`, a stand-in for their `eyes/who`:
+/// `{"tellable_check":[ids]}` answered by whether each id is that of one of
+/// the names it is given, as the eyes check them (#10152); the names, to
+/// change as the test goes.
+fn eyes(bus: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
     let yes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let names = std::sync::Arc::clone(&yes);
-    std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            let mut line = String::new();
-            if BufReader::new(&stream).read_line(&mut line).is_err() {
-                continue;
-            }
-            let ask: Value = serde_json::from_str(&line).unwrap_or_default();
-            let ids: Vec<String> = ask["tellable_check"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|id| id.as_str().map(str::to_owned))
-                .collect();
-            let tellable = pai_msgs::known::tellable_among(&names.lock().unwrap(), &ids);
-            let _ = writeln!(stream, "{}", json!({ "tellable": tellable }));
-        }
+    pai_ipc::eyes_who::fake_eyes_by(bus, "pai-cloud.service", usize::MAX, move |ask| {
+        let ids: Vec<String> = ask["tellable_check"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect();
+        let tellable = pai_msgs::known::tellable_among(&names.lock().unwrap(), &ids);
+        Some(json!({ "tellable": tellable }))
     });
     yes
 }
 
 /// #2562: guard mode's named text off the bus goes named only while the
-/// broker is there to take it and the eyes, asked on their who socket as it
+/// broker is there to take it and the eyes, asked on the bus as it
 /// goes (#10152), still say each one named said yes. A yes taken back while the text
 /// waited on the bus, before pai-cloud first read it, sends it unnamed even
 /// connected; one that comes while the broker is away is held, and goes
@@ -224,10 +216,9 @@ fn eyes(socket: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>
 #[test]
 fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
     let (mut lamp, bus_root) = lamp("unasked-named", true);
-    let socket = bus_root.with_file_name("who.sock");
-    let yes = eyes(&socket);
+    let yes = eyes(&bus_root);
     *yes.lock().unwrap() = vec!["Minh".to_owned()];
-    lamp.texts = Texts::on(true).checking_names_at(Some(socket.clone()));
+    lamp.texts = Texts::on(true).checking_names_at(Some(bus_root.clone()));
     assert!(lamp.unasked(pai_cloud::chat::now_ms(), true).due.is_empty());
     let skills = Bus::new(&bus_root).unwrap();
     let mut texts = skills
@@ -287,7 +278,7 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
         said(&heard.due[0].data["event"]),
         (unnamed.into(), unnamed.into())
     );
-    // No who socket for pai-cloud: never named.
+    // No bus for the eyes given to pai-cloud: never named.
     lamp.texts = Texts::on(true);
     lamp.unasked(pai_cloud::chat::now_ms(), true);
     texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();

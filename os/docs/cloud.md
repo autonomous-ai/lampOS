@@ -289,14 +289,16 @@ order, one heard again dropped; at most 4 wait while the broker is away and
 go on reconnect, each kept until the broker's ack. A named text (guard mode
 with `PAI_GUARD_NAMES=on`, `MessageOut::unnamed` and `named`, #2562) goes
 named only when it is sent as it is taken and the eyes, asked just then on
-their who socket (`PAI_EYES_WHO_SOCKET`, one `{"tellable_check":[ids]}`
-with the ids it names, within 1.5 s; `pai_cloud::unasked::still_tellable`,
-#10152), say each one it names still said yes; else, and held or owed, it
+the bus (`eyes/who` on pai-cloud's own bus root, one
+`{"tellable_check":[ids]}` with the ids it names, within 1.5 s;
+`pai_cloud::unasked::still_tellable`, #10152), say each one it names still
+said yes; else, and held or owed, it
 goes as its unnamed words, so a late, held or retried text never names
 anyone who took their yes back. Eyes that refuse the ask, are too old to
-know it, don't answer in time or can't be reached, or no who socket, send
-it unnamed too; the journal says each change of how the eyes answer that
-ask, never a name. The names themselves travel only on that checked socket:
+know it, don't answer in time or serve no `eyes/who`, send it unnamed
+too; the journal says each change of how the eyes answer that ask, never a
+name. The names themselves go only to the callers the eyes take by the
+kernel's naming:
 pai-cloud is told a yes or a no, never a name. It is also sent unnamed when a send of pai-cloud's own
 is still not acknowledged, since the MQTT client may hold it behind that one
 (a broker's receive maximum) past the eyes' word. The journal says each

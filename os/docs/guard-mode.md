@@ -180,7 +180,7 @@ thing leaves `pai-skills`:
 | `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
 | `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
-| `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, asked of the eyes on their who socket (`{"known":true}`, `PAI_EYES_WHO_SOCKET`; #10152); the name heard there stays in the program, never in a text, an event or the journal. Alerts omit names. |
+| `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, asked of the eyes on the bus (`eyes/known`, `{"known_wait":REV}`; #10152); the name heard there stays in the program, never in a text, an event or the journal. Alerts omit names. |
 | `messages` | one short line on `messages/out` |
 | `light` | only its faint mark |
 | `body` | only one turn of the head to an arrival, at most one in 2 minutes |
@@ -227,22 +227,21 @@ mark = { colour = "blue", level = 1 }
 
 On a lamp it needs the eyes' `room/presence` (`PAI_PRESENCE=on`), the ring's
 light requests (`PAI_LIGHT_REQUESTS=on` in the voice and `pai-skills`), and
-for the known-face words and your face ending it, the eyes' who socket:
-`Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock` in
-`pai-skills.service` (an absolute path only). The eyes keep who is known in
-their own memory and push it there to `pai-skills.service`'s
-subscription (`{"known_subscribe":true}`) with the name, its memory id and
-its age alone (#10152: there is no known file any more, and names travel
-only on the who socket, whose caller check lets only the voice and
-`pai-skills` ask who is known). `pai-skills` keeps the subscription on a
-thread of its own for its life, the eyes send each change at once and at
-least every second, and its loop reads the last answer, so a watch and its
-tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
-its age and since, is nobody; eyes that refuse, can't be reached, close the
-subscription or say nothing for 3 s are nobody at once, and it subscribes
-again. An older unit's `--known-file PATH` is taken once and ignored, with
-one journal line, so `pai-skills` still starts under it. Without the who
-socket, the watch knows no face, says "someone I don't know" or "someone",
+for the known-face words and your face ending it, the eyes on the bus
+(`eyes/known`, on `pai-skills`' own bus root; `PAI_EYES_WHO_SOCKET` is no
+longer read). The eyes keep who is known in their own memory and answer
+`pai-skills.service`'s waits (`{"known_wait":REV}`) with the name, its
+memory id and its age alone (#10152: there is no known file any more, and
+names go only to the callers the eyes take by the kernel's naming, of whom
+only the voice and `pai-skills` may ask who is known). `pai-skills` keeps
+a wait on a thread of its own for its life, the eyes answer each change at
+once and at least every second, and its loop reads the last answer, so a
+watch and its tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
+its age and since, is nobody; eyes that refuse, serve no `eyes/who` or
+leave a wait unanswered for 1.5 s are nobody at once, and it waits again.
+An older unit's `--known-file PATH` is taken once and ignored, with one
+journal line, so `pai-skills` still starts under it. Without the eyes on
+the bus, the watch knows no face, says "someone I don't know" or "someone",
 and ends only when you say stop. Arrivals by sound need the room sound classes
 in `pai-ears`. The
 turn of the head needs a body with a measured gaze, which takes the look on
@@ -278,7 +277,7 @@ off guard" the voice's say service (`PAI_SAY=on`).
   `a_named_text_goes_named_only_while_its_yes_stands_as_it_goes` (on a real
   bus: named with the yes; the yes taken back before pai-cloud first
   reads the waiting text, then sent connected, unnamed; held while away,
-  unnamed; no who socket, unnamed; a stand-in for the eyes' who socket);
+  unnamed; no bus for the eyes, unnamed; a stand-in for the eyes on the bus);
   `crates/cloud/src/online.rs`,
   `a_named_text_behind_an_unacknowledged_publish_goes_unnamed` (the real
   client and event loop, a loopback broker with a receive maximum of 1 and
@@ -300,7 +299,7 @@ off guard" the voice's say service (`PAI_SAY=on`).
   `picture`), and the program on a bus of its own: a call with nothing
   heard refused, the mark on `light/request`, a visit's text on
   `messages/out`, and the asker's face known again by a stand-in for the
-  eyes' who socket ending it and giving the mark back (and an older unit's
+  eyes on the bus ending it and giving the mark back (and an older unit's
   `--known-file` taken and ignored), with "I'm off guard" asked of a stand-in say
   service; and the ring going quiet while the mark is renewed:
   after 30 s a visit isn't counted or texted, and the ring's next word

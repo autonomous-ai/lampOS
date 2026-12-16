@@ -246,8 +246,9 @@ camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
 open"; not `who.sock`, the faces it knows, which the eyes take from the voice,
 pai-cloud and the developer kit's bridge alone, eyes.md "Who is there";
 of it the program is told only who is known at the lamp, the name, its
-id and its age, for a watch and a hello, `{"known_subscribe":true}`,
-eyes.md "Who is known, asked", #10152), the body (`mood.sock`: its clips and a mood;
+id and its age, for a watch and a hello, waited for on the bus's
+`eyes/known` (`{"known_wait":REV}`, eyes.md "Who is asked on the bus",
+#10152), the body (`mood.sock`: its clips and a mood;
 a look at a face on `body/gaze_command` where pai-body can name pai-skills as its sender (`pai-skills.service` as `pai`, on a lamp), else on the body's `gaze.sock` (the simulator, the virtual lamp, a Mac; #10709)).
 
 What is missing for skills:
@@ -612,23 +613,30 @@ As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
 (`install`, `remove`, `list` and `pack`: below, "Core and installable
 skills".)
 
-- `PAI_EYES_WHO_SOCKET` (an absolute path; the product unit gives
-  `/run/pai-eyes/who.sock`) is the eyes' who socket, subscribed to for who
-  is known at the lamp (`{"known_subscribe":true}`, one thread for the
-  program's life) for a watch and a hello, and asked once
-  (`{"known":true}`) for a read's owner check (`pai_skills::known`,
-  #10152); guard mode names nobody, so it asks no yes to being named. The
-  eyes keep who is known in their own memory and give `pai-skills.service`
-  the name, its memory id and its age alone: there is no known file, and
-  names travel only on this checked socket. The eyes send each change at
-  once and at least every second, and the loop reads the last answer
-  without waiting. An ask waits at most 1.5 s, connecting, writing and
-  reading together; eyes that refuse, are too old to know the subscription,
-  can't be reached, close it or say nothing for 3 s are nobody known, and
-  the program subscribes again after 100 ms, doubling to at most 2 s. Without it, nobody
-  is ever known. `--known-file PATH`, which older units pass, is taken once
-  and ignored with one journal line, so the program still starts under them;
-  `PAI_SKILLS_KNOWN_FILE` is no longer read.
+- **Who is known** is asked of the eyes on this program's own bus
+  (`pai_ipc::eyes_who`; #10152: every private socket between programs
+  moves onto the bus): a run of waits on the private `eyes/known`
+  (`{"known_wait":REV}`, one thread for the program's life, each asked
+  again with the count the last answer gave) for a watch and a hello, and
+  one ask on the private `eyes/who` (`{"known":true}`) for a read's owner
+  check (`pai_skills::known`), never behind a wait, which has its own
+  service;
+  guard mode names nobody, so it asks no yes to being named. The eyes keep
+  who is known in their own memory and give `pai-skills.service` as
+  `lampos` the name, its memory id and its age alone, by the unit and uid
+  the kernel names for each call: there is no known file. The eyes answer
+  a wait at the turn of their loop after a change or renewal and at least
+  every second, and the loop reads the last answer without waiting. An ask
+  waits at most 1.5 s, a wait 1.5 s too (`WAIT_WITHIN`, past the
+  heartbeat): so eyes that stop are read as nobody within 1.5 s of their
+  last answer, not at once as when a socket subscription closed. Eyes that
+  refuse, are too old to know the wait, serve no `eyes/known` or leave a
+  wait unanswered within its bound are nobody known,
+  and the program waits again after 100 ms, doubling to at most 2 s. With
+  no bus, nobody is ever known. `PAI_EYES_WHO_SOCKET`, which units still
+  give, is no longer read. `--known-file PATH`, which older units pass, is
+  taken once and ignored with one journal line, so the program still starts
+  under them; `PAI_SKILLS_KNOWN_FILE` is no longer read.
 
 - `--zone` or `--utc-offset-minutes` is the lamp's local time, as the
   Policy, Expression and memory take it, read with the wall clock at each
@@ -753,8 +761,8 @@ skills".)
     30 Oct, on the launch testers' findings: the Policy's hard rules, one
     hello an hour to each person among them, hold on every lamp). Its ask
     carries `person`, the memory's id of the known face at the lamp, read
-    from the eyes' last push (`{"known_subscribe":true}` on their who
-    socket, `PAI_EYES_WHO_SOCKET`, read without waiting; the eyes' memory
+    from the eyes' last answer (`{"known_wait":REV}` on the bus's
+    `eyes/known`, read without waiting; the eyes' memory
     id when it is one an ask may carry, else
     the id of the name; never the name), and none for a face not known or
     eyes that don't answer. The product's `pai-policy` runs with `--hello
@@ -1965,16 +1973,15 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   height) until `room/presence` says nobody; its end is one line on
   `messages/out` (`pai_msgs::MessageOut`, `from` `skill:<name>`, stamped by
   the program), at most one each `every`.
-- **Known faces** come from the eyes' who socket
-  (`{"known_subscribe":true}`, `PAI_EYES_WHO_SOCKET`, #10152): one thread
-  of the program keeps the subscription for its life and keeps the last
-  answer with when it came; the eyes send each change at once and at least
-  every second; the loop (a watch, its tool call, a hello) reads that
-  answer and never waits on the eyes. The eyes renew the one known every
+- **Known faces** come from the eyes on the bus (`eyes/known`,
+  `{"known_wait":REV}`, #10152): one thread of the program keeps a wait on
+  them for its life and keeps the last answer with when it came; the eyes
+  answer each change at once and at least every second; the loop (a watch,
+  its tool call, a hello) reads that answer and never waits on the eyes. The eyes renew the one known every
   2 s while they are at the lamp; older than 5 s, as the eyes gave its age
-  and since the answer came, is nobody known. Eyes that refuse, can't be
-  reached, close the subscription or say nothing for 3 s are nobody at
-  once, and the thread subscribes again. A watch says only
+  and since the answer came, is nobody known. Eyes that refuse, serve no
+  `eyes/who` or leave a wait unanswered for 1.5 s are nobody at once, and
+  the thread waits again. A watch says only
   known or not; the name stays in the program, to tell the person who
   asked, whose face back after they left ends the watch, from anyone else.
 - **The privacy switch**, `voice/privacy`'s `physical_muted`, is looked at

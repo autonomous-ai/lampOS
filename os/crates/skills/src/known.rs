@@ -1,43 +1,47 @@
-//! Who the eyes know at the lamp, heard from them on their who socket
-//! (`pai-eyes --who-socket`, `/run/pai-eyes/who.sock`, given as
-//! [`SOCKET_ENVIRONMENT`]), never read from a file: the PM's ruling on the
-//! topic rule (#10152), "`known` does not become a topic. A name does not go
-//! in front of every reader. It becomes an ask on the who service". The
-//! eyes' old `known` and `tellable` files are gone.
+//! Who the eyes know at the lamp, heard from them on the bus's private
+//! `eyes/who` (`pai_msgs::known::WHO_SERVICE`, `pai_ipc::eyes_who`; #10152:
+//! every private socket between programs moves onto the bus), never read
+//! from a file: the PM's ruling on the topic rule, "`known` does not become a
+//! topic. A name does not go in front of every reader. It becomes an ask on
+//! the who service". The eyes take each ask from `pai-skills.service` as
+//! `lampos` alone, by the unit and uid the kernel names for the call.
 //!
-//! What this program says to them, one JSON line each:
-//! - `{"known_subscribe":true}` ([`pai_msgs::known::KNOWN_SUBSCRIBE`],
-//!   [`Eyes`]): kept open on one thread for the program's life; the eyes
-//!   send the name of the one known at the lamp, their memory id and how
-//!   long ago the eyes wrote or renewed it, and nothing else for this
-//!   program ([`Heard`]), at once, again on each change and at least every
-//!   second. Only someone who asked the lamp to remember their face is ever
-//!   named. The program's loop (a watch, a hello, a tool's call) reads the
-//!   last answer, aged from when it came, and never waits on the eyes.
+//! What this program asks them, each a call on the bus at this program's bus
+//! root:
+//! - `{"known_wait":REV}` ([`pai_msgs::known::KNOWN_WAIT`], [`Eyes`]): kept
+//!   on one thread for the program's life, each answered as soon as who is
+//!   known changes or is renewed, at the latest a heartbeat on, and asked
+//!   again with the count it was given: the name of the one known at the
+//!   lamp, their memory id and how long ago the eyes wrote or renewed it, and
+//!   nothing else for this program ([`Heard`]). Only someone who asked the
+//!   lamp to remember their face is ever named. The program's loop (a watch,
+//!   a hello, a tool's call) reads the last answer, aged from when it came,
+//!   and never waits on the eyes.
 //! - `{"known":true}` ([`pai_msgs::known::KNOWN_ASK`], [`heard_now`]): the
 //!   same answer once, for a service's read on a thread of its own.
 //! - `{"tellable_check":[ids]}` ([`tellable_now`], for pai-cloud): a yes or
 //!   a no, whether each id is that of someone who said yes to being named;
 //!   never a name.
 //!
-//! Each ask is bounded by [`ANSWER_WITHIN`], connecting, writing and reading
-//! together (`pai_schedule::client::exchange`): the eyes answer between
-//! their camera looks, which can be 250 to 500 ms apart. No socket, eyes
-//! that can't be reached, a refusal (`{"error":…}`, or eyes too old to know
-//! the ask), silence past [`pai_msgs::known::SUBSCRIBE_SILENT`] or anything
-//! but an answer is nobody known and nothing tellable, at once, and the
-//! subscription is taken again, waiting longer each time up to
-//! [`RESUBSCRIBE_MOST`]. The journal says each change of how the eyes
-//! answer, never a name.
+//! Each ask is bounded by [`ANSWER_WITHIN`], a wait by
+//! [`pai_msgs::known::WAIT_WITHIN`]: the eyes answer between their camera
+//! looks, which can be 250 to 500 ms apart. No eyes serving the bus, a
+//! refusal (`not allowed`, `{"error":…}`, or eyes too old to know the ask),
+//! a wait unanswered within its bound or anything but an answer is nobody
+//! known and nothing tellable, at once, and the wait is taken again, waiting
+//! longer each time up to [`RESUBSCRIBE_MOST`]. The journal says each change
+//! of how the eyes answer, never a name.
 use pai_msgs::known::KnownAnswer;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-/// Where the eyes' who socket is given, the name the voice and pai-cloud
-/// read too. An absolute path only; none, nobody is known.
+/// Where units still give the eyes' who socket (the voice and pai-cloud
+/// read it too): no longer read here, the eyes being asked on the bus.
 pub const SOCKET_ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
+/// This program's name as it asks on the bus.
+pub const SOURCE: &str = "skills";
 /// The eyes' renewal period, used when checking for the owner.
 pub const MARK_FRESH: Duration = Duration::from_secs(2);
 /// The longest one ask waits for the eyes, connecting, writing and reading.
@@ -47,23 +51,9 @@ pub const ANSWER_WITHIN: Duration = Duration::from_millis(1_500);
 pub const RESUBSCRIBE_FIRST: Duration = Duration::from_millis(100);
 /// The longest wait before subscribing again.
 pub const RESUBSCRIBE_MOST: Duration = Duration::from_secs(2);
-/// The longest line taken from the eyes: an answer is well under it.
-const MOST_ANSWER_BYTES: u64 = 16 * 1024;
 /// The longest name the eyes keep (`who::MOST_NAME_CHARS`), in bytes with
 /// room for any letters.
 const MOST_NAME_BYTES: usize = 160;
-
-/// The eyes' who socket as the environment gives it: an absolute path
-/// only ([`socket_of`]).
-pub fn socket_from_environment() -> Option<PathBuf> {
-    let value = pai_env::var_os(SOCKET_ENVIRONMENT);
-    socket_of(value)
-}
-
-/// `value` as the eyes' who socket: an absolute path only, else none.
-pub fn socket_of(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    value.map(PathBuf::from).filter(|path| path.is_absolute())
-}
 
 /// One answer of the eyes to `{"known":true}`, timed on this process's
 /// clock: the one known at the lamp, if anyone. Its `Debug` never says the
@@ -161,15 +151,13 @@ fn askable(id: &str) -> bool {
 pub enum Asked {
     /// Their answer to `{"known":true}`.
     Answer(Heard),
-    /// Nothing listens at the socket: the eyes are stopped, crashed or
-    /// restarting, or the path is no socket.
+    /// No eyes serve the bus's `eyes/who`: stopped, crashed or restarting.
     Unreached,
-    /// No whole answer within [`ANSWER_WITHIN`]; on the subscription,
-    /// nothing for [`pai_msgs::known::SUBSCRIBE_SILENT`] or the eyes closed
-    /// it (stopped, restarted, or this reader dropped as slow).
+    /// No answer within [`ANSWER_WITHIN`]; a wait unanswered within its
+    /// bound (eyes stuck, or gone since it was asked).
     Late,
-    /// An error line (a refusal, or eyes too old to know the ask), the
-    /// connection closed with no answer, or anything that is no answer.
+    /// A refusal (the bus's `not allowed`, an error answer), eyes too old to
+    /// know the ask, or anything that is no answer.
     Refused,
 }
 
@@ -185,19 +173,27 @@ impl Asked {
     }
 }
 
-/// One line `ask` to the eyes at `socket` and their answer, within `within`
-/// in all, or how it went without one.
-fn exchange(socket: &Path, ask: &Value, within: Duration) -> Result<Value, Asked> {
-    use pai_schedule::client::ErrorKind;
-    pai_schedule::client::exchange(socket, ask, Instant::now() + within).map_err(
-        |error| match error.kind {
-            ErrorKind::Timeout => Asked::Late,
-            ErrorKind::InvalidSocket | ErrorKind::Unavailable if !error.may_have_sent => {
-                Asked::Unreached
-            }
-            _ => Asked::Refused,
-        },
-    )
+/// One `ask` of the eyes on the bus at `root` and their answer, within
+/// `within` in all, or how it went without one.
+fn exchange(root: &Path, ask: &Value, within: Duration) -> Result<Value, Asked> {
+    asked(pai_ipc::eyes_who::ask(root, SOURCE, ask, within))
+}
+
+/// One wait for who is known after `rev` on the eyes' `eyes/known`, within
+/// `within`, or how it went without an answer.
+fn waited(root: &Path, rev: Option<u64>, within: Duration) -> Result<Value, Asked> {
+    asked(pai_ipc::eyes_who::wait(root, SOURCE, rev, within))
+}
+
+fn asked(answer: std::io::Result<Value>) -> Result<Value, Asked> {
+    use std::io::ErrorKind;
+    answer.map_err(|error| match error.kind() {
+        ErrorKind::TimedOut => Asked::Late,
+        ErrorKind::NotConnected | ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+            Asked::Unreached
+        }
+        _ => Asked::Refused,
+    })
 }
 
 /// The journal's last word on the ask, so each change is said once.
@@ -214,9 +210,9 @@ fn told(last: &Mutex<Option<&'static str>>, said: &'static str, line: impl FnOnc
     }
 }
 
-/// Asks the eyes at `socket` who is known, within `within`.
-fn ask_within(socket: &Path, within: Duration) -> Asked {
-    let asked = match exchange(socket, &serde_json::json!({"known": true}), within) {
+/// Asks the eyes on the bus at `root` who is known, within `within`.
+fn ask_within(root: &Path, within: Duration) -> Asked {
+    let asked = match exchange(root, &serde_json::json!({"known": true}), within) {
         Ok(value) => pai_msgs::known::known_answer(&value.to_string())
             .map_or(Asked::Refused, |answer| {
                 Asked::Answer(Heard::from_answer(answer, Instant::now()))
@@ -226,7 +222,7 @@ fn ask_within(socket: &Path, within: Duration) -> Asked {
     let said = asked.said();
     told(&KNOWN_TOLD, said, || {
         format!(
-            "the eyes' who socket is {said} for who is known{}",
+            "the eyes' who service is {said} for who is known{}",
             match asked {
                 Asked::Answer(_) => "",
                 _ => ": nobody is known",
@@ -236,10 +232,10 @@ fn ask_within(socket: &Path, within: Duration) -> Asked {
     asked
 }
 
-/// What the eyes at `socket` say now of who is known, asked now within
-/// [`ANSWER_WITHIN`]: nobody for an ask that is not answered.
-pub fn heard_now(socket: &Path) -> Heard {
-    heard(ask_within(socket, ANSWER_WITHIN))
+/// What the eyes on the bus at `root` say now of who is known, asked now
+/// within [`ANSWER_WITHIN`]: nobody for an ask that is not answered.
+pub fn heard_now(root: &Path) -> Heard {
+    heard(ask_within(root, ANSWER_WITHIN))
 }
 
 fn heard(asked: Asked) -> Heard {
@@ -249,12 +245,12 @@ fn heard(asked: Asked) -> Heard {
     }
 }
 
-/// The eyes as this program hears who is known from them: their socket, if
-/// given, and the one thread keeping the subscription to it, from
-/// [`Eyes::at`] until this is dropped.
+/// The eyes as this program hears who is known from them: the bus root
+/// they are asked on, if given, and the one thread keeping a wait on it,
+/// from [`Eyes::at`] until this is dropped.
 #[derive(Debug)]
 pub struct Eyes {
-    socket: Option<PathBuf>,
+    bus: Option<PathBuf>,
     subscribed: Option<Arc<Subscribed>>,
 }
 
@@ -274,19 +270,19 @@ impl Subscribed {
 }
 
 impl Eyes {
-    /// The eyes at `socket`, subscribed to on a thread of this program's
-    /// from now on; none, nobody is ever known.
-    pub fn at(socket: Option<PathBuf>) -> Self {
-        Self::timed(socket, pai_msgs::known::SUBSCRIBE_SILENT)
+    /// The eyes on the bus at `bus` (this program's bus root), waited on on
+    /// a thread of this program's from now on; none, nobody is ever known.
+    pub fn at(bus: Option<PathBuf>) -> Self {
+        Self::timed(bus, pai_msgs::known::WAIT_WITHIN)
     }
 
-    fn timed(socket: Option<PathBuf>, silent: Duration) -> Self {
-        let subscribed = socket.as_ref().and_then(|socket| {
+    fn timed(bus: Option<PathBuf>, silent: Duration) -> Self {
+        let subscribed = bus.as_ref().and_then(|bus| {
             let subscribed = Arc::new(Subscribed::default());
-            let (socket, weak) = (socket.clone(), Arc::downgrade(&subscribed));
+            let (bus, weak) = (bus.clone(), Arc::downgrade(&subscribed));
             let started = std::thread::Builder::new()
                 .name("pai-skills eyes known".to_owned())
-                .spawn(move || keep_subscribed(&socket, &weak, silent));
+                .spawn(move || keep_subscribed(&bus, &weak, silent));
             match started {
                 Ok(_) => Some(subscribed),
                 Err(error) => {
@@ -297,17 +293,17 @@ impl Eyes {
                 }
             }
         });
-        Self { socket, subscribed }
+        Self { bus, subscribed }
     }
 
-    /// Their who socket, if given.
-    pub fn socket(&self) -> Option<&Path> {
-        self.socket.as_deref()
+    /// The bus root they are asked on, if given.
+    pub fn bus(&self) -> Option<&Path> {
+        self.bus.as_deref()
     }
 
-    /// What the eyes last said, as the subscription heard it, aged from
-    /// when it came: nobody before its first answer, with no socket, or
-    /// when it is not answered. A read never waits on the eyes.
+    /// What the eyes last said, as the waits heard it, aged from when it
+    /// came: nobody before the first answer, with no bus given, or when a
+    /// wait is not answered. A read never waits on the eyes.
     pub fn now(&self) -> Heard {
         self.subscribed
             .as_ref()
@@ -322,14 +318,14 @@ impl Eyes {
     }
 }
 
-/// The thread: subscribes, keeps each answer as it comes, and on any want
-/// of one is nobody at once and subscribes again; it ends once the
-/// [`Eyes`] it serves is dropped.
-fn keep_subscribed(socket: &Path, subscribed: &Weak<Subscribed>, silent: Duration) {
+/// The thread: waits, keeps each answer as it comes, and on any want of one
+/// is nobody at once and waits again; it ends once the [`Eyes`] it serves is
+/// dropped.
+fn keep_subscribed(bus: &Path, subscribed: &Weak<Subscribed>, silent: Duration) {
     let mut wait = RESUBSCRIBE_FIRST;
     loop {
         let mut answered = false;
-        let ended = read_subscription(socket, silent, |heard| {
+        let ended = read_subscription(bus, silent, |heard| {
             let Some(subscribed) = subscribed.upgrade() else {
                 return false;
             };
@@ -337,7 +333,7 @@ fn keep_subscribed(socket: &Path, subscribed: &Weak<Subscribed>, silent: Duratio
             if !answered {
                 answered = true;
                 told(&KNOWN_TOLD, "answering", || {
-                    "the eyes' who socket is answering for who is known".to_owned()
+                    "the eyes' who service is answering for who is known".to_owned()
                 });
             }
             true
@@ -353,90 +349,85 @@ fn keep_subscribed(socket: &Path, subscribed: &Weak<Subscribed>, silent: Duratio
             _ => ended.said(),
         };
         told(&KNOWN_TOLD, said, || {
-            format!("the eyes' who socket is {said} for who is known: nobody is known")
+            format!("the eyes' who service is {said} for who is known: nobody is known")
         });
         if answered {
             wait = RESUBSCRIBE_FIRST;
         }
         std::thread::sleep(wait);
         wait = wait.saturating_mul(2).min(RESUBSCRIBE_MOST);
-    }
-}
-
-/// One subscription: each answer to `each` as it comes, until `each` says
-/// stop, or the eyes close it, stay silent past `silent`, or send what is
-/// no answer; how it ended (an answer, when `each` stopped it).
-fn read_subscription(
-    socket: &Path,
-    silent: Duration,
-    mut each: impl FnMut(Heard) -> bool,
-) -> Asked {
-    use std::io::{BufRead, Write};
-    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(socket) else {
-        return Asked::Unreached;
-    };
-    if stream.set_write_timeout(Some(silent)).is_err()
-        || stream.set_read_timeout(Some(silent)).is_err()
-        || stream
-            .write_all(format!("{}\n", pai_msgs::known::KNOWN_SUBSCRIBE).as_bytes())
-            .is_err()
-    {
-        return Asked::Unreached;
-    }
-    let mut reader = std::io::BufReader::new(stream);
-    loop {
-        let mut line = Vec::new();
-        match std::io::Read::take(&mut reader, MOST_ANSWER_BYTES).read_until(b'\n', &mut line) {
-            Ok(0) | Err(_) => return Asked::Late,
-            Ok(_) if line.last() == Some(&b'\n') => {
-                let answer = std::str::from_utf8(&line)
-                    .ok()
-                    .and_then(pai_msgs::known::known_answer);
-                let Some(answer) = answer else {
-                    return Asked::Refused;
-                };
-                if !each(Heard::from_answer(answer, Instant::now())) {
-                    return Asked::Answer(Heard::default());
-                }
-            }
-            Ok(_) => return Asked::Refused,
+        // Dropped while it waited to wait again: nothing more is asked.
+        if subscribed.strong_count() == 0 {
+            return;
         }
     }
 }
 
-/// One ask of the eyes at `socket` whether each of `named`, person ids
+/// One run of waits (`{"known_wait":REV}`, each asked again with the count
+/// the last answer gave): each answer to `each` as it comes, until `each`
+/// says stop, or a wait is not answered within `silent`, or what comes is no
+/// answer (a refusal, `busy`, eyes too old to know the wait); how it ended
+/// (an answer, when `each` stopped it).
+fn read_subscription(bus: &Path, silent: Duration, mut each: impl FnMut(Heard) -> bool) -> Asked {
+    let mut rev = None;
+    loop {
+        let value = match waited(bus, rev, silent) {
+            Ok(value) => value,
+            Err(asked) => return asked,
+        };
+        let Some(answer) = pai_msgs::known::known_answer(&value.to_string()) else {
+            return Asked::Refused;
+        };
+        // A count is what the next wait waits on: an answer without one is
+        // eyes that answer the ask but not the wait.
+        let Some(given) = answer.rev else {
+            return Asked::Refused;
+        };
+        rev = Some(given);
+        if !each(Heard::from_answer(answer, Instant::now())) {
+            return Asked::Answer(Heard::default());
+        }
+    }
+}
+
+/// One ask of the eyes on the bus at `root` whether each of `named`, person ids
 /// ([`pai_msgs::known::person_id`]), said yes to being named
 /// (`{"tellable_check":[ids]}`), within `within` in all: their yes or no,
 /// or how it went with no answer (an error line, or anything but a yes or
 /// a no, is [`Asked::Refused`]). None, more than the eyes keep, or one that
 /// is not an id: no, unasked. pai-cloud asks so too, as a named text goes
 /// to the broker.
-pub fn tellable_now(socket: &Path, named: &[String], within: Duration) -> Result<bool, Asked> {
+pub fn tellable_now(root: &Path, named: &[String], within: Duration) -> Result<bool, Asked> {
     use pai_msgs::known::{MOST_TELLABLE, is_person_id, tellable_answer, tellable_ask};
     if named.is_empty() || named.len() > MOST_TELLABLE || !named.iter().all(|id| is_person_id(id)) {
         return Ok(false);
     }
     let ask = serde_json::from_str::<Value>(&tellable_ask(named)).map_err(|_| Asked::Refused)?;
-    let answer = exchange(socket, &ask, within)?;
+    let answer = exchange(root, &ask, within)?;
     if answer.get("tellable").is_none() {
         return Err(Asked::Refused);
     }
     Ok(tellable_answer(&answer.to_string()))
 }
 
-/// A stand-in for the eyes' who socket, for this crate's tests: it answers
-/// `{"known":true}` with whom it is told is known, keeps a
-/// `{"known_subscribe":true}` and sends it that at once, on each change and
-/// every heartbeat, and answers `{"tellable_check":[ids]}` by the names it
-/// is told said yes, as the eyes check them; or refuses every ask, as eyes
-/// too old to know it, or answers nothing.
+/// A stand-in for the eyes on the bus's `eyes/who` and `eyes/known`, for
+/// this crate's tests: it answers `{"known":true}` with whom it is told is
+/// known, holds a `{"known_wait":REV}` on `eyes/known` until that changes or
+/// a heartbeat passes (at once
+/// for a count not its own), and answers `{"tellable_check":[ids]}` by the
+/// names it is told said yes, as the eyes check them; or refuses every ask,
+/// as eyes too old to know it, or answers nothing.
 #[cfg(test)]
 pub(crate) mod fake {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::net::{UnixListener, UnixStream};
+    use pai_bus::service::{Caller, Request, Server, Writer};
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// The stand-in's two services: `eyes/who` and `eyes/known`.
+    const WHO: usize = 0;
+    const KNOWN: usize = 1;
 
     /// How the stand-in answers.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -447,7 +438,7 @@ pub(crate) mod fake {
         Refuses,
         /// `{"error":"not_understood"}`, as eyes from before the ask.
         Old,
-        /// Reads the ask and says nothing, ever.
+        /// Takes the ask and says nothing, ever.
         Silent,
     }
 
@@ -459,40 +450,58 @@ pub(crate) mod fake {
         /// The names of those who said yes to being named.
         pub yes: Vec<String>,
         pub how: How,
+        /// The count of changes the waits wait on.
+        rev: u64,
     }
 
     impl Says {
-        fn known_line(&self) -> String {
+        fn known(&self, rev: Option<u64>) -> serde_json::Value {
             let (name, id, age_ms) = self
                 .known
                 .clone()
                 .map_or((None, None, None), |(name, id, age)| {
                     (Some(name), id, Some(age))
                 });
-            serde_json::to_string(&pai_msgs::known::KnownAnswer {
+            serde_json::to_value(pai_msgs::known::KnownAnswer {
                 name,
                 id,
                 age_ms,
                 names_rev: 1,
+                rev,
                 ..pai_msgs::known::KnownAnswer::default()
             })
             .unwrap()
         }
     }
 
+    /// The waits held, and whether they are answered at all.
+    #[derive(Default)]
+    struct Held {
+        waits: Vec<(Request, Instant)>,
+        /// Stuck eyes: no wait is answered, not even at the heartbeat.
+        stalled: bool,
+        /// Calls taken and never answered ([`How::Silent`]).
+        silent: Vec<Request>,
+    }
+
     pub(crate) struct FakeEyes {
-        pub socket: PathBuf,
+        /// The bus root the eyes are asked on.
+        pub bus: PathBuf,
         pub says: Arc<Mutex<Says>>,
-        /// The asks taken, each counted before it is answered; a
-        /// subscription counts once.
+        /// The asks taken, each counted as it comes; a run of waits counts
+        /// once, at its first.
         pub asks: Arc<AtomicU32>,
-        /// Each ask's line, in order.
+        /// Each ask's body, in order.
         pub lines: Arc<Mutex<Vec<String>>>,
-        /// The subscriptions kept, sent each change.
-        subscribed: Arc<Mutex<Vec<UnixStream>>>,
-        /// Those kept open with nothing sent ([`Self::stall`]).
-        stalled: Mutex<Vec<UnixStream>>,
+        held: Arc<Mutex<Held>>,
+        stop: Arc<AtomicBool>,
         _dir: tempfile::TempDir,
+    }
+
+    impl Drop for FakeEyes {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+        }
     }
 
     impl FakeEyes {
@@ -502,102 +511,128 @@ pub(crate) mod fake {
                 .prefix("ey")
                 .tempdir_in("/tmp")
                 .unwrap();
-            let socket = dir.path().join("who.sock");
-            let listener = UnixListener::bind(&socket).unwrap();
+            let bus = dir.path().to_path_buf();
+            let bind = |service, type_name| {
+                Server::bind_private_for_test(
+                    &pai_bus::Bus::new(&bus).unwrap(),
+                    service,
+                    type_name,
+                    "eyes",
+                    &[Writer::new("pai-skills.service", "root")],
+                    Caller {
+                        pid: 1,
+                        uid: 0,
+                        unit: Some("pai-skills.service".to_owned()),
+                    },
+                )
+                .unwrap()
+            };
+            // The asks on eyes/who, the waits on eyes/known, as the eyes.
+            let mut servers = [
+                bind(pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE),
+                bind(pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE),
+            ];
             let says: Arc<Mutex<Says>> = Arc::default();
             let asks: Arc<AtomicU32> = Arc::default();
             let lines: Arc<Mutex<Vec<String>>> = Arc::default();
-            let subscribed: Arc<Mutex<Vec<UnixStream>>> = Arc::default();
-            let (told, counted, heard) = (Arc::clone(&says), Arc::clone(&asks), Arc::clone(&lines));
-            let kept = Arc::clone(&subscribed);
+            let held: Arc<Mutex<Held>> = Arc::default();
+            let stop: Arc<AtomicBool> = Arc::default();
+            let (told, counted, heard, kept, stopping) = (
+                Arc::clone(&says),
+                Arc::clone(&asks),
+                Arc::clone(&lines),
+                Arc::clone(&held),
+                Arc::clone(&stop),
+            );
             std::thread::spawn(move || {
-                let mut held = Vec::new();
-                for stream in listener.incoming() {
-                    let Ok(mut stream) = stream else { break };
-                    let mut line = String::new();
-                    if BufReader::new(&stream).read_line(&mut line).is_err() {
+                while !stopping.load(Ordering::SeqCst) {
+                    for at in [WHO, KNOWN] {
+                        let Ok(Some(call)) = servers[at].recv(Duration::from_millis(3)) else {
+                            continue;
+                        };
+                        heard.lock().unwrap().push(call.body.to_string());
+                        let says = told.lock().unwrap().clone();
+                        let wait = call
+                            .body
+                            .get(pai_msgs::known::KNOWN_WAIT)
+                            .map(|after| after.as_u64());
+                        if !matches!(wait, Some(Some(_))) {
+                            counted.fetch_add(1, Ordering::SeqCst);
+                        }
+                        let answer = match says.how {
+                            How::Silent => {
+                                kept.lock().unwrap().silent.push(call);
+                                continue;
+                            }
+                            How::Refuses => serde_json::json!({"error":"authority"}),
+                            How::Old => serde_json::json!({"error":"not_understood"}),
+                            // A wait on eyes/known alone; any other ask on
+                            // eyes/who alone.
+                            How::Answers if wait.is_some() != (at == KNOWN) => {
+                                serde_json::json!({"error":"not_understood"})
+                            }
+                            How::Answers => match wait {
+                                Some(after) if after == Some(says.rev) => {
+                                    kept.lock().unwrap().waits.push((call, Instant::now()));
+                                    continue;
+                                }
+                                Some(_) => says.known(Some(says.rev)),
+                                None if call.body["known"] == true => says.known(None),
+                                None => match call.body["tellable_check"].as_array() {
+                                    Some(ids) => {
+                                        let ids: Vec<String> = ids
+                                            .iter()
+                                            .filter_map(|id| id.as_str().map(str::to_owned))
+                                            .collect();
+                                        serde_json::json!({
+                                            "tellable": pai_msgs::known::tellable_among(&says.yes, &ids)
+                                        })
+                                    }
+                                    None => serde_json::json!({"error":"not_understood"}),
+                                },
+                            },
+                        };
+                        let _ = servers[at].reply(call, Ok(answer));
+                        servers[at].forget_kept();
+                    }
+                    // The waits: answered at a change, or at the heartbeat.
+                    let says = told.lock().unwrap().clone();
+                    let mut held = kept.lock().unwrap();
+                    if held.stalled {
                         continue;
                     }
-                    let line = line.trim().to_owned();
-                    heard.lock().unwrap().push(line.clone());
-                    let says = told.lock().unwrap().clone();
-                    let ask: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-                    let reply = match says.how {
-                        How::Silent => {
-                            held.push(stream);
-                            counted.fetch_add(1, Ordering::SeqCst);
-                            continue;
+                    let mut waiting = Vec::new();
+                    for (call, since) in std::mem::take(&mut held.waits) {
+                        let after = call.body[pai_msgs::known::KNOWN_WAIT].as_u64();
+                        if after != Some(says.rev)
+                            || since.elapsed() >= pai_msgs::known::SUBSCRIBE_HEARTBEAT
+                        {
+                            let _ = servers[KNOWN].reply(call, Ok(says.known(Some(says.rev))));
+                        } else {
+                            waiting.push((call, since));
                         }
-                        How::Refuses => r#"{"error":"authority"}"#.to_owned(),
-                        How::Old => r#"{"error":"not_understood"}"#.to_owned(),
-                        How::Answers if ask["known_subscribe"] == true => {
-                            counted.fetch_add(1, Ordering::SeqCst);
-                            let mut kept = kept.lock().unwrap();
-                            if writeln!(stream, "{}", says.known_line()).is_ok() {
-                                kept.push(stream);
-                            }
-                            continue;
-                        }
-                        How::Answers if ask["known"] == true => says.known_line(),
-                        How::Answers => match ask["tellable_check"].as_array() {
-                            Some(ids) => {
-                                let ids: Vec<String> = ids
-                                    .iter()
-                                    .filter_map(|id| id.as_str().map(str::to_owned))
-                                    .collect();
-                                serde_json::json!({
-                                    "tellable": pai_msgs::known::tellable_among(&says.yes, &ids)
-                                })
-                                .to_string()
-                            }
-                            None => r#"{"error":"not_understood"}"#.to_owned(),
-                        },
-                    };
-                    counted.fetch_add(1, Ordering::SeqCst);
-                    let _ = writeln!(stream, "{reply}");
-                }
-            });
-            // The heartbeat, as the eyes send it, while the stand-in lives.
-            let (beating, telling) = (Arc::downgrade(&subscribed), Arc::downgrade(&says));
-            std::thread::spawn(move || {
-                loop {
-                    std::thread::sleep(pai_msgs::known::SUBSCRIBE_HEARTBEAT);
-                    let (Some(subscribed), Some(says)) = (beating.upgrade(), telling.upgrade())
-                    else {
-                        return;
-                    };
-                    let line = says.lock().unwrap().known_line();
-                    subscribed
-                        .lock()
-                        .unwrap()
-                        .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
+                    }
+                    held.waits = waiting;
                 }
             });
             Self {
-                socket,
+                bus,
                 says,
                 asks,
                 lines,
-                subscribed,
-                stalled: Mutex::default(),
+                held,
+                stop,
                 _dir: dir,
             }
         }
 
         /// From now on, `known` (a name and its id) is the one known,
-        /// renewed `age_ms` before each answer; `None`, nobody. Sent to
-        /// every subscription at once.
+        /// renewed `age_ms` before each answer; `None`, nobody. Every wait
+        /// is answered with it at once.
         pub(crate) fn know(&self, known: Option<(&str, Option<&str>)>, age_ms: u64) {
-            let line = {
-                let mut says = self.says.lock().unwrap();
-                says.known =
-                    known.map(|(name, id)| (name.to_owned(), id.map(str::to_owned), age_ms));
-                says.known_line()
-            };
-            self.subscribed
-                .lock()
-                .unwrap()
-                .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
+            let mut says = self.says.lock().unwrap();
+            says.known = known.map(|(name, id)| (name.to_owned(), id.map(str::to_owned), age_ms));
+            says.rev += 1;
         }
 
         /// From now on, these said yes to being named.
@@ -610,21 +645,22 @@ pub(crate) mod fake {
             self.says.lock().unwrap().how = how;
         }
 
-        /// Every subscription kept open and sent nothing more, as eyes
-        /// stuck in their loop.
+        /// Every wait held and never answered, as eyes stuck in their loop.
         pub(crate) fn stall(&self) {
-            let stalled = std::mem::take(&mut *self.subscribed.lock().unwrap());
-            self.stalled.lock().unwrap().extend(stalled);
+            self.held.lock().unwrap().stalled = true;
         }
 
-        /// Every subscription closed, as the eyes restarting close them.
+        /// Every wait held let go unanswered, as eyes restarting lose them;
+        /// later waits are answered again.
         pub(crate) fn close(&self) {
-            self.subscribed.lock().unwrap().clear();
+            let mut held = self.held.lock().unwrap();
+            held.waits.clear();
+            held.stalled = false;
         }
 
-        /// The subscriptions kept now.
+        /// The waits held now.
         pub(crate) fn subscribed(&self) -> usize {
-            self.subscribed.lock().unwrap().len()
+            self.held.lock().unwrap().waits.len()
         }
 
         /// The asks taken so far.
@@ -720,28 +756,29 @@ mod tests {
     }
 
     /// Asked now: the eyes' answer, fresh or stale by its age; nobody known;
-    /// no socket there, a refusal, eyes too old to know the ask, or no
-    /// answer within the bound, is nobody. The ask is the one line
+    /// no eyes on the bus, a refusal, eyes too old to know the ask, or no
+    /// answer within the bound, is nobody. The ask is the one call
     /// `{"known":true}`.
     #[test]
     fn asked_now_the_eyes_answer_and_anything_else_is_nobody() {
         let eyes = FakeEyes::start();
         eyes.know(Some(("Alpha", None)), 100);
         assert_eq!(
-            heard_now(&eyes.socket).name(FRESH, Instant::now()),
+            heard_now(&eyes.bus).name(FRESH, Instant::now()),
             Some("Alpha")
         );
         assert_eq!(eyes.lines.lock().unwrap()[0], pai_msgs::known::KNOWN_ASK);
+        // On the bus, as the eyes' who service (#10152).
         eyes.know(None, 0);
-        assert_eq!(heard_now(&eyes.socket), Heard::default());
+        assert_eq!(heard_now(&eyes.bus), Heard::default());
         // Renewed 6 s before the answer: stale for every reader.
         eyes.know(Some(("Alpha", None)), 6_000);
-        assert_eq!(heard_now(&eyes.socket).name(FRESH, Instant::now()), None);
+        assert_eq!(heard_now(&eyes.bus).name(FRESH, Instant::now()), None);
         eyes.know(Some(("Alpha", None)), 0);
         for how in [How::Refuses, How::Old] {
             eyes.how(how);
             assert_eq!(
-                ask_within(&eyes.socket, ANSWER_WITHIN),
+                ask_within(&eyes.bus, ANSWER_WITHIN),
                 Asked::Refused,
                 "{how:?}"
             );
@@ -749,23 +786,21 @@ mod tests {
         eyes.how(How::Silent);
         let began = Instant::now();
         let within = Duration::from_millis(300);
-        assert_eq!(ask_within(&eyes.socket, within), Asked::Late);
+        assert_eq!(ask_within(&eyes.bus, within), Asked::Late);
         assert!(
             began.elapsed() < within + Duration::from_millis(500),
             "bounded"
         );
-        let gone = eyes.socket.with_file_name("gone.sock");
+        // A bus with no eyes serving it: not reached, at once.
+        let gone = eyes.bus.join("gone");
+        let began = Instant::now();
         assert_eq!(ask_within(&gone, ANSWER_WITHIN), Asked::Unreached);
+        assert!(began.elapsed() < Duration::from_millis(500), "at once");
         assert_eq!(heard_now(&gone), Heard::default());
-        // No socket given: nobody, and nothing asked.
+        // No bus given: nobody, and nothing asked.
         let asks = eyes.asks();
         assert_eq!(Eyes::at(None).now(), Heard::default());
         assert_eq!(eyes.asks(), asks);
-        assert_eq!(socket_of(Some("who.sock".into())), None, "absolute only");
-        assert_eq!(
-            socket_of(Some("/run/pai-eyes/who.sock".into())),
-            Some(PathBuf::from("/run/pai-eyes/who.sock"))
-        );
     }
 
     /// Whether `done` came true within `within`, checked every few ms.
@@ -791,16 +826,18 @@ mod tests {
     /// silent past the bound, nobody; dropped, it ends.
     #[test]
     fn one_subscription_is_read_at_once_and_any_want_of_an_answer_is_nobody() {
+        // A wait's bound here; the product's is `WAIT_WITHIN`.
+        const BOUND: Duration = Duration::from_millis(1_500);
         let fake = FakeEyes::start();
         fake.know(Some(("Alpha", Some("p-be9688998f085098"))), 0);
-        let eyes = Eyes::timed(Some(fake.socket.clone()), Duration::from_millis(1_500));
+        let eyes = Eyes::timed(Some(fake.bus.clone()), BOUND);
         assert!(until(
             || eyes.now().name(FRESH, Instant::now()).is_some(),
             Duration::from_secs(5)
         ));
         assert_eq!(
             fake.lines.lock().unwrap()[0],
-            pai_msgs::known::KNOWN_SUBSCRIBE
+            pai_msgs::known::known_wait(None).to_string()
         );
         let asks = fake.asks();
         let read = Instant::now();
@@ -811,7 +848,8 @@ mod tests {
             );
         }
         assert!(read.elapsed() < Duration::from_millis(50), "never waits");
-        // Pushed changes: read within one pass, with no new ask.
+        // Changes: read within one pass, each by the wait it answers, with
+        // no new ask.
         fake.know(None, 0);
         assert!(until(|| eyes.now() == Heard::default(), ONE_PASS));
         fake.know(Some(("Alpha", None)), 0);
@@ -819,10 +857,16 @@ mod tests {
             || eyes.now().name(FRESH, Instant::now()) == Some("Alpha"),
             ONE_PASS
         ));
-        assert_eq!(fake.asks(), asks, "one subscription, no asks");
-        // The eyes close it: nobody at once, then subscribed again.
+        assert_eq!(fake.asks(), asks, "one run of waits, no asks");
+        // The eyes lose the wait (a restart): nobody once its bound passes,
+        // then waited on again from the start. The wait after the change is
+        // held first, or the close could come before it and leave it held.
+        assert!(until(|| fake.subscribed() == 1, ONE_PASS));
         fake.close();
-        assert!(until(|| eyes.now() == Heard::default(), ONE_PASS));
+        assert!(until(
+            || eyes.now() == Heard::default(),
+            BOUND + Duration::from_secs(1)
+        ));
         assert!(until(
             || eyes.now().name(FRESH, Instant::now()).is_some(),
             Duration::from_secs(3)
@@ -833,19 +877,23 @@ mod tests {
             fake.how(how);
             fake.close();
             assert!(
-                until(|| eyes.now() == Heard::default(), ONE_PASS),
+                until(
+                    || eyes.now() == Heard::default(),
+                    BOUND + Duration::from_secs(1)
+                ),
                 "{how:?}"
             );
             std::thread::sleep(Duration::from_millis(300));
             assert_eq!(eyes.now(), Heard::default(), "{how:?}");
         }
-        // Stuck eyes, the connection open and no heartbeat: nobody once the
-        // silence passes its bound, well before the name would be stale.
+        // Stuck eyes, the wait held and no heartbeat: nobody once the wait's
+        // bound passes, well before the name would be stale.
         fake.how(How::Answers);
         assert!(until(
             || eyes.now().name(FRESH, Instant::now()).is_some(),
             Duration::from_secs(5)
         ));
+        assert!(until(|| fake.subscribed() == 1, Duration::from_secs(5)));
         fake.stall();
         let began = Instant::now();
         assert!(until(
@@ -853,12 +901,15 @@ mod tests {
             Duration::from_secs(4)
         ));
         let after = began.elapsed();
-        assert!(after >= Duration::from_millis(1_400), "{after:?}");
-        // Dropped: the thread lets its subscription go.
-        assert!(until(|| fake.subscribed() == 1, Duration::from_secs(5)));
+        assert!(after >= Duration::from_millis(400), "{after:?}");
+        // Dropped: the thread asks nothing more once its wait ends.
         drop(eyes);
-        assert!(until(|| fake.subscribed() == 0, Duration::from_secs(5)));
-        // No socket: nobody, and no thread.
+        fake.close();
+        let asks = fake.asks();
+        std::thread::sleep(BOUND + Duration::from_secs(1));
+        assert_eq!(fake.subscribed(), 0);
+        assert_eq!(fake.asks(), asks);
+        // No bus: nobody, and no thread.
         assert_eq!(Eyes::at(None).now(), Heard::default());
     }
 
@@ -871,9 +922,9 @@ mod tests {
         fake.yes(&["Minh", "Lan"]);
         let names = ["Minh".to_owned(), "Lan".to_owned()];
         let asks = fake.asks();
-        assert_eq!(tellable_now(&fake.socket, &[], ANSWER_WITHIN), Ok(false));
+        assert_eq!(tellable_now(&fake.bus, &[], ANSWER_WITHIN), Ok(false));
         assert_eq!(
-            tellable_now(&fake.socket, &["Minh".to_owned()], ANSWER_WITHIN),
+            tellable_now(&fake.bus, &["Minh".to_owned()], ANSWER_WITHIN),
             Ok(false)
         );
         assert_eq!(fake.asks(), asks, "nothing asked");
@@ -882,20 +933,16 @@ mod tests {
             .iter()
             .map(|name| pai_msgs::known::person_id(name))
             .collect();
-        assert_eq!(tellable_now(&fake.socket, &ids, ANSWER_WITHIN), Ok(true));
+        assert_eq!(tellable_now(&fake.bus, &ids, ANSWER_WITHIN), Ok(true));
         fake.yes(&["Minh"]);
-        assert_eq!(tellable_now(&fake.socket, &ids, ANSWER_WITHIN), Ok(false));
+        assert_eq!(tellable_now(&fake.bus, &ids, ANSWER_WITHIN), Ok(false));
         fake.how(How::Refuses);
         assert_eq!(
-            tellable_now(&fake.socket, &ids, ANSWER_WITHIN),
+            tellable_now(&fake.bus, &ids, ANSWER_WITHIN),
             Err(Asked::Refused)
         );
         assert_eq!(
-            tellable_now(
-                &fake.socket.with_file_name("gone.sock"),
-                &ids,
-                ANSWER_WITHIN
-            ),
+            tellable_now(&fake.bus.join("gone"), &ids, ANSWER_WITHIN),
             Err(Asked::Unreached)
         );
     }

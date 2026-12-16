@@ -203,6 +203,82 @@ fn ask_at(
     answer
 }
 
+/// For tests of the parts that ask: a bus root of its own, short enough for
+/// a socket's whole path on a Mac (103 bytes), removed by the caller.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn test_root() -> PathBuf {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "w{}_{}",
+        std::process::id(),
+        MADE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    root
+}
+
+/// For tests of the parts that ask: eyes on the bus at `root` that take each
+/// call as from `unit` run as root (the kernel's naming is a test's here),
+/// answer the calls in turn with `answers`, and give back each call's body.
+/// Bound before it returns, so an ask made then finds it; a call past the
+/// answers, or none within 20 s, ends it.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_eyes(
+    root: &Path,
+    unit: &str,
+    answers: Vec<Value>,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    let mut answers = answers.into_iter();
+    let calls = answers.len();
+    fake_eyes_by(root, unit, calls, move |_| answers.next())
+}
+
+/// [`fake_eyes`] answering each of `calls` calls with what `answer` makes of
+/// its body, as it comes (a test that looks at what the eyes would find);
+/// `None` answers nothing, as eyes that hold a call and never reply.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_eyes_by(
+    root: &Path,
+    unit: &str,
+    calls: usize,
+    mut answer: impl FnMut(&Value) -> Option<Value> + Send + 'static,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    use pai_bus::service::{Caller, Server, Writer};
+    let bus = Bus::new(root).expect("a test's bus");
+    let listed: &'static str = Box::leak(unit.to_owned().into_boxed_str());
+    let mut eyes = Server::bind_private_for_test(
+        &bus,
+        WHO_SERVICE,
+        WHO_TYPE,
+        "eyes",
+        &[Writer::new(listed, "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        },
+    )
+    .expect("a test's eyes");
+    std::thread::spawn(move || {
+        let (mut asked, mut held) = (Vec::new(), Vec::new());
+        for _ in 0..calls {
+            let Ok(Some(call)) = eyes.recv(Duration::from_secs(20)) else {
+                break;
+            };
+            asked.push(call.body.clone());
+            match answer(&call.body) {
+                Some(said) => {
+                    let _ = eyes.reply(call, Ok(said));
+                }
+                None => held.push(call),
+            }
+            eyes.forget_kept();
+        }
+        drop(held);
+        asked
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -278,6 +278,8 @@ fn main() -> ExitCode {
     let attachments = pai_cloud::attach::on_from_environment()
         .then(|| pai_cloud::attach::Attachments::product(&account, &key, bus.clone()))
         .flatten();
+    // The eyes are asked on this part's own bus (`eyes/who`, #10152).
+    let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -288,7 +290,7 @@ fn main() -> ExitCode {
         // Skills' lines alone (#1685): only with PAI_SKILL_MESSAGES=on.
         texts: Texts::on(pai_cloud::chat::on_from_environment())
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
-            .checking_names_at(pai_cloud::lamp::who_socket_from_environment()),
+            .checking_names_at(who_bus),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),

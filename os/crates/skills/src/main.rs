@@ -304,8 +304,8 @@ fn main() -> ExitCode {
                 // (#10152): skills must start under them. Taken once.
                 known_given = true;
                 eprintln!(
-                    "pai-skills: --known-file is no longer used: who is known at the lamp is asked on the eyes' who socket ({})",
-                    pai_skills::known::SOCKET_ENVIRONMENT
+                    "pai-skills: --known-file is no longer used: who is known at the lamp is asked of the eyes on the bus ({})",
+                    pai_msgs::known::WHO_SERVICE
                 );
             }
             "--dev-dir" => dev_dir = Some(value),
@@ -338,10 +338,15 @@ fn main() -> ExitCode {
     // a pai-skills built before it ignores, where an unknown `--daily-state`
     // would end that older binary at its start (#2157). The flag wins.
     let daily_state = flag_or_environment(daily_state, DAILY_ENVIRONMENT);
-    // The eyes' who socket, asked who is known at the lamp, for a watch to
+    // The bus the eyes are asked on who is known at the lamp, for a watch to
     // tell the face of the person who asked (#1685) and a hello whom it is
-    // for (#10152: no longer a file).
-    let who_socket = pai_skills::known::socket_from_environment();
+    // for (#10152: no longer a file, nor the eyes' who socket): this
+    // program's own bus root. An old unit's PAI_EYES_WHO_SOCKET is not read.
+    let who_bus = root.clone().or_else(|| {
+        Bus::from_environment()
+            .ok()
+            .map(|bus| bus.root().to_path_buf())
+    });
     // The developer folder, the skills a paired computer pushed (#3869), as
     // the daily journal comes: an `Environment=` line an older binary
     // ignores, never a flag that would end it.
@@ -360,7 +365,7 @@ fn main() -> ExitCode {
         daily_state,
         trust_clock,
         local_time,
-        who_socket,
+        who_bus,
         dev_dir,
         tasks_socket,
     };
@@ -941,12 +946,12 @@ struct Options {
     /// `--zone` or `--utc-offset-minutes`: the lamp's local time, for quiet
     /// hours.
     local_time: Option<Arc<pai_local_time::LocalTime>>,
-    /// `PAI_EYES_WHO_SOCKET`: the eyes' who socket, asked who is known at
-    /// the lamp ([`pai_skills::known`]), for a watch to tell a known face
+    /// The bus root the eyes are asked on who is known at the lamp
+    /// ([`pai_skills::known`], `eyes/who`), for a watch to tell a known face
     /// from one it does not know and the person who asked from anyone else,
     /// a hello whom it is for, and a read whether the owner is in view. None:
     /// nobody is ever known.
-    who_socket: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     /// `--tasks-socket` or `PAI_SKILLS_TASKS_SOCKET`: pai-tasks' socket a
     /// skill's `do.task` is handed over on (#6305, #6306).
     tasks_socket: Option<PathBuf>,
@@ -1485,7 +1490,7 @@ fn serve(
             watches: Watches::hearing(true),
             marks: HashMap::new(),
             texts: None,
-            eyes: pai_skills::known::Eyes::at(options.who_socket.clone()),
+            eyes: pai_skills::known::Eyes::at(options.who_bus.clone()),
             signs: None,
             retaken: HashMap::new(),
         }),
@@ -3085,10 +3090,10 @@ fn start(
             runner.bus.clone(),
             runner.local_time.clone(),
         );
-        let who_socket = runner.watching.borrow().eyes.socket().map(Path::to_owned);
+        let who_bus = runner.watching.borrow().eyes.bus().map(Path::to_owned);
         let _ = made.send(());
         std::thread::spawn(move || {
-            let why = read_service(&skill, &read, &sockets, bus, who_socket, local_time);
+            let why = read_service(&skill, &read, &sockets, bus, who_bus, local_time);
             let _ = finished.send(SkillEvent {
                 skill,
                 stage: SkillStage::Done,
@@ -6390,7 +6395,7 @@ fn read_service(
     read: &pai_skills::service_read::ReadStep,
     sockets: &Sockets,
     bus: Bus,
-    who_socket: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
 ) -> String {
     use pai_skills::service_read;
@@ -6415,7 +6420,7 @@ fn read_service(
             days.insert(skill.to_owned(), day);
         }
     }
-    let mut room = lamp_room(skill, sockets, bus, who_socket, local_time, read.quiet);
+    let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
     let outcome = service_read::run(read, &mut room);
     tell_gate(&service_read::answer_news(skill, &outcome));
     outcome
@@ -6428,7 +6433,7 @@ fn lamp_room(
     skill: &str,
     sockets: &Sockets,
     bus: Bus,
-    who_socket: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
@@ -6443,7 +6448,7 @@ fn lamp_room(
         say: sockets.say.clone(),
         services,
         bus,
-        who_socket,
+        who_bus,
         owner,
         local_time,
         quiet,
@@ -6461,7 +6466,7 @@ fn task_room(skill: &str, step: &pai_skills::task::TaskStep, runner: &Runner) ->
         skill,
         &runner.sockets_for(skill),
         runner.bus.clone(),
-        runner.watching.borrow().eyes.socket().map(Path::to_owned),
+        runner.watching.borrow().eyes.bus().map(Path::to_owned),
         runner.local_time.clone(),
         step.quiet,
     )
@@ -7508,7 +7513,7 @@ struct LampRoom {
     bus: Bus,
     /// The eyes' who socket, asked whether the owner is in view as the
     /// read's gate is judged (on the read's own thread).
-    who_socket: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     /// The owner's name as typed at setup, if known.
     owner: Option<String>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
@@ -7538,7 +7543,7 @@ impl pai_skills::service_read::Room for LampRoom {
             .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
-        let owner_in_view = match (&self.owner, &self.who_socket) {
+        let owner_in_view = match (&self.owner, &self.who_bus) {
             (Some(owner), Some(socket)) => pai_skills::known::heard_now(socket)
                 .name(pai_skills::known::MARK_FRESH, Instant::now())
                 .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase()),
@@ -7580,7 +7585,7 @@ impl pai_skills::service_read::Room for LampRoom {
         );
         let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
-            owner_known: self.owner.is_some() && self.who_socket.is_some(),
+            owner_known: self.owner.is_some() && self.who_bus.is_some(),
             faces,
             owner_in_view,
             heard_ago,
@@ -8525,7 +8530,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
@@ -8581,7 +8586,7 @@ mod tests {
             bus,
             // No owner's face enrolled: news is given up at once here (its
             // quiet-hours drop is `service_read`'s test), never answered.
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8706,7 +8711,7 @@ mod tests {
             say: say_path,
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
@@ -8789,7 +8794,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8843,7 +8848,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8907,7 +8912,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: bus.clone(),
-            who_socket: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
