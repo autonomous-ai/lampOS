@@ -48,6 +48,32 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     assert set(catalog()["services"]) == headings("services.md", "##")
 
 
+def test_sensor_fields_explain_each_reading_and_its_unit():
+    units = {
+        "air/state": {
+            "pm1_0": "µg/m³", "pm2_5": "µg/m³", "pm4_0": "µg/m³", "pm10": "µg/m³",
+            "humidity": "%", "temperature": "°C", "co2_ppm": "ppm",
+        },
+        "controls/touch": {
+            "began_us": "µs", "observed_us": "µs", "released_us": "µs",
+            "position": "0 to 1", "distance": "strip spans", "speed": "strip spans/s",
+        },
+        "controls/pet": {
+            "began_us": "µs", "petted_us": "µs", "observed_us": "µs",
+            "swaps": "swaps", "swaps_per_second": "swaps/s",
+        },
+        "ears/level": {"level_db": "dBFS", "floor_db": "dBFS"},
+        "ears/sudden": {"peak_db": "dBFS", "floor_db": "dBFS", "loud_ms": "ms", "ago_ms": "ms"},
+        "room/presence": {"nobody_s": "s"},
+        "eyes/near": {"size": "0 to 1"},
+        "board/heat": {"c": "°C", "trip_c": "°C"},
+    }
+    for topic, expected in units.items():
+        fields = TOPICS[topic]["fields"]
+        assert not [f["name"] for f in fields if f["meaning"] in ("", "—")], topic
+        assert {f["name"]: f["unit"] for f in fields if f["unit"] != "—"} == expected, topic
+
+
 def test_the_sim_does_not_serve_what_stays_on_the_robot(sim):
     kept_home = headings("topics.md", "###") - set(TOPICS)
     assert not kept_home & {channel["topic"] for channel in sim.channels.values()}

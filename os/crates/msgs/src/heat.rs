@@ -37,14 +37,15 @@ impl HeatLevel {
 /// full speed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BoardHeat {
+    /// How much background work should slow down as the board heats up, from `ok` through
+    /// `warm` to `hot`.
     pub level: HeatLevel,
-    /// The processor zone it was read from, the hotter of them, by its
-    /// name in `board/state` (`cpub_thermal_zone`).
+    /// Name of the hotter processor zone in `board/state`.
     pub zone: String,
-    /// The zone's temperature, in degrees Celsius.
+    /// Current temperature of that zone in degrees Celsius.
     pub c: f32,
-    /// Where the zone's board slows itself down: its second passive trip
-    /// point, or 90 °C where it names none.
+    /// Temperature at which the board slows down, using the second passive trip point or
+    /// 90 °C if unavailable.
     pub trip_c: f32,
 }
 

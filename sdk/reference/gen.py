@@ -1190,6 +1190,8 @@ SUFFIX_UNITS = [
     ("_s", "s"), ("_c", "°C"), ("_db", "dB"), ("_ppm", "ppm"), ("_hz", "Hz"), ("_mm", "mm"), ("_m", "m"),
 ]
 DOC_UNITS = [
+    (r"\bstrip spans per second\b", "strip spans/s"), (r"\bstrip spans\b", "strip spans"),
+    (r"\bswaps per second\b", "swaps/s"), (r"\bNumber of swaps\b", "swaps"),
     (r"\bfrom 0 to 1\b|\b0 to 1\b|\b0\.0 to 1\.0\b", "0 to 1"), (r"\bfrom -1 to \+?1\b|-1 to \+?1", "-1 to 1"),
     (r"radians a second", "rad/s"), (r"\bradians?\b", "rad"), (r"degrees Celsius|°C", "°C"),
     (r"milliseconds since 1970", "ms since 1970"), (r"seconds since 1970", "s since 1970"),
@@ -1203,6 +1205,9 @@ DOC_UNITS = [
 
 
 def unit_of(name: str, doc: str) -> str:
+    # A level relative to digital full scale is more specific than the _db suffix.
+    if name.endswith("_db") and "dBFS" in first_sentence(doc):
+        return "dBFS"
     for suffix, unit in SUFFIX_UNITS:
         if name.endswith(suffix):
             return unit

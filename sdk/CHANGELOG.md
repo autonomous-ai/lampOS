@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc5 · not released
+
+The topic reference and `pai info` give units and meanings for the robot's senses.
+The catalogs also include `brain/events` and `tasks/engines`.
+
 ## 0.1.113rc4 · not released
 
 The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
