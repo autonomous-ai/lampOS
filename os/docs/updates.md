@@ -4647,6 +4647,14 @@ Its undo record keeps that choice. Older records use the original paths.
 Model links and their rollback copies use the store under the same product
 root as the model.
 
+On a gate lamp, run the confirmed updater through
+`/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
+Use the pinned folder and the SHA256 of its reviewed signed envelope. The
+check takes the update lock, uses the installed public key and hostname,
+and requires a completed setup, independent recovery, the exact confirmed
+updater and a live gate grant naming this lamp. A stable grant cannot
+substitute. The command neither switches the product nor saves approval.
+
 While the old product target is installed, the new updater can confirm
 itself and take a later signed updater. It keeps its confirmed sequence in
 `self-confirmed-sequence` beside its own switch record. It leaves the

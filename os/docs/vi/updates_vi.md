@@ -248,6 +248,14 @@ Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đ�
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
 chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
 
+Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệnh
+`/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
+Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
+giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
+thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Giấy phép phát hành
+ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
+
 Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
 trình cập nhật mới hơn có chữ ký. Nó lưu số thứ tự đã xác nhận trong
 `self-confirmed-sequence` cạnh biên nhận tự cập nhật. Biên nhận sản phẩm,
