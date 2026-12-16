@@ -5040,7 +5040,9 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     assert!(!folder.exists());
     fs::create_dir(&folder).unwrap();
     let toml = folder.join("skill.toml");
-    let trial = fs::read(skills_root().join("smoky-air/skill.toml")).unwrap();
+    let source = skills_root().join("smoky-air");
+    fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+    let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
     fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
     fs::write(state.join("off"), "light-out\n").unwrap();
