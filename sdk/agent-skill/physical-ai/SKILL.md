@@ -11,8 +11,8 @@ only when the user wants a live run and has identified the target.
 
 ## Start on a virtual lamp
 
-Use a Python 3.10+ virtual environment. Once the public release is available,
-install it with `python -m pip install physical-ai-sdk`. For a checkout, run
+Use a Python 3.10+ virtual environment. Install the release candidate
+with `python -m pip install physical-ai-sdk==0.1.113rc2`. For a checkout, run
 `python -m pip install ./sdk/python` from the repository root instead.
 Check `pai --version` in the same environment.
 

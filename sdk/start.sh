@@ -20,7 +20,7 @@ main() {
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
     version=0.1.113rc2
-    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-$version/physical_ai_sdk-$version-py3-none-any.whl}
+    kit=${LAMPOS_KIT:-physical-ai-sdk==$version}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
     # Piped from curl, $0 is the shell's name, whatever folder it runs in: the release.

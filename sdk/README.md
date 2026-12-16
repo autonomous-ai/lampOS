@@ -28,10 +28,10 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.113rc2/physical_ai_sdk-0.1.113rc2-py3-none-any.whl
+pip install physical-ai-sdk==0.1.113rc2
 ```
 
-For the public package, use `pip install physical-ai-sdk`. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+This installs release candidate 2 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
 
 Other ways to get Python 3.10+: [Python setup](guide/python-setup.md).
 
