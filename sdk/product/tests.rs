@@ -275,6 +275,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
             "the bus: every topic it serves, every publish",
         ),
         (
+            crate::UPDATE_BUS_ROOT,
+            "the same bus through its backing directory",
+        ),
+        (
             "/run/pai-tasks",
             "pai-tasks' sockets: tasks/call, think/fast and think/slow",
         ),
@@ -390,7 +394,16 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         }
     }
     let tmpfiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/pai.conf");
-    for line in fs::read_to_string(tmpfiles).unwrap().lines() {
+    let tmpfiles = fs::read_to_string(tmpfiles).unwrap();
+    // The bridge needs both names only while pai-bus links to the updater's bus.
+    let bus_link = format!("L /run/pai-bus - - - - {}", crate::UPDATE_BUS_ROOT);
+    assert!(
+        tmpfiles
+            .lines()
+            .any(|line| line.split_whitespace().eq(bus_link.split_whitespace())),
+        "check the bridge's bus access when the pai-bus link changes"
+    );
+    for line in tmpfiles.lines() {
         if let ["d", path, mode, ..] = line.split_whitespace().collect::<Vec<_>>()[..]
             && u32::from_str_radix(mode, 8).is_ok_and(|mode| mode & 0o007 == 0)
         {
