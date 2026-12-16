@@ -2901,24 +2901,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             bus.saw(&faces, &opens, picture.filled, now);
                             if asd.is_some() {
                                 // As shares of the frame: the read scales them
-                                // by the size each frame decodes at.
+                                // by the size each frame decodes at. None from
+                                // a lifted look: its crops would be the frames'
+                                // own, near black (`asd::faces_to_crop`).
                                 asd_fresh = true;
                                 asd_look_us = if latest_us > 0 { latest_us } else { now_us };
-                                asd_faces = bus
-                                    .near_faces()
-                                    .into_iter()
-                                    .map(|(id, edges)| {
-                                        (
-                                            id,
-                                            pai_eyes::asd::FaceBox {
-                                                x1: edges[0],
-                                                y1: edges[1],
-                                                x2: edges[2],
-                                                y2: edges[3],
-                                            },
-                                        )
-                                    })
-                                    .collect();
+                                asd_faces =
+                                    pai_eyes::asd::faces_to_crop(bus.near_faces(), lifted_look);
                             }
                             // An unprinted check holds the known one only
                             // while their passing id stays in every look,
