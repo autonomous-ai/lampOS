@@ -210,9 +210,18 @@ fn genuine(path: &str, text: &str) -> bool {
     regular_file::read(Path::new(path), text.len() as u64).is_ok_and(|b| b == text.as_bytes())
 }
 
-// systemd merges overrides from the old alias too. Only the reserved
-// exit hook and exact settings written by the product are acceptable.
+// Both stock images keep this hook on the old Voice alias. The move
+// does not install image files. Pin the original bytes, even if the
+// shipped image catalog later grows other versions.
+const VOICE_KEEP: &str = "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf";
+const VOICE_KEEP_SHA: &str = "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf";
+
+// systemd merges overrides from the old alias too.
 fn known_override(name: &str, path: &str) -> bool {
+    known_override_at(Path::new("/"), name, path)
+}
+
+fn known_override_at(root: &Path, name: &str, path: &str) -> bool {
     let Some((unit, file)) = path
         .strip_prefix(install::UNITS)
         .and_then(|p| p.split_once(".d/"))
@@ -222,18 +231,26 @@ fn known_override(name: &str, path: &str) -> bool {
     if unit != name && unit != name.replacen("pai-", "lamp-", 1) {
         return false;
     }
+    let full = root.join(&path[1..]);
+    let Some(local) = full.to_str() else {
+        return false;
+    };
     match (name, file) {
-        (_, "exit-note.conf") if install::EXIT_NOTE_UNITS.contains(&name) => {
-            genuine(path, install::EXIT_NOTE)
+        ("pai-voice.service", "lamp-fault-keep.conf") if path == VOICE_KEEP => {
+            regular_file::read(&full, crate::manifest::MOST_UNIT_BYTES)
+                .is_ok_and(|bytes| crate::manifest::sha256_hex(&bytes) == VOICE_KEEP_SHA)
         }
-        ("pai-control.service", "agent.conf") => genuine(path, pai_msgs::local_agent::DROPIN_TEXT),
+        (_, "exit-note.conf") if install::EXIT_NOTE_UNITS.contains(&name) => {
+            genuine(local, install::EXIT_NOTE)
+        }
+        ("pai-control.service", "agent.conf") => genuine(local, pai_msgs::local_agent::DROPIN_TEXT),
         ("pai-control.service", "developer.conf") => {
-            fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
-                && pai_msgs::kit::read(Path::new(path), 0).is_ok()
+            fs::symlink_metadata(&full).is_ok_and(|m| m.is_file())
+                && pai_msgs::kit::read(&full, 0).is_ok()
         }
         ("pai-peek.service", "monitor.conf") => {
-            genuine(path, "[Service]\nEnvironment=PAI_PEEK=monitor\n")
-                || genuine(path, "[Service]\nEnvironment=LAMP_PEEK=monitor\n")
+            genuine(local, "[Service]\nEnvironment=PAI_PEEK=monitor\n")
+                || genuine(local, "[Service]\nEnvironment=LAMP_PEEK=monitor\n")
         }
         _ => false,
     }
@@ -781,6 +798,55 @@ mod tests {
             fs::write(extra.join("cgroup.events"), "populated 0\n").unwrap();
             assert!(check());
         }
+    }
+
+    #[test]
+    fn only_the_shipped_voice_fault_hook_on_the_legacy_alias_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let file = root.join(&VOICE_KEEP[1..]);
+        let name = "pai-voice.service";
+        let check = || known_override_at(root, name, VOICE_KEEP);
+        let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
+        let shipped = crate::image::shipped_from(crate::image::SHIPPED).unwrap();
+        assert!(!shipped.is_empty());
+        for paths in shipped.values() {
+            assert!(paths[VOICE_KEEP].iter().any(|sha| sha == VOICE_KEEP_SHA));
+        }
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        assert!(!check());
+        fs::write(&file, &stock).unwrap();
+        let exit = "/etc/systemd/system/pai-voice.service.d/exit-note.conf";
+        let note = root.join(&exit[1..]);
+        fs::create_dir_all(note.parent().unwrap()).unwrap();
+        fs::write(&note, install::EXIT_NOTE).unwrap();
+        let both = || {
+            [VOICE_KEEP, exit]
+                .iter()
+                .all(|path| known_override_at(root, name, path))
+        };
+        assert!(both());
+        fs::write(&note, "changed").unwrap();
+        assert!(!both());
+        fs::write(&note, install::EXIT_NOTE).unwrap();
+        assert!(!known_override_at(root, "pai-body.service", VOICE_KEEP));
+        for other in [
+            VOICE_KEEP.replace("lamp-voice", "pai-voice"),
+            VOICE_KEEP.replace("/etc/", "/run/"),
+            VOICE_KEEP.replace("lamp-fault", "other-fault"),
+        ] {
+            let copy = root.join(&other[1..]);
+            fs::create_dir_all(copy.parent().unwrap()).unwrap();
+            fs::write(copy, &stock).unwrap();
+            assert!(!known_override_at(root, name, &other));
+        }
+        fs::write(&file, &stock[1..]).unwrap();
+        assert!(!check());
+        let copy = root.join("copy");
+        fs::write(&copy, stock).unwrap();
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(copy, &file).unwrap();
+        assert!(!check());
     }
 
     #[test]

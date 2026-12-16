@@ -405,6 +405,12 @@ chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nh�
 với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
 và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
 
+Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra hệ thống
+đang chạy, tác vụ chỉ chấp nhận cấu hình này cho `pai-voice.service` tại
+`/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` nếu nội dung
+khớp từng byte với bản 21233 và 21434. Tệp bị sửa hoặc liên kết tượng trưng
+đều bị từ chối. Khi chuyển đổi, tác vụ giữ nguyên tệp này trên máy.
+
 Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các unit đã
 hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
 trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi đổi tên bus.

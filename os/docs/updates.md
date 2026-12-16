@@ -4786,6 +4786,12 @@ both directions. Failed or restarting units still get a start request with
 `--no-block`. A disabled, idle gateway stays off. The original systemd
 conditions and the owner's bridge setting still apply.
 
+Systemd also loads the original Voice fault logger through the legacy
+alias. The live check accepts it only for `pai-voice.service` at
+`/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` with the
+exact bytes shipped on 21233 and 21434. A changed file or symlink fails
+verification. The switch leaves this image file in place.
+
 Just before fencing, the job saves the names of live units, proven clean
 completions and healthy parts from the real legacy `lamp/health` report.
 It reads that physical topic directly before the bus rename. The new
