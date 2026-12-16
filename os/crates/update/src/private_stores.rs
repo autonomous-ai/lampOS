@@ -25,6 +25,7 @@ macro_rules! stores {
             ("etc/systemd/system/lamp-control.service.d/developer.conf", "etc/systemd/system/pai-control.service.d/developer.conf"),
             ("etc/systemd/system/lamp-control.service.d/agent.conf", "etc/systemd/system/pai-control.service.d/agent.conf"),
             ("etc/systemd/system/lamp-peek.service.d/monitor.conf", "etc/systemd/system/pai-peek.service.d/monitor.conf"),
+            ("etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
         ]
     };
@@ -32,13 +33,13 @@ macro_rules! stores {
 
 // System Wi-Fi stays in place. Engine homes include dotfiles, work trees and held generations.
 const STORES: &[Pair] = stores![
-    "memory", "eyes", "seen", "policy", "peek", "schedule", "tasks",
+    "actions", "locks", "memory", "eyes", "seen", "policy", "peek", "schedule", "tasks",
     "skills-state", "cloud", "services", "control", "bridge", "apps-state",
     "apps-staging", "output-caps", "body", "agents", "hermes", "hermes.old",
     "hermes.new", "hermes-gateway", "openclaw", "openclaw.old", "openclaw.next",
     "openclaw.interrupted", "openclaw.interrupted-id", "codex", "claude",
     "setup/done", "setup/first-update";
-    "voice", "light", "consent", "skills", "skills-dev";
+    "voice", "light", "consent", "skills", "skills-dev", "selftest";
     "body/lamp.env", "person", "voice", "policy/jev.key", "skills/store.env", "zone.env",
     "setup/backend.json", "setup/display-name", "setup/voice", "setup/character",
     "setup/energy", "setup/language", "setup/quiet-hours", "setup/reports.json",

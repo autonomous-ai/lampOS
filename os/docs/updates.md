@@ -4509,6 +4509,8 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+Before writing the new receipt, the updater checks free bytes and free inodes for two copies of each file and directory, including empty directories. It reserves four additional inodes for staging and receipt replacement. The copy includes Keeper actions and lock directories, the factory self-test record and speaker calibration. Writers must be stopped because copying lock files does not transfer kernel locks. An unclassified `/var/lib/lampOS/settings` still blocks migration.
+
 Before switching services that require the new accounts, the updater locks
 `/etc/.pwd.lock` and checks the local name sources. It records a keyed check
 of the original passwd, group, shadow and gshadow files without recording
