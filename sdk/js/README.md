@@ -82,6 +82,10 @@ try {
   console.log(await robot.latest("room/presence"));
   await robot.call("body/mood", { gesture: "nod" });
   robot.publish("demo/tour", { text: "hi" });
+  // The light: colour, level 1 to 5, for how long. await using / release() gives the ring back;
+  // light/drawn is what the ring shows now (light/state is its base setting).
+  const glow = await robot.light("blue", 3, 5);
+  await glow.release();
   for await (const gesture of robot.listen("body/gesture", { seconds: 5 })) {
     console.log(gesture);
   }
