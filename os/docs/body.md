@@ -2484,12 +2484,22 @@ turn 12 nod (opening)`, `turn 13 none (no cue)`, `turn 14 curious (fill)`,
 or `turn 15 none (care hold, was greeting)`. Counting them gives how many
 answers ask for a move; whether the move fits is for people to judge.
 
+An answer whose opening gives no gesture, and whose last sentence is
+a question the lamp asks (it ends in `?`: "Would you like a biscuit?", "Bạn có
+khỏe không?"), gets the `curious` tilt once, with its own line,
+`turn 13 curious (question)`, after the `none` line. A question in quotation
+marks, one inside a link, one in the middle of an answer, an opening question
+that only echoes the person ("Nine plus two? Eleven."), and a plain "Không."
+or an answer ending in "không" with no `?` get none.
+
 Since 16 October (#985) the kept V1 emotions (above) are asked for the same
 way, checked before the nod and the shake: `surprised` with "wow", "whoa",
 "no way", "trời ơi"; `caring` with "oh no", "I'm sorry", "sorry to hear",
-"oh dear", "that sounds hard", "tiếc quá"; `confused` with a bare "Sorry?",
-"Pardon?" or "Huh?" (the lamp asking again, #930), not with "Sorry, I missed
-that"; `curious` with "hmm", "ooh", "interesting", "tell me more";
+"oh dear", "that sounds hard", "tiếc quá", and with the lamp's own "Sorry,
+...", "Sorry about", "Sorry for", "Sorry I", "xin lỗi" (until the body has a
+move of its own for sorry); not with "sorry" in somebody else's words
+(`"Sorry," said the fox`) or as a noun; `confused` with a bare "Sorry?",
+"Pardon?" or "Huh?" (the lamp asking again, #930); `curious` with "hmm", "ooh", "interesting", "tell me more";
 `acknowledge` with "got it", "on it", "will do", "done", "được rồi", "xong
 rồi"; `happy` with "yay", "congratulations", "awesome", "that's great",
 "that's fantastic", "wonderful", "that's amazing", "that is incredible",
