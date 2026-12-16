@@ -42,7 +42,7 @@ if [ -z "$bin" ]; then
   tree="$(git -C "$here" rev-parse --verify "${commit}:${prefix%/}" 2>/dev/null || git -C "$here" rev-parse --verify "${commit}^{tree}" 2>/dev/null)" ||
     { echo "virtual-lamp: cannot read the build's inputs from git (is this a checkout of the lamp's repository?)" >&2; exit 2; }
   if [ -n "$prefix" ]; then
-    bundled=$(git -C "$here" ls-tree --full-tree "$commit" -- skills dev models) || exit 2
+    bundled=$(git -C "$here" ls-tree --full-tree "$commit" -- skills sdk models) || exit 2
     tree=$(printf '%s\n' "$tree" "$bundled" | git hash-object --stdin) || exit 2
   fi
   key="$(printf '%s' "$tree" | cut -c1-24)"
