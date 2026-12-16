@@ -8,8 +8,9 @@ nhau, bản tiếng Anh đúng.
 
 Hermes và OpenClaw đọc nội dung của `/etc/lampOS/ROBOT.md` trong tệp
 `AGENTS.md` của dự án, sau phần hướng dẫn thông thường. Khi chạy trực tiếp,
-Codex và Claude Code nhận cùng nội dung trong thư mục cấu hình mới của mỗi
-lần chạy, lần lượt trong `AGENTS.md` và `CLAUDE.md`. Mỗi hướng dẫn đều chỉ
+Codex, Claude Code và OpenCode nhận cùng nội dung trong thư mục cấu hình mới
+của mỗi lần chạy, lần lượt trong `AGENTS.md`, `CLAUDE.md` và
+`.config/opencode/AGENTS.md` (thư mục được tạo trước). Mỗi hướng dẫn đều chỉ
 đến `/etc/lampOS/robot.toml` để đọc các bộ phận và giới hạn. Trong thư mục
 `/etc/lampOS`, tác tử chỉ thấy hai tệp này và chỉ có quyền đọc. Đèn chưa
 cài cả hai tệp vẫn dùng nguyên hướng dẫn cũ.

@@ -3485,7 +3485,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Where:** `/var/lib/lampos-opencode` (`npm/`, `home/`, `work/`),
      `/usr/local/bin/opencode`, `/usr/local/lib/lampos/opencode-ns`; records
      `opencode-install.json`, `opencode-ask.json`, `opencode.lock`. It came
-     with its namespace, so it has no earlier wrapper to replace.
+     with its namespace, so it has no earlier wrapper to replace. With
+     `/etc/lampOS/ROBOT.md` and `robot.toml` installed, each run's fresh home
+     gets that text in `.config/opencode/AGENTS.md` (folder made first, bound
+     read-only), the global file OpenCode reads (#10751).
    - **Signs in through the lamp's forwarder, no personal key, on the
      route Hermes already uses** (no new route): its namespace reads
      lamp-cloud's forwarder token before `/var/lib` is hidden, exactly as
