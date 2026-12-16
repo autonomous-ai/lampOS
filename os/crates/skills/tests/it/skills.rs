@@ -12683,6 +12683,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -12978,6 +12979,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13181,6 +13183,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13409,6 +13412,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
