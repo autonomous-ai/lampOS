@@ -82,7 +82,7 @@ const STAGED: &str = "lamp-setup-tmp";
 /// with this boot's id, so this boot's shutdown keeps nothing of it. A reset
 /// that ends in a reboot, not a start in place (which empties the journal),
 /// would otherwise copy the old owner's lines back (Twelve's P2 on #5365).
-const KEPT_JOURNAL: &str = "lamp-journal";
+const KEPT_JOURNAL: &str = "pai-journal";
 /// The keep's mark, and where this boot's id is read.
 const FORGOTTEN_BOOT: &str = ".forgotten-boot";
 const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
@@ -696,9 +696,9 @@ impl std::fmt::Display for AgentStep {
 /// makes them again at every boot anyway): the apps' code (`/opt/pai/apps`, which a plan may not wipe: it is
 /// [`PROTECTED`]), the helper's marks, and the staged packages.
 pub const APPS_FOLDERS: [&str; 3] = [
-    "opt/lampOS/apps",
-    "var/lib/lampos-apps-state",
-    "var/lib/lampos-apps-staging",
+    "opt/pai/apps",
+    "var/lib/pai-apps-state",
+    "var/lib/pai-apps-staging",
 ];
 
 /// Where an app's own data is: systemd's dynamic user makes `/var/lib/private/paiapp-<name>` and a link to it,
@@ -1484,7 +1484,8 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
 pub const VOLATILE: [&str; 11] = [
-    "/run/pai-bus",
+    // Wipe the real tmpfiles directory. The product name is a symlink.
+    pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
     "/run/pai-photos",
     "/run/pai-attachments",
@@ -1886,10 +1887,10 @@ pub const STARTERS: [&str; 9] = [
 pub const WRITERS: [&str; 15] = [
     "pai-setup.service",
     "pai-setup-recover.service",
-    "lamp-setup-change@*.service",
-    "lamp-setup-keys@*.service",
-    "lamp-setup-wifi@*.service",
-    "lamp-skills-manage@*.service",
+    "pai-setup-change@*.service",
+    "pai-setup-keys@*.service",
+    "pai-setup-wifi@*.service",
+    "pai-skills-manage@*.service",
     "pai-apps-manage@*.service",
     "pai-app@*.service",
     "pai-app-net@*.service",

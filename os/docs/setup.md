@@ -110,7 +110,11 @@ Reset clears the shared Connect SDK `developer.conf` choice, its
 `/etc/systemd/system/pai-control.service.d/developer.pending` recovery
 record, and the obsolete `/etc/pai/kit` folder. See [developer kit lifecycle](developer-kit-product.md).
 
-From the units (lamp-4ace's and the product's) and the reset plans: memory `/var/lib/lampos-memory`, faces
+Reset stops the installed `pai-setup-*` and `pai-skills-manage@` writers
+and clears app packages and state under `/opt/pai/apps`,
+`/var/lib/pai-apps-state` and `/var/lib/pai-apps-staging`.
+
+From the units (lamp-4ace's and the product's) and the reset plans: memory `/var/lib/pai-memory`, faces
 `/var/lib/pai-eyes/people.json`, its exact interrupted-write siblings
 `people.json.new` and `people.json.repair.new` in the same directory, the
 faces from photos not yet confirmed (`people.json.from-photos`, and
@@ -477,7 +481,7 @@ pai-setup reset-now`). That unit, in this order:
    running (`reset::agent_manager_unit`), and `pai-setup.service`
    (`reset::stop_and_wait_keeping`). First it empties what a reboot
    emptied by being memory, `reset::VOLATILE`: every folder a part keeps in
-   `/run` past its stop, the tmpfiles' `/run/pai-bus` (the bus's latest
+   `/run` past its stop, the tmpfiles' `/run/lampos-bus` reached through `/run/pai-bus` (the bus's latest
    messages, which can say a person's name or words),
    `/run/pai-apps` (the apps' socket folder), `/run/pai-photos`,
    `/run/pai-attachments` (a photo or a text from the app for the voice,
