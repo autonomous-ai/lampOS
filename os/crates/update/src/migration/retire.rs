@@ -69,10 +69,9 @@ fn stages(root: &Path, sequence: Option<u64>) -> Result<Vec<PathBuf>, String> {
     Ok(result)
 }
 
-fn erase(path: &Path) -> Result<(), String> {
+fn erase(path: &Path, store: copy::Store) -> Result<(), String> {
     if !absent(path)? {
-        // Reject symlinks, hard links and special files even inside a stage.
-        copy::footprint(path)?;
+        store.capacity(path)?;
         let meta = fs::symlink_metadata(path).map_err(|_| BAD)?;
         if meta.is_dir() {
             fs::remove_dir_all(path)
@@ -97,7 +96,7 @@ pub(in crate::migration) fn withdrawn(root: &Path, sequence: u64) -> Result<(), 
         return Ok(());
     }
     for path in stages(root, Some(sequence))? {
-        erase(&path)?;
+        erase(&path, copy::Store::Withdrawn)?;
     }
     records::sync_folder(&root.join(BASE)).map_err(|_| BAD)?;
     stages(root, None)?;
@@ -128,7 +127,7 @@ fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), S
             return Err(BAD.into());
         }
         // A first interrupted receipt write precedes any copy.
-        erase(&temp)?;
+        erase(&temp, copy::Store::Strict)?;
         return Ok(());
     }
     let bytes = regular_file::read(&receipt, MAX_RECORD).map_err(|_| BAD)?;
@@ -181,7 +180,7 @@ fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), S
             {
                 return Err(BAD.into());
             }
-            erase(&path)?;
+            erase(&path, copy::store(old))?;
             cut()?;
         }
         if !private_stores::remaining_originals(root)?.is_empty() {
@@ -189,14 +188,14 @@ fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), S
         }
     }
     for path in staged {
-        erase(&path)?;
+        erase(&path, copy::Store::Withdrawn)?;
         cut()?;
     }
     records::sync_folder(&root.join(BASE)).map_err(|_| BAD)?;
     stages(root, None)?;
-    erase(&temp)?;
+    erase(&temp, copy::Store::Strict)?;
     cut()?;
-    erase(&receipt)
+    erase(&receipt, copy::Store::Strict)
 }
 
 #[cfg(test)]
@@ -251,6 +250,39 @@ mod tests {
         assert!(!root.join("var/lib/lampos-memory").exists());
         assert!(stages(&root, None).unwrap().is_empty());
         assert!(put_back(&root, 18).is_err());
+    }
+
+    #[test]
+    fn reset_handles_engine_links_even_after_the_slot_order_changes() {
+        let (_dir, root) = image();
+        let old = root.join("var/lib/lampos-codex");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("exec"), b"entry").unwrap();
+        std::os::unix::fs::symlink("exec", old.join("bin")).unwrap();
+        prepare(&root, 17, 0).unwrap();
+        put_back(&root, 17).unwrap();
+        fs::create_dir(root.join("var/lib/lampos-claude")).unwrap();
+        prepare(&root, 18, 0).unwrap();
+        commit(&root, 18).unwrap();
+        begin(&root, true);
+        run(&root, || Ok(())).unwrap();
+        assert!(!old.exists());
+        assert!(stages(&root, None).unwrap().is_empty());
+        assert_eq!(
+            fs::read(root.join("var/lib/pai-codex/bin")).unwrap(),
+            b"entry"
+        );
+    }
+
+    #[test]
+    fn retirement_refuses_a_link_into_another_slot() {
+        let (_dir, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        put_back(&root, 17).unwrap();
+        let stage = scratch(&root, 17);
+        std::os::unix::fs::symlink("../1", stage.join("0/link")).unwrap();
+        assert!(withdrawn(&root, 17).is_err());
+        assert!(stage.join("1").exists());
     }
 
     #[test]
