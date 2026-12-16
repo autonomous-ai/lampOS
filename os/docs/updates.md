@@ -4695,8 +4695,20 @@ wait between rounds. A held lock consumes no attempt. It can request
 independent offline recovery up to three times per service lifetime,
 at least 30 seconds apart. To reverse a kept gate switch, use the same executable with
 `migrate-back --release-sha256 HEX`. Before withdrawal, even on retry, the job checks that the updater service’s current process holds a live lock outside ordinary maintenance. If the job dies before restarting the daemon, the daemon detects the active receipt between rounds and replaces itself to enter recovery. It verifies the recorded signed
-envelope offline. A changed live store prevents withdrawal. Keep both
-copies and the barrier in that case. Never remove the receipt to retry.
+envelope offline. Never remove the receipt to retry.
+
+After commit, both health failure and an authorized reversal stop both
+generations before reading the current stores. If the live data changed,
+the job copies the current inventory to independent staging, including
+created stores and empty directories. It parks the retained roots, publishes
+the copies under the old names and checks both inventories, per-person
+memory, face and reminder proofs before reversing the units. Deleted data
+stays absent. Only the memory and face backups may have changed through
+selective forgetting. Interrupted copies restart from the pinned source.
+Interrupted replacements resume by inode and seal. An unreadable database,
+insufficient space or a changed source during replay keeps writers fenced.
+The job never substitutes an unverified backup. The offline comparison
+drill still requires an exact match to the original receipt.
 
 While the old product target is installed, the new updater can confirm
 itself and take a later signed updater. For older switch records without a

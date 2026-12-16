@@ -155,7 +155,7 @@ impl Job {
         if self.phase == Phase::Switch && transaction::restore_state(root, sequence).is_ok() {
             // A committed store must never be treated as an unfinished copy.
             // Stop writers and prove both sides before withdrawing anything.
-            graph.restore_verified(manager, settings)?;
+            graph.restore_inner(manager, settings, true)?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
             graph.cancel_partial_fence(manager)?;

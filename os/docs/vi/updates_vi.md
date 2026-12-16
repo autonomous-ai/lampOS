@@ -298,8 +298,19 @@ yêu cầu khôi phục ngoại tuyến tối đa ba lần trong mỗi phiên ch
 mỗi lần cách nhau ít nhất 30 giây.
 Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
 `migrate-back --release-sha256 HEX`. Trước khi thu hồi dữ liệu, kể cả khi thử lại, tác vụ kiểm tra tiến trình hiện tại của dịch vụ cập nhật đang giữ khóa và chưa chạy bảo trì thông thường. Nếu tác vụ dừng trước khi khởi động lại dịch vụ, dịch vụ phát hiện biên nhận giữa các vòng và tự chạy lại để vào chế độ khôi phục. Lệnh kiểm tra lại bản ghi đã ký
-ngoại tuyến. Nếu dữ liệu đang dùng đã thay đổi, giữ cả hai bản và hàng
-rào chặn ghi. Không xóa biên nhận để thử lại.
+ngoại tuyến. Không xóa biên nhận để thử lại.
+
+Sau khi chuyển, nếu kiểm tra sức khỏe thất bại hoặc có lệnh hoàn tác hợp lệ,
+tác vụ dừng cả hai nhóm dịch vụ trước khi đọc dữ liệu. Nếu dữ liệu đã đổi,
+tác vụ sao chép các kho hiện tại vào vùng tạm riêng, kể cả kho mới và thư
+mục rỗng. Tác vụ chuyển bản dự phòng sang một bên, đặt bản sao dưới tên cũ
+rồi đối chiếu hai danh mục, bộ nhớ, khuôn mặt và lời nhắc theo từng người
+trước khi đổi lại dịch vụ. Dữ liệu đã xóa vẫn vắng mặt. Chỉ bản dự phòng
+bộ nhớ và khuôn mặt được phép thay đổi khi quên một người. Nếu gián đoạn,
+tác vụ sao chép lại từ nguồn đã xác minh hoặc tiếp tục thay thế theo inode
+và mã kiểm tra. Nếu không đọc được cơ sở dữ liệu, thiếu chỗ hoặc nguồn
+thay đổi khi thử lại, tác vụ vẫn chặn ghi và không dùng bản dự phòng chưa
+xác minh. Bài kiểm tra ngoại tuyến vẫn đòi hỏi khớp biên nhận ban đầu.
 
 Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
 trình cập nhật mới hơn có chữ ký. Khi hồ sơ cũ thiếu số thứ tự, bản phát

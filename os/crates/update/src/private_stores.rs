@@ -167,7 +167,7 @@ impl Plan {
         Self::read(old_root, false, secret)
     }
 
-    fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
+    pub(crate) fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
         root_ok(root)?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
         let mut bytes = 0u64;

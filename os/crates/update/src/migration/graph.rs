@@ -456,6 +456,15 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
         before_release: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
+        self.restore_inner(manager, before_release, false)
+    }
+
+    pub(super) fn restore_inner(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+        copy_current: bool,
+    ) -> Result<(), String> {
         let root = &self.fence.root;
         let sequence = self.fence.sequence;
         let initial = match transaction::restore_state(root, sequence)? {
@@ -471,6 +480,9 @@ impl<'a> Graph<'a> {
             // A missing unit or an edited backup must not be repaired as a
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
+        }
+        if initial && copy_current {
+            transaction::reverse::run(root, sequence, self.needs_accounts(), |_| Ok(()))?;
         }
         transaction::authorize_restore(root, sequence, self.needs_accounts())?;
         self.replay(false, || Ok(()))?;
@@ -960,6 +972,41 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "local");
             assert!(!dir.join(".lampos-rename-fence").exists());
         }
+    }
+
+    #[test]
+    fn signed_job_carries_new_state_before_releasing_legacy_writers() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        let root = &job.fence.root;
+        let state = root.join("var/lib");
+        fs::write(state.join("pai-control/choice"), b"changed").unwrap();
+        fs::create_dir_all(root.join("opt/lampOS")).unwrap();
+        fs::create_dir_all(root.join("opt/pai/apps")).unwrap();
+        fs::write(root.join("opt/pai/apps/example"), b"installed").unwrap();
+        job.restore_inner(
+            &mut manager,
+            || {
+                job.fence.armed()?;
+                assert!(dir.join(VOICE).is_file());
+                assert_eq!(
+                    fs::read(state.join("lampos-control/choice")).unwrap(),
+                    b"changed"
+                );
+                assert_eq!(
+                    fs::read(root.join("opt/lampOS/apps/example")).unwrap(),
+                    b"installed"
+                );
+                assert!(!state.join("pai-control").exists());
+                Ok(())
+            },
+            true,
+        )
+        .unwrap();
+        job.restore_inner(&mut manager, || panic!(), true).unwrap();
+        assert!(job.fence.released().unwrap());
     }
 
     #[test]
