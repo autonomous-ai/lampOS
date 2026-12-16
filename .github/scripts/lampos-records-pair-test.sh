@@ -103,8 +103,8 @@ for change in '.files_url |= sub("/lampOS/"; "/other/")' '.commit=("0"*40)' '.se
   reject 'rehashed wrong decoded binding refused' 'manifest("6408")' "$TMP/mutated.json"
 done
 
-jq -n '[{reason:"compiler-artifact",target:{name:"release_pair_systemd",kind:["test"],src_path:"/scratch/checkout/lampOS/crates/records/tests/release_pair_systemd.rs"},profile:{test:true},
- executable:"/scratch/checkout/lampOS/target/debug/deps/release_pair_systemd-0123",filenames:["/scratch/checkout/lampOS/target/debug/deps/release_pair_systemd-0123"]},
+jq -n '[{reason:"compiler-artifact",target:{name:"release_pair_systemd",kind:["test"],src_path:"/scratch/checkout/os/crates/records/tests/release_pair_systemd.rs"},profile:{test:true},
+ executable:"/scratch/checkout/os/target/debug/deps/release_pair_systemd-0123",filenames:["/scratch/checkout/os/target/debug/deps/release_pair_systemd-0123"]},
  {reason:"build-finished",success:true}]' > "$TMP/cargo.json"
 accept 'current single successful Cargo test artifact' 'selected("/scratch/checkout")' "$TMP/cargo.json"
 for change in '.[1].success=false' '.[0].profile.test=false' '.[0].target.src_path="/other/test.rs"' '.[0].executable="/other/test"' '.[1]=.[0]' '.[0:1]' '[.[0],.[0],.[1]]'; do

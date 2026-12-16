@@ -6,8 +6,8 @@ on:
   pull_request:
     branches: ['lamp-voice', 'main']
     paths:
-      - 'lampOS/crates/actions/tests/release_pair*'
-      - 'lampOS/crates/actions/tests/release_pair/**'
+      - 'os/crates/actions/tests/release_pair*'
+      - 'os/crates/actions/tests/release_pair/**'
       - '.github/workflows/lampos-caps-state-pair.yml'
   workflow_dispatch:
 
@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: record the exact checkout and source before any fixture work
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         run: |
           set -euo pipefail
@@ -59,10 +59,10 @@ jobs:
           path: |
             /github/home/.cargo/registry
             /github/home/.cargo/git
-            lampOS/target
+            os/target
           key: lampos-caps-state-pair-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: fetch and verify the exact published artifacts
         shell: bash
@@ -89,7 +89,7 @@ jobs:
           find /tmp/pair-artifacts -type f -print0 | sort -z | xargs -0 sha256sum \
             > /tmp/pair-output/downloaded.sha256
       - name: execute the published writers and opposite readers
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         env:
           LAMP_COMPAT_OUTPUT: /tmp/pair-output
@@ -131,7 +131,7 @@ jobs:
           exit "$result"
       - name: verify source stayed unchanged even after a failed test
         if: always()
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         run: |
           set -euo pipefail

@@ -6,7 +6,7 @@ or GitHub-hosted ubuntu-22.04-arm, and rescue a job the Studio left stuck.
 The Studio builds and tests lamp-voice's pushes, the run whose artifact is
 signed and published, in about a third of GitHub-hosted's 25 minutes: one
 20-vCPU VM, fresh for each job, with no cache, as a signing candidate must be
-built (lampOS/docs/updates.md). Signing and publishing stay on GitHub-hosted,
+built (os/docs/updates.md). Signing and publishing stay on GitHub-hosted,
 so the key never reaches the Studio. A manual run on lamp-voice may use it too
 (no publication follows one). Pull requests, forks, other branches, the
 nightly full run and promotions never do.

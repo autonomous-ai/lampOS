@@ -10,8 +10,8 @@
 #   channel/          a signed channel folder (lampos-manifest.json and the build's files); optional:
 #                     without it the build is read from LAMPOS_CHANNEL_URL
 #   robots-lamp/      robots/lamp's rootfs/ and overrides/
-#   shipped.json      lampOS/deploy/image/shipped.json: which of those files are the image's for V2
-#   models.json       lampOS/deploy/product/models.json: the models install places, pinned
+#   shipped.json      os/deploy/image/shipped.json: which of those files are the image's for V2
+#   models.json       os/deploy/product/models.json: the models install places, pinned
 #   models/           those models' release files; optional, used only for what install cannot fetch
 
 set -euo pipefail

@@ -297,7 +297,7 @@ class Publisher:
     def release_binaries(self, original):
         # One classification, shared with the lamp-os packager. Read the actual
         # JSON fields, not the older package check's grep over comments/names.
-        path = self.source / "lampOS/deploy/package-binaries.json"
+        path = self.source / "os/deploy/package-binaries.json"
         require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 256 * 1024, "missing or unsafe package classification")
         classification = decode_json(path.read_bytes())
         groups = {"core", "optional", "provisioning", "development"}
@@ -378,12 +378,12 @@ class Publisher:
         tag = f"{HEAD}-{self.sequence}"
         url = f"https://github.com/{REPO}/releases/download/{tag}/"
         self.command(
-            self.updater, "manifest", "--binaries", stage, "--deploy", self.source / "lampOS/deploy",
-            "--skills", self.source / "lampOS/skills", "--channel", CHANNEL, "--sequence", str(self.sequence),
+            self.updater, "manifest", "--binaries", stage, "--deploy", self.source / "os/deploy",
+            "--skills", self.source / "os/skills", "--channel", CHANNEL, "--sequence", str(self.sequence),
             "--commit", self.sha, "--files-url", url,
-            # The product's pinned models (lampOS/docs/updates.md): a lamp fetches
+            # The product's pinned models (os/docs/updates.md): a lamp fetches
             # them only where LAMP_UPDATE_MODELS=on.
-            "--models", self.source / "lampOS/deploy/product/models.json",
+            "--models", self.source / "os/deploy/product/models.json",
         )
         key = self.work / "signing.key"
         try:

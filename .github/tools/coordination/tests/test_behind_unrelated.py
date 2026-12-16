@@ -9,19 +9,19 @@ MWG = os.path.join(HERE, "merge-when-green.sh")
 WORKFLOW = """on:
   pull_request:
     paths:
-      - 'lampOS/**'
-      - '!lampOS/docs/**/*.md'
-      - '!lampOS/builders/**'
-      - 'lampOS/docs/memory.md'
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/builders/**'
+      - 'os/docs/memory.md'
 """
 # lampos-sdk.yml's paths as on lamp-voice: the SDK docs it takes are inputs too (Thirteen's P3 on #5289).
 SDK_WORKFLOW = """on:
   pull_request:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/sdk/**'
-      - 'lampOS/docs/control*'
-      - 'lampOS/docs/skill-format*'
+      - 'os/sdk/**'
+      - 'os/docs/control*'
+      - 'os/docs/skill-format*'
       - '.github/workflows/lampos-sdk.yml'
   push:
     branches: [lamp-voice]
@@ -39,7 +39,7 @@ esac
 """
 CHECKS = ('{"statusCheckRollup":[{"__typename":"CheckRun","name":"build and test","status":"COMPLETED","conclusion":"SUCCESS"},'
           '{"__typename":"CheckRun","name":"clippy","status":"COMPLETED","conclusion":"SUCCESS"}]}')
-TRAIN_FILE = "lampOS/sdk/js/README.md"
+TRAIN_FILE = "os/sdk/js/README.md"
 
 
 def run(args, cwd, env=None, check=True):
@@ -85,8 +85,8 @@ class Repo(unittest.TestCase):
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
         self.git("remote", "add", "origin", self.origin)
-        for f, body in [("lampOS/crates/x/src/lib.rs", "x\n"), ("Cargo.lock", "x\n"), ("lampOS/docs/memory.md", "x\n"),
-                        ("lampOS/docs/other.md", "x\n"), (".github/workflows/lampos-arm64.yml", WORKFLOW),
+        for f, body in [("os/crates/x/src/lib.rs", "x\n"), ("Cargo.lock", "x\n"), ("os/docs/memory.md", "x\n"),
+                        ("os/docs/other.md", "x\n"), (".github/workflows/lampos-arm64.yml", WORKFLOW),
                         (".github/workflows/lampos-sdk.yml", SDK_WORKFLOW),
                         (TRAIN_FILE, "x\n"), ("robots/lamp/hardware/test/tools/factory-run.sh", "x\n")]:
             self.write(f, body)
@@ -152,8 +152,8 @@ class Decision(Repo):
         self.assertTrue(r.stdout.startswith("merge as is: gained 1 files"), r.stdout)
 
     def test_a_skipped_doc_and_a_builder_log_merge_as_is(self):
-        self.gain("lampOS/docs/other.md", push=False)
-        self.gain("lampOS/builders/twelve/log.md", push=False)
+        self.gain("os/docs/other.md", push=False)
+        self.gain("os/builders/twelve/log.md", push=False)
         r = self.behind()
         self.assertEqual(r.returncode, 0, r.stdout)
 
@@ -165,10 +165,10 @@ class Decision(Repo):
         self.assertIn("also in the train: " + TRAIN_FILE, r.stdout)
 
     def test_a_gained_crate_file_rebuilds(self):
-        self.gain("lampOS/crates/x/src/lib.rs", push=False)
+        self.gain("os/crates/x/src/lib.rs", push=False)
         r = self.behind()
         self.assertEqual(r.returncode, 1)
-        self.assertIn("lampOS/crates/x/src/lib.rs (crates)", r.stdout)
+        self.assertIn("os/crates/x/src/lib.rs (crates)", r.stdout)
 
     def test_cargo_lock_rebuilds(self):
         self.gain("Cargo.lock", push=False)
@@ -187,20 +187,20 @@ class Decision(Repo):
         self.assertIn("(workflows)", r.stdout)
 
     def test_a_doc_the_arm64_run_reads_rebuilds(self):
-        self.gain("lampOS/docs/memory.md", push=False)
+        self.gain("os/docs/memory.md", push=False)
         r = self.behind()
         self.assertEqual(r.returncode, 1)
         self.assertIn("a doc the ARM64 run reads", r.stdout)
 
     def test_a_doc_the_sdk_check_reads_rebuilds(self):
-        # Thirteen's P3 on #5289: lampos-sdk.yml takes lampOS/docs/control* and skill-format*, Markdown included.
-        for f in ("lampOS/docs/controls.md", "lampOS/docs/skill-format.md"):
+        # Thirteen's P3 on #5289: lampos-sdk.yml takes os/docs/control* and skill-format*, Markdown included.
+        for f in ("os/docs/controls.md", "os/docs/skill-format.md"):
             r = self.behind(self.gain(f, push=False))
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn(f + " (a doc the SDK check reads)", r.stdout)
 
     def test_another_arm64_input_rebuilds(self):
-        self.gain("lampOS/deploy/product/settings/records.json", push=False)
+        self.gain("os/deploy/product/settings/records.json", push=False)
         self.assertEqual(self.behind().returncode, 1)
 
     def test_not_behind_rebuilds(self):
@@ -260,7 +260,7 @@ class MergeWhenGreen(Repo):
     def test_dry_replays_a_past_lamp_voice(self):
         # LV_AT stands in for lamp-voice's tip: here lamp-voice has since gained a crate file, but the past tip didn't.
         past = self.gain("robots/lamp/hardware/test/tools/factory-run.sh")
-        self.gain("lampOS/crates/x/src/lib.rs")
+        self.gain("os/crates/x/src/lib.rs")
         r = self.mwg("--behind-unrelated", env=dict(self.env, DRY="1", LV_AT=past))
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("dry: merge as is", r.stdout)
