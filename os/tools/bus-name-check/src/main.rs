@@ -1450,8 +1450,10 @@ fn run(root: &Path, inventory: bool) -> Result<bool, Box<dyn std::error::Error>>
         {
             pieces.pop();
         }
+        // pai-env already carries the package prefix in its directory name.
+        let krate = krate.strip_prefix("pai_").unwrap_or(&krate);
         constants.module = format!(
-            "lamp_{krate}{}",
+            "pai_{krate}{}",
             if pieces.is_empty() {
                 String::new()
             } else {
