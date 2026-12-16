@@ -37,6 +37,9 @@ C=/etc/lampOS/controls; SD=/etc/systemd/system; BOOT_ENV=/boot/orangepiEnv.txt
 CTL_HOLD=/run/systemd/system/lamp-controls.service.d/zz-factory-hat-v2.conf   # factory-run.sh's
 OWN="lamp-amp-auto lamp-dev-privacy lamp-hatv2-reset"   # holders of v2's lines, held off in a factory run
 LAMP_VOLUME=${LAMP_VOLUME:-70}
+# factory-run.sh puts an aplay of its own first on PATH, with its own device_speaker: through it the check below opened
+# that one, not /etc/asound.conf, and the lamp volume's control was never made on a new lamp (lamp-7873, 16 Dec).
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
 V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
 DEV_DROPIN=$SD/lamp-controls.service.d/zz-hatv2-dev.conf
