@@ -752,10 +752,22 @@ on Linux only one sealed so: the sender can change nothing after the send.
   a stream's write and read were. Off Linux an unlinked temporary file
   stands in, with no seals (development only).
 
-Measured on the Mac (an M-series MacBook Pro, release build, `cargo test -p
-pai-bus --release -- --ignored a_looks_round_trip --nocapture`, 2,000 asks of
-245,760 bytes answered with 53,760 at once): see the numbers in the pull
-request that added it (#10152's npu.sock step).
+Measured with `cargo test -p pai-bus --release --lib -- --ignored
+a_looks_round_trip --nocapture` (2,000 asks of 245,760 bytes, each answered
+at once with 53,760; 16 Dec, #11188):
+
+| | Linux (x86, a shared build box) | Mac (M-series, development) |
+|---|---|---|
+| a stream per ask, as faces.sock | p50 0.164 ms, p95 0.238 ms | p50 0.376 ms, p95 2.054 ms |
+| a private call, both attached | p50 0.428 ms, p95 0.592 ms | p50 7.025 ms, p95 27.4 ms |
+| the call alone, nothing attached | p50 0.106 ms, p95 0.119 ms | p50 0.196 ms, p95 0.284 ms |
+| the two files alone, made, sealed, read | p50 0.160 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
+
+On Linux a look's transport costs about a quarter of a millisecond more than
+a stream, nearly all of it the two memory files. A Mac number says nothing
+about a lamp: its temporary files and its descriptor passing are far slower
+than a memory file. The NPU's own bench, with pai-npu's answer behind each
+transport, is in [npu.md](npu.md).
 
 ### Moving from sockets
 
