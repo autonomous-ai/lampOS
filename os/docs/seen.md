@@ -206,7 +206,7 @@ lamp also says once when the opt-in is turned off.
   message is the camera going on, not a close. The eyes' private frame
   link that served pai-seen before #10152 is gone, with `pai-seen`'s
   `--frames-socket`, `--own-boot`, `--controller-boot` and
-  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)).
+  `--frame-link-file` ([eyes.md](eyes.md#the-cameras-frame-link-for-pai-seen-removed)).
 - **The frames** (`frames.rs`). These keep the camera's rules, as
   `camera/image` gives them:
   - one request at a time, only while the gate is open in that same step;
@@ -1204,7 +1204,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
 - **No frame link** since #10152: the unit reads `camera/image` (above)
   and its `ExecStartPre=` is `pai-seen visits --folder /run/pai-seen`
   (`visits::keep`), which keeps the eyes' visits file below. The eyes'
-  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen-removed)),
+  frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-pai-seen-removed)),
   and so are `pai-seen frame-link`, its boots file
   (`/run/pai-seen/frame-link.env`) and `serve --frame-link-file`: a
   unit from before #10393 no longer starts `pai-seen`, and an update

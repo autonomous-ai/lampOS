@@ -8099,7 +8099,7 @@ used only to say it.
 - **Asked about any of them** (`tasks_now`, off unless `PAI_TASKS_NOW=on`,
   #4342): "how's it going?", "what is Claude doing?" or "did the poem one
   finish?" answered for every recent piece of work, not only the latest
-  (["Every piece of work now"](#every-piece-of-work-now-4342-off-unless-lamp_tasks_nowon)).
+  (["Every piece of work now"](#every-piece-of-work-now-4342-off-unless-pai_tasks_nowon)).
 - **Progress** is #732: `show` is empty while an agent works (measured
   2026-10-15, 00:05), so the progress signal is `ps --machine`, put on the
   bus as typed state, with Jev deciding whether a step is worth telling
@@ -8501,7 +8501,7 @@ unless `PAI_SERVICE_RECORDS_TASKS=on`. Beside `PAI_SERVICE_RECORDS`, on
 the second route only, work handed over
 on the lamp owner's heard yes is kept in their Days memory as one linked
 record, through the voice's linked outbox
-([memory-days.md](memory-days.md#the-voices-linked-outbox-slice-2-under-lamp_service_records))
+([memory-days.md](memory-days.md#the-voices-linked-outbox-slice-2-under-pai_service_records))
 (`pai-voice` `service_records::task_rows`):
 
 - **Whose.** The person whose yes started it, as the services find the
@@ -9952,7 +9952,7 @@ reviewer's P3 1).
 
 A skill is made by the lamp's own model, never handed to a computer's agent
 (the first builder, 3 Nov, on the Queue;
-[skills.md](skills.md#made-by-voice-1685-lamp_make_skillon-on-in-the-product)).
+[skills.md](skills.md#made-by-voice-1685-pai_make_skillon-on-in-the-product)).
 The tasks part declares no `make_skill` or `put_on_made_skill`, and the
 worker's `--tasks-make-skill` flag is gone: `PAI_MAKE_SKILL=on` alone gives
 the voice its own function, `make_skill` (`put_on_made_skill` is gone since
