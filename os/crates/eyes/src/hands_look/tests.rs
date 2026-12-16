@@ -315,13 +315,18 @@ fn a_hand_is_wanted_only_when_lamp_control_says_so() {
         HandsWanted::WRITERS,
         &[pai_bus::Writer::new("pai-control.service", "pai")]
     );
-    let folder = std::env::temp_dir().join(format!("hands-wanted-{}", std::process::id()));
+    // Short names: a subscriber's socket path, under the bus's root, must fit a
+    // Unix socket's 103 bytes even under a long TMPDIR with a 7-digit pid.
+    let folder = std::env::temp_dir().join(format!("hw-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     // Another part in the bus's group, with pai-control's own words: refused,
     // never read, and the eyes look for no hand.
-    for (unit, uid) in [("pai-skills.service", 990), ("pai-control.service", 0)] {
-        let (mut look, mut other) = wanted_from(unit, uid, &folder.join(unit));
+    for (short, unit, uid) in [
+        ("s", "pai-skills.service", 990),
+        ("r", "pai-control.service", 0),
+    ] {
+        let (mut look, mut other) = wanted_from(unit, uid, &folder.join(short));
         other
             .publish_json(1, &HandsWanted { wanted: true })
             .unwrap();
@@ -337,8 +342,7 @@ fn a_hand_is_wanted_only_when_lamp_control_says_so() {
     }
     // pai-control's service as lampos, where that user exists: taken.
     if let Some(uid) = pai_bus::caller::uid_named("pai") {
-        let (mut look, mut control) =
-            wanted_from("pai-control.service", uid, &folder.join("control"));
+        let (mut look, mut control) = wanted_from("pai-control.service", uid, &folder.join("c"));
         control
             .publish_json(1, &HandsWanted { wanted: true })
             .unwrap();
