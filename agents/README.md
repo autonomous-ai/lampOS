@@ -1,40 +1,47 @@
 # Agents
 
-Ask a robot to compare two train routes. Its quick mind can ask which day you
-want to travel and keep talking while an agent does the longer work. When the
-agent has a question or a result, the robot tells you.
+Ask a robot to compare two train routes. Its quick mind can ask when you
+want to travel and keep talking with you. An agent does the longer work
+in the background. The [task engine](../os/crates/tasks/src/engine.rs)
+follows the work so the robot can [report back](../os/crates/voice/src/task_news.rs)
+with a question, an answer or a failure.
 
-These are the four agents the robot software can run locally. Which ones you
-can choose depends on the build and what is installed.
+## Agents that run on the robot
 
-| Agent | Name in `robot.toml` | How it gets there | How it works |
-| --- | --- | --- | --- |
-| [Claude Code](claude-code/) | `claude` | Install from the app | One Claude process per turn |
-| [Codex](codex/) | `codex` | Install from the app | One Codex process per turn |
-| [OpenClaw](openclaw/) | `openclaw` | Installed with Harness enabled | A kept session over WebSocket |
-| [Hermes](hermes/) | `hermes` | Installed with Harness enabled | A kept session over the Runs API |
+These agents use the robot's [local model forwarder](../os/crates/cloud/src/hermes_llm.rs).
+It keeps the upstream key and gives each agent a local token. You don't
+need a separate model-provider login for these installs. Linking a computer
+uses [Harness sign-in](../os/crates/tasks/src/sign_in.rs) separately.
 
-## Choose an agent
+| Agent | How it gets onto the robot | How it signs in |
+| --- | --- | --- |
+| [Claude Code](../os/crates/update/src/claude_install.rs) | Tap Install in the app. | The launcher passes the token to Claude Code for the Messages API. |
+| [Codex](../os/crates/update/src/codex_install.rs) | Tap Install in the app. | Codex reads the token from its environment for the Responses API. |
+| OpenClaw | The [updater](../os/crates/update/src/openclaw_install.rs) installs it when Harness is enabled. | The [gateway](../os/crates/tasks/src/openclaw_config.rs) reads the token from its environment for chat requests. |
+| Hermes | The [updater](../os/crates/update/src/hermes_install.rs) installs it when Harness is enabled. | The [Hermes provider](../os/crates/tasks/src/hermes_config.rs) uses the token for chat requests. |
 
-Choose the default in the app. If you build a [robot](../robots/), you can
-give it a preference in its `robot.toml`.
+## Bring your own agent
 
-```toml
-[agent]
-default = "hermes"
-```
+An agent ships in the signed robot build. Implement [`AgentSession`](../os/crates/agent-gateway/src/lib.rs)
+and connect it to [`pai-tasks`](../os/crates/tasks/src/direct.rs). Check
+readiness before accepting work. Return a run ID when the agent accepts a
+task, follow its progress, and report how it ended. A wait can time out
+while the agent is still working. Keep track of that run so a retry
+doesn't start the task twice. Support stopping a run and starting a fresh
+conversation.
 
-Among available agents, [pai-tasks](../os/crates/tasks/src/runtime.rs)
-tries the owner's choice first, then the robot's preference, then the build's
-order. This setting alone installs nothing. A task sent to a paired computer
-uses that computer's own agents.
+- **One command per task.** Reuse the [process session](../os/crates/agent-gateway/src/process.rs).
+  Follow [Codex](../os/crates/agent-gateway/src/codex.rs) or
+  [Claude Code](../os/crates/agent-gateway/src/claude.rs) to turn the
+  program's output into progress and a final result. Test the reader with
+  [recorded output](../os/crates/agent-gateway/tests/fixtures/) from both
+  a successful turn and a failed one.
+- **An agent with its own server.** Follow [OpenClaw](../os/crates/agent-gateway/src/openclaw.rs)
+  for a WebSocket connection or [Hermes](../os/crates/agent-gateway/src/hermes.rs)
+  for an HTTP API. Test [reconnection](../os/crates/agent-gateway/src/openclaw/tests.rs)
+  and [cancellation](../os/crates/agent-gateway/src/hermes/tests.rs).
 
-## Follow a task
-
-The robot asks for confirmation when the task needs it. `pai-tasks` records
-the task before sending it and follows the run by ID. The agent can accept
-the work before it has an answer. [Voice](../os/crates/voice/src/task_news.rs)
-reports what happened, including a failure, when there is a good moment
-to speak. The agent pages describe the direct path on the robot.
-
-[Bring your own agent](_template/) to add a different engine.
+Put the installer in [`os/crates/update/src`](../os/crates/update/src/).
+Use the [app installer](../os/crates/update/src/tap_install.rs) for a command
+or the [gateway keeper](../os/crates/update/src/gateway_keeper.rs) to manage
+a server. Define how the agent signs in and which files and tools it can use.
