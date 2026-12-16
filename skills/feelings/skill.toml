@@ -114,16 +114,18 @@ on = "glad"
 body = { move = "glad-lift" }
 light = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "12s", pattern = { kind = "breathe", period = "6s" } }
 
-# Lively: a smaller lift (90 counts), quicker (about 2.5 s), and a quicker
-# breath for 8 s.
+# Lively: a quick double bob of the head (90 counts up, down to about 28, up
+# again to 86; 2.6 s), so it does not read as Glad's one slow lift, and a
+# quicker breath for 8 s.
 [[do]]
 on = "lively"
 body = { move = "perk" }
 light = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "8s", pattern = { kind = "breathe", period = "4s" } }
 
-# Low: a slow, small lowering of the head (40 counts: less than Stuffy air's
-# sleepy droop, the first builder's 3), eased back slowly to 25 counts above
-# rest for one frame and then to rest (7.2 s), so the lift back leads the servo
+# Low: a slow lowering of the head (60 counts: less than Stuffy air's sleepy
+# droop, the first builder's 3), tilted (30 counts of roll) and turned aside
+# (40 counts of yaw) as a person looks away, eased back slowly to 25 counts
+# above rest for a moment and then to rest (8.1 s), so the lift back leads the servo
 # instead of stalling short and snapping up (#3691), and warmer and one level
 # dimmer, steady, for 20 s. The overshoot stays because on 06c1 the head only
 # began to lift once its goal led it by about 47 counts, and a return straight

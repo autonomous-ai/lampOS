@@ -93,7 +93,7 @@ def main():
     total = 0
     for node in scene.graph.nodes_geometry:
         T, gname = scene.graph[node]; g = scene.geometry[gname].copy(); g.apply_transform(T)
-        prefix = re.match(r"^(\d+_[a-z_]+?)(?:_[0-9a-f]{6})?$", node)
+        prefix = re.match(r"^(\d+_[a-z_]+?)(?:_[0-9a-f]{6}|_\d+)?$", node)
         key = prefix.group(1) if prefix else node
         if key == "6_wire" and not a.keep_wire: continue   # a static CAD cable: with the arm moving it hangs in the air, so it is left out unless asked
         if key == "0_base" or key == "6_wire": link = "base"
