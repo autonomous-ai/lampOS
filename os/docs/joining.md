@@ -63,7 +63,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    run tests, never two at once.** Other teams run their own lamps their own
    way; the lock below works on any lamp. Take the lamp's lock before a run and release it after:
    `lamp-test-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
-   `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
+   `/run/pai-test-lock` on the lamp itself, so agents on every Mac share
    it). If it's BUSY, wait for it, and the next test in the order on the
    goal's issue starts the moment it's free. Tests run 24/7, with people
    around. Never undo a person's mute, never reboot the lamp, never restart
@@ -289,8 +289,8 @@ Only for a builder whose role file names a lamp.
   deleted.
 - **Before a test that leans on the product's switches,** see how far the
   lamp has drifted from them: `tools/switch-drift.sh <lamp>` (read-only)
-  compares the running lamp-voice's `LAMP_*` environment with the
-  `Environment=` lines of `deploy/product/lamp-voice.service` at the lamp's
+  compares the running pai-voice's `PAI_*` environment with the
+  `Environment=` lines of `deploy/product/pai-voice.service` at the lamp's
   own build (the updater's `installed.commit`), or with another lamp
   (`--against <lamp2>`), and lists the switches missing, extra and
   different. A value is printed only when it has a switch's shape (`on`,
@@ -304,10 +304,10 @@ Only for a builder whose role file names a lamp.
 - **One program on `/dev/ttyACM0` at a time**: the servo bus has one
   writer. Stop the body (or the old runtime's `hal`) before any script
   reads the servos.
-- **Installing.** A binary goes under `/opt/lampOS/<part>/<sha256>/`, the
+- **Installing.** A binary goes under `/opt/pai/<part>/<sha256>/`, the
   directory named by the binary's SHA-256. The units come from
   `deploy/<lamp>/` and name that directory in `ExecStart`. The lamp runs
-  as one service, `lamp-os`, the keeper, which brings up `lampos.target`
+  as one service, `lamp-os`, the keeper, which brings up `pai.target`
   ([keeper.md](keeper.md), "One service for the lamp").
   [lamp-52e6's README](../deploy/lamp-52e6/README.md) shows a lamp set up
   this way and how to go back to the old runtime.
@@ -848,7 +848,7 @@ the lamp.
   interleave. `acquire` waits while another holds it; `release` and
   `renew` act only on a lock whose holder and session equal yours exactly.
   A lamp that cannot be reached is exit 3, never "free" or "released". A
-  jump host goes in `LAMP_SSH_OPTS` (`-J <host>`).
+  jump host goes in `PAI_SSH_OPTS` (`-J <host>`).
 - **It is a lease.** The holder renews it every **5 minutes** while it uses
   the lamp (`renew`). A lock not renewed for **10 minutes** has expired:
   `status` says so, and the next take replaces it. The take first appends
@@ -935,7 +935,7 @@ shows, and the lead's agent checks:
 A kit is right the first time: 30 minutes of lamp time is a guide, not a
 cap. Reusable pieces and the traps already met are in `~/lamp-rows/KITS.md`
 on the lead's Mac. Camera conditions are judged from the lamp's own eyes (the
-journal's "a face in N"; `camera/image`'s frame, `/run/lampos-eyes-image/camera.jpg`, viewed locally, never posted), never from
+journal's "a face in N"; `camera/image`'s frame, `/run/pai-eyes-image/camera.jpg`, viewed locally, never posted), never from
 the Mac's camera, which sees behind the lamp.
 A kit with audio or images publishes its generated media with
 `os/tools/test-assets.sh` and fetches it by manifest and sha256, never
@@ -1245,7 +1245,7 @@ rows are the table at the top of the script; `--dry` prints them, and
 ## The voice to build and test with (the owner, 19 Oct 2026)
 
 Every builder builds and tests the voice on the second route
-(`LAMP_VOICE_ROUTE=second`, [second-voice.md](second-voice.md)): Deepgram
+(`PAI_VOICE_ROUTE=second`, [second-voice.md](second-voice.md)): Deepgram
 for speech to text, DeepSeek for chat and search, and ElevenLabs
 (`eleven_v4_turbo`) as the lamp's one voice. Gemini Live costs too much for a
 lamp people talk to all day.
@@ -1257,7 +1257,7 @@ lamp people talk to all day.
   on #1712, the issue where the flow is built.
 - **A suite, tool or script that starts a Live session** is named on the
   Queue (#6811), and it is moved to the second route.
-- **Live stays a setting** (`LAMP_VOICE_ROUTE=gemini`) for a lamp that is
+- **Live stays a setting** (`PAI_VOICE_ROUTE=gemini`) for a lamp that is
   set up with it, not the lamp to build against.
 
 ## Facts every lamp builder needs
@@ -1276,7 +1276,7 @@ numbers, not in kind.
 - **The servo gains held** are the old runtime's: P 16/16/32/16/32, D 32,
   I 10 on servos 3 and 5.
 - **The servos' own protection** is 80% load for 2 s, then 20% force.
-- **`systemctl stop lamp-body` folds the lamp first.** A body that is
+- **`systemctl stop pai-body` folds the lamp first.** A body that is
   killed leaves the lamp where it is, with torque as it was.
 - **The servo port appears about 14 s after power.** `lamp-os` starts about
   11 s after the kernel.
@@ -1319,7 +1319,7 @@ kept by `hw-first` ([team/builders/hw-first.md](../../team/builders/hw-first.md)
   fixtures and stop conditions, and the shipment gate. A changed limit is a
   versioned decision.
 - **The suite and the record:** the coverage matrix, its file
-  (`os/crates/station/production/matrix-v<N>.toml`), the station tool `lamp-station` and the
+  (`os/crates/station/production/matrix-v<N>.toml`), the station tool `pai-station` and the
   record each run leaves are in [production-testing.md](production-testing.md).
 
 ## What was not shown, and open questions

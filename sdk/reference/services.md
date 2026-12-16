@@ -13,20 +13,20 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 | Service | What it does | Socket |
 |---|---|---|
-| [`voice/say`](#topic-voice-say) | Say something. | `/run/lampos-say/say.sock` |
-| [`body/mood`](#topic-body-mood) | Ask the body for a gesture, a mood or a move, as one datagram. | `/run/lampos-body/mood.sock` |
-| [`body/gaze`](#topic-body-gaze) | Tell the body where a face is, as the eyes do: the body looks there while it may. | `/run/lampos-body/gaze.sock` |
-| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. | `/run/lampos-actions` |
-| [`actions/tools`](#topic-actions-tools) | The executive's functions now, from its `tools.json`. | `/run/lampos-actions` |
-| [`skills/call`](#topic-skills-call) | Call an installed skill's tool, as the voice does. | `/run/lampos-skills` |
-| [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/lampos-skills` |
-| [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/lampos-schedule/call.sock` |
-| [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/lampos-memory/memory.sock` |
-| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | `/run/lampos-eyes/who.sock` |
-| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… | `/run/lampos-tasks/request.sock` |
-| [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/lampos-tasks/think.sock` |
-| [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`sdk/bridge/src/slow.rs`). | the bridge |
-| [`robot/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
+| [`voice/say`](#topic-voice-say) | Say something. | `/run/pai-say/say.sock` |
+| [`body/mood`](#topic-body-mood) | Ask the body for a gesture, a mood or a move, as one datagram. | `/run/pai-body/mood.sock` |
+| [`body/gaze`](#topic-body-gaze) | Tell the body where a face is, as the eyes do: the body looks there while it may. | `/run/pai-body/gaze.sock` |
+| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. | `/run/pai-actions` |
+| [`actions/tools`](#topic-actions-tools) | The executive's functions now, from its `tools.json`. | `/run/pai-actions` |
+| [`skills/call`](#topic-skills-call) | Call an installed skill's tool, as the voice does. | `/run/pai-skills` |
+| [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/pai-skills` |
+| [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/pai-schedule/call.sock` |
+| [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/pai-memory/memory.sock` |
+| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | `/run/pai-eyes/who.sock` |
+| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… | `/run/pai-tasks/request.sock` |
+| [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/pai-tasks/think.sock` |
+| [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). | the bridge |
+| [`robot/socket`](#topic-robot-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
 | [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files replace an earlier version whole. | the bridge |
 | [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished; an already running one keeps running. | the bridge |
 | [`apps/stop`](#topic-apps-stop) | Stop a program's process group: SIGTERM, then SIGKILL if it remains after 2 s. | the bridge |
@@ -35,7 +35,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 | [`apps/logs`](#topic-apps-logs) | Up to a program's last 200 log records, including bridge notes; `apps/<name>/log` gives them as they come. | the bridge |
 | [`skills/check`](#topic-skills-check) | Check a skill folder, installing nothing. | the bridge |
 | [`skills/push`](#topic-skills-push) | Put a skill folder on the lamp, as a skill pushed from the developer kit. | the bridge |
-| [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. | the bridge |
+| [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. | the bridge |
 | [`skills/remove`](#topic-skills-remove) | Take a skill the developer kit pushed off the lamp. | the bridge |
 
 <a id="topic-voice-say"></a>
@@ -44,7 +44,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.
 
-Socket: `/run/lampos-say/say.sock`
+Socket: `/run/pai-say/say.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -71,7 +71,7 @@ pai.call("voice/say", {"text": "Hello", "priority": 9})
 
 Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions.
 
-Socket: `/run/lampos-body/mood.sock`
+Socket: `/run/pai-body/mood.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -93,7 +93,7 @@ pai.call("body/mood", {"gesture": "nod"})
 
 Tell the body where a face is, as the eyes do: the body looks there while it may.
 
-Socket: `/run/lampos-body/gaze.sock`
+Socket: `/run/pai-body/gaze.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -112,14 +112,14 @@ pai.call("body/gaze", {"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}
 
 Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.
 
-Socket: `/run/lampos-actions` (with `call.sock` and `tools.json` in it)
+Socket: `/run/pai-actions` (with `call.sock` and `tools.json` in it)
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `name` | string | The function's name. |
 | `args` | object | Its arguments, as its `parameters` say; `{}` unless given. |
 
-Response: The executive's own answer, commonly `{"ok":true,"result":{"result":…}}` or `{"ok":false,"error":"…"}`. Some functions have their own fields, such as `{"ok":true,"level":…}` for volume. With `LAMP_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.
+Response: The executive's own answer, commonly `{"ok":true,"result":{"result":…}}` or `{"ok":false,"error":"…"}`. Some functions have their own fields, such as `{"ok":true,"level":…}` for volume. With `PAI_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.
 
 ```python
 pai.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}})
@@ -132,7 +132,7 @@ pai.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}})
 
 The executive's functions now, from its `tools.json`.
 
-Socket: `/run/lampos-actions` (with `call.sock` and `tools.json` in it)
+Socket: `/run/pai-actions` (with `call.sock` and `tools.json` in it)
 
 Request: `{}` (nothing).
 
@@ -149,7 +149,7 @@ pai.call("actions/tools", {})
 
 Call an installed skill's tool, as the voice does. `skills/tools` lists them.
 
-Socket: `/run/lampos-skills` (with `call.sock` and `tools.json` in it)
+Socket: `/run/pai-skills` (with `call.sock` and `tools.json` in it)
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -169,7 +169,7 @@ pai.call("skills/call", {"name": "dance", "args": {"style": "calm"}})
 
 The installed skills' tools now, from their `tools.json`.
 
-Socket: `/run/lampos-skills` (with `call.sock` and `tools.json` in it)
+Socket: `/run/pai-skills` (with `call.sock` and `tools.json` in it)
 
 Request: `{}` (nothing).
 
@@ -186,7 +186,7 @@ pai.call("skills/tools", {})
 
 Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.
 
-Socket: `/run/lampos-schedule/call.sock`
+Socket: `/run/pai-schedule/call.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -206,7 +206,7 @@ pai.call("schedule/call", {"op": "status"})
 
 Not open to the kit yet: memory's socket is its own user's alone. The call fails, saying so.
 
-Socket: `/run/lampos-memory/memory.sock`
+Socket: `/run/pai-memory/memory.sock`
 
 Request: `{}` (nothing).
 
@@ -223,7 +223,7 @@ pai.call("memory/call", {"op": "status"})
 
 Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.
 
-Socket: `/run/lampos-eyes/who.sock`
+Socket: `/run/pai-eyes/who.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -245,7 +245,7 @@ pai.call("eyes/who", {"forget": "<a name>"})
 
 Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_list`, and `prepare`, `cancel`, `observe` with a guard. This socket cannot `confirm` prepared work; use `think/slow` to submit a developer job.
 
-Socket: `/run/lampos-tasks/request.sock`
+Socket: `/run/pai-tasks/request.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -265,7 +265,7 @@ pai.call("tasks/call", {"op": "targets"})
 
 Ask the voice's chat model one question, with the lamp's credential added on the lamp. By default the model answers as the lamp, using its shared character text and owner-set name, without live-turn function, camera, hand-over or care instructions; it can answer in words but cannot act here. System messages are ordered: lamp persona, caller's `system`, then the user's `prompt`. DeepSeek routes disable thinking. The cloud forwarder shares the agent's limit (4 concurrent calls, 60 per minute), so fast can return `backend_error` while slow runs. Latency depends on the model and load; the model call has an 8 s deadline. This service returns text; the library's `say=True` option is a separate speech request, not a field here.
 
-Socket: `/run/lampos-tasks/think.sock`
+Socket: `/run/pai-tasks/think.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -286,7 +286,7 @@ pai.call("think/fast", {"prompt": "Return one colour name", "system": "Answer wi
 
 ## `think/slow`
 
-Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`sdk/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.
+Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once pai-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.
 
 **Speech contract (requires [#9461](https://github.com/autonomous-ai/physical-ai/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.
 
@@ -302,7 +302,7 @@ pai.call("think/slow", {"task": "Check tomorrow's weather"})
 # -> {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}
 ```
 
-<a id="topic-lamp-socket"></a>
+<a id="topic-robot-socket"></a>
 
 ## `robot/socket`
 
@@ -318,7 +318,7 @@ One line to one of the kit's own stream sockets, and every line it answers. Thos
 Response: `{"lines":[…]}`, each line as JSON or else a string, until the socket closes or the line limit is reached; with `"timed_out":true` when the deadline expires after some. A timeout with no line fails the call; a clean close with no line returns `{"lines":[]}`.
 
 ```python
-pai.call("lamp/socket", {"path": "/run/lampos-schedule/call.sock", "line": {"op": "status"}})
+pai.call("robot/socket", {"path": "/run/pai-schedule/call.sock", "line": {"op": "status"}})
 # -> {"lines": [{"ok": True, "revision": 7}]}
 ```
 
@@ -335,7 +335,7 @@ Put a program on the lamp and run it: its files replace an earlier version whole
 | `files` | object | Relative paths to standard base64 strings, at most 5 MiB decoded in all. Paths are nonempty, at most 512 UTF-8 bytes, with plain components, never `..`, NUL or backslash; `.lamp-app.json` is reserved. |
 | `restart` | string | `on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running. |
 
-Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `ROBOT` set, so `pai.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.
+Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `ROBOT` set, so `pai.connect()` needs no address, and `PAI_APP`, its name; the lamp library and its `websockets` are on its path.
 
 ```python
 pai.call("apps/deploy", {"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}})
@@ -429,7 +429,7 @@ pai.call("apps/logs", {"name": "hello"})
 
 ## `skills/check`
 
-Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it, with exactly what the product's `lamp-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.
+Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `pai-skills check` on it, with exactly what the product's `pai-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -447,7 +447,7 @@ pai.call("skills/check", {"name": "pep-talk", "files": {"SKILL.md": "…", "skil
 
 ## `skills/push`
 
-Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/lampOS/skills-dev`), only while the kit is on (the app's Connect SDK on); a running lamp-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.
+Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), only while the kit is on (the app's Connect SDK on); a running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -465,7 +465,7 @@ pai.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill
 
 ## `skills/list`
 
-The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.
+The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.
 
 Request: `{}` (nothing).
 
@@ -486,9 +486,9 @@ Take a skill the developer kit pushed off the lamp. Never another's: a core, Sto
 |---|---|---|
 | `name` | string | The kit-pushed skill's name: 1 to 64 of `a-z`, `0-9` and `-`. |
 
-Response: `{"ok":true,"said":"removed NAME: a running lamp-skills lets it go within 2 s"}`, or `{"ok":false,"error":…}`.
+Response: `{"ok":true,"said":"removed NAME: a running pai-skills lets it go within 2 s"}`, or `{"ok":false,"error":…}`.
 
 ```python
 pai.call("skills/remove", {"name": "pep-talk"})
-# -> {"ok": True, "said": "removed pep-talk: a running lamp-skills lets it go within 2 s"}
+# -> {"ok": True, "said": "removed pep-talk: a running pai-skills lets it go within 2 s"}
 ```

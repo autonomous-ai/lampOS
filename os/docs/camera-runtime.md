@@ -70,7 +70,7 @@ an expired lease are discarded; a later allowed grant cannot relabel them.
 source, negotiated mode and timestamps through the delivery boundary. A delayed
 old delivery completion cannot release a newer in-flight frame.
 
-The `lamp-voice` camera worker drains priority control before polling, again after a
+The `pai-voice` camera worker drains priority control before polling, again after a
 port call returns, and before metadata handoff. These synchronous methods do
 not process concurrently arriving control messages themselves. Finite
 `maintain` calls remain necessary when no consumer wants images. Explicit
@@ -221,7 +221,7 @@ do not exclude an unrelated program that ignores them. There are no USB power,
 unbind/rebind, discovery or fallback operations. The one reset is
 `linux::reset_usb` (#2126): `USBDEVFS_RESET` on the configured camera's own
 USB node, found by its topology and done only when its vendor and product
-are the expected ones, after its descriptor is closed; lamp-eyes calls it for
+are the expected ones, after its descriptor is closed; pai-eyes calls it for
 a camera stuck after a privacy close ([eyes.md](eyes.md)).
 
 The node must support single-planar video capture and streaming. Format setting
@@ -311,7 +311,7 @@ Construction/open/STREAMON alone never means camera or listening readiness.
 The Linux-only CLI entry is:
 
 ```text
-lamp-voice camera-inspect /run/lampOS/camera.json 10 /run/lampOS/camera-report-001.json
+pai-voice camera-inspect /run/lampOS/camera.json 10 /run/lampOS/camera-report-001.json
 ```
 
 This is explicit operator invocation, **not** a service, boot behavior, camera
@@ -558,7 +558,7 @@ tests cover the checked union, explicit identity/configuration and construction
 without device access. Host tests do not compile the Linux adapter; isolated
 native ARM64 compilation/test/clippy is required before any physical inspection.
 There have been no camera device opens or camera hardware measurements for this
-library slice. The finite `lamp-voice camera-inspect` integration described above
+library slice. The finite `pai-voice camera-inspect` integration described above
 is separate and remains a metadata-only qualifier, not a full vision runtime.
 
 

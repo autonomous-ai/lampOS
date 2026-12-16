@@ -39,12 +39,12 @@ each good for 3 s ([msgs.md](msgs.md)):
 |---|---|
 | `someone` | A face seen, or a voice heard, within the last 20 s (`RoomPresence::SOMEONE_WITHIN_S`: the voice's Arrival forgave a face lost for the same 20 s, until its hello was removed, #2825) |
 | `nobody_s` | How long nobody has been at the lamp, in whole seconds, from the last face or voice, or from when the eyes began looking if neither came since; 0 while someone is there |
-| `by` | While someone is there, what last showed it: `face` or `voice`; absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown) |
+| `by` | While someone is there, what last showed it: `face` or `voice`; absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `pai-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown) |
 
 Counts and times only: no picture, no face, nobody's identity.
 
-**Who says it.** The eyes (`lamp-eyes`, `crates/eyes/src/away.rs`, through
-`bus_out.rs`), with `LAMP_PRESENCE=on` beside `LAMP_BUS=on` in their unit.
+**Who says it.** The eyes (`pai-eyes`, `crates/eyes/src/away.rs`, through
+`bus_out.rs`), with `PAI_PRESENCE=on` beside `PAI_BUS=on` in their unit.
 They own the larger part of the evidence, the faces; the voice's lines come
 to them on `voice/heard`. Any face published on
 `humans/faces/tracked` contributes, near or far, as
@@ -52,10 +52,10 @@ Expression counts nobody for its sleep (`alive.rs`). `room/state` says how
 the room sounds and `attention/addressed` one request at a time, so neither
 carries this.
 
-**Only a voice said to the lamp (`LAMP_PRESENCE_VOICE=addressed`, part 2,
+**Only a voice said to the lamp (`PAI_PRESENCE_VOICE=addressed`, part 2,
 the first builder's yes on 19 Oct).** By default every finished line on
 `voice/heard` is someone for 20 s, so in an office chatter near the lamp
-keeps the light on. With `LAMP_PRESENCE_VOICE=addressed` in the eyes' unit,
+keeps the light on. With `PAI_PRESENCE_VOICE=addressed` in the eyes' unit,
 a voice counts only on a `voice/turn` the voice answered as said to the lamp
 (`answered`, #1155), at that verdict's time; a turn it held back as not said
 to it, and a line only heard, are nobody. `by` is still `voice`. The cost:
@@ -82,7 +82,7 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   spells someone was at the lamp over the last 12 hours, and when the lamp
   could not tell (a gap past a value's 3 s), each with its length and how
   long ago (`crates/skills/src/visits.rs`, `[history]` in
-  [skills.md](skills.md)). Times only, in `lamp-skills`' memory, a day at
+  [skills.md](skills.md)). Times only, in `pai-skills`' memory, a day at
   most, lost at a restart; a spell ends where `nobody_s` says the last face
   or voice was. A spell in which no value's `by` said a face, only a voice,
   is told as someone heard near the lamp, not seen (a passer-by, or someone
@@ -100,7 +100,7 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 
 ## Who is at the desk
 
-`LAMP_DESK_OWNER_HOLD=on` in the voice's unit (#9372, off unless set, on in
+`PAI_DESK_OWNER_HOLD=on` in the voice's unit (#9372, off unless set, on in
 the product with the memory stack, #9390):
 `crate::at_desk` holds who is at the lamp's desk, V1's `current_user`
 (`hal/.../faceid/perception.py` `current_user_with_age`) rebuilt for a
@@ -116,7 +116,7 @@ personal lamp, with the owner first.
 It is fed by the face cache's own refresh (`memory_scope::FaceCache`: the
 one known face it names and the faces the eyes count in view), so there is
 no new reader. Only a fresh match names anyone at the desk: a name the eyes
-only hold, sticky or unsure (`LAMP_FACE_STICKY`'s held mark, as on a guest's
+only hold, sticky or unsure (`PAI_FACE_STICKY`'s held mark, as on a guest's
 face swapped in where the owner's was, or the unsure hold's name moved aside,
 #5738; `memory_scope::Naming`), is no naming, and its face in view counts as
 one the eyes named nobody for (`Desk::saw_marked`, S5 on #9374). It holds memory
@@ -129,19 +129,19 @@ in the owner's scope (#9373), a faceless line's keep for an owner within
 5 min (#9374), and the owner's memory told only with their face in a fresh
 look (#9375).
 
-With `LAMP_OWNER_AWAY_KEEP=on` too (#9374, off unless set; it turns on in the product with #9565, owner-away fail-closed: a look at unknown faces ends owner-away, after that PR's own row), a heard line
+With `PAI_OWNER_AWAY_KEEP=on` too (#9374, off unless set; it turns on in the product with #9565, owner-away fail-closed: a look at unknown faces ends owner-away, after that PR's own row), a heard line
 with no face named is kept for the owner when they were named within 5 min
 and no other face, known or one named nobody (a held name's among them), was
 seen since or beside them, and no look since had the faces in view not
 known (`at_desk::owner_away`), so any face in view not freshly the owner's,
 or the eyes not reporting, ends it, and the one-face rule's tracker heard no other
-voice (with `LAMP_PERSON_SCOPE_ONE_FACE` off, never): its keep and journal
+voice (with `PAI_PERSON_SCOPE_ONE_FACE` off, never): its keep and journal
 only, its reads the room's, no forget or correction run on it
 ([memory.md](memory.md), "The owner turned away").
 
 ## Light out when you leave
 
-`skills/light-out/skill.toml`, in `lamp-skills`' schema
+`skills/light-out/skill.toml`, in `pai-skills`' schema
 ([skills.md](skills.md)): a core skill (`kind = "core"`, version 1.0.0,
 #1698) that may read `room/presence`, `voice/state` and `memory/rules` ("Keep
 the light on", below) and use the light, and nothing more (`[permissions]`). A core skill comes with the lamp, so
@@ -154,11 +154,11 @@ it. A test holds the install's skills to exactly the core ones.
 |---|---|---|
 | When | `nobody_s` above 599: nobody for 10 minutes | Faces and voices miss someone reading face down or turned to a second screen, which V1's motion caught; a light that goes out on someone still working is the failure that reads as a machine. Ten is between V1's 5-minute dim and its 15-minute off, and under Expression's 15 minutes for sleep. Messages' 5 is its own line on the same signal |
 | How | The light shown, off, asked of the ring over 30 s (`light = { out = true, over = "30s", until = "ends" }`) | The owner's "dims slowly, like falling asleep, never snapping off". Out is the ember |
-| Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart with `LAMP_LIGHT_KEEP=on` |
+| Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart with `PAI_LIGHT_KEEP=on` |
 | Once | Once each time the desk is left (`rearm = "ends"`) | It never goes out again until someone came back |
 | Not in a turn | Only while `voice/state` is `resting`; ten minutes that come while the lamp speaks (a reminder into an empty room) wait up to an hour for it to rest (`wait = "1h"`) | |
 | Not at night | Never starts from 23:00 to 06:00, the lamp's local time (`[quiet]`), Expression's night (`sleep.night` in the product catalogue) | The night is the lamp's sleep (below). A desk left since the night goes out at 06:00 |
-| Ask | `[ask] policy = "light"`, an `unprompted` act for the Policy's gate; the product skips the ask (`LAMP_SKILLS_ASK=skip`) | |
+| Ask | `[ask] policy = "light"`, an `unprompted` act for the Policy's gate; the product skips the ask (`PAI_SKILLS_ASK=skip`) | |
 
 **The ring's fade** (`pai_msgs::LightRequest::fade_ms`, 1 to 60 s, #1677).
 A skill's `out` step asks the ring on `light/request` for the light shown,
@@ -170,7 +170,7 @@ dimming. A turn's face over it comes as quickly as ever. When the request
 ends the face settles back into the person's light as after a tap (about
 half a second), waking rather than snapping on. A ring older than the field
 ignores it and eases at its own 70 ms. Through the actions part (without
-`LAMP_LIGHT_REQUESTS=on`) the step is left alone and the run says so: the
+`PAI_LIGHT_REQUESTS=on`) the step is left alone and the run says so: the
 person's light is never turned off as theirs.
 
 **Sleep owns the night.** The lamp sleeps two ways. Put to sleep from the
@@ -184,7 +184,7 @@ comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
 your light off when I leave"), it is kept as a rule with the voice's typed
-memory rules (`LAMP_MEMORY_RULES=on`): `keep_rule` with `about = "light"`
+memory rules (`PAI_MEMORY_RULES=on`): `keep_rule` with `about = "light"`
 and `never`, kept in the room's scope (`r-everyone`) whoever says it, since
 the light is one thing everyone at the lamp shares and it goes out only when
 nobody is there (the first builder, 19 Oct). `memory/rules` then says
@@ -211,15 +211,15 @@ heard, so `someone` comes back and the skill's ask ends with it.
 
 ## Switching it on
 
-1. `LAMP_PRESENCE=on` in `lamp-eyes`' unit, with `LAMP_BUS=on` (the
+1. `PAI_PRESENCE=on` in `pai-eyes`' unit, with `PAI_BUS=on` (the
    product's has the bus). **On in the product since 2 Nov** (the first
-   builder's yes on #4710), with `LAMP_PRESENCE_VOICE=addressed`: a skill
+   builder's yes on #4710), with `PAI_PRESENCE_VOICE=addressed`: a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
    only with it (lamp-9adf, 18:21). Light out stays off until its own check.
-2. `LAMP_LIGHT_REQUESTS=on` in the voice's and `lamp-skills`' units (the
-   product's have both), and `LAMP_LIGHT_KEEP=on` for the person's light
+2. `PAI_LIGHT_REQUESTS=on` in the voice's and `pai-skills`' units (the
+   product's have both), and `PAI_LIGHT_KEEP=on` for the person's light
    across a restart.
-3. `skills/light-out/` in `/var/lib/lampOS/skills`, enabled. Install puts
+3. `skills/light-out/` in `/var/lib/pai/skills`, enabled. Install puts
    it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,
    with why); its own `skill.toml` copied over the installed one turns it
    on.
@@ -247,7 +247,7 @@ heard, so `someone` comes back and the skill's ask ends with it.
   when the trigger ends, and leaving the light alone without the ring's
   switch.
 - `skills/light-out/tests/`, six cases written by a script in the format
-  `lamp-bus record` writes (no lamp has published `room/presence` yet):
+  `pai-bus record` writes (no lamp has published `room/presence` yet):
   out at ten minutes and back when someone sits down; waiting for the lamp
   to finish speaking; the night waited out to 06:00; nothing at night; back
   when the eyes stop looking; on when asked to keep the light on.
@@ -283,7 +283,7 @@ On a lamp with the switches above, the office empty, nothing played:
   then, which is the safe way to be wrong.
 - `light/reached` is said 350 ms into a fade, before the light is there; no
   reader waits for it on this skill.
-- A restart of `lamp-skills` while the light is out lets the ask lapse
+- A restart of `pai-skills` while the light is out lets the ask lapse
   within 15 s (the light comes back) and puts it out again at its first
   `room/presence`, faded. A restart of the eyes begins the count of nobody
   again: the light comes back, and goes out 10 minutes later.

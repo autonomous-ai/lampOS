@@ -2,8 +2,8 @@
 
 A person can text the lamp from the Autonomous app and get an answer in
 text, and the news of a task it handed over when nobody is at the lamp.
-**Off unless `LAMP_MESSAGES=on`**, with `LAMP_CLOUD=on`. Skills' lines
-alone (guard mode's) also go up with `LAMP_SKILL_MESSAGES=on`, which opens
+**Off unless `PAI_MESSAGES=on`**, with `PAI_CLOUD=on`. Skills' lines
+alone (guard mode's) also go up with `PAI_SKILL_MESSAGES=on`, which opens
 nothing else (7 Nov, #1685).
 
 The design was agreed on #1673 (the first builder, 19 October 07:3x and
@@ -16,8 +16,8 @@ repository above lampOS, "`chat.send` + `chat.event`"), so they need nothing
 new for a text and its reply:
 
 ```
-app ──HTTP──▶ backend ──fa: chat.send──▶ lamp-cloud ──chat/in──▶ the voice
-app ◀── SSE ── backend ◀── fd: chat.event × N ── lamp-cloud ◀──chat/out── the voice
+app ──HTTP──▶ backend ──fa: chat.send──▶ pai-cloud ──chat/in──▶ the voice
+app ◀── SSE ── backend ◀── fd: chat.event × N ── pai-cloud ◀──chat/out── the voice
 ```
 
 - **`chat.send`** (`{"message", "session_id", "speak"}`) is acked at once on
@@ -27,10 +27,10 @@ app ◀── SSE ── backend ◀── fd: chat.event × N ── lamp-cloud
   aloud, even when the app sets it (the reviewer on #1713). A photo or a file is refused
   for now ("photos and files aren't read on this lamp yet"): a bus message
   is at most 60,000 bytes, so they will go through a file.
-- **A photo or a text for the spoken turn** (`LAMP_ATTACHMENTS=on`, off
+- **A photo or a text for the spoken turn** (`PAI_ATTACHMENTS=on`, off
   unless set, #7659) goes another way, never through `chat.send`: the app
   uploads it to the backend, the backend sends `attach.<id>`, and
-  `lamp-cloud` fetches it into `/run/lampos-attachments` and tells the
+  `pai-cloud` fetches it into `/run/pai-attachments` and tells the
   voice on `attachments/arrived` (cloud.md, "A photo or a text from the
   app"). The owner's next spoken line within 120 s carries a photo once
   (second-voice.md, "A photo from the app"); the text conversation never
@@ -55,7 +55,7 @@ app ◀── SSE ── backend ◀── fd: chat.event × N ── lamp-cloud
   the app never waits on a lamp that will not answer. Pieces for a run that
   has ended are dropped, as V1 mirrors only the runs it acked.
 
-`lamp-cloud` looks for pieces every 50 ms beside its wait for the broker's
+`pai-cloud` looks for pieces every 50 ms beside its wait for the broker's
 events (`crate::chat`), only with the switch on. Nothing in it waits on the
 voice. The look never cuts that wait short: the MQTT client's wait is where it
 makes its connection and writes its packets, so one dropped part way would
@@ -64,13 +64,13 @@ never be joined.
 
 ## Who answers: the voice, in text
 
-With `LAMP_MESSAGES=on`, the coordinator passes `--messages` to its provider
+With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
 workers, after `--misheard-hum` and `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
-config (`LAMP_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
-only voice. Without that config, nothing takes `chat/in`, and `lamp-cloud`
-refuses each text at once. The coordinator's journal says so once: `LAMP_MESSAGES=on, but texts need the second route
-(LAMP_VOICE_SECOND_CONFIG), which is not set: each text is refused`.
+config (`PAI_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
+only voice. Without that config, nothing takes `chat/in`, and `pai-cloud`
+refuses each text at once. The coordinator's journal says so once: `PAI_MESSAGES=on, but texts need the second route
+(PAI_VOICE_SECOND_CONFIG), which is not set: each text is refused`.
 
 It's a text conversation beside the spoken one, never in it. It never uses
 the room's Live session or the speaker.
@@ -95,7 +95,7 @@ owner. The requested-audio switch does not change this boundary.
     said at the lamp stays at the lamp: a text asking "what did they just ask
     you?" isn't given their words (the reviewer on #1713).
   - **The room's memory, never the person's in view:** the lamp can't tell
-    who is texting. With the Days memory (`LAMP_MEMORY_DAYS=on`) no memory
+    who is texting. With the Days memory (`PAI_MEMORY_DAYS=on`) no memory
     session is opened for a text, since that would close or change the
     spoken one's; a text is told only to call `recall`
     (`remember::told_for_texts`).
@@ -106,11 +106,11 @@ owner. The requested-audio switch does not change this boundary.
   "Sorry, I can't answer just now. Please try again in a moment."
   - **At most one message long:** a reply over 16,000 bytes (`CHAT_TEXT_BYTES`)
     is cut at a character's edge with "…" (`messages::fitted`), and no words
-    past that are sent as `delta`, so every piece is one `lamp-cloud` can
+    past that are sent as `delta`, so every piece is one `pai-cloud` can
     carry (the reviewer on #1713). The second route sets no output limit.
 - **A text whose time is up** is passed over, never answered and its
   functions never run: `chat/in` is declared to last
-  `pai_msgs::CHAT_ANSWER_WITHIN` (60 s), the minute `lamp-cloud` waits
+  `pai_msgs::CHAT_ANSWER_WITHIN` (60 s), the minute `pai-cloud` waits
   before it ends the run, so a text still queued behind slow ones after
   that is not handed to the voice (the reviewer on #1713).
 - **Functions** are the voice's own, run typed, never heard, and never as the
@@ -129,7 +129,7 @@ owner. The requested-audio switch does not change this boundary.
   - **Decided (the first builder, 19 Oct 11:53): a skill that moves the
     body is never run for a text,** Dance included. A lamp that moves
     because of a text nobody in the room sent looks wrong (CLAUDE.md's rule
-    8). `lamp-skills` names the tools whose skill asks for the body
+    8). `pai-skills` names the tools whose skill asks for the body
     (`[permissions] body`) in its tools file, as `body` beside `tools`
     (`docs/skills.md`). A text's call to one, by its own name or through
     `use_skill`, is refused before the skills are asked:
@@ -139,8 +139,8 @@ owner. The requested-audio switch does not change this boundary.
   chat within 120 s. Each chat's texts are numbered in a block of their own,
   apart from the spoken ones (`messages::same_chat`, `agent_tasks::may_confirm`).
   A spoken yes never starts a typed task, nor a typed yes a spoken one.
-- **The journal:** `lamp-voice second: texts from the Autonomous app are
-  answered here (LAMP_MESSAGES=on)` once at the start, and `a text got no
+- **The journal:** `pai-voice second: texts from the Autonomous app are
+  answered here (PAI_MESSAGES=on)` once at the start, and `a text got no
   answer: (why)` when the model failed.
 - **Not taken:** `speak` is carried and ignored, never said aloud; photos and
   files are refused before they reach the voice.
@@ -165,7 +165,7 @@ owner. The requested-audio switch does not change this boundary.
     `messages::NEWS`, each note without its spoken "(Nobody has spoken."
     opening (`messages::typed`).
   - Only once the whole reply has gone are they kept in the voice's file
-    of what was told (`LAMP_TASKS_TOLD`), so the voice doesn't tell them
+    of what was told (`PAI_TASKS_TOLD`), so the voice doesn't tell them
     aloud after: its own reader reads that file at each pass. Within one
     pass of it (10 s), both can still tell the same news. The tasks part is
     told so once, which closes the harness with `--close-told`. A fault
@@ -174,7 +174,7 @@ owner. The requested-audio switch does not change this boundary.
   builder, 20 Oct 21:14): news of work **asked for by text** that is still
   untold a minute after the texts' reader first has it (`UNASKED_AFTER`)
   goes to the phone as **one `task_news` piece on `chat/out`, with no run
-  and no chat** (`messages::tell_unasked`), which `lamp-cloud` sends as
+  and no chat** (`messages::tell_unasked`), which `pai-cloud` sends as
   `task_news`.
   - **The minute is the lamp's:** if someone is at the lamp, the voice's own
     reader tells it aloud in that time, and news told aloud is in the file
@@ -192,12 +192,12 @@ owner. The requested-audio switch does not change this boundary.
     not sent. As with a text's news, within one pass of the voice's reader
     (10 s) the lamp can still say aloud news the phone has just had, when
     someone was at the lamp but it was busy for the whole minute.
-  - **Only while something takes `chat/out`** (`lamp-cloud` with the
+  - **Only while something takes `chat/out`** (`pai-cloud` with the
     switch on, a live subscriber on the bus): otherwise it isn't tried, and
     the news waits. A piece counts as told only once its publish reached
-    `lamp-cloud` (delivered to a subscriber). One that reached nothing is
+    `pai-cloud` (delivered to a subscriber). One that reached nothing is
     a try, and is sent again a minute on (the first builder, 20 Oct 04:08).
-    Past `lamp-cloud` it can still be lost: if the broker's link drops before
+    Past `pai-cloud` it can still be lost: if the broker's link drops before
     the backend has it, it isn't told at the lamp or with the next text
     either (a `chat.event` isn't sent again, as a change's result is).
   - **A fault, or no words,** sends nothing and keeps nothing. It's tried
@@ -206,7 +206,7 @@ owner. The requested-audio switch does not change this boundary.
   - Looked at once a second between texts. A text that comes while the
     model writes it ends that round, without using a try, and is answered at
     once, with the news: a text never waits on it.
-  - **Off** with `LAMP_MESSAGES`: the worker then runs no texts at all
+  - **Off** with `PAI_MESSAGES`: the worker then runs no texts at all
     (`files.messages`), and nothing goes on `chat/out`.
   - The backend's push to a phone that isn't open on the chat is its own
     (mobile-P1, #1673).
@@ -218,10 +218,10 @@ first is guard mode's "Someone was at your desk at 14:31, for about 2
 minutes." ([guard-mode.md](guard-mode.md), #1685).
 
 - **The topic:** `messages/out`, `pai_msgs::MessageOut`: `from`
-  (`skill:<name>`, stamped by `lamp-skills`, never by the skill's files) and
+  (`skill:<name>`, stamped by `pai-skills`, never by the skill's files) and
   `text`, one line of at most 280 bytes (`MESSAGE_TEXT_BYTES`), never a
   picture; and, set only by guard mode on a text that names someone
-  (`LAMP_GUARD_NAMES=on`, #2562), `unnamed`, the same line as it reads with
+  (`PAI_GUARD_NAMES=on`, #2562), `unnamed`, the same line as it reads with
   names off, held to the same bounds, and `named`, who it names as the
   eyes' person ids (`pai_msgs::known::person_id`, at most 3), never their
   names: both or neither. Left out when there is no name, so an older
@@ -229,15 +229,15 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
   named line would be past the 280 bytes as its unnamed words alone, with
   neither field, rather than lose it. An event that lasts 10
   minutes (`MessageOut::LASTS`): older is old news.
-- **Who sends:** `lamp-skills`, for a skill whose `[permissions]` give
+- **Who sends:** `pai-skills`, for a skill whose `[permissions]` give
   `messages = true`, checked again as each text leaves the program
   ([skills.md](skills.md), "A watch").
-- **Carried up with `LAMP_MESSAGES=on` or `LAMP_SKILL_MESSAGES=on`**
-  (`pai_cloud::unasked`): off unless either is set. `LAMP_MESSAGES` is the
-  same switch as texts; `LAMP_SKILL_MESSAGES` (7 Nov, #1685) carries only
+- **Carried up with `PAI_MESSAGES=on` or `PAI_SKILL_MESSAGES=on`**
+  (`pai_cloud::unasked`): off unless either is set. `PAI_MESSAGES` is the
+  same switch as texts; `PAI_SKILL_MESSAGES` (7 Nov, #1685) carries only
   these skills' lines, with the same bounds and naming rules below, and
   nothing else: `chat.send` stays refused, nothing goes onto `chat/in`, and
-  no second-route text turn or voice task news goes up. `lamp-cloud` listens on
+  no second-route text turn or voice task news goes up. `pai-cloud` listens on
   `messages/out` from the start and sends each piece on `fd_channel` as
   the backend reads unasked news (the backend and the app, #1722, 21 Oct):
   V1's `chat.event`, the top-level `id` the lamp's own, no `run_id` and no
@@ -254,12 +254,12 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
     (`unasked::PER_HOUR`), the backend's own push limit, whatever the skill
     sends (guard mode sends at most one every 10 minutes); a newer one past
     it is dropped, and the journal says so.
-  - **Only lamp-skills':** only lines whose publisher is `lamp-skills`
+  - **Only pai-skills':** only lines whose publisher is `pai-skills`
     (`skills`, `unasked::SKILLS`) are taken. One another publisher puts on
-    the topic (a test tool, a `lamp-bus` publish from a shell, a part that
+    the topic (a test tool, a `pai-bus` publish from a shell, a part that
     writes it later) is not sent, and the journal names that publisher
     once, never the text: `a text on messages/out from the publisher
-    lamp_bus_cli wasn't sent to the phone: only lamp-skills' are, and later
+    lamp_bus_cli wasn't sent to the phone: only pai-skills' are, and later
     ones from it aren't journalled` (at most 8 publishers named).
   - **In order, once:** pieces go in the order heard; one heard again (the
     same publisher, boot and `seq`) is dropped.
@@ -267,14 +267,14 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
     (`unasked::KEPT_OFFLINE`), the oldest dropped first, and go on
     reconnect. A piece is kept until the broker's ack; one the connection
     took before it goes again with the same event `id` and `time`, so the
-    backend pushes it once. A restart of `lamp-cloud` loses those waiting,
+    backend pushes it once. A restart of `pai-cloud` loses those waiting,
     and the bus hands none older than 10 minutes.
   - **Named only as it goes, on the eyes' word then** (#2562): a text with
     `unnamed` is sent as its `text` only when it goes as it is taken, with
     the broker there, and the eyes' `tellable` beside their known file
-    (`LAMP_CLOUD_KNOWN_FILE`, `/run/lampos-eyes/known` in the product
+    (`PAI_CLOUD_KNOWN_FILE`, `/run/pai-eyes/known` in the product
     unit), read just then (`pai_msgs::known::still_tellable`, the same
-    reading `lamp-skills` uses), still has a yes from each one in `named`.
+    reading `pai-skills` uses), still has a yes from each one in `named`.
     Otherwise (a yes taken back, even for one of them, a forget, no known
     file, or one that can't be read) it goes as its `unnamed` words, so a
     text that waited on the bus behind a slow call never names anyone who
@@ -284,7 +284,7 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
     `unnamed` words, its event's `id` and `time` kept, so a held or
     retried text never names anyone: `a named text held as unnamed: the
     broker was away`. And only straight to the wire: with any publish of
-    lamp-cloud's own handed to the client and not yet acknowledged, the
+    pai-cloud's own handed to the client and not yet acknowledged, the
     client may hold a new one behind it (a broker's receive maximum), so it
     goes unnamed: `a named text sent unnamed: an earlier send was still
     unacknowledged`. Each line once each time.
@@ -321,7 +321,7 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
   broker that drops the first connection.
 - `crates/cloud/tests/it/texts.rs::a_skills_line_on_messages_out_comes_off_the_bus_as_task_news`:
   through `Real` on a bus of the test's own, a line published as
-  `lamp-skills` publishes it; none with the switch off.
+  `pai-skills` publishes it; none with the switch off.
 - `pai_msgs::chat::tests`: the two types' checks and their wire, and
   `a_text_lasts_as_long_as_its_run_waits`.
 - `messages::tests`: a text answered in pieces, then whole, and told it is

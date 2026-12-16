@@ -9,12 +9,12 @@ and rollout limitations are recorded with each PR.
 
 > **The walk, 9 Nov (#4080, the lead's call):** `order` in `skills/onboarding/skill.toml` is `where_you_sit`, `who_you_are`, `touch`, `how_you_sound`, about 2-3 minutes. Touch and how you sound come back after who you are (no step assumes an earlier place: each is measured on its own), touch first since a pet is quick and needs no quiet. Touch is taught as petting; how you sound only teaches the call: one accepted "Hey Lamp" ends it, a miss gets one reminder and the walk moves on, with no bar and no sentence. **PARKED (#4080):** the three-call bar and the sentence part stay in `crates/voice/src/onboarding/near.rs` behind `THREE_CALLS` (false); set it to true, with the old lines, to bring them back. The other steps stay out of `order` (#5499).
 
-> **The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2`, off unless set):** try a skill and make a skill after how you sound, Wi-Fi counted as step one ("Step 2 of 7: ..."), short lines, the walk's own answers to "which step are we on?", and a short done line with the Store. See "The walk Lamp leads by voice" below.
+> **The walk Lamp leads by voice (#8871, `PAI_ONBOARDING_WALK_V2`, off unless set):** try a skill and make a skill after how you sound, Wi-Fi counted as step one ("Step 2 of 7: ..."), short lines, the walk's own answers to "which step are we on?", and a short done line with the Store. See "The walk Lamp leads by voice" below.
 
 > **The lead's lines, 9 Nov (#4080):** the walk opens "Hi! I'm your lamp. Let's get to know each other. Four quick steps, just a few minutes.", and each step's first ask opens with its step word: "Step one:", "Step two:", "Step three:", and "Last step:" for the last step offered. The count and the words come from the skill's `order` with each step's availability (`Onboarding::step_count`), so a step that is not available (no touch pads, no ears) is left out and the rest renumbered; a redo of one step (`redo_step`) says that step alone, with no step word. They are put in by the walk (`in_language::Counter`, `with_counter`) and said in the owner's language with the line. The walk ends "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`skill::PREFERENCES_DONE`), "All done, {Name}!" when it kept the owner's name (`in_language::with_name`). A skip of the last step says its skip line and then that closing line (the Reviewer-lead's P2 on #5809). Steps and lines: where you sit, "Sit where you usually sit, and look at me." (`sit_done` "There you are. I can see you.", `sit_no_face` "I can't see you yet. Look at me for a moment.", `sit_failed` "No problem. You can turn me toward you any time."); who you are, "What should I call you?" with its read-back and face question as before; touch, "Pet the top of my head." (`touch_done` "Mmm, that feels nice.", `touch_remind` "Gently, on top of my head.", `touch_failed` "That's okay. You can pet my head any time."); how you sound, "When you want me, start with 'Hey Lamp'. When I stop talking, give it a try." (`near_done` "That's me! Say 'Hey Lamp' whenever you need me.", `near_missed` "I didn't catch that. Try once more when I stop talking.", `near_failed` "No worries. Just say 'Hey Lamp' whenever you need me."). These replace the lines quoted for these steps further down where they differ.
 
 > **A step word in the model's own reply (#5890, a #5809 follow-up):** on lamp-52e6 with 11091 (9 Nov, 21:46) the face-yes reply said "I'll know you now, Walter. Step three: tell me one thing you'd like me to keep in mind for you.", a made-up ask, 12 s before the walk said its own "Step three: pet the top of my head." While the walk is under way, `onboarding::model_words` (the clause check in `onboarding/in_language.rs`) keeps a step word the turn's line says only when the clause it opens is that line's ask, meaning at least half the clause's words are the ask's words, so the model's own wording of the real ask stays. Any other clause is dropped together with its step word, so that reply says only "I'll know you now, Walter." A step word the line doesn't say is dropped as before (`without_step_words`). Replies outside the walk and the walk's own lines are unchanged.
-> - **In the second route's worker (#5931):** the replies are said in `lamp-voice worker second`, a process apart from the coordinator's, so the coordinator tells it whether the walk is under way: a `walk_under_way` input (`ProviderInput::WalkUnderWay`) right after a person's line's Start, with each line while the walk is under way and once as it ends (`coordinator::tell_walk`); the worker sets its own `onboarding::set_under_way`. A lamp's own turn takes none and is answered as the worker was told last. Before it, the worker never knew the walk was under way, and nothing was dropped on a lamp (11264, 10 Nov 12:17:49: "Step three: let me see your face…", 8 s before the walk's own).
+> - **In the second route's worker (#5931):** the replies are said in `pai-voice worker second`, a process apart from the coordinator's, so the coordinator tells it whether the walk is under way: a `walk_under_way` input (`ProviderInput::WalkUnderWay`) right after a person's line's Start, with each line while the walk is under way and once as it ends (`coordinator::tell_walk`); the worker sets its own `onboarding::set_under_way`. A lamp's own turn takes none and is answered as the worker was told last. Before it, the worker never knew the walk was under way, and nothing was dropped on a lamp (11264, 10 Nov 12:17:49: "Step three: let me see your face…", 8 s before the walk's own).
 > - **The cost:** a reply opening with a step word, or with a start that may still become one ("S", "Step th", "Bước"), is held from the early first-piece cut (`onboarding::may_open_a_step`, judged again on the text so far), so the whole ask is read before it is said or dropped. An opening waits while it remains a possible step word's start: "Sure…" or "Stephen…" stops matching after its first letters and is cut early again as before. Once a whole step word is there, the opening waits through its first sentence, and the walk's own step lines take that same short wait.
 > - **The limits:** the match is word overlap, not meaning, so a made-up ask that shares half its words with the line's ask stays. And a made-up ask split across two speech pieces drops only its first piece. Tonight's was one piece.
 > - **Tests:** `onboarding::model_words_tests::a_made_up_ask_under_the_walks_next_step_word_is_dropped_with_it` and, through the real piece path, `second_provider::tests::a_step_word_opening_a_reply_in_the_walk_is_held_to_its_clause`.
@@ -39,15 +39,15 @@ ready, not paused) and a face is in front of it.
 
 | # | Step | The lamp | Ends when | Kept |
 |---|---|---|---|---|
-| 1 | `where_you_sit` | before its first ask, while it waits for a face, the lamp rises and looks for 80 s from the voice's first tick (`Onboarding::rising`, the same listening the step's own look uses), and with no face at all 20 s in it says once per voice start "Hi! I'm your lamp. Come sit in front of me, and we'll get to know each other." (`INVITE`, the walk's own line, said as it is with no chat asked (`own_line`); an `onboarding_invite` record; #5931: after a reset and app setup on lamp-52e6, 10 Nov, the lead was out of the camera's view and the walk waited silent for "Hey Lamp"); then it first opens the walk (its greeting and the count of steps, "Hi! I'm your lamp. Let's get to know each other. Four quick steps, just a few minutes."), then asks them to sit where they usually sit and look at it; that intro is said once a walk, and every later ask of the step (nobody there for 30 s, the pause, a restart mid-step) says only the step's short `reoffer` line. The intro counts as said only when its turn was heard: the coordinator reports how it played, as it does an invitation's, and only whole (or played through with a gap) keeps `opened`; cut, or never said, the next ask says the intro again, and after three such asks it is kept as said anyway, so it is never repeated forever (`onboarding_opener` record, the Reviewer-lead's P3 on #4095). Never said (none of it played), the step is asked again at once, with the intro, while it goes on, as how you sound and giving way offer an unsaid invitation again; cut, the first cut only, it is asked again fresh, with the intro, once what cut it is known, words or not, and said again once, after the answer: the walk is told the turn was cut at the moment it is, before any words, so it waits for the voice's own verdict. Cut by a sound with no words (lamp-52e6, build 11372, 10 Nov: a wordless cut-in stopped the intro after 100 ms and the step ended on the face, so nobody heard the count of steps), that is the voice's fixed line for the cut-in ("Um, excuse me, did anyone say something?", `LAMP_CUT_IN_WORDLESS_ASKS`; `Onboarding::lamp_words`, an `onboarding_opener` record with `"cut_wordless":true`). Cut by words (someone spoke over it, or a noise heard as words: on lamp-52e6, build 11696, "And you're late." was answered and the step ended on the face, #6217), that is the person's line, heard after the cut or already before it (`Onboarding::heard_line`, a record with `"cut_words":true`). Either way the fresh ask waits for a face and 3 s of quiet like any step start, so the chat's answer plays first, then the intro; the re-said intro cut again is never said a third time (`"asked_again"` in the record, jarvis's P3 on #4120). A touch stop or a privacy change gets neither: the step goes on from what the eyes see, and the intro waits for the step's next ask (the Reviewer-lead's P2 on #6043). A redo of the whole setup is a new walk, so it opens with the intro again; a redo of this step alone says the short line | the eyes' largest fresh face (`humans/faces/tracked`) is at least 0.14 of the picture's height with its centre within 0.35 of the middle (the lead's chair at about 1 m, row 10 on lamp-52e6 on 21 October, gave size 0.15, x 0.05, y -0.26: a seated person is a little high in a lamp's picture), held 3 s while the head is still and no hand is on the lamp (every head joint, `base_yaw`, `head_pitch`, `head_roll` on `body/joint_states`, within 6 counts of its goal and slower than 25 counts a second, or trailing the body's own move of those goals (within a second of the goal's last change, between where the move began and the goal give or take 6 counts, and not turning away from it): its own gaze ramps the goals while it listens and speaks, and that is the lamp looking, not someone moving it; a joint past the goal, behind where the move began or turning away is moved by something else (8080 on lamp-52e6 failed the step at 60 s in 2 of 5 walks with a good face held, #4034); `body/hand` not pushed; each reading fresh, within 0.7 s; any motion, or a reading stale or missing once there is any sign of a body, starts the 3 s again, and a hand not freshly released counts as still there. Any sign stays: either topic present at all (fresh, stale, unparseable, or a read that failed) or any `body/` topic or declaration on the bus. Only a lamp with no body at all goes without that gate): done, and the lamp says so. While the step is led the voice tells the body it listens between turns (`Onboarding::looking`), so the body's gaze turns the head to the face in small corrections, as a creature looks at someone, before anything is asked of the person. Short of that, after 8 s of quiet, one note (only one, ever) says what is missing: no face, or "move me closer to you" / "turn my head toward you until I'm facing you", each with "or stay as you are". "Turn me" waits until a face big enough has been in view, looked at, for 5 s: the lamp asks to be moved only when its own look still has the person off the middle. After that note any face held 3 s the same way is done where it is, its framing kept: a person sitting beside the lamp (row 10 on lamp-52e6, the face at x 0.12, y -0.63) would just say "there's fine". After 60 s: failed, and the lamp says they can turn it toward them any time | the framing (size, centre) |
-| 2 | `who_you_are` | asks what to call them; after a clear yes, `remember_my_face` ([eyes.md](eyes.md)) when the voice has it (`LAMP_EYES_WHO_SOCKET`, and eyes that recognise); without it, the name only, never `remember` | a name heard ("call me …", "my name is …", "I'm …", "I am …", "it's …", "that's …" when the next word is written with a capital, so "That's Walter." is a name and "That's awful." or "That's close, it's Wally." (Wally, by its "it's") are not, or a name alone, one or two words and no question) and then a yes ("yes", "that's fine", …, and "no problem", "I don't mind", "of course", "go ahead", whose no word is no no, when the phrase leads the line or the line is four words or fewer, so "I'll go ahead and sit down" is no yes; #3883, a tester's 7071 lamp took 5 minutes on 27 October) heard after it, a yes being only a short, firm answer that asks nothing, as the hello's is (four words at most, or led by a firm "yes", "yeah", "yep", "yup", "sure" or a yes phrase; never a line with "?", one asking to hear it again, or one that puts it off: on a tester's lamp-0c4e on 3 November "okay" in a question was taken as the face's yes and no face was kept, #5139; test `with_a_face_to_keep_a_question_is_no_yes_to_the_face`): the walk ends the step itself, but only on a lamp that keeps no face (no `LAMP_EYES_WHO_SOCKET`); with a face to keep, that yes is most often the face question's, and the step ends when the face is saved (below), by the model's report, or with no yes at all 30 s after the name or the latest words either side said since (`NAME_WAIT_US`: a face already known is never asked or saved, so no save comes; lamp-52e6 on 6 Nov 13:45, a redo, waited silent; test `a_redo_with_a_face_already_known_ends_on_the_name_and_says_the_last_line`), or 15 s after the latest yes with no face saved, once the room has been quiet 3 s (`FACE_SAVE_WAIT_US`, timed from the latest yes since the first is often the name's "Marie, right?", or from the lamp's own latest words when they came after it, so its "Shall I?" is never cut off before it is answered: on lamp-0c4e on 3 November the wait ran out while it was, #5139, test `with_a_face_to_keep_the_wait_runs_from_the_lamps_latest_words`; `START_QUIET_US`: a refused save, the eyes away), done with the name only; with a face to keep, a no after the name never ends the step or takes the name back: like a yes it restarts that 15 s wait, so a no to "Marie, right?" waits for the new name (a line that names someone, "No, it's Mary.", corrects it), and the face's no, of any length, ends it done with the name only once the wait and the quiet are over (lamp-29e7, 28 Oct, ended on the yes with no face kept; the Reviewer-lead's P2s on #3992) (`onboarding_heard`; row 10 on lamp-52e6, 21 October: named and agreed, never reported). The read-back is the exception (#5669): with a face to keep, the walk reads the lamp's own words since the person's last line (`Onboarding::lamp_words`, in memory only, never recorded), and when they read back the latest name the person told (`is_read_back`): a question holding that name, as said or spelled, that asks whether it is right, in whatever words the model uses ("Walter, did I get that right?", "Did I get that right, Walter?", "Is it Walter?", "Is that the name you want me to know you by?"), read in the asking sentence itself (a ':' or ';' ends a sentence too, so "Let me say it right away, Walter: is that short for anything?" is no read-back): "get", "got", "hear" or "say" then "right" (never "right here", "there", "now", "away" or "back": "Walter, I got you right here, shall we start?" is no read-back) or "correctly" straight after, with only "that", "it", "you", "me", "the/my/your name" or the name between ("Got it, Walter, are you sitting right in front of me?" and "let me get this right: …" are no read-back, Jarvis's P2 at `d76f2960`), "is that right" or "is that correct", a last "right" or "correct" but never "all right", "the name you", or "is it" and the name (`asks_if_right`). A cue word elsewhere in the line ("All right, Walter! Is that short for anything?", "are you sitting right in front of me?", "Is that the name of someone in your family?", "what's the correct way to say it?") is no read-back (Jarvis's P2 at `651c9dba` on #5677), and not the face question (`known_faces::said_back`, the rule the setup face save's read-back uses), only a yes to it, the same short, firm yes as above, confirms the name. The name is only ever the person's own, never a word of the lamp's, so "Walter. Sorry, did I get it right?" or the letters read back keep Walter. A no to it ("No. That's not right.") takes the name back, its ids too, and lets the face wait go; a line that names someone ("No, it's Mary."), or spells a name ("W a l t e r.", read as the word it spells, #5564, by the one reader the spelled-name note below uses, `spelled_name_in`, so the name the note dictates is the name its yes confirms: "It's W, A, L, T, E, R.", "It's spelled W A L T E R.", "Sorry, it's W A L T E R.", "No, it's W A L T E R." and "Walter, W A L T E R." are Walter, "Jane, J A Y N E." is Jayne; letters alone it refuses, a digit among them or more than 20, are no name; Jarvis's P1 on #5695), is a new name, read back afresh and confirmed by its yes; any other answer, or none at all, leaves it unconfirmed (tests `the_read_back_is_any_question_asking_if_the_name_is_right`, `a_spelled_name_after_a_no_read_back_and_yes_keeps_the_name`, `a_spelled_name_read_back_in_any_words_is_the_one_kept`, `the_note_and_the_read_back_read_one_spelled_name`). A question holding the name that asks something else ("Walter, lovely! Is that short for anything?") is no read-back: a no to it takes nothing back, and the name ends as one never read back (test `a_question_holding_the_name_is_not_the_read_back`; the Reviewer's, the Reviewer-lead's and Jarvis's P2s on #5677). A step that then ends by the waits, the 90 s give-up or the model's `done`, with no face saved, ends `later`, not done: the walk's later line ("No problem, we'll try that one later."), nothing about the name, no `face_again`, and the whole step offered again after the walk ("Earlier we didn't get to your name. Let's try it now.") by the `later` rules (`onboarding_heard` with `"name_confirmed": false`). A name never read back ends as before. Played on a lamp before (#5669), "My name is Walter.", "Walter, did I get that right?" and "No. That's not right." still ended it done with the then "Got your name" line (tests `a_no_to_the_read_back_takes_the_name_back`, `a_read_back_never_answered_is_no_name_known`, `a_yes_to_the_read_back_keeps_the_name`). On a lamp that keeps faces, an end done with the name only (that wait, the 90 s give-up with a name heard, or the model's `done` with no face saved, each only with the name confirmed or never read back) says one line of the walk's own at once, before the next step: "Thanks. I'll remember your name, and things for you, once I've seen your face." (`skill::NAME_ONLY`; it was "Got your name. …" until #5669, a claim not done, as with no face saved no owner is set and the record says `"name_kept": false`), since a conversation with nobody known in view keeps nothing, and the face is asked for once more after the walk ("The face asked for once more", below; #5139). The word after "I'm" and the others is no name when it is fine, good, okay, ok, not, sure, here, ready, sorry, just, back, busy, tired, that's, you, it, did, got, me, my, the, what, one, great, cool, nice, lovely, awesome, the lamp's name ("lamp") or a yes or no word (yes words include "yup", "exactly", "perfect", "uh-huh", "mm-hmm" and "mhm", and "you got it", "that's it", "you did" and "that's me" are a yes to the read-back alone, never a consent nor any other step's yes, so "That's it, forget it." is no yes to face expressions (test `the_read_backs_yes_phrases_are_no_consent_to_face_expressions`, the first builder's P2 on #5677), "you got it" and "you did" only as the whole answer, after yes words alone ("Yep, you did.") or followed by "right" or "exactly", so "You got it backwards." and "You got it mixed up." are neither yes nor no, so the common answers to the read-back confirm the name and are never kept as one: test `the_common_answers_to_the_read_back_confirm_the_name`, the first builder's P2 on #5677; "wrong", "incorrect", "uh-uh", "mm-mm" and "nuh-uh" are no words, so "You got it wrong." and "You did it wrong." stay a no, the Reviewer-lead's P2 on #5677, while "You didn't." and "That isn't it." are neither and leave it unconfirmed; to the read-back alone any "…n't" (also written without its apostrophe: isnt, wasnt, didnt, doesnt, arent, dont), "not" or "nah" is a no wherever a yes word sits, so "That isn't right.", "Yeah, that isn't it.", "That isnt right." and "Nah, isn't." take the name back, "Yes, you didn't miss a letter." asks again, and "I didn't catch that." still only asks to hear it again; a "…n't" word is never a name, the Reviewer-lead's P2s and P3s on #5768); a name alone also never is what, huh, hmm, um, uh, hey, hi or hello. Without a face to keep, a no after a name takes it back. The model's `setup_step` call is a second way in, as soon as the name (and the face, if asked) is settled. Each `setup_step` call is a journal line with its step, outcome and answer ("lamp-voice: onboarding: setup_step step … outcome …: noted" or "refused (…)"), and a report the walk does not take says which step is led; a name heard and a no that takes it back are journal lines too, without the name (#3883). A face `remember_my_face` saves while this step is led is a third: the eyes' `ok` ends it as done through the same mailbox, so a chat that saves the face never leaves the step without an outcome (#3740, a tester's 7071 lamp on 27 October); a refused save changes nothing. With names checked, the first save in this step needs the name said back and a plain yes to it, or the name spelled after the lamp asked them to spell it, and a name not heard is kept as they spell it then ([eyes.md](eyes.md), #5140); a save refused for that changes nothing either. A face saved before this step is asked (while an earlier step is led, as on that 7071 lamp, where the name was told and the face kept while `where_you_sit` was asked) ends it as done when it comes up, without asking it, and the record says `"before_asked": true` (#3640). That is the evidence the HOLDs on #3640 asked for: no heard words do it, so a short answer to an earlier step ("Like this", "My desk", "I'm sitting") never counts as a name. The walk keeps only a flag, in memory, never the name; a face `forget_my_face` forgets, or a "forget everything" that forgot the face too, a redo of the walk or of this step, or a voice restart lets it go, and the step is then asked as before. Nobody is known yet in this step, so every save there is the room's: a visitor's "remember my face" during it ends the step too, which the scope can't tell apart (the Reviewer-lead on #3746). The walk's record names it (`onboarding_face_saved`), and with the nudge on its `onboarding_nudge` line says `"reported": false`, since the model made no `setup_step` call. A name heard with no yes is done, not failed, at the 90 s give-up, unless it was read back and got no yes (above: `later`). The walk keeps no name itself: its record says `"name_kept": false`, as the model's own call keeps none. A face saved while the walk has not yet ended this step (it has no outcome in the onboarding file) keeps the name it was saved under in that person's own memory, "Their name is X." (`remember::keep_name_with_face`, [memory.md](memory.md); the onboarding forgets report, 30 Oct), forgotten as any kept thing of theirs. Once the step has any outcome (done, skipped, failed, `later`, not available), the file stays but the walk is past it, so a `remember_my_face` after that, by anyone, keeps no name (the Reviewer-lead's P3 on #4530); a `later` step offered again after the walk keeps none either. A lamp that keeps no face keeps no name. This reading is for the nudge off: with the nudge on (`LAMP_ONBOARDING_NUDGE`), the step ends only through the nudge's own path, where the name is asked back and kept on a yes (`onboarding_nudge`, `"name_confirmed": true`). The two never both end it (the first builder on #2526) | the face in the eyes' people file, when asked and agreed; and the name saved with the face that ended this step, as `owner` in the onboarding file (#4118: who set the lamp up, named by default on a lamp with no typed name), gone on any face forgotten by voice, within 10 s once the eyes no longer know them (the app's face removal too), a whole redo or a reset, and moved to the new name when the person renames that face by voice (`replace`, `onboarding::owner_renamed`, [second-voice.md](second-voice.md)), only when the eyes answer that the face they replaced was exactly the owner's (`"replaced"`, [eyes.md](eyes.md); eyes without it move nothing); and, with a face saved, "Their name is X." kept in that person's own memory until they forget it; otherwise nothing |
-| 3 | `how_you_sound` | the core onboarding skill requests a short prompt, exactly "When you want me, start with 'Hey Lamp'. When I stop talking, give it a try." (#4080); after a miss, one reminder, "I didn't catch that. Try once more when I stop talking." | teaching (#4080, `THREE_CALLS` false): one accepted call (heard by lamp-name at 0.95 or more, or by speech to text as the name alone, #3923) is done, said with `near_done`; two prompts with none accepted, a call missed or none heard: failed, said with `near_failed` (the lead's rule, 9 Nov: one reminder, then the walk moves on, never `later`); no bar is written (an old one is removed, so the near rule keeps its default) and no sentence is asked. PARKED (`THREE_CALLS` true): the name part: three accepted calls (each heard by lamp-name at 0.95 or more, or by speech to text as the name alone, #3923) make a bar and its file is written; five prompts can't reach three, or the calls spread over 10 dB: no bar. Then the sentence part, whose outcome is the step's: a line heard with words, said close, its words covering it: done; short of that, coached once ("a little louder" or "a little closer"), then done or failed | the prompts and accepted tries (`rise_db`, `score` when lamp-name heard it, `heard_by`: `name` or `text`); the bar in `/var/lib/lampOS/voice/near-call.json`; the sentence's prompt count only |
-| 4 | `touch` | says exactly "Pet the top of my head." (see "Exact lines" below), then stays quiet | a head-pad touch from Controls (`controls/touch`, `lamp_msgs/TouchEvent` from `controls`, `source: head`, enabled; `lamp-controls --touch`; a pet's first contact is one) after the ask: done, said "Mmm, that feels nice.", and for 6 s after the latest touch felt (`PET_RESPONSE_US`) the walk steps aside: `onboarding/pending` says `walk: false` and the next step waits, so Head pat wiggle plays its pet response (#4080). Short of that, after 8 s of quiet, one reminder, "Gently, on top of my head."; a reminder not yet said 20 s after the ask (`TOUCH_REMIND_BY_US`) is said after 3 s of quiet, since room noise can keep 8 s from ever coming (lamp-52e6, 9 Nov); 60 s after the ask with no touch felt, once the reminder has been said and heard out 8 s (`TOUCH_REMIND_HEARD_US`; no reminder is said after 62 s), or at 70 s (`TOUCH_REMIND_GRACE_US`) if it never could be: failed, said with `touch_failed`, and the walk moves on (#4080, the lead's rule, 9 Nov; it was `later`, #3996); the rest of this cell is the rule before #4080: 60 s after the ask with no touch felt: `later`, said with the `later` line (#3996). Either end is said (`touch_done`, or the `later` line) before the next step is asked. The model may only skip it. Not available without the voice's bus (`LAMP_BUS=on`) or the subscription to `controls/touch`; the base strip stays off (#1891) | the outcome only |
+| 1 | `where_you_sit` | before its first ask, while it waits for a face, the lamp rises and looks for 80 s from the voice's first tick (`Onboarding::rising`, the same listening the step's own look uses), and with no face at all 20 s in it says once per voice start "Hi! I'm your lamp. Come sit in front of me, and we'll get to know each other." (`INVITE`, the walk's own line, said as it is with no chat asked (`own_line`); an `onboarding_invite` record; #5931: after a reset and app setup on lamp-52e6, 10 Nov, the lead was out of the camera's view and the walk waited silent for "Hey Lamp"); then it first opens the walk (its greeting and the count of steps, "Hi! I'm your lamp. Let's get to know each other. Four quick steps, just a few minutes."), then asks them to sit where they usually sit and look at it; that intro is said once a walk, and every later ask of the step (nobody there for 30 s, the pause, a restart mid-step) says only the step's short `reoffer` line. The intro counts as said only when its turn was heard: the coordinator reports how it played, as it does an invitation's, and only whole (or played through with a gap) keeps `opened`; cut, or never said, the next ask says the intro again, and after three such asks it is kept as said anyway, so it is never repeated forever (`onboarding_opener` record, the Reviewer-lead's P3 on #4095). Never said (none of it played), the step is asked again at once, with the intro, while it goes on, as how you sound and giving way offer an unsaid invitation again; cut, the first cut only, it is asked again fresh, with the intro, once what cut it is known, words or not, and said again once, after the answer: the walk is told the turn was cut at the moment it is, before any words, so it waits for the voice's own verdict. Cut by a sound with no words (lamp-52e6, build 11372, 10 Nov: a wordless cut-in stopped the intro after 100 ms and the step ended on the face, so nobody heard the count of steps), that is the voice's fixed line for the cut-in ("Um, excuse me, did anyone say something?", `PAI_CUT_IN_WORDLESS_ASKS`; `Onboarding::lamp_words`, an `onboarding_opener` record with `"cut_wordless":true`). Cut by words (someone spoke over it, or a noise heard as words: on lamp-52e6, build 11696, "And you're late." was answered and the step ended on the face, #6217), that is the person's line, heard after the cut or already before it (`Onboarding::heard_line`, a record with `"cut_words":true`). Either way the fresh ask waits for a face and 3 s of quiet like any step start, so the chat's answer plays first, then the intro; the re-said intro cut again is never said a third time (`"asked_again"` in the record, jarvis's P3 on #4120). A touch stop or a privacy change gets neither: the step goes on from what the eyes see, and the intro waits for the step's next ask (the Reviewer-lead's P2 on #6043). A redo of the whole setup is a new walk, so it opens with the intro again; a redo of this step alone says the short line | the eyes' largest fresh face (`humans/faces/tracked`) is at least 0.14 of the picture's height with its centre within 0.35 of the middle (the lead's chair at about 1 m, row 10 on lamp-52e6 on 21 October, gave size 0.15, x 0.05, y -0.26: a seated person is a little high in a lamp's picture), held 3 s while the head is still and no hand is on the lamp (every head joint, `base_yaw`, `head_pitch`, `head_roll` on `body/joint_states`, within 6 counts of its goal and slower than 25 counts a second, or trailing the body's own move of those goals (within a second of the goal's last change, between where the move began and the goal give or take 6 counts, and not turning away from it): its own gaze ramps the goals while it listens and speaks, and that is the lamp looking, not someone moving it; a joint past the goal, behind where the move began or turning away is moved by something else (8080 on lamp-52e6 failed the step at 60 s in 2 of 5 walks with a good face held, #4034); `body/hand` not pushed; each reading fresh, within 0.7 s; any motion, or a reading stale or missing once there is any sign of a body, starts the 3 s again, and a hand not freshly released counts as still there. Any sign stays: either topic present at all (fresh, stale, unparseable, or a read that failed) or any `body/` topic or declaration on the bus. Only a lamp with no body at all goes without that gate): done, and the lamp says so. While the step is led the voice tells the body it listens between turns (`Onboarding::looking`), so the body's gaze turns the head to the face in small corrections, as a creature looks at someone, before anything is asked of the person. Short of that, after 8 s of quiet, one note (only one, ever) says what is missing: no face, or "move me closer to you" / "turn my head toward you until I'm facing you", each with "or stay as you are". "Turn me" waits until a face big enough has been in view, looked at, for 5 s: the lamp asks to be moved only when its own look still has the person off the middle. After that note any face held 3 s the same way is done where it is, its framing kept: a person sitting beside the lamp (row 10 on lamp-52e6, the face at x 0.12, y -0.63) would just say "there's fine". After 60 s: failed, and the lamp says they can turn it toward them any time | the framing (size, centre) |
+| 2 | `who_you_are` | asks what to call them; after a clear yes, `remember_my_face` ([eyes.md](eyes.md)) when the voice has it (`PAI_EYES_WHO_SOCKET`, and eyes that recognise); without it, the name only, never `remember` | a name heard ("call me …", "my name is …", "I'm …", "I am …", "it's …", "that's …" when the next word is written with a capital, so "That's Walter." is a name and "That's awful." or "That's close, it's Wally." (Wally, by its "it's") are not, or a name alone, one or two words and no question) and then a yes ("yes", "that's fine", …, and "no problem", "I don't mind", "of course", "go ahead", whose no word is no no, when the phrase leads the line or the line is four words or fewer, so "I'll go ahead and sit down" is no yes; #3883, a tester's 7071 lamp took 5 minutes on 27 October) heard after it, a yes being only a short, firm answer that asks nothing, as the hello's is (four words at most, or led by a firm "yes", "yeah", "yep", "yup", "sure" or a yes phrase; never a line with "?", one asking to hear it again, or one that puts it off: on a tester's lamp-0c4e on 3 November "okay" in a question was taken as the face's yes and no face was kept, #5139; test `with_a_face_to_keep_a_question_is_no_yes_to_the_face`): the walk ends the step itself, but only on a lamp that keeps no face (no `PAI_EYES_WHO_SOCKET`); with a face to keep, that yes is most often the face question's, and the step ends when the face is saved (below), by the model's report, or with no yes at all 30 s after the name or the latest words either side said since (`NAME_WAIT_US`: a face already known is never asked or saved, so no save comes; lamp-52e6 on 6 Nov 13:45, a redo, waited silent; test `a_redo_with_a_face_already_known_ends_on_the_name_and_says_the_last_line`), or 15 s after the latest yes with no face saved, once the room has been quiet 3 s (`FACE_SAVE_WAIT_US`, timed from the latest yes since the first is often the name's "Marie, right?", or from the lamp's own latest words when they came after it, so its "Shall I?" is never cut off before it is answered: on lamp-0c4e on 3 November the wait ran out while it was, #5139, test `with_a_face_to_keep_the_wait_runs_from_the_lamps_latest_words`; `START_QUIET_US`: a refused save, the eyes away), done with the name only; with a face to keep, a no after the name never ends the step or takes the name back: like a yes it restarts that 15 s wait, so a no to "Marie, right?" waits for the new name (a line that names someone, "No, it's Mary.", corrects it), and the face's no, of any length, ends it done with the name only once the wait and the quiet are over (lamp-29e7, 28 Oct, ended on the yes with no face kept; the Reviewer-lead's P2s on #3992) (`onboarding_heard`; row 10 on lamp-52e6, 21 October: named and agreed, never reported). The read-back is the exception (#5669): with a face to keep, the walk reads the lamp's own words since the person's last line (`Onboarding::lamp_words`, in memory only, never recorded), and when they read back the latest name the person told (`is_read_back`): a question holding that name, as said or spelled, that asks whether it is right, in whatever words the model uses ("Walter, did I get that right?", "Did I get that right, Walter?", "Is it Walter?", "Is that the name you want me to know you by?"), read in the asking sentence itself (a ':' or ';' ends a sentence too, so "Let me say it right away, Walter: is that short for anything?" is no read-back): "get", "got", "hear" or "say" then "right" (never "right here", "there", "now", "away" or "back": "Walter, I got you right here, shall we start?" is no read-back) or "correctly" straight after, with only "that", "it", "you", "me", "the/my/your name" or the name between ("Got it, Walter, are you sitting right in front of me?" and "let me get this right: …" are no read-back, Jarvis's P2 at `d76f2960`), "is that right" or "is that correct", a last "right" or "correct" but never "all right", "the name you", or "is it" and the name (`asks_if_right`). A cue word elsewhere in the line ("All right, Walter! Is that short for anything?", "are you sitting right in front of me?", "Is that the name of someone in your family?", "what's the correct way to say it?") is no read-back (Jarvis's P2 at `651c9dba` on #5677), and not the face question (`known_faces::said_back`, the rule the setup face save's read-back uses), only a yes to it, the same short, firm yes as above, confirms the name. The name is only ever the person's own, never a word of the lamp's, so "Walter. Sorry, did I get it right?" or the letters read back keep Walter. A no to it ("No. That's not right.") takes the name back, its ids too, and lets the face wait go; a line that names someone ("No, it's Mary."), or spells a name ("W a l t e r.", read as the word it spells, #5564, by the one reader the spelled-name note below uses, `spelled_name_in`, so the name the note dictates is the name its yes confirms: "It's W, A, L, T, E, R.", "It's spelled W A L T E R.", "Sorry, it's W A L T E R.", "No, it's W A L T E R." and "Walter, W A L T E R." are Walter, "Jane, J A Y N E." is Jayne; letters alone it refuses, a digit among them or more than 20, are no name; Jarvis's P1 on #5695), is a new name, read back afresh and confirmed by its yes; any other answer, or none at all, leaves it unconfirmed (tests `the_read_back_is_any_question_asking_if_the_name_is_right`, `a_spelled_name_after_a_no_read_back_and_yes_keeps_the_name`, `a_spelled_name_read_back_in_any_words_is_the_one_kept`, `the_note_and_the_read_back_read_one_spelled_name`). A question holding the name that asks something else ("Walter, lovely! Is that short for anything?") is no read-back: a no to it takes nothing back, and the name ends as one never read back (test `a_question_holding_the_name_is_not_the_read_back`; the Reviewer's, the Reviewer-lead's and Jarvis's P2s on #5677). A step that then ends by the waits, the 90 s give-up or the model's `done`, with no face saved, ends `later`, not done: the walk's later line ("No problem, we'll try that one later."), nothing about the name, no `face_again`, and the whole step offered again after the walk ("Earlier we didn't get to your name. Let's try it now.") by the `later` rules (`onboarding_heard` with `"name_confirmed": false`). A name never read back ends as before. Played on a lamp before (#5669), "My name is Walter.", "Walter, did I get that right?" and "No. That's not right." still ended it done with the then "Got your name" line (tests `a_no_to_the_read_back_takes_the_name_back`, `a_read_back_never_answered_is_no_name_known`, `a_yes_to_the_read_back_keeps_the_name`). On a lamp that keeps faces, an end done with the name only (that wait, the 90 s give-up with a name heard, or the model's `done` with no face saved, each only with the name confirmed or never read back) says one line of the walk's own at once, before the next step: "Thanks. I'll remember your name, and things for you, once I've seen your face." (`skill::NAME_ONLY`; it was "Got your name. …" until #5669, a claim not done, as with no face saved no owner is set and the record says `"name_kept": false`), since a conversation with nobody known in view keeps nothing, and the face is asked for once more after the walk ("The face asked for once more", below; #5139). The word after "I'm" and the others is no name when it is fine, good, okay, ok, not, sure, here, ready, sorry, just, back, busy, tired, that's, you, it, did, got, me, my, the, what, one, great, cool, nice, lovely, awesome, the lamp's name ("lamp") or a yes or no word (yes words include "yup", "exactly", "perfect", "uh-huh", "mm-hmm" and "mhm", and "you got it", "that's it", "you did" and "that's me" are a yes to the read-back alone, never a consent nor any other step's yes, so "That's it, forget it." is no yes to face expressions (test `the_read_backs_yes_phrases_are_no_consent_to_face_expressions`, the first builder's P2 on #5677), "you got it" and "you did" only as the whole answer, after yes words alone ("Yep, you did.") or followed by "right" or "exactly", so "You got it backwards." and "You got it mixed up." are neither yes nor no, so the common answers to the read-back confirm the name and are never kept as one: test `the_common_answers_to_the_read_back_confirm_the_name`, the first builder's P2 on #5677; "wrong", "incorrect", "uh-uh", "mm-mm" and "nuh-uh" are no words, so "You got it wrong." and "You did it wrong." stay a no, the Reviewer-lead's P2 on #5677, while "You didn't." and "That isn't it." are neither and leave it unconfirmed; to the read-back alone any "…n't" (also written without its apostrophe: isnt, wasnt, didnt, doesnt, arent, dont), "not" or "nah" is a no wherever a yes word sits, so "That isn't right.", "Yeah, that isn't it.", "That isnt right." and "Nah, isn't." take the name back, "Yes, you didn't miss a letter." asks again, and "I didn't catch that." still only asks to hear it again; a "…n't" word is never a name, the Reviewer-lead's P2s and P3s on #5768); a name alone also never is what, huh, hmm, um, uh, hey, hi or hello. Without a face to keep, a no after a name takes it back. The model's `setup_step` call is a second way in, as soon as the name (and the face, if asked) is settled. Each `setup_step` call is a journal line with its step, outcome and answer ("pai-voice: onboarding: setup_step step … outcome …: noted" or "refused (…)"), and a report the walk does not take says which step is led; a name heard and a no that takes it back are journal lines too, without the name (#3883). A face `remember_my_face` saves while this step is led is a third: the eyes' `ok` ends it as done through the same mailbox, so a chat that saves the face never leaves the step without an outcome (#3740, a tester's 7071 lamp on 27 October); a refused save changes nothing. With names checked, the first save in this step needs the name said back and a plain yes to it, or the name spelled after the lamp asked them to spell it, and a name not heard is kept as they spell it then ([eyes.md](eyes.md), #5140); a save refused for that changes nothing either. A face saved before this step is asked (while an earlier step is led, as on that 7071 lamp, where the name was told and the face kept while `where_you_sit` was asked) ends it as done when it comes up, without asking it, and the record says `"before_asked": true` (#3640). That is the evidence the HOLDs on #3640 asked for: no heard words do it, so a short answer to an earlier step ("Like this", "My desk", "I'm sitting") never counts as a name. The walk keeps only a flag, in memory, never the name; a face `forget_my_face` forgets, or a "forget everything" that forgot the face too, a redo of the walk or of this step, or a voice restart lets it go, and the step is then asked as before. Nobody is known yet in this step, so every save there is the room's: a visitor's "remember my face" during it ends the step too, which the scope can't tell apart (the Reviewer-lead on #3746). The walk's record names it (`onboarding_face_saved`), and with the nudge on its `onboarding_nudge` line says `"reported": false`, since the model made no `setup_step` call. A name heard with no yes is done, not failed, at the 90 s give-up, unless it was read back and got no yes (above: `later`). The walk keeps no name itself: its record says `"name_kept": false`, as the model's own call keeps none. A face saved while the walk has not yet ended this step (it has no outcome in the onboarding file) keeps the name it was saved under in that person's own memory, "Their name is X." (`remember::keep_name_with_face`, [memory.md](memory.md); the onboarding forgets report, 30 Oct), forgotten as any kept thing of theirs. Once the step has any outcome (done, skipped, failed, `later`, not available), the file stays but the walk is past it, so a `remember_my_face` after that, by anyone, keeps no name (the Reviewer-lead's P3 on #4530); a `later` step offered again after the walk keeps none either. A lamp that keeps no face keeps no name. This reading is for the nudge off: with the nudge on (`PAI_ONBOARDING_NUDGE`), the step ends only through the nudge's own path, where the name is asked back and kept on a yes (`onboarding_nudge`, `"name_confirmed": true`). The two never both end it (the first builder on #2526) | the face in the eyes' people file, when asked and agreed; and the name saved with the face that ended this step, as `owner` in the onboarding file (#4118: who set the lamp up, named by default on a lamp with no typed name), gone on any face forgotten by voice, within 10 s once the eyes no longer know them (the app's face removal too), a whole redo or a reset, and moved to the new name when the person renames that face by voice (`replace`, `onboarding::owner_renamed`, [second-voice.md](second-voice.md)), only when the eyes answer that the face they replaced was exactly the owner's (`"replaced"`, [eyes.md](eyes.md); eyes without it move nothing); and, with a face saved, "Their name is X." kept in that person's own memory until they forget it; otherwise nothing |
+| 3 | `how_you_sound` | the core onboarding skill requests a short prompt, exactly "When you want me, start with 'Hey Lamp'. When I stop talking, give it a try." (#4080); after a miss, one reminder, "I didn't catch that. Try once more when I stop talking." | teaching (#4080, `THREE_CALLS` false): one accepted call (heard by pai-name at 0.95 or more, or by speech to text as the name alone, #3923) is done, said with `near_done`; two prompts with none accepted, a call missed or none heard: failed, said with `near_failed` (the lead's rule, 9 Nov: one reminder, then the walk moves on, never `later`); no bar is written (an old one is removed, so the near rule keeps its default) and no sentence is asked. PARKED (`THREE_CALLS` true): the name part: three accepted calls (each heard by pai-name at 0.95 or more, or by speech to text as the name alone, #3923) make a bar and its file is written; five prompts can't reach three, or the calls spread over 10 dB: no bar. Then the sentence part, whose outcome is the step's: a line heard with words, said close, its words covering it: done; short of that, coached once ("a little louder" or "a little closer"), then done or failed | the prompts and accepted tries (`rise_db`, `score` when pai-name heard it, `heard_by`: `name` or `text`); the bar in `/var/lib/pai/voice/near-call.json`; the sentence's prompt count only |
+| 4 | `touch` | says exactly "Pet the top of my head." (see "Exact lines" below), then stays quiet | a head-pad touch from Controls (`controls/touch`, `pai_msgs/TouchEvent` from `controls`, `source: head`, enabled; `pai-controls --touch`; a pet's first contact is one) after the ask: done, said "Mmm, that feels nice.", and for 6 s after the latest touch felt (`PET_RESPONSE_US`) the walk steps aside: `onboarding/pending` says `walk: false` and the next step waits, so Head pat wiggle plays its pet response (#4080). Short of that, after 8 s of quiet, one reminder, "Gently, on top of my head."; a reminder not yet said 20 s after the ask (`TOUCH_REMIND_BY_US`) is said after 3 s of quiet, since room noise can keep 8 s from ever coming (lamp-52e6, 9 Nov); 60 s after the ask with no touch felt, once the reminder has been said and heard out 8 s (`TOUCH_REMIND_HEARD_US`; no reminder is said after 62 s), or at 70 s (`TOUCH_REMIND_GRACE_US`) if it never could be: failed, said with `touch_failed`, and the walk moves on (#4080, the lead's rule, 9 Nov; it was `later`, #3996); the rest of this cell is the rule before #4080: 60 s after the ask with no touch felt: `later`, said with the `later` line (#3996). Either end is said (`touch_done`, or the `later` line) before the next step is asked. The model may only skip it. Not available without the voice's bus (`PAI_BUS=on`) or the subscription to `controls/touch`; the base strip stays off (#1891) | the outcome only |
 | 5 | `privacy` | led first, before step 1, whenever it is available (see "Physical privacy step" below); the core onboarding skill requests a short invitation naming the verified switch location | an invitation begun, a fresh physical close (even while it is said), the voice's verified microphone cleanup, then a fresh same-source open and normal readiness; with eyes that give receipts on the bus, also their receipt that the camera closed for this close (#1802) | bounded attempt evidence and completion identity |
 | 6 | `giving_way` | the core onboarding skill requests a short invitation, exactly "Hold my base with one hand. With the other, tilt my head gently to one side. Let go when I say so."; a second try's is `give_again`, "I didn't feel my head move. …" (#1800, below). A push is answered at once ("That's it, now let go."), and a minute with none a few seconds in is prompted once (#3702) | from the invitation's start to a minute after its playback, the body says a hand pushed it, a head joint moved more than the body's `HAND_MOVED` (15 counts) from where it was asked to be with its goal held there, and then the hand let go: done; two invitations without that: failed if the body felt a push, `later` if it felt none (#3996); no body, or the keeper's pause while it is led: `not_available` | the outcome only |
-| 6½ | `room_sounds` | only on a lamp with no privacy slide (`LAMP_PRIVACY_CONTROLS=no-slide`, exactly): asks exactly "May I notice music and laughter in the room? Nothing is recorded. Just say yes or no." (see "Room sounds" below); elsewhere `not_available`, unspoken | the model calls `setup_step`: `done` only after a clear yes, `skipped` for a no; never reported, `failed` after 90 s as any step | a yes alone, as `/var/lib/lampOS/consent/room-sounds.json` |
+| 6½ | `room_sounds` | only on a lamp with no privacy slide (`PAI_PRIVACY_CONTROLS=no-slide`, exactly): asks exactly "May I notice music and laughter in the room? Nothing is recorded. Just say yes or no." (see "Room sounds" below); elsewhere `not_available`, unspoken | the model calls `setup_step`: `done` only after a clear yes, `skipped` for a no; never reported, `failed` after 90 s as any step | a yes alone, as `/var/lib/pai/consent/room-sounds.json` |
 | 6¾ | `face_expressions` | retained for older progress records and skipped as `not_available` on new walks |
-| 7 | `preferences` | asks about quiet hours and whether it may say hello, one at a time; keeps each as a rule with `keep_rule` (#813) when the provider worker has both `LAMP_MEMORY_DAYS=on` and `LAMP_MEMORY_RULES=on` ([memory.md](memory.md), "What a person teaches and corrects"); without either, or with the legacy memory, there is no `keep_rule` and the model keeps them with `remember` if it has a memory at all and says that is everything | both answers heard: the quiet hours (the first line with words after the question that is no hello answer and either names the hours, even asked or after a greeting ("Can you be quiet at night?", "Hi, quiet after ten at night please."), or is no greeting, no question and no request to hear it again or have it explained ("repeat", "pardon", "again", "catch", "explain", or a line led by "what"), whatever its words, so "Only when I'm sleeping." and "From ten to six." count; the question's own words, "quiet" and "hours", name no hours, so "What are quiet hours?" owes nothing and the real answer after it owes the hello; "No, please." is a no, not a yes, so it is the quiet hours' answer (none) and the hello follows (lamp-e82d, 29 October, #3530); or later a time, a part of the day but not one right after "good", so "Good evening, Lamp." is a greeting, "after"/"before", or any no word, "no idea" included, which counts as "none"; for the quiet hours only, an hour said as a word, "two" to "twelve", is a time too when a time cue is beside it (before it "from", "until", "till", "til", "to", "at", "around", "by", "between" or "past"; after it "o'clock", "am", "pm" or "thirty", words no question uses after a number, so "Which two to pick?", "What, two and three?" and "Can you say the two in the middle again?" owe nothing, while "Ten to six." counts by "to six"), so a line with one counts even with "again" in it, or as a question or after a greeting: "Quiet from ten until I wake up again." and "Can you be quiet from eleven?" owe the hello, while "Can you say that one more time?" doesn't, since "one" is no hour word (the hour one comes with "am", "pm" or "o'clock"), nor do "Which two questions?" and "What, ten?", whose number has no cue, nor a bare hour said again or after a greeting ("Ten again.", "Hi, ten please."), which the step's re-ask asks for again; and "Yes, any time from seven." still answers the hello (Reviewer-three's P2s on #4346 and #4384, Fourth's P3 on #4384)) and the hello (a line with "hello", "hellos", "hi" or "greet" and a yes or a no in it, "Yes, say hello", "Please don't greet me"; or a yes or a no once the walk's hello question has been handed out to be said, in a line that names no hours, where a line that greets takes only a plain yes, so "That's fine." answers and "Hi, I'm fine." doesn't; never a line with "?" or a request to hear it again or have it explained, so "Sorry, can you repeat that please" and "Please explain what you mean." leave the hello unanswered and the answer after them answers it (Fourth, on #4469's read; test `asking_again_after_the_hello_is_no_answer`). Nor a line that puts it off (`puts_off_the_hello`: "wait", "hold", "moment", "second", "minute", "slower", "first", "more", "check", "later", "maybe", "perhaps", "unsure" or "dunno"; "let me", "not sure", "don't know", "no idea" or "think about" together; or "what" with "mean": "Okay, let me think.", "No, tell me more first.", "Yeah, I don't know."), while "No, I don't think so." and "Yes, I mean it." answer; "please" alone is no yes, and "Please do." is one; once asked, the hello's yes or no comes from a short answer (four words at most: "That's fine.", "Okay.", "No thanks.") or from a longer one that opens with a firm "yes", "yeah", "yep", "yup", "sure", "no", "nope" or "nah", or a yes phrase ("Yes, any time from seven.", "Sure, until I tell you to stop.", "Of course, any time you like."), so "Okay, what does that mean." and "Please tell me more." leave it to the model (Reviewer-three's P2 on #4480; test `a_short_answer_or_one_naming_the_hello_answers_it`). On lamp-52e6 on 29 October room speech gave the quiet hours, the person's "Please stay quiet after 10PM each day." then took its "please" as the hello's yes, and the step ended with the hello never asked. A greeting or an opener, "Hello, Lamp.", "Hi, how are you?", is someone saying hello, not an answer: on lamp-52e6 on 27 October "Hello, Lamp." ended the step and the lamp asked again); the walk ends the step itself (`onboarding_heard`). Or the model calls `setup_step` as soon as it has heard the hello answer, before it says anything else (row 10 on lamp-52e6: asked and answered, never reported). The model asks only the quiet hours and answers each line in at most five words, never with a question: the hello question and the done line are the walk's own, owed lines said as soon as the lamp may speak (its answer over, nothing queued), never waiting for the person to speak again. The hello is owed once, after that first answer to the quiet hours with no hello answer yet, whatever its words, since the model never asks it (Reviewer-two's P2 on #4326: "Only when I'm sleeping." left the lamp silent until the give-up), and the step never ends on what is heard before its answer. It is handed out once the model's answer has come (its words), or 5 s after the line if it says nothing (`HELLO_WAIT_US`), so it follows the person's line within 8 s (the lead, after lamp-52e6 on 29 October: a long answer about a full rule list, then the hello ~15 s after the line). The hello said again because its turn played none of it waits for 3 s of quiet only when the person, not the lamp, spoke last; the done line whenever the step ends done, by its answers or by `setup_step` (lamp-29e7, 29 October, 8545: the quiet hours met a rule already kept, the model said "Already set — I'll keep quiet from ten each night on." and asked nothing more, and the lamp was silent until the person spoke again, the step ending done on that unrelated line with no done line) | the rules, in memory |
+| 7 | `preferences` | asks about quiet hours and whether it may say hello, one at a time; keeps each as a rule with `keep_rule` (#813) when the provider worker has both `PAI_MEMORY_DAYS=on` and `PAI_MEMORY_RULES=on` ([memory.md](memory.md), "What a person teaches and corrects"); without either, or with the legacy memory, there is no `keep_rule` and the model keeps them with `remember` if it has a memory at all and says that is everything | both answers heard: the quiet hours (the first line with words after the question that is no hello answer and either names the hours, even asked or after a greeting ("Can you be quiet at night?", "Hi, quiet after ten at night please."), or is no greeting, no question and no request to hear it again or have it explained ("repeat", "pardon", "again", "catch", "explain", or a line led by "what"), whatever its words, so "Only when I'm sleeping." and "From ten to six." count; the question's own words, "quiet" and "hours", name no hours, so "What are quiet hours?" owes nothing and the real answer after it owes the hello; "No, please." is a no, not a yes, so it is the quiet hours' answer (none) and the hello follows (lamp-e82d, 29 October, #3530); or later a time, a part of the day but not one right after "good", so "Good evening, Lamp." is a greeting, "after"/"before", or any no word, "no idea" included, which counts as "none"; for the quiet hours only, an hour said as a word, "two" to "twelve", is a time too when a time cue is beside it (before it "from", "until", "till", "til", "to", "at", "around", "by", "between" or "past"; after it "o'clock", "am", "pm" or "thirty", words no question uses after a number, so "Which two to pick?", "What, two and three?" and "Can you say the two in the middle again?" owe nothing, while "Ten to six." counts by "to six"), so a line with one counts even with "again" in it, or as a question or after a greeting: "Quiet from ten until I wake up again." and "Can you be quiet from eleven?" owe the hello, while "Can you say that one more time?" doesn't, since "one" is no hour word (the hour one comes with "am", "pm" or "o'clock"), nor do "Which two questions?" and "What, ten?", whose number has no cue, nor a bare hour said again or after a greeting ("Ten again.", "Hi, ten please."), which the step's re-ask asks for again; and "Yes, any time from seven." still answers the hello (Reviewer-three's P2s on #4346 and #4384, Fourth's P3 on #4384)) and the hello (a line with "hello", "hellos", "hi" or "greet" and a yes or a no in it, "Yes, say hello", "Please don't greet me"; or a yes or a no once the walk's hello question has been handed out to be said, in a line that names no hours, where a line that greets takes only a plain yes, so "That's fine." answers and "Hi, I'm fine." doesn't; never a line with "?" or a request to hear it again or have it explained, so "Sorry, can you repeat that please" and "Please explain what you mean." leave the hello unanswered and the answer after them answers it (Fourth, on #4469's read; test `asking_again_after_the_hello_is_no_answer`). Nor a line that puts it off (`puts_off_the_hello`: "wait", "hold", "moment", "second", "minute", "slower", "first", "more", "check", "later", "maybe", "perhaps", "unsure" or "dunno"; "let me", "not sure", "don't know", "no idea" or "think about" together; or "what" with "mean": "Okay, let me think.", "No, tell me more first.", "Yeah, I don't know."), while "No, I don't think so." and "Yes, I mean it." answer; "please" alone is no yes, and "Please do." is one; once asked, the hello's yes or no comes from a short answer (four words at most: "That's fine.", "Okay.", "No thanks.") or from a longer one that opens with a firm "yes", "yeah", "yep", "yup", "sure", "no", "nope" or "nah", or a yes phrase ("Yes, any time from seven.", "Sure, until I tell you to stop.", "Of course, any time you like."), so "Okay, what does that mean." and "Please tell me more." leave it to the model (Reviewer-three's P2 on #4480; test `a_short_answer_or_one_naming_the_hello_answers_it`). On lamp-52e6 on 29 October room speech gave the quiet hours, the person's "Please stay quiet after 10PM each day." then took its "please" as the hello's yes, and the step ended with the hello never asked. A greeting or an opener, "Hello, Lamp.", "Hi, how are you?", is someone saying hello, not an answer: on lamp-52e6 on 27 October "Hello, Lamp." ended the step and the lamp asked again); the walk ends the step itself (`onboarding_heard`). Or the model calls `setup_step` as soon as it has heard the hello answer, before it says anything else (row 10 on lamp-52e6: asked and answered, never reported). The model asks only the quiet hours and answers each line in at most five words, never with a question: the hello question and the done line are the walk's own, owed lines said as soon as the lamp may speak (its answer over, nothing queued), never waiting for the person to speak again. The hello is owed once, after that first answer to the quiet hours with no hello answer yet, whatever its words, since the model never asks it (Reviewer-two's P2 on #4326: "Only when I'm sleeping." left the lamp silent until the give-up), and the step never ends on what is heard before its answer. It is handed out once the model's answer has come (its words), or 5 s after the line if it says nothing (`HELLO_WAIT_US`), so it follows the person's line within 8 s (the lead, after lamp-52e6 on 29 October: a long answer about a full rule list, then the hello ~15 s after the line). The hello said again because its turn played none of it waits for 3 s of quiet only when the person, not the lamp, spoke last; the done line whenever the step ends done, by its answers or by `setup_step` (lamp-29e7, 29 October, 8545: the quiet hours met a rule already kept, the model said "Already set — I'll keep quiet from ten each night on." and asked nothing more, and the lamp was silent until the person spoke again, the step ending done on that unrelated line with no done line) | the rules, in memory |
 
 A placeholder is the step of a part another builder owns. It is recorded as
 `not_available` and passed over without a word: repeated "that isn't ready
@@ -184,7 +184,7 @@ ask are as before.
 
 ## Installed walk data
 
-Voice reads `/var/lib/lampOS/skills/onboarding/skill.toml` once when its service
+Voice reads `/var/lib/pai/skills/onboarding/skill.toml` once when its service
 invocation begins, before opening audio. The same immutable definition is used
 by every walk and mute/reopen cycle in that invocation; conversation turns do
 not read the file. A later skill-only install, edit, or restored missing file
@@ -200,7 +200,7 @@ disabled or invalid data disables this service's automatic walk and invitations 
 journal diagnostic. There is no built-in word or order fallback. Physical
 privacy waiting, microphone cleanup and the onboarding storage owner still
 run. Existing `setup_step` and `redo_setup` provider tools still follow
-`LAMP_ONBOARDING` and its file setting; they are not removed by this failure.
+`PAI_ONBOARDING` and its file setting; they are not removed by this failure.
 Repair the file and restart Voice to recover the automatic walk.
 
 The second route offers `setup_step` and `redo_setup` even after the walk ends.
@@ -211,7 +211,7 @@ hold `where_you_sit` and `who_you_are` (the shipped order is just those two,
 walk follows `order` alone: adding a step back means adding it there. When
 the last step in `order` ends, each step out of it with no outcome yet is
 kept `not_available` (journal `"why":"parked"`), so lamp-update's and
-the journal keep's (`lamp-journal-keep`) check of all nine, not just the
+the journal keep's (`pai-journal-keep`) check of all nine, not just the
 `order`, sees the walk over, old updaters too. The same is done as the
 progress is loaded, so a lamp that ended every step in `order` on a build
 without it is filled at the next start (test
@@ -301,7 +301,7 @@ the whole walk keeps it (`Progress::redone`), so a later done line never dates i
 factory reset wipes it with the file, so a new owner's walk is dated anew. A
 walk set up before it was dated, or not yet ended, has none.
 `onboarding/pending` carries what is committed on disk as `done_at_unix_ms`
-(left out while unknown), and lamp-cloud tells the app once from it
+(left out while unknown), and pai-cloud tells the app once from it
 (`onboarding.done`, [cloud.md](cloud.md), "Setup done, told to the app").
 Tests: `onboarding::tests::the_walks_end_is_dated_once_and_kept`,
 `the_walks_end_is_dated_once_its_closing_has_played`,
@@ -318,7 +318,7 @@ out of the walk's order has none. `onboarding/pending` carries the committed
 (`where_you_sit`, `who_you_are`, `touch`, `how_you_sound`) that ended, in the
 order they ended, with the walk's own outcome (`done`, `skipped`, `failed` or
 `not_available`; never `later`, which is offered again). No names, no words.
-lamp-cloud tells the app each end once (`onboarding.step`, [cloud.md](cloud.md),
+pai-cloud tells the app each end once (`onboarding.step`, [cloud.md](cloud.md),
 "Each setup step, told to the app"). After the walk, the app's own pages (Try,
 Add, Create, done) each get one line from the lamp (#6076, #6353,
 `onboarding.page` and `onboarding.page_done`, [cloud.md](cloud.md), "The app's
@@ -396,7 +396,7 @@ The closing omits the extra tutorial about timers, weather and the Skill Store. 
 readers. They have no effect on the closing.
 
 **One sentence about Harness in the closing** (#5488), with
-`LAMP_ONBOARDING_HARNESS_LINE=on` exactly (off unless set; not in the
+`PAI_ONBOARDING_HARNESS_LINE=on` exactly (off unless set; not in the
 product unit, the PM's call after its lamp check and once the app's Harness
 section, where the sentence sends the owner, is in the app build a home
 has). The walk's closing (the
@@ -413,8 +413,8 @@ the sentence moves with it. A walk that ends
 without a done line (its "preferences" skipped or failed) says no sentence
 and decides nothing.
 
-It is said only when lamp-tasks says Harness is not signed in: the walk
-reads `{"op":"status"}` on `LAMP_TASKS_DIR`'s `request.sock` every 20 s, off
+It is said only when pai-tasks says Harness is not signed in: the walk
+reads `{"op":"status"}` on `PAI_TASKS_DIR`'s `request.sock` every 20 s, off
 the voice's loop, while the sentence is not decided (from when the
 onboarding file loads; the read is let go once it is decided, and a voice
 started on a decided file lets it go as the file loads, so the thread ends
@@ -422,7 +422,7 @@ at its next wake; a read whose thread cannot be started logs "Harness's
 sign-in not read: …" once and is not kept, so the next closing handed out
 starts it again, one try each time), and takes its `signed_in` ([tasks.md](tasks.md), "The
 sign-in on `status`"). `yes` or `offline` drops it, and so does no tasks part
-(`LAMP_TASKS_DIR` unset). No answer, or a lamp-tasks that does not say (an
+(`PAI_TASKS_DIR` unset). No answer, or a pai-tasks that does not say (an
 older build, or one restarted just before the closing that has not read
 the sign-in yet), drops it from that closing too, rather than claim
 something untrue, but decides nothing: the session record says `unknown`
@@ -470,7 +470,7 @@ right?" Never say its letters.)` (`onboarding::spelled_name_note`,
 `second_provider::Engine::noting_a_spelled_name`; #5580 row 2: on a real
 lamp with product settings the model read "W a l t e r." back as "spelled
 out: W-A-L-T-E-R"). A combining mark before any letter is dropped. A name said plainly, "No." or "No, thanks.", two letters (initials), more than 20 letters, a letter with more than two combining marks, a digit
-among the letters, a line with "?", a line in another language (the owner's language, `LAMP_LANGUAGE_FILE`), or the nudge on is
+among the letters, a line with "?", a line in another language (the owner's language, `PAI_LANGUAGE_FILE`), or the nudge on is
 told nothing; the walk's file is read only for a line that spells a name.
 The Live route is not told it. Then it asks "May I remember your face, so I know you
 next time?". If the model has not asked it once a name and a yes are in,
@@ -501,7 +501,7 @@ the let-go (a yes, the name again) takes the step back to the usual face
 and name waits, so a retry that is answered is never cut off (test
 `a_let_go_face_save_closes_who_you_are_within_20_s`); both sides read one bound
 (`HELD_SAVE_FOR` is `FACE_SAVE_HELD_US`). The voice's second worker posts that
-let-go, so it is given `LAMP_ONBOARDING` and `LAMP_ONBOARDING_FILE`, the
+let-go, so it is given `PAI_ONBOARDING` and `PAI_ONBOARDING_FILE`, the
 exact `on` and an absolute path, and no other worker is
 (`process::onboarding_worker_environment`). Without them it journals `the
 setup walk's file is not known here: the held face save's let-go is not
@@ -516,10 +516,10 @@ itself, each
 as soon as the lamp may speak after the model's answer (below). `room_sounds` asks the question in the step table,
 ending with "Just say yes or no."
 
-**With nothing asked (`LAMP_FACE_NO_ASK=on`, off unless set).** The
+**With nothing asked (`PAI_FACE_NO_ASK=on`, off unless set).** The
 product owner's no-asks rule (the first builder 18:50, 18 Nov; the setup
 walk's half, past setup and the photo are [eyes.md](eyes.md)'s). On a lamp
-that keeps faces with `LAMP_NAMES=checked`, "who you are" is asked with the
+that keeps faces with `PAI_NAMES=checked`, "who you are" is asked with the
 walk's own note (`skill::WHO_YOU_ARE_NO_ASK`, in place of the file's
 `first` and `reoffer`, on a redo too): once the name is heard the model
 calls `remember_my_face` at once. There is no "May I remember your face?",
@@ -529,7 +529,7 @@ checks stay (heard, or spelled after the lamp asked).
 
 The face is kept only with the same speaking-face proof as past setup
 (#7810, the Reviewer-lead's HOLD and the first builder's ruling): the
-speaker-bound route (`LAMP_REMEMBER_SPEAKER`, `known_faces::run_speaker`),
+speaker-bound route (`PAI_REMEMBER_SPEAKER`, `known_faces::run_speaker`),
 where the eyes saw that face say the name, in the request's own words
 naming the speaker. Then the speaker's leave for the face (`FACE_LEAVE`)
 is not asked, and only when the eyes answer `remembered` is the model told
@@ -549,9 +549,9 @@ plain yes at setup with no save called runs none and asks no face question
 face" is unchanged. Off, the walk is as described above, the held save
 included.
 
-**A way back for a lamp that knows nobody (`LAMP_FACE_LEARN_LATER=on`, off
-unless set, #7876).** Only with `LAMP_FACE_NO_ASK` and
-`LAMP_REMEMBER_SPEAKER` on too (`learn_later::switched`); the three go on in
+**A way back for a lamp that knows nobody (`PAI_FACE_LEARN_LATER=on`, off
+unless set, #7876).** Only with `PAI_FACE_NO_ASK` and
+`PAI_REMEMBER_SPEAKER` on too (`learn_later::switched`); the three go on in
 the product together. A lamp set up with no face kept (lamp-e82d, 18 Nov)
 kept nothing in every later conversation. With the walk over and nothing of
 it led, the walk asks once, as its own line, "What should I call you?"
@@ -613,42 +613,42 @@ lamp latency measurements; the unchanged walk still needs its lamp run.
 On a lamp with no privacy slide, music and laughter (`ears/classes`,
 #1669) are off until the person says yes; on a slide lamp they stay on
 behind the switch, as built, and this step is never offered. The voice
-reads `LAMP_PRIVACY_CONTROLS` once when the walk is made; only the exact
+reads `PAI_PRIVACY_CONTROLS` once when the walk is made; only the exact
 value `no-slide` makes the step available, and all of it stays behind
-`LAMP_ONBOARDING` like every step.
+`PAI_ONBOARDING` like every step.
 
 The step is asked once. Any kept outcome ends it: a yes (`done`), a no
 (`skipped`) or silence (`failed` after 90 s, as any step) is in the
 progress file, so a restart, a mute or a rebuilt walk does not ask again.
 A no and silence store nothing more: the step's outcome and time only,
-as every declined step. Only a yes writes a record for lamp-ears, and it
+as every declined step. Only a yes writes a record for pai-ears, and it
 holds the answer and its time, never words or sound.
 
-The record, for lamp-ears (`onboarding/storage.rs`, `room_sounds`):
+The record, for pai-ears (`onboarding/storage.rs`, `room_sounds`):
 
-- Path: `/var/lib/lampOS/consent/room-sounds.json` (`ROOM_SOUNDS_PATH`),
-  outside the voice's 0700 folder, which lamp-ears (`lampos`) cannot
-  enter. `deploy/product/lampos.conf` makes `/var/lib/lampOS/consent`
-  0750 root:lampos.
+- Path: `/var/lib/pai/consent/room-sounds.json` (`ROOM_SOUNDS_PATH`),
+  outside the voice's 0700 folder, which pai-ears (`pai`) cannot
+  enter. `deploy/product/pai.conf` makes `/var/lib/pai/consent`
+  0750 root:pai.
 - Written whole by the onboarding storage worker (temporary file, mode set
   after it is made since the voice's `UMask=0077`, group set, synced,
-  renamed, folder synced): 0640 root:lampos, the group's id read from
-  `/etc/group` by name at the voice's start. With no `lampos` group the
-  voice says so once and writes it 0600 root's, which lamp-ears reads as
+  renamed, folder synced): 0640 root:pai, the group's id read from
+  `/etc/group` by name at the voice's start. With no `pai` group the
+  voice says so once and writes it 0600 root's, which pai-ears reads as
   no, the safe side. A write that fails is said once and leaves no file
   (no again); the progress stands.
 - Written only by the progress write that first keeps the yes; removed by
   any progress write or start whose `room_sounds` outcome is not `done`,
   unless it is the owner's yes from the app that still stands (below).
   It is never written back from the progress, so once removed it stays
-  gone until a new yes. With `LAMP_NOTICING_BY_DEFAULT=on` (#7767,
+  gone until a new yes. With `PAI_NOTICING_BY_DEFAULT=on` (#7767,
   [switches.md](switches.md)), where a missing file is on, a kept no
   (`{"room_sounds":"no",...}`, `pai_msgs::consent::no_bytes`: the voice's
   stop, the app's off or the walk's own) is left in place by every start
   and progress write, a redo too, and a "no" (`skipped`) at the lamp keeps
   one (`"by":"voice"`, at the "no"'s time) where the write would remove
   the file; only a yes or the factory reset replaces it. A no given
-  before the switch was on removed the file then, so at each lamp-voice
+  before the switch was on removed the file then, so at each pai-voice
   start with the switch on, until done, `keep_old_nos` keeps a no
   (`"by":"voice"`) for each step whose progress holds the "no"
   (`skipped`), at the "no"'s time (now when it is 0), and for seen
@@ -661,7 +661,7 @@ The record, for lamp-ears (`onboarding/storage.rs`, `room_sounds`):
   in the consent folder, only after every no is kept, so a failed one is
   tried again at the next start and a later yes is never turned back into
   a no; one journal line names the keys, no words. **Until the done mark
-  is there, every reader (the ears, the eyes, lamp-seen, skills' face
+  is there, every reader (the ears, the eyes, pai-seen, skills' face
   reads) reads a missing file as no** (`consent::read_or`), so a
   migration that never ran or failed half way leaves the lamp off (the
   first builder's c7003588081 on #7767). Once it is there, a "no" in the
@@ -697,15 +697,15 @@ on, in the app (next section).
 
 ## The two yeses from the app (#5500)
 
-Through `lamp-cloud` (since the first builder's yes on 9 Nov), the app reads and switches the same two records
+Through `pai-cloud` (since the first builder's yes on 9 Nov), the app reads and switches the same two records
 (`consent.get`, `consent.set`, [cloud.md](cloud.md), "The two yeses from
 the app"): face expressions on every lamp, room sounds only on a lamp with
-no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). The walk asks only about room sounds.
+no slide (`pai-cloud`'s own `PAI_PRIVACY_CONTROLS=no-slide`). The walk asks only about room sounds.
 
-- **Written by root's helper**, `lamp-setup change`: `lamp-cloud` can't
+- **Written by root's helper**, `pai-setup change`: `pai-cloud` can't
   write the folder. The file is the voice's shape with `"by":"app"`
   (`{"at_unix_s":N,"by":"app","face_expressions":"yes","rev":REV,"version":1}`),
-  0640 and the folder's group (`lampos`), 0600 where that group is root's;
+  0640 and the folder's group (`pai`), 0600 where that group is root's;
   off removes it. A yes already there, the voice's or the app's, is left
   as it is. The readers ignore `by`.
 - **One tap, one change.** Each `consent.set` names the key's revision
@@ -744,24 +744,24 @@ no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). The walk asks on
   as the voice's, over the app's.
 - **Always removed** by a forget of everything, and by the factory reset's
   plan, whoever gave it.
-- **Followed live**: lamp-eyes reads its yes every 2 s, so nothing
-  restarts. lamp-ears starts its classifier only at its start, so a new
-  room sounds yes restarts lamp-ears (`try-restart`, once no update holds
-  lamp-update's lock, as lamp-control's restart); an off is followed
+- **Followed live**: pai-eyes reads its yes every 2 s, so nothing
+  restarts. pai-ears starts its classifier only at its start, so a new
+  room sounds yes restarts pai-ears (`try-restart`, once no update holds
+  lamp-update's lock, as pai-control's restart); an off is followed
   within 2 s, as a forget is.
 - **The ask still runs**: an app yes doesn't end the walk's step. With the
   ask on, the walk still asks once; a yes keeps the voice's record, a no
   takes the app's back.
-- **Seen activity too**, a third key, where lamp-seen looks (next section).
+- **Seen activity too**, a third key, where pai-seen looks (next section).
 
 ## Seen activity (#6543)
 
-The yes to lamp-seen looking now and then at what they do at the
+The yes to pai-seen looking now and then at what they do at the
 desk (eating, drinking, slouching), anyone's at the lamp (the owner's call on
 #7767, c7210153642, 27 Nov: "Just one ask and the lamp can turn on and off,
 not mouth or owner check"), kept beside the two above and in their
 shape, but given at any time, never asked at onboarding. The voice's offer,
-`offer_desk_noticing`, has a switch of its own, `LAMP_SEEN_VOICE_OFFER`
+`offer_desk_noticing`, has a switch of its own, `PAI_SEEN_VOICE_OFFER`
 (`on` only; off unless set, and off in the product, the first builder on
 #7506): without it the offer is not declared and a call of it is nobody's,
 and one spoken ask ("start looking at my desk", "keep an eye on whether I
@@ -774,29 +774,29 @@ of every chat request while the walk is under way
 `the_desk_offer_is_never_made_during_setups_walk`).
 
 **Without the yes** (the first builder, c6948639068): Without your yes, the lamp still keeps, on the lamp only, how long you've sat at the desk; it sends nothing. Once a
-remembered face sits at the desk, lamp-seen says the sitting's local timers on
+remembered face sits at the desk, pai-seen says the sitting's local timers on
 `humans/doing` (the clock and the face only, whatever the opt-in); no
 picture is taken or sent and nothing from the cloud is in them.
 
 | | Room sounds | Seen activity |
 |---|---|---|
 | Key, file | `room_sounds`, `room-sounds.json` | `seen_activity`, `seen-activity.json` |
-| Asked | once, at onboarding, on a no-slide lamp | when the person asks the lamp to notice what they do at the desk ("keep an eye on whether I eat"): that ask is the yes (next row); with `LAMP_SEEN_VOICE_OFFER=on` the model may first call `offer_desk_noticing`, which gives it the disclosure to say word for word (`SEEN_DISCLOSURE`, the PM's wording on #6543 with the lead's "you or anyone else" (#1711), naming what the yes covers by the first builder's c6957770745: "I can notice when you eat, drink, take a break, look tired or celebrate, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?"; with `LAMP_SEEN_POSTURE=on`, ", and how you're sitting" after "celebrate"), and keeps the offer pending when it was said aloud. The offer counts only when the lamp played the disclosure whole: every word of it, in order, in the lamp's words as played for that turn (`thread`'s `lamp_for`), and the answer not cut, interrupted or barged in (`heard_only`), as a write's read-back is checked (`services::read_back_said`). An offer whose words a newer line cut short, answered in that line's place (a held line's, or one that only declined with `LAMP_CUT_ASK_ANSWERED`), goes with them (`seen_yes::answered_in_place`, as `services::answered_in_place` keeps a read-back): the replay must play the disclosure whole and uncut itself, and the line after it answers the offer (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it, the replay played it whole, and the owner's yes found no offer). Retention: confirmed by the owner, who runs the perception server, and accepted by the backend on #6912 (c6906610629). An ordinary look ("look at my desk, where are my keys?") is never an offer |
+| Asked | once, at onboarding, on a no-slide lamp | when the person asks the lamp to notice what they do at the desk ("keep an eye on whether I eat"): that ask is the yes (next row); with `PAI_SEEN_VOICE_OFFER=on` the model may first call `offer_desk_noticing`, which gives it the disclosure to say word for word (`SEEN_DISCLOSURE`, the PM's wording on #6543 with the lead's "you or anyone else" (#1711), naming what the yes covers by the first builder's c6957770745: "I can notice when you eat, drink, take a break, look tired or celebrate, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?"; with `PAI_SEEN_POSTURE=on`, ", and how you're sitting" after "celebrate"), and keeps the offer pending when it was said aloud. The offer counts only when the lamp played the disclosure whole: every word of it, in order, in the lamp's words as played for that turn (`thread`'s `lamp_for`), and the answer not cut, interrupted or barged in (`heard_only`), as a write's read-back is checked (`services::read_back_said`). An offer whose words a newer line cut short, answered in that line's place (a held line's, or one that only declined with `PAI_CUT_ASK_ANSWERED`), goes with them (`seen_yes::answered_in_place`, as `services::answered_in_place` keeps a read-back): the replay must play the disclosure whole and uncut itself, and the line after it answers the offer (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it, the replay played it whole, and the owner's yes found no offer). Retention: confirmed by the owner, who runs the perception server, and accepted by the backend on #6912 (c6906610629). An ordinary look ("look at my desk, where are my keys?") is never an offer |
 | Spoken yes taken | the model's `setup_step` `done` after a clear yes | the model's `look_at_my_desk` (`seen_yes.rs`) on anyone's one spoken ask at the lamp, with or without the offer before it (an offer pending goes at that turn), and no mouth, owner or voice check (the owner's call on #7767, c7210153642). Only a line spoken at the lamp (`heard`): a typed line's or a skill's call is refused (`seen_yes::NOT_SPOKEN`) and nothing is written (test `a_heard_start_with_no_owner_and_no_mouth_turns_it_on`) |
-| Written by | the onboarding storage worker | the same writer (`storage::keep_yes`), from the voice's provider worker: whole, temporary file, mode set, group set, synced, renamed; 0640 root:lampos (0600 with no `lampos` group), `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"}`. A yes already kept is left as it is |
-| Said back | the walk's or the model's words | by lamp-seen alone, on and off (its said-back record); the model is told to add nothing |
+| Written by | the onboarding storage worker | the same writer (`storage::keep_yes`), from the voice's provider worker: whole, temporary file, mode set, group set, synced, renamed; 0640 root:pai (0600 with no `pai` group), `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"}`. A yes already kept is left as it is |
+| Said back | the walk's or the model's words | by pai-seen alone, on and off (its said-back record); the model is told to add nothing |
 | Taken back by voice | a "no" or a redo | anyone's "stop looking" (`stop_looking_at_my_desk`) removes the file, the safe side; never declined with its request, as reports' stop. A "stop looking at my desk" or "stop noticing what I'm doing" the model sends as the seen reactions' `seen_remarks` snooze or off (`use_skill`) is this stop instead when the person's own heard line names the looking and not the remarks (`seen_yes::stop_instead`, #8404: lamp-06c1, 23 Nov, 2 of 2 went to the remarks): one of "stop", "don't", "do not", "quit", "no more" directly before "looking", "look", "watching", "watch", "noticing" or "notice", or "desk noticing" anywhere, and none of the remarks' words ("remark(s)", "comment(s)", "commenting", "say(ing)", "talk(ing)", "tell(ing)", "mention(ing)", "lines"), so "stop the remarks" and "don't comment on what I do" stay the remarks' off; English only, and a journal line names it (tests `a_stop_looking_said_as_the_remarks_off_stops_the_desk_noticing`, `a_remarks_off_for_stop_looking_is_the_desk_noticings_stop`) |
 | Forget | a forget of everything | any forget (`forget` and `forget_everything`, `remember.rs`), whoever asked, before the memory is asked; a journal line names the file only when one was there |
-| App | `consent.set`, only on a no-slide lamp | the same; and the owner's desk noticing switch, `desk_noticing.set` (`{"allow": bool, "request_id": N}`), on every lamp with `LAMP_CLOUD=on`: the same file through the same helper, `"by":"app"`, a yes kept only with `request_id` above the mark the voice's stop and a forget raise, off removing it as the voice's stop does, read back as `{"desk_noticing": {"on", "by", "posture"}}` (cloud.md, "Desk noticing from the app") |
+| App | `consent.set`, only on a no-slide lamp | the same; and the owner's desk noticing switch, `desk_noticing.set` (`{"allow": bool, "request_id": N}`), on every lamp with `PAI_CLOUD=on`: the same file through the same helper, `"by":"app"`, a yes kept only with `request_id` above the mark the voice's stop and a forget raise, off removing it as the voice's stop does, read back as `{"desk_noticing": {"on", "by", "posture"}}` (cloud.md, "Desk noticing from the app") |
 | Reset | the reset plan wipes it | the same |
-| Read by | lamp-ears, at its start | lamp-seen, every 2 s; it never writes the folder |
+| Read by | pai-ears, at its start | pai-seen, every 2 s; it never writes the folder |
 
 ## Face expressions (#2872)
 
 The walk skips `face_expressions` as `not_available` and takes no spoken
 answer for it. The legacy step remains in the skill and saved progress so
 existing lamps can still read their settings. The app can change the
-lamp-wide choice in `/var/lib/lampOS/consent/face-expressions.json`.
+lamp-wide choice in `/var/lib/pai/consent/face-expressions.json`.
 Existing consent records, revocation and reset handling remain in effect.
 See [privacy-switch.md](privacy-switch.md) for the consent defaults
 when there is no record.
@@ -809,12 +809,12 @@ it is done, after the hand has let go. The step itself asks the body for
 nothing: the body gives way to a hand by its own rule (`--give-way`,
 [body.md](body.md)); ordinary safety and physical controls keep their reactions.
 
-## The walk Lamp leads by voice (#8971, `LAMP_ONBOARDING_WALK_V2`)
+## The walk Lamp leads by voice (#8971, `PAI_ONBOARDING_WALK_V2`)
 
 This is the one existing, default-off walk from Mobile's #8911 and #8929,
 reconciled to the owner's 29 November required-face decisions and 30 November
 line updates. Enable only with
-`LAMP_ONBOARDING_WALK_V2=on` and `LAMP_ONBOARDING=on`. There is no second setup
+`PAI_ONBOARDING_WALK_V2=on` and `PAI_ONBOARDING=on`. There is no second setup
 switch or walkthrough. The installed legacy skill file is unchanged; Voice
 snapshots the approved definition in memory. Switch-off behavior remains the
 legacy walk described elsewhere in this document. The trial and its unqualified
@@ -823,7 +823,7 @@ With the switch off, `try_skill` and `make_skill` are neither recognized nor
 available to model reports. The v2 retry delay does not delay completion of the
 legacy call lesson; its existing cooldown still applies to new prompts.
 
-On an already configured lamp (`/var/lib/lampos-setup/done` present), a face,
+On an already configured lamp (`/var/lib/pai-setup/done` present), a face,
 old progress or a service restart cannot start this walk. A person must ask to
 start or redo setup and confirm the current request. The complete phrase
 "Hey Lamp, redo the setup" uses that same proved-input path: it asks for
@@ -1008,7 +1008,7 @@ The default-off walk reconciles retained setup identity against Eyes' complete
 durable inventory, including named/anonymous completion, idle service, restart
 and closed-camera maintenance. A private `inspect_target` request is correlated
 by fresh query token and exact saved target. Voice authenticates the connected
-peer as `lamp-eyes.service` with the provisioned `lampos` UID before sending it.
+peer as `pai-eyes.service` with the provisioned `pai` UID before sending it.
 Unknown peers and older servers refuse safely; there is no name-list fallback.
 Authority/revision cannot regress. A result may clear setup only while its
 captured walk, cancellation generation, receipt, checkpoint and storage epoch
@@ -1200,7 +1200,7 @@ that failed, or no answer to the face question; never with a name read
 back and not said yes to, which ends it `later`, #5669), and then nothing the
 person says is kept, since a conversation with nobody known in view keeps
 nothing ([memory.md](memory.md)). On a lamp that keeps faces
-(`LAMP_EYES_WHO_SOCKET`) the walk says so at that step's end (the line in
+(`PAI_EYES_WHO_SOCKET`) the walk says so at that step's end (the line in
 "The steps", step 2) and keeps `face_again` in the onboarding file. Once
 the walk is over and the skill's `later_after_s` (30 minutes) has passed
 since its end, at a rest with exactly one face in view (two make "your face"
@@ -1238,7 +1238,7 @@ key, and reads past the new field. Tests:
 `owner` is set only by the face save that ends "who you are" (and the face
 asked for once more, under the name told). A lamp set up before the field
 (29 Oct), or one whose owner's face was saved later under another name, has
-none, and nothing fills it in silently. With `LAMP_OWNER_LINK=on` (off unless
+none, and nothing fills it in silently. With `PAI_OWNER_LINK=on` (off unless
 set) the owner's own "I'm <the typed name>", alone in view and seen saying
 it, posts `{"owner_linked": "<face name>"}` to the mailbox
 (`onboarding::owner_linked`); the walk keeps it as `owner` only while it
@@ -1266,11 +1266,11 @@ instead, with one journal line, and offered again only after the skill's
 `later` re-offer cut that way gets its count back, and is offered again by
 the `later` rules above. Off unless set.
 
-### Held for the first update (#6284, `LAMP_FIRST_UPDATE`)
+### Held for the first update (#6284, `PAI_FIRST_UPDATE`)
 
-With `LAMP_FIRST_UPDATE=on` exactly (off, the walk is as above):
+With `PAI_FIRST_UPDATE=on` exactly (off, the walk is as above):
 
-- While setup's first-update file (`/var/lib/lampos-setup/first-update`) is there and owed (`FirstUpdate::owed`: within 20 min of its `at_unix_ms`), a walk not yet begun waits: no intro, no invite, no rise. A walk begun (an outcome kept, its intro heard or a step asked) is never held. The file is looked at once a second at most.
+- While setup's first-update file (`/var/lib/pai-setup/first-update`) is there and owed (`FirstUpdate::owed`: within 20 min of its `at_unix_ms`), a walk not yet begun waits: no intro, no invite, no rise. A walk begun (an outcome kept, its intro heard or a step asked) is never held. The file is looked at once a second at most.
 - While held, as soon as lamp-update's `update/status` says its round brings a newer build (`UpdateStatus::brings_a_build`: the round's `target` newer than the running build, read a few seconds into `checking` before anything is fetched, or any phase after it; said after the file's date and not stale), the lamp says once per file, as the walk's own line in the owner's language: "I'm updating my software first. This takes a few minutes." (`FIRST_UPDATE_LINE`; vi "Mình cập nhật phần mềm trước nhé, mất vài phút thôi.", ja "先にソフトウェアを更新しますね。数分かかります。", zh "我先更新一下软件，需要几分钟。", ko "먼저 소프트웨어를 업데이트할게요. 몇 분 걸려요."). Already current, nothing is said.
 - Once the file is gone or past its 20 min, or `update/status` says a round begun since the file ended for good (`idle`, its `last` begun at or after the file's date, any outcome but `self-switched`: lamp-update in a home can't remove setup's file), the walk begins as before, and is not held again this voice start. A switch restarts the voice, and the new voice holds by the same rules: the file gone, the walk begins on the new build.
 - While held for an owed file, a person who talks to the lamp (a spoken line with words heard) is answered with no chat, only: "I'm still updating my software. Please wait a moment, I'll be ready soon." (`FIRST_UPDATE_WAIT_LINE`, the owner's ask on 12 Nov; vi "Mình vẫn đang cập nhật phần mềm. Bạn chờ mình một chút nhé, mình sắp xong rồi.", ja "まだソフトウェアを更新しています。少しお待ちください、もうすぐ準備できます。", zh "我还在更新软件，请稍等一下，马上就好。", ko "아직 소프트웨어를 업데이트하고 있어요. 조금만 기다려 주세요, 곧 준비돼요."). The walk's tick sets it (`set_updating`) and the second route reads it (`updating_words`), as it reads the walk's own lines. Once the walk is let go, lines get their chat as before.
@@ -1281,15 +1281,15 @@ With `LAMP_FIRST_UPDATE=on` exactly (off, the walk is as above):
 
 Each measured step needs these, by switch, checked at every poll of the walk:
 
-- `how_you_sound`: `LAMP_SAY=on` (the say socket made), `LAMP_BUS=on` with
+- `how_you_sound`: `PAI_SAY=on` (the say socket made), `PAI_BUS=on` with
   the bus up when the session starts (the ears' subscriptions to
   `name/heard`, `ears/level` and `voice/state`), and onboarding storage
   started.
-- `giving_way`: `LAMP_SAY=on`, `LAMP_BUS=on` with the bus up when the
+- `giving_way`: `PAI_SAY=on`, `PAI_BUS=on` with the bus up when the
   session starts (the feel's subscriptions to `body/joint_states` and
-  `body/hand`), `LAMP_BODY_MOOD_SOCKET` (the body link), and onboarding
+  `body/hand`), `PAI_BODY_MOOD_SOCKET` (the body link), and onboarding
   storage started.
-- `touch`: `LAMP_BUS=on` and the walk's own subscription to `controls/touch`;
+- `touch`: `PAI_BUS=on` and the walk's own subscription to `controls/touch`;
   it is not part of the record below.
 
 The session record `onboarding_inputs` names which one is false:
@@ -1334,7 +1334,7 @@ not put in the schema as an enum (#5499, above). Skipping one step is
 
 ## Where it is kept
 
-`LAMP_ONBOARDING_FILE` (JSON, mode 0600, written whole and renamed): each
+`PAI_ONBOARDING_FILE` (JSON, mode 0600, written whole and renamed): each
 step's outcome, when, step 1's framing, `opened` once "where you sit"
 has said its intro this setup/redo and it was heard, and `face_again` with
 `face_again_names` (ids of the name told, never words) while the face is
@@ -1342,7 +1342,7 @@ still to be asked for once more (#5139), `tries_said` (#5316), and
 `harness_line`, what became of the sentence about Harness (#5488). Only the coordinator writes it.
 The provider worker, which runs the model's functions, appends what the
 model reported to a mailbox beside it (`FILE.told`), and the coordinator
-takes that in twice a second. Once lamp-settings (#808) is merged this
+takes that in twice a second. Once pai-settings (#808) is merged this
 moves there. Nothing leaves the lamp. A step this build does not know (a
 later build's, after a roll-back) is read past and kept as it is: the file
 is not refused, and the walk goes on with the steps it knows (#2110).
@@ -1351,11 +1351,11 @@ Each step is also in the session record: `onboarding_step` (asked, or its
 outcome and framing), `onboarding_guide` (a word on where to move it, with
 the face), `onboarding_stopped` (paused or nobody there),
 `onboarding_redo`, `onboarding_finished` and, with
-`LAMP_ONBOARDING_HARNESS_LINE`, `onboarding_harness_line`.
+`PAI_ONBOARDING_HARNESS_LINE`, `onboarding_harness_line`.
 
 ## The switch
 
-`LAMP_ONBOARDING=on` and an absolute `LAMP_ONBOARDING_FILE` in the voice
+`PAI_ONBOARDING=on` and an absolute `PAI_ONBOARDING_FILE` in the voice
 service's environment. The coordinator passes the file to the provider
 worker as `--onboarding-file`, and only then are `setup_step` and
 `redo_setup` declared to the model. Without both: no function, no file
@@ -1364,7 +1364,7 @@ read or written, no turn
 `onboarding::tests::the_switch_is_on_only_with_on_and_an_absolute_file`).
 While the lamp is leading a step it does not also say the hello.
 
-### The nudge (`LAMP_ONBOARDING_NUDGE=on`)
+### The nudge (`PAI_ONBOARDING_NUDGE=on`)
 
 Off unless set; off, the walk is as above. Row 10 try 4 on lamp-52e6 (the
 second route, DeepSeek) found two things it changes:
@@ -1414,7 +1414,7 @@ no words.
 ## The owner's language (#4473 (b))
 
 The walk follows the language setting the voice reads at start
-(`LAMP_LANGUAGE_FILE`, [second-voice.md](second-voice.md), "The owner's
+(`PAI_LANGUAGE_FILE`, [second-voice.md](second-voice.md), "The owner's
 language"): `en`, `vi`, `ja`, `zh`, `ko`, `fr` (#8381), `da` (#9703) or `es`
 (#10520). A missing file, `en` or an unknown value is English, and English is
 exactly as above: the same words, rules and lines, byte for byte. The new
@@ -1476,9 +1476,9 @@ lines in `skills/onboarding/skill.toml` and the code's own
 the English notes. A `{location}` or `{name}` filled in stays as it was
 given (the privacy switch's location is the hardware profile's words). The
 call name stays "Lamp", written in Latin letters in every language, since
-lamp-name hears that word ("Hey Lamp" stays "Hey Lamp"). The table is in
+pai-name hears that word ("Hey Lamp" stays "Hey Lamp"). The table is in
 the voice, not the skill: the skill's data is `deny_unknown_fields` in both
-lamp-voice and lamp-skills, so a new key would be refused by every older
+pai-voice and pai-skills, so a new key would be refused by every older
 build reading it, and the code's own lines are not in the skill at all. A
 quoted line not in the table (an edited skill file) is said in English.
 
@@ -1610,13 +1610,13 @@ step's end is dated, for the app" above).
 
 Privacy is led first, before step 1, whenever it is available, though its
 record keeps the table's place. It is available only with a verified switch
-location (below) and Controls' privacy receipts, `LAMP_PRIVACY_CONTROLS=on`
+location (below) and Controls' privacy receipts, `PAI_PRIVACY_CONTROLS=on`
 (the `privacy_bus.rs` worker): the GPIO
 privacy worker sends no receipt, and without one no invitation could ever be
 offered, so the step is `not_available` and the walk goes on. The product's
-`lamp-voice.service` sets `LAMP_PRIVACY_CONTROLS=on`, as `lamp-controls.service`
+`pai-voice.service` sets `PAI_PRIVACY_CONTROLS=on`, as `pai-controls.service`
 does; privacy is still `not_available` there, since it sets no
-`LAMP_ONBOARDING_HARDWARE_PROFILE` (below).
+`PAI_ONBOARDING_HARDWARE_PROFILE` (below).
 
 With the receipt source on, a receipt that never shows the switch open and
 fresh (faulted, stale, a reader that stopped) would hold the walk at privacy
@@ -1690,9 +1690,9 @@ and stamped within 2 s of the ask (`CAMERA_RECEIPT_MS`). Then Done's note
 claims the microphones and the camera. A receipt for another close, one
 that says the stop faulted, a late one or none makes the step Failed
 (`onboarding_privacy_camera`, `not_proven`, with why): the camera was to be
-proven and was not. Without eyes configured (`LAMP_EYES_PERMIT_SOCKET`
+proven and was not. Without eyes configured (`PAI_EYES_PERMIT_SOCKET`
 unset), or without their receipt publisher on the bus (eyes without
-`LAMP_BUS=on`, or older eyes), the camera is `not_available` and Done claims
+`PAI_BUS=on`, or older eyes), the camera is `not_available` and Done claims
 the microphones only, as before. Whether it was asked (`onboarding_privacy_camera`,
 `asked` or `not_available`) is written to the session's records by the mute
 itself, since the mute ends the cycle at once. Muting never waits for the eyes; only the
@@ -1708,7 +1708,7 @@ input-readiness gate. Source/clock changes, failed cleanup and missing evidence
 leave the step incomplete. An attempt expires after five minutes, evaluated
 on reopening; expiry never changes the switch or capture authority.
 
-The product reserves `/var/lib/lampOS/voice/onboarding/` as private state, with
+The product reserves `/var/lib/pai/voice/onboarding/` as private state, with
 `progress.json` as the canonical progress path. Pending proof and bounded
 retry metadata stay beside it. Completion is saved by attempt identity before
 pending evidence is erased, so a crash does not repeat an acknowledgment.
@@ -1721,7 +1721,7 @@ normal privacy wait unchanged. Factory reset wipes all contents, including
 temporary/mailbox files, and preserves the installed core skill. There is no implicit import from arbitrary
 legacy environment paths.
 
-The step also needs `LAMP_ONBOARDING_HARDWARE_PROFILE` naming an absolute path
+The step also needs `PAI_ONBOARDING_HARDWARE_PROFILE` naming an absolute path
 to a hardware-owner supplied regular JSON file:
 
 ```json
@@ -1733,8 +1733,8 @@ guessed by default. The loader rejects symlink files, malformed/unknown fields,
 files above 4096 bytes, and empty/control-containing location phrases or
 phrases over 160 characters. Missing valid location evidence keeps privacy
 unavailable. Read the profile once in storage initialization, not on the interaction loop.
-The product unit sets `LAMP_ONBOARDING=on` (`deploy/product/lamp-voice.service`)
-but no `LAMP_ONBOARDING_HARDWARE_PROFILE`, so on a product lamp the privacy
+The product unit sets `PAI_ONBOARDING=on` (`deploy/product/pai-voice.service`)
+but no `PAI_ONBOARDING_HARDWARE_PROFILE`, so on a product lamp the privacy
 step stays unavailable and its lines are never said (#4141).
 
 Immediate feedback remains independent of progress writes. A single storage
@@ -1755,7 +1755,7 @@ and the physical close/open walkthrough remain unverified until measured on an
 exclusively leased lamp. Local tests do not establish those hardware results.
 
 Known limit: the say service trusts the skill name a process gives. A process
-in the `lampos` group that reads the invitation token from the bus could ask
+in the `pai` group that reads the invitation token from the bus could ask
 for the same invitation; it gets no data, only the lamp saying the invitation
 the runner already offered.
 
@@ -1867,7 +1867,7 @@ the window does not spoil it). The prompt itself counts as the lamp speaking
 until its end, so a name begun in the half second after it is refused as the
 lamp speaking (its own tail or echo).
 
-**A call heard by speech to text counts too** (#3923). lamp-name misses some
+**A call heard by speech to text counts too** (#3923). pai-name misses some
 voices on some lamps: on lamp-29e7 (build 8001) the tester said "Lamp" the
 same way four times and only prompt 2 counted; 1, 3 and 4 were refused "the
 name wasn't heard" with `heard: []`, while the second route's speech to text
@@ -1936,9 +1936,9 @@ began 237 to 478 ms before the prompt's end. A name heard at 0.95 or more,
 begun up to 0.5 s before the end (`OVER_PROMPT_MS`, the call wait's
 `CALL_BEFORE_US`), whose final hearing came after it, is the person answering
 early. The measurement excludes this overlap. Its sound sits under the lamp's own voice, and the ears flag
-`own_voice` for 0.5 s past the end (`lamp-ears`, `own_tail_ms`), so the second
+`own_voice` for 0.5 s past the end (`pai-ears`, `own_tail_ms`), so the second
 after it would give the room after the call, not the call; nor is it told from
-the lamp's own last word heard as its name (`lamp-name`'s `not_self.rs`). So
+the lamp's own last word heard as its name (`pai-name`'s `not_self.rs`). So
 the prompt is offered again with its own number and spends nothing, under the
 same `MOST_REOFFERS` as a cut prompt; once those are used it counts as a try
 not accepted. Its record says `why: answered_early` and `offered_again`. One
@@ -1955,8 +1955,8 @@ hearing, so the try says it was unsure. No sound, no mic2 ratio and no voice
 identity is used or kept.
 
 **Every try says why in the journal** (#3504). Each `onboarding_near_try` and
-`onboarding_sentence_try` record, accepted or not, is also one lamp-voice
-journal line, `lamp-voice onboarding: how_you_sound try: {…}`: the prompt,
+`onboarding_sentence_try` record, accepted or not, is also one pai-voice
+journal line, `pai-voice onboarding: how_you_sound try: {…}`: the prompt,
 `accepted`, `why` (or the sentence's `short`), and the numbers that decided
 it. A name try lists every name heard as `heard: [[ms from the prompt's end,
 score], …]`, every line heard by text as the name alone as `said: [ms from
@@ -1987,7 +1987,7 @@ Tests include
 `the_step_measures_only_the_name_and_lets_every_line_reach_chat` and
 `a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step`.
 
-**Each prompt's end is one journal line**: `lamp-voice onboarding:
+**Each prompt's end is one journal line**: `pai-voice onboarding:
 how_you_sound prompt N played whole (call)`, or `cut`, or `with a gap`, or
 `(sentence)`, at the
 moment its playback is known whole or cut. A test driven from outside times
@@ -2022,7 +2022,7 @@ more than five times. Test:
 once five can't reach three accepted (`asks_again`), or after a third heard
 call refused (above). Three accepted calls make
 the bar (`near_rise`: the quietest less 3 dB, held to 16–24 dB); the bar and
-its tries are written to `/var/lib/lampOS/voice/near-call.json` (0600, whole),
+its tries are written to `/var/lib/pai/voice/near-call.json` (0600, whole),
 and only after that write completes is the name part done
 (`onboarding_near_call`, `done`, and the lamp says so). Too few accepted calls,
 or calls more than 10 dB apart, make no bar: any earlier file is removed, the
@@ -2040,7 +2040,7 @@ its sound, by `CountOnly` to the provider. Unlike a name in the near-call
 window, its End goes on, so the words come back, and its answer is held: the
 turn ends `onboarding_sentence` as its finished words arrive, or as the first
 of an answer shows, its words or its audio. The second route
-(`LAMP_VOICE_ROUTE=second`) never asks its model for a count-only line, so
+(`PAI_VOICE_ROUTE=second`) never asks its model for a count-only line, so
 there is no answer; Gemini Live may begin one first. Nothing of it is played. It is done only on the voice's own
 evidence (`near.rs`, `sentence_judge`):
 
@@ -2053,7 +2053,7 @@ evidence (`near.rs`, `sentence_judge`):
   their bar is made, so it is relative to this room's quiet at this hour;
   with no call accepted, 6 dB (`SENTENCE_NO_CALL_DB`); never over the near
   rule's bar (`attention::near_rise_db()`: 18 dB, or this home's bar when
-  `LAMP_ATTENTION_NEAR_CALIBRATED` is on), and never under 3 dB
+  `PAI_ATTENTION_NEAR_CALIBRATED` is on), and never under 3 dB
   (`SENTENCE_LOWEST_DB`). On lamp-52e6 in an office (row 10) the call rose
   3.9 dB and a normal sentence (8 words in 1.95 s) fell short of the flat
   18 dB; there the bar is 3 dB. A far, quiet line still falls short: people
@@ -2123,7 +2123,7 @@ does not begin with its words. The session record has `onboarding_sentence_line`
 `second_provider::worker::tests::the_sentence_is_kept_nowhere_and_the_next_line_carries_none_of_it`
 (each with a planted marker word),
 `onboarding::near_flow_tests` (the sentence tests at its end). Fourth's #1892 reads the bar
-(`LAMP_ATTENTION_NEAR_CALIBRATED`, off by default) and the factory reset
+(`PAI_ATTENTION_NEAR_CALIBRATED`, off by default) and the factory reset
 removes the file; this step only writes it.
 
 **Kept and checked.** `progress.json` gains `near_call_prompts` (at most 5),
@@ -2168,7 +2168,7 @@ On lamp-29e7 (28 Oct, #3702) the body said the hand 15 s before the try
 opened, and the two minutes after it had no push. A push from the
 invitation's start is the try's, judged the same way; one done before the
 invitation ends is said once it has. It runs the same on Gemini Live and
-on the second route (`LAMP_VOICE_ROUTE=second`): the invitation is a written
+on the second route (`PAI_VOICE_ROUTE=second`): the invitation is a written
 turn to the coordinator's `rig.provider`, whichever route that is.
 
 **The rule it uses is the body's** (Fifth's #780, [body.md](body.md), "Giving
@@ -2236,7 +2236,7 @@ to the provider as a written turn on the next onboarding poll, once nothing
 else is being said, so at most about 100 ms plus the provider's first audio;
 a push during the invitation is answered as soon as it ends.
 
-The journal says what the step saw, as `lamp-voice: giving_way: ...`: the
+The journal says what the step saw, as `pai-voice: giving_way: ...`: the
 try opening, each push the body says, and on its release the decision with
 the head joint farthest from its goal before (one held where the hand has it
 first), in counts: where it is, how far, its goal before and its goal now; and
@@ -2256,7 +2256,7 @@ gives (`SIT_GIVE_UP_US`), and two invitations are the privacy step's budget.
 
 The model can only skip it (`setup_step giving_way skipped`); a skip, a redo,
 nobody there for 30 s or the keeper's pause drops the try in flight, so later
-evidence is not counted. Without a body (`LAMP_BODY_MOOD_SOCKET` unset), the bus or the
+evidence is not counted. Without a body (`PAI_BODY_MOOD_SOCKET` unset), the bus or the
 say service it is `not_available`, and the pause while it is led records
 `not_available` too; either is offered again later as any such step. The
 invitation budget is kept with the walk: `progress.json` gains

@@ -99,8 +99,8 @@ It prints:
 
 ```text
 topics:
-  air/state               lamp_msgs/AirState
-  body/gesture            lamp_msgs/BodyGesture
+  air/state               pai_msgs/AirState
+  body/gesture            pai_msgs/BodyGesture
 ```
 
 ## `info` · What a topic or service is

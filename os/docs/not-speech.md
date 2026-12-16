@@ -215,7 +215,7 @@ An utterance said close to the lamp is judged by the gate with its loud
 blocks counted as speech (`not_speech::scrap`). Close means the room
 microphone rose 18 dB or more over its quiet during it (`room/sound`,
 sampled every 100 ms by the coordinator, `room_floor::Rise`; the same sign
-as `LAMP_ATTENTION=busy-near`). Loud means a block at about -31 dBFS or
+as `PAI_ATTENTION=busy-near`). Loud means a block at about -31 dBFS or
 louder (`LOUD_LEVEL`, 128 on the face's scale) that the detector did not
 call speech, while the lamp was not speaking. Such an utterance is a sound
 only with fewer than 16 speech and loud blocks together
@@ -255,7 +255,7 @@ blocks of speech never reach Smart Turn), transcribed as a one-word question
 in Spanish, and answered 1.9 s later. Nobody had spoken to the lamp. The
 seventh builder saw the same sound answered all day there.
 
-Why it went through: with `LAMP_SHORT_SOUNDS=quiet-room` a sound (fewer
+Why it went through: with `PAI_SHORT_SOUNDS=quiet-room` a sound (fewer
 than 30 speech blocks, not over the lamp, not within 4 s of its own words) is
 sent on, marked `sound`, whenever the room is not busy, and "busy" is only
 the last three turns gone unanswered within 30 s (`body_link::Attention`).
@@ -266,7 +266,7 @@ letter in it.
 
 **Counting it on a lamp's records:**
 
-    lamp-voice short-turns SESSIONS
+    pai-voice short-turns SESSIONS
 
 reads the session records under SESSIONS (`<session>/metadata/events-*.jsonl`)
 and prints one line for every short turn (`crates/voice/src/short_turns.rs`):
@@ -283,15 +283,15 @@ Then counts: let through, let through and answered, and of those how many
 were heard as a short word, with other marks, or as nothing; thrown out;
 short and taken as said, and answered.
 
-**Checked (`LAMP_SHORT_SOUNDS=quiet-room-checked`, off unless set).** It
+**Checked (`PAI_SHORT_SOUNDS=quiet-room-checked`, off unless set).** It
 lets a sound through in a quiet room as `quiet-room` does, and passes the
 provider worker `--sounds-checked`. There the rule for whom the lamp answers
-(`crate::attention`, which needs `LAMP_ATTENTION` on) takes a request whose
+(`crate::attention`, which needs `PAI_ATTENTION` on) takes a request whose
 end came marked `sound` as one to check, and plays its answer only when:
 - what was heard is, whole, one of the short things said to the lamp
   (`not_speech::SHORT_WORDS`: "yes", "stop", "what", "go ahead", …);
 - or the room microphone rose 18 dB or more over its quiet during it, said
-  close to the lamp (this needs the ears, read with `LAMP_ATTENTION=busy-near`);
+  close to the lamp (this needs the ears, read with `PAI_ATTENTION=busy-near`);
 - or someone is turned to the lamp (the eyes are read for it whatever the
   room);
 - or the lamp began the turn itself;
@@ -335,7 +335,7 @@ either, with or without `LAMP_ENDPOINT_PAUSE_JOIN` (#7834: lamp-9adf runs
 the product's unit, where that switch is off, and held "Lamp, put it back."
 so 2 times in 5; test
 `a_short_sound_begun_with_the_lamps_name_is_answered_when_sounds_are_checked`
-in `second_provider/tests.rs`). Nor is one in which lamp-name heard the
+in `second_provider/tests.rs`). Nor is one in which pai-name heard the
 name at its own bar, 0.9, or more, whatever its words came back as, if
 it began clear of the lamp's voice and its 1.5 s echo tail
 (`own_echo::TAIL_US`; on lamp-4ace lamp-name heard the lamp's own reply at 0.990, #7994): the
@@ -375,7 +375,7 @@ in with "No no no, tell me a joke instead." The service heard it as "हिं�
 earlier cut-in heard as "23" got "Four." A cut-in is never a sound, so the
 rule above did not hold either.
 
-With `LAMP_TRANSCRIPTION_LANGUAGE=en-US` (any language tag; the provider
+With `PAI_TRANSCRIPTION_LANGUAGE=en-US` (any language tag; the provider
 worker's `--transcription-language`), the service's transcript of what it
 hears is given that language as a hint (`inputAudioTranscription.languageCodes`),
 so English said with an accent is less often written in another script (#926:
@@ -391,8 +391,8 @@ back in Latin letters and pass `OTHER_SCRIPT` while the model, which answers
 from the audio, still answers in that language; those cut-ins are replayed
 too before it goes on (the reviewer on #1367).
 
-With `LAMP_OTHER_LANGUAGE=sorry` in the voice's unit (the provider worker's
-`--ask-unclear`, and only with `LAMP_SPOKEN_TO=on`'s attention rule), while a
+With `PAI_OTHER_LANGUAGE=sorry` in the voice's unit (the provider worker's
+`--ask-unclear`, and only with `PAI_SPOKEN_TO=on`'s attention rule), while a
 conversation is going on (`Thread::going_on`: the lamp said something in the
 last 45 s), what was heard for a turn is judged when its answer begins
 (`attention::first_output_busy`, `not_speech::unclear_in_conversation`):
@@ -446,7 +446,7 @@ right (20 acknowledged, 3 silent, this one the story again), and 25 were
 misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
-With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
+With `PAI_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
 the request that commits a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
@@ -458,7 +458,7 @@ as a person would:
   else asked): only a short "Okay, I'll stop." in the conversation's
   language, and nothing more. On the second route a stop or "enough" over
   its answer is already answered with `spoken_stop::LINE`
-  (`LAMP_SPOKEN_STOP_ENDS`) and never reaches the model, so there this part
+  (`PAI_SPOKEN_STOP_ENDS`) and never reaches the model, so there this part
   is told only for "wait", "pause" and "hold on". The second route leaves
   this part out for a line with a stop word and more asked ("Hold on, hey
   Lamp, make the light a little warmer"; `cut_in_told::ASKED_MORE`,
@@ -494,13 +494,13 @@ know where the answer stopped:
   The thread keeps only the played words of a cut answer (with "—" after a
   piece cut while it played), and the exchange is marked cut
   (`thread::Recent::cut`, read back from the file by its dash); with
-  `LAMP_CUT_IN_TOLD` on, such an answer is followed in the
+  `PAI_CUT_IN_TOLD` on, such an answer is followed in the
   history by `cut_in_told::CUT_HERE`: "(Your answer just above was cut off
   where it ends: they never heard the rest. If they ask you to go on
   with it, first say in a few words where you were, …, then go on from
   there, not from the start.)" Keeping the played words is always on
   (`crate::said_as_heard`, #4547).
-- **Measured** with `lamp-voice probe-cut-in` (`docs/second-voice.md`).
+- **Measured** with `pai-voice probe-cut-in` (`docs/second-voice.md`).
 
 - **Not after a stop:** the first request after a hand or head stop is told
   the stop instead.
@@ -529,7 +529,7 @@ On the second route, two fixed lines answer a cut-in the model is never
 asked about, each said in the route's voice (in the owner's language when
 one is chosen) and kept in the thread as the lamp's:
 
-- **A stop** (`LAMP_SPOKEN_STOP_ENDS=on`, `crate::spoken_stop`): a short line
+- **A stop** (`PAI_SPOKEN_STOP_ENDS=on`, `crate::spoken_stop`): a short line
   that asks the lamp to stop ("Stop.", "Stop Lamp.", "Lamp, stop.", "That's
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
@@ -567,7 +567,7 @@ one is chosen) and kept in the thread as the lamp's:
   below (#8475) is unchanged: it really ends the skill run it answers.
 - **A stop said to the lamp while it is quiet, with a run under way**
   (#8475 part 2, no switch: its journal tag is `#8475`, not
-  `LAMP_SPOKEN_STOP_ENDS`): when the second route's worker asked a skill
+  `PAI_SPOKEN_STOP_ENDS`): when the second route's worker asked a skill
   run within `made_run::UNDER_WAY_FOR` (15 min, `made_run::ran_here`), a
   nonempty line heard while quiet, with echoes excluded, can stop the run
   even in the first three seconds after speech. In those three seconds
@@ -590,17 +590,17 @@ one is chosen) and kept in the thread as the lamp's:
   laughing.", "Tom, stop it.", "Why did it stop?"). Such a stop takes the
   run as stopped, once, is answered "Okay, I'll stop there." and ends the
   conversation as the stop above does (rendered ahead only with
-  `LAMP_SPOKEN_STOP_ENDS` on), and its `StopAnswered` has the coordinator
-  ask lamp-skills to end the run (skills.md, "Run now by voice"). The
+  `PAI_SPOKEN_STOP_ENDS` on), and its `StopAnswered` has the coordinator
+  ask pai-skills to end the run (skills.md, "Run now by voice"). The
   journal says "a stop said to the lamp while it is quiet, the run of
   SKILL under way: it ends the run (#8475)", then "a stop said to the lamp
   while a run is under way: answered …, the model not asked (#8475)". With
-  no run under way, nothing changes. **Under `LAMP_SIMPLE_CALL` too, held or not:**
+  no run under way, nothing changes. **Under `PAI_SIMPLE_CALL` too, held or not:**
   this is the one exception to "a held line gets no reply" (#9697, the
   PM's ruling c7651887640). Stopping something the lamp is doing must never
   need a call, and the stop line confirms an action, it answers no talk
   (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
-- **A wordless cut-in** (`LAMP_CUT_IN_WORDLESS_ASKS=on`,
+- **A wordless cut-in** (`PAI_CUT_IN_WORDLESS_ASKS=on`,
   `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
   answer that made it yield and then commit, ending the answer
   (`user_interrupted`), comes back with no words; without the switch the
@@ -610,11 +610,11 @@ one is chosen) and kept in the thread as the lamp's:
   audible answer (the yield committed): a yield that resumed sends no
   Start, so it stays silent; a wordless line begun in the clear (no answer
   cut), or one in a busy room (where a wordless yield is the
-  room's, `LAMP_CUT_IN_OVER_BED`) gets nothing, nor one while a skill
+  room's, `PAI_CUT_IN_OVER_BED`) gets nothing, nor one while a skill
   asked for by voice is still being made or its line is still to be said,
   for at most 2 minutes after the make's call (lamp-9adf, 11 Nov: the lamp's own echo cut "I'll make it", and the
   question came in place of the made line; skills.md, "A cut while it is
-  made"), nor, with `LAMP_SAID_TO_ME` (#7442), one no face was seen
+  made"), nor, with `PAI_SAID_TO_ME` (#7442), one no face was seen
   speaking through: then the lamp stays quiet and the cut is not counted
   (lamp-74ff, 17 Nov: a lip smack over the answer was asked). Asked at most
   once a minute
@@ -630,7 +630,7 @@ one is chosen) and kept in the thread as the lamp's:
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
   someone say something?"). For a
-  line begun over the lamp’s answer, with `LAMP_SPOKEN_STOP_ENDS` on,
+  line begun over the lamp’s answer, with `PAI_SPOKEN_STOP_ENDS` on,
   the provider checks the latest interim words
   to text had on the way (`listener.said()`, fillers stripped,
   `second_provider::words_on_the_way`). When the final is empty: a stop among
@@ -655,9 +655,9 @@ one is chosen) and kept in the thread as the lamp's:
   (`second_provider::add_line_words`), never the last segment alone: "Wait,
   not that one." then "Okay." is no answer (Heron's P2 on #6992).
 - **A call whose final came back empty** (#9697, lamp-dbda, 11 Dec: in an
-  office of people talking, 9 lines lamp-name heard called had their final
+  office of people talking, 9 lines pai-name heard called had their final
   words come back empty and were held silent, against 2 answered). A line
-  lamp-name heard called at its start keeps its words on the way, whatever
+  pai-name heard called at its start keeps its words on the way, whatever
   they are, and is judged on them as on any words: the person said "Hey
   Lamp", and words a little off are better than no answer. "At its start"
   is a hearing from 1.5 s before the line began (`attention::NAME_BEFORE_US`)
@@ -665,7 +665,7 @@ one is chosen) and kept in the thread as the lamp's:
   at `called::LEAST_SCORE` or more, of a line begun clear of the lamp's
   voice and its echo tail (`second_provider::called_at_its_start`; the
   journal: "its final words came back empty; its N words on the way go to
-  it: lamp-name heard it called at its start at S (#9697)"). A name heard
+  it: pai-name heard it called at its start at S (#9697)"). A name heard
   later in the line is no call for this. Any other words on the way, or
   with no answer awaited and no such call, are thrown away as before, and
   the journal counts all the line's words: "its final words came back
@@ -730,8 +730,8 @@ and it stays in the model's context as said. A turn the model answers can't
 be trusted to say only "Sorry?" while that story is there (the first builder,
 05:07 on #828).
 
-With `LAMP_MISHEARD_HUM=on` (the provider worker's `--misheard-hum`, right
-after `--cut-in-told`, and only with `LAMP_OTHER_LANGUAGE=sorry`), no model
+With `PAI_MISHEARD_HUM=on` (the provider worker's `--misheard-hum`, right
+after `--cut-in-told`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
 turn is made for a misheard cut-in.
 - **Which lines:** the worker says such a turn `Unclear` with `cut_in`, when
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:
@@ -788,10 +788,10 @@ through the voice's own detector, at three levels each:
 | 6 tunes × 3 levels (peak 0.5, 0.15, 0.05) | 17 of 18 | 17 of 18 (205 to 824 blocks: the whole tune) |
 
 The only one that opened nothing was the beat with a bass, at the lowest
-level. With `LAMP_MUSIC_TURNS_WAVS=DIR` the test writes the tunes there as
+level. With `PAI_MUSIC_TURNS_WAVS=DIR` the test writes the tunes there as
 16 kHz WAVs, to play in a room or score off the lamp.
 
-**`LAMP_SPOKEN_TO=on` already holds such a turn's answer** (the product unit
+**`PAI_SPOKEN_TO=on` already holds such a turn's answer** (the product unit
 and lamp-4ace set it): music shows no sign it was said to the lamp, so its
 answer is held as not spoken to. A gate on `ears/classes` at the answer
 (#2726, closed) would have changed nothing there. Holding the turn itself
@@ -801,7 +801,7 @@ of the turn's own sound comes about 1.2 s in. What a music turn still moves
 is whatever reacts to admission itself, such as a gesture ended "by
 conversation" (#2668).
 
-Off the lamp, the pinned YAMNet (`lamp-ears`'s `score_wav`) scored music
+Off the lamp, the pinned YAMNet (`pai-ears`'s `score_wav`) scored music
 over 0.6 in every window of four of the tunes, in 6 of 16 of the plucked
 arpeggio's, and in none of a bright line with vibrato. In 40.8 s of Piper's
 speech, none of 80 windows went over 0.02. Over the held chords, at the
@@ -914,7 +914,7 @@ A call written as words is kept nowhere, on either route
 
 Neither rule has a test of its own: both are a few lines in the service's
 main loop, on a cancellation path that existing coordinator tests cover for
-the provider's own interruptions. The whole `lamp-voice` host suite passes
+the provider's own interruptions. The whole `pai-voice` host suite passes
 with them (`cargo test -p pai-voice -- --test-threads=2`; one test of a
 motor worker's two-second start timed out in one such run and passed alone
 three times in three).

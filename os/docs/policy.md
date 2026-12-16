@@ -1,14 +1,14 @@
 # The policy: deciding what the lamp does
 
-`lamp-policy` (`crates/policy`) is the part that decides what the lamp
+`pai-policy` (`crates/policy`) is the part that decides what the lamp
 does. This is its first version. It makes one decision, "is this said to the
 lamp?", and it makes it in shadow mode: it says what it would do, on
 [the bus](bus.md) and in a log, and nothing acts on it.
 
-The normal `lamp-policy` entry point keeps its existing behavior. Task 17
+The normal `pai-policy` entry point keeps its existing behavior. Task 17
 adds the explicitly enabled [local second judge](#the-local-second-judge-task-17)
-through `lamp-policy-judges`; its deadlines, fallback and logs are described
-separately below. `lamp-policy --progress` adds a second question, [say this
+through `pai-policy-judges`; its deadlines, fallback and logs are described
+separately below. `pai-policy --progress` adds a second question, [say this
 progress now?](#progress-news-say-this-progress-now-732), about the work the
 lamp handed over, and `--act progress` makes that one question's decisions
 act: [the first decision the policy really makes](#acting---act-progress-752).
@@ -42,7 +42,7 @@ owner's rules for this part:
 
 ## The process
 
-    lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--gate]
+    pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--gate]
 
 | Option | What it is | If left out |
 |---|---|---|
@@ -52,7 +52,7 @@ owner's rules for this part:
 | `--model` | The model asked for | `typesafe/jev-1.13` |
 | `--deadline-ms` | How long one asking may take, from 1 to 60000 | 3000 |
 | `--hedge-after-ms` | A question not answered in this many ms (1 to 60000) is asked again on a second connection, and the first answer is taken ([below](#a-second-asking-when-the-first-is-slow-1522)) | off |
-| `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
+| `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 | `--progress` | Also ask, in shadow, whether progress of the work handed over is worth telling now ([below](#progress-news-say-this-progress-now-732)) | off |
 | `--utc-offset-minutes` | The lamp's local time east of UTC, for the hour of the day the progress and hello questions show, the same all year | the hour is null |
 | `--zone` | In place of the offset: `system`, the lamp's own zone (`/etc/localtime`, as setup writes it), or a zone's name. The hour is taken at the decision's moment, across summer time, and `system` takes up a zone setup changes while the policy runs (#820). An unknown or unreadable zone ends the start (exit 1); with the offset too, exit 2 | the offset |
@@ -92,7 +92,7 @@ It subscribes, each with its type from [lamp-msgs](msgs.md), to:
 | `name/heard` | Each time the lamp's name was heard in its own microphone's sound, with a score ([name.md](name.md)). Whether anything is publishing there at all is looked at once a second |
 | `humans/faces/tracked` | How many faces the eyes see, how many of them are near (a box at least 15% of the picture's height), and how many of those are turned to the lamp. Written down with each decision (`seen`) when the eyes' list is no more than two seconds old, and **not used to make the decision yet**: nobody had stood in front of the lamp when this was written, so there is nothing to weigh it by |
 
-It publishes `policy/decisions` (`lamp_msgs/Decision`) under the name
+It publishes `policy/decisions` (`pai_msgs/Decision`) under the name
 `policy`, and says once a second that it is alive there, because the topic
 is silent between decisions for longer than the bus's lease.
 
@@ -155,7 +155,7 @@ bus, with the typed `news.never`; without `--rules` nothing listens to the
 topic). Not shown on a lamp.
 
 Once a second it also says how it is itself, on `diagnostics`
-(`lamp_msgs/Diagnostic`, under the name `policy`), with how many
+(`pai_msgs/Diagnostic`, under the name `policy`), with how many
 decisions it has made and how many of them by the rule, and
 `name_listening` `true` while something on the lamp listens for its name
 (`name/heard` has a live publisher, looked at in that same second; left
@@ -383,13 +383,13 @@ choices differ (`attention_next_differs`) and the start line says
 `attention_next=true`. It is never published and nothing acts on it. A day
 of it on lamp-4ace, with the lines where the choices differ read by hand,
 says whether it goes live. The full refit still needs the day's answers
-in conversation labelled as well (#873's `lamp-policy-replay --again …
+in conversation labelled as well (#873's `pai-policy-replay --again …
 --labels … --refit`). Test: `tests/it/policy.rs`,
 `with_attention_next_a_second_judgement_is_written_beside_and_nothing_published_changes`,
 and `attention::tests::the_next_judgement_raises_a_reply_to_the_lamp_in_conversation_only`.
 
 **The rule alone for kinds it is certain of: `--rule-decides` (#705).**
-A call the voice holds for the Policy's decision (`LAMP_POLICY_HOLDS_ACTIONS`)
+A call the voice holds for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`)
 waits for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
 18 Oct, which left a held call waiting 0.18 s median and 0.47 s p90, and
 the rule (`attention::fallback`) would have said the same on 45 of the 51
@@ -408,7 +408,7 @@ busy-room lines, so `--agreement` excluded those kinds. A kind with the
 lamp speaking is refused at start: the rule would
 answer talk said over the lamp's reply whatever it was, and a night's
 record can't show the office's talk over the lamp that wasn't for it. A
-kind is written as `lamp-policy-replay --agreement` prints it (room,
+kind is written as `pai-policy-replay --agreement` prints it (room,
 conversation, the lamp speaking, the name's score: `busy false false
 >=0.99`), and is named only once a night's `--agreement` shows no
 disagreement on it (Fourth's conditions on #705). Its line says `certain`
@@ -436,7 +436,7 @@ log, to be laid beside what the lamp did.
 With `--act attention` the attention decisions are published, and written
 down, with `shadow: false`; the start line says `shadow=false` and
 `act=attention`, and so does the diagnostics' `shadow`. The voice, with
-`LAMP_POLICY_HOLDS_ACTIONS=on`
+`PAI_POLICY_HOLDS_ACTIONS=on`
 ([attention.md](attention.md#the-policy-holds-the-lamps-actions-800)), then
 holds each call that changes the lamp (the volume, the light) or sets or
 takes away a timer or reminder until its turn's decision, paired by the
@@ -540,7 +540,7 @@ clock. They are not timed by when the policy's loop took the message up.
   more than 6 s (the outcome's window) before it was taken up,** is timed
   from when it was taken up, within 20 ms of its arriving (5 ms while a
   question is out). The last is a recorded session played again
-  (`lamp-bus replay` sends each message with its recorded stamp): all of it
+  (`pai-bus replay` sends each message with its recorded stamp): all of it
   then counts from its taking up, as before #1652.
 - **What the policy decides** keeps the take-up times, and the decision's
   own time is when it was made.
@@ -561,7 +561,7 @@ is stopped is not written.
 
 The journal gets a line of the same without the words:
 
-    lamp-policy: outcome of decision 12 choice=answer lamp=spoke spoke_after_ms=412 heard_to_sound_ms=1290 overtaken=false logged=true
+    pai-policy: outcome of decision 12 choice=answer lamp=spoke spoke_after_ms=412 heard_to_sound_ms=1290 overtaken=false logged=true
 
 ## Privacy
 
@@ -606,7 +606,7 @@ when it ends, and the loop goes on.
 
 For each decision it prints one line:
 
-    lamp-policy: decision 12 about=attention choice=look_up probability=0.626 by=model took_ms=655 waited_ms=302 on=kept pieces=3 bytes=26
+    pai-policy: decision 12 about=attention choice=look_up probability=0.626 by=model took_ms=655 waited_ms=302 on=kept pieces=3 bytes=26
 
 ## Asking a decision model
 
@@ -721,7 +721,7 @@ still out on an earlier question, nothing is asked again. Each second
 asking is said in the journal once it ends, `decision asked again after
 550 ms; the second asking answered first, 612 ms after the question`, or
 `neither answered` when both failed or the deadline came first, so a day's
-extra requests are counted with `journalctl -u lamp-policy | grep -c 'asked
+extra requests are counted with `journalctl -u pai-policy | grep -c 'asked
 again'`. At
 lamp-4ace's spread about half the questions would be asked twice. Not
 measured on a lamp yet: the check is a day's p90 of the voice's `the
@@ -733,14 +733,14 @@ askings.
 On lamp-4ace since 01:15 on 2026-10-14, as `lamp-policy.service`, in
 shadow mode. The owner approved, that night, sending the recognised text
 of what is said in the office to the decision model's service. The key is
-in `/etc/lampOS/policy/jev.key`, readable by root alone, and systemd hands
+in `/etc/pai/policy/jev.key`, readable by root alone, and systemd hands
 the service its own copy (`LoadCredential`); the log is in
-`/var/lib/lampos-policy`, which only the service's user can enter.
+`/var/lib/pai-policy`, which only the service's user can enter.
 
 **The hello on a home lamp** (the first builder, 30 Oct, on the launch
 testers' findings and on #4625): the product unit passes `--zone system
 --hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-lamp-skills asks on `skills/ask` even with `LAMP_SKILLS_ASK=skip`
+pai-skills asks on `skills/ask` even with `PAI_SKILLS_ASK=skip`
 ([skills.md](skills.md)), is decided here by the hard rules alone (talking,
 twenty minutes since the last hello, one an hour to each person, kept
 rules): a pass is `say_now` at once, with no wait for the model. The judge
@@ -764,7 +764,7 @@ owner's 16:13 decision), or copied once by `lamp-update install` from V1's
 config on a lamp that ran V1. Tried from lamp-75c9 on 2026-10-16
 with one synthetic question in this request's form and that lamp's key: 200,
 `typesafe/jev-1.13-20260917`, the answer in its usual shape, with the
-`User-Agent` `lamp-policy` sends (Cloudflare refuses Python's default one).
+`User-Agent` `pai-policy` sends (Cloudflare refuses Python's default one).
 Each of those two requests opened a new connection and took 6.7 s and 2.4 s;
 the service keeps its connection, but how a first asking through the proxy
 fits the 3 s deadline is not yet measured.
@@ -848,7 +848,7 @@ of what was heard.
 
 ### With the name heard: first live run, and what the text cannot carry
 
-04:26 the same night, build `2f422ad1`, with `lamp-name` running: eight
+04:26 the same night, build `2f422ad1`, with `pai-name` running: eight
 lines played, four to the lamp and four to other people. Four decisions
 were made.
 
@@ -913,7 +913,7 @@ here, are recorded in [reuse decisions](reuse-decisions.md#local-policy-judge-ta
 
 ### Run and inspect
 
-`lamp-policy-judges` is a new executable in the same crate. **It refuses to
+`pai-policy-judges` is a new executable in the same crate. **It refuses to
 start without `--local-judge` and always publishes `shadow: true`.** It
 subscribes and publishes as `policy`, so First must stop the existing Policy
 owner before replacing it for a played-scene check, then restore that owner
@@ -925,10 +925,10 @@ the already provisioned decision-service key and authorization for the
 played scene, this one foreground command shows both judges:
 
 ```sh
-./target/release/lamp-policy-judges --local-judge --show-judges \
+./target/release/pai-policy-judges --local-judge --show-judges \
   --key-file /ABSOLUTE/EXISTING/DECISIONS_KEY \
   --log-dir /ABSOLUTE/PRIVATE/JUDGE_LOG \
-  --bus-root /run/lampos-bus --deadline-ms 100 --request-ms 3000 --seconds 60
+  --bus-root /run/pai-bus --deadline-ms 100 --request-ms 3000 --seconds 60
 ```
 
 The uppercase paths are operator substitutions, not supplied credentials or
@@ -1115,7 +1115,7 @@ available to Fourth; synthetic differences do not establish improvement.
 The offline executable takes one JSON object per line:
 
 ```sh
-cargo run --release -p pai-policy --bin lamp-policy-fit --offline -- \
+cargo run --release -p pai-policy --bin pai-policy-fit --offline -- \
   /ABSOLUTE/SCENES.jsonl /ABSOLUTE/NEW_WEIGHTS.json /ABSOLUTE/NEW_REPORT.json
 ```
 
@@ -1249,7 +1249,7 @@ and test were not changed by this task.
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
 policy the one chooser for everything the lamp starts itself. The skills already
 propose on `skills/ask` and wait for the decision that names their ask
-(`LAMP_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+(`PAI_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
@@ -1308,7 +1308,7 @@ and `a_saved_file_with_words_in_set_by_is_not_used`.
 
 ## Another model, asked the same questions again (#871)
 
-`lamp-policy-replay` asks the attention decisions in the decisions log
+`pai-policy-replay` asks the attention decisions in the decisions log
 again, of each model given, one after the other, so that a new version of
 the decision model can be laid beside the one in use before the lamp is
 switched to it. Each question is the one sent on the day: the state text is
@@ -1318,12 +1318,12 @@ answers are made a choice by the same weights. Those weights were fitted to
 `typesafe/jev-1.13`'s answers on 2026-10-13: another model's answers go
 through them as they are.
 
-    lamp-policy-replay --key-file ABSOLUTE_PATH --log-dir /var/lib/lampos-policy \
+    pai-policy-replay --key-file ABSOLUTE_PATH --log-dir /var/lib/pai-policy \
         --days 2026-10-14,2026-10-15 --models typesafe/jev-1.13,typesafe/jev-1.14 \
         [--labels ABSOLUTE_FILE] [--only-labelled] [--endpoint URL] \
         [--deadline-ms 10000] [--pace-ms 500] [--most N] > replay.jsonl
-    lamp-policy-replay --again replay.jsonl --labels ABSOLUTE_FILE [--refit [--cost-ratio N]]
-    lamp-policy-replay --agreement --log-dir /var/lib/lampos-policy --days 2026-10-17,2026-10-18 \
+    pai-policy-replay --again replay.jsonl --labels ABSOLUTE_FILE [--refit [--cost-ratio N]]
+    pai-policy-replay --agreement --log-dir /var/lib/pai-policy --days 2026-10-17,2026-10-18 \
         [--from 2026-10-18T11:00:00Z] [--until 2026-10-19T00:00:00Z]
 
 - **`--agreement`** (#705, the Policy's wait on a held call) asks nothing.
@@ -1425,13 +1425,13 @@ the day's, and none of what was heard in its output).
 On lamp-4ace on 18 October the 44 askings on a connection made `ahead`
 took 1,031 ms in the middle, and the 1,427 on a kept connection 573 ms, of
 1,472 model decisions (the first builder on #1522). A connection made ahead is fully
-ready before the question: `open()` finishes the handshake. But lamp-policy
+ready before the question: `open()` finishes the handshake. But pai-policy
 makes one only when no kept connection has 6 s left of its 150 s, so in
 practice it is always the first question after 2.5 quiet minutes: a new
 connection and a quiet spell together. `--probe-connections` takes the two
 apart:
 
-    lamp-policy-replay --probe-connections --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR \
+    pai-policy-replay --probe-connections --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR \
         --days YYYY-MM-DD[,...] --endpoint URL [--models NAME] [--deadline-ms 10000] [--rounds N]
 
 It takes the newest logged attention question of those days that a model
@@ -1439,7 +1439,7 @@ decided, and asks it seven ways, on one judge kept for 600 s after an answer
 (`replay::PROBES`), about 17 minutes and seven askings a round. Never one
 the rule decided alone (`--rule-decides`), whose words stayed on the lamp
 (`replay::newest_asked`), and only to the `--endpoint` given, which is
-required: the one lamp-policy asks, not the built-in default (the reviewer
+required: the one pai-policy asks, not the built-in default (the reviewer
 on #1630):
 
 | Probe | Before it | Sent on |
@@ -1449,7 +1449,7 @@ on #1630):
 | `fresh_at_once` | nothing | a new connection |
 | `ahead_at_once` | nothing | one made ahead, asked 2 s later |
 | `kept_after_140s` | 140 s | the kept one |
-| `kept_after_300s` | 300 s, past lamp-policy's 150 s | the kept one, or `replaced` if the other end closed it |
+| `kept_after_300s` | 300 s, past pai-policy's 150 s | the kept one, or `replaced` if the other end closed it |
 | `ahead_after_quiet` | 300 s | one made ahead, asked 2 s later |
 
 One line each as it is made: the probe, what it was sent on (`new`, `kept`,
@@ -1467,18 +1467,18 @@ the TLS handshake (0.20 to 0.29 s on lamp-4ace on 14 October), and
 - **The handshake's own cost** is `fresh_at_once` against `ahead_at_once`.
 - `kept_after_300s` also says whether the other end keeps a connection that
   long (`replaced` if not). `--rounds` (1 to 3)
-repeats it. Run it with the room quiet: lamp-policy's own askings would
+repeats it. Run it with the room quiet: pai-policy's own askings would
 break the quiet spells. Tests: `the_connection_probe_asks_seven_ways_with_its_waits`
 and `the_probe_asks_only_what_went_to_a_judge_on_the_day`.
 
 ## The lamp's picture with the question (#871, `--images`): gone (#10152)
 
-`lamp-policy --images MODEL [--sight-file ABSOLUTE_PATH]` was a shadow
+`pai-policy --images MODEL [--sight-file ABSOLUTE_PATH]` was a shadow
 from October. As each attention question was sent, it asked an images
 model (`typesafe/jev-1.14`) the same question twice at once, without the
 eyes' frame and with it and six questions about it, and wrote both to
 `pictures-YYYY-MM-DD.jsonl`. Nothing acted on it. Its picture was the
-eyes' private still, `/run/lampos-eyes/sight.jpg`, which #10152 retires:
+eyes' private still, `/run/pai-eyes/sight.jpg`, which #10152 retires:
 whatever reads pictures takes them from the bus topic `camera/image`. No
 product unit passed `--images`, so the shadow is gone, with its
 `--sight-file`, the picture's six questions and the decision client's
@@ -1498,7 +1498,7 @@ What it showed on lamp-4ace (the first builder on #871):
 
 The lines such a build wrote are still counted, asking nothing:
 
-    lamp-policy-replay --pictures --log-dir /var/lib/lampos-policy --days 2026-10-16 [--labels ABSOLUTE_FILE]
+    pai-policy-replay --pictures --log-dir /var/lib/pai-policy --days 2026-10-16 [--labels ABSOLUTE_FILE]
 
 The summary says how often a frame was sent and why not, each asking's
 answers, failures and `took_ms` (both counted on the same lines), and how
@@ -1509,7 +1509,7 @@ the line nearest it within 3 s. Test: `crates/policy/src/replay/tests.rs`,
 ## Progress news: "say this progress now?" (#732)
 
 Built by the second builder on 2026-10-15 (`second-P2`). **Off unless
-`lamp-policy --progress` is given**, and shadow: it decides, publishes and
+`pai-policy --progress` is given**, and shadow: it decides, publishes and
 writes down, and nothing acts on it.
 
 **What it is for.** The lamp hands computer work to Claude Code or Codex
@@ -1644,7 +1644,7 @@ the start), a room not known to be busy, fewer than two turns begun unasked
 in the hour, and between eight in the morning and ten at night if the hour
 is known; probability 0.6 for yes and 0.1 for no, authored and unmeasured.
 
-**What is published** on `policy/decisions` (`lamp_msgs/Decision`):
+**What is published** on `policy/decisions` (`pai_msgs/Decision`):
 `about` `progress`, `choice` `say_now` or `wait`, `probability`, the three
 `answers` (empty when the rule decided), `by`, `took_ms`, `shadow: true`,
 and `task`, `<store>:<task>:<change>@<run>`, which tells a later reader
@@ -1659,7 +1659,7 @@ choice, `from_rule`), `by`, `took_ms`, and when there is one `guard`
 (`talking`, `told_recently` or `outdated`), `connection`, `failed`, `failed_why`,
 `usage`. The journal gets one line with no words:
 
-    lamp-policy: progress decision 4 task=3 change=7 choice=wait probability=0.214 by=model took_ms=561 guard=none
+    pai-policy: progress decision 4 task=3 change=7 choice=wait probability=0.214 by=model took_ms=561 guard=none
 
 The diagnostics add `progress_decided`, `progress_by_rule`,
 `progress_said`, `progress_held_talking` and `progress_held_recent`.
@@ -1717,14 +1717,14 @@ Built by the second builder on 2026-10-15. Since 06:58 that day lamp-4ace
 runs the question above in shadow. The owner: build every component of the
 brain first, then perfect each one; the policy is the part that decides
 when the lamp speaks first, and until now it decided nothing. **Off unless
-`lamp-policy --progress --act progress` is given.**
+`pai-policy --progress --act progress` is given.**
 
 - **What acts.** Only the progress question. Its decisions go out on
   `policy/decisions` with `shadow: false`; "is this said to the lamp?" is
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acts on it.** The voice's task news, with `LAMP_PROGRESS_NEWS=on`
+- **Who acts on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on`
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does
@@ -1757,13 +1757,13 @@ several tasks at once still more than a person wants.
 
 ## Hello on arrival: "say hello now?" (#752)
 
-Built by the second builder on 2026-10-15. **Off unless `lamp-policy
+Built by the second builder on 2026-10-15. **Off unless `pai-policy
 --hello` is given**, and shadow unless `--act hello` is given too.
 
 **What it is for.** The Welcome back skill says hello to someone who comes
 back and sits down, and asks this question first (`--gate`, below). The
 voice's own hello, which held a due hello up to 2 s and asked on
-`voice/arrival` (`LAMP_HELLO_ASKS_POLICY=on`), was removed (#2825): nothing
+`voice/arrival` (`PAI_HELLO_ASKS_POLICY=on`), was removed (#2825): nothing
 publishes `voice/arrival` now, and its reading here is unfed
 ([speaking-first.md](speaking-first.md#asking-the-policy-752)).
 It is asked by a judge of its own, a third `Jev` with its own connection, on
@@ -1789,7 +1789,7 @@ unanswered would leave the hello to its rule.
   its last hello, or the last `say_now` this acted on.
 - **No hello to the same person within an hour** (`ONCE_PER_PERSON`), for a
   skill's ask (`--gate`): by the ask's `person`, the memory's id of the
-  known face at the lamp, which lamp-skills reads from the eyes' known file
+  known face at the lamp, which pai-skills reads from the eyes' known file
   as it asks (never the name); every ask without one, a face not known,
   shares one key, `someone`. Counted from the last `say_now` this acted on
   for that person, as the twenty minutes are, so nothing in shadow starts
@@ -1814,7 +1814,7 @@ rules as built are the policy, so on the product and on lamp-4ace the hello
 is decided by the hard rules alone: someone talking, twenty minutes since
 the last hello, one an hour to each person, and kept rules with `--rules`.
 The product units pass it. lamp-4ace's unit does not yet: its pinned
-lamp-policy predates the option, and lamp-policy exits on an unknown
+pai-policy predates the option, and pai-policy exits on an unknown
 option, so it comes with the change that pins a build with #4625 there.
 With the switch:
 
@@ -1845,8 +1845,8 @@ A decision line by the rule (the context and state shortened):
 
 and its journal lines:
 
-    lamp-policy: hello decision 1 arrival=1 choice=say_now probability=0.600 by=rule took_ms=0 guard=none
-    lamp-policy: hello judge in shadow arrival=1 decided=say_now judge=wait probability=0.020 took_ms=640
+    pai-policy: hello decision 1 arrival=1 choice=say_now probability=0.600 by=rule took_ms=0 guard=none
+    pai-policy: hello judge in shadow arrival=1 decided=say_now judge=wait probability=0.020 took_ms=640
 
 Tests: `hello::tests::a_rule_pass_says_hello_while_the_judge_says_wait`
 (a pass is `say_now` on the first turn while the judge has not answered;
@@ -1873,7 +1873,7 @@ lamp or by it:
   the voice is seen listening begin their turn, and the listening seen
   after them is the same turn.
 - **The verdict.** The voice says each turn's verdict on `voice/turn`
-  (`lamp_msgs/VoiceTurn`, [msgs.md](msgs.md)), as its journal says it:
+  (`pai_msgs/VoiceTurn`, [msgs.md](msgs.md)), as its journal says it:
   `answered`, or `held_back` when the answer was held as not said to the
   lamp. On the Live route that is the rule that judges each answer
   ([attention.md](attention.md)); on the second route the same rule, or a
@@ -1956,7 +1956,7 @@ unmeasured.
 **Counting "spoke up unasked" in the hour.** Acting, the hellos are said
 and `voice/state` counts each as a turn the lamp began itself. In shadow,
 the hellos chosen are counted as notes. But the hello may still be said
-for the same arrival (the voice's own rule's, `LAMP_SPEAK_FIRST=on`, until
+for the same arrival (the voice's own rule's, `PAI_SPEAK_FIRST=on`, until
 #2825 removed it), and that turn is counted too. So a turn the lamp begins itself (its first `thinking` or
 `speaking` with nobody listened to lately) within 5 s after a hello chosen
 in shadow is taken for that same greeting (`ONE_GREETING_WITHIN`; the
@@ -1981,7 +1981,7 @@ counted, and the rule says hello; two turns the lamp began itself: two).
 
 **Asked by a skill: the gate (#939, `--gate`).** The Policy is the one
 gate for everything the lamp starts itself (`docs/skills.md` on
-`lamp-voice`): a skill asks on `skills/ask` (`pai_msgs::SkillAsk`, an
+`pai-voice`): a skill asks on `skills/ask` (`pai_msgs::SkillAsk`, an
 event: the ask's number, the skill's name, the act, the person if known,
 and for a hello its minutes away and seconds there), and is answered by a
 `Decision` on `policy/decisions` that names the ask (`ask`), within 2 s
@@ -2055,13 +2055,13 @@ and for a hello its minutes away and seconds there), and is answered by a
   other asks wait before it, so it is never let go late behind them (the
   reviewer on #1099). Tests: `moment::tests::a_reminder_is_said_by_the_rule_alone_and_held_only_while_someone_talks`,
   `moment::tests::a_reminder_is_decided_at_once_behind_a_question_out_and_another_ask`.
-  With `LAMP_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
+  With `PAI_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
   the start; off unless set), "talking" for a reminder is a natural pause.
   It is held only while the voice listens, thinks or speaks, or within 3 s
   after it stopped or a line was heard (`moment::REMINDER_QUIET`), so a
   one-person desk hears it at the first real pause. News and anything
   unprompted still wait for the 15 s of quiet (`hello::QUIET_FOR`).
-  lamp-skills asks again about a reminder held so, and the voice waits for
+  pai-skills asks again about a reminder held so, and the voice waits for
   its say (`docs/switches.md`).
   Test: `moment::tests::with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not`.
 - **Each moment decision is one journal line**, with its act and its hold:
@@ -2076,7 +2076,7 @@ and for a hello its minutes away and seconds there), and is answered by a
 - An ask that fails its check (a skill's name, a known act, a hello
   without its minutes and seconds) is passed over.
 - **An add-on's say** (`--addons`, #2530 part 2): the add-ons' judge
-  (`lamp-addons`) puts a say that passed its own rules to the policy as an
+  (`pai-addons`) puts a say that passed its own rules to the policy as an
   `AddonAsk` on `addon/ask`: the proposal's number, the add-on's name, its
   `why` and how `sure` it is, never its words. It is put to the moment
   question as something `unprompted`, with the same hard rule, kept rules,
@@ -2128,7 +2128,7 @@ The log gets a line in `decisions-YYYY-MM-DD.jsonl` with the context, the
 state shown, the answers, the judgement and any `guard`, `failed` or
 `usage`; the journal one line with no words:
 
-    lamp-policy: hello decision 2 arrival=98563000000 choice=say_now probability=0.720 by=model took_ms=612 guard=none
+    pai-policy: hello decision 2 arrival=98563000000 choice=say_now probability=0.720 by=model took_ms=612 guard=none
 
 The diagnostics add `hello_decided`, `hello_by_rule`, `hello_said`,
 `hello_held_talking`, `hello_held_recent`, `hello_held_person` (the hour
@@ -2181,7 +2181,7 @@ service: that it takes this program's request and that the built-in roots
 trust its certificate.
 
 What was run: 81 tests of the crate. As 60, they passed 30 times in a
-row, and then in the three runs with `lamp-msgs` and `lamp-bus` that
+row, and then in the three runs with `lamp-msgs` and `pai-bus` that
 every change here is held to. Before that, one test of the log failed once
 in fifteen runs: it cleared the log's way before the program had finished
 with the decision before, which was then written after all. The test now

@@ -40,11 +40,11 @@ one byte that says what it is; every integer in it is little-endian.
 Three text messages, in this order:
 
 ```json
-{"op": "serverInfo", "name": "lamp-bridge", "capabilities": ["clientPublish", "services"],
+{"op": "serverInfo", "name": "pai-bridge", "capabilities": ["clientPublish", "services"],
  "supportedEncodings": ["json"], "metadata": {}, "sessionId": "1"}
 {"op": "advertise", "channels": [
   {"id": 1, "topic": "room/presence", "encoding": "json",
-   "schemaName": "lamp_msgs/RoomPresence", "schemaEncoding": "jsonschema", "schema": "{}",
+   "schemaName": "pai_msgs/RoomPresence", "schemaEncoding": "jsonschema", "schema": "{}",
    "lamp_kind": "latest"}]}
 {"op": "advertiseServices", "services": [{"id": 6, "name": "voice/say", "type": "voice/say"}]}
 ```

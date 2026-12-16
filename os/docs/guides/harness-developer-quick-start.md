@@ -5,7 +5,7 @@ You can read and drive your own lamp from a program on your computer: light it, 
 ## What you get
 
 - **Pairing a computer with your lamp.** The owner turns developer access on in the Autonomous app, then pairs a computer once with a code, choosing what it may do. The computer then connects to the lamp on your home network. The owner can revoke it at any time. The person always wins: a hand on the lamp's head, "stop", the privacy switch, or a conversation takes control back from your program ([develop.md](../develop.md), "What takes control back").
-- **The SDK.** Python (`lampos`) and JavaScript (`lampos`), the same calls in both: events (`person.arrived`, `phrase.heard`, `touch`...), state (`get`), and actions (`light`, `say`, `gesture`, `express`, `sound`...). Each needs a grant the owner gave. See [the SDK map](../../../sdk/README.md) for every call and its status.
+- **The SDK.** Python (`pai`) and JavaScript (`pai`), the same calls in both: events (`person.arrived`, `phrase.heard`, `touch`...), state (`get`), and actions (`light`, `say`, `gesture`, `express`, `sound`...). Each needs a grant the owner gave. See [the SDK map](../../../sdk/README.md) for every call and its status.
 - **A fake lamp** on your own computer, so you can try everything with no lamp.
 - **Also there:** `lamp-mcp`, to let an agent drive the lamp ([sdk/mcp](../../../sdk/mcp/README.md)), and skills you push to the lamp ([develop.md](../develop.md), part 5).
 
@@ -19,7 +19,7 @@ What your program never gets: camera frames or audio unless the owner grants `ca
 |---|---|
 | The SDKs and the fake lamp | Merged. Use them now |
 | An example against the fake lamp | Runs (output below) |
-| The lamp's side, `lamp-control` | On every lamp, off until the owner turns developer access on in the app |
+| The lamp's side, `pai-control` | On every lamp, off until the owner turns developer access on in the app |
 
 A real lamp pairs once the owner has turned developer access on. Until then, use the fake lamp below.
 
@@ -106,7 +106,7 @@ Why it is written this way:
 ## 4. Point it at your real lamp
 
 1. **Get a pairing code.** The code comes with the lamp's pin (64 hex characters) and lasts 5 minutes. For this example tick three grants: `light` (the light), `speak` (the voice) and `body` (the nod). In the Autonomous app, turn developer access on, open your lamp and choose *Add a developer computer*. The lamp also says the first 8 characters of the pin aloud, and they must match what the app shows.
-   If your app has no developer access setting yet, the lamp's keeper can make the code instead: as root on the lamp, `lamp-control code --grants body,light,speak` prints the code and the pin.
+   If your app has no developer access setting yet, the lamp's keeper can make the code instead: as root on the lamp, `pai-control code --grants body,light,speak` prints the code and the pin.
 2. **On your computer**, with the environment active and no `LAMPOS_HOME` set:
 
 ```sh
