@@ -1,5 +1,7 @@
 # The lamp's experience eval (first builder, 30 Nov 2026)
 
+> The saved journals and the scripts below use pre-rename unit names. New builds run `pai-voice`, `pai-name`, `pai-policy`, `pai-actions` and `pai-controls`. Check the reader against the build before scoring a run.
+
 The voice-arm reader accepts receipts saved under the former repository name
 and preserves their original bytes. New receipts use `autonomous-ai/physical-ai`.
 
