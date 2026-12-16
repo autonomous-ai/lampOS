@@ -89,7 +89,7 @@ COPY --from=robot-build /out/ /usr/local/bin/
 COPY skills/ /opt/skills/
 COPY os/deploy/product/ /opt/product/
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/
-COPY os/tools/virtual-lamp/robot/voice-ears/robot.toml /etc/lampOS/robot.toml
+COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/lampOS/
 COPY os/tools/virtual-lamp/robot/robot.mjs /opt/
 WORKDIR /robot
 USER node
@@ -115,7 +115,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p pai-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
  && cp /tmp/src.sum target/.src.sum \
