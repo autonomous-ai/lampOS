@@ -1,5 +1,7 @@
 # Hill-climbing the lamp's experience (first builder, 30 Nov 2026)
 
+> The run instructions below describe the earlier `lamp-voice` unit. The current voice unit is `pai-voice.service`.
+
 One change at a time, the same scene kit both ways, the winner kept.
 
 1. **Pick the weakest row** of the latest results table (`results/*.txt`), e.g. interruptions, or unprompted

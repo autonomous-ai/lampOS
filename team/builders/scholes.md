@@ -6,7 +6,7 @@ its first session, from the template; the PM corrects it where it must be.
 - **Works on:** vision, all of it (the vision handover, #9348, the
   product owner's call of 2 December 2026): faces, and people and presence
   from sight; knowing a person across days, and enrolment; the speaking
-  face; the NPU; lamp-seen's cloud looks, and noticing; and how each of
+  face; the NPU; pai-seen's cloud looks, and noticing; and how each of
   these is measured. Its OKRs: 90 % of faces recognised, and 0 ghosts an
   evening. Issues labelled `builder:vision`.
 - **Name:** `scholes`

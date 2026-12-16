@@ -1,5 +1,7 @@
 # `npu-faults.sh`: the NPU's faults on a lamp (#8964)
 
+> The current units are `pai-npu` and `pai-eyes` and the setting is `PAI_EYES_NPU`. The script below targets the earlier units. Do not run it on a renamed installation.
+
 `npu-faults.sh` checks that the eyes fall back to their CPU models
 whenever lamp-npu fails (`docs/eyes.md`, "When the NPU doesn't work").
 

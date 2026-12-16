@@ -3,7 +3,7 @@
 Role file of sim-1, filled from [TEMPLATE.md](TEMPLATE.md). How a builder works
 is in [joining.md](../../os/docs/joining.md).
 
-- **Works on:** simulation: the SDK twin and the try-it page for a real lamp (`sdk/js/examples/twin`), `tools/reach`, the 75c9 controller launcher and its STOP checks; the twin on lamp-sim is shared with sim-2.
+- **Works on:** simulation: the SDK twin and the try-it page for a real lamp (`sdk/js/examples/twin`), `tools/reach`, the 75c9 controller launcher and its STOP checks; the twin on pai-sim is shared with sim-2.
 - **Name:** `sim-1`
 - **Person:** the person who starts this session; a Claude Code session they start
 - **Lamp(s):** none; the virtual lamp (`crates/sim`, `sdk/js/examples/twin`)
@@ -19,10 +19,10 @@ Never `main`, and never another builder's branch.
 
 ## What it owns
 
-- Area: simulation: the virtual lamp (lamp-sim) and its twin (the person, 25 Nov 2026)
+- Area: simulation: the virtual lamp (pai-sim) and its twin (the person, 25 Nov 2026)
 - Owns:
   - The SDK twin and the try-it page for a real lamp (`sdk/js/examples/twin`, `try.js`, `reach-guard`), `tools/reach` (the reach map, the pose table, the per-lamp export), and the 75c9 controller launcher and its STOP checks.
-  - The twin running on lamp-sim is shared with sim-2, the other reads. macOS is sim-3's.
+  - The twin running on pai-sim is shared with sim-2, the other reads. macOS is sim-3's.
 - Crates: none of its own beyond what Owns names
 - Deploy folders: none
 - Log: `os/docs/work-log-sim-1.md` on `lamp-sim-1`
