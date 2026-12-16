@@ -169,6 +169,11 @@ Nếu lệnh không chạy được hoặc trả về mã khác 0, hệ thống 
 lại và chặn đăng ký chủ mới. Khi quay về bản thiết lập cũ thiếu bước này,
 trình cập nhật phải xử lý các bản sao trước khi giao lại quyền điều khiển.
 
+Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
+Hệ thống cũng xóa dữ liệu trong `/var/lib/pai-agents`, các bản Hermes
+`.old` và `.new` và các bản OpenClaw tạm. Thư mục `/var/lib/pai-openclaw.old`
+có thể chứa toàn bộ dữ liệu của chủ trước nên cũng bị xóa.
+
 Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
