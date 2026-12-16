@@ -4,7 +4,8 @@
 Use the copy of this tool at the integration landing. Supply the old PR target
 (or old parent for a stack) and the corresponding new target. With --accept
 DIGEST --out PATH, materialize the reviewed delta in a new detached worktree.
-The original branch, refs and index stay untouched. No fetch, commit or push.
+A conflicted preview shows the mapped input. Accept it to resolve the conflicts
+in the new worktree. The original branch, refs and index stay untouched. No fetch, commit or push.
 """
 import argparse
 import hashlib
@@ -18,7 +19,7 @@ import tempfile
 
 HERE = Path(__file__).resolve()
 script = runpy.run_path(str(HERE.with_name("rename-installed.py")))
-rules = script["Replay"](json.loads(script["MAP"].read_bytes()))
+
 
 
 def git(*args, data=None, index=None):
@@ -33,7 +34,14 @@ def commit(ref):
     return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
 
 
-def normalized(ref, paths, index, owners):
+def branch_agents(ref):
+    path = script["TAP_REGISTRY"]
+    if not git("ls-tree", ref, "--", path):
+        return set()
+    return script["tap_agents"](git("show", f"{ref}:{path}").decode())
+
+
+def normalized(ref, paths, index, owners, rules):
     entries = []
     for item in git("--literal-pathspecs", "ls-tree", "-rz", ref, "--", *paths).split(b"\0"):
         if not item:
@@ -44,7 +52,10 @@ def normalized(ref, paths, index, owners):
         if kind != b"blob" or path.startswith("lampOS/"):
             raise ValueError(f"resolve the earlier layout or submodule first: {path}")
         target = path
-        if script["selected"](path):
+        # Only normalize the two sides of the branch delta. The landing's
+        # edited prose and the historical recordings must stay as they are.
+        live_doc = path.startswith("os/docs/") and path.endswith(".md") and not script["is_record"](path)
+        if live_doc or script["selected"](path):
             target = rules.destination(path)
             if mode == b"120000":
                 if target != path:
@@ -76,27 +87,44 @@ def preview(head, old, onto):
     with tempfile.TemporaryDirectory() as directory:
         index = Path(directory) / "index"
         owners = {}
-        before = normalized(base, paths, index, owners)
-        after = normalized(head, paths, index, owners)
+        rules = script["Replay"](json.loads(script["MAP"].read_bytes()), branch_agents(base) | branch_agents(head))
+        before = normalized(base, paths, index, owners, rules)
+        after = normalized(head, paths, index, owners, rules)
         delta = git(*opts, before, after)
         if not delta:
             raise ValueError("mapping erased the full delta")
         git("read-tree", onto, index=index)
-        git("apply", "--cached", "--3way", "--whitespace=nowarn", data=delta, index=index)
-        tree = git("write-tree", index=index).decode().strip()
-        changed = set(git("diff", "--no-renames", "--name-only", "-z", onto, tree).decode().split("\0")[:-1])
+        try:
+            git("apply", "--cached", "--3way", "--whitespace=nowarn", data=delta, index=index)
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1 or not git("ls-files", "-u", "-z", index=index):
+                raise
+        conflicts = git("ls-files", "-u", "-z", index=index)
+        changed = set(git("diff", "--cached", "--no-renames", "--name-only", "-z",
+                          onto, index=index).decode().split("\0")[:-1])
         if changed != set(owners):
             raise ValueError(f"review missing or unexpected edits: {sorted(changed ^ set(owners))}")
-        patch = git(*opts, onto, tree)
+        if conflicts:
+            # An unmerged index has no tree. Bind every stage, including
+            # clean paths, and replay the same input in the accepted worktree.
+            tree = None
+            patch = delta
+            print("Conflicts: review the mapped input patch, then resolve in --out")
+        else:
+            tree = git("write-tree", index=index).decode().strip()
+            patch = git(*opts, onto, tree)
         digest = hashlib.sha256()
-        for value in (base, head, old, onto, tree):
+        stages = git("ls-files", "--stage", "-z", index=index)
+        digest.update(stages)
+        digest.update(patch)
+        for value in (base, head, old, onto, tree or "conflicts"):
             digest.update(value.encode())
         for name in ("resume-installed.py", "rename-installed.py", "rename-installed.json", "rename_records.py"):
             digest.update(hashlib.sha256(HERE.with_name(name).read_bytes()).digest())
         for dest, source in sorted(owners.items()):
             print(f"{source} -> {dest}")
-        print(git("diff", "--stat", "--no-renames", onto, tree).decode(), end="")
-        return digest.hexdigest(), tree, patch
+        print(git("diff", "--cached", "--stat", "--no-renames", onto, index=index).decode(), end="")
+        return digest.hexdigest(), tree, patch, stages
 
 
 def main():
@@ -104,7 +132,7 @@ def main():
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--old-target", required=True)
     parser.add_argument("--onto", required=True)
-    parser.add_argument("--patch", type=Path, help="write review diff to a new file")
+    parser.add_argument("--patch", type=Path, help="write review diff (mapped input on conflict) to a new file")
     parser.add_argument("--accept")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -118,7 +146,7 @@ def main():
         args.out = args.out.absolute()
     os.chdir(git("rev-parse", "--show-toplevel").decode().strip())
     head, old, onto = map(commit, (args.head, args.old_target, args.onto))
-    digest, tree, patch = preview(head, old, onto)
+    digest, tree, patch, stages = preview(head, old, onto)
     print("Review digest", digest)
     if args.patch:
         with args.patch.open("xb") as target:
@@ -128,6 +156,16 @@ def main():
         if args.accept != digest or out.exists() or out.is_symlink():
             parser.error("digest changed or output path exists")
         git("worktree", "add", "--detach", str(out), onto)
+        if tree is None:
+            try:
+                git("-C", str(out), "apply", "--index", "--3way", "--whitespace=nowarn", data=patch)
+            except subprocess.CalledProcessError as exc:
+                if exc.returncode != 1:
+                    raise
+            if git("-C", str(out), "ls-files", "--stage", "-z") != stages:
+                raise ValueError("materialized conflict stages differ from preview")
+            print("Resolve conflicts and stage the resolutions in", out)
+            return
         git("-C", str(out), "apply", "--index", "--whitespace=nowarn", data=patch)
         if git("-C", str(out), "write-tree").decode().strip() != tree:
             raise ValueError("materialized tree differs from preview")
