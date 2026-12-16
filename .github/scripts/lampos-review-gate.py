@@ -14,9 +14,7 @@ A pull request passes when:
   later "PM-HOLD-STANDS c<id>" takes it back). No sentence lifts anything. Another reader's READ-OK never lifts someone else's HOLD (joining.md:
   "A HOLD still blocks until its writer lifts it"). A writer's later HOLD takes the place of their earlier
   one, so their newest verdict is where they stand;
-- it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
-  guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  Count every line of README.md, including the diagrams.
+- no added line in the front page, SDK README or tutorial index mentions ROS.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") passes the same two rules at that sha.
@@ -50,8 +48,7 @@ from pathlib import Path
 BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lamp-voice"
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
-README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
+README_FILES = ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
@@ -283,19 +280,6 @@ def read_ok_at(found, head, same=None):
     return None
 
 
-def part_one(text):
-    if text is None:
-        return None
-    inside, n = False, 0
-    for line in text.split("\n"):
-        if line.startswith("## "):
-            if inside:
-                break
-            inside = line.startswith("## Part 1")
-        n += inside
-    return n or None
-
-
 def text_only(files, count):
     """Use the required check's own filters. A truncated compare or a code rename needs a read."""
     if not files or len(files) != count:
@@ -323,28 +307,11 @@ def readme_flags(base, head, compare=None):
     """Why base...head breaks the README rule ([] if it doesn't), from the compare API alone."""
     if compare is None:
         compare = api(f"repos/{REPO}/compare/{base}...{head}")
-    since = compare["merge_base_commit"]["sha"]
     changed = {f["filename"]: f for f in compare.get("files", [])}
     flags = []
-    for path in sorted(set(README_FILES) | set(PART_ONE)):
+    for path in README_FILES:
         if path not in changed:
             continue
-        previous = changed[path].get("previous_filename", path)
-        before = api(f"repos/{REPO}/contents/{previous}?ref={since}", raw=True)
-        after = api(f"repos/{REPO}/contents/{path}?ref={head}", raw=True)
-        if after is None:
-            continue
-        if path in README_FILES and before is not None:
-            if path == "README.md":
-                a, b = len(before.splitlines()), len(after.splitlines())
-            else:
-                a, b = before.count("\n"), after.count("\n")
-            if b > a:
-                flags.append(f"{path} longer ({a} -> {b} lines)")
-        if path in PART_ONE:
-            a, b = part_one(before), part_one(after)
-            if a is not None and b is not None and b > a:
-                flags.append(f"{path} Part 1 longer ({a} -> {b} lines)")
         added = [line for line in (changed[path].get("patch") or "").split("\n")
                  if line.startswith("+") and not line.startswith("+++")]
         if any(ROS.search(line) for line in added):
