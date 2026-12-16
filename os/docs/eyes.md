@@ -3422,8 +3422,8 @@ and it is never said.
   iris sits between its eye's corners and lids. Then the face's patch (224
   square, normalised as ETH-XGaze takes a face: a camera turned to look
   straight at the face's centre, brought to 0.6 m) goes to lamp-npu's
-  `gaze` (npu.md), an ETH-XGaze ResNet-18 (the product owner's decision of
-  15 Dec 2026), and its two angles join the mesh's. The thread has its own
+  `gaze` (npu.md), an ETH-XGaze ResNet-18, and its two angles join the
+  mesh's. The thread has its own
   breakers, `gaze_mesh` and `gaze` (three failures in a row, 30 s), apart
   from the look's: a failing gaze never sends the faces or the mouth's
   mesh to the CPU; lamp-npu's `busy` while a model loads, and its `rate`,
@@ -3431,9 +3431,10 @@ and it is never said.
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
   patches read by the gaze model, Q not answered; L offers too late, D
   patches past the deadline, S faces too small; a gaze p50 A p95 B ms; NPU
-  failed: …`. A linear map, fitted on MPIIFaceGaze,
-  gives the gaze's angle from the ray to the camera; the mesh's alone when
-  the model doesn't answer or isn't fetched yet. The camera's focal length
+  failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
+  angle from the ray to the camera, and another the mesh's alone; the eyes'
+  reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
+  (the mesh's alone when the model doesn't answer or isn't fetched yet). The camera's focal length
   is its datasheet's 78 degrees across (`gaze::FOCAL_SHARE`; no measured
   intrinsic is in the repository, and hardware.md's 128 degrees, as the
   gaze was measured on lamp-4ace, disagrees): on MPIIFaceGaze a focal
@@ -3441,10 +3442,39 @@ and it is never said.
   most (86.0 to 88.6%).
 - **The vote.** Each passing id keeps its gaze angles, each at its own
   look's time (`gaze::Votes`, in memory, forgotten with the id), and each
-  look says the median's call over the second before it: `true` at 10
-  degrees or less, `false` at 18 or more, nothing between or with fewer
+  look says the median's call over the second before it: `true` at 16
+  degrees or less, `false` above: one line, no band; nothing with fewer
   than two angles in the second.
-- **How right** (lamp-vision-evals `data/look-at-lamp-20261215/`,
+- **The blend and the line, and how right on lamp-9e5f** (16 Dec,
+  lamp-vision-evals `data/looking-20261216/`). The test lamp watched 180
+  MPIIFaceGaze photos on a display, 15 people, 90 looking into their
+  camera and 90 at 22 degrees or more away, about 1,920 frames a run, taken
+  from `camera/image`. Each frame became numbers, the readers' float
+  models on the Mac, and was deleted on the lamp and the Mac. Per look,
+  with the first 0.75 s of a photo left out, each gaze voted from the next
+  look as the thread gives it, looking photos and away photos balanced,
+  the third run (16:21):
+
+  | Reader | Line or vote | Balanced, per look |
+  |---|---|---|
+  | **`gaze::Blend`, 0.4 fused + 0.6 mesh, line 16** | share and line chosen on 14 people, scored on the 15th, each in turn | **92.9%** |
+  | the same, share and line fixed | in-sample | 93.9% (looking 582 of 613, away 573 of 617), per person 82 to 100% |
+  | the fused reader alone | chosen held out | 89.7% |
+  | the mesh alone (runs 2 and 3) | chosen held out | 89.3% |
+  | blends with Intel's gaze-estimation-adas-0002 | chosen held out | 90.6% |
+  | `facing` (the stable product) | — | 51.4% |
+
+  13 of the 15 held-out choices were the 0.4 share and the 16-degree line.
+  Shares from 0.3 to 0.5 read 93.6 to 94.0%, and a band (true at 15,
+  false at 18, the last say between) about 1.5 points lower. Runs on the
+  same material differ by about 1.5 points. The material is photos on a
+  display, not people at the lamp.
+- **Datasets and licences.** The maps were fitted on MPIIFaceGaze, the
+  gaze model was trained on ETH-XGaze, and the blend and the line were
+  chosen on MPIIFaceGaze photos. All three are CC BY-NC-SA 4.0. They are
+  used under the product owner's direction of 16 Dec to set the licences
+  aside for now; this records what a clean-up would replace.
+- **Before the blend** (lamp-vision-evals `data/look-at-lamp-20261215/`,
   MPIIFaceGaze, 15 people each held out in turn; truth looking under 10
   degrees from the camera, away from 20): `facing` alone calls every face
   looking (50% balanced); the mesh alone 84.8% at the desk's distance

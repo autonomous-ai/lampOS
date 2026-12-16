@@ -5,8 +5,9 @@ for the model this build pins, so a test can check the pin and the output's quan
 (`crates/npu/tests/faces.rs`, `the_pinned_gaze_model_is_the_converted_file`).
 
 - **The model:** ptgaze's ETH-XGaze ResNet-18 (`hysts/ptgaze-eth-xgaze-resnet18` on Hugging Face, MIT; timm's
-  `resnet18` with a 2-unit head, trained on ETH-XGaze). ETH-XGaze is research data: the product owner decided on
-  15 Dec 2026 that ETH-XGaze-trained gaze models may ship in the product (relayed by the vision lead). Exported to
+  `resnet18` with a 2-unit head, trained on ETH-XGaze). ETH-XGaze, its code and its models are CC BY-NC-SA 4.0 (non-commercial). The PM ruled
+  on #8964 that it does not ship; the product owner then directed on 16 Dec that licences be set aside for now to
+  reach the goals, so it ships, recorded here for a later clean-up. Exported to
   ONNX at opset 13, `[1, 3, 224, 224]` in, `[1, 2]` out (pitch and yaw in radians in the normalised camera),
   float within 3.4e-8 of the PyTorch model.
 - `SHA256SUMS` and `SIZES`: the two `.nb` files as converted (ACUITY 6.30.22, target

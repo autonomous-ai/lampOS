@@ -3,7 +3,7 @@
 //! size here, and this thread cuts the face again from the frame
 //! (`mesh::crop_full`), asks lamp-npu's `gaze_mesh` for its points, cuts the
 //! ETH-XGaze patch (`gaze::patch`), asks lamp-npu's `gaze` for its two
-//! angles, and reads the gaze ([`gaze::Fused`]). The angle goes back to the
+//! angles, and reads the gaze ([`gaze::Blend`]). The angle goes back to the
 //! look loop, which votes it into the face's `looking` at the next look. So
 //! a look never waits for the gaze, and the gaze's asks fall between looks.
 //!
@@ -158,7 +158,7 @@ impl Gazer {
         Self {
             mesh,
             model,
-            reader: Box::new(gaze::Fused),
+            reader: Box::new(gaze::Blend),
             mesh_breaker: Breaker::new("gaze_mesh"),
             model_breaker: Breaker::new("gaze"),
             counts: Arc::new(Mutex::new(Counts::default())),

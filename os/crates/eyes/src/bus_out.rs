@@ -1095,11 +1095,14 @@ mod tests {
             look(&mut ids, Some((28.0, 1_500_000)), 1_750_000),
             Some(false)
         );
-        // Between the lines: unknown.
+        // Under the line at 16 degrees (14, 14 and 13): looking again.
         for at in [2_600_000, 2_850_000] {
             look(&mut ids, Some((14.0, at)), at + 250_000);
         }
-        assert_eq!(look(&mut ids, Some((13.0, 3_100_000)), 3_350_000), None);
+        assert_eq!(
+            look(&mut ids, Some((13.0, 3_100_000)), 3_350_000),
+            Some(true)
+        );
         // No gaze for a second: no `looking`.
         assert_eq!(look(&mut ids, None, 4_500_000), None);
         // A look without the face: its gazes go with its track.

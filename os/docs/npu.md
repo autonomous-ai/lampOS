@@ -453,9 +453,12 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 With `,gaze` in `LAMP_EYES_NPU` (its model from the Store's `gaze/<board>/`
 folder), or `--faces-gaze-model PATH` beside `--faces-model` for
 development, the faces socket also answers `gaze`: ptgaze's ETH-XGaze
-ResNet-18 (trained on ETH-XGaze; the product owner's decision of 15 Dec
-2026), for whether a face looks at the lamp (eyes.md, "Whether a face looks
-at the lamp").
+ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0, used under the product
+owner's direction of 16 Dec to set licences aside for now), for whether a
+face looks at the lamp (eyes.md, "Whether a face looks at the lamp"). The
+Store has no `gaze/` folder yet (Backend hasn't published the model): until
+it does, lamp-npu answers `gaze` `busy` or `unavailable` and the eyes read the mesh
+alone (`gaze::Blend` without the model's answer).
 
 - **The model, pinned:** `xgaze_resnet18_224_uint8.nb`, 7,375,528 bytes,
   SHA-256 `fb24973a8adda212b4027b7d86856c4f615979e58930bb1a86d5a956c91ed31f`,

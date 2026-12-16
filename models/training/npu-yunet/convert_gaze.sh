@@ -1,5 +1,5 @@
 #!/bin/bash
-# ptgaze's ETH-XGaze ResNet-18 (lamp-npu's `gaze`, #10529; the product owner's decision of 15 Dec 2026) -> A733
+# ptgaze's ETH-XGaze ResNet-18 (lamp-npu's `gaze`, #10529; CC BY-NC-SA 4.0, licences set aside by the owner on 16 Dec) -> A733
 # NPU network binaries, uint8 asymmetric affine (the one pinned: about 3x faster on the lamp, gaze/README.md) and int16
 # dynamic fixed point (the control), each with
 # a u8 interleaved RGB pre-process node doing the model's ImageNet mean and std, so the .nb takes the normalised

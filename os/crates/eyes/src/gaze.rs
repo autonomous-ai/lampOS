@@ -9,24 +9,27 @@
 //! pose (the mesh's steady points fitted to MediaPipe's canonical face) and
 //! where each iris sits between its eye's corners and lids, through a
 //! linear map fitted on MPIIFaceGaze (15 people, three distances;
-//! lamp-vision-evals `data/look-at-lamp-20261215/`). [`Fused`], the eyes'
-//! reader, adds the NPU's gaze model (ptgaze's ETH-XGaze ResNet-18, the
-//! product owner's decision of 15 Dec 2026, on lamp-npu's `gaze`) on the
-//! face's [`patch`], normalised as ETH-XGaze takes it, through a second map;
-//! with no answer from the model it reads as [`HeadIris`]. Held out by
-//! person, looking under 10 degrees and away from 20 read right on 50%
-//! today (`facing`), 84.8% with the mesh alone and 87.6% fused, at the
-//! desk's distance.
+//! lamp-vision-evals `data/look-at-lamp-20261215/`). [`Fused`] adds the
+//! NPU's gaze model (ptgaze's ETH-XGaze ResNet-18, on lamp-npu's `gaze`) on
+//! the face's [`patch`], normalised as ETH-XGaze takes it, through a second
+//! map; with no answer from the model it reads as [`HeadIris`]. [`Blend`],
+//! the eyes' reader, takes [`BLEND_FUSED`] of [`Fused`]'s angle and the rest
+//! of [`HeadIris`]'s: on lamp-9e5f's re-record (16 Dec, 180 MPIIFaceGaze
+//! photos on a display) it read 92.9% per look with its share and line
+//! chosen on 14 people and scored on the 15th, each in turn, against 89.7%
+//! for [`Fused`] alone and 51.4% for `facing` (docs/eyes.md, "Whether a
+//! face looks at the lamp"). Its maps were fitted on MPIIFaceGaze and its
+//! model trained on ETH-XGaze (CC BY-NC-SA 4.0), used under the product
+//! owner's direction of 16 Dec to set licences aside for now.
 //!
 //! The eyes read it on the gaze's own thread after each look
 //! (`gaze_worker`). [`Votes`] keeps each passing id's gazes, each at its own
 //! look's time ([`Read`]), and says at a look, from the median angle of
-//! those of the [`WINDOW_US`] before it, `true` at [`LOOKING_AT_MOST_DEG`] or
-//! less, `false` at [`AWAY_FROM_DEG`] or more, and nothing between: the
-//! measure puts looking under 10 degrees and away from 20, and the reader's
-//! error (about 6.5 degrees) makes the band between unknown. Nothing is
-//! kept past its track: an id gone from a look is forgotten with it. No
-//! point, picture or angle is said or journaled; only the vote.
+//! those of the [`WINDOW_US`] before it, `true` at [`LOOKING_AT_MOST_DEG`]
+//! or less and `false` above: one line, which read better on the re-record
+//! than a band between two. Nothing is kept past its track: an id gone from
+//! a look is forgotten with it. No point, picture or angle is said or
+//! journaled; only the vote.
 use crate::{faces::Face, picture::Frame};
 use std::collections::{HashMap, VecDeque};
 
@@ -147,9 +150,15 @@ pub const FOCAL_SHARE: f64 = 0.617_5;
 /// The vote's moment, and how many gazes in it the vote needs.
 pub const WINDOW_US: u64 = 1_000_000;
 pub const LEAST_READINGS: usize = 2;
-/// The median angle that says looking, and the one that says away.
-pub const LOOKING_AT_MOST_DEG: f32 = 10.0;
-pub const AWAY_FROM_DEG: f32 = 18.0;
+/// The median angle that says looking, and the one that says away: the
+/// same line, 16 degrees, so a vote is always one or the other. Chosen on
+/// lamp-9e5f's re-record with [`Blend`]'s share, held out by person (13 of
+/// 15 folds chose it); a band between 15 and 18 that kept the last say read
+/// about 1.5 points lower there.
+pub const LOOKING_AT_MOST_DEG: f32 = 16.0;
+pub const AWAY_FROM_DEG: f32 = 16.0;
+/// [`Fused`]'s share of [`Blend`]'s angle; [`HeadIris`] has the rest.
+pub const BLEND_FUSED: f32 = 0.4;
 
 /// One gaze: how far it turns from the ray to the camera, across (to the
 /// picture's right) and down, in degrees.
@@ -180,8 +189,8 @@ pub struct Look<'a> {
     pub model: Option<[f32; 2]>,
 }
 
-/// A gaze reader: [`Fused`] in the eyes, [`HeadIris`] when the model is
-/// left out.
+/// A gaze reader: [`Blend`] in the eyes; [`Fused`] and [`HeadIris`] are its
+/// parts.
 pub trait Reader: Send {
     fn read(&mut self, look: &Look<'_>) -> Option<Reading>;
 }
@@ -233,6 +242,29 @@ impl Reader for Fused {
                 x.iris_yc,
             ],
         )
+    }
+}
+
+/// [`BLEND_FUSED`] of [`Fused`]'s angle and the rest of [`HeadIris`]'s, the
+/// eyes' reader; with no answer from the model, [`HeadIris`] alone. Only
+/// the angle from the ray to the camera is blended: the reading it gives
+/// carries that angle as its yaw, its pitch 0, so [`Reading::angle_deg`] is
+/// the blend (no direction is said or used).
+#[derive(Debug, Default)]
+pub struct Blend;
+
+impl Reader for Blend {
+    fn read(&mut self, look: &Look<'_>) -> Option<Reading> {
+        let head = HeadIris.read(look)?;
+        if look.model.is_none() {
+            return Some(head);
+        }
+        let fused = Fused.read(look)?;
+        let angle = BLEND_FUSED * fused.angle_deg() + (1.0 - BLEND_FUSED) * head.angle_deg();
+        angle.is_finite().then_some(Reading {
+            yaw_deg: angle,
+            pitch_deg: 0.0,
+        })
     }
 }
 
@@ -563,7 +595,8 @@ impl Votes {
 
     /// Whether the face with passing id `id` looks at the lamp at `now_us`:
     /// the median of its gazes of the [`WINDOW_US`] before, `None` with
-    /// fewer than [`LEAST_READINGS`] or between the two lines.
+    /// fewer than [`LEAST_READINGS`] (with [`LOOKING_AT_MOST_DEG`] and
+    /// [`AWAY_FROM_DEG`] one line, never between them).
     pub fn looking(&self, id: u32, now_us: u64) -> Option<bool> {
         let window = self.kept.get(&id)?;
         let mut angles: Vec<f32> = window
@@ -784,6 +817,17 @@ mod tests {
         assert!(aside.yaw_deg > ahead.yaw_deg + 5.0, "{aside:?} {ahead:?}");
         // A model's angle that is not a number is no reading.
         assert_eq!(Fused.read(&look(Some([f32::NAN, 0.0]))), None);
+        // The blend: the mesh alone without the model, else 0.4 of the fused
+        // angle and 0.6 of the mesh's.
+        assert_eq!(Blend.read(&look(None)), HeadIris.read(&look(None)));
+        let head = HeadIris.read(&look(None)).unwrap().angle_deg();
+        let fused = Fused.read(&look(Some([0.1, -0.2]))).unwrap().angle_deg();
+        let blend = Blend.read(&look(Some([0.1, -0.2]))).unwrap();
+        assert!(
+            (blend.angle_deg() - (0.4 * fused + 0.6 * head)).abs() < 1e-3,
+            "{blend:?} {fused} {head}"
+        );
+        assert_eq!(Blend.read(&look(Some([f32::NAN, 0.0]))), None);
     }
 
     /// A frame with one bright spot at the face's centre: the patch has it
@@ -865,7 +909,7 @@ mod tests {
     }
 
     #[test]
-    fn the_vote_is_the_median_of_the_moment_and_unknown_between_the_lines() {
+    fn the_vote_is_the_median_of_the_moment_at_one_line() {
         const MS: u64 = 1_000;
         let mut votes = Votes::default();
         let saw = |votes: &mut Votes, id: u32, angle: f32, at_ms: u64| {
@@ -892,17 +936,24 @@ mod tests {
         // 25, 22, 14, 12 within the second before 1.7 s: median 18, away.
         assert_eq!(votes.looking(1, 1_700 * MS), Some(false));
         saw(&mut votes, 1, 14.0, 2_100);
-        // 14, 12, 14: between the lines, unknown.
-        assert_eq!(votes.looking(1, 2_100 * MS), None);
+        // 14, 12, 14: median 14, under the line at 16: looking.
+        assert_eq!(votes.looking(1, 2_100 * MS), Some(true));
+        saw(&mut votes, 1, 17.0, 2_300);
+        saw(&mut votes, 1, 18.0, 2_500);
+        // 14, 12, 14, 17 and 18: median 14, looking; then 12, 14, 17, 18
+        // and 19: median 17, away. No band: always one or the other.
+        assert_eq!(votes.looking(1, 2_500 * MS), Some(true));
+        saw(&mut votes, 1, 19.0, 2_650);
+        assert_eq!(votes.looking(1, 2_650 * MS), Some(false));
         // A second with no gaze read: too few.
-        assert_eq!(votes.looking(1, 3_000 * MS), None);
+        assert_eq!(votes.looking(1, 3_700 * MS), None);
         // Another face's gazes are its own; a track gone is forgotten, and
         // so is a gaze older than the window.
-        saw(&mut votes, 2, 3.0, 3_000);
-        saw(&mut votes, 2, 4.0, 3_100);
-        assert_eq!(votes.looking(2, 3_100 * MS), Some(true));
-        votes.keep_only(&[1], 3_200 * MS);
-        assert_eq!(votes.looking(2, 3_200 * MS), None);
+        saw(&mut votes, 2, 3.0, 3_700);
+        saw(&mut votes, 2, 4.0, 3_800);
+        assert_eq!(votes.looking(2, 3_800 * MS), Some(true));
+        votes.keep_only(&[1], 3_900 * MS);
+        assert_eq!(votes.looking(2, 3_900 * MS), None);
         assert!(votes.kept.get(&1).is_some_and(|window| window.is_empty()));
         // A reading that is not a number is no reading.
         saw(&mut votes, 3, f32::NAN, 0);

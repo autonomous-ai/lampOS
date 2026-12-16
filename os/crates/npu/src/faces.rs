@@ -59,8 +59,8 @@
 //!
 //! With `,gaze` in the switch (its model from the Store's `gaze` folder) or
 //! `--faces-gaze-model`, the same socket also answers `gaze`: an ETH-XGaze
-//! ResNet-18 (trained on ETH-XGaze, the product owner's decision of 15 Dec
-//! 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
+//! ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0: licences set aside by
+//! the product owner on 16 Dec 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
 //! [`GAZE_BYTES`] bytes as `pai_eyes::gaze::patch` cuts it from the frame
 //! (224 square, red, green and blue interleaved, the face normalised as
 //! ETH-XGaze takes it). The answer is two little-endian f32, the gaze's
