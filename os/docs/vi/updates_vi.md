@@ -245,6 +245,17 @@ bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường
 Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
 `PAI_SKILL_DEFAULT_AGENT`.
 
+Khi các tiến trình ghi đã dừng, trình cập nhật đổi đích của liên kết
+`/usr/local/bin/harness` từ `/var/lib/lampos-tasks/.local/bin/harness` sang
+`/var/lib/pai-tasks/.local/bin/harness`. Nếu thiếu liên kết thì không tạo mới.
+Đích khác hoặc tệp không mong đợi sẽ chặn chuyển đổi. Biên nhận riêng của
+tác vụ lưu tập lệnh gốc (tối đa 64 KiB). Sau khi xác minh việc di chuyển,
+trình cập nhật đổi đường dẫn tuyệt đối trước khi khởi động Tasks. Ngay cả
+lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn tác, trình
+cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
+về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
+Tập lệnh đã xóa sẽ không được tạo lại.
+
 Với `pai-controls.service`, trình cập nhật kiểm tra
 `/etc/pai/controls/controls-pins.json` cùng `pai-voice.service`,
 `pai-expression.service` và `pai-body.service`. Các biến tương ứng là
