@@ -137,6 +137,13 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
+Trình cập nhật kiểm tra 61 tệp dịch vụ gốc theo mã băm trong
+`migration/original-units.txt`. Eyes, Schedule và Peek có hai phiên bản
+được chấp nhận. Nếu thiếu hoặc sửa tệp, cấu hình này dừng lại. Bản kê
+phải khớp với trình cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm.
+Các tệp target và slice lấy từ cùng chương trình đó. Dịch vụ cập nhật
+gốc và hai slice của nó vẫn giữ nguyên.
+
 Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
 bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
 trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập nhật kiểm tra
