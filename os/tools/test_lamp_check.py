@@ -42,9 +42,29 @@ class Runtime(unittest.TestCase):
         after["enabled"].pop()
         self.assertEqual(len(rt.compare_units(before, after, MAP)), 2)
         after["active"][-1] = "lamp-app@one.service"
-        self.assertIn(
-            "active extra lamp-app@one.service", rt.compare_units(before, after, MAP)
+        self.assertIn("active extra 1", rt.compare_units(before, after, MAP))
+
+    def test_private_instance_receipt_and_failure(self):
+        key = b"k" * 32
+        private = "private-example.with@dots"
+        name = f"lamp-app@{private}.service"
+        with patch.object(rt, "run", side_effect=[name, name, ""]):
+            before = rt.units(key)
+        self.assertNotIn(private, json.dumps(before))
+        tagged = before["active"][0]
+        self.assertNotEqual(tagged, rt.private_unit(name, b"z" * 32))
+        self.assertEqual(rt.private_unit("lamp-app@.service", key), "lamp-app@.service")
+        with patch.object(
+            rt, "run", side_effect=[name.replace("lamp-", "pai-")] * 2 + [""]
+        ):
+            after = rt.units(key)
+        self.assertEqual(rt.compare_units(before, after, MAP), [])
+        after["active"] = [rt.private_unit("pai-app@different.service", key)]
+        self.assertEqual(
+            rt.compare_units(before, after, MAP), ["active missing 1", "active extra 1"]
         )
+        after["active"] = []
+        self.assertEqual(rt.compare_units(before, after, MAP), ["active missing 1"])
 
     def test_systemd_queries(self):
         with patch.object(
@@ -57,7 +77,7 @@ class Runtime(unittest.TestCase):
             ],
         ) as command:
             self.assertEqual(
-                rt.units(),
+                rt.units(b"k" * 32),
                 {
                     "enabled": ["lamp-voice.service"],
                     "active": ["lamp-name.service"],
@@ -251,6 +271,7 @@ def run(cmd, **kwargs):
             text = ''
         else:
             text = 'lampos.target' if phase == 'before' else 'pai.target'
+            text += chr(10) + prefix + '-app@private-example.service'
     else:
         assert cmd[0] == 'journalctl'
         events = ['name: heard its name: score=0.96', 'voice second: request 2: its answer is played: its name was heard plainly', 'voice second: request 2 first answer audio 44 ms']
@@ -267,9 +288,12 @@ subprocess.run = run
                     source = prelude + input.replace(
                         "capture(Path('/'),", f"capture(Path({str(root)!r}),"
                     )
-                    return real_run(
+                    result = real_run(
                         [sys.executable, "-I", "-B", "-"], input=source, **kwargs
                     )
+
+                    self.assertNotIn("private-example", result.stdout)
+                    return result
 
                 with (
                     patch.object(check.subprocess, "run", transport),
@@ -281,6 +305,24 @@ subprocess.run = run
                     "private example", args.file.read_text() + out.getvalue()
                 )
                 self.assertNotIn(template["launch"]["prompt"], args.file.read_text())
+                self.assertNotIn("private-example", args.file.read_text())
+                if not old:
+                    with patch.object(check.subprocess, "run", transport):
+                        receipt = check.sample(
+                            args,
+                            bytes.fromhex(json.loads(args.file.read_text())["key"]),
+                            None,
+                        )
+                    receipt["runtime"]["active"] = ["pai.target"]
+                    with (
+                        patch.object(check, "sample", return_value=receipt),
+                        contextlib.redirect_stdout(io.StringIO()) as failure,
+                    ):
+                        self.assertEqual(check.check(args), 1)
+                    self.assertEqual(
+                        failure.getvalue().splitlines()[-1], "FAIL active missing 1"
+                    )
+                    self.assertNotIn("private-example", failure.getvalue())
 
     def test_before_after(self):
         with (
