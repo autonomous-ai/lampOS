@@ -565,6 +565,11 @@ pub fn round_with_result(
         *result = Some(run.record(&outcome));
         return outcome;
     }
+    if let Err(why) = crate::migration::admission::settled(&config.root) {
+        let outcome = Outcome::Refused(why.into());
+        *result = Some(run.record(&outcome));
+        return outcome;
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
@@ -1096,23 +1101,29 @@ impl Run<'_, '_> {
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
-        if manifest.rollout_bps.is_some()
-            && let Err(why) = crate::rollout::authorize(
-                self.config,
-                self.records.folder(),
-                self.world.channel,
-                &self.envelope,
-            )
-        {
-            return Outcome::Refused(why.into());
-        }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+            if manifest.rollout_bps.is_some()
+                && let Err(why) = crate::rollout::authorize(
+                    self.config,
+                    self.records.folder(),
+                    self.world.channel,
+                    &self.envelope,
+                )
+            {
+                return Outcome::Refused(why.into());
+            }
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
         }
-        self.switch(&mut state, build, changes, placing)
+        self.switch(
+            &mut state,
+            build,
+            changes,
+            placing,
+            manifest.rollout_bps.is_some(),
+        )
     }
 
     /// Each core skill's file put back over what the lamp did to it, said
@@ -1216,6 +1227,13 @@ impl Run<'_, '_> {
                 "the build is of channel {}, and this lamp follows {}",
                 manifest.channel, self.config.channel
             )));
+        }
+        if self.config.apply {
+            crate::migration::admission::ordinary(
+                &self.config.on(&self.config.units),
+                crate::rollout::renamed(&manifest),
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
         }
         self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
@@ -3095,6 +3113,7 @@ impl Run<'_, '_> {
         build: Build,
         changes: Vec<Change>,
         placing: Option<Placing>,
+        staged: bool,
     ) -> Outcome {
         // A walk begun while this round fetched or waited holds it too, at
         // any look of the wait, before anything is written (crate::walk).
@@ -3130,6 +3149,17 @@ impl Run<'_, '_> {
         };
         if let Err(why) = waited {
             return Outcome::NotQuiet(why);
+        }
+        // A pause or expiry during the quiet wait overrides earlier admission.
+        if staged
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
         }
         // A reset that began while the round fetched or waited holds it too,
         // before anything is written (crate::reset_hold, #6266).

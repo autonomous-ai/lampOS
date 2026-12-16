@@ -94,6 +94,9 @@ mod self_retry;
 #[path = "round/writer_refresh.rs"]
 mod writer_refresh;
 
+#[path = "round/rename_admission.rs"]
+mod rename_admission;
+
 const CHANNEL: &str = "https://channel.test/lamp-voice/";
 
 /// A key made for these tests and thrown away with them.
@@ -104,6 +107,7 @@ fn throwaway() -> Ed25519KeyPair {
 
 #[derive(Default)]
 struct FakeChannel {
+    pause_after_grant: Option<Vec<u8>>,
     files: HashMap<String, Vec<u8>>,
     offline: bool,
     /// URLs under this one are out of reach, the rest answered.
@@ -145,6 +149,11 @@ impl Channel for FakeChannel {
             && let Some(newer) = self.promoted.take()
         {
             self.files.insert(url.to_owned(), newer);
+        }
+        if url.ends_with(pai_update::rollout::ASSET)
+            && let Some(pause) = self.pause_after_grant.take()
+        {
+            self.files.insert(url.to_owned(), pause);
         }
         Ok(size)
     }

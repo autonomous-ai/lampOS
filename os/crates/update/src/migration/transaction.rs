@@ -114,6 +114,24 @@ fn journal_path(root: &Path) -> PathBuf {
     root.join("var/lib/lampos-update").join(JOURNAL)
 }
 
+// Do not re-scan live stores here. Once released, writers may change them.
+pub(super) fn settled(root: &Path) -> Result<(), &'static str> {
+    let bytes = match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Ok(bytes) => bytes,
+        Err(_) => return Err("cannot read product migration receipt"),
+    };
+    let journal: Journal =
+        serde_json::from_slice(&bytes).map_err(|_| "invalid product migration receipt")?;
+    if journal.version != 1
+        || journal.sequence == 0
+        || !matches!(journal.phase, Phase::Committed | Phase::Reversed)
+    {
+        return Err("unfinished product migration");
+    }
+    Ok(())
+}
+
 impl Journal {
     fn save(&self, root: &Path) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| "cannot encode migration receipt")?;
