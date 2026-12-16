@@ -96,6 +96,18 @@ pub struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
+    // Fence conditions and published activation links can both need parents.
+    // Reconstruct this set from the reviewed graph on every recovery.
+    pub(super) fn unit_dirs(&self) -> std::collections::BTreeSet<String> {
+        self.fence
+            .dropin_dirs()
+            .chain(self.actions.iter().filter_map(|(name, _)| {
+                let (dir, _) = name.split_once('/')?;
+                Some(format!("/etc/systemd/system/{dir}"))
+            }))
+            .collect()
+    }
+
     pub fn new(
         root: &Path,
         sequence: u64,
@@ -341,12 +353,27 @@ impl<'a> Graph<'a> {
         &self,
         forward: bool,
         verify_only: bool,
+        cut: impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.walk_pinned(
+            forward,
+            verify_only,
+            self.fence.check_direction(forward)?,
+            cut,
+        )
+    }
+
+    fn walk_pinned(
+        &self,
+        forward: bool,
+        verify_only: bool,
+        pin: Option<String>,
         mut cut: impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
         let dir = self.fence.armed()?;
         plain(&self.work)?;
         let bytes = regular_file::read(&self.work.join(INDEX), 1024 * 1024).map_err(|_| BAD)?;
-        if self.fence.check_direction(forward)?.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
+        if pin.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
             return Err(BAD.into());
         }
         let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
@@ -456,14 +483,34 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
         before_release: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
+        self.restore_inner(manager, before_release, None)
+    }
+
+    pub(super) fn restore_inner(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+        before_copy_back: Option<&mut dyn FnMut() -> Result<(), String>>,
+    ) -> Result<(), String> {
+        self.restore_with_runtime(manager, before_release, before_copy_back, || Ok(()))
+    }
+
+    pub(super) fn restore_with_runtime(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+        before_copy_back: Option<&mut dyn FnMut() -> Result<(), String>>,
+        runtime: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         let root = &self.fence.root;
         let sequence = self.fence.sequence;
-        let initial = match transaction::restore_state(root, sequence)? {
-            transaction::Restore::Done => return self.fence.finish(false, manager),
-            transaction::Restore::Committed => true,
+        let (initial, copying) = match transaction::restore_state(root, sequence)? {
+            transaction::Restore::Done => return self.fence.finish_with(false, manager, runtime),
+            transaction::Restore::Committed => (true, false),
+            transaction::Restore::Copying => (true, true),
             transaction::Restore::Resuming => {
                 self.fence.armed()?;
-                false
+                (false, false)
             }
         };
         self.fence.rearm(manager)?;
@@ -472,12 +519,65 @@ impl<'a> Graph<'a> {
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
         }
+        if initial && let Some(prepare) = before_copy_back {
+            if !copying {
+                prepare()?;
+            }
+            transaction::reverse::run(root, sequence, self.needs_accounts(), |_| Ok(()))?;
+        }
         transaction::authorize_restore(root, sequence, self.needs_accounts())?;
         self.replay(false, || Ok(()))?;
         manager.reload()?;
         manager.restart(crate::round::OWN_UNIT)?;
         transaction::withdraw(root, sequence, Some(before_release))?;
-        self.fence.finish(false, manager)
+        self.fence.finish_with(false, manager, runtime)
+    }
+
+    // Exceptional recovery never authorizes withdrawal or retirement.
+    // Restore only the pinned units and accounts. The caller must verify
+    // the original graph and persist store isolation before opening it.
+    pub(super) fn hold_legacy(
+        &self,
+        manager: &mut dyn Systemd,
+        prepared: Option<&[String]>,
+        isolate: impl FnOnce(&[String]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let root = &self.fence.root;
+        let seq = self.fence.sequence;
+        let pin = transaction::held_graph(root, seq)?;
+        self.fence.rearm(manager)?;
+        // Once previously verified writers have resumed, their new writes
+        // must not be mistaken for a change to the isolated inventory.
+        let stores = match prepared {
+            Some(saved) => saved.to_vec(),
+            None => transaction::held_stores(root, seq)?,
+        };
+        self.walk_pinned(false, false, Some(pin), || Ok(()))?;
+        transaction::restore_held_accounts(root, seq, self.needs_accounts())?;
+        isolate(&stores)?;
+        manager.reload()?;
+        manager.restart(crate::round::OWN_UNIT)?;
+        self.fence.release(manager)
+    }
+
+    // Retirement of withdrawn copies may fail after the durable reversal.
+    // Only that decision allows reopening the original graph for service.
+    pub(super) fn release_reversed(
+        &self,
+        manager: &mut dyn Systemd,
+        runtime: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        transaction::completed(&self.fence.root, self.fence.sequence, false)?;
+        if !self.fence.released()? {
+            runtime()?;
+        }
+        self.fence.release(manager)
+    }
+
+    /// Only for a job with a recorded, independently rechecked original
+    /// inventory. Installing the barrier itself may have been interrupted.
+    pub(super) fn cancel_partial_fence(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.fence.cancel_before_copy(manager)
     }
 
     /// Run from the independent migration job holding the update lock.
@@ -488,6 +588,7 @@ impl<'a> Graph<'a> {
 
     /// First-time generated files are not part of the copied inventory.
     /// Publish them only after durable verification, before writers run.
+    /// On rollback the callback runs after restoring legacy accounts.
     pub fn finish_with(
         &self,
         forward: bool,
@@ -697,6 +798,41 @@ mod tests {
     }
 
     #[test]
+    fn rollback_runtime_failure_keeps_fence_and_retries_after_reversal() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        let mark = dir.join(".lampos-rename-fence");
+        let check = || {
+            transaction::completed(&graph.fence.root, 17, false)?;
+            assert!(mark.is_file());
+            Err("runtime interrupted".to_owned())
+        };
+        assert_eq!(
+            graph
+                .restore_with_runtime(&mut manager, || Ok(()), Some(&mut || Ok(())), check)
+                .unwrap_err(),
+            "runtime interrupted"
+        );
+        assert!(mark.is_file());
+        let mut retried = false;
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || panic!(),
+                None,
+                || {
+                    assert!(mark.is_file());
+                    retried = true;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert!(retried && !mark.exists());
+    }
+
+    #[test]
     fn a_new_service_has_no_invented_original_and_never_overwrites_one() {
         for absent in [true, false] {
             let (_tmp, graph, mut approved, dir) = fixture();
@@ -723,6 +859,57 @@ mod tests {
             graph.finish(false, &mut manager).unwrap();
             assert!(dir.join(old).symlink_metadata().is_err());
             assert!(link.symlink_metadata().is_err());
+        }
+    }
+
+    #[test]
+    fn tasks_sdk_accepts_only_verified_stock_ancestors() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let (_tmp, previous, _, _) = fixture();
+        let root = &previous.fence.root;
+        let job = Graph::new(
+            root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (
+                    "lamp-tasks.service",
+                    "pai-tasks.service",
+                    "WantedBy=pai.target",
+                ),
+            ],
+            &[],
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("usr/local/lib/pai")).unwrap();
+        fs::write(root.join("etc/passwd"), "root:x:0:0:root:/root:/bin/bash\n").unwrap();
+        fs::write(root.join("etc/group"), "root:x:0:\n").unwrap();
+        fs::write(
+            root.join("etc/nsswitch.conf"),
+            "passwd: files\ngroup: files\n",
+        )
+        .unwrap();
+        let set = |name: &str, mode| {
+            fs::set_permissions(root.join(name), fs::Permissions::from_mode(mode)).unwrap()
+        };
+        for name in ["usr/local/lib", "usr/local/lib/pai"] {
+            set(name, 0o775);
+            assert!(job.stage_sdk().is_err());
+            set(name, 0o755);
+        }
+        for name in ["usr", "usr/local"] {
+            set(name, 0o775);
+        }
+        let is_stock = ["usr", "usr/local"].iter().all(|name| {
+            let m = root.join(name).metadata().unwrap();
+            m.uid() == 0 && m.gid() == 0
+        });
+        assert_eq!(job.stage_sdk().is_ok(), is_stock);
+        assert_eq!(root.join("usr/local/lib/pai/sdk-python").is_dir(), is_stock);
+        fs::write(root.join("etc/group"), "root:x:0:other\n").unwrap();
+        assert!(job.stage_sdk().is_err());
+        for name in ["usr", "usr/local"] {
+            assert_eq!(root.join(name).metadata().unwrap().mode() & 0o7777, 0o775);
         }
     }
 
@@ -954,6 +1141,61 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "local");
             assert!(!dir.join(".lampos-rename-fence").exists());
         }
+    }
+
+    #[test]
+    fn signed_job_carries_new_state_before_releasing_legacy_writers() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        let root = &job.fence.root;
+        let state = root.join("var/lib");
+        fs::write(state.join("pai-control/choice"), b"changed").unwrap();
+        fs::create_dir_all(root.join("etc/pai/setup")).unwrap();
+        fs::write(root.join("etc/pai/setup/display-name"), b"after").unwrap();
+        assert!(!root.join("etc/lampOS/setup").exists());
+        fs::create_dir_all(root.join("opt/pai/apps")).unwrap();
+        fs::write(root.join("opt/pai/apps/example"), b"installed").unwrap();
+        job.fence.rearm(&mut manager).unwrap();
+        let setup = root.join("etc/lampOS/setup");
+        let err = transaction::reverse::run(root, 17, false, |point| {
+            if point == "parent" && setup.exists() {
+                return Err("cut".into());
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(err, "cut");
+        let ino = fs::metadata(&setup).unwrap().ino();
+        assert!(job.fence.armed().is_ok());
+        assert!(!setup.join("display-name").exists());
+        job.restore_inner(
+            &mut manager,
+            || {
+                job.fence.armed()?;
+                assert!(dir.join(VOICE).is_file());
+                assert_eq!(
+                    fs::read(state.join("lampos-control/choice")).unwrap(),
+                    b"changed"
+                );
+                assert_eq!(
+                    fs::read(root.join("opt/lampOS/apps/example")).unwrap(),
+                    b"installed"
+                );
+                assert!(!state.join("pai-control").exists());
+                let meta = fs::metadata(&setup).unwrap();
+                assert_eq!(meta.ino(), ino);
+                assert_eq!(meta.mode() & 0o777, 0o755);
+                assert_eq!(fs::read(setup.join("display-name")).unwrap(), b"after");
+                Ok(())
+            },
+            Some(&mut || Ok(())),
+        )
+        .unwrap();
+        job.restore_inner(&mut manager, || panic!(), Some(&mut || Ok(())))
+            .unwrap();
+        assert!(job.fence.released().unwrap());
     }
 
     #[test]

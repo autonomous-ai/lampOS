@@ -32,7 +32,17 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
-During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text, owner and any SELinux label. A different label or any other link attribute stops the switch. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.
+The offline move preserves relative links inside Codex, Claude, OpenClaw,
+Hermes and Tasks. The updater checks the complete chain without following
+links on disk. An absolute link inside the original Hermes home is rewritten
+relative to the moved home. The journal keeps both spellings for undo.
+A loop, escape, different owner or SELinux label, or an unsupported link
+attribute stops the switch. Other private stores still reject symbolic links.
+
+Only Hermes can contain hard-linked regular files. Every name of the inode
+must appear inside the same store. Renaming preserves the inode and all
+its names. Verification checks the group membership and bytes. A missing
+alias or a link outside the store blocks the operation.
 
 ### Compare a guest before retrying a migration
 
@@ -167,3 +177,43 @@ and for retry `before_boot`, both SHA-256 of the same raw recovered disk.
 The adapter must check VM exits and serial identity. Keep stderr private.
 Exit 1 holds on drift even after retry. Exit 2 means incomplete evidence.
 No guest result follows from seed generation or simulator tests.
+
+## First switch on an installed lamp
+
+The updater's migration job owns the lock and authorization. Its host adapter
+accepts the reviewed 21233 and 21434 lamp profiles after setup. It records the
+enabled units and exact versions of installed gateway units and helper scripts.
+An edited unit, an unknown wrapper or an occupied destination stops the switch.
+It never runs an agent installer.
+
+With writers stopped, the job checks signed binaries and their companion files,
+preserves the old boot rules and wrappers, and translates the two Control
+drop-ins to the new variable and socket names. The updater's own unit, release
+selection and recovery files stay in place. Device health requires the real
+product units and a fresh health report. An explicit SDK Off can leave the
+bridge inactive. For each gateway enabled before the switch, the job
+checks the new activation link, exact unit, running process and local endpoint.
+Hermes must return HTTP 200 on its health endpoint and OpenClaw must accept
+a loopback connection on port 18789. Disabled gateways need not run.
+
+Recovery uses the saved baseline under the same lock. It withdraws the staged
+programs, restores the old settings and wrappers, then checks the original
+unit inventory and activation links. A changed file stops automatic recovery
+for inspection. Do not edit a receipt or clear a barrier by hand.
+
+Before copying programs, the job reserves a private directory for the signed
+build and records the device and inode of each empty file. Rollback checks
+the remaining entries before removing them. It can resume after another cut.
+A retry copies the programs again and checks them against the manifest.
+For settings and launchers the job removes a temporary file only at a
+reserved path with the expected owner, permissions and byte prefix. It
+removes a settings directory only if it was absent before the switch and
+is empty. Unknown entries or replaced program files require inspection.
+
+Before moving stores in either direction, the job installs the barrier,
+stops activation sources and lists loaded services. It stops running and
+transitioning instances of the reviewed templates under both sets of names,
+including apps and accepted skill requests. It checks each instance's
+identity, state and both process IDs, then lists services again. Unknown
+active product instances, missing evidence or a late writer leave the
+barrier in place. Errors omit instance names.

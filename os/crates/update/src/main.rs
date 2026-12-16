@@ -23,6 +23,9 @@ const USAGE: &str = "\
 lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH] [--lamp NAME]
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
+lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate-back --release-sha256 HEX
+lamp-update migration-health
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
@@ -168,6 +171,23 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
+// Old oneshots can enter through update/current without going through
+// serve. Recovery (back), dry checks, and self-probes remain available.
+fn waits_for_product(command: &str, root: &Path) -> bool {
+    matches!(
+        command,
+        "region"
+            | "body-port"
+            | "harness-install"
+            | "harness-on"
+            | "harness-off"
+            | "agents-preinstall"
+            | "writer-refresh"
+            | "sdk-refresh"
+            | "apply"
+    ) && pai_update::migration::updater_only(root)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = arguments.split_first() else {
@@ -176,12 +196,32 @@ fn main() -> ExitCode {
     let Some(options) = options(rest) else {
         return usage();
     };
+    if waits_for_product(command, Path::new("/")) {
+        eprintln!("lamp-update: {command} waits for product migration");
+        // These two are boot/device notifications, not acknowledgements
+        // of a queued install. Leave the old systemd graph healthy.
+        return if matches!(command.as_str(), "region" | "body-port") {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let result = match command.as_str() {
         "--help" => {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
         }
         "check" | "once" | "serve" => return on_the_lamp(command, &options),
+        "migration-health" if options.is_empty() => {
+            match pai_update::migration::job::held_health(Path::new("/var/lib/lampos-update")) {
+                Ok(report) => {
+                    println!("{report}");
+                    return ExitCode::FAILURE;
+                }
+                Err(why) => Err(why),
+            }
+        }
+        "migration-check" | "migrate" | "migrate-back" => migration(command, &options),
         "install" => install(&options),
         "region" => region(&options),
         "body-port" => body_port(&options),
@@ -1049,6 +1089,56 @@ fn status(outcome: &Outcome) -> u8 {
     }
 }
 
+fn restart_switched(config: &Config, outcome: &Outcome, say: &mut dyn FnMut(&str)) -> bool {
+    if let Outcome::SelfSwitched { .. } | Outcome::Climbs { .. } = outcome {
+        // Phase 1 done: the new build runs in this program's place,
+        // with the same options. An exec that fails returns here.
+        eprintln!("lamp-update: {outcome}");
+        let program = config.on(own::CURRENT).join(own::BINARY);
+        let error = Command::new(&program)
+            .args(std::env::args_os().skip(1))
+            .exec();
+        eprintln!(
+            "lamp-update: {} cannot be started: {error}",
+            program.display()
+        );
+        let not_running = UnitState::default();
+        let records = config.on(&config.records);
+        if let Err(why) = own::back(&records, &config.root, u64::MAX, &not_running, say) {
+            eprintln!("lamp-update: its own build cannot be put back: {why}");
+        }
+        return true;
+    }
+    false
+}
+
+fn migration(command: &str, options: &BTreeMap<String, String>) -> Result<(), String> {
+    use pai_update::migration::job;
+    let pin = wanted(options, "release-sha256")?;
+    let url = if command == "migrate-back" {
+        known(options, &["release-sha256"])?;
+        "file:///" // Offline recovery uses only the recorded signed envelope.
+    } else {
+        known(options, &["channel-url", "release-sha256"])?;
+        wanted(options, "channel-url")?
+    };
+    let (config, _, _) = config(
+        command,
+        &BTreeMap::from([("channel-url".into(), url.into())]),
+    )?;
+    let mut manager = Systemctl::default();
+    if command == "migrate-back" {
+        return job::restore(&config, pin, &mut manager);
+    }
+    let mut channel = Web::new().map_err(|_| "cannot set up TLS")?;
+    if command == "migrate" {
+        return job::migrate(&config, pin, &mut channel, &mut manager);
+    }
+    let sequence = job::check(&config, pin, &mut channel, &mut manager)?;
+    println!("gate admission checked for build {sequence}, product unchanged");
+    Ok(())
+}
+
 fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let (config, every, bus_root) = match config(command, options) {
         Ok(found) => found,
@@ -1067,11 +1157,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     };
     // Without --apply on nothing is waited for or watched: the bus is not
     // even subscribed to.
-    let mut ears: Box<dyn Ears> = if config.apply {
-        Box::new(BusEars::new(&bus_root, &mut say))
-    } else {
-        Box::new(Deaf)
-    };
+    // Self-confirmation and an updater-only round need no product bus sockets.
+    let mut ears: Box<dyn Ears> = Box::new(Deaf);
     let mut systemd = Systemctl::default();
     let clock = Monotonic::default();
     eprintln!(
@@ -1159,6 +1246,99 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let mut reexec_tried = None;
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
+    }
+    if command == "serve"
+        && config.apply
+        && let Err(why) = pai_update::migration::job::cleanup_completed(
+            &pai_update::records::Records::new(config.on(&config.records)),
+        )
+    {
+        eprintln!("lamp-update: reserve cleanup deferred: {why}");
+    }
+    use pai_update::migration::job::guard;
+    let mut lease = None;
+    let mut recovery_attempts = 0;
+    let mut retry = std::time::Instant::now();
+    // A refusal at manifest admission is too late. Startup, background
+    // watchers and even the disabled-agent paths maintain product files.
+    // Stay outside that entire lifetime while the old layout is in use.
+    while config.apply && pai_update::migration::updater_only(&config.root) {
+        if command == "serve" && lease.is_none() && guard::pending(&config) {
+            match guard::acknowledge(&config) {
+                Ok(file) => {
+                    lease = Some(file);
+                    eprintln!("lamp-update: migration guard held");
+                }
+                Err(error) => {
+                    eprintln!("lamp-update: cannot hold migration guard: {error}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        let outcome = round::round(
+            &config,
+            &mut World {
+                channel: &mut channel,
+                systemd: &mut systemd,
+                ears: ears.as_mut(),
+                disk: &Statvfs,
+                clock: &clock,
+                say: &mut say,
+                phase: &mut |_| {},
+                target: &mut |_| {},
+                now: None,
+            },
+        );
+        if restart_switched(&config, &outcome, &mut say) {
+            continue;
+        }
+        if command != "serve" {
+            println!("{outcome}");
+            return ExitCode::from(status(&outcome));
+        }
+        eprintln!("lamp-update: {outcome}");
+        // A namespace restart midway through the job must observe the
+        // durable decision promptly without polling the release channel.
+        let until = std::time::Instant::now() + every;
+        while std::time::Instant::now() < until && pai_update::migration::updater_only(&config.root)
+        {
+            if recovery_attempts < 3 && std::time::Instant::now() >= retry {
+                // The forward process can exit after this daemon was
+                // already restarted. Busy locks never consume a retry.
+                match pai_update::migration::job::recover_if_abandoned(&config) {
+                    Ok(false) => {}
+                    result => {
+                        recovery_attempts += 1;
+                        retry = std::time::Instant::now() + Duration::from_secs(30);
+                        if let Err(why) = result {
+                            eprintln!("lamp-update: {why}");
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(
+                until
+                    .saturating_duration_since(std::time::Instant::now())
+                    .min(Duration::from_secs(2)),
+            );
+        }
+        onto_current(&config, &mut reexec_tried);
+    }
+    drop(lease);
+    // A reversal can publish its receipt after ordinary service started,
+    // then die before restarting us. Replace this process (and all its
+    // watchers) before acknowledging the guard or queuing recovery.
+    let reversing = || config.apply && command == "serve" && guard::pending(&config);
+    let reenter = || {
+        let error = match std::env::current_exe() {
+            Ok(exe) => Command::new(exe).args(std::env::args_os().skip(1)).exec(),
+            Err(error) => error,
+        };
+        eprintln!("lamp-update: cannot re-enter migration guard: {error}");
+        ExitCode::FAILURE
+    };
+    if config.apply {
+        ears = Box::new(BusEars::new(&bus_root, &mut say));
     }
     let mut last = String::new();
     let records = config.on(&config.records);
@@ -1419,6 +1599,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         )
     }));
     loop {
+        if reversing() {
+            return reenter();
+        }
         // Held for the round and its after-steps (#8105).
         let round_lock = gateway_lock.lock().unwrap_or_else(|e| e.into_inner());
         let before_setup = pai_update::first_update::before_setup(&config);
@@ -1469,6 +1652,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 round::round_with_result(&config, &mut world, &mut result)
             }
         };
+        if reversing() {
+            return reenter();
+        }
         // Hermes's gateway switched off: taken out before OpenClaw's step may
         // start OpenClaw's, so the two never run together (one agent gateway
         // at a time, crate::gateway_keeper).
@@ -1710,23 +1896,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             first.ended(&outcome, &mut say);
         }
         let text = outcome.to_string();
-        if let Outcome::SelfSwitched { .. } | Outcome::Climbs { .. } = outcome {
-            // Phase 1 done: the new build runs in this program's place,
-            // with the same options. An exec that fails returns here.
-            eprintln!("lamp-update: {text}");
-            let program = config.on(own::CURRENT).join(own::BINARY);
-            let error = Command::new(&program)
-                .args(std::env::args_os().skip(1))
-                .exec();
-            eprintln!(
-                "lamp-update: {} cannot be started: {error}",
-                program.display()
-            );
-            let not_running = UnitState::default();
-            let records = config.on(&config.records);
-            if let Err(why) = own::back(&records, &config.root, u64::MAX, &not_running, &mut say) {
-                eprintln!("lamp-update: its own build cannot be put back: {why}");
-            }
+        if restart_switched(&config, &outcome, &mut say) {
             continue;
         }
         if command != "serve" {
@@ -1812,8 +1982,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             (Some(app_check), Some(first)) => {
                 use pai_update::app_check::Woken;
                 app_check.forget(&mut say);
-                let mut due =
-                    |say: &mut dyn FnMut(&str)| first.due(pai_update::records::unix_ms(), say);
+                let mut due = |say: &mut dyn FnMut(&str)| {
+                    reversing() || first.due(pai_update::records::unix_ms(), say)
+                };
                 match app_check.wait_or(ears.as_mut(), every, &mut say, &mut due) {
                     Woken::Asked => {
                         eprintln!("lamp-update: the app asked for a check: a round now");
@@ -1830,7 +2001,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             }
             (Some(app_check), None) => {
                 app_check.forget(&mut say);
-                if app_check.wait(ears.as_mut(), every, &mut say) {
+                if matches!(
+                    app_check.wait_or(ears.as_mut(), every, &mut say, &mut |_| reversing()),
+                    pai_update::app_check::Woken::Asked
+                ) {
                     eprintln!("lamp-update: the app asked for a check: a round now");
                     // The owner's retry of a refused build (#6266) drops its
                     // refusal before the round.
@@ -1851,6 +2025,39 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
 mod product_settings_tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[test]
+    fn legacy_oneshots_wait_without_blocking_recovery_or_the_migrated_alias() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("etc/systemd/system");
+        fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("lampos.target");
+        let new = dir.join("pai.target");
+        let guarded = [
+            "region",
+            "body-port",
+            "harness-install",
+            "agents-preinstall",
+            "writer-refresh",
+            "sdk-refresh",
+            "apply",
+            "harness-on",
+            "harness-off",
+        ];
+        let blocked = || guarded.iter().all(|c| waits_for_product(c, tmp.path()));
+        fs::write(&old, "old").unwrap();
+        assert!(blocked());
+        for command in ["back", "writer-probe", "serve", "check", "once"] {
+            assert!(!waits_for_product(command, tmp.path()));
+        }
+        fs::write(&new, "new").unwrap();
+        assert!(blocked());
+        fs::remove_file(&old).unwrap();
+        std::os::unix::fs::symlink("pai.target", &old).unwrap();
+        assert!(guarded.iter().all(|c| !waits_for_product(c, tmp.path())));
+        fs::write(dir.join(".lampos-rename-fence"), "active").unwrap();
+        assert!(blocked());
+    }
 
     #[test]
     fn manifest_defaults_follow_the_product_tree_but_explicit_choices_win() {

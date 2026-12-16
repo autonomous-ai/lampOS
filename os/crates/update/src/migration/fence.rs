@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const INSTANCE: &str = "cannot prove product instances stopped";
 const DIR: &str = "etc/systemd/system";
 const MARK: &str = ".lampos-rename-fence";
 const DROP: &str = "zzzz-lampos-rename-fence.conf";
@@ -98,6 +99,10 @@ impl Fence {
         })
     }
 
+    pub(super) fn dropin_dirs(&self) -> impl Iterator<Item = String> + '_ {
+        self.units.iter().map(|unit| format!("/{DIR}/{unit}.d"))
+    }
+
     fn dir(&self) -> Result<PathBuf, String> {
         let mut path = self.root.clone();
         for part in DIR.split('/') {
@@ -175,17 +180,28 @@ impl Fence {
             .cloned()
             .collect();
         let trigger = |unit: &String| !unit.ends_with(".service");
-        for unit in concrete
-            .iter()
-            .filter(|u| trigger(u))
-            .chain(concrete.iter().filter(|u| !trigger(u)))
-        {
+        for unit in concrete.iter().filter(|u| trigger(u)) {
             manager.stop(unit)?;
+        }
+        let instances = self.instances(manager)?;
+        for (unit, running) in &instances {
+            if *running {
+                manager.stop(unit).map_err(|_| INSTANCE)?;
+            }
+        }
+        for unit in concrete.iter().filter(|u| !trigger(u)) {
+            manager.stop(unit)?;
+        }
+        for unit in instances.keys() {
+            if !manager.instance_stopped(unit) {
+                return Err(INSTANCE.into());
+            }
         }
         if restoring {
             // A combined show can collapse two names to one Id. Request each
             // separately and accept only the exact reviewed alias on disk.
             let dir = self.armed()?;
+            let mut failed = Vec::new();
             for unit in &concrete {
                 let states = manager.states(std::slice::from_ref(unit))?;
                 let [state] = states.as_slice() else {
@@ -214,6 +230,27 @@ impl Fence {
                 {
                     return Err("restore writer or trigger not stopped".into());
                 }
+                // systemd keeps a failed unit in memory even after its file
+                // disappears. Only reset a published candidate by its own Id.
+                if state.active == "failed"
+                    && &state.unit == unit
+                    && self.aliases.values().any(|name| name == unit)
+                    && fs::symlink_metadata(dir.join(unit)).is_ok_and(|m| m.is_file())
+                {
+                    failed.push(unit);
+                }
+            }
+            self.check_instances(manager)?;
+            for unit in failed {
+                manager
+                    .reset_failed(unit)
+                    .map_err(|_| "cannot clear stopped candidate failure")?;
+                let states = manager.states(std::slice::from_ref(unit))?;
+                if !matches!(states.as_slice(), [s] if &s.unit == unit && s.pid == 0
+                    && s.active == "inactive" && s.sub != "auto-restart")
+                {
+                    return Err("candidate did not settle after failure reset".into());
+                }
             }
             return Ok(());
         }
@@ -229,6 +266,67 @@ impl Fence {
         }
         if !missing.is_empty() {
             return Err("incomplete product stop evidence".into());
+        }
+        self.check_instances(manager)
+    }
+
+    // Never send a pattern to systemctl. An accepted socket request may
+    // have become a service just before the trigger stopped. Match the
+    // canonical ID against both sides, also when reversing through aliases.
+    fn instances(&self, manager: &mut dyn Systemd) -> Result<BTreeMap<String, bool>, String> {
+        let mut instances = BTreeMap::new();
+        if !self.units.iter().any(|u| u.ends_with("@.service")) {
+            return Ok(instances);
+        }
+        let list = manager.service_inventory().map_err(|_| INSTANCE)?;
+        if list.trim().is_empty() {
+            return Err(INSTANCE.into());
+        }
+        for line in list.lines() {
+            let mut fields = line.split_ascii_whitespace();
+            let (Some(id), Some(_load), Some(active), Some(sub)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                return Err(INSTANCE.into());
+            };
+            let name = id.strip_suffix(".service").ok_or(INSTANCE)?;
+            let Some((stem, instance)) = name.split_once('@') else {
+                continue;
+            };
+            if !["lamp-", "lampos-", "pai-"]
+                .iter()
+                .any(|prefix| stem.starts_with(prefix))
+            {
+                continue;
+            }
+            let running = !matches!((active, sub), ("inactive", "dead") | ("failed", "failed"));
+            if !self.units.contains(&format!("{stem}@.service")) {
+                // Unknown product templates are never authorized stop targets.
+                if running {
+                    return Err(INSTANCE.into());
+                }
+                continue;
+            }
+            if instance.is_empty()
+                || id.len() > 255
+                || !instance
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"@._-:\\".contains(&b))
+                || instances.insert(id.to_owned(), running).is_some()
+            {
+                return Err(INSTANCE.into());
+            }
+        }
+        Ok(instances)
+    }
+
+    fn check_instances(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        // A new active or transitioning instance is a failed fence, never
+        // another stop loop. The caller may retry under the persistent mark.
+        for (id, running) in self.instances(manager)? {
+            if running || !manager.instance_stopped(&id) {
+                return Err(INSTANCE.into());
+            }
         }
         Ok(())
     }
@@ -289,16 +387,16 @@ impl Fence {
         } else {
             if forward {
                 transaction::commit(&self.root, sequence)?;
-                after_commit()?;
             } else {
                 transaction::put_back(&self.root, sequence)?;
                 transaction::retire::withdrawn(&self.root, sequence)?;
             }
+            after_commit()?;
         }
         self.release(manager)
     }
 
-    fn release(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+    pub(super) fn release(&self, manager: &mut dyn Systemd) -> Result<(), String> {
         let dir = self.dir()?;
         let mark = dir.join(MARK);
         if exists(&mark, &self.marker)? {
@@ -329,12 +427,30 @@ pub(super) mod tests {
     use crate::judge::UnitState;
     #[derive(Default)]
     pub(crate) struct Manager {
+        started: Vec<String>,
         stops: Vec<String>,
+        failed: BTreeSet<String>,
+        resets: Vec<String>,
+        inventories: std::collections::VecDeque<String>,
+        inspected: Vec<String>,
         pub(crate) restarts: Vec<String>,
         pub(crate) fail_restart: bool,
         pub(crate) fault: u8,
     }
     impl Systemd for Manager {
+        fn service_inventory(&mut self) -> Result<String, String> {
+            if self.fault == 9 {
+                return Err("private".into());
+            }
+            Ok(self
+                .inventories
+                .pop_front()
+                .unwrap_or_else(|| "init.service loaded active running".into()))
+        }
+        fn instance_stopped(&mut self, unit: &str) -> bool {
+            self.inspected.push(unit.to_owned());
+            self.fault != 10
+        }
         fn self_recovery_ready(&mut self) -> Result<(), String> {
             unreachable!()
         }
@@ -355,8 +471,26 @@ pub(super) mod tests {
                 Ok(())
             }
         }
+        fn start_unit(&mut self, unit: &str) -> Result<(), String> {
+            self.started.push(unit.into());
+            Ok(())
+        }
+        fn reset_failed(&mut self, unit: &str) -> Result<(), String> {
+            self.resets.push(unit.into());
+            if self.fault == 12 {
+                return Err("refused".into());
+            }
+            if self.fault != 13 {
+                self.failed.remove(unit);
+            }
+            Ok(())
+        }
         fn stop(&mut self, unit: &str) -> Result<(), String> {
+            self.started.retain(|name| name != unit);
             self.stops.push(unit.into());
+            if self.fault == 11 && unit.contains('@') {
+                return Err(unit.into());
+            }
             if self.fault == 2 {
                 Err("stop".into())
             } else {
@@ -368,7 +502,21 @@ pub(super) mod tests {
                 .iter()
                 .map(|unit| UnitState {
                     unit: unit.clone(),
-                    active: "inactive".into(),
+                    pid: if self.started.contains(unit) { 42 } else { 0 },
+                    sub: if self.started.contains(unit) {
+                        "running"
+                    } else {
+                        "dead"
+                    }
+                    .into(),
+                    active: if self.failed.contains(unit) {
+                        "failed"
+                    } else if self.started.contains(unit) {
+                        "active"
+                    } else {
+                        "inactive"
+                    }
+                    .into(),
                     ..Default::default()
                 })
                 .collect();
@@ -400,6 +548,109 @@ pub(super) mod tests {
         ]);
         (tmp, Fence::new(&root, 17, &pairs).unwrap())
     }
+    fn templates() -> (tempfile::TempDir, Fence) {
+        let (tmp, job) = fixture();
+        let mut pairs = job.aliases;
+        for name in ["app", "skills-manage"] {
+            pairs.insert(
+                format!("lamp-{name}@.service"),
+                format!("pai-{name}@.service"),
+            );
+        }
+        (tmp, Fence::new(&job.root, 17, &pairs).unwrap())
+    }
+
+    #[test]
+    fn reversal_clears_only_stopped_published_candidate_failures() {
+        let (_tmp, job) = fixture();
+        let candidate = "pai-control.service";
+        let legacy = "lamp-control.service";
+        let absent = "pai-control.socket";
+        let mut m = Manager::default();
+        m.failed
+            .extend([legacy, candidate, absent].map(String::from));
+        job.hold(&mut m).unwrap();
+        job.rearm(&mut m).unwrap();
+        assert!(m.resets.is_empty());
+        fs::write(job.armed().unwrap().join(candidate), "unit").unwrap();
+        for fault in [12, 13] {
+            m.fault = fault;
+            assert!(job.rearm(&mut m).is_err());
+            job.armed().unwrap();
+        }
+        m.fault = 0;
+        job.rearm(&mut m).unwrap();
+        job.rearm(&mut m).unwrap();
+        assert_eq!(m.resets, [candidate; 3]);
+        assert_eq!(m.failed, BTreeSet::from([legacy.into(), absent.into()]));
+    }
+
+    #[test]
+    fn both_directions_stop_exact_instances_after_triggers() {
+        let (_tmp, job) = templates();
+        let app = "lamp-app@private.service";
+        let skill = r"pai-skills-manage@2-foo\x2dbar:42.service";
+        let other = "other@private.service loaded active running";
+        for restoring in [false, true] {
+            let mut m = Manager::default();
+            m.inventories.push_back(format!(
+                "{app} loaded active running\n{skill} loaded activating start\n{other}\npai-app@exit.service loaded deactivating stop"
+            ));
+            m.inventories
+                .push_back(format!("{other}\n{app} loaded inactive dead"));
+            job.stop_both(&mut m, restoring).unwrap();
+            assert!(m.stops[..2].iter().all(|name| name.ends_with(".socket")));
+            assert_eq!(&m.stops[2..5], &[app, "pai-app@exit.service", skill]);
+            assert_eq!(m.stops.len(), 7);
+            assert_eq!(m.inspected.len(), 4);
+            assert!(m.inventories.is_empty());
+        }
+    }
+
+    #[test]
+    fn lost_instance_evidence_blocks_copy_and_reversal_without_disclosing_ids() {
+        let (_tmp, job) = templates();
+        let app = "lamp-app@private.service loaded reloading reload";
+        let empty = "init.service loaded active running";
+        for (fault, first, last) in [
+            (9, app, empty),
+            (10, app, empty),
+            (11, app, empty),
+            (0, empty, app),
+            (0, app, app),
+            (0, "", empty),
+            (0, app, ""),
+            (0, "lamp-app@private.service loaded", empty),
+            (0, "lamp-app@*.service loaded active running", empty),
+            (
+                0,
+                "pai-unreviewed@private.service loaded active running",
+                empty,
+            ),
+        ] {
+            for restoring in [false, true] {
+                let mut m = Manager {
+                    fault,
+                    ..Default::default()
+                };
+                m.inventories.extend([first.to_owned(), last.to_owned()]);
+                let result = if restoring {
+                    job.rearm(&mut m)
+                } else {
+                    job.prepare(0, &mut m)
+                };
+                assert_eq!(result.unwrap_err(), INSTANCE);
+                job.armed().unwrap();
+                assert!(!job.root.join("var/lib/pai-control").exists());
+                assert!(
+                    !m.stops
+                        .iter()
+                        .any(|name| name.contains('*') || name.contains("unreviewed"))
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_cut_or_incomplete_stop_evidence_keeps_both_graphs_fenced() {
         for fault in 1..=6 {
@@ -454,11 +705,13 @@ pub(super) mod tests {
         fs::write(&original, b"owner").unwrap();
         job.prepare(0, &mut manager).unwrap();
         let scratch = job.root.join("var/lib/.pai-rename-17");
+        fs::create_dir(&scratch).unwrap();
         let unexpected = scratch.join("unsafe");
         std::os::unix::fs::symlink(&original, &unexpected).unwrap();
         assert!(job.finish(false, &mut manager).is_err());
         assert!(job.dir().unwrap().join(MARK).exists());
         fs::remove_file(unexpected).unwrap();
+        fs::remove_dir(&scratch).unwrap();
         job.finish(false, &mut manager).unwrap();
         assert!(!scratch.exists());
         assert_eq!(fs::read(&original).unwrap(), b"owner");

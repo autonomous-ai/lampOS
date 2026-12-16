@@ -386,7 +386,16 @@ impl Bus {
     /// set: it is the last thing known, and the caller decides what an old
     /// value is worth.
     pub fn latest(&self, topic: &str) -> io::Result<Option<Message>> {
-        let topic = crate::compat::native(topic);
+        self.latest_physical(crate::compat::native(topic))
+    }
+
+    /// Read the previous product's retained health before its publisher stops.
+    /// Ordinary readers always follow the native topic mapping.
+    pub fn previous_health(&self) -> io::Result<Option<Message>> {
+        self.latest_physical(compat::topic_for("robot/health", false))
+    }
+
+    fn latest_physical(&self, topic: &str) -> io::Result<Option<Message>> {
         name::topic(topic)?;
         let kept = wire::kept(&self.root.join(topic).join("latest"), topic)?;
         Ok(kept.map(|(header, payload)| Message {

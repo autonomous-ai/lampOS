@@ -22,8 +22,6 @@ macro_rules! stores {
             ("opt/lampOS/apps", "opt/pai/apps"),
             ("etc/lampos/decisions.key", "etc/pai/decisions.key"),
             ("var/lib/lamp-journal", "var/lib/pai-journal"),
-            ("etc/systemd/system/lamp-control.service.d/developer.conf", "etc/systemd/system/pai-control.service.d/developer.conf"),
-            ("etc/systemd/system/lamp-control.service.d/agent.conf", "etc/systemd/system/pai-control.service.d/agent.conf"),
             ("etc/systemd/system/lamp-peek.service.d/monitor.conf", "etc/systemd/system/pai-peek.service.d/monitor.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
@@ -69,7 +67,7 @@ const DRIFT: &str = "private store inventory changed";
 
 // Missing optional parts are allowed. A dangling ancestor must not look
 // absent. The copy walker reopens each component with O_NOFOLLOW.
-fn present(path: &Path) -> Result<bool, String> {
+pub(crate) fn present(path: &Path) -> Result<bool, String> {
     if !path.is_absolute() {
         return Err(BAD.into());
     }
@@ -137,6 +135,15 @@ pub fn valid_pair(old: &str, new: &str) -> bool {
         })
 }
 
+pub(crate) fn renamed_path(old: &str) -> Option<String> {
+    if let Some(name) = old.strip_prefix(OLD_APP) {
+        return app_name(name.as_bytes()).then(|| format!("{NEW_APP}{name}"));
+    }
+    STORES
+        .iter()
+        .find_map(|(from, to)| (*from == old).then(|| (*to).to_owned()))
+}
+
 /// Reset can be interrupted with a partially erased database. Only inspect
 /// path components here, never parse records that are being retired.
 pub(crate) fn remaining_originals(root: &Path) -> Result<Vec<String>, String> {
@@ -151,7 +158,7 @@ pub(crate) fn remaining_originals(root: &Path) -> Result<Vec<String>, String> {
 
 // DynamicUser exposes a public symlink. Only copy the real private state.
 // The service manager recreates the public alias after the switch.
-fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, String> {
     let mut pairs: Vec<_> = STORES
         .iter()
         .map(|&(a, b)| (a.to_owned(), b.to_owned()))
@@ -190,7 +197,7 @@ impl Plan {
         Self::read(old_root, false, secret)
     }
 
-    fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
+    pub(crate) fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
         root_ok(root)?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
         let mut bytes = 0u64;

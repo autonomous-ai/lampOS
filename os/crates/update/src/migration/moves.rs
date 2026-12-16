@@ -1,0 +1,832 @@
+//! One authoritative store per pair. Replay uses the durable direction and
+//! inode, never a cursor that could lag a completed rename.
+use super::*;
+use crate::private_stores::{self, candidates, present, valid_pair};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Identity = (u64, u64);
+const BAD: &str = "move journal and private roots disagree";
+const HERMES: &str = "var/lib/lampos-hermes";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Plan {
+    absent: BTreeSet<String>,
+    parents: BTreeMap<String, Identity>,
+    links: move_links::Links,
+    // Keep the original spelling of DynamicUser aliases, not another tree.
+    aliases: BTreeMap<String, String>,
+}
+
+impl Plan {
+    pub(super) fn valid(&self, j: &Journal) -> bool {
+        if j.retired() {
+            return self.absent.is_empty()
+                && self.parents.is_empty()
+                && self.aliases.is_empty()
+                && self.links == move_links::Links::default()
+                && j.accounts.is_none()
+                && j.legacy_parents.is_empty();
+        }
+        j.secret != [0; 32]
+            && j.legacy_parents.iter().all(|(name, key)| {
+                matches!(
+                    j.phase,
+                    Phase::Restoring | Phase::Withdrawing | Phase::Reversed
+                ) && reverse::parent_mode(name).is_ok()
+                    && j.items.iter().any(|i| Path::new(&i.old).starts_with(name))
+                    && (*key != (0, 0) || j.phase == Phase::Restoring)
+                    && self.parents.get(name).is_none_or(|pin| pin == key)
+            })
+            && matches!(
+                j.phase,
+                Phase::Moving
+                    | Phase::Verified
+                    | Phase::Committed
+                    | Phase::Reversing
+                    | Phase::Restoring
+                    | Phase::Withdrawing
+                    | Phase::Reversed
+            )
+            && j.items.windows(2).all(|w| w[0].old < w[1].old)
+            && j.items.iter().all(|i| {
+                valid_pair(&i.old, &i.new)
+                    && i.staged.is_none()
+                    && !self.absent.contains(&i.old)
+                    && [&i.old, &i.new].iter().all(|name| {
+                        Path::new(name)
+                            .parent()
+                            .and_then(Path::to_str)
+                            .is_some_and(|p| self.parents.contains_key(p))
+                    })
+            })
+            && self
+                .absent
+                .iter()
+                .all(|old| private_stores::renamed_path(old).is_some())
+            && self.aliases.iter().all(|(old, target)| {
+                old.starts_with("var/lib/private/lampapp-")
+                    && j.items.iter().any(|i| i.old == *old)
+                    && alias_ok(old, target)
+            })
+    }
+}
+
+fn plan(j: &Journal) -> Result<&Plan, String> {
+    j.moves.as_ref().ok_or_else(|| BAD.into())
+}
+
+fn space(root: &Path, reserve: u64) -> Result<(), String> {
+    let fs = unix::statvfs(root.join(BASE)).map_err(|_| BAD)?;
+    if fs.f_bavail.saturating_mul(fs.f_frsize) < reserve.checked_add(MAX_RECORD * 2).ok_or(BAD)?
+        || fs.f_favail < 4
+    {
+        return Err("insufficient migration metadata space".into());
+    }
+    Ok(())
+}
+
+pub(super) fn preflight(root: &Path, j: &Journal) -> Result<(), String> {
+    if j.phase != Phase::Committed || j.graph.is_none() {
+        return Err(BAD.into());
+    }
+    space(root, 0)
+}
+
+fn pairs(root: &Path) -> Result<BTreeSet<(String, String)>, String> {
+    let mut pairs: BTreeSet<_> = candidates(root, false)?.into_iter().collect();
+    pairs.extend(candidates(root, true)?);
+    // A service manager can leave just a dangling public alias. Include
+    // both namespaces even after the private directory has disappeared.
+    for entry in fs::read_dir(root.join(BASE)).map_err(|_| BAD)? {
+        let name = entry.map_err(|_| BAD)?.file_name();
+        let bytes = name.as_encoded_bytes();
+        if let Some(suffix) = bytes
+            .strip_prefix(b"lampapp-")
+            .or_else(|| bytes.strip_prefix(b"paiapp-"))
+        {
+            let suffix = std::str::from_utf8(suffix).map_err(|_| BAD)?;
+            let old = format!("var/lib/private/lampapp-{suffix}");
+            let new = private_stores::renamed_path(&old).ok_or(BAD)?;
+            pairs.insert((old, new));
+        }
+    }
+    Ok(pairs)
+}
+
+// Also catch bind mounts which share a device number. The paths in the
+// fixed catalog and validated app names have no mountinfo escape bytes.
+pub(in crate::migration) fn mounts(root: &Path) -> Result<Vec<PathBuf>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let table = fs::read_to_string("/proc/self/mountinfo").map_err(|_| BAD)?;
+        let mut paths = vec![];
+        for row in table.lines() {
+            let name = row.split_ascii_whitespace().nth(4).ok_or(BAD)?;
+            let path = PathBuf::from(
+                name.replace("\\040", " ")
+                    .replace("\\011", "\t")
+                    .replace("\\012", "\n")
+                    .replace("\\134", "\\"),
+            );
+            if path.starts_with(root) {
+                paths.push(path)
+            }
+        }
+        Ok(paths)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = root;
+        Ok(vec![])
+    }
+}
+
+fn same_mount(paths: &[PathBuf], left: &Path, right: &Path) -> bool {
+    paths.iter().all(|p| {
+        !p.starts_with(left) && !p.starts_with(right) && left.starts_with(p) == right.starts_with(p)
+    })
+}
+
+fn alias_ok(store: &str, target: &str) -> bool {
+    target == format!("/{store}") || store.strip_prefix("var/lib/") == Some(target)
+}
+
+fn alias(root: &Path, store: &str) -> Result<Option<String>, String> {
+    let Some(name) = store.strip_prefix("var/lib/private/") else {
+        return Ok(None);
+    };
+    match fs::read_link(root.join(BASE).join(name)) {
+        Ok(path) => {
+            let target = path.to_str().ok_or(BAD)?;
+            if !alias_ok(store, target) {
+                return Err(BAD.into());
+            }
+            Ok(Some(target.to_owned()))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err(BAD.into()),
+    }
+}
+
+fn vacant(root: &Path, old: &str, new: &str) -> Result<bool, String> {
+    Ok(!present(&root.join(old))?
+        && !present(&root.join(new))?
+        && alias(root, old)?.is_none()
+        && alias(root, new)?.is_none())
+}
+
+fn reconcile_alias(root: &Path, store: &str, wanted: Option<&String>) -> Result<(), String> {
+    let Some(name) = store.strip_prefix("var/lib/private/") else {
+        return Ok(());
+    };
+    let path = root.join(BASE).join(name);
+    let found = alias(root, store)?;
+    match (found.as_ref(), wanted) {
+        (None, Some(target)) if alias_ok(store, target) => {
+            std::os::unix::fs::symlink(target, &path).map_err(|_| BAD)?
+        }
+        (Some(_), None) => fs::remove_file(&path).map_err(|_| BAD)?,
+        (a, b) if a == b => {}
+        _ => return Err(BAD.into()),
+    }
+    records::sync_parent(&path).map_err(|_| BAD.into())
+}
+
+// Reuse the existing approved parent list. Only empty parents may be
+// created here. Stage and pin their identities before publication.
+fn parents(root: &Path, j: &mut Journal, paths: &[(String, String)]) -> Result<(), String> {
+    let volume = id(&root.join(BASE))?.ok_or(BAD)?.0;
+    for (old, _) in paths {
+        j.plan_parents(root, old, volume)?;
+    }
+    Ok(())
+}
+
+fn stage_parents(
+    root: &Path,
+    j: &mut Journal,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if !j.legacy_parents.values().any(|key| *key == (0, 0)) {
+        return Ok(());
+    }
+    for i in &j.items {
+        let path = rooted(root, &i.new)?;
+        if id(&path)? != Some(i.original) {
+            return Err(BAD.into());
+        }
+        sealed(&path, j, i)?;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = scratch(root, j.sequence);
+    if id(&scratch)?.is_none() {
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&scratch)
+            .map_err(|_| BAD)?;
+    }
+    let meta = fs::symlink_metadata(&scratch).map_err(|_| BAD)?;
+    if !meta.is_dir()
+        || meta.uid() != fs::metadata(root).map_err(|_| BAD)?.uid()
+        || meta.mode() & 0o077 != 0
+    {
+        return Err(BAD.into());
+    }
+    records::sync_parent(&scratch).map_err(|_| BAD)?;
+    for (n, (name, identity)) in j.legacy_parents.iter_mut().enumerate() {
+        let slot = scratch.join(format!("parent-{n}"));
+        let mode = reverse::parent_mode(name)?;
+        if id(&slot)?.is_none() {
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&slot)
+                .map_err(|_| BAD)?;
+        }
+        let m = fs::symlink_metadata(&slot).map_err(|_| BAD)?;
+        if !m.is_dir()
+            || m.uid() != meta.uid()
+            || m.dev() != meta.dev()
+            || fs::read_dir(&slot).map_err(|_| BAD)?.next().is_some()
+        {
+            return Err(BAD.into());
+        }
+        fs::set_permissions(&slot, fs::Permissions::from_mode(mode)).map_err(|_| BAD)?;
+        records::sync_folder(&slot).map_err(|_| BAD)?;
+        cut("parent-slot")?;
+        *identity = id(&slot)?.ok_or(BAD)?;
+    }
+    records::sync_folder(&scratch).map_err(|_| BAD)?;
+    for (parent, key) in &mut j.moves.as_mut().ok_or(BAD)?.parents {
+        if let Some(identity) = j.legacy_parents.get(parent) {
+            *key = *identity;
+        }
+    }
+    j.save(root)
+}
+
+fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
+    let live = if returning {
+        private_stores::Plan::read(root, true, &j.secret)?
+    } else {
+        inventory::preflight(root, &j.secret)?
+    };
+    let paths: Vec<_> = live
+        .paths()
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .collect();
+    if returning {
+        if !private_stores::remaining_originals(root)?.is_empty() {
+            return Err(BAD.into());
+        }
+        parents(root, j, &paths)?;
+    }
+    let prev = plan(j)?;
+    let mut next = Plan::default();
+    let mut items = vec![];
+    let mounts = mounts(root)?;
+    let mut all = pairs(root)?;
+    all.extend(j.items.iter().map(|i| (i.old.clone(), i.new.clone())));
+    for (old, new) in all {
+        if !paths.iter().any(|(a, _)| a == &old) {
+            if !vacant(root, &old, &new)? {
+                return Err(BAD.into());
+            }
+            next.absent.insert(old);
+            continue;
+        }
+        let source = if returning { &new } else { &old };
+        let path = rooted(root, source)?;
+        let original = id(&path)?.ok_or(BAD)?;
+        if !same_mount(&mounts, &root.join(&old), &root.join(&new)) {
+            return Err(BAD.into());
+        }
+        for name in [&old, &new] {
+            let parent = Path::new(name).parent().and_then(Path::to_str).ok_or(BAD)?;
+            let key = if let Some(key) = j.legacy_parents.get(parent) {
+                *key
+            } else {
+                let leaf = rooted(root, name)?;
+                id(leaf.parent().ok_or(BAD)?)?.ok_or(BAD)?
+            };
+            if (key != (0, 0) && key.0 != original.0)
+                || prev
+                    .parents
+                    .get(parent)
+                    .is_some_and(|expected| *expected != key)
+            {
+                return Err(BAD.into());
+            }
+            next.parents.insert(parent.into(), key);
+        }
+        if old == HERMES {
+            next.links = if returning {
+                prev.links.current(&path)?
+            } else {
+                move_links::Links::plan(&path)?
+            };
+        }
+        if let Some(text) = alias(root, &old)? {
+            if returning {
+                return Err(BAD.into());
+            }
+            next.aliases.insert(old.clone(), text);
+        }
+        if returning {
+            if let Some(text) = prev.aliases.get(&old) {
+                next.aliases.insert(old.clone(), text.clone());
+            }
+            alias(root, &new)?;
+        } else if alias(root, &new)?.is_some() {
+            return Err(BAD.into());
+        }
+        let seal = copy::store(&old).receipt(&path, &j.secret)?;
+        items.push(Item {
+            old,
+            new,
+            original,
+            seal,
+            staged: None,
+        });
+    }
+    j.people = people_at(root, !returning, &j.secret)?;
+    j.items = items;
+    j.moves = Some(next);
+    if !j.matches(&live) || !j.format_ok() {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+fn location(root: &Path, p: &Plan, item: &Item) -> Result<bool, String> {
+    for name in [&item.old, &item.new] {
+        let path = rooted(root, name)?;
+        let parent = path.parent().ok_or(BAD)?;
+        if id(parent)?.as_ref()
+            != Some(
+                p.parents
+                    .get(
+                        parent
+                            .strip_prefix(root)
+                            .map_err(|_| BAD)?
+                            .to_str()
+                            .ok_or(BAD)?,
+                    )
+                    .ok_or(BAD)?,
+            )
+        {
+            return Err(BAD.into());
+        }
+    }
+    match (id(&root.join(&item.old))?, id(&root.join(&item.new))?) {
+        (Some(found), None) if found == item.original => Ok(false),
+        (None, Some(found)) if found == item.original => Ok(true),
+        _ => Err(BAD.into()),
+    }
+}
+
+fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
+    let p = plan(j)?;
+    for (old, new) in pairs(root)? {
+        if !j.items.iter().any(|i| i.old == old)
+            && (!p.absent.contains(&old) || !vacant(root, &old, &new)?)
+        {
+            return Err(BAD.into());
+        }
+    }
+    let mounts = mounts(root)?;
+    for item in &j.items {
+        if !same_mount(&mounts, &root.join(&item.old), &root.join(&item.new)) {
+            return Err(BAD.into());
+        }
+        let new = location(root, p, item)?;
+        // A cut during a link edit may have left a journaled temporary
+        // sibling. Hermes validates and resolves that sibling in apply().
+        if new || item.old != HERMES {
+            sealed(&root.join(if new { &item.new } else { &item.old }), j, item)?;
+        }
+    }
+    Ok(())
+}
+
+fn sealed(path: &Path, j: &Journal, i: &Item) -> Result<(), String> {
+    if copy::store(&i.old).receipt(path, &j.secret)? != i.seal {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+fn drive_one(
+    root: &Path,
+    j: &Journal,
+    i: &Item,
+    forward: bool,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let p = plan(j)?;
+    let new = location(root, p, i)?;
+    let old_path = root.join(&i.old);
+    let new_path = root.join(&i.new);
+    let (src, dst) = if forward {
+        (&old_path, &new_path)
+    } else {
+        (&new_path, &old_path)
+    };
+    if !new && i.old == HERMES {
+        p.links.apply(&old_path, forward, cut)?;
+    }
+    if new != forward {
+        sealed(src, j, i)?;
+        if i.old == HERMES {
+            p.links.verify(src, true)?;
+        }
+        cut("before-rename")?;
+        publish_with(src, dst, cut)?;
+    } else {
+        // The earlier rename may have returned before either parent sync.
+        records::sync_parent(dst)
+            .and_then(|()| records::sync_parent(src))
+            .map_err(|_| BAD)?;
+    }
+    if i.old == HERMES {
+        if !forward && new {
+            p.links.apply(dst, false, cut)?;
+        }
+        p.links.verify(dst, forward)?;
+    }
+    reconcile_alias(root, &i.new, None)?;
+    reconcile_alias(
+        root,
+        &i.old,
+        if forward { None } else { p.aliases.get(&i.old) },
+    )?;
+    if location(root, p, i)? != forward {
+        return Err(BAD.into());
+    }
+    sealed(dst, j, i)?;
+    cut("moved")
+}
+
+pub(super) fn verify(root: &Path, j: &Journal, forward: bool) -> Result<(), String> {
+    check_slots(root, j)?;
+    let p = plan(j)?;
+    for i in &j.items {
+        if location(root, p, i)? != forward {
+            return Err(BAD.into());
+        }
+        let path = root.join(if forward { &i.new } else { &i.old });
+        if i.old == HERMES {
+            sealed(&path, j, i)?;
+            p.links.verify(&path, forward)?;
+        }
+    }
+    let live = private_stores::Plan::read(root, forward, &j.secret)?;
+    if !j.matches(&live) || people_at(root, !forward, &j.secret)? != j.people {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+pub(super) fn start(
+    root: &Path,
+    sequence: u64,
+    reserve: u64,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if sequence == 0 || !root.is_absolute() {
+        return Err(BAD.into());
+    }
+    before_copy(root, sequence)?;
+    space(root, reserve)?;
+    let mut secret = [0; 32];
+    SystemRandom::new().fill(&mut secret).map_err(|_| BAD)?;
+    let mut j = Journal {
+        version: 2,
+        sequence,
+        phase: Phase::Moving,
+        graph: None,
+        accounts: None,
+        secret,
+        people: people::Proof::default(),
+        items: vec![],
+        moves: Some(Plan::default()),
+        prior: None,
+        legacy_parents: Default::default(),
+    };
+    pin(root, &mut j, false)?;
+    j.save(root)?;
+    cut("planned")?;
+    check_slots(root, &j)?;
+    for item in &j.items {
+        drive_one(root, &j, item, true, cut)?;
+    }
+    verify(root, &j, true)?;
+    j.phase = Phase::Verified;
+    j.save(root)
+}
+
+pub(super) fn authorize(
+    root: &Path,
+    mut j: Journal,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    verify_accounts(root, &j, false)?;
+    match j.phase {
+        Phase::Committed => {
+            space(root, 0)?;
+            j.phase = Phase::Restoring;
+            if id(&scratch(root, j.sequence))?.is_some() {
+                return Err(BAD.into());
+            }
+            pin(root, &mut j, true)?;
+            j.save(root)?;
+        }
+        Phase::Restoring | Phase::Withdrawing => {}
+        _ => return Err(BAD.into()),
+    }
+    stage_parents(root, &mut j, cut)?;
+    j.publish_parents(root, &scratch(root, j.sequence), cut)?;
+    check_slots(root, &j)
+}
+
+pub(super) fn undo(
+    root: &Path,
+    mut j: Journal,
+    restore: Option<impl FnOnce() -> Result<(), String>>,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if restore.is_some() {
+        verify_accounts(root, &j, true)?;
+        j.phase = Phase::Withdrawing;
+    } else {
+        if j.accounts.is_some() && j.phase == Phase::Verified {
+            accounts(root, j.sequence, false, false)?;
+        }
+        j.phase = Phase::Reversing;
+    }
+    j.save(root)?;
+    cut("return-plan")?;
+    check_slots(root, &j)?;
+    for item in j.items.iter().rev() {
+        drive_one(root, &j, item, false, cut)?;
+    }
+    verify(root, &j, false)?;
+    if let Some(restore) = restore {
+        move_links::verify_readers(root)?;
+        restore()?;
+    }
+    j.phase = Phase::Reversed;
+    j.save(root)
+}
+
+// Keep suspect roots behind the hold. Only proven unchanged stores may
+// return under legacy names when a complete current inventory is impossible.
+pub(super) fn isolate(root: &Path, j: &Journal) -> Result<Vec<String>, String> {
+    let mut held = BTreeSet::new();
+    let mut all = pairs(root)?;
+    all.extend(j.items.iter().map(|i| (i.old.clone(), i.new.clone())));
+    let mounts = mounts(root)?;
+    for (old, new) in all {
+        if let Some(i) = j.items.iter().find(|i| i.old == old) {
+            if !same_mount(&mounts, &root.join(&old), &root.join(&new))
+                || drive_one(root, j, i, false, &mut |_| Ok(())).is_err()
+                || move_links::verify_snapshot(root, &old).is_err()
+            {
+                held.insert(old);
+            }
+        } else if !matches!(vacant(root, &old, &new), Ok(true)) {
+            held.insert(old);
+        }
+    }
+    if held.contains("var/lib/lampos-memory")
+        || held.contains("var/lib/lampos-eyes")
+        || !people_at(root, true, &j.secret).is_ok_and(|proof| proof == j.people)
+    {
+        held.insert("var/lib/lampos-memory".into());
+        held.insert("var/lib/lampos-eyes".into());
+    }
+    Ok(held.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::image;
+    use super::*;
+
+    #[test]
+    fn every_rename_cut_preserves_one_inode_and_replays_twice() {
+        for point in [
+            "planned",
+            "before-rename",
+            "renamed",
+            "destination-synced",
+            "source-synced",
+            "moved",
+            "return-plan",
+        ] {
+            for reverse in [false, true] {
+                if (point == "planned" && reverse) || (point == "return-plan" && !reverse) {
+                    continue;
+                }
+                // The fixture has three roots. Exercise the first, middle
+                // and final rename in each direction, including mixed layouts.
+                let count = if matches!(point, "planned" | "return-plan") {
+                    1
+                } else {
+                    3
+                };
+                for occurrence in 1..=count {
+                    let (_tmp, root) = image();
+                    let mut seen = 0;
+                    let mut stop = |step: &str| {
+                        if step != point {
+                            return Ok(());
+                        }
+                        seen += 1;
+                        if seen == occurrence {
+                            Err("cut".into())
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    let err = if reverse {
+                        prepare(&root, 17, 0).unwrap();
+                        undo(
+                            &root,
+                            Journal::load(&root, 17).unwrap(),
+                            None::<fn() -> Result<(), String>>,
+                            &mut stop,
+                        )
+                    } else {
+                        start(&root, 17, 0, &mut stop)
+                    };
+                    assert_eq!(err.unwrap_err(), "cut", "{point} occurrence {occurrence}");
+                    let j = Journal::load(&root, 17).unwrap();
+                    assert_eq!(j.items.len(), 3);
+                    assert!(!scratch(&root, 17).exists());
+                    check_slots(&root, &j).unwrap();
+                    put_back(&root, 17).unwrap();
+                    put_back(&root, 17).unwrap();
+                    verify(&root, &j, false).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_both_neither_and_substituted_roots() {
+        for mode in ["both", "neither", "substituted", "parent"] {
+            let (_tmp, root) = image();
+            prepare(&root, 17, 0).unwrap();
+            let new = root.join("var/lib/pai/voice");
+            match mode {
+                "both" => fs::create_dir(root.join("var/lib/lampOS/voice")).unwrap(),
+                "parent" => {
+                    fs::rename(root.join("var/lib/pai"), root.join("saved")).unwrap();
+                    fs::create_dir(root.join("var/lib/pai")).unwrap();
+                    fs::rename(root.join("saved/voice"), &new).unwrap();
+                }
+                _ => {
+                    fs::rename(&new, root.join("saved")).unwrap();
+                    if mode == "substituted" {
+                        fs::create_dir(&new).unwrap();
+                    }
+                }
+            }
+            assert!(put_back(&root, 17).is_err());
+            assert!(root.join("var/lib/pai-memory").exists());
+        }
+    }
+
+    #[test]
+    fn undo_pins_current_writes_and_deletions_before_parent_publication() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        fs::remove_file(root.join("var/lib/pai-memory/everyone/kept.jsonl")).unwrap();
+        fs::create_dir_all(root.join("etc/pai/setup")).unwrap();
+        let new = root.join("etc/pai/setup/display-name");
+        fs::write(&new, b"new").unwrap();
+        let identity = id(&new).unwrap();
+        assert!(put_back(&root, 17).is_err());
+        assert_eq!(
+            reverse::run(&root, 17, false, |point| if point == "parent-slot" {
+                Err("cut".into())
+            } else {
+                Ok(())
+            })
+            .unwrap_err(),
+            "cut"
+        );
+        authorize_restore(&root, 17, false).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        assert_eq!(
+            id(&root.join("etc/lampOS/setup/display-name")).unwrap(),
+            identity
+        );
+        assert!(
+            !root
+                .join("var/lib/lampos-memory/everyone/kept.jsonl")
+                .exists()
+        );
+        retire::withdrawn(&root, 17).unwrap();
+        assert!(!scratch(&root, 17).exists());
+    }
+
+    #[test]
+    fn rejects_mixed_versions_and_an_edit_after_return_plan() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        let mut j = Journal::load(&root, 17).unwrap();
+        for version in [1, 3] {
+            j.version = version;
+            j.save(&root).unwrap();
+            assert!(Journal::load(&root, 17).is_err());
+        }
+        j.version = 2;
+        j.save(&root).unwrap();
+        fs::write(root.join("var/lib/pai/voice/changed"), b"after").unwrap();
+        assert!(authorize_restore(&root, 17, false).is_err());
+        assert!(root.join("var/lib/pai-memory").exists());
+        assert_eq!(isolate(&root, &j).unwrap(), ["var/lib/lampOS/voice"]);
+    }
+
+    #[test]
+    fn dynamic_alias_and_hermes_links_survive_the_same_round_trip() {
+        use std::os::unix::fs::symlink;
+        let (_tmp, root) = image();
+        let base = root.join(BASE);
+        let old = base.join("lampos-hermes");
+        fs::create_dir_all(old.join("bin")).unwrap();
+        fs::write(old.join("pkg"), b"tool").unwrap();
+        symlink("/var/lib/lampos-hermes/pkg", old.join("bin/tool")).unwrap();
+        fs::create_dir_all(base.join("private/lampapp-demo")).unwrap();
+        symlink("private/lampapp-demo", base.join("lampapp-demo")).unwrap();
+        prepare(&root, 17, 0).unwrap();
+        assert!(!base.join("lampapp-demo").is_symlink());
+        assert!(base.join("pai-hermes/bin/tool").is_file());
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        symlink("private/paiapp-demo", base.join("paiapp-demo")).unwrap();
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        assert_eq!(
+            fs::read_link(old.join("bin/tool")).unwrap(),
+            Path::new("/var/lib/lampos-hermes/pkg")
+        );
+        assert!(base.join("lampapp-demo").is_dir());
+        assert!(!base.join("paiapp-demo").is_symlink());
+    }
+
+    #[test]
+    fn deleted_app_requires_both_aliases_absent_at_plan_and_replay() {
+        use std::os::unix::fs::symlink;
+        let (_tmp, root) = image();
+        let base = root.join(BASE);
+        let old = base.join("private/lampapp-demo");
+        let new = base.join("private/paiapp-demo");
+        fs::create_dir_all(&old).unwrap();
+        symlink("private/lampapp-demo", base.join("lampapp-demo")).unwrap();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        fs::remove_dir(&new).unwrap();
+        for replay in [false, true] {
+            for name in ["paiapp-demo", "lampapp-demo"] {
+                let link = base.join(name);
+                symlink(format!("private/{name}"), &link).unwrap();
+                assert!(reverse::run(&root, 17, false, |_| Ok(())).is_err());
+                assert!(link.is_symlink());
+                assert!(!old.exists() && !new.exists());
+                let j = Journal::load(&root, 17).unwrap();
+                assert_eq!(
+                    j.phase,
+                    if replay {
+                        Phase::Restoring
+                    } else {
+                        Phase::Committed
+                    }
+                );
+                fs::remove_file(link).unwrap();
+            }
+            reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        }
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        assert!(!old.exists() && !new.exists());
+        assert!(!base.join("lampapp-demo").is_symlink() && !base.join("paiapp-demo").is_symlink());
+    }
+
+    #[test]
+    fn rejects_mounts_inside_or_across_a_pair() {
+        let left = Path::new("/a/store");
+        let right = Path::new("/b/store");
+        for path in ["/a", "/b/store", "/a/store/sub"] {
+            assert!(!same_mount(&[path.into()], left, right));
+        }
+        assert!(same_mount(&["/".into(), "/a/sibling".into()], left, right));
+    }
+}

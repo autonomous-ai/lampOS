@@ -155,7 +155,12 @@ nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
-Trước khi ghi biên nhận mới, trình cập nhật kiểm tra số byte và inode còn trống cho hai bản sao của từng tệp và thư mục, kể cả thư mục rỗng. Bốn inode bổ sung dành cho vùng tạm và việc thay biên nhận. Bản sao gồm các hành động và thư mục khóa của Keeper, kết quả tự kiểm tra tại nhà máy và hiệu chuẩn loa. Phải dừng các tiến trình ghi vì sao chép tệp khóa không chuyển được khóa của nhân hệ điều hành. Nếu có `/var/lib/lampOS/settings` chưa phân loại, quá trình đổi tên vẫn bị chặn.
+Tác vụ mới dùng nhật ký phiên bản 2. Trình cập nhật kiểm tra chỗ trống
+cho hai lần ghi biên nhận 4 MiB, bốn inode và phần dự phòng yêu cầu.
+Di chuyển trên cùng điểm gắn kết giữ nguyên inode, kể cả hành động và
+khóa của Keeper, kết quả tự kiểm tra và hiệu chuẩn loa. Cấu hình chưa
+phân loại vẫn chặn chuyển đổi. Chỉ phiên bản 1 xử lý bản sao cũ và dọn
+các bản sao đó khi đặt lại.
 
 Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
 `/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm
@@ -192,25 +197,36 @@ khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm
 
 Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
 danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
-dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước
-bản sao đầu tiên. Khi đã bắt đầu sao chép, phải hoàn tất hoặc hoàn tác giao
+dịch vụ và chỉ di chuyển khi đã xác nhận tất cả đều dừng. Có thể hủy trước
+lần di chuyển đầu tiên. Khi đã bắt đầu di chuyển, phải hoàn tất hoặc hoàn tác giao
 dịch trước khi gỡ chặn. Trình cập nhật và trình dự phòng vẫn hoạt động.
 
 Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
 riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm tra
 cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và
-`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ sao
-chép dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
+`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ di
+chuyển dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
 Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
-bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
-hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
+bước chuẩn bị.
 
-Tệp riêng `rename-data.json` lưu định danh nguồn, khóa giao dịch, mã băm có
-khóa và kết quả so sánh từng người. Thư mục tạm tách bản sao chưa hoàn chỉnh
-khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ được rút đúng những
-bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
-không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
-khôi phục sau khi xác nhận là hai yêu cầu riêng.
+Trước lần đổi tên đầu tiên, trình cập nhật lưu kế hoạch Moving trong
+`rename-data.json`, gồm các kho vắng mặt, định danh thư mục cha, thiết bị
+và inode nguồn, mã băm có khóa và bằng chứng từng người. Mỗi lần đổi tên
+đều từ chối ghi đè và đồng bộ cả hai thư mục cha. Khi phục hồi, mỗi kho
+phải có đúng một tên khớp. Kho vắng mặt phải thiếu cả hai tên. Nếu không
+rõ, tác vụ dừng. Với ứng dụng đã xóa, cả hai tên liên kết công khai đều
+phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi. Tác vụ lưu Switch với quyền sở hữu tệp tạm, xác nhận
+dữ liệu, cài kỹ năng, lưu Switch đã bỏ quyền rồi lưu trạng thái trước khi
+cho phép ghi.
+
+Khi hoàn tác, tác vụ dừng ghi, kiểm tra nhóm dịch vụ và ghi lại quyền
+sở hữu nếu cần trước khi khôi phục kỹ năng. Kế hoạch Restoring mới ghi
+nhận thay đổi, kho mới và kho đã xóa. Sau đó khi chạy lại sẽ bỏ qua bước
+khôi phục kỹ năng. Thư mục cha còn thiếu được tạo tạm và ghi định danh
+trước khi đưa vào dùng. Withdrawing đưa các kho hiện tại về tên cũ.
+Hệ thống kiểm tra khả năng đọc của bản cũ trước khi gỡ chặn. Cuối cùng
+tác vụ xóa khóa, bằng chứng và chỉ xóa thư mục tạm rỗng. Khi đặt lại,
+phiên bản 2 để trình thiết lập xử lý kho đang dùng.
 
 ## Cập nhật theo từng đợt có chữ ký
 
@@ -276,6 +292,20 @@ bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường
 Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
 `PAI_SKILL_DEFAULT_AGENT`.
 
+Khi các tiến trình ghi đã dừng, trình cập nhật đổi đích của liên kết
+`/usr/local/bin/harness` từ `/var/lib/lampos-tasks/.local/bin/harness` sang
+`/var/lib/pai-tasks/.local/bin/harness`. Nếu thiếu liên kết thì không tạo mới.
+Đích khác hoặc tệp không mong đợi sẽ chặn chuyển đổi. Biên nhận riêng của
+tác vụ lưu tập lệnh gốc (tối đa 64 KiB). Sau khi xác minh việc di chuyển,
+trình cập nhật đổi đường dẫn tuyệt đối trước khi khởi động Tasks. Ngay cả
+lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn tác, trình
+cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
+về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
+Tập lệnh đã xóa sẽ không được tạo lại.
+Tác vụ dành riêng tên `.pai-migration-launcher` cạnh tập lệnh. Trước khi
+chốt dữ liệu chuyển về, tác vụ chỉ dọn tệp ghi dở hoặc đã ghi xong sau khi
+kiểm tra nội dung. Tệp `.harness.lampos-pin` của trình cài vẫn được giữ.
+
 Với `pai-controls.service`, trình cập nhật kiểm tra
 `/etc/pai/controls/controls-pins.json` cùng `pai-voice.service`,
 `pai-expression.service` và `pai-body.service`. Các biến tương ứng là
@@ -315,6 +345,228 @@ Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đ�
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
 chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
+
+Các lệnh chuyển đổi của trình cập nhật đã xác nhận dùng cú pháp sau.
+
+```text
+lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate-back --release-sha256 HEX
+lamp-update migration-health
+```
+
+Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệnh
+`/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
+Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
+giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
+thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Giấy phép phát hành
+ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
+
+Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
+`lamp-update.service`, dùng cùng tệp thực thi và tham số nhưng thay
+`migration-check` bằng `migrate`. Tác vụ lấy lại khóa và kiểm tra giấy phép
+có chữ ký trước khi chuẩn bị, trước khi dừng các tiến trình ghi và trước
+khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, lưu cấu
+hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, di
+chuyển các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
+hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
+quyền gắn kết.
+
+Lần chuyển đầu tiên cần đủ 22 tệp mô hình và thông báo trong danh mục
+đã ký (244.495.855 byte). Sau khi tải chương trình và trước khi dừng dịch
+vụ, tác vụ kiểm tra dung lượng trống trên phân vùng `/opt/pai` cho các
+chương trình chính và phụ, mô hình và phần dự phòng đã cấu hình. Tác vụ
+đối chiếu kích thước cùng SHA-256 đã ký trong khi
+sao chép từng tệp từ `/opt/lampOS`. Liên kết nguồn duy nhất được chấp nhận
+là `current` của Voice trỏ đến phiên bản đã duyệt trên 21233 hoặc 21434.
+Tác vụ mở trực tiếp thư mục đó. Ba tệp nằm cạnh chương trình Voice mới
+trong thư mục mang tên mã băm. 19 tệp còn lại giữ đường dẫn tương ứng
+dưới `/opt/pai`. Quyền của các tệp là 0644.
+
+Mỗi phần được đưa vào sử dụng cùng các mô hình của nó và dùng chung một
+danh mục inode. Tác vụ kiểm tra các tệp trước khi đặt vào vị trí chính thức
+và kiểm tra lại trước khi khởi động. Mã băm mô hình được ghi cùng các thiết
+lập đã cài. Nếu thiếu tệp hoặc nguồn đã đổi, tác vụ dừng chuẩn bị. Khi
+hoàn tác, tác vụ kiểm tra định danh trước khi thu hồi bản mới, giữ nguyên
+mô hình cũ và liên kết Voice. Bước này không tải mô hình qua mạng.
+
+Tác vụ kiểm tra kích thước và mã băm của gói kỹ năng sản phẩm đã ký.
+Khi vẫn chặn ghi, tác vụ đối chiếu từng tệp trong kho đã di chuyển
+với biên nhận tại `/var/lib/lampOS/skills`. Nếu tệp đã bị sửa gây xung
+đột hoặc tệp có biên nhận đã bị xóa, tác vụ dừng chuyển đổi. Tác vụ lưu
+dữ liệu hoàn tác, cài các tệp đã ký rồi kiểm tra từng tệp và mã băm mới
+tại `/var/lib/pai/skills` trước khi lưu trạng thái và cho phép ghi lại.
+Trước khi chốt danh sách kho hiện tại, tác vụ chỉ hoàn tác các tệp
+vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa sau đó.
+Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
+tiến trình khác.
+
+Khóa công khai của Store tại `/var/lib/pai/skills/store-key.pub` là một
+thiết lập được ký riêng. Sau khi xác nhận di chuyển, tác vụ ghi khóa còn
+thiếu với quyền `0644` hoặc thay khóa khớp với biên nhận cũ. Khóa trùng
+khớp giữ nguyên inode. Biên nhận thiết lập mới lưu mã băm đã ký. Trước khi
+chốt dữ liệu chuyển về, tác vụ chỉ xóa khóa vừa cài hoặc khôi phục khóa
+trước đó nếu tệp vẫn khớp với nội dung tác vụ đã ghi.
+
+Trên ảnh hệ thống Orange Pi gốc, chỉ `/usr`, `/usr/local`, `/usr/local/bin`
+và `/opt` được phép có quyền ghi theo nhóm khi kiểm tra thư mục cha.
+Trình cập nhật yêu cầu đúng chế độ `0775`, UID và GID bằng 0, không có ACL
+truy cập hay ACL mặc định, nguồn tài khoản cục bộ (có thể kèm systemd trên
+đèn đang chạy) và chỉ root thuộc nhóm 0. Trình cập nhật đối chiếu inode
+của thư mục đã mở với inode đã ghi nhận. Quy tắc này áp dụng cho đường
+dẫn khởi chạy, bước chuẩn bị chương trình và hoàn tác. Khi chuẩn bị và cập
+nhật SDK, tác vụ cũng kiểm tra `/usr` và `/usr/local` theo quy tắc này.
+Cả `/usr/local/lib` và `/usr/local/lib/pai` đều không được cho phép nhóm
+hay người khác ghi. Quyền truy cập
+của ảnh hệ thống được giữ nguyên.
+
+Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và
+`lamp-health.service` phải đang chạy, còn `pai.target` phải đang dừng.
+Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các tiến trình ghi,
+để tránh khởi động sản phẩm đang dừng hoặc chuyển đổi khi không thể phát
+báo cáo sức khỏe mới.
+
+Khi xét điều kiện chuyển đổi, tác vụ kiểm tra đường dẫn chạy của cả hai
+cấu hình mà không sửa chúng. Tác vụ kiểm tra lại sau bước chuẩn bị và
+trước khi dừng sản phẩm cũ. Nếu có mục không tương thích tại
+`/run/lampos-agent/agent.sock`, tác vụ từ chối chuyển đổi ngay cả khi tác
+nhân tùy chọn đang tắt và giữ nguyên nội dung tại đó.
+
+Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
+trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
+2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới
+`/run/pai-agent/agent.sock`. Bước này không sửa kho đã niêm phong hay
+thiết lập của người dùng. Khi hoàn tác, kể cả khi cách ly kho, tác vụ
+khôi phục tài khoản rồi tạo lại các thư mục chạy cũ và gỡ hai liên kết
+khớp trước khi khởi động lại dịch vụ cũ. Nếu kiểm tra thất bại, rào chắn
+ghi vẫn còn hiệu lực.
+
+Khi hoàn tác, sau khi dừng các tiến trình ghi và nguồn kích hoạt, tác vụ
+xóa trạng thái lỗi systemd theo đúng tên từng unit mới đã cài trước khi
+gỡ tệp. Tác vụ kiểm tra lại từng unit vừa đặt lại đã ngừng hoạt động và
+không còn tiến trình chính. Trạng thái lỗi của các unit cũ vẫn được giữ.
+
+Ở cả hai chiều, tác vụ giữ các liên kết kích hoạt và khởi động các unit
+đã bật, các phụ thuộc trực tiếp và gián tiếp qua `Wants=` và các unit đang
+chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
+với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
+và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
+
+Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra hệ thống
+đang chạy, tác vụ chỉ chấp nhận cấu hình này cho `pai-voice.service` tại
+`/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` nếu nội dung
+khớp từng byte với bản 21233 và 21434. Tệp bị sửa hoặc liên kết tượng trưng
+đều bị từ chối. Khi chuyển đổi, tác vụ giữ nguyên tệp này trên máy.
+
+Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các unit đã
+hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
+trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi đổi tên bus.
+Báo cáo `robot/health` phải còn mới và được phát sau khi chặn ghi. Trong
+hai phút, mỗi thành phần và unit sản phẩm vốn tốt phải vượt qua kiểm tra
+lần nữa, kể cả dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của
+các cổng đã chạy. Nếu có suy giảm, tác vụ hoàn tác. Các thành phần đã
+thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
+chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
+chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
+nhất. Kết quả OK trong báo cáo mới vẫn hợp lệ sau năm giây.
+
+Trình cập nhật và tiến trình Health mới cùng dùng đồng hồ đơn điệu của
+hệ thống để ghi mốc chuyển đổi và thời điểm trong tiêu đề `robot/health`.
+Báo cáo đầu tiên và các báo cáo sau phải mới hơn mốc đó, còn hạn và
+không muộn hơn thời điểm kiểm tra.
+
+Trình cập nhật cố định giữ `lampos-parts.slice` và nhóm cha `lampos.slice`
+hoạt động. Mỗi lần kiểm tra sức khỏe, tác vụ đọc cây cgroup v2 cũ. Chỉ PID
+của trình cập nhật đã xác minh khi kiểm tra điểm gắn kết được phép còn lại,
+trong nhóm dịch vụ riêng. Nhóm giọng nói đang hoạt động nhưng rỗng vẫn hợp
+lệ. Tiến trình khác, dữ liệu nhóm không đọc được hoặc dịch vụ hay bộ kích
+hoạt của sản phẩm cũ còn chạy đều chặn việc chấp nhận bản mới.
+
+Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
+biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
+systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi
+động lại tiến trình bảo vệ khi hết chỗ. Phần dự trữ vẫn còn nếu tác vụ bị
+gián đoạn. Khi thành công, tác vụ đổi tên biên nhận đang hoạt động và đồng
+bộ thư mục trước khi giải phóng phần dự trữ. Nếu gián đoạn lúc dọn dẹp,
+khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp nếu có biên nhận
+kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ngược quyết định
+giữ bản mới. Khi hoàn tác lỗi, tác vụ giải phóng phần dự trữ
+trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
+
+Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng ghi nhật ký trước
+khi dừng sản phẩm và kiểm tra lại khi đã chặn ghi. Nếu hoàn tác lỗi sau
+khi xác nhận chuyển đổi, tác vụ lưu quyết định cách ly, khôi phục nhóm dịch
+vụ và tài khoản cũ đã kiểm tra, rồi đối chiếu từng kho với cả hai đường dẫn và
+biên nhận. Kho chưa xác minh vẫn nằm trên đĩa. Điều kiện systemd lâu dài
+chặn chương trình liên quan và giới hạn gắn kết che cả hai đường dẫn khỏi
+các dịch vụ khác. Bộ nhớ và nhận diện dùng chung bằng chứng từng người.
+Khi chặn nhận diện, giọng nói chạy ở chế độ phòng riêng, không dùng mẫu
+giọng chủ nhân. Nếu kho phiên thoại bị chặn, phiên dùng vùng lưu tạm.
+Cấu hình nhà cung cấp giọng nói hoặc hiệu chuẩn thân máy chưa xác minh
+sẽ chặn khởi động.
+
+Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. Tác vụ xác
+nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
+Trong trường hợp đặc biệt này, tác vụ khởi động cả giọng nói, biểu cảm và
+thân máy cũ dù trước đó đang dừng. Trước khi ghi biên nhận tạm giữ, tác vụ
+kiểm tra các tiến trình đang chạy và hai bản tin `light/state` còn hạn từ
+cùng nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
+mỗi 250 ms trong tối đa 20 giây. Đèn tắt vẫn hợp lệ. Phép kiểm tra không
+gửi lệnh cho vòng đèn. Nếu dọn dẹp chưa xong, sản phẩm cũ đã xác minh
+cũng có thể tiếp tục chạy.
+Cả hai trường hợp đều là lỗi. Biên nhận riêng
+`/var/lib/lampos-update/migration-held.json` chặn chuyển đổi và bảo trì
+thông thường, không tự hoàn tác lại. Lệnh `lamp-update migration-health`
+thoát với mã 1 và in JSON gồm `status` là `held`, `held_units`,
+`automatic_retry` là false và mô tả lỗi `failure` không chứa dữ liệu riêng.
+Không công bố toàn bộ biên nhận. Nếu chưa xác nhận khởi động an toàn,
+biên nhận đang hoạt động vẫn được giữ để khôi phục.
+
+Trước khi di chuyển dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Tác vụ cũng ghi lại các thư mục cấu hình bổ sung và kích hoạt systemd còn thiếu của cả hai thế hệ. Sau khi gỡ các điều kiện tạm thời và liên kết kích hoạt, tác vụ khôi phục kiểm tra lại cùng danh sách đơn vị và chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
+
+Khi còn `migration-active.json`, hệ thống tạm dừng bảo trì thông thường.
+Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi chờ giữa các vòng, trình cập nhật kiểm tra tác vụ bị gián đoạn
+mỗi hai giây. Nếu khóa đang bận thì không tính là một lần thử. Dịch vụ
+yêu cầu khôi phục ngoại tuyến tối đa ba lần trong mỗi phiên chạy,
+mỗi lần cách nhau ít nhất 30 giây.
+Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
+`migrate-back --release-sha256 HEX`. Trước khi thu hồi dữ liệu, kể cả khi thử lại, tác vụ kiểm tra tiến trình hiện tại của dịch vụ cập nhật đang giữ khóa và chưa chạy bảo trì thông thường. Nếu tác vụ dừng trước khi khởi động lại dịch vụ, dịch vụ phát hiện biên nhận giữa các vòng và tự chạy lại để vào chế độ khôi phục. Lệnh kiểm tra lại bản ghi đã ký
+ngoại tuyến. Không xóa biên nhận để thử lại.
+
+Sau khi chuyển, nếu kiểm tra sức khỏe thất bại hoặc có lệnh hoàn tác hợp lệ,
+tác vụ dừng cả hai nhóm dịch vụ trước khi đọc dữ liệu. Với nhật ký v2,
+tác vụ lập lại danh mục khi đã chặn ghi, kể cả kho mới và thư mục rỗng.
+Tác vụ di chuyển từng kho hiện tại về tên cũ mà không ghi đè, rồi kiểm tra
+dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên kết công khai
+tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
+và mã kiểm tra phải khớp.
+
+Chỉ nhật ký v1 dùng bản sao tạm cho dữ liệu đã đổi. Tác vụ chuyển các kho
+dự phòng sang một bên, đặt bản sao dưới tên cũ rồi đối chiếu hai danh mục.
+Nếu gián đoạn, tác vụ sao chép lại từ nguồn đã xác minh.
+Kho mới có thể cần thư mục cha bên tên cũ. Tác vụ ghi
+định danh thư mục còn thiếu vào nhật ký rồi đặt thư mục cha trước với
+quyền 0755 (0700 cho `/var/lib/lampos-setup`). Khi thử lại, tác vụ kiểm
+tra định danh và quyền, giữ nguyên quyền của thư mục có sẵn.
+Nếu không đọc được cơ sở dữ liệu, thiếu chỗ hoặc nguồn
+thay đổi khi thử lại, tác vụ vẫn chặn ghi vào kho bị ảnh hưởng và không dùng bản dự phòng chưa
+xác minh. Bài kiểm tra ngoại tuyến vẫn đòi hỏi khớp biên nhận ban đầu.
+
+Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
+trình cập nhật mới hơn có chữ ký. Khi hồ sơ cũ thiếu số thứ tự, bản phát
+hành có chữ ký phải khớp với trình cập nhật đang chạy và liên kết hiện tại.
+Nếu mã trình cập nhật không đổi, bản mới có chữ ký tăng số thứ tự mà
+không cần khởi động lại. Nó lưu số thứ tự đã xác nhận trong
+`self-confirmed-sequence` cạnh biên nhận tự cập nhật. Biên nhận sản phẩm,
+các unit, trình khởi chạy và hồ sơ cài đặt tác nhân vẫn giữ nguyên. Dịch vụ
+bỏ qua việc bảo trì khi khởi động và chạy nền, kể cả Harness. Các lệnh
+chạy một lần cho sản phẩm cũng phải chờ. Bộ hẹn giờ khôi phục vẫn hoạt
+động. Chỉ tác vụ chuyển đổi riêng mới được đổi sản phẩm lần đầu.
+
+Ảnh máy phát triển độc lập có thể dùng trình cập nhật được quản lý và
+ghim `lamp-voice` tại `/opt/lampOS/releases/<hash>/`. Bố cục này không có
+target sản phẩm, liên kết target cũ hoặc slice cũ. Máy sản phẩm chạy
+giọng nói qua liên kết vẫn phải chờ chuyển đổi nếu thiếu target.
 
 Nếu còn biên nhận chưa hoàn tất hoặc dấu chặn chuyển đổi, vòng cập nhật
 thông thường dừng trước khi thay trình ghi. Lần đổi tên đầu tiên không
@@ -516,3 +768,29 @@ khi đang chờ lần kích hoạt đầu tiên đều được coi là bình th
 hợp chờ yêu cầu tệp cấu hình khớp từng byte, bộ hẹn giờ đã nạp và đang
 chờ, chưa khởi động lại, cả thời điểm xét điều kiện và thời điểm chạy
 đều bằng không. Điều kiện đã được xét mà không đạt vẫn chặn phép so sánh.
+
+### Kiểm tra khi di chuyển dữ liệu (#10966)
+
+Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
+nằm trong thư mục Hermes cũ và trỏ vào đó. Đổi chúng thành liên kết tương
+đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
+dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Khi thử lại, kiểm tra
+liên kết tạm trước khi dùng. Đối chiếu cây thư mục và dữ liệu từng người
+với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chương trình cũ
+đọc, kiểm tra ở chế độ chỉ đọc định dạng bộ nhớ, danh sách khuôn mặt và
+dữ liệu lịch và tác vụ trực tiếp từ các byte đã lưu. Kiểm tra các trường
+bắt buộc, mã định danh, bộ đếm, thông tin ghi tác vụ và phiên bản lược đồ.
+Từ chối trường trạng thái đã biết bị lặp, cho phép các mục và biên nhận
+thử lại chưa biết. Dịch vụ kiểm tra ý nghĩa từng mục. Bước này không khởi
+động dịch vụ hay sửa dữ liệu.
+
+Chạy `python3 os/tools/return-readers/check.py` từ gốc kho mã khi đã có
+hai bản mã 21233 và 21434 cùng các phụ thuộc Cargo trong bộ nhớ đệm.
+Bài kiểm tra biên dịch trình đọc của từng bản trong thư mục làm việc tạm,
+thử cùng các mẫu hợp lệ và lỗi dùng trong kiểm thử bước kiểm tra dữ liệu,
+rồi tạo hai người giả lập, di chuyển dữ liệu, quên một người và thêm một ký
+ức cho người còn lại. Chương trình hiện tại cũng tạo lời nhắc và chuẩn bị
+một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài kiểm tra đối
+chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
+Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
+kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
