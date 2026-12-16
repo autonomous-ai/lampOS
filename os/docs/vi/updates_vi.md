@@ -84,6 +84,11 @@ người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết 
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
 
+Khi phục hồi, `private_stores::valid_pair` chỉ chấp nhận các cặp đường dẫn
+tương đối khớp chính xác với danh sách hoặc cùng tên ứng dụng trong vùng
+riêng. Hai cây thư mục có thể chưa tồn tại. Phải kiểm tra riêng hệ thống
+tệp trước khi đọc hoặc đưa dữ liệu vào sử dụng.
+
 Sau khi dừng các tiến trình ghi, `private_stores::Plan::inspect` tạo mã kiểm
 tra cho các vùng dữ liệu riêng và đếm lời nhắc, lịch sử đã đọc và mục quá
 hạn theo từng người. Các mục chưa gán được giữ riêng. Bên gọi dự trù dung

@@ -94,6 +94,27 @@ fn root_ok(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Same byte grammar as skills::app_package::app_name_ok.
+fn app_name(suffix: &[u8]) -> bool {
+    (1..=24).contains(&suffix.len())
+        && suffix[0].is_ascii_lowercase()
+        && suffix
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+const OLD_APP: &str = "var/lib/private/lampapp-";
+const NEW_APP: &str = "var/lib/private/paiapp-";
+
+/// Check an untrusted journal pair even when one side is only partly staged.
+/// Exact relative strings only. The copier still validates the actual inodes.
+pub fn valid_pair(old: &str, new: &str) -> bool {
+    STORES.contains(&(old, new))
+        || old.strip_prefix(OLD_APP).is_some_and(|name| {
+            app_name(name.as_bytes()) && new.strip_prefix(NEW_APP) == Some(name)
+        })
+}
+
 // DynamicUser exposes a public symlink. Only copy the real private state.
 // The service manager recreates the public alias after the switch.
 fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, String> {
@@ -110,21 +131,11 @@ fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, Strin
             let Some(suffix) = name.as_encoded_bytes().strip_prefix(prefix.as_bytes()) else {
                 continue;
             };
-            // Same grammar as skills::app_package::app_name_ok.
-            if !(1..=24).contains(&suffix.len())
-                || !suffix[0].is_ascii_lowercase()
-                || !suffix
-                    .iter()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
-                || !entry.file_type().map_err(|_| BAD)?.is_dir()
-            {
+            if !app_name(suffix) || !entry.file_type().map_err(|_| BAD)?.is_dir() {
                 return Err(BAD.into());
             }
             let name = std::str::from_utf8(suffix).map_err(|_| BAD)?;
-            pairs.push((
-                format!("var/lib/private/lampapp-{name}"),
-                format!("var/lib/private/paiapp-{name}"),
-            ));
+            pairs.push((format!("{OLD_APP}{name}"), format!("{NEW_APP}{name}")));
         }
     }
     Ok(pairs)
@@ -282,6 +293,53 @@ mod tests {
     }
 
     #[test]
+    fn recovery_requires_exact_relative_pairs_even_before_copying() {
+        for &(old, new) in STORES {
+            assert!(valid_pair(old, new));
+            assert!(!valid_pair(new, old));
+            assert!(!valid_pair(&format!("/{old}"), new));
+            assert!(!valid_pair(old, &format!("{new}/.")));
+        }
+        for (old, new) in [
+            ("var/lib/lampos-memory", "var/lib/pai-eyes"),
+            ("var/lib/lampos-update", "var/lib/pai-update"),
+            ("var/lib/lampos-setup", "var/lib/pai-setup"),
+            (
+                "etc/lampOS/setup/auto-update-off",
+                "etc/pai/setup/auto-update-off",
+            ),
+            ("var/lib/lampapp-x", "var/lib/paiapp-x"),
+            ("var/lib/private/lampapp-x", "var/lib/private/paiapp-y"),
+        ] {
+            assert!(!valid_pair(old, new));
+        }
+        for name in ["a", "a-2", "abcdefghijklmnopqrstuvwx"] {
+            assert!(valid_pair(
+                &format!("{OLD_APP}{name}"),
+                &format!("{NEW_APP}{name}")
+            ));
+        }
+        for name in [
+            "",
+            "-a",
+            "1a",
+            "A",
+            "a_b",
+            "a/../b",
+            "a/",
+            "a\\b",
+            "a\0b",
+            "é",
+            "abcdefghijklmnopqrstuvwxy",
+        ] {
+            assert!(!valid_pair(
+                &format!("{OLD_APP}{name}"),
+                &format!("{NEW_APP}{name}")
+            ));
+        }
+    }
+
+    #[test]
     fn every_root_round_trips_once_without_updater_or_public_aliases() {
         let (_tmp, old, new) = roots();
         for &(from, to) in STORES {
@@ -308,6 +366,7 @@ mod tests {
         symlink("private/lampapp-clock", old.join("var/lib/lampapp-clock")).unwrap();
         let plan = Plan::inspect(&old, KEY).unwrap();
         assert_eq!(plan.paths().count(), STORES.len() + 1);
+        assert!(plan.paths().all(|(a, b)| valid_pair(a, b)));
         assert!(plan.bytes() > 0);
         prepare(&plan, &new);
         plan.duplicate(&old, &new, KEY).unwrap();
