@@ -1368,17 +1368,17 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
 /// #10676: adding Gemini CLI leaves Codex's and Claude Code's namespace
 /// scripts byte for byte as on main before it, under every `Shown`:
 /// SHA-256 of the eight texts joined, as computed on origin/main at
-/// b3fba17341.
+/// 64f4a6417b.
 #[test]
 fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
     for (engine, sha) in [
         (
             &codex_install::ENGINE,
-            "66fc6ccaf011bb28e9d97df6078cc131e22bd4ff581b34653c072788f2921857",
+            "b2314cf4563d01038dfb69cf9626d8e11a6a73e4efde482577dc32f51f8c94aa",
         ),
         (
             &claude_install::ENGINE,
-            "e3ddd0bb18c930c89879be9f584b3c16866f73308a91f1ccd661b12da918e653",
+            "0b20e7a7b71d983a3a554985f197b069b0d68ae2500910846f6912c8c9deb6dc",
         ),
     ] {
         let mut all = String::new();
