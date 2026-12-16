@@ -51,6 +51,7 @@ pub mod first_stand;
 pub mod gaze;
 pub mod gesture;
 pub mod idle;
+pub mod lead;
 pub mod lease;
 pub mod moves;
 #[cfg(any(unix, test))]

@@ -654,11 +654,40 @@ fn left(clip: &Clip) -> usize {
 
 /// A checked move as a clip that lasts as long as the body.
 fn keep(file: Move) -> &'static Clip {
-    Box::leak(Box::new(Clip {
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
         step_ms: file.step_ms,
         frames: Box::leak(file.frames.into_boxed_slice()),
-    }))
+    }));
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(clip.frames.as_ptr() as usize);
+    clip
+}
+
+/// The frames of every move kept (by their address): what tells a move a skill or a computer sent from a clip the body has built in.
+fn kept() -> &'static std::sync::Mutex<std::collections::HashSet<usize>> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<usize>>> =
+        std::sync::OnceLock::new();
+    KEPT.get_or_init(Default::default)
+}
+
+/// Marks `clip` as a move, for a test that builds its own.
+#[cfg(test)]
+pub fn kept_for_test(clip: &'static Clip) {
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(clip.frames.as_ptr() as usize);
+}
+
+/// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.
+pub fn is_move(clip: &Clip) -> bool {
+    kept()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(&(clip.frames.as_ptr() as usize))
 }
 
 #[cfg(test)]
