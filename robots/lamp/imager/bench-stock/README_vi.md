@@ -9,6 +9,10 @@ thật, bản đã tạo dữ liệu mẫu hoặc khóa ký bí mật.
    mục đầu ra mới. RELEASE chứa `lampos-manifest.json`, `lamp-update`
    và `lamp-product-skills` của bản phát hành tương ứng. Chương trình
    dùng khóa công khai trong kho mã để kiểm tra chữ ký.
+   Python trên máy chủ cần SQLite từ 3.42 với FTS5 để tạo hai tệp
+   memory-days.sqlite3 và people.json từ dữ liệu giả lập. Bookworm
+   kiểm tra stock.sha256 và sao chép hai tệp này mà không chạy lệnh
+   secure-delete của FTS5 bằng SQLite cũ của hệ thống.
 2. Trong máy ảo dựng ảnh có lọc mạng, gắn NEW chỉ đọc vào /media/seed
    và nối bản sao phân vùng đã mở rộng, chưa gắn, vào /dev/vdc.
    Chạy `bash /media/seed/install.sh`. Bộ cài tải dữ liệu qua các URL

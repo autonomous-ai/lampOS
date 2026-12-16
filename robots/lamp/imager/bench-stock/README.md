@@ -8,6 +8,10 @@ a previously seeded root or a private signing key.
    folder. Repeat with 21233 and a new output directory. RELEASE needs
    `lampos-manifest.json`, `lamp-update` and `lamp-product-skills` from
    the matching public release. The verifier uses the repository public key.
+   Use a host Python with SQLite 3.42 or newer and FTS5. It builds
+   memory-days.sqlite3 and people.json from synthetic data. Bookworm
+   verifies stock.sha256 and copies both files without executing the
+   newer FTS5 secure-delete directive in its system SQLite.
 2. In the network-filtered builder mount NEW read-only at /media/seed
    and attach the expanded unmounted partition clone as /dev/vdc.
    Run `bash /media/seed/install.sh`. Stock install uses the signed

@@ -6,7 +6,7 @@ from pathlib import Path
 import platform
 import pwd
 import socket
-import sqlite3
+import shutil
 import subprocess
 import sys
 import time
@@ -38,35 +38,20 @@ def skills(root, bundle, state, prefix):
     print("skill files and receipts", len(seen))
 
 
-def seed(lib, schema):
+def seed(lib, source):
     memory, eyes = lib / "lampos-memory", lib / "lampos-eyes"
     for folder in (memory, eyes):
         require(not folder.is_symlink() and (not folder.exists() or not any(folder.iterdir())),
                 "expected empty synthetic stores")
     for folder in (memory, eyes):
         folder.mkdir(mode=0o700, exist_ok=True)
-    people = [f"p-{i:016x}" for i in range(1, 5)] + ["everyone"]
-    db = sqlite3.connect(memory / "memory-days.sqlite3")
-    try:
-        db.executescript(schema)
-        db.executescript("PRAGMA user_version=1; INSERT INTO settings VALUES('import_complete',1);")
-        now = int(time.time() * 1000)
-        for i, person in enumerate(people):
-            db.execute("INSERT INTO people(person,next_id) VALUES(?,?)", (person, 1 if i == 2 else 2))
-            if i == 2:
-                continue
-            text = f"synthetic marker {i}"
-            row = db.execute(
-                "INSERT INTO entries(person,id,kind,at_unix_ms,day,text,used_unix_ms) "
-                "VALUES(?,1,'kept',?,date('now'),?,?)", (person, now, text, now))
-            db.execute("INSERT INTO search(rowid,body) VALUES(?,?)", (row.lastrowid, text))
-        db.commit()
-    finally:
-        db.close()
-    faces = [dict(name="Test " + name, id=people[i], added_unix_s=now // 1000,
-                  prints=[[float(i == j) for j in range(128)]])
-             for i, name in enumerate(("Alpha", "Beta", "Gamma"))]
-    (eyes / "people.json").write_text(json.dumps(dict(version=1, people=faces)))
+    for folder, name in ((memory, "memory-days.sqlite3"), (eyes, "people.json")):
+        src = source / name
+        dst = folder / name
+        with src.open("rb") as inp, dst.open("xb") as out:
+            shutil.copyfileobj(inp, out)
+        require(hashlib.sha256(dst.read_bytes()).digest() == hashlib.sha256(src.read_bytes()).digest(),
+                "fixture copy differs")
 
 
 def active(unit):
@@ -136,7 +121,7 @@ def main(mode):
                  "lamp-eyes.service", "lamp-update.service"):
         require(not active(unit), f"{unit} must be idle before seeding")
     os.umask(0o077)
-    seed(LIB, (SEED / "days.sql").read_text())
+    seed(LIB, SEED)
     for part, user in (("memory", "lampos-memory"), ("eyes", "lampos")):
         folder = LIB / ("lampos-" + part)
         owner = pwd.getpwnam(user)
