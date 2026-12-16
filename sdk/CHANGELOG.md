@@ -35,6 +35,10 @@ The topic reference and `pai info` give units and meanings for the robot's sense
 The catalogs also include `brain/events` and `tasks/engines`.
 
 - The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
+- Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
+- `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
+- `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
+- `pai hello` with robots on the network says `pai sim` first: they may be someone else's.
 
 ## 0.1.113rc4 · release candidate 4
 
@@ -49,11 +53,6 @@ For one release, existing names and the new names reach the same stream or servi
 MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
 
 The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
-
-- Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
-- `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
-- `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
-- `pai hello` with robots on the network says `pai sim` first: they may be someone else's.
 
 ## 0.1.113rc3 · release candidate 3
 
