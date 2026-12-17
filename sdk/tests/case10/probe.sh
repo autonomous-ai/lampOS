@@ -5,7 +5,7 @@ export NO_PROXY='*' no_proxy='*' PYTHONDONTWRITEBYTECODE=1
 unset ROBOT NODE_OPTIONS NODE_PATH PYTHONOPTIMIZE
 port=${1:-8765}
 status=0
-for v in 3 4; do
+for v in ${VERSIONS:-3 4 6}; do
   PYTHONPATH="$PWD/py$v" python3 -S - "$v" "$port" <<'PY' || status=1
 import sys, pai
 from importlib.metadata import version

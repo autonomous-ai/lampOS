@@ -4,7 +4,7 @@ set -eu
 mkdir "$1"
 cp "$(dirname "$0")/probe.sh" "$1/"
 cd "$1"
-for v in 3 4; do
+for v in ${VERSIONS:-3 4 6}; do
   uv pip install --no-build --python-platform aarch64-unknown-linux-gnu --python-version 3.11 \
     --target "py$v" "physical-ai-sdk==0.1.113rc$v" 'websockets==16.1.1'
   npm install --prefix "js$v" --ignore-scripts --no-audit --no-fund "@autonomous-ai/physical-ai@0.1.113-rc.$v"
