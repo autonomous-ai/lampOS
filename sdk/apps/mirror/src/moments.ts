@@ -214,7 +214,17 @@ export function mountMoments(link: Link) {
     }
   }
 
-  window.addEventListener('mirror:clip-ready', () => render());
+  // Replay keeps its last offer until discarded and finishes a new capture after a short tail,
+  // so readiness counts only when announced after this run ended. A later announcement also
+  // undoes an earlier click that replay could not claim.
+  let readyAt = -Infinity;
+  window.addEventListener('mirror:clip-ready', event => {
+    if ((event as CustomEvent<{ ready?: boolean }>).detail?.ready) {
+      readyAt = performance.now();
+      uncaptured.clear();
+    } else readyAt = -Infinity;
+    render();
+  });
   function renderCard() {
     const m = moment();
     const now = phase();
@@ -223,7 +233,8 @@ export function mountMoments(link: Link) {
     const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
     const missing = mine() && uncaptured.has(stage!.run);
     // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
-    const ready = document.body.dataset.runClip === 'ready' && !missing;
+    const ended = mine() ? runs.get(stage!.run)?.until : undefined;
+    const ready = document.body.dataset.runClip === 'ready' && ended !== undefined && readyAt >= ended && !missing;
     const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name]);
     card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;

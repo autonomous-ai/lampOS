@@ -143,6 +143,12 @@ test('a first-timer reads the card, watches the example, tries a program and see
     { say: 'Show red', status: 'met' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
   await expect(card.locator('.lead')).toHaveText('The example: 2 of 2 ✓ Nice!');
   await expect(card.locator('.actions button').first()).toHaveText('▶ Try my program');
+  // Replay finishes capturing the example and offers it; the learner leaves that clip alone.
+  await page.evaluate(() => {
+    document.body.dataset.runClip = 'ready';
+    window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true } }));
+  });
+  await expect(card.getByRole('button', { name: '🎬 Clip' })).toBeVisible();
 
   // The walkthrough asks the learner to copy the program after a perfect example.
   await card.getByRole('button', { name: 'Starter code' }).click();
@@ -162,7 +168,8 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
-  // Clip waits for replay to finish capturing the run, and its arrival leaves an open code box alone.
+  // Clip waits for replay to finish capturing this run (the example's offer is still up), and its
+  // arrival leaves an open code box alone.
   await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Starter code' }).click();
   await page.evaluate(() => {
@@ -177,6 +184,9 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await card.getByRole('button', { name: '🎬 Clip' }).click();
   await expect(card.locator(':scope > .note')).toHaveText('This run was not captured, so there is no clip of it.');
   await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);
+  // A later announcement for this run brings Clip back.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true } })));
+  await expect(card.getByRole('button', { name: '🎬 Clip' })).toBeVisible();
   await card.getByRole('button', { name: 'Try again' }).click();
   await page.evaluate(() => window.fake.release({ run: 3 }));
   // Picking a finished moment again opens its card rather than the old result.
