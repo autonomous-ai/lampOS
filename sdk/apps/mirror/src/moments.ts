@@ -249,9 +249,18 @@ export function mountMoments(link: Link) {
       }));
       const buttons = mode === 'example'
         ? [button('▶ Try my program', () => start('program'), 'primary'), button('↺ Watch again', () => start('example'))]
-        : [button('↺ Try again', () => start('program'), 'primary'),
+        : [button('↺ Try again', () => start('program'), all ? '' : 'primary'),
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
       if (!missing) buttons.push(button('🎬 Clip', clip));
+      // After a perfect run of their own program, point to the next moment, easiest first.
+      const order = byLevel(scene?.moments ?? []);
+      const next = order[order.findIndex(item => item.name === m.name) + 1];
+      if (mode !== 'example' && all && next) {
+        buttons.push(button(`Next: ${next.title} →`, () => {
+          choice.value = next.name;
+          choice.dispatchEvent(new Event('change'));
+        }, 'primary'));
+      }
       if (m.starter && (mode === 'example' || !all)) buttons.push(button('</> Starter code', () => void copyStarter()));
       // Only a starter that leaves something to fill in has a separate answer to show.
       if (mode !== 'example' && !all && tries() >= 3 && m.answer?.length) {

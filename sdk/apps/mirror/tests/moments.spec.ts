@@ -180,6 +180,11 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await page.evaluate(() => window.fake.stage({ run: 4, moment: 'plain', playing: true, duration_s: 10, goals: [{ say: 'Wave', status: 'pending' }] }));
   await expect(player.getByLabel('Moment', { exact: true })).toHaveValue('plain');
   await expect(player.locator('.live li')).toHaveText(['○ Wave']);
+  // A perfect run of their own program points to the next moment.
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 10, playing: false, goals: [{ say: 'Wave', status: 'met' }] }));
+  await expect(card.locator('.lead')).toHaveText('1 of 1 ✓ Nice!');
+  await card.getByRole('button', { name: 'Next: Build light →' }).click();
+  await expect(card.locator('.lead')).toHaveText('Your robot should:');
   expect(await page.evaluate(() => window.fake.calls)).toEqual([
     { moment: 'build-light', speed: 1, example: true },
     { moment: 'build-light', speed: 1 },
