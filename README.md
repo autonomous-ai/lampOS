@@ -44,7 +44,7 @@ Welcome to the age of agentic robotics.
 
 ## Set up your robot
 
-On Windows, open PowerShell in the cloned repository and run `python -m pip install ./sdk/python` with Python 3.10 or newer.
+On Windows, open PowerShell and run `python -m pip install physical-ai-sdk==0.1.113rc7` with Python 3.10 or newer.
 
 On macOS or Linux, install the CLI:
 
@@ -52,7 +52,7 @@ On macOS or Linux, install the CLI:
 curl -LsSf https://autonomous.ai/pai | sh
 ```
 
-The installer lists nearby robots and stops there. Match the name on your robot’s label, then replace `lamp-1a2b` below. Use a trusted network. Anyone on it can control the robot after setup.
+Then open a new terminal, or run the `export PATH=` line it prints. The installer lists nearby robots and stops there. Match the name on your robot’s label, then replace `lamp-1a2b` below. Use a trusted network. Anyone on it can control the robot after setup.
 
 ```sh
 pai use lamp-1a2b
