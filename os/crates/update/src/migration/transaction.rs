@@ -16,7 +16,7 @@ use std::{
 mod due_reminder;
 #[path = "held_stores.rs"]
 mod held;
-pub(super) use held::{held_graph, held_stores, restore_held_accounts};
+pub(super) use held::{held_graph, held_stores, isolation_required, restore_held_accounts};
 #[path = "move_links.rs"]
 pub mod move_links;
 #[path = "moves.rs"]
