@@ -630,8 +630,12 @@ khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp
 kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ngược quyết định
 giữ bản mới. Nếu hoàn tác lỗi khi còn dưới 256 inode trống hoặc dưới
 48 MiB và vẫn còn phần dự trữ, tác vụ giải phóng phần này rồi thử hoàn tác
-có kiểm tra thêm một lần để ghi xong nhật ký trước khi mở rào chắn. Nếu
-đã hoặc phải cách ly, tác vụ bỏ qua lần thử này và giải phóng phần dự trữ
+có kiểm tra thêm một lần. Khi ở bước Restoring hoặc Withdrawing, tác vụ
+di chuyển phiên bản 2 dùng bản kiểm kê đã lưu và kiểm tra lại các dấu xác
+thực khi vẫn chặn ghi. Tác vụ không lập bản kiểm kê mới. Nếu lần thử này
+thất bại, nhật ký hiện tại quyết định có thể cách ly hay không. Nếu đã lưu
+quyết định cách ly, đang ở bước Committed hoặc có thể cách ly khi hoàn tác
+phiên bản 1, tác vụ bỏ qua lần thử này và giải phóng phần dự trữ
 trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
 
 Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng ghi nhật ký trước

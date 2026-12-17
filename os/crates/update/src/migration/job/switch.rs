@@ -282,12 +282,10 @@ impl Job {
         if super::absent(&record(records, ACTIVE)) {
             return Err(why);
         }
-        let isolate =
-            self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok();
-        let retry = super::reserve::release_failed(records.folder(), self.isolating || isolate)?;
-        // Moving and Reversing cannot enter held recovery. Without replay
-        // the journal stays unfinished and resume_legacy cannot open the
-        // fence. Use the normal verified path once, before recording failure.
+        let skip_retry = self.isolating
+            || (self.phase == Phase::Switch
+                && transaction::isolation_required(root, build.sequence));
+        let retry = super::reserve::release_failed(records.folder(), skip_retry)?;
         let why = if retry {
             match self.reverse(root, build, records, manager) {
                 Ok(()) => return Ok(()),
@@ -298,7 +296,9 @@ impl Job {
             why
         };
         self.failure = Some(why.clone());
-        if isolate {
+        // Replay can advance past Withdrawing before a later write fails.
+        // Only the current journal can authorize isolation.
+        if self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok() {
             // Once isolation starts, a cut must not resume normal store recovery.
             self.isolating = true;
             self.save(records, self.phase)?;
