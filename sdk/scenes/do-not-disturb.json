@@ -24,6 +24,25 @@
         "            if line[\"finished\"] and \"Later\" in line[\"text\"]:",
         "                break"
       ],
+      "starter_js": [
+        "// Do not disturb: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "console.log(\"Ready for Do not disturb\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.includes(\"minute\")) break;   // a visitor asks",
+        "}",
+        "const glow = await robot.light(\"red\", 2);                // busy light",
+        "await robot.call(\"body/mood\", { gesture: \"greeting\" });",
+        "const reply = robot.listen(\"voice/heard\");             // listen first, so the answer isn't missed",
+        "await robot.call(\"voice/say\", { text: \"Deep in focus until three. Can you come back later?\" });",
+        "for await (const line of reply) {",
+        "  if (line.finished && line.text.includes(\"Later\")) break;",
+        "}",
+        "await glow.release();",
+        "robot.close();"
+      ],
       "lasts": 30,
       "story": "You're deep in work. Your robot lets passers-by go and kindly asks a visitor to come back later.",
       "start": {

@@ -46,6 +46,11 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .actions .primary { background: var(--accent); border-color: var(--accent); color: #211809; }
 #moments .actions .primary:hover { background: #ffc56e; }
 #moments .note { margin: 8px 0 0; font-size: 12px; color: #c4bbad; }
+#moments .languages { display: flex; gap: 4px; margin-top: 10px; }
+#moments .languages button {
+  border: 1px solid rgba(255, 255, 255, .18); background: transparent; border-radius: 999px; padding: 3px 11px; font-size: 12px;
+}
+#moments .languages [aria-checked=true] { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .4); }
 #moments .starter pre {
   margin: 10px 0 0; padding: 10px 12px; max-height: 30vh; overflow: auto; border-radius: 10px;
   background: rgba(0, 0, 0, .35); font: 12px/1.45 ui-monospace, monospace; white-space: pre; user-select: all;

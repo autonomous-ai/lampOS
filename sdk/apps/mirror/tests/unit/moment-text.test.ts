@@ -68,6 +68,7 @@ test('every gallery room\'s moment fits the card: a story, at most three goals w
       const where = `${name}: ${moment.name}`;
       assert.ok(moment.story, where);
       assert.ok(Array.isArray(moment.starter) && moment.starter.every((line: unknown) => typeof line === 'string'), where);
+      if (moment.starter_js) assert.ok(moment.starter_js.every((line: unknown) => typeof line === 'string'), where);
       const groups = new Set(moment.goals.map((goal: Rule) => goal.group || goal.say));
       assert.ok(groups.size <= 3, where);
       assert.ok(moment.goals.every((goal: Rule) => goal.hint), where);

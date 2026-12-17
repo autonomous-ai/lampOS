@@ -42,11 +42,17 @@ live results from `sim/stage`:
 | Field | Where | What the player does with it |
 |---|---|---|
 | `story` | moment | The card's one line and the first caption. Falls back to `promise` |
-| `starter` | moment | Starter code, as an array of lines. Scene strings cannot hold newlines or `://` |
+| `starter` | moment | Python starter code, as an array of lines. Scene strings cannot hold newlines or `://`. Print a line starting `Ready` once it listens. It may leave a TODO for the learner |
+| `starter_js` | moment | The same in JavaScript; the card offers Python and JavaScript |
+| `answer`, `answer_js` | moment | The complete program, required when the starter leaves a TODO. After three missed runs the result card offers **💡 Show me the answer** |
 | `example` | moment | Shows **Watch the example** when the simulator has a bundled example for it |
 | `caption` | step | The story caption while playing. Give every `event`, `screen` and `sound` step one |
 | `group` | goal | The plain checklist line. Goals sharing a group tick as one; three groups at most |
 | `hint` | goal | Shown on the result card when this goal misses. Without one, Mirror names the goal's topic and window |
+
+Every starter (or its answer) is run as a test against a real simulator at 2×:
+`PAI_STARTERS=1 python -m pytest sdk/python/tests/test_moment_starters.py` from the
+repository (or `PAI_STARTERS=<room or moment>` for one). JavaScript runs need Node 22.
 
 ## Clip
 

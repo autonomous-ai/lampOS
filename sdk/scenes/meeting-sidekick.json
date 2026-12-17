@@ -28,6 +28,24 @@
         "            if event.get(\"event\") == \"ended\":",
         "                break"
       ],
+      "starter_js": [
+        "// Meeting sidekick: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const until = async (name) => {",
+        "  for await (const event of robot.listen(\"work/calendar\")) if (event.event === name) return;",
+        "};",
+        "console.log(\"Ready for Meeting sidekick\");",
+        "await until(\"starts_soon\");",
+        "const soon = await robot.light(\"orange\", 3);   // soon",
+        "await until(\"started\");",
+        "await soon.release();",
+        "const call = await robot.light(\"red\", 3);      // on the call",
+        "await until(\"ended\");",
+        "await call.release();",
+        "robot.close();"
+      ],
       "start": {
         "work/calendar": {
           "title": "Sprint review",

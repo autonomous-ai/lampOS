@@ -32,6 +32,32 @@
         "                pai.gesture(\"nod\")         # welcome them back",
         "                break"
       ],
+      "starter_js": [
+        "// Focus timer: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "console.log(\"Ready for Focus timer\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.includes(\"focus round\")) break;",
+        "}",
+        "const glow = await robot.light(\"white\", 3);            // a steady light while they work",
+        "const start = (await robot.latest(\"sim/clock\")).s;     // room seconds: the room speeds up",
+        "for await (const clock of robot.listen(\"sim/clock\")) {",
+        "  if (clock.s - start >= 25 * 60) break;",
+        "}",
+        "await glow.release();",
+        "await robot.call(\"voice/say\", { text: \"Time for a break.\" });   // or a gesture",
+        "let away = false;",
+        "for await (const change of robot.listen(\"room/activity\")) {",
+        "  if (change.state === \"away\") away = true;",
+        "  if (away && change.state === \"at_desk\") {",
+        "    await robot.call(\"body/mood\", { gesture: \"nod\" });   // welcome them back",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
+      ],
       "start": {
         "you": {
           "at": "away",

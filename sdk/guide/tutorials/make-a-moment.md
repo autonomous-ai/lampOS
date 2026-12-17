@@ -53,7 +53,10 @@ with hints, for any robot.
 
 4. **Add starter code.** `starter` is the program Mirror copies, one string
    per line (scene strings cannot hold line breaks or links). Use the exact
-   topics your goals check.
+   topics your goals check, and print a line starting `Ready` once it
+   listens. Add `starter_js` for JavaScript too. If the starter leaves a
+   `TODO` for the learner, add `answer` (and `answer_js`): the complete
+   program Mirror offers after three missed tries.
 
 5. **Load and play it.** Run `pai sim scene my-moments.json`, open
    **▶ Moments** in Mirror and choose **Coffee break**. Run your starter,

@@ -28,6 +28,23 @@
         "                break",
         "    pai.say(\"Sam stopped by while you were out.\")"
       ],
+      "starter_js": [
+        "// Desk greeter: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "console.log(\"Ready for Desk greeter\");",
+        "for await (const face of robot.listen(\"humans/familiar\")) {",
+        "  if (face.level === \"new\") break;                      // someone it doesn't know",
+        "}",
+        "await robot.call(\"body/mood\", { gesture: \"greeting\" });",
+        "await robot.call(\"voice/say\", { text: \"Hi! Alex is in a meeting until half past three.\" });",
+        "for await (const event of robot.listen(\"work/calendar\")) {",
+        "  if (event.event === \"ended\") break;                   // you're back",
+        "}",
+        "await robot.call(\"voice/say\", { text: \"Sam stopped by while you were out.\" });",
+        "robot.close();"
+      ],
       "start": {
         "you": {
           "at": "away",

@@ -13,7 +13,8 @@ type Stage = {
   goals: { say: string; status: Status }[];
 };
 type Moment = { name: string; title: string; lasts?: number; story?: string; promise?: string;
-  example?: string; starter?: string[]; goals?: Rule[]; steps?: Say[] };
+  example?: string; starter?: string[]; starter_js?: string[]; answer?: string[]; answer_js?: string[];
+  goals?: Rule[]; steps?: Say[] };
 type Scene = { name: string; moments: Moment[]; place?: { people?: { id: string; name?: string }[] } };
 // A line of dialogue on the caption: a person's in the heard blue, the robot's in the said amber.
 type Line = { text: string; kind: 'heard' | 'said'; until: number };
@@ -49,6 +50,10 @@ export function mountMoments(link: Link) {
         <div class="actions"></div>
         <p class="note"></p>
         <div class="starter" hidden>
+          <div class="languages" role="radiogroup" aria-label="Language">
+            <button type="button" role="radio" data-language="python">Python</button>
+            <button type="button" role="radio" data-language="js">JavaScript</button>
+          </div>
           <pre tabindex="0" aria-label="Starter code"><code></code></pre>
           <p class="note" role="status"></p>
         </div>
@@ -128,20 +133,63 @@ export function mountMoments(link: Link) {
     return checklist(rules, results, m?.lasts ?? stage?.duration_s ?? 0);
   }
 
-  async function copyStarter() {
+  // Program runs that missed something, per moment. After three, the card offers the answer.
+  const triesKey = () => `mirror.tries.${scene?.name}/${chosen}`;
+  function tries(add?: 'miss' | 'clear') {
+    try {
+      if (add === 'clear') localStorage.removeItem(triesKey());
+      else if (add === 'miss') localStorage.setItem(triesKey(), String(tries() + 1));
+      return Number(localStorage.getItem(triesKey())) || 0;
+    } catch { return 0; }
+  }
+  const counted = new Set<number>();
+  // A complete program: the moment's answer, or a starter with nothing left to fill in.
+  function answer(m: Moment, js: boolean) {
+    const given = js ? m.answer_js : m.answer;
+    const starterLines = js ? m.starter_js : m.starter;
+    return given?.length ? given : starterLines?.length && !starterLines.some(line => line.includes('TODO')) ? starterLines : undefined;
+  }
+  let showing: 'starter' | 'answer' = 'starter';
+
+  // The starter in the learner's language, remembered in this browser. Each one is run as a test.
+  let language: 'python' | 'js' = (() => {
+    try { return localStorage.getItem('mirror.starter') === 'js' ? 'js' : 'python'; } catch { return 'python'; }
+  })();
+  for (const tab of starter.querySelectorAll<HTMLButtonElement>('[data-language]')) {
+    tab.onclick = () => {
+      language = tab.dataset.language === 'js' ? 'js' : 'python';
+      try { localStorage.setItem('mirror.starter', language); } catch { /* storage blocked: keep it for this page */ }
+      void copyStarter(showing);
+    };
+  }
+
+  async function copyStarter(kind: 'starter' | 'answer' = 'starter') {
     const m = moment();
     if (!m?.starter) return;
-    const code = m.starter.join('\n') + '\n';
+    showing = kind;
+    const js = language === 'js' && !!m.starter_js?.length;
+    const lines = kind === 'answer' ? answer(m, js) ?? answer(m, false) : js ? m.starter_js : m.starter;
+    if (!lines) return;
+    const code = lines.join('\n') + '\n';
     starter.hidden = false;
+    const tabs = starter.querySelector<HTMLElement>('.languages')!;
+    tabs.hidden = !m.starter_js?.length;
+    for (const tab of tabs.querySelectorAll<HTMLButtonElement>('[data-language]')) {
+      tab.setAttribute('aria-checked', String((tab.dataset.language === 'js') === js));
+    }
     starter.querySelector('code')!.textContent = code;
     const note = starter.querySelector('.note')!;
+    const file = js ? `${m.name}.mjs` : `${m.name.replace(/-/g, '_')}.py`;
+    const run = js ? `npm install @autonomous-ai/physical-ai, then node ${file}` : `python ${file}`;
+    const lead = kind === 'answer' ? 'One answer that earns every goal. Read it, then make it yours. ' : '';
     try {
       await navigator.clipboard.writeText(code);
-      note.textContent = `Copied. Save it as ${m.name.replace(/-/g, '_')}.py, run it, then press Try my program.`;
+      note.textContent = `${lead}Copied. Save it as ${file}, run ${run}, then press Try my program.`;
     } catch {
-      note.textContent = 'Select the code to copy it. Run it, then press Try my program.';
+      note.textContent = `${lead}Select the code to copy it. Save it as ${file}, run ${run}, then press Try my program.`;
     }
   }
+
 
   function clip() {
     const m = moment();
@@ -197,6 +245,9 @@ export function mountMoments(link: Link) {
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
       if (!missing) buttons.push(button('🎬 Clip', clip));
       if (m.starter && (mode === 'example' || !all)) buttons.push(button('</> Starter code', () => void copyStarter()));
+      if (mode !== 'example' && !all && tries() >= 3 && answer(m, false)) {
+        buttons.push(button('💡 Show me the answer', () => void copyStarter('answer')));
+      }
       actions.replaceChildren(...buttons);
       note.textContent = missing ? 'This run was not captured, so there is no clip of it.'
         : mode === 'example' ? 'Now run your own program and try it.' : '';
@@ -332,6 +383,11 @@ export function mountMoments(link: Link) {
     if (was?.playing && !next.playing && !changed) {
       const run = runs.get(next.run);
       if (run) run.until = performance.now();
+      // Count a finished run of the learner's own program once.
+      if (mine() && modes.get(next.run) !== 'example' && !counted.has(next.run) && next.elapsed_s >= next.duration_s) {
+        counted.add(next.run);
+        tries(next.goals.every(goal => goal.status === 'met') ? 'clear' : 'miss');
+      }
     }
     // A say step starts a new request for its person. Its words, language and caption come from the scene.
     const people = scene?.place?.people ?? [];

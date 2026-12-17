@@ -51,7 +51,8 @@ async function fake(page: Page) {
     messages.get('sim/scene')!({ name: scene, place: { people: [{ id: 'you', name: 'You' }] }, moments: [
       { name: 'build-light', title: 'Build light', lasts: 45, example: 'build-light', goals,
         story: 'Your tests fail, then pass. Teach your robot to react.',
-        starter: ['import pai', 'pai.listen("work/build")'],
+        starter: ['import pai', 'pai.listen("work/build")'], starter_js: ['import * as pai from "@autonomous-ai/physical-ai";'],
+        answer: ['import pai', '# the whole program'],
         steps: [{ at: 33.5, do: 'say', who: 'you', text: 'Yes!', takes: 0.6 }] },
       { name: 'plain', title: 'Plain', lasts: 10, goals: [{ say: 'Wave', topic: 'body/gesture' }] },
     ] });
@@ -86,6 +87,11 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.goals li')).toHaveText(['Turn red when the build breaks', 'Restore the light']);
   await expect(card.locator('.actions button')).toHaveText(['▶ Watch the example', '▶ Try my program', '</> Starter code']);
   await card.getByRole('button', { name: 'Starter code' }).click();
+  await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
+  await card.getByRole('radio', { name: 'JavaScript' }).click();
+  await expect(card.locator('pre')).toHaveText('import * as pai from "@autonomous-ai/physical-ai";\n');
+  await expect(card.locator('.starter .note')).toContainText('build-light.mjs');
+  await card.getByRole('radio', { name: 'Python' }).click();
   await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
   expect(await page.evaluate(() => window.fake.calls)).toEqual([]);
 
@@ -151,6 +157,17 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await player.getByLabel('Moment', { exact: true }).selectOption('plain');
   await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
   await expect(card.locator('.lead')).toHaveText('Your robot should:');
+
+  // After three runs of their own program that miss something, the card offers the answer.
+  await expect(card.getByRole('button', { name: 'Show me the answer' })).toHaveCount(0);
+  for (const run of [10, 11]) {
+    await page.evaluate(({ run, g }) => window.fake.stage({ run, playing: true, elapsed_s: 0, goals: g }), { run, g: pending });
+    await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+      { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  }
+  await card.getByRole('button', { name: 'Show me the answer' }).click();
+  await expect(card.locator('pre')).toHaveText('import pai\n# the whole program\n');
+  await expect(card.locator('.starter .note')).toContainText('One answer that earns every goal.');
 
   // None stops the room and folds to the pill. A run started elsewhere opens its moment here.
   await player.getByLabel('Moment', { exact: true }).selectOption('');
