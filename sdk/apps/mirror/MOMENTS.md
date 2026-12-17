@@ -45,6 +45,7 @@ live results from `sim/stage`:
 | `starter` | moment | Python starter code, as an array of lines. Scene strings cannot hold newlines or `://`. Print a line starting `Ready` once it listens. It may leave a TODO for the learner |
 | `starter_js` | moment | The same in JavaScript; the card offers Python and JavaScript |
 | `answer`, `answer_js` | moment | The complete program, required when the starter leaves a TODO. After three missed runs the result card offers **💡 Show me the answer** |
+| `level` | moment | `easy`, `normal` or `expert`: a badge on the card, and the picker lists the easiest first |
 | `example` | moment | Shows **Watch the example** when the simulator has a bundled example for it |
 | `caption` | step | The story caption while playing. Give every `event`, `screen` and `sound` step one |
 | `group` | goal | The plain checklist line. Goals sharing a group tick as one; three groups at most |

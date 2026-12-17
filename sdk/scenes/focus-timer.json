@@ -6,6 +6,7 @@
     {
       "name": "focus-timer",
       "title": "Focus timer",
+      "level": "normal",
       "lasts": 46,
       "story": "You start a 25-minute focus round. Your robot keeps the light steady, then calls a break.",
       "promise": "Twenty-five minutes of steady light, then a stretch on the break.",

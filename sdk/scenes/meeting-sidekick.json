@@ -6,6 +6,7 @@
     {
       "name": "meeting-sidekick",
       "title": "Meeting sidekick",
+      "level": "easy",
       "lasts": 48,
       "story": "A video call is about to start. Your robot glows amber before it, red during it, so nobody walks in.",
       "promise": "Glows amber five minutes before a call, then red while you're on it, so nobody walks in mid-meeting.",

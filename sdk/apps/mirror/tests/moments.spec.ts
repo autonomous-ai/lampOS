@@ -49,12 +49,12 @@ async function fake(page: Page) {
     link.services.set(-1, { id: -1, type: 'json', name: 'sim/play' });
     link.onServices();
     messages.get('sim/scene')!({ name: scene, place: { people: [{ id: 'you', name: 'You' }] }, moments: [
-      { name: 'build-light', title: 'Build light', lasts: 45, example: 'build-light', goals,
+      { name: 'build-light', title: 'Build light', level: 'normal', lasts: 45, example: 'build-light', goals,
         story: 'Your tests fail, then pass. Teach your robot to react.',
         starter: ['import pai', 'pai.listen("work/build")'], starter_js: ['import * as pai from "@autonomous-ai/physical-ai";'],
         answer: ['import pai', '# the whole program'],
         steps: [{ at: 33.5, do: 'say', who: 'you', text: 'Yes!', takes: 0.6 }] },
-      { name: 'plain', title: 'Plain', lasts: 10, goals: [{ say: 'Wave', topic: 'body/gesture' }] },
+      { name: 'plain', title: 'Plain', level: 'easy', lasts: 10, goals: [{ say: 'Wave', topic: 'body/gesture' }] },
     ] });
     const stage = { scene, moment: null, run: 0, step: 0, speed: 1, playing: false, paused: false,
       elapsed_s: 0, duration_s: 0, caption: '', goals: [] };
@@ -78,11 +78,12 @@ test('a first-timer reads the card, watches the example, tries a program and see
   const card = player.locator('.card');
   await player.getByRole('button', { name: /Moments/ }).click();
   await expect(player.getByLabel('Moment', { exact: true }).locator('option'))
-    .toHaveText(['None: just the room', 'Build light', 'Plain']);
+    .toHaveText(['None: just the room', 'Plain · Easy', 'Build light · Normal']);
 
   // Choosing a moment opens its card and starts nothing.
   await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
-  await expect(card.locator('h2')).toHaveText('Build light');
+  await expect(card.locator('h2')).toHaveText('Build light Normal');
+  await expect(card.locator('h2 .level')).toHaveText('Normal');
   await expect(card.locator('.story')).toHaveText('Your tests fail, then pass. Teach your robot to react.');
   await expect(card.locator('.goals li')).toHaveText(['Turn red when the build breaks', 'Restore the light']);
   await expect(card.locator('.actions button')).toHaveText(['▶ Watch the example', '▶ Try my program', '</> Starter code']);

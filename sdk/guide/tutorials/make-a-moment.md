@@ -16,6 +16,7 @@ with hints, for any robot.
          "name": "coffee-break",
          "title": "Coffee break",
          "lasts": 20,
+         "level": "easy",
          "story": "You stretch and say you need coffee. Your robot cheers you on.",
          "starter": [
            "import pai",
@@ -41,7 +42,8 @@ with hints, for any robot.
    }
    ```
 
-2. **Tell the story.** `story` is the card's one line. Every step can carry
+2. **Tell the story.** `story` is the card's one line, and `level` (`easy`,
+   `normal` or `expert`) puts a badge beside the title. Every step can carry
    a `caption`, the line Mirror shows while it plays. Give one to each
    `event`, `screen` and `sound` step; people's actions and speech caption
    themselves ("You stretch", "You: I need a coffee.").

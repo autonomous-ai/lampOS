@@ -5,6 +5,7 @@
     {
       "name": "build-light",
       "title": "Build light",
+      "level": "easy",
       "lasts": 45,
       "story": "Your tests fail, then pass. Teach your robot to react.",
       "promise": "Tests pass: a happy wiggle. Build breaks: a slow, sad droop.",
@@ -81,6 +82,7 @@
     {
       "name": "rubber-duck",
       "title": "Rubber duck",
+      "level": "normal",
       "lasts": 42,
       "story": "You explain a bug out loud. Your robot listens, nods and asks one good question.",
       "promise": "Explain your bug out loud. Your robot listens and asks the one question you missed.",

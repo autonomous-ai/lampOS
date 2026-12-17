@@ -6,6 +6,7 @@
     {
       "name": "desk-greeter",
       "title": "Desk greeter",
+      "level": "normal",
       "lasts": 36,
       "story": "You're out. A colleague stops by your desk. Your robot greets them and passes the message on.",
       "promise": "Says hi to whoever stops by and tells them where you went.",

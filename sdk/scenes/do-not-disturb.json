@@ -6,6 +6,7 @@
     {
       "name": "do-not-disturb",
       "title": "Do not disturb",
+      "level": "easy",
       "promise": "Deep in work? Lamp turns to a visitor and asks them to come back later.",
       "example": "do-not-disturb",
       "starter": [

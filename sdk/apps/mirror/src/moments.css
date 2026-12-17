@@ -30,6 +30,12 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 /* Before and after: one small card. */
 #moments .card { padding: 14px 16px 12px; margin-bottom: 8px; }
 #moments .card h2 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+#moments .card h2 .level {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .04em;
+  color: #211809; background: #a7f0c0; vertical-align: 1px;
+}
+#moments .card h2 .level[data-level=normal] { background: var(--accent); }
+#moments .card h2 .level[data-level=expert] { background: #f2a3a0; }
 #moments .card .story { margin: 5px 0 0; font-size: 15px; line-height: 1.35; }
 #moments .card .lead { margin: 10px 0 4px; color: #c4bbad; }
 #moments .card[data-phase=after] .lead { color: #f4efe6; font-size: 18px; font-weight: 600; margin-top: 8px; }

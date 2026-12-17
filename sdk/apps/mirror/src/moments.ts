@@ -12,7 +12,8 @@ type Stage = {
   caption: string; people?: { id?: string; name?: string; speaking: boolean; request?: number }[];
   goals: { say: string; status: Status }[];
 };
-type Moment = { name: string; title: string; lasts?: number; story?: string; promise?: string;
+type Level = 'easy' | 'normal' | 'expert';
+type Moment = { name: string; title: string; lasts?: number; story?: string; promise?: string; level?: Level;
   example?: string; starter?: string[]; starter_js?: string[]; answer?: string[]; answer_js?: string[];
   goals?: Rule[]; steps?: Say[] };
 type Scene = { name: string; moments: Moment[]; place?: { people?: { id: string; name?: string }[] } };
@@ -21,6 +22,11 @@ type Line = { text: string; kind: 'heard' | 'said'; until: number };
 // The art direction keeps a spoken line up 2.5 s after it ends.
 const LINGER_MS = 2500;
 type Mode = 'example' | 'program';
+
+const levels: Record<Level, string> = { easy: 'Easy', normal: 'Normal', expert: 'Expert' };
+// Easiest first; a moment with no level keeps its place after the labelled ones.
+const byLevel = (moments: Moment[]) => [...moments].sort((a, b) =>
+  (a.level ? Object.keys(levels).indexOf(a.level) : 3) - (b.level ? Object.keys(levels).indexOf(b.level) : 3));
 
 const time = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
@@ -219,7 +225,15 @@ export function mountMoments(link: Link) {
     lastCard = key;
     if (!m) return;
     card.dataset.phase = now;
-    card.querySelector('h2')!.textContent = m.title;
+    const title = card.querySelector('h2')!;
+    title.textContent = m.title;
+    if (m.level && levels[m.level]) {
+      const badge = document.createElement('span');
+      badge.className = 'level';
+      badge.dataset.level = m.level;
+      badge.textContent = levels[m.level];
+      title.append(' ', badge);
+    }
     card.querySelector('.story')!.textContent = m.story || m.promise || '';
     const lead = card.querySelector('.lead')!;
     const goals = card.querySelector('.goals')!;
@@ -487,7 +501,7 @@ export function mountMoments(link: Link) {
       const next = message as Scene;
       scene = typeof next?.name === 'string' && Array.isArray(next.moments) ? next : undefined;
       choice.replaceChildren(new Option('None: just the room', ''),
-        ...(scene?.moments ?? []).map(m => new Option(m.title, m.name)));
+        ...byLevel(scene?.moments ?? []).map(m => new Option(m.level && levels[m.level] ? `${m.title} · ${levels[m.level]}` : m.title, m.name)));
       lastCard = '';
       render();
     });
