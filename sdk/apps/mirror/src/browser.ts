@@ -36,7 +36,7 @@ const TAP = URL.createObjectURL(new Blob([`
 
 export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void,
   source?: { start(stop: () => void): void; release(): void },
-  level?: (rms: number) => void) {
+  level?: (rms: number) => void, cameraStatus?: (text: string) => void) {
   const has = (name: string) => [...link.services.values()].some(service => service.name === name);
   const why = (error: unknown) => error instanceof Error ? error.message : String(error);
   // (each device has a turn number: a permission answered after its button was let go opens nothing)
@@ -53,6 +53,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   const cameraOn = async () => {
     const mine = (turn.camera += 1);
     let stream: MediaStream | null = null;
+    cameraStatus?.('Waiting for camera…');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
       const granted = stream;
@@ -92,6 +93,9 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       stream?.getTracks().forEach((track) => track.stop());
       if (mine !== turn.camera) return;
       cameraOff();
+      cameraStatus?.(error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'Camera blocked. Allow it in browser settings, then toggle the camera to retry.'
+        : 'Camera unavailable. Check the connection and toggle the camera to retry.');
       say(`No camera: ${why(error)}`);
     }
   };

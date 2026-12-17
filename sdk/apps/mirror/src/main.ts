@@ -168,7 +168,7 @@ function connectMedia() {
     bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
       note.textContent = message;
       note.hidden = !message;
-    }, source, rms => { roomLevel = rms; }));
+    }, source, rms => { roomLevel = rms; }, clearPicture));
   }
 }
 
