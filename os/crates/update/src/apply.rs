@@ -344,7 +344,9 @@ pub fn plan(
 /// share (#7123). Every key of `controls.json` is either one a lamp's own
 /// file must already have to be read or an optional one, so a key a build
 /// adds there names no line. Every other setting the lamp changed is kept
-/// whole and said.
+/// whole and said. A HAT v2 lamp's own pins gain HAT v2's `button_chip` too,
+/// which is no build's ([`crate::hatv2_buttons::give`], #9865), unless a
+/// unit not the kit's own holds BT_3 ([`crate::hatv2_buttons::stand_in_allows`]).
 pub const MERGED: &[(&str, Option<&[&str]>)] = &[
     ("/etc/pai/controls/controls.json", None),
     ("/etc/pai/controls/controls-pins.json", Some(&["privacy"])),
@@ -398,6 +400,12 @@ pub fn merge_own(root: &Path, steps: &mut [Step]) -> io::Result<()> {
                 added.push(key);
             }
         }
+        if crate::head_touch::is_pins(&step.setting.path)
+            && crate::hatv2_buttons::stand_in_allows(root)
+            && crate::hatv2_buttons::give(&mut own, crate::hatv2_buttons::kit_dev_drop_in(root))
+        {
+            added.push(BUTTON_CHIP_ADDED.into());
+        }
         if added.is_empty() {
             continue;
         }
@@ -411,6 +419,9 @@ pub fn merge_own(root: &Path, steps: &mut [Step]) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// What a merge names when it gave HAT v2's buttons, no build's section.
+pub const BUTTON_CHIP_ADDED: &str = "button_chip (HAT v2's BT_2 and BT_3, #9865)";
 
 /// The journal line of a merged setting.
 pub fn merged_line(path: &str, added: &str) -> String {
@@ -1746,6 +1757,38 @@ mod tests {
         );
         lamp.run(Op::Back, 2, None).unwrap();
         assert_eq!(lamp.read(PINS).as_deref(), Some(own));
+    }
+
+    /// #9865: a HAT v2 lamp's own pins (v2's slide, no button) gain HAT v2's
+    /// `button_chip`, no build's section, and a put-back restores the lamp's
+    /// own bytes; a v1 lamp's (an active-low slide) gain nothing.
+    #[test]
+    fn a_hat_v2_lamps_own_pins_gain_its_buttons_and_v1s_do_not() {
+        for (v2, active_low) in [(true, false), (false, true)] {
+            let mut lamp = Lamp::new();
+            lamp.installed(&[(PINS, "{\"chip\": \"a\"}\n")]);
+            let own = format!(
+                "{{\"chip\": \"/dev/gpiochip0\", \"buttons\": [], \"head_pads\": [], \"every_ms\": 5, \"privacy\": {{\"chip\": \"/dev/gpiochip1\", \"line\": 9, \"active_low\": {active_low}, \"pull\": \"up\"}}}}\n"
+            );
+            lamp.write(PINS, &own);
+            let envelope = lamp.envelope(2, vec![Setting::new(PINS, r#"{"chip":"a"}"#)]);
+            lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
+            if !v2 {
+                assert_eq!(lamp.read(PINS).as_deref(), Some(own.as_str()));
+                continue;
+            }
+            let merged: serde_json::Value =
+                serde_json::from_str(&lamp.read(PINS).unwrap()).unwrap();
+            assert_eq!(merged["button_chip"], crate::hatv2_buttons::button_chip());
+            assert_eq!(merged["privacy"]["active_low"], false);
+            assert!(
+                lamp.said.contains(&merged_line(PINS, BUTTON_CHIP_ADDED)),
+                "{:?}",
+                lamp.said
+            );
+            lamp.run(Op::Back, 2, None).unwrap();
+            assert_eq!(lamp.read(PINS).as_deref(), Some(own.as_str()));
+        }
     }
 
     /// Controls' own `controls.json` gains every key of the build's it lacks.

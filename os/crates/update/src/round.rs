@@ -489,8 +489,11 @@ pub(crate) fn observed_round(
         model_backs: Vec::new(),
         exit_notes: Vec::new(),
         aside: Vec::new(),
+        stand_in_owed: false,
+        stand_in_back: None,
         envelope: Vec::new(),
         setting_writes: Vec::new(),
+        pins_planned: Vec::new(),
         image_writes: Vec::new(),
         applying: None,
         rollback_order: None,
@@ -715,14 +718,27 @@ struct Run<'r, 'w> {
     /// lamp paths: journaled, and removed again with a build put back.
     exit_notes: Vec<String>,
     /// The factory's acceleration drop-ins the switch moves aside
-    /// ([`Self::acceleration_drop_ins`], #7946): journaled, and put back
+    /// ([`Self::acceleration_drop_ins`], #7946), and the HAT v2 kit's reset
+    /// stand-in ([`Self::hatv2_aside`], #9865): journaled, and put back
     /// where they were with a build put back.
     aside: Vec<crate::records::SetAside>,
+    /// The HAT v2 kit's reset stand-in, written back by a put-back, still to
+    /// be started once the units are back (#9865).
+    stand_in_owed: bool,
+    /// The HAT v2 kit's reset stand-in's unit, written back from the records'
+    /// `aside/` folder by this switch, whose Controls cannot read
+    /// `button_chip` ([`Self::hatv2_back`], #9865): started once that
+    /// Controls is, and stopped and taken away again with a build put back.
+    /// Empty in a recovery, which only takes it away.
+    stand_in_back: Option<String>,
     /// The envelope read, as it came: staged for `lamp-update-apply`.
     envelope: Vec<u8>,
     /// The settings the build writes here (crate::apply), and the build
     /// `lamp-update-apply` was asked to write them for: put back with it.
     setting_writes: Vec<String>,
+    /// The pins files among them, each with the text written
+    /// ([`Self::hatv2_aside`] reads what Controls will).
+    pins_planned: Vec<(String, String)>,
     /// Those of them that are the image's own files (crate::image).
     image_writes: Vec<String>,
     applying: Option<u64>,
@@ -1902,6 +1918,7 @@ impl Run<'_, '_> {
         future_units: &BTreeMap<String, String>,
     ) -> Result<(), Outcome> {
         self.setting_writes.clear();
+        self.pins_planned.clear();
         self.image_writes.clear();
         let mut writes = Vec::new();
         let settings = self.config.settings || self.product_settings_of(manifest);
@@ -1994,6 +2011,16 @@ impl Run<'_, '_> {
                     )));
                 }
                 self.say_kept(&steps);
+                self.pins_planned = steps
+                    .iter()
+                    .filter(|step| {
+                        crate::head_touch::is_pins(&step.setting.path)
+                            && matches!(step.act, apply::Act::Write | apply::Act::Merge(_))
+                    })
+                    .filter_map(|step| {
+                        Some((step.setting.path.clone(), step.setting.text.clone()?))
+                    })
+                    .collect();
                 writes.extend(these);
             }
         }
@@ -2935,6 +2962,8 @@ impl Run<'_, '_> {
         // An added unit is stopped and removed before the reload, so systemd
         // forgets it with the rest put back.
         self.remove_added(backs, &mut troubles);
+        // So is the HAT v2 stand-in this switch wrote back (#9865).
+        self.take_stand_in_back(&mut troubles);
         // The exit notes the switch wrote, before the same reload: a lamp
         // put back has the drop-ins it had. One that is not install's
         // exactly is not the switch's, and is left.
@@ -2952,14 +2981,32 @@ impl Run<'_, '_> {
         }
         // The factory's acceleration drop-ins moved aside, where they were,
         // before the same reload: the old lamp-body needs its own (#7946).
+        // So is the HAT v2 kit's reset stand-in, started after it (#9865).
+        let mut stand_in = false;
         for aside in std::mem::take(&mut self.aside) {
             let path = self.config.on(&aside.path);
             let put = path
                 .parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| crate::records::write_whole(&path, aside.text.as_bytes(), 0o644));
+            let issue = if [
+                crate::hatv2_buttons::STAND_IN_PATH,
+                crate::hatv2_buttons::KIT_PINS,
+            ]
+            .contains(&aside.path.as_str())
+            {
+                "#9865"
+            } else {
+                "#7946"
+            };
             match put {
-                Ok(()) => self.say(&format!("{} is put back where it was (#7946)", aside.path)),
+                Ok(()) => {
+                    stand_in |= aside.path == crate::hatv2_buttons::STAND_IN_PATH;
+                    self.say(&format!(
+                        "{} is put back where it was ({issue})",
+                        aside.path
+                    ));
+                }
                 Err(error) => troubles.push(format!("{} cannot be put back: {error}", aside.path)),
             }
         }
@@ -2971,6 +3018,10 @@ impl Run<'_, '_> {
         ) {
             troubles.push(why);
         }
+        // The stand-in, read again by the reload above, is started once the
+        // units are back ([`Self::start_owed_stand_in`]): the build's Controls
+        // holds BT_3's line until the old one is restarted.
+        self.stand_in_owed |= stand_in;
         if let Err(why) = self.set_links(backs.iter().filter_map(|back| {
             let link = back.link.as_ref()?;
             Some((link.path.as_str(), link.build.as_str()))
@@ -3115,11 +3166,283 @@ impl Run<'_, '_> {
         aside
     }
 
+    /// The HAT v2 kit's reset stand-in written back by a put-back, started
+    /// again once the units are back (#9865): its start count reset first,
+    /// so a start that waited on Controls' line can't have ended it. What
+    /// fails is said, as the rest of a put-back's troubles.
+    fn start_owed_stand_in(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.stand_in_owed) {
+            return None;
+        }
+        let unit = crate::hatv2_buttons::STAND_IN;
+        let _ = self.world.systemd.reset_failed(unit);
+        match self.world.systemd.start_unit(unit) {
+            Ok(()) => {
+                self.say(&format!("{unit} is started again (#9865)"));
+                None
+            }
+            Err(why) => Some(format!("{unit} cannot be started again: {why}")),
+        }
+    }
+
+    /// Whether the Controls this switch restarts reads `button_chip`, so BT_3
+    /// when its pins name it (#9865): the executable its unit starts, in the
+    /// build's folder, names the field ([`crate::hatv2_buttons::reads_button_chip`]).
+    fn controls_reads_button_chip(&self, controls: &Change) -> bool {
+        let binary = unit::program(&controls.after)
+            .map(|program| program.binary)
+            .or_else(|| unit::linked(&controls.after).map(|(_, binary)| binary));
+        binary.is_some_and(|binary| {
+            crate::hatv2_buttons::reads_button_chip(
+                &self.config.on(&controls.new_folder).join(binary),
+            )
+        })
+    }
+
+    /// The HAT v2 kit's reset stand-in to write back at this switch (#9865;
+    /// the later round of the Reviewer-lead's and Reviewer 3's P2 on
+    /// #11361): an earlier round moved it aside for a Controls that read
+    /// BT_3, and this switch restarts Controls on a build whose executable
+    /// cannot read `button_chip` (any before #11342, stable 21233 among
+    /// them), which would leave the reset unread. Its unit as kept in the
+    /// records' `aside/` folder, when that is the kit's and nothing is at
+    /// its path (a unit of a person's there keeps BT_3 as it is).
+    fn hatv2_back(&self, changes: &[Change]) -> Option<String> {
+        use crate::hatv2_buttons as v2;
+        let controls = controls_change(changes)?;
+        if self.controls_reads_button_chip(controls) {
+            return None;
+        }
+        match fs::symlink_metadata(self.config.on(v2::STAND_IN_PATH)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+        let kept =
+            fs::read_to_string(self.records.folder().join("aside").join(v2::STAND_IN)).ok()?;
+        v2::is_stand_in(&kept).then_some(kept)
+    }
+
+    /// [`Self::stand_in_back`] written where the kit put it, after the
+    /// journal and before the units' reload reads it (#9865). Its copy stays
+    /// in `aside/`.
+    fn write_stand_in_back(&mut self) -> Result<(), String> {
+        use crate::hatv2_buttons as v2;
+        let Some(text) = self.stand_in_back.clone() else {
+            return Ok(());
+        };
+        crate::records::write_whole(&self.config.on(v2::STAND_IN_PATH), text.as_bytes(), 0o644)
+            .map_err(|error| format!("{} cannot be put back: {error}", v2::STAND_IN_PATH))?;
+        self.say(&format!(
+            "{} is put back from {}: the build's Controls doesn't read button_chip, so BT_3, the reset, is the stand-in's again (#9865)",
+            v2::STAND_IN_PATH,
+            self.records.folder().join("aside").join(v2::STAND_IN).display()
+        ));
+        Ok(())
+    }
+
+    /// [`Self::stand_in_back`] started once Controls is restarted on the
+    /// build (#9865): the Controls it replaces held BT_3's line until then.
+    /// Its start count reset first.
+    fn start_stand_in_back(&mut self) -> Result<(), String> {
+        if self.stand_in_back.is_none() {
+            return Ok(());
+        }
+        let unit = crate::hatv2_buttons::STAND_IN;
+        let _ = self.world.systemd.reset_failed(unit);
+        self.world
+            .systemd
+            .start_unit(unit)
+            .map_err(|why| format!("{unit} cannot be started: {why}"))?;
+        self.say(&format!(
+            "{unit} is started: it reads BT_3, the reset (#9865)"
+        ));
+        Ok(())
+    }
+
+    /// With a build put back (#9865): [`Self::stand_in_back`] stopped and
+    /// taken from its path again, before the units' reload, so the build
+    /// put back, whose Controls reads BT_3, has its line. Only the kit's own
+    /// unit is taken; its copy stays in `aside/`.
+    fn take_stand_in_back(&mut self, troubles: &mut Vec<String>) {
+        use crate::hatv2_buttons as v2;
+        if self.stand_in_back.take().is_none() {
+            return;
+        }
+        let path = self.config.on(v2::STAND_IN_PATH);
+        let Ok(text) = fs::read_to_string(&path) else {
+            return;
+        };
+        if !v2::is_stand_in(&text) {
+            return;
+        }
+        if let Err(why) = self.world.systemd.stop(v2::STAND_IN) {
+            troubles.push(format!("{} cannot be stopped: {why}", v2::STAND_IN));
+            return;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => self.say(&format!(
+                "{} is taken away again: the build put back reads BT_3 itself; kept in {} (#9865)",
+                v2::STAND_IN_PATH,
+                self.records
+                    .folder()
+                    .join("aside")
+                    .join(v2::STAND_IN)
+                    .display()
+            )),
+            Err(error) => troubles.push(format!(
+                "{} cannot be taken away: {error}",
+                v2::STAND_IN_PATH
+            )),
+        }
+    }
+
+    /// The pins file the Controls this switch restarts reads (#9865): the
+    /// kit's, when its dev drop-in copies them over Controls' before each
+    /// start, else the one its unit names with `--pins`. None when the
+    /// switch restarts no Controls, or its unit names no pins: then it
+    /// reads no button at all.
+    fn bt3_pins(&self, changes: &[Change]) -> Option<String> {
+        let controls = controls_change(changes)?;
+        if crate::hatv2_buttons::kit_dev_drop_in(&self.config.root) {
+            return Some(crate::hatv2_buttons::KIT_PINS.to_owned());
+        }
+        crate::head_touch::argument(&controls.after, "--pins")
+            .ok()
+            .flatten()
+            .map(str::to_owned)
+    }
+
+    /// After the settings are written (#9865): with the kit's stand-in moved
+    /// aside on the pins this round planned, the pins Controls will read,
+    /// as they are on the lamp now, must have it read BT_3. A settings
+    /// writer older than this lamp-update gives no `button_chip`, and then
+    /// what this switch moved aside for HAT v2 is put back where it was and
+    /// the stand-in started again, before Controls is restarted: the switch
+    /// goes on, and BT_3 stays the stand-in's. Never a lamp with neither
+    /// reading its reset. Err, with [`Self::aside`] as it was, when that
+    /// cannot be done: the build is then put back with it.
+    fn stand_in_back_unless_bt3(&mut self, changes: &[Change]) -> Result<(), String> {
+        use crate::hatv2_buttons as v2;
+        if !self
+            .aside
+            .iter()
+            .any(|aside| aside.path == v2::STAND_IN_PATH)
+        {
+            return Ok(());
+        }
+        let pins = self.bt3_pins(changes).unwrap_or_default();
+        if fs::read_to_string(self.config.on(&pins)).is_ok_and(|text| v2::reads_bt3(&text)) {
+            return Ok(());
+        }
+        let ours = |aside: &crate::records::SetAside| {
+            [v2::STAND_IN_PATH, v2::KIT_PINS].contains(&aside.path.as_str())
+        };
+        for aside in self.aside.clone().iter().filter(|aside| ours(aside)) {
+            let path = self.config.on(&aside.path);
+            path.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| crate::records::write_whole(&path, aside.text.as_bytes(), 0o644))
+                .map_err(|error| format!("{} cannot be put back: {error}", aside.path))?;
+            self.say(&format!(
+                "{} is put back where it was: the pins Controls reads, {pins}, don't have it read BT_3 as written (#9865)",
+                aside.path
+            ));
+        }
+        self.world.systemd.reload()?;
+        self.aside.retain(|aside| !ours(aside));
+        self.stand_in_owed = true;
+        match self.start_owed_stand_in() {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    /// HAT v2's buttons at this switch (#9865), when it restarts a Controls
+    /// that reads `button_chip` ([`Self::controls_reads_button_chip`]; in
+    /// `changes`: its unit changes, or it reads what this round writes),
+    /// whose pins are [`Self::bt3_pins`]: the kit's pins,
+    /// which its dev drop-in copies over Controls' before each start, given
+    /// `button_chip` ([`crate::hatv2_buttons::given_text`]); then the kit's
+    /// reset stand-in moved aside, when its own unit is at
+    /// [`crate::hatv2_buttons::STAND_IN_PATH`] and the pins Controls will
+    /// read have it read BT_3 itself ([`crate::hatv2_buttons::reads_bt3`]):
+    /// the kit's as given, else those this round writes, else the lamp's.
+    /// The stand-in holds BT_3's line, so Controls' request would fail beside
+    /// it; with pins that don't name BT_3 it stays, so a lamp never ends with
+    /// neither reading its reset. A unit of a person's at that path keeps
+    /// BT_3, and nothing here changes. Each is put back, the stand-in started
+    /// again, with a build put back.
+    fn hatv2_aside(&self, changes: &[Change]) -> Vec<crate::records::SetAside> {
+        use crate::hatv2_buttons as v2;
+        let Some(pins) = self.bt3_pins(changes) else {
+            return Vec::new();
+        };
+        // A Controls that cannot read `button_chip` (before #11342) leaves
+        // BT_3 to the stand-in, whatever its pins say: nothing is moved, and
+        // the kit's pins are not given the section either.
+        if !controls_change(changes)
+            .is_some_and(|controls| self.controls_reads_button_chip(controls))
+        {
+            return Vec::new();
+        }
+        let root = &self.config.root;
+        if !v2::stand_in_allows(root) {
+            return Vec::new();
+        }
+        let mut aside = Vec::new();
+        let after = if pins == v2::KIT_PINS {
+            let Ok(kit) = fs::read_to_string(self.config.on(v2::KIT_PINS)) else {
+                return Vec::new();
+            };
+            match v2::given_text(&kit, true) {
+                Some(given) => {
+                    aside.push(crate::records::SetAside {
+                        path: v2::KIT_PINS.to_owned(),
+                        text: kit,
+                    });
+                    Some(given)
+                }
+                None => Some(kit),
+            }
+        } else {
+            match self
+                .pins_planned
+                .iter()
+                .find(|(planned, _)| *planned == pins)
+            {
+                Some((_, text)) => Some(text.clone()),
+                None => fs::read_to_string(self.config.on(&pins)).ok(),
+            }
+        };
+        if !after.is_some_and(|after| v2::reads_bt3(&after)) {
+            return Vec::new();
+        }
+        if let Ok(text) = fs::read_to_string(self.config.on(v2::STAND_IN_PATH)) {
+            aside.push(crate::records::SetAside {
+                path: v2::STAND_IN_PATH.to_owned(),
+                text,
+            });
+        }
+        aside
+    }
+
     /// Each of [`Self::aside`] copied into the records' `aside/` folder, then
     /// taken from its place: never deleted. One journal line each, no values.
+    /// The kit's reset stand-in is stopped first; the kit's pins are not
+    /// taken but given HAT v2's buttons in their place.
     fn move_aside(&mut self) -> Result<(), String> {
         let kept = self.records.folder().join("aside");
         for aside in self.aside.clone() {
+            let stand_in = aside.path == crate::hatv2_buttons::STAND_IN_PATH;
+            let given = (aside.path == crate::hatv2_buttons::KIT_PINS)
+                .then(|| crate::hatv2_buttons::given_text(&aside.text, true))
+                .flatten();
+            if stand_in {
+                self.world
+                    .systemd
+                    .stop(crate::hatv2_buttons::STAND_IN)
+                    .map_err(|why| format!("{} cannot be stopped: {why}", aside.path))?;
+            }
             let path = self.config.on(&aside.path);
             let name = path
                 .file_name()
@@ -3129,10 +3452,26 @@ impl Run<'_, '_> {
                 .and_then(|()| {
                     crate::records::write_whole(&kept.join(&name), aside.text.as_bytes(), 0o600)
                 })
-                .and_then(|()| fs::remove_file(&path))
+                .and_then(|()| match &given {
+                    Some(given) => crate::records::write_whole(&path, given.as_bytes(), 0o644),
+                    None => fs::remove_file(&path),
+                })
                 .map_err(|error| format!("{} cannot be moved aside: {error}", aside.path))?;
+            if given.is_some() {
+                self.say(&format!(
+                    "gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to {}, the kit's pins Controls starts from; as it was, it is kept in {} (#9865)",
+                    aside.path,
+                    kept.join(&name).display()
+                ));
+                continue;
+            }
+            let why = if stand_in {
+                "the build's Controls reading BT_3, the reset, itself (#9865)"
+            } else {
+                "the build's pai-body taking the servo's own acceleration cap (#7946)"
+            };
             self.say(&format!(
-                "{} is moved aside to {}, the build's pai-body taking the servo's own acceleration cap (#7946)",
+                "{} is moved aside to {}, {why}",
                 aside.path,
                 kept.join(&name).display()
             ));
@@ -3389,6 +3728,8 @@ impl Run<'_, '_> {
             .collect();
         self.exit_notes = self.exit_notes_owed(&changes);
         self.aside = self.acceleration_drop_ins(&changes);
+        self.aside.extend(self.hatv2_aside(&changes));
+        self.stand_in_back = self.hatv2_back(&changes);
         // Only now have fetch, compatibility, quiet and reset checks passed.
         // Spend before the journal: even a cut between the two writes cannot
         // permit a third switch. Leave the refusal in place until success.
@@ -3432,6 +3773,7 @@ impl Run<'_, '_> {
             skills: skills.clone(),
             exit_notes: self.exit_notes.clone(),
             aside: self.aside.clone(),
+            stand_in_back: self.stand_in_back.is_some(),
             refusing: None,
         };
         if let Err(error) = self
@@ -3445,7 +3787,7 @@ impl Run<'_, '_> {
         // own lamp-body unit, which takes the servo's cap itself (#7946):
         // after the journal, so a put-back, or a round cut short, puts it
         // back.
-        if let Err(why) = self.move_aside() {
+        if let Err(why) = self.move_aside().and_then(|()| self.write_stand_in_back()) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         // Head pins depend on the candidate units; other settings retain
@@ -3486,6 +3828,9 @@ impl Run<'_, '_> {
                 unrestarted = self.only_for(&changes, &missing);
             }
         }
+        if let Err(why) = self.stand_in_back_unless_bt3(&changes) {
+            return self.put_back(state, &build, &backs, None, why, String::new());
+        }
         if !head_pins && let Err(why) = self.write_changes(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
@@ -3507,7 +3852,9 @@ impl Run<'_, '_> {
             && !self.auto
             && let Err(why) = self.quiet.for_at_least(self.quiet_needed(), now)
         {
-            let restored = self.put_units_and_links_back(&backs, &state.models);
+            let restored = self
+                .put_units_and_links_back(&backs, &state.models)
+                .and_then(|()| self.start_owed_stand_in().map_or(Ok(()), Err));
             self.settings_now(state);
             if let Err(error) = restored.and_then(|()| {
                 self.records
@@ -3635,6 +3982,11 @@ impl Run<'_, '_> {
                 Watch::new(&back.unit, &back.part, back.before.clone())
                     .conditions_unchanged(unchanged),
             );
+        }
+        // Controls restarted on a build that cannot read BT_3: the stand-in
+        // written back takes it now, before the parts are judged (#9865).
+        if let Err(why) = self.start_stand_in_back() {
+            return self.put_back(state, &build, &backs, None, why, String::new());
         }
         self.phase("watching");
         let watched = self.watch(&mut watches);
@@ -4236,6 +4588,9 @@ impl Run<'_, '_> {
             }
             troubles.push(why);
         }
+        // The HAT v2 kit's stand-in after the old Controls is back, whether
+        // or not it came up well: BT_3 is never left unread (#9865).
+        troubles.extend(self.start_owed_stand_in());
         if troubles.is_empty() {
             (Ok(()), told, files_back)
         } else {
@@ -4305,6 +4660,7 @@ impl Run<'_, '_> {
         self.model_backs = journal.models.clone();
         self.exit_notes = journal.exit_notes.clone();
         self.aside = journal.aside.clone();
+        self.stand_in_back = journal.stand_in_back.then(String::new);
         self.applying = journal.settings.then_some(journal.build.sequence);
         let mut backs = Vec::new();
         for switching in &journal.units {
@@ -5398,6 +5754,16 @@ fn add_units(
 const SKILLS_PART: &str = "skills";
 const SKILLS_BINARY: &str = "lamp-skills";
 const PRODUCT_SKILLS_BINARY: &str = "pai-skills";
+
+/// Controls' change in a switch, under either generation's name.
+fn controls_change(changes: &[Change]) -> Option<&Change> {
+    changes.iter().find(|change| {
+        matches!(
+            change.unit.as_str(),
+            "lamp-controls.service" | "pai-controls.service"
+        )
+    })
+}
 
 // unit::command validates the binary prefix against the install root.
 // Never fall back to the other generation when the signed file is absent.

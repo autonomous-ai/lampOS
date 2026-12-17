@@ -2867,7 +2867,12 @@ const GUESSED_HEAD_PADS: &str = r#"[
 /// - its `legacy_head` goes when the build's pins have none: the product's
 ///   voice and Expression read the head from `controls/touch` (#711), and a
 ///   pat must not also be the old engine's `Pet` beside them (the reviewer
-///   on #1176).
+///   on #1176);
+/// - a HAT v2 lamp's pins with no button gain HAT v2's `button_chip`, BT_2
+///   the primary and BT_3 the reset on gpiochip1
+///   ([`crate::hatv2_buttons::give`], #9865), as a round's merge gives it,
+///   unless a unit is at the kit's stand-in's path: install moves none
+///   aside, so BT_3 stays the stand-in's until a round's switch.
 ///
 /// Only those keys change; everything else is kept, each file's mode too.
 /// A file already like the build, a build without them, a file that isn't
@@ -2913,6 +2918,17 @@ fn own_pins_follow_build(
     {
         pins.remove("legacy_head");
         done.push("took the old engine's head (legacy_head) out of");
+    }
+    // Install moves no stand-in aside: with one on the lamp, BT_3 stays its
+    // until a round's switch (round.rs, `hatv2_aside`). Looked for only on
+    // pins that want the buttons, so a v1 lamp never reads the place; one
+    // that can't be read counts as a stand-in there.
+    let stand_in = config.on(crate::hatv2_buttons::STAND_IN_PATH);
+    if crate::hatv2_buttons::wants_buttons(&pins, false)
+        && !fs::exists(&stand_in).unwrap_or(true)
+        && crate::hatv2_buttons::give(&mut pins, false)
+    {
+        done.push("gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to");
     }
     // The pins name the build's pads now, whether install wrote them just
     // before or this did.
