@@ -8,7 +8,7 @@ Your desk lamp, but it **sees, hears, talks and moves**. Teach it a new trick. T
 Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 · 👉 **[Grab your spot](https://www.autonomous.ai/lamp-hackathon)**
 
 > [!TIP]
-> **No lamp? No problem 🧪** Follow [the hackathon page](https://www.autonomous.ai/lamp-hackathon) to get an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
+> **No lamp? No problem 🧪** Follow [this link](https://www.autonomous.ai/api-keys/lamp-hackathon) to issue an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
 >
 > ```sh
 > PAI_RELAY_KEY=paste-your-key-here
