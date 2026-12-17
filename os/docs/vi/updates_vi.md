@@ -277,6 +277,12 @@ lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn
 cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
 về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
 Tập lệnh đã xóa sẽ không được tạo lại.
+Đặt lại về trạng thái xuất xưởng giữ tệp thực thi Harness vì đây là phần
+mềm đã cài. Tác vụ di chuyển cả thư mục Tasks nên hai đường dẫn cũ và mới
+trỏ đến cùng chương trình. Kế hoạch đặt lại xóa dữ liệu xác thực, kết nối,
+mã máy tính, dữ liệu CLI, tin nhắn, tuyến hook và nhật ký của chủ cũ trong
+`/var/lib/pai-tasks/.harness`.
+
 Tác vụ dành riêng tên `.pai-migration-launcher` cạnh tập lệnh. Trước khi
 chốt dữ liệu chuyển về, tác vụ chỉ dọn tệp ghi dở hoặc đã ghi xong sau khi
 kiểm tra nội dung. Tệp `.harness.lampos-pin` của trình cài vẫn được giữ.
@@ -422,6 +428,19 @@ tuyệt đối, liên kết lồng nhau hoặc trỏ đến ứng dụng khác l
 
 Tác vụ chỉ công bố `pai.conf` sau Committed để lần khởi động lại ở
 Switch không thay đổi danh mục đã niêm phong.
+
+Trước khi người dùng hoàn tác,
+trình cập nhật giữ khóa và kiểm tra sự hiện diện cùng từng byte của cả
+hai tệp quyền nhà phát triển và Local Agent. Nếu lựa chọn đã đổi hoặc
+quyền đang được thay đổi, tác vụ giữ nguyên biên nhận, sản phẩm đang chạy
+và lựa chọn hiện tại. Khi tiếp tục hoàn tác bị gián đoạn, tác vụ vẫn chấp
+nhận tệp đã gỡ. Tệp bật có sẵn được khôi phục với inode ban đầu.
+Khi bật Local Agent, Setup chờ khóa này tối đa tám giây kể cả khi tài
+khoản đã có. Setup kiểm tra lại quyền nhà phát triển, chuẩn bị tài khoản
+và ghi tệp cấu hình trước khi nhả khóa. Control khởi động lại riêng sau
+khi gửi phản hồi.
+Khi tắt Local Agent, Setup giữ khóa trước khi kiểm tra tệp, kể cả khi không có tệp để xóa.
+
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
 khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.

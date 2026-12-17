@@ -825,27 +825,8 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     if enabled && let Err(why) = change::consent_boundary(&config) {
         eprintln!("pai-setup: change: {why}");
     }
-    // The local agent turned on where the installer's step was never made
-    // (a lamp updated by the channel): the owner's tap makes its group, user
-    // and folder first, from the fixed names, under lamp-update's lock.
-    if let Some(refused) = change::make_agent_account(
-        &line,
-        &config,
-        enabled,
-        &records,
-        &mut change::Clock::default(),
-        &mut change::System,
-    ) {
-        {
-            let mut out = io::stdout().lock();
-            writeln!(out, "{refused}")?;
-            out.flush()?;
-        }
-        if let Some(why) = refused.get("refused") {
-            eprintln!("pai-setup: change refused: {}", why.as_str().unwrap_or(""));
-        }
-        return Ok(true);
-    }
+    // answer_holding serializes Local Agent enablement and any account
+    // creation with migration, releasing the lock before Control restarts.
     // Developer access changes select kit/legacy behavior under the updater
     // lock and finish service operations before replying. The dev monitor
     // turned off also closes before its reply. Every other change is answered first, and a new

@@ -476,10 +476,47 @@ fn the_agent_off_is_closed_before_the_reply_and_developer_off_takes_it_too() {
         calls: Vec::new(),
         stop_fails: false,
     };
-    // None there: still selected under the lock, but no service work. On is not this path.
-    assert!(
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
+    // Even an absent Off must wait for a return in progress.
+    let update = records.lock().unwrap();
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(done.is_none() && units.calls.is_empty());
+    assert!(!config.agent_dropin.exists());
+    drop(update);
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(!done.unwrap().restart_control && units.calls.is_empty());
+
+    // An enabling helper wins first. Off must observe its new file and
+    // restart Control under the lock instead of replying with a stale no-op.
+    let enabling = std::cell::RefCell::new(Some(records.lock().unwrap()));
+    let path = config.agent_dropin.clone();
+    let mut waiting = Script {
+        now: 0,
+        at: Box::new(move |_| {
+            if enabling.borrow().is_some() {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, pai_msgs::local_agent::DROPIN_TEXT).unwrap();
+                enabling.borrow_mut().take();
+            }
+            Vec::new()
+        }),
+    };
+    let (reply, _) =
+        change::close_before_answer(off, &config, true, &records, &mut waiting, &mut units)
+            .unwrap();
+    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
+    assert!(!config.agent_dropin.exists());
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".to_owned(), true),
+            ("restart pai-control.service".to_owned(), true)
+        ]
     );
+    units.calls.clear();
     answer(r#"{"control": true}"#, &config, true);
     answer(r#"{"local_agent": true}"#, &config, true);
     assert!(config.agent_dropin.exists());
@@ -698,6 +735,63 @@ impl change::Accounts for Accts {
     }
 }
 
+#[test]
+fn ready_agent_cannot_publish_during_return_and_rechecks_access_after_waiting() {
+    let root = Root::new();
+    root.agent_ready();
+    let config = root.config();
+    let records = pai_update::records::Records::new(root.0.join("update"));
+    answer(r#"{"control": true}"#, &config, true);
+    let on = r#"{"local_agent": true}"#;
+    let mut accounts = Accts {
+        group_file: config.agent_group_file.clone(),
+        user: true,
+        calls: Vec::new(),
+        fail: None,
+    };
+    let held = records.lock().unwrap();
+    let mut ears = idle();
+    let (reply, done, lock) = change::answer_holding(on, &config, true, &records, &mut ears);
+    assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
+    assert_eq!(ears.now, change::CLOSE_LOCK_MOST.as_millis() as u64);
+    assert!(done.is_none() && lock.is_none() && !config.agent_dropin.exists());
+    let waiting = std::cell::RefCell::new(Some(held));
+    let developer = config.control_dropin.clone();
+    let agent = config.agent_dropin.clone();
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(move |_| {
+            if waiting.borrow().is_some() {
+                assert!(!agent.exists());
+                fs::remove_file(&developer).unwrap();
+                waiting.borrow_mut().take();
+            }
+            Vec::new()
+        }),
+    };
+    let (reply, done) =
+        change::answer_agent_on(on, &config, true, &records, &mut ears, &mut accounts).unwrap();
+    assert!(
+        reply["refused"]
+            .as_str()
+            .unwrap()
+            .contains("developer access")
+    );
+    assert!(done.is_none() && !config.agent_dropin.exists());
+    answer(r#"{"control": true}"#, &config, true);
+    let mut ears = idle();
+    let (reply, done) =
+        change::answer_agent_on(on, &config, true, &records, &mut ears, &mut accounts).unwrap();
+    assert_eq!(ears.now, 0);
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    assert!(done.unwrap().restart_control && accounts.calls.is_empty());
+    assert_eq!(
+        fs::read_to_string(&config.agent_dropin).unwrap(),
+        pai_msgs::local_agent::DROPIN_TEXT
+    );
+    assert!(records.lock().is_ok());
+}
+
 /// The owner's tap on a lamp the installer never reached (a channel update):
 /// the root helper makes the agent's group, user and folder from the fixed
 /// names, under lamp-update's lock, and the drop-in is then written as on any
@@ -720,10 +814,11 @@ fn the_agents_tap_makes_its_group_user_and_folder_from_the_fixed_names() {
     };
     let on = r#"{"local_agent": true}"#;
     let make = |accts: &mut Accts, ears: &mut Script, line: &str| {
-        change::make_agent_account(line, &config, true, &records, ears, accts)
+        change::answer_agent_on(line, &config, true, &records, ears, accts)
     };
     // Developer access off: nothing made (the refusal in words is parse's).
-    assert!(make(&mut accts, &mut ears, on).is_none() && accts.calls.is_empty());
+    let (reply, done) = make(&mut accts, &mut ears, on).unwrap();
+    assert!(reply.get("refused").is_some() && done.is_none() && accts.calls.is_empty());
     answer(r#"{"control": true}"#, &config, true);
     // Another request, or an extra key, or off: nothing made.
     for line in [
@@ -737,13 +832,15 @@ fn the_agents_tap_makes_its_group_user_and_folder_from_the_fixed_names() {
     assert!(accts.calls.is_empty());
     // Held by an update: refused, nothing made.
     let update = records.lock().unwrap();
-    let refused = make(&mut accts, &mut ears, on).unwrap();
+    let (refused, done) = make(&mut accts, &mut ears, on).unwrap();
+    assert!(done.is_none());
     assert_eq!(refused, json!({"refused": change::CLOSE_INSTALLING}));
     assert!(accts.calls.is_empty());
     drop(update);
     // A user that cannot be made: said, and the drop-in is not written.
     accts.fail = Some("user");
-    let refused = make(&mut accts, &mut ears, on).unwrap();
+    let (refused, done) = make(&mut accts, &mut ears, on).unwrap();
+    assert!(done.is_none());
     assert!(
         refused["refused"]
             .as_str()
@@ -756,7 +853,7 @@ fn the_agents_tap_makes_its_group_user_and_folder_from_the_fixed_names() {
     // constants alone, in that order; then the helper's answer writes the drop-in.
     accts.fail = None;
     accts.calls.clear();
-    assert!(make(&mut accts, &mut ears, on).is_none());
+    let (reply, done) = make(&mut accts, &mut ears, on).unwrap();
     assert_eq!(
         accts.calls,
         vec![
@@ -765,13 +862,14 @@ fn the_agents_tap_makes_its_group_user_and_folder_from_the_fixed_names() {
         ],
         "the group the failed try made is there already"
     );
-    let (reply, done) = answer(on, &config, true);
     assert_eq!(reply, json!({"done": {"on": true}}));
     assert!(done.unwrap().restart_control);
     assert!(config.agent_dropin.exists());
     // All there: nothing more is made.
     accts.calls.clear();
-    assert!(make(&mut accts, &mut ears, on).is_none() && accts.calls.is_empty());
+    let (reply, done) = make(&mut accts, &mut ears, on).unwrap();
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    assert!(!done.unwrap().restart_control && accts.calls.is_empty());
     // A lamp with nothing: the group too.
     let (second, _) = (Root::new(), ());
     let config2 = second.config();
@@ -783,7 +881,11 @@ fn the_agents_tap_makes_its_group_user_and_folder_from_the_fixed_names() {
     };
     answer(r#"{"control": true}"#, &config2, true);
     assert!(
-        change::make_agent_account(on, &config2, true, &records, &mut ears, &mut none).is_none()
+        change::answer_agent_on(on, &config2, true, &records, &mut ears, &mut none)
+            .unwrap()
+            .1
+            .unwrap()
+            .restart_control
     );
     assert_eq!(none.calls[0], "group lamp-agents");
     assert_eq!(none.calls.len(), 3);
