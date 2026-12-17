@@ -12,16 +12,33 @@ export default defineConfig({
   // simulator caches without interrupting a running program.
   plugins: [{
     name: 'mirror-asset-version',
-    transformIndexHtml: {
+    // Version the entire module graph together. A lazy chunk can import
+    // the entry again, and a different URL would start Mirror twice.
+    generateBundle: {
       order: 'post',
-      handler(html, { bundle }) {
-        if (!bundle) return html;
-        return html.replace(/assets\/mirror\.(?:css|js)\b/g, path => {
-          const file = bundle[path];
-          if (!file) return path;
-          const data = file.type === 'asset' ? file.source : file.code;
-          return path + '?v=' + createHash('sha256').update(data).digest('hex').slice(0, 12);
-        });
+      handler(_, bundle) {
+        const index = bundle['index.html'];
+        if (index?.type !== 'asset' || typeof index.source !== 'string') return;
+        const hash = createHash('sha256');
+        for (const name of Object.keys(bundle).sort()) {
+          const file = bundle[name];
+          if (file.type === 'chunk') hash.update(name).update(file.code);
+        }
+        const version = '?v=' + hash.digest('hex').slice(0, 12);
+        for (const file of Object.values(bundle)) {
+          if (file.type !== 'chunk') continue;
+          for (const dep of [...file.imports, ...file.dynamicImports]) {
+            if (!bundle[dep]) continue;
+            const url = './' + dep.slice('assets/'.length);
+            file.code = file.code.replaceAll(JSON.stringify(url), JSON.stringify(url + version));
+          }
+        }
+        index.source = index.source.replace('assets/mirror.js', 'assets/mirror.js' + version);
+        const css = bundle['assets/mirror.css'];
+        if (css?.type === 'asset') {
+          const key = createHash('sha256').update(css.source).digest('hex').slice(0, 12);
+          index.source = index.source.replace('assets/mirror.css', 'assets/mirror.css?v=' + key);
+        }
       },
     },
   }],
