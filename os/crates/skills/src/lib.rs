@@ -3465,7 +3465,9 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
 
 impl Trigger {
     /// Whether it reads what stays on the lamp (#1671), as the feelings
-    /// skill's `glad`, `lively` and `low` read `mood/state`'s `felt`.
+    /// skill's `glad`, `lively` and `low` read `mood/state`'s `felt`: in its
+    /// own test, `rise`, `each` or `changes`, or in a `sooner` on another
+    /// topic. Its `rearm` line tests its own field, so it is the test's.
     pub fn reads_what_stays_on_the_lamp(&self) -> bool {
         reads_what_stays(
             &self.topic,
@@ -3475,23 +3477,29 @@ impl Trigger {
                 .chain(self.rise.as_ref().map(|rise| rise.field.as_str()))
                 .chain(self.each.as_ref().map(|(list, _)| list.as_str()))
                 .chain(self.changes.iter().map(String::as_str)),
-        )
+        ) || self
+            .sooner
+            .iter()
+            .any(|sooner| reads_what_stays(&sooner.topic, sooner.test.field().into_iter()))
     }
 }
 
 impl Skill {
     /// Whether any of its triggers or `[[while]]` conditions reads what
-    /// stays on the lamp (#1671). Its lines on `skills/events`, which the
-    /// developer kit's bridge serves to any client, then never name a trigger
-    /// or say what held one back, a run a trigger held says only
-    /// [`HIDDEN_DONE`] when it is done, and that run's moves and light go out
-    /// as [`UNNAMED`]'s.
+    /// stays on the lamp (#1671), a `[[while]]`'s `sooner` included. Its
+    /// lines on `skills/events`, which the developer kit's bridge serves to
+    /// any client, then never name a trigger or say what held one back, a
+    /// run a trigger held says only [`HIDDEN_DONE`] when it is done, and that
+    /// run's moves and light go out as [`UNNAMED`]'s.
     pub fn reads_what_stays_on_the_lamp(&self) -> bool {
         self.triggers
             .iter()
             .any(Trigger::reads_what_stays_on_the_lamp)
             || self.conditions.iter().any(|condition| {
                 reads_what_stays(&condition.topic, condition.test.field().into_iter())
+                    || condition.sooner.iter().any(|sooner| {
+                        reads_what_stays(&sooner.topic, sooner.test.field().into_iter())
+                    })
             })
     }
 }

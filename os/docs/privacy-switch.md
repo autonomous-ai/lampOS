@@ -620,8 +620,9 @@ takes `felt`, what Mood felt, out of `mood/state` the same way
 skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
 `felt` is sent to a client of the developer kit's bridge, yes or no
 (`pai_msgs::STAYS_ON_THE_LAMP`, `FIELDS_STAY_ON_THE_LAMP`). A skill that
-reads either, in a trigger or a `[[while]]`
-(`Skill::reads_what_stays_on_the_lamp`; today the feelings skill), says
+reads either, in a trigger or a `[[while]]`, either's `sooner` included
+(`Skill::reads_what_stays_on_the_lamp`, which also counts the other topics of
+`STAYS_ON_THE_LAMP`, such as `ears/body`; today only the feelings skill), says
 less on the topics the bridge serves too (#1671). On `skills/events` it
 never names a trigger, what held one back or why a watch was reset, and a
 run one of its triggers held says only `made: what it did stays on the
@@ -634,8 +635,8 @@ skill's name on `skills/events` and its counts on `skills/holds`, and on
 period on `light/request`; and the timing (when a run's moves and light
 begin and end, and when it is done), which can tell one feeling from
 another. A
-program deployed through the bridge (`apps/deploy`) runs on the lamp as `lampos` with
-the bus folder, so it can still read either, as it can a person's body sounds
+program deployed through the bridge (`apps/deploy`) runs on the lamp as `pai` with
+the bus folder (`/run/pai-bus`, `pai-bridge.service`), so it can still read either, as it can a person's body sounds
 and what the lamp did; hiding the bus from those programs is still to do.
 The lamp's own parts, such as the voice deciding whether a line was said
 to it, read them on the lamp. [Onboarding](onboarding.md) skips the face

@@ -156,8 +156,9 @@ pub struct MoodState {
     /// nothing about the breath.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breath: Option<MoodBreath>,
-    /// What the lamp felt, while it holds (#3691). Optional: a state
-    /// without it felt nothing to name, and an older reader ignores it.
+    /// What the lamp felt, while it holds (#3691), kept on the lamp: the
+    /// bridge takes it out of every state it sends (#1671). Optional: a
+    /// state without it felt nothing to name, and an older reader ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<Felt>,
 }
