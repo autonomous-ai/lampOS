@@ -57,16 +57,6 @@ vẫn được tính là lần cài thứ hai. Khi cài thành công,
 ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
 (`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).
 
-## Giữ lựa chọn khởi động OpenClaw sau khi đổi tên (#11429)
-
-Trình cập nhật kiểm tra tác nhân mặc định một lần mỗi lượt và mỗi 10 giây
-giữa các lượt. Khi chọn OpenClaw, trình cập nhật khởi chạy cổng nếu cần.
-Bản cài mới bật cổng lúc khởi động. Khi vẫn còn biên nhận
-`migration-kept.json`, cả hai lần kiểm tra đều giữ nguyên liên kết khởi
-động của OpenClaw, kể cả khi chưa có liên kết. Chọn tác nhân khác sẽ dừng
-cổng OpenClaw và gỡ liên kết. Khi chưa biết lựa chọn, đèn giữ nguyên trạng
-thái cổng.
-
 ## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
 
 Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi
