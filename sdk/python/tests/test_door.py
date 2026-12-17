@@ -140,14 +140,15 @@ def test_push_list_remove_say_what_lamp_says(paired, run, kind, request):
     steps = [(kind, "list"), (kind, "push", str(folder)), (kind, "list"), (kind, "remove", folder.name), (kind, "list"), (kind, "remove", folder.name)]
     said = {tool: [run(tool, *step) for step in steps] for tool in ("lamp", "pai")}
     for step, lamp, pai in zip(steps, said["lamp"], said["pai"]):
-        assert pai == (lamp[0], lamp[1], lamp[2].replace("lamp: ", "pai: ")), step
+        # pai says only what the robot says of an app: "started" for a push, never "running" (#11396).
+        assert pai == (lamp[0], lamp[1].replace("pushed, running", "pushed, started").replace("\trunning", "\tinstalled"), lamp[2].replace("lamp: ", "pai: ")), step
     assert [code for code, _, _ in said["pai"]] == [0, 0, 0, 0, 0, 1], said["pai"]
 
 
 @pytest.mark.parametrize("kind", ["app", "skill"])
 def test_not_paired(run, kind):
     code, out, err = run("pai", kind, "list")
-    assert (code, out, err) == (1, "", "pai: not_paired: no pairing here for that lamp: run `pai pair` first\n")
+    assert (code, out, err) == (1, "", "pai: not_paired: this computer isn't paired with a robot: pai pair CODE --pin PIN\n")
 
 
 @pytest.mark.parametrize("kind", ["app", "skill"])
@@ -223,4 +224,29 @@ def test_unpair_drops_the_pairing_here_and_says_the_robot_still_lists_it(paired,
     assert (code, err) == (0, ""), (code, out, err)
     assert out.startswith("unpaired here from ") and "still lists this computer" in out
     code, out, err = run("pai", "unpair")
-    assert code != 0 and "not paired" in (out + err)
+    assert code != 0 and "isn't paired" in (out + err)
+
+
+def test_several_pairings_name_the_robot_with_robot_or_say_which(paired, run, monkeypatch, tmp_path):
+    from pai.door.keys import Keyring, Pairing
+
+    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "pai"))
+    keyring = Keyring()
+    (ours,) = keyring.pairings()
+    keyring.remember(Pairing(lamp="lamp-other", client="c_9", grants=["skills"], fp="0" * 64, host="192.0.2.9", port=7731))
+    code, out, err = run("pai", "app", "list")
+    assert (code, out) == (1, "") and "paired with 2 robots" in err and ours in err and "lamp-other" in err
+    assert "--robot" in err
+    assert run("pai", "app", "list", "--robot", ours) == (0, "", "")
+    assert run("pai", "app", "list", ours) == (0, "", "")
+    code, _, err = run("pai", "app", "list", "--robot", "lamp-nowhere")
+    assert code == 1 and "not paired with lamp-nowhere" in err
+
+
+def test_a_listed_app_is_installed_or_stopped_never_running():
+    from pai.door.cli import _running
+
+    assert _running({"name": "a", "stopped": False}) == "installed"
+    assert _running({"name": "a", "stopped": True}) == "stopped by its owner"
+    assert _running({"name": "a", "started": True}) == "started"
+    assert _running({"name": "a", "started": False}) == "not started"

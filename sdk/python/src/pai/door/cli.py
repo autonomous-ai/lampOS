@@ -75,7 +75,7 @@ async def skill_push(args: argparse.Namespace) -> int:
 
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
-        async with await Lamp.connect(args.lamp) as lamp:
+        async with await Lamp.connect(_chosen(args)) as lamp:
             skill = await lamp.push_skill(args.folder)
     for warning in said:
         print(f"pai: warning: {warning.message}", file=sys.stderr)
@@ -90,7 +90,7 @@ async def skill_push(args: argparse.Namespace) -> int:
 async def _skill_list(args: argparse.Namespace) -> int:
     from .client import Lamp
 
-    async with await Lamp.connect(args.lamp) as lamp:
+    async with await Lamp.connect(_chosen(args)) as lamp:
         skills = await lamp.skills()
     lines = []
     for skill in skills:
@@ -105,21 +105,51 @@ async def _skill_list(args: argparse.Namespace) -> int:
 async def _skill_remove(args: argparse.Namespace) -> int:
     from .client import Lamp
 
-    async with await Lamp.connect(args.lamp) as lamp:
+    async with await Lamp.connect(_chosen(args)) as lamp:
         await lamp.remove_skill(args.name)
     _say(args, {"removed": args.name}, f"{args.name} removed")
     return 0
 
 
 def _running(app: dict) -> str:
-    return "stopped" if app.get("stopped") or app.get("started") is False else "running"
+    """What the robot says of an app, no more: its list carries only `stopped` (its owner stopped it), and a
+    push says whether it `started`. Whether it is still running or has finished, the robot doesn't say yet
+    (#11396, Builder 4's list), so a listed app that isn't stopped is "installed", never "running"."""
+    if app.get("stopped"):
+        return "stopped by its owner"
+    if "started" in app:
+        return "started" if app["started"] else "not started"
+    return "installed"
+
+
+def _chosen(args: argparse.Namespace) -> str:
+    """The paired robot a command means: its id (the LAMP argument) or --robot, by id, name or address;
+    with neither, the only one paired. Several paired and none named: say which there are and how to choose."""
+    from .errors import LampError, NotPaired
+    from .keys import Keyring
+
+    pairings = Keyring().pairings()
+    named = args.lamp if args.lamp is not None else getattr(args, "target", None)
+    ids = ", ".join(sorted(pairings)) or "none"
+    if named:
+        bare = named.removesuffix(".local")
+        for lamp, pairing in pairings.items():
+            if bare in (lamp, pairing.name, pairing.host.removesuffix(".local"), pairing.host.split(".")[0]):
+                return lamp
+        raise NotPaired(f"not paired with {named} here (paired: {ids}); pair with it first: pai pair CODE --pin PIN")
+    if len(pairings) == 1:
+        return next(iter(pairings))
+    if not pairings:
+        raise NotPaired("this computer isn't paired with a robot: pai pair CODE --pin PIN")
+    raise LampError(f"paired with {len(pairings)} robots ({ids}): say which, such as --robot {sorted(pairings)[0]}",
+                    code="bad_request")
 
 
 @_door
 async def _app_push(args: argparse.Namespace) -> int:
     from .client import Lamp
 
-    async with await Lamp.connect(args.lamp) as lamp:
+    async with await Lamp.connect(_chosen(args)) as lamp:
         app = await lamp.push_app(args.package)
     again = ", replacing the one before" if app.get("updated") else ""
     _say(args, app, f"{app.get('name')} {app.get('version')} pushed{again}, {_running(app)}")
@@ -130,7 +160,7 @@ async def _app_push(args: argparse.Namespace) -> int:
 async def _app_list(args: argparse.Namespace) -> int:
     from .client import Lamp
 
-    async with await Lamp.connect(args.lamp) as lamp:
+    async with await Lamp.connect(_chosen(args)) as lamp:
         apps = await lamp.apps()
     lines = [f"{app.get('name')}\t{app.get('version')}\t{_running(app)}" for app in apps]
     _say(args, apps, "\n".join(lines) if lines else None)
@@ -141,7 +171,7 @@ async def _app_list(args: argparse.Namespace) -> int:
 async def _app_remove(args: argparse.Namespace) -> int:
     from .client import Lamp
 
-    async with await Lamp.connect(args.lamp) as lamp:
+    async with await Lamp.connect(_chosen(args)) as lamp:
         await lamp.remove_app(args.name)
     _say(args, {"removed": args.name}, f"{args.name} removed")
     return 0
@@ -197,9 +227,9 @@ async def _unpair(args: argparse.Namespace) -> int:
     from .keys import Keyring
 
     keyring = Keyring()
-    pairing = keyring.pairing(args.lamp)
+    pairing = keyring.pairing(_chosen(args))
     if pairing is None:
-        return cli._fail(cli.USAGE, "not paired with that robot here (or with more than one: name it)", args.json)
+        return cli._fail(cli.USAGE, "not paired with that robot here", args.json)
     told = False
     if FORGET_OP in schema.ops():
         async with await Lamp.connect(pairing.lamp, keyring=keyring) as lamp:
