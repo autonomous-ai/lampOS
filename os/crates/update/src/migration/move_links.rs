@@ -1,5 +1,6 @@
 //! Hermes and the engine stores may hold stock absolute links naming their
-//! own original root, which need rewriting around a move.
+//! own original root, which need rewriting around a move. On a return, the
+//! links their runtimes spelled with the renamed root need the same.
 //! The transaction holds the writer fence and pins the root and normalized
 //! tree seal. Conversion runs at the old name, on either side of the move.
 use super::copy::{self, Store};
@@ -216,6 +217,89 @@ impl Links {
             e.edit(old, store, forward, cut)?;
         }
         self.verify(old, store, forward)
+    }
+
+    /// On a return, absolute links an engine's runtime wrote after the
+    /// switch, spelled with the renamed root. They are made relative at the
+    /// renamed root before the store moves back, and stay relative: the
+    /// renamed root does not exist after the return.
+    pub fn plan_back(new: &Path, store: &str) -> Result<Self, String> {
+        let (_, renamed) = names(store)?;
+        if !new.ends_with(&renamed) {
+            return Err(BAD.into());
+        }
+        let mut entries = Vec::new();
+        for (path, relative) in copy::store(store).link_targets(new).map_err(|_| BAD)? {
+            let full = new.join(&path);
+            let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
+            let original = text(&dir, name).map_err(|_| BAD)?;
+            if original.starts_with(b"/") {
+                entries.push(Entry {
+                    path: bytes(&path),
+                    original,
+                    relative: bytes(&relative),
+                });
+            }
+        }
+        let out = Self { entries };
+        for e in &out.entries {
+            e.path(&renamed)?;
+        }
+        Ok(out)
+    }
+
+    pub fn apply_back(
+        &self,
+        new: &Path,
+        store: &str,
+        cut: &mut impl FnMut(&str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let (_, renamed) = names(store)?;
+        if !new.ends_with(&renamed) {
+            return Err(BAD.into());
+        }
+        // As in apply(): check the whole graph, a cut's sibling included,
+        // before changing the first entry.
+        copy::store(store).capacity(new)?;
+        for e in &self.entries {
+            e.edit(new, &renamed, true, cut)?;
+        }
+        self.verify_back(new, store)
+    }
+
+    /// Each entry is relative and no temporary sibling is left, at either
+    /// name. At the renamed root no absolute link remains at all.
+    pub fn verify_back(&self, root: &Path, store: &str) -> Result<(), String> {
+        let (old, renamed) = names(store)?;
+        let at_new = root.ends_with(&renamed);
+        if !(at_new || root.ends_with(old)) {
+            return Err(BAD.into());
+        }
+        let all = copy::store(store).link_targets(root).map_err(|_| BAD)?;
+        for e in &self.entries {
+            let path = e.path(&renamed)?;
+            let full = root.join(path);
+            let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
+            if !all.contains_key(path)
+                || text(&dir, name).map_err(|_| BAD)? != e.relative
+                || !matches!(
+                    unix::statat(&dir, e.temp(), AtFlags::SYMLINK_NOFOLLOW),
+                    Err(rustix::io::Errno::NOENT)
+                )
+            {
+                return Err(BAD.into());
+            }
+        }
+        if at_new {
+            for path in all.keys() {
+                let full = root.join(path);
+                let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
+                if text(&dir, name).map_err(|_| BAD)?.starts_with(b"/") {
+                    return Err(BAD.into());
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn verify(&self, root: &Path, store: &str, forward: bool) -> Result<(), String> {
@@ -540,6 +624,83 @@ mod tests {
         // The store list's ordinary stores never rewrite a link.
         assert!(names("var/lib/lampos-memory").is_err());
         assert!(Links::plan(&old, "var/lib/lampos-memory").is_err());
+    }
+    /// After the switch a runtime may spell a new link with the renamed
+    /// root (#11470). A return makes it relative at the renamed root, cut at
+    /// any point and replayed, with the seal unchanged at either name.
+    #[test]
+    fn a_return_makes_renamed_root_links_relative_through_every_cut() {
+        for store in [OLD, TASKS] {
+            for point in [
+                "link-created",
+                "link-before-rename",
+                "link-after-rename",
+                "link-synced",
+            ] {
+                let temp = tempfile::tempdir().unwrap();
+                let root = temp.path().canonicalize().unwrap();
+                let renamed = names(store).unwrap().1;
+                let (old, new) = (root.join(store), root.join(&renamed));
+                fs::create_dir_all(new.join("bin")).unwrap();
+                fs::write(new.join("pkg"), b"one").unwrap();
+                symlink(format!("/{renamed}/pkg"), new.join("bin/tool")).unwrap();
+                symlink("bin/tool", new.join("alias")).unwrap();
+                let policy = copy::store(store);
+                let seal = policy.receipt(&new, &[1; 32]).unwrap();
+                let back = Links::plan_back(&new, store).unwrap();
+                assert_eq!(back.entries.len(), 1);
+                let saved = serde_json::to_vec(&back).unwrap();
+                assert_eq!(
+                    back.apply_back(&new, store, &mut |p| if p == point {
+                        Err("cut".into())
+                    } else {
+                        Ok(())
+                    })
+                    .unwrap_err(),
+                    "cut"
+                );
+                let recovered: Links = serde_json::from_slice(&saved).unwrap();
+                for _ in 0..2 {
+                    recovered.apply_back(&new, store, &mut |_| Ok(())).unwrap();
+                }
+                assert_eq!(policy.receipt(&new, &[1; 32]).unwrap(), seal);
+                fs::rename(&new, &old).unwrap();
+                recovered.verify_back(&old, store).unwrap();
+                assert_eq!(policy.receipt(&old, &[1; 32]).unwrap(), seal);
+                assert_eq!(
+                    fs::read_link(old.join("bin/tool")).unwrap(),
+                    Path::new("../pkg")
+                );
+                assert_eq!(fs::read(old.join("alias")).unwrap(), b"one");
+            }
+        }
+    }
+    #[test]
+    fn each_name_owns_only_its_own_root() {
+        let (_tmp, old, new) = fixture_in(TASKS);
+        // The original store never names its renamed path.
+        symlink("/var/lib/pai-tasks/pkg", old.join("ahead")).unwrap();
+        assert!(Links::plan(&old, TASKS).is_err());
+        fs::remove_file(old.join("ahead")).unwrap();
+        Links::plan(&old, TASKS)
+            .unwrap()
+            .apply(&old, TASKS, true, &mut |_| Ok(()))
+            .unwrap();
+        fs::rename(&old, &new).unwrap();
+        assert!(Links::plan_back(&new, TASKS).unwrap().entries.is_empty());
+        // The renamed store never names its original, another store or a
+        // look-alike.
+        for other in [
+            "/var/lib/lampos-tasks/pkg",
+            "/var/lib/pai-hermes/pkg",
+            "/var/lib/pai-tasks-x/pkg",
+            "/var/lib/pai-tasks/../pai-memory/x",
+        ] {
+            symlink(other, new.join("other")).unwrap();
+            assert!(Links::plan_back(&new, TASKS).is_err(), "{other}");
+            fs::remove_file(new.join("other")).unwrap();
+        }
+        assert!(Links::plan_back(&new, "var/lib/lampos-memory").is_err());
     }
     #[test]
     fn guard_matches_released_snapshot_cases_without_repair() {

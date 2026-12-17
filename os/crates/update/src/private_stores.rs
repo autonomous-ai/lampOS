@@ -45,6 +45,13 @@ const STORES: &[Pair] = stores![
     "setup/wifi-setup.json", "sysstat-on", "skills/store-key.pub", "robot.toml", "ROBOT.md"
 ];
 
+/// The fixed store list's renamed path, without allocating.
+pub(crate) fn renamed_store(old: &str) -> Option<&'static str> {
+    STORES
+        .iter()
+        .find_map(|(from, to)| (*from == old).then_some(*to))
+}
+
 pub(crate) fn classified(path: &str) -> bool {
     STORES.iter().any(|(old, _)| {
         *old == path
