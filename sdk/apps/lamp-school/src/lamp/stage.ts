@@ -37,7 +37,7 @@ export interface StageView {
   dispose(): void;
   framing: { height: number; width: number; offset: number; centerY: number };
 }
-export type StageEvents = { view?: StageView; onPlaying?: (id: string | null) => void; onError?: (message: string) => void };
+export type StageEvents = { onModel?: (lamp: THREE.Group, camera: THREE.PerspectiveCamera) => void; view?: StageView; onPlaying?: (id: string | null) => void; onError?: (message: string) => void };
 
 // Which bone each joint turns, and about which axis of the bone's own a rising angle turns it: the lamp's own model's
 // (docs/lamp.model.json: each joint's bone, axis and sign), a pose counted from standing. Two things are not the model's:
@@ -182,6 +182,7 @@ export class LampStage {
       }
       if (this.gone || this.face) return;
       this.stand(gltf.scene);
+      this.events.onModel?.(gltf.scene, this.camera);
       await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
       if (this.gone) return;
       this.reframe(true);

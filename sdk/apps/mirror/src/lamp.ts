@@ -70,7 +70,10 @@ export class LiveLamp {
 
   constructor(canvas: HTMLCanvasElement, onError: (message: string) => void) {
     this.office = new Office(canvas);
-    this.stage = new LampStage(canvas, { onError, view: this.office });
+    this.stage = new LampStage(canvas, {
+      onError, view: this.office,
+      onModel: (model, camera) => canvas.dispatchEvent(new CustomEvent('mirror:model', { detail: { model, camera } })),
+    });
     this.stage.setSound(false);
     ringOf({ on: true, colour: 'warm', level: 3 }, this.ring);
     this.stage.hold(this.asked, this.ring);
