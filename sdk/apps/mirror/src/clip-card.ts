@@ -10,7 +10,9 @@ export type Card = { name: string; skin?: string; title?: string; met?: number; 
 const ease = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 /** How visible the card is t seconds into a clip of `length` seconds. */
 export function cardAlpha(t: number, length: number) {
-  const opening = ease(t / .4) * (1 - ease((t - 3.4) / .5));
+  // Shown in full from the first picture: X, Messages and file browsers use it as the
+  // clip's thumbnail, so it should already say whose robot this is and what it did.
+  const opening = 1 - ease((t - 3.4) / .5);
   // A long enough clip ends on the result again.
   const closing = length >= 8 ? ease((t - (length - 2.6)) / .4) : 0;
   return Math.max(opening, closing);

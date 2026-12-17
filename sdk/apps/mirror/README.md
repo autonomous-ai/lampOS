@@ -63,7 +63,8 @@ holds at most 65 seconds or 24 MB of encoded samples.
 
 After Stop, the clip panel loops the clip with trim handles. The title card,
 captions and mark are drawn by one function for both the preview and the
-saved file (src/clip-card.ts). Save and Share… decode the trimmed range once,
+saved file (src/clip-card.ts). The card is in full on the first picture, which X,
+Messages and file browsers show as the thumbnail, and leaves after 3.4 s. Save and Share… decode the trimmed range once,
 draw the overlay on each picture and encode it again, preferring the hardware
 encoder. Share… uses the Web Share API with the file, or saves it and opens a
 ready X post. The 9:16 switch saves a vertical 720×1280 clip instead: the

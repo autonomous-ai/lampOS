@@ -86,6 +86,24 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(seconds).toBeGreaterThan(3.6);
   expect(seconds).toBeLessThan(5);
   await expect(panel.locator('.clip-note')).toHaveText('Saved lamp-clip.mp4 to your Downloads.');
+  // The first picture, which X and Messages show as the thumbnail, already carries
+  // the title card: its amber accent bar sits at the card's left edge.
+  const accent = await page.evaluate(async source => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = source;
+    await new Promise(resolve => { video.onloadeddata = resolve; });
+    video.currentTime = 0;
+    await new Promise(resolve => { video.onseeked = resolve; });
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(video, 0, 0);
+    return [...ctx.getImageData(60, 80, 1, 1).data];
+  }, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(accent[0]).toBeGreaterThan(200);
+  expect(accent[2]).toBeLessThan(140);
 
   // Trim the start by a second with the keyboard; the next save is a second shorter.
   await panel.getByRole('slider', {name:'Clip start'}).focus();
