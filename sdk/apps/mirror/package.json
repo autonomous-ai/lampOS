@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "lint": "tsc --noEmit --noImplicitReturns --allowUnreachableCode false --allowUnusedLabels false",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "node --test \"tests/unit/*.test.ts\"",

@@ -17,6 +17,7 @@ import { Link, type Channel, type LinkState } from './link.ts';
 import { browserSenses } from './browser.ts';
 import { bindRelay, devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
+import { mountLearn } from './learn/index.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
