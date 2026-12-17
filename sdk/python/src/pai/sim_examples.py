@@ -5,6 +5,8 @@ from . import testing
 QUESTION = "Which environment does the test client read its host from?"
 
 
+PITCH_QUESTION = "Our build server already posts failures in chat. Why would I pay 199 dollars for a lamp?"
+
 BUNDLED = {
     "focus-timer",
     "desk-greeter",
@@ -12,6 +14,13 @@ BUNDLED = {
     "do-not-disturb",
     "build-light",
     "meeting-sidekick",
+    "agent-check-in",
+    "ask-the-handbook",
+    "fresh-air-break",
+    "pitch-practice",
+    "recipe-steps",
+    "onion-check",
+    "calorie-coach",
     "late-check-in",
     "ramen-nearby",
     "visitor-host",
@@ -34,6 +43,19 @@ BUNDLED = {
     "visita-en-espanol",
     "closing-time",
 }
+
+CALORIES = {"salmon": 650, "cake": 350}
+
+
+def handbook(question, docs):
+    """The handbook page sharing the most words with the question, or None when none shares two."""
+    words = {w.strip("?.,!'").lower() for w in question.split()} - {"the", "a", "i", "my", "can", "how", "what", "is"}
+    best, score = None, 1
+    for page in (docs or {}).get("pages", []):
+        text = {w.strip("?.,!'").lower() for w in (page.get("title", "") + " " + page.get("text", "")).split()}
+        if len(words & text) > score:
+            best, score = page, len(words & text)
+    return best
 
 
 class Example:
@@ -97,6 +119,62 @@ class Example:
                 self.once("message", 0.5, "nod", None, 0, "I will.")
             if topic == "work/calendar" and data.get("event") == "ended" and "message" in self.seen:
                 self.once("relay", 1, "nod", None, 0, "Sam stopped by while you were out.")
+        elif moment == "agent-check-in":
+            if "agent" in words.lower():
+                agent = self.player.bridge.kept.get("work/agent") or {}
+                self.once("summary", 0.6, "nod", None, 0, agent.get("summary", "The agent hasn't said."))
+            if topic == "work/agent" and data.get("state") == "finished":
+                self.once("finished", 1, "laugh", "green", 3, "The coding agent finished. " + data.get("summary", ""))
+                self.once("release", 7, None, "release")
+        elif moment == "ask-the-handbook" and words:
+            self.sentences += 1
+            page = handbook(words, self.player.bridge.kept.get("work/docs"))
+            text = page["text"] if page else "The handbook doesn't say. Try asking IT."
+            self.once(self.sentences, 0.6, "nod" if page else "shy", None, 0, text)
+        elif moment == "fresh-air-break" and topic == "air/state":
+            if data.get("feel") == "stuffy":
+                self.once("stuffy", 1, "stretching", "cyan", 2, "The air is getting stale. Time for a short break and some fresh air?")
+            if data.get("feel") == "fresh" and "stuffy" in self.seen:
+                self.once("fresh", 1, "nod", "release", 0, "Much better. The air is fresh again.")
+        elif moment == "pitch-practice" and words:
+            self.sentences += 1
+            if self.sentences == 1:
+                self.once("agree", 0.6, "nod", None, 0, "Sure. I run a team of twelve developers. Go ahead.", "listening")
+            if self.sentences == 4:
+                self.once("ask", 2.5, None, None, 0, PITCH_QUESTION, "thinking")
+            if self.sentences == 5:
+                self.once("thanks", 1, "nod", None, 0, "Fair enough. Send me a trial.")
+        elif moment == "recipe-steps":
+            steps = (self.player.bridge.kept.get("kitchen/recipe") or {}).get("steps", [])
+            if words and self.sentences < len(steps):
+                step = steps[self.sentences]
+                self.sentences += 1
+                self.once(self.sentences, 0.6, "nod", None, 0, step["text"])
+                if step.get("timer_s"):
+                    self.deadline = self.player.seconds + step["timer_s"]
+                    self.once(("timer", self.sentences), 0.7, None, "orange", 2)
+            if self.deadline and self.player.seconds >= self.deadline:
+                self.deadline = None
+                self.once(("rang", self.sentences), 0.2, "greeting", "release", 0, "Timer's up. The onion should be soft now.")
+        elif moment == "onion-check" and words:
+            seen = (self.player.bridge.kept.get("camera/caption") or {}).get("text", "").lower()
+            self.sentences += 1
+            if "golden" in seen:
+                self.once(self.sentences, 1.2, "nod", "green", 3, "Yes, it's done. Soft and golden.")
+            else:
+                self.once(self.sentences, 1.2, "headshake", None, 0, "Not yet. It's still white. Give it a few more minutes.")
+        elif moment == "calorie-coach" and words:
+            seen = (self.player.bridge.kept.get("camera/caption") or {}).get("text", "").lower()
+            today = self.player.bridge.kept.get("health/today") or {}
+            plate = next((kcal for food, kcal in CALORIES.items() if food in seen), 0)
+            if plate and self.sentences == 0:
+                self.sentences = today.get("eaten_kcal", 0)
+            self.sentences += plate
+            left = today.get("goal_kcal", 0) - self.sentences
+            line = f"About {plate} calories. You have {left} left today." if left >= 0 else f"About {plate}. That's {-left} over today's goal, and that's fine once in a while."
+            if left < 100 and left >= 0:
+                line = f"About {plate}. That brings you right to today's goal. Enjoy it."
+            self.once(seen, 1.2, "nod", None, 0, line)
         elif moment == "late-check-in" and words:
             if "タナカ" in words:
                 self.once("greet", 0.5, "greeting", "warm", 3, "こんばんは、タナカ様。お部屋は1204号室です。エレベーターは右手です。")

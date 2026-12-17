@@ -20,25 +20,38 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     const img = document.createElement('img');
     img.src = room.picture;
     img.alt = '';
-    img.loading = 'lazy';
+    img.decoding = 'async';
     button.append(img, room.label);
     form.insertBefore(button, after);
   }
   for (const button of form.querySelectorAll<HTMLButtonElement>('.place')) {
     const id = button.dataset.room;
-    if (id && id !== 'live') button.onclick = () => void choose(id);
+    if (id && id !== 'live') button.onclick = () => { wanted = undefined; choose(id); };
   }
 
   const simulated = () => [...link.services.values()].some(service => service.name === 'sim/scene');
-  async function choose(id: string) {
-    if (simulated()) {
+  // Release Live devices in the click handler, before waiting for the simulator.
+  // Send one change at a time and coalesce rapid choices to the latest room.
+  let sending: string | undefined;
+  let queued: string | undefined;
+  function choose(id: string) {
+    chooseRoom(id);
+    if (!simulated()) return;
+    queued = id;
+    if (!sending) void sendChoices();
+  }
+  async function sendChoices() {
+    while (queued) {
+      sending = queued;
+      queued = undefined;
       try {
-        await link.call('sim/scene', { scene: id });
+        await link.call('sim/scene', { scene: sending });
       } catch (error) {
-        console.warn(`The simulator has no room ${id}; showing it in Mirror only`, error);
+        console.warn(`The simulator has no room ${sending}; showing it in Mirror only`, error);
+      } finally {
+        sending = undefined;
       }
     }
-    chooseRoom(id);
   }
 
   // A room asked for in the address (?room=hotel-front-desk) opens first, and is asked of the simulator once it is
@@ -50,12 +63,14 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     const name = (message as { name?: unknown })?.name;
     if (typeof name !== 'string') return;
     if (wanted && name !== wanted) {
-      void choose(wanted);
+      choose(wanted);
       wanted = undefined;
       return;
     }
     wanted = undefined;
-    if (name !== simScene && roomOf(name)) chooseRoom(name);
+    // The simulator publishes the scene before replying. Our own echo may
+    // already be obsolete if the user chose another room or re-entered Live.
+    if (name !== sending && name !== simScene && roomOf(name)) chooseRoom(name);
     simScene = name;
   });
 

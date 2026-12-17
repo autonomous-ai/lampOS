@@ -584,7 +584,9 @@ impl Serve<'_> {
         if !news && now < self.health_due {
             return;
         }
-        let at_us = self.at_us();
+        // The updater compares this header to a boot-clock cut taken
+        // before the new Health process starts.
+        let at_us = pai_bus::monotonic_us();
         if self.health_out.publish(at_us, &health, self.say) {
             self.totals.healths += 1;
             self.published = Some(health);

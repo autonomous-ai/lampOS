@@ -171,6 +171,7 @@ def validate(file):
             check(any(k in g for k in ("topic", "same", "never")))
             check(all(topic(t) for t in [g.get("topic", "voice/said")] + g.get("never", []) if not isinstance(t, list)))
             check(isinstance(g.get("never", []), list))
+            check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
             check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))
 
 

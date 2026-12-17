@@ -3844,6 +3844,7 @@ dependencies = [
  "httparse",
  "libc",
  "pai-actions",
+ "pai-apps",
  "pai-bus",
  "pai-checked-replace",
  "pai-controls",
@@ -3851,6 +3852,7 @@ dependencies = [
  "pai-local-time",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
  "pai-skills",
  "pai-voice",
  "ring",
@@ -3860,6 +3862,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
  "webpki-roots 1.0.9",
 ]
 

@@ -145,7 +145,11 @@ class Camera:
             return True
         if topic != "camera/jpeg":
             return False
-        if client is self.owner and isinstance(payload, dict) and payload.get("data"):
+        # With no test card in --fast, SDK tests supply their own events.
+        # Deliver under the ownership lock, without retaining the frame.
+        if self.owner is None and self.idle["source"] == "off" and "Origin" not in client.ws.request.headers:
+            self.bridge.emit(topic, payload)
+        elif client is self.owner and isinstance(payload, dict) and payload.get("data"):
             self.deadline = time.monotonic() + 3
             self.bridge.emit(topic, payload)
         return True  # never retain or record webcam frames, even on a latest channel

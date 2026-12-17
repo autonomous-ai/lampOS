@@ -27,6 +27,15 @@ simulators open, add `--port` with the port from `pai sim status`.
 | `meeting-room` | `meeting-sidekick` | A call starts. Kim checks the ring before opening the door. |
 | `home-office-night` | `build-light` | A build fails, runs again and passes. |
 | `home-office-night` | `rubber-duck` | You explain a bug out loud and pause for a question. |
+| `open-office` | `agent-check-in` | Ask what the coding agent is doing, then hear when it finishes. |
+| `open-office` | `ask-the-handbook` | Ask company questions the team handbook answers, and one it doesn't. |
+| `meeting-room` | `fresh-air-break` | CO2 climbs in a long meeting until a break lets fresh air in. |
+| `meeting-room` | `pitch-practice` | Rehearse a pitch while the robot plays a customer. |
+| `kitchen-counter` | `recipe-steps` | Cook a recipe one step at a time, with a timer. |
+| `kitchen-counter` | `onion-check` | Ask whether the onion is done, twice. |
+| `kitchen-counter` | `calorie-coach` | Sit down with dinner, then dessert, and hear what's left of today's goal. |
+
+[Rooms at work and in the kitchen](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
 
 ## Try one input
 
@@ -109,8 +118,13 @@ A place's `"time": "23:35"` starts the room clock there on each run; without it 
 The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
 See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
-The simulator keeps the latest calendar, build, review and agent updates.
-Each `work/mail` message is a one-time event.
+The simulator keeps the latest calendar, build, review, agent and handbook
+(`work/docs`) updates, the recipe (`kitchen/recipe`), the day's food goal
+(`health/today`) and `camera/caption`, which says in words what the simulated
+camera shows in place of a vision model. Each `work/mail` message is a one-time event.
+
+A goal with `"mentions": ["break", "fresh air"]` passes only when the robot's
+`voice/said` text contains one of those words, in any case.
 
 ## Connect a client
 

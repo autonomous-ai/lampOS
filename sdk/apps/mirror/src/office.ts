@@ -10,7 +10,8 @@ import { FrameBudget, type Quality } from './quality.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { StageView } from '../../lamp-school/src/lamp/stage.ts';
+import { studio } from './studio.ts';
+import type { StageView, Mount } from '../../lamp-school/src/lamp/stage.ts';
 import morning from './places/morning.json' with { type: 'json' };
 import { HOME, roomOf, type RoomBuild } from './rooms/index.ts';
 
@@ -168,12 +169,16 @@ class Occlusion extends GTAOPass {
 }
 
 export class Office implements StageView {
-  readonly framing = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
+  private readonly morningFrame = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
+  private readonly liveFrame = { height: .285, width: .245, offset: 0, centerY: .166, front: true };
+  get framing() { return this.asked === 'live' ? this.liveFrame : this.morningFrame; }
   readonly hdr: boolean;
   private furnished!: (ok: boolean) => void;
   private roomReady = new Promise<boolean>(resolve => { this.furnished = resolve; });
   /** The built-in morning office: hidden in Live and while a room pack is shown. */
   private scenery = new T.Group();
+  private studio?: ReturnType<typeof studio>;
+  private mount!: Mount;
   /** The room pack shown, the id asked for last (a slow pack must not land after a newer choice) and the one drawn. */
   private build?: RoomBuild;
   private builtAt = 0;
@@ -185,7 +190,6 @@ export class Office implements StageView {
   subscribe?: (topic: string, on: (message: unknown) => void) => () => void;
   /** The room now drawn, once it is ready. */
   get room() { return this.shown; }
-  private studio!: T.Mesh;
   private live = false;
   private windows = panes();
   private loadingPerson?: ReturnType<typeof morningPerson>;
@@ -253,7 +257,7 @@ export class Office implements StageView {
 
   get pixelRatio() { return this.level === 'high' ? 2 : this.level === 'medium' ? 1.25 : 1; }
 
-  furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture) {
+  furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture, mount: Mount) {
     this.scene = scene;
     this.pickCamera = camera;
     this.renderer = renderer;
@@ -263,7 +267,7 @@ export class Office implements StageView {
     this.sky.map!.wrapS = T.MirroredRepeatWrapping;
     this.desk = new T.MeshPhysicalMaterial({ map: wood, roughness: 0.55 });
     scene.add(this.scenery);
-    this.studio = box(scene, surface('#e5ded2', .54), 1.5, .04, .84, 0, -.02, 0, .009);
+    this.mount = mount;
     const fallback = box(this.scenery, this.desk, 1.56, 0.034, 0.76, 0, -0.017, 0, 0.006);
     // Let the core page draw its first frame before loading the art pack.
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -375,7 +379,11 @@ export class Office implements StageView {
           if (this.disposed || this.asked !== id) { build.dispose(); return; }
           this.leave();
           this.live = false;
-          this.scenery.visible = this.studio.visible = false;
+          this.scenery.visible = false;
+          if (this.studio) this.studio.group.visible = false;
+          this.scene.fog = null;
+          if (this.air) this.air.enabled = false;
+          if (this.bloom) this.bloom.strength = .04;
           this.build = build;
           this.builtAt = performance.now();
           this.scene.add(build.root);
@@ -399,7 +407,15 @@ export class Office implements StageView {
     this.key.visible = true;
     this.live = id === 'live';
     this.scenery.visible = !this.live;
-    this.studio.visible = this.live;
+    if (this.live && !this.studio) {
+      const { base, forward, width, foot } = this.mount;
+      this.studio = studio(base, forward, width, foot);
+      this.scene.add(this.studio.group);
+    }
+    if (this.studio) this.studio.group.visible = this.live;
+    this.scene.fog = this.live && this.studio ? this.studio.fog : null;
+    if (this.air) this.air.enabled = !this.live;
+    if (this.bloom) this.bloom.strength = this.live ? .18 : .04;
     this.key.map = this.live ? null : this.windows;
     this.renderer.domElement.dataset.place = id;
     this.scene.background = new T.Color(morning.sky);
@@ -417,8 +433,8 @@ export class Office implements StageView {
     if (this.live) {
       this.scene.background = new T.Color('#c4d0d8');
       this.key.color.set('#fff5e8');
-      this.key.position.set(-2.4, 3.4, 2);
-      this.key.target.position.set(0, 0, 0);
+      this.key.position.set(1.1, 2.9, 2.3);
+      this.key.target.position.copy(this.mount.base);
       this.key.angle = .42;
       this.key.penumbra = .9;
     }
@@ -468,7 +484,7 @@ export class Office implements StageView {
     this.motes.material.uniforms.seconds.value = t;
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
     this.eye.copy(camera.position);
-    if (this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
+    if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
     renderer.render(scene, camera);
     this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);

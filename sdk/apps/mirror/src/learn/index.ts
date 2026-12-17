@@ -2,7 +2,7 @@ import { devices, type Device } from '../devices.ts';
 import './learn.css';
 import type { Link, Service } from '../link.ts';
 import { openPanel } from '../panels.ts';
-import { actions, catalog, connections, demo, descriptions, program, simulations, type Part } from './catalog.ts';
+import { actions, catalog, connections, demo, descriptions, program, reading, simulations, type Part } from './catalog.ts';
 import { picking } from './model.ts';
 import { button, el, example, list, tour } from './ui.ts';
 
@@ -15,14 +15,17 @@ export function mountLearn(link: Link, id: string) {
   let tools: Service | undefined;
   let names: string[] = [];
   let services: string[] = [];
+  let advertisedTopics = new Set<string>();
   let graph = catalog({ topics: [], services, actions: [] }, profile);
   let selected: Part | string | undefined;
   let map = false;
-  let stop = () => {};
+  let query = '';
+  const stops: (() => void)[] = [];
   const lines = new Map<string, HTMLElement>();
   const highlight = picking(document.querySelector('#stage')!, part => show(false, part));
 
   function show(network: boolean, item?: Part | string) {
+    if (!network) query = '';
     map = network;
     selected = item;
     draw();
@@ -31,13 +34,13 @@ export function mountLearn(link: Link, id: string) {
   }
 
   function draw() {
-    stop();
+    for (const stop of stops.splice(0)) stop();
     lines.clear();
     const visible = !panels.hidden && !pane.hidden && pane.open;
     const part = typeof selected === 'object' && graph.parts.includes(selected) ? selected : undefined;
-    highlight(visible ? graph.parts : [], part);
+    highlight(visible && !map ? graph.parts : [], part);
     if (!visible) return;
-    const row = el('div', '', 'learn-row');
+    const row = el('div', '', 'learn-row learn-nav');
     row.append(button('Parts', () => show(false)), button('How it works', () => show(true)),
       button('Tour', () => window.dispatchEvent(new Event('mirror:tour'))));
     row.children[Number(map)].setAttribute('aria-pressed', 'true');
@@ -52,20 +55,61 @@ export function mountLearn(link: Link, id: string) {
       const attempt = demo(part, ports, services, profile);
       const changes = simulations(part, link.info?.name, services);
       const blocked = part.device && !devices[part.device] ? part.device : undefined;
+      for (const topic of part.readings ?? []) {
+        if (!advertisedTopics.has(topic) || !profile.fields[topic]) continue;
+        if (!ports.topics.includes(topic)) ports.topics.push(topic);
+        if (blocked) continue;
+        const line = el('div', '', 'learn-reading');
+        line.title = topic;
+        line.hidden = true;
+        box.append(line);
+        stops.push(link.subscribe(topic, message => {
+          const text = reading(profile.fields[topic], message);
+          if (text && text !== line.textContent) {
+            line.textContent = text;
+            line.hidden = false;
+          }
+        }));
+      }
       if (changes.length) box.append(el('h4', 'Simulator'));
       const tries = [...changes, ...(attempt ? [attempt] : [])];
-      if (tries.length) stop = example(box, link, tries, blocked);
+      if (tries.length) stops.push(example(box, link, tries, blocked));
       if (changes.length) ports.services.push('sim/sense');
       box.append(list(ports));
     } else if (!map) {
-      box.append(el('p', graph.parts.length ? 'Pick a part on the robot or choose one here.' : 'See How it works for available programs.'));
+      box.append(el('p', graph.parts.length ? 'Click a part on the robot or choose one here.' : 'See How it works for available programs.'));
       const choices = el('div', '', 'learn-row');
       for (const item of graph.parts) choices.append(button(item.title, () => show(false, item)));
       box.append(choices);
+      // The room's own events, one click each. A part's card shows the reading they change.
+      const changes = graph.parts.flatMap(item => simulations(item, link.info?.name, services,
+        item.device && !devices[item.device] ? item.device : undefined));
+      if (changes.length) {
+        box.append(el('h4', 'Try in the simulator'));
+        stops.push(example(box, link, changes, undefined, false));
+      }
     } else if (typeof selected === 'string' && graph.programs.has(selected)) {
-      box.append(el('h3', selected), list(graph.programs.get(selected)!));
+      box.append(button('← All programs', () => { query = ''; show(true); }),
+        el('h3', selected), list(graph.programs.get(selected)!));
     } else {
       box.append(el('p', 'Lines flash on messages Mirror receives. Select a program for details.'));
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = 'Find a program or topic';
+      search.setAttribute('aria-label', 'Search programs, topics, services and actions');
+      search.value = query;
+      const empty = el('p', 'No matching programs.');
+      const groups = new Map<HTMLElement, string>();
+      const filter = () => {
+        query = search.value;
+        const words = query.trim().toLowerCase();
+        empty.hidden = false;
+        for (const [group, keys] of groups) {
+          group.hidden = !keys.includes(words);
+          if (!group.hidden) empty.hidden = true;
+        }
+      };
+      box.append(search, empty);
       const open = (name: string) => button(name, () => show(true, name));
       for (const [name, ports] of graph.programs) {
         const group = el('section', '', 'learn-group');
@@ -80,12 +124,14 @@ export function mountLearn(link: Link, id: string) {
           group.append(edge);
         }
         for (const call of [...ports.services, ...ports.actions]) group.append(el('small', '↳ ' + call + '()'));
+        groups.set(group, [name, ...ports.topics, ...ports.services, ...ports.actions].join(' ').toLowerCase());
         box.append(group);
       }
-      const watches = Object.entries(profile.watch)
+      search.oninput = filter;
+      filter();
+      stops.push(...Object.entries(profile.watch)
         .filter(([topic, key]) => lines.has(topic) && (!key || devices[key as Device]))
-        .map(([topic]) => link.subscribe(topic, () => {}));
-      stop = () => watches.forEach(cancel => cancel());
+        .map(([topic]) => link.subscribe(topic, () => {})));
     }
   }
 
@@ -93,7 +139,7 @@ export function mountLearn(link: Link, id: string) {
   link.onMessage = (topic, time) => {
     message(topic, time);
     const line = lines.get(topic);
-    if (!line || line.getAnimations().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!line || line.closest('[hidden]') || line.getAnimations().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const flash = [{ color: '#ffbd65', borderColor: '#ffbd65' }, {}];
     line.animate(flash, 350);
     line.closest('section')!.firstElementChild!.animate(flash, 350);
@@ -102,6 +148,7 @@ export function mountLearn(link: Link, id: string) {
   function refresh() {
     services = [...link.services.values()].map(service => service.name);
     const topics = [...link.channels.values()].map(channel => channel.topic).sort();
+    advertisedTopics = new Set(topics);
     graph = catalog({ topics, services, actions: names }, profile);
     draw();
   }
@@ -146,9 +193,9 @@ export function mountLearn(link: Link, id: string) {
   };
   const observer = new MutationObserver(draw);
   for (const node of [pane, panels]) observer.observe(node, { attributeFilter: ['hidden', 'open'] });
-  tour(() => { openPanel('learn'); show(false); });
+  tour(() => { openPanel('learn'); show(false); }, () => document.getElementById('lamp-name')?.textContent?.trim() || 'your robot');
   draw();
   return (key: Device) => {
-    if (map || (typeof selected === 'object' && selected.device === key)) draw();
+    if (map || !selected || (typeof selected === 'object' && selected.device === key)) draw();
   };
 }

@@ -48,6 +48,13 @@ def test_every_moment_checks_actual_responses(room):
         "meeting-sidekick",
         "desk-greeter",
         "do-not-disturb",
+        "agent-check-in",
+        "ask-the-handbook",
+        "fresh-air-break",
+        "pitch-practice",
+        "recipe-steps",
+        "onion-check",
+        "calorie-coach",
     }
 
 
@@ -260,20 +267,23 @@ def test_manual_events_do_not_replay_to_late_listeners(change_people):
                     assert topic not in bridge.kept
 
 
+OFFICE = {"desk-greeter", "do-not-disturb", "agent-check-in", "ask-the-handbook"}
+
+
 def test_custom_extension_hides_examples_until_bundled_room_reselected(room):
     bridge, _ = room
     visit = {"name": "visit", "title": "Visit", "lasts": 2, "steps": [], "example": "desk-greeter"}
     with pai.connect(f"127.0.0.1:{bridge.port}") as lamp:
         lamp.call("sim/scene", {"scene": 1, "in": "open-office", "moments": [visit]})
         for listing in (lamp.latest("sim/scene"), lamp.call("sim/play", {})):
-            assert {m["name"] for m in listing["moments"]} == {"visit", "desk-greeter", "do-not-disturb"}
+            assert {m["name"] for m in listing["moments"]} == {"visit", *OFFICE}
             assert all("example" not in m for m in listing["moments"])
         with pytest.raises(pai.ServiceError, match="Only bundled"):
             lamp.call("sim/play", {"moment": "desk-greeter", "example": True})
         assert lamp.call("sim/play", {"moment": "visit"})["playing"]
         lamp.call("sim/scene", {"scene": "open-office"})
         for listing in (lamp.latest("sim/scene"), lamp.call("sim/play", {})):
-            assert {m["example"] for m in listing["moments"]} == {"desk-greeter", "do-not-disturb"}
+            assert {m["example"] for m in listing["moments"]} == OFFICE
         assert lamp.call("sim/play", {"moment": "desk-greeter", "example": True})["playing"]
 
 
@@ -303,6 +313,77 @@ def test_late_rubber_duck_laugh_does_not_disturb_next_moment(room, monkeypatch):
     player.play({"moment": "do-not-disturb", "speed": 4})
     bridge.emit("body/gesture", {"name": "nod", "state": "began"})
     assert player.advance(3)["goals"][0]["status"] == "missed"
+
+
+def test_captions_address_you_in_the_second_person(room):
+    b, p = room
+    steps = [
+        {"at": 0, "do": "walk", "who": "you", "to": "chair", "takes": 1},
+        {"at": 1, "do": "sit", "who": "you"},
+        {"at": 2, "do": "type", "who": "you"},
+        {"at": 3, "do": "stretch", "who": "you"},
+        {"at": 4, "do": "lean", "who": "you"},
+        {"at": 5, "do": "say", "who": "you", "text": "My code says: hi.", "takes": 1},
+        {"at": 7, "do": "sound", "kind": "sigh", "caption": "You sigh."},
+    ]
+    moment = {"name": "grammar", "title": "Grammar", "lasts": 8, "steps": steps}
+    p.scene({"scene": 1, "in": "home-office-morning", "moments": [moment]})
+    p.play({"moment": "grammar"})
+    assert p.advance(8)["lines"] == [
+        "You walk to the chair",
+        "You sit down",
+        "You type",
+        "You stretch",
+        "You lean in",
+        "You say: My code says: hi.",
+        "You sigh.",
+    ]
+    p.scene({"scene": "open-office"})
+    p.play({"moment": "do-not-disturb"})
+    others = [line for line in p.advance(28)["lines"] if not line.startswith(("You ", "Clock", "work/"))]
+    assert others and all(" says: " in line or line.split(" ")[1].endswith("s") for line in others if " " in line)
+
+
+def test_team_desk_and_meeting_moments_judge_what_was_said(room):
+    """Spoken goals pass on the words they mention, not on any speech at all."""
+    b, p = room
+    p.scene({"scene": "open-office"})
+    p.play({"moment": "ask-the-handbook", "speed": 1})
+    assert b.kept["work/docs"]["source"] == "Team handbook"
+    p.advance(7)
+    testing._say(b, {"text": "Twenty working days a year."}, wait=False)
+    p.advance(16)
+    testing._say(b, {"text": "Sure, any time."}, wait=False)
+    state = p.advance(36)
+    assert [g["status"] for g in state["goals"]] == ["met", "missed", "missed"]
+    p.scene({"scene": "meeting-room"})
+    p.play({"moment": "fresh-air-break", "speed": 1})
+    state = p.advance(13.6)
+    assert b.kept["air/state"]["feel"] == "stuffy" and state["goals"][0]["status"] == "met"
+    p.advance(33)
+    assert b.kept["air/state"]["feel"] == "fresh"
+
+
+def test_goal_words_must_be_strings(room):
+    _, p = room
+    moment = {"name": "x", "title": "X", "lasts": 2, "steps": [], "goals": [{"say": "S", "topic": "voice/said", "mentions": [3]}]}
+    with pytest.raises(ValueError):
+        p.scene({"scene": 1, "in": "meeting-room", "moments": [moment]})
+
+
+def test_kitchen_camera_caption_changes_what_the_robot_should_say(room):
+    b, p = room
+    p.scene({"scene": "kitchen-counter"})
+    p.play({"moment": "onion-check", "speed": 1})
+    assert "white" in b.kept["camera/caption"]["text"]
+    p.advance(6)
+    testing._say(b, {"text": "Yes, it's done."}, wait=False)
+    p.advance(16)
+    assert "golden" in b.kept["camera/caption"]["text"]
+    state = p.advance(30)
+    assert state["goals"][0]["status"] == "missed"
+    p.play({"stop": True})
+    assert "camera/caption" not in b.kept
 
 
 def test_front_desk_goals_check_words_language_and_one_message(room):

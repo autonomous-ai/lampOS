@@ -128,6 +128,19 @@ pub(crate) fn expected(topic: &str, declared: &Declaration, expected: &str) -> i
     )))
 }
 
+// The installed products share one volatile bus. On a cold candidate
+// boot there may be no old declaration to reuse. A later same-boot
+// return must let the old publisher read the file without an alias map.
+fn disk_declaration(root: &Path, topic: &str, value: &Declaration) -> Declaration {
+    let mut disk = value.clone();
+    if (root == Path::new(crate::DEFAULT_ROOT) || root == Path::new("/run/lampos-bus"))
+        && crate::compat::topic_for(topic, false) == crate::compat::topic_for(topic, true)
+    {
+        disk.type_name = crate::compat::schema_for(&value.type_name, false).into_owned();
+    }
+    disk
+}
+
 /// Make `declaration` the topic's, in `directory`, unless the topic already
 /// has one of another type or kind. One with the same type and kind is
 /// replaced: the version, the period and the lifespan are the newest
@@ -145,7 +158,7 @@ pub(crate) fn write(
     // No topic's directory begins with a dot, and no two publishers have
     // one `boot`.
     let writing = directory.join(format!(".declaration.{boot}.new"));
-    let mut line = serde_json::to_vec(declaration)?;
+    let mut line = serde_json::to_vec(&disk_declaration(root, topic, declaration))?;
     line.push(b'\n');
     // Made new each time, its folder reached through its handle (`files`).
     let put = || crate::files::write_new(root, &writing, &line, FILE_MODE);
@@ -206,6 +219,27 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cold_shared_declaration_allows_a_stock_publisher_to_return() {
+        let current = Declaration::new("pai_msgs/SpeakerState", 1, Kind::Latest)
+            .every(Duration::from_secs(1))
+            .lasting(Duration::from_secs(3));
+        for name in [crate::DEFAULT_ROOT, "/run/lampos-bus"] {
+            let root = Path::new(name);
+            let mut disk = disk_declaration(root, "speaker/state", &current);
+            assert_eq!(disk.type_name, "lamp_msgs/SpeakerState");
+            crate::compat::normalize(&mut disk.type_name);
+            assert_eq!(disk, current);
+            assert_eq!(disk_declaration(root, "robot/health", &current), current);
+            let foreign = Declaration::new("other/SpeakerState", 1, Kind::Latest);
+            assert_eq!(disk_declaration(root, "speaker/state", &foreign), foreign);
+        }
+        assert_eq!(
+            disk_declaration(Path::new("/tmp/custom"), "speaker/state", &current),
+            current
+        );
+    }
 
     #[test]
     fn a_declaration_is_one_line_of_json_and_says_only_what_is_promised() {

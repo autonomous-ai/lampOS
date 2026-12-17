@@ -32,6 +32,7 @@
     "src"
   ],
   "scripts": {
+    "prepack": "node scripts/pai-library.mjs",
     "test": "node --test --test-timeout=60000 test/*.test.js"
   },
   "types": "./src/index.d.ts",

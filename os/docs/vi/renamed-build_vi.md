@@ -26,6 +26,8 @@ Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, 
 | Biến chỉ đường dẫn socket điều khiển của tập lệnh | `LAMP_CONTROL_SOCKET` | `PAI_CONTROL_SOCKET` |
 | Công cụ để tác nhân AI điều khiển ánh sáng | `lamp_light` | `robot_light` |
 
+Trong lúc chuyển đổi, khi cả hai phiên bản đã dừng, trình cập nhật đổi đường dẫn đến tệp thông tin xác thực và tệp chỉ dẫn trong `provider.json` và `second.json` của Voice. Trình cập nhật cũng đổi đường dẫn đến danh mục biểu cảm và sơ đồ chân điều khiển trong `robot.toml`. Kế hoạch đặt lại vẫn dùng cờ cập nhật tự động chung ở vị trí cũ. Chú thích trong tệp môi trường của Store được giữ nguyên. Trình cập nhật không mở các tệp mà đường dẫn trỏ tới. Khi quay lại, trình cập nhật đổi ngược đường dẫn trong cấu hình hiện tại trước khi kiểm kê lại, giữ nguyên các chỉnh sửa sau lần chuyển đổi.
+
 Với các biến môi trường đã đổi tên, giá trị của biến `PAI_` được ưu tiên ngay cả khi để trống. Chương trình chỉ đọc biến `LAMP_` khi chưa đặt biến mới.
 
 Trong tập lệnh của kỹ năng, hãy gọi `await Lamp.local()` mà không truyền đường dẫn. Đèn đặt cả hai biến trỏ đến cùng một socket tại `/run/pai-control/control.sock`. Nếu bạn truyền `path`, thư viện dùng đường dẫn đó và bỏ qua cả hai biến. Trong một phiên bản, đường dẫn cũ `/run/lampos-control/control.sock` cũng trỏ đến cùng socket đó trong môi trường chạy riêng của kỹ năng.
@@ -34,7 +36,18 @@ Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trườn
 
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
 
-Khi sao chép ngoại tuyến, Codex, Claude và OpenClaw giữ các liên kết tượng trưng tương đối của npm. Trình cập nhật kiểm tra từng chuỗi liên kết trong phạm vi thư mục riêng của từng công cụ, rồi xác minh nội dung, chủ sở hữu và nhãn SELinux (nếu có) của liên kết đã sao chép. Nếu nhãn khác hoặc liên kết có thuộc tính mở rộng khác, quá trình chuyển đổi sẽ dừng. Liên kết tuyệt đối, vòng lặp hoặc đường dẫn đi ra ngoài thư mục đó sẽ chặn việc chuyển đổi. Các kho dữ liệu riêng khác vẫn từ chối liên kết tượng trưng.
+Việc di chuyển ngoại tuyến giữ liên kết tương đối trong từng thư mục Codex,
+Claude, OpenClaw, Hermes và Tasks. Trình cập nhật kiểm tra toàn bộ chuỗi
+mà không đi theo liên kết trên đĩa. Liên kết tuyệt đối bên trong thư mục
+Hermes gốc được đổi thành đường dẫn tương đối trong kho mới. Nhật ký
+lưu cả hai cách viết để trả lại liên kết chưa sửa. Vòng lặp, đường dẫn ra ngoài, thay đổi
+chủ sở hữu hoặc nhãn SELinux và thuộc tính không hỗ trợ đều chặn chuyển
+đổi. Các kho riêng khác vẫn từ chối liên kết tượng trưng.
+
+Chỉ Hermes được có tệp thường với nhiều liên kết cứng. Mọi tên của cùng
+inode phải nằm trong một kho. Đổi tên giữ nguyên inode và các tên
+liên kết. Trình cập nhật kiểm tra cả nhóm lẫn nội dung. Thiếu tên hoặc có
+liên kết ra ngoài kho sẽ chặn thao tác.
 
 ### So sánh máy ảo trước khi thử chuyển lại
 
@@ -162,3 +175,49 @@ Bước cut thêm hai giá trị logic `fresh`, `power_cut`. Bước audit thêm
 sau khôi phục. Kiểm tra mã thoát máy ảo và phiên nối tiếp. Giữ kín stderr.
 Mã 1 báo khác biệt, kể cả khi thử lại thành công. Mã 2 báo thiếu bằng chứng.
 Tạo đĩa mồi hay chạy mô phỏng chưa chứng minh máy ảo đạt.
+
+## Lần chuyển đầu tiên trên đèn đã cài đặt
+
+Tác vụ di chuyển của trình cập nhật giữ khóa và kiểm tra quyền chuyển.
+Phần xử lý trên đèn nhận cấu hình đã được kiểm tra của bản 21233 và 21434
+sau khi thiết lập. Nó ghi lại các đơn vị đang bật, phiên bản chính xác của
+các đơn vị cổng và tập lệnh hỗ trợ đã cài. Nếu đơn vị đã bị sửa, tập lệnh
+không xác định hoặc đích đã có dữ liệu, tác vụ dừng lại. Tác vụ không chạy
+trình cài đặt tác nhân.
+
+Khi các tiến trình ghi đã dừng, tác vụ kiểm tra chương trình đã ký và tệp đi
+kèm, giữ lại quy tắc khởi động và tập lệnh cũ, rồi đổi tên biến và đường dẫn
+socket trong hai tệp cấu hình bổ sung của Control. Đơn vị, lựa chọn bản phát
+hành và tệp khôi phục của trình cập nhật vẫn ở nguyên chỗ. Đèn phải chạy các
+đơn vị thật và có báo cáo tình trạng mới. Cầu nối có thể không chạy nếu chủ
+đèn đã tắt SDK. Khi bỏ qua bước khởi chạy cầu nối, systemd 252 có thể
+báo `ConditionResult=no` cùng với `Result=exec-condition`. Tác vụ chỉ
+chấp nhận cặp này khi đã xác nhận SDK tắt, không có thay đổi đang chờ,
+cầu nối ở trạng thái `inactive/dead`, không có tiến trình chính và chưa
+khởi động lại lần nào. Với mỗi cổng đã bật trước khi chuyển, tác vụ kiểm tra liên kết
+kích hoạt mới, nội dung đơn vị, tiến trình đang chạy và điểm kết nối cục bộ.
+Hermes phải trả về HTTP 200 khi kiểm tra tình trạng. OpenClaw phải nhận kết nối
+nội bộ qua cổng 18789. Các cổng đã tắt không cần chạy.
+
+Khi khôi phục, tác vụ giữ cùng khóa và dùng bản ghi ban đầu để thu hồi chương
+trình mới, phục hồi cấu hình và tập lệnh cũ, rồi kiểm tra danh sách đơn vị và
+liên kết kích hoạt ban đầu. Nếu tệp đã thay đổi, quá trình tự động dừng để
+kiểm tra. Không sửa biên nhận hoặc tự gỡ chặn.
+
+Trước khi sao chép chương trình, tác vụ dành một thư mục riêng cho bản dựng
+đã ký và ghi lại mã thiết bị cùng inode của từng tệp rỗng. Khi khôi phục,
+tác vụ kiểm tra các mục còn lại trước khi xóa và có thể tiếp tục nếu lại
+mất điện. Lần thử sau sao chép lại chương trình và đối chiếu với bản kê.
+Với cấu hình và trình khởi chạy, tác vụ chỉ xóa tệp tạm ở đường dẫn đã
+dành sẵn nếu chủ sở hữu, quyền và các byte đầu đều khớp. Thư mục cấu hình
+chỉ bị xóa khi rỗng và chưa tồn tại trước lúc chuyển. Nếu có mục lạ hoặc
+tệp chương trình bị thay thế, cần kiểm tra trước khi tiếp tục.
+
+Trước khi sao chép hoặc chuyển ngược, tác vụ đặt rào chắn, dừng các nguồn
+kích hoạt rồi liệt kê dịch vụ đã nạp. Với cả tên cũ và tên mới, tác vụ
+dừng các phiên bản dịch vụ đang chạy hoặc đang chuyển trạng thái thuộc
+các mẫu đã duyệt, kể cả ứng dụng và yêu cầu quản lý kỹ năng đã tiếp nhận.
+Tác vụ kiểm tra tên, trạng thái và cả hai mã tiến trình của từng phiên bản
+rồi liệt kê lại dịch vụ. Rào chắn vẫn giữ nguyên nếu có dịch vụ theo mẫu
+lạ đang chạy, thiếu bằng chứng hoặc có tiến trình ghi xuất hiện muộn.
+Thông báo lỗi không ghi tên từng phiên bản.

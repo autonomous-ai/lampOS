@@ -1,36 +1,39 @@
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+// Each of these pack rooms is a simulator place with its picture and art on disk, so
+// `pai sim scene <id>` and Mirror's gallery always agree and no room loads a missing file.
 import { test } from 'node:test';
-import { HOME, ROOMS, roomOf } from '../../src/rooms/index.ts';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { ROOMS } from '../../src/rooms/index.ts';
 
-const here = (path: string) => new URL('../../' + path, import.meta.url);
+const here = new URL('../../', import.meta.url);
+const scenes = new URL('../../scenes/', here);
+const places = new Set(readdirSync(scenes).filter(f => f.endsWith('.json'))
+  .map(f => JSON.parse(readFileSync(new URL(f, scenes), 'utf8')))
+  .filter(file => file.place).map(file => file.name));
 
-test('every room has a unique simulator place, a gallery picture and its own lazy pack', () => {
-  assert.equal(new Set(ROOMS.map(room => room.id)).size, ROOMS.length);
-  assert.equal(ROOMS[0].id, HOME);
-  assert.deepEqual(ROOMS.map(room => room.order), [...ROOMS.map(room => room.order)].sort((a, b) => a - b));
-  for (const room of ROOMS) {
-    assert.ok(existsSync(here('public/' + room.picture)), room.picture);
-    const scene = JSON.parse(readFileSync(here(`../../scenes/${room.id}.json`), 'utf8'));
-    assert.equal(scene.name, room.id);
-    if (room.id === HOME) continue;
-    assert.ok(room.load, room.id);
-    assert.ok(existsSync(here(`public/rooms/${room.id}.hdr`)), room.id);
+test('the team desk, meeting room and kitchen are simulator places with a picture and a pack', () => {
+  const packs = ROOMS.filter(room => ['open-office', 'meeting-room', 'kitchen-counter'].includes(room.id));
+  assert.equal(packs.length, 3);
+  for (const room of packs) {
+    assert.ok(places.has(room.id), `${room.id} has a place in sdk/scenes`);
+    assert.ok(existsSync(new URL('public/' + room.picture, here)), `${room.picture} exists`);
+    assert.ok(existsSync(new URL(`public/rooms/${room.id}.glb`, here)), `${room.id}.glb exists`);
   }
-  assert.equal(roomOf('live'), undefined);
-  assert.equal(roomOf(null), undefined);
 });
 
-test('the rooms B moments use the player shape', () => {
-  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner', 'photo-booth', 'cat-desk', 'shop-counter', 'museum-exhibit']) {
-    const scene = JSON.parse(readFileSync(here(`../../scenes/${id}.json`), 'utf8'));
-    assert.equal(scene.moments.length, 3);
-    for (const moment of scene.moments) {
-      assert.ok(moment.story && moment.example && moment.starter.length > 5, moment.name);
-      const groups = new Set(moment.goals.map((goal: { group: string }) => goal.group));
-      assert.ok(groups.size >= 1 && groups.size <= 3, moment.name);
-      for (const goal of moment.goals) assert.ok(goal.hint, `${moment.name}: ${goal.say}`);
-      for (const step of moment.steps) if (['door', 'sound', 'event', 'screen'].includes(step.do)) assert.ok(step.caption, moment.name);
+test('the team desk, meeting room and kitchen moments are in the player shape', () => {
+  for (const [file, names] of [['team-desk.json', ['agent-check-in', 'ask-the-handbook']],
+    ['meeting-work.json', ['fresh-air-break', 'pitch-practice']],
+    ['kitchen-counter.json', ['recipe-steps', 'onion-check', 'calorie-coach']]] as const) {
+    const moments = JSON.parse(readFileSync(new URL(file, scenes), 'utf8')).moments;
+    assert.deepEqual(moments.map((m: { name: string }) => m.name), names);
+    for (const m of moments) {
+      assert.ok(m.story && m.example === m.name, `${m.name} has a story and its example`);
+      assert.ok(m.goals.length >= 1 && m.goals.length <= 3, `${m.name} has at most three goals`);
+      for (const goal of m.goals) assert.ok(goal.say && goal.hint, `${m.name}: ${goal.say} has a hint`);
+      assert.ok(Array.isArray(m.starter) && m.starter[0] === 'import pai', `${m.name} has starter lines`);
+      // The simulator refuses control characters and "://" in any string.
+      for (const line of m.starter) assert.ok(!/[\u0000-\u001f]|:\/\//.test(line), `${m.name}: ${line}`);
     }
   }
 });

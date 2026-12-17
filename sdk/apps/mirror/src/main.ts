@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { airReadings, touchReading } from './readings.ts';
 import { mountMoments } from './moments.ts';
 import { mountGallery } from './rooms/gallery.ts';
 import { HOME, roomOf } from './rooms/index.ts';
@@ -98,7 +99,6 @@ const showState = (state: LinkState) => {
   server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
 const simSpeech = $('#sim-speech');
-const simWords = $('#sim-speech p');
 const synth = window.speechSynthesis;
 let lastLine = '';
 const speak = () => {
@@ -170,7 +170,7 @@ function connectMedia() {
     bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
       note.textContent = message;
       note.hidden = !message;
-    }, source, rms => { roomLevel = rms; }));
+    }, source, rms => { roomLevel = rms; }, clearPicture));
   }
 }
 
@@ -184,7 +184,6 @@ link.onState = (state) => {
   if (lamp) lamp.stage.simulated = !simSpeech.hidden;
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
-    simWords.textContent = 'Waiting for the simulator to speak…';
     synth?.cancel();
   }
   showState(state);
@@ -240,7 +239,7 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
-const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
+const NAMES = profile.joints;
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
   jointsList.append(term, value);
@@ -435,7 +434,7 @@ function syncSoundTopics() {
   if (chosenSound) listening.choose(chosenSound);
 }
 
-const captions = $<HTMLOListElement>('#captions');
+const transcripts = { heard: $('#captions'), said: $('#said-lines') };
 const voiceState = $('#voice-state');
 type Caption = { kind: 'heard' | 'said'; request?: number; finished: boolean; element: HTMLLIElement };
 const lines: Caption[] = [];
@@ -444,21 +443,17 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
-  if (kind === 'heard' && !simSpeech.hidden) $('#heard').textContent = speech.text;
-  if (kind === 'said' && !simSpeech.hidden) {
-    simWords.textContent = speech.text;
-    simSpeech.scrollTop = 0;
-    if (finished) {
-      lastLine = speech.text;
-      speak();
-    }
+  if (kind === 'said' && !simSpeech.hidden && finished) {
+    lastLine = speech.text;
+    speak();
   }
   // (words still coming replace the line they continue: the same request, or the last unfinished line of that kind)
   let line = [...lines].reverse().find((one) => one.kind === kind && !one.finished && one.request === request);
+  const captions = transcripts[kind];
   const stick = captions.scrollHeight - captions.scrollTop - captions.clientHeight < 24;
   if (!line) {
     const element = make('li', kind);
-    element.append(make('b', '', kind), make('span'), make('time', '', clock()));
+    element.append(make('b', '', kind === 'heard' ? 'Heard: ' : 'Said: '), make('span'));
     line = { kind, request, finished, element };
     lines.push(line);
     captions.append(element);
@@ -576,8 +571,8 @@ function watch(row: Row, on: boolean) {
 
 // Both columns float over the canvas. Reserve the middle for orbiting.
 const folded = (name: string) => {
-  const section = $<HTMLDetailsElement>('#fold-' + name);
-  return section.hidden || !section.open;
+  const section = document.querySelector<HTMLDetailsElement>('#fold-' + name);
+  return !section || section.hidden || !section.open;
 };
 const narrow = matchMedia('(max-width: 759px)');
 function fitPanels() {
@@ -591,7 +586,25 @@ function fitPanels() {
   });
 }
 let stopVoice: (() => void) | undefined;
-let stopWords: (() => void)[] = [];
+const air = $('#air-readings'), touch = $('#last-touch');
+let pad = '';
+const feeds = [
+  { pane: 'sound', topic: 'voice/heard', read: (m: unknown) => caption('heard', m) },
+  { pane: 'say', topic: 'voice/said', read: (m: unknown) => caption('said', m) },
+  { pane: 'touch', topic: 'controls/touch', read: (m: unknown) => {
+    touch.textContent = pad = touchReading(m);
+  } },
+  { pane: 'touch', topic: 'controls/pet', read: () => {
+    touch.textContent = pad ? pad + ' · Pet' : 'Pet detected';
+    pad = '';
+  } },
+  { pane: 'feel', topic: 'air/state', read: (m: unknown) => {
+    const rows = airReadings(m);
+    air.replaceChildren(...rows.flatMap(([name, value]) => [make('dt', '', name), make('dd', '', value)]));
+    if (!rows.length) air.append(make('dt', '', 'No air readings'));
+  } },
+];
+const subscriptions = new Map<string, () => void>();
 function syncPanels() {
   const open = !panels.hidden;
   setCamera(devices.camera && (replay.active() || (open && !folded('camera'))));
@@ -611,12 +624,15 @@ function syncPanels() {
     stopVoice?.();
     stopVoice = undefined;
   } else stopVoice ??= watchVoice();
-  if (sound) {
-    if (!stopWords.length) stopWords = [
-      link.subscribe('voice/heard', message => caption('heard', message)),
-      link.subscribe('voice/said', message => caption('said', message)),
-    ];
-  } else for (const stop of stopWords.splice(0)) stop();
+  for (const {pane, topic, read} of feeds) {
+    const stop = subscriptions.get(topic);
+    if (open && !folded(pane)) {
+      if (!stop) subscriptions.set(topic, link.subscribe(topic, read));
+    } else if (stop) {
+      stop();
+      subscriptions.delete(topic);
+    }
+  }
   for (const row of rows.values()) if (row.open) watch(row, open && !folded('topics'));
   fitPanels();
 }
@@ -638,7 +654,7 @@ mountDevices(key => {
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
 });
-mountPanels(syncPanels);
+mountPanels(syncPanels, profile.senses);
 
 inspect.onclick = () => setPanels(panels.hidden);
 window.addEventListener('resize', fitPanels);

@@ -62,6 +62,8 @@ export type Room = {
   /** The gallery's picture, served beside index.html. */
   picture: string;
   order: number;
+  /** Built entirely in code: no .glb pack, only its panorama and surfaces (a prefetcher fetches just those). */
+  procedural?: boolean;
   /** The built-in morning office has no loader: the stage builds it. */
   load?(ctx: RoomContext): Promise<RoomBuild>;
 };
@@ -70,6 +72,18 @@ export const HOME = 'home-office-morning';
 
 export const ROOMS: Room[] = ([
   { id: HOME, label: 'Home office · Morning', picture: 'morning.jpg', order: 0 },
+  {
+    id: 'open-office', label: 'Office · Team desk', picture: 'rooms/open-office.jpg', order: 10,
+    load: (ctx: RoomContext) => import('./open-office.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'meeting-room', label: 'Meeting room', picture: 'rooms/meeting-room.jpg', order: 11,
+    load: (ctx: RoomContext) => import('./meeting-room.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'kitchen-counter', label: 'Kitchen counter', picture: 'rooms/kitchen-counter.jpg', order: 12,
+    load: (ctx: RoomContext) => import('./kitchen-counter.ts').then(room => room.build(ctx)),
+  },
   {
     id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,
     load: (ctx: RoomContext) => import('./hotel-front-desk.ts').then(room => room.build(ctx)),
@@ -95,7 +109,7 @@ export const ROOMS: Room[] = ([
     load: (ctx: RoomContext) => import('./shop-counter.ts').then(room => room.build(ctx)),
   },
   {
-    id: 'museum-exhibit', label: 'Museum exhibit', picture: 'rooms/museum-exhibit.jpg', order: 91,
+    id: 'museum-exhibit', label: 'Museum exhibit', picture: 'rooms/museum-exhibit.jpg', order: 91, procedural: true,
     load: (ctx: RoomContext) => import('./museum-exhibit.ts').then(room => room.build(ctx)),
   },
 ] as Room[]).sort((a, b) => a.order - b.order);

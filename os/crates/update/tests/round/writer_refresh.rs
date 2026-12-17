@@ -502,7 +502,9 @@ fn a_lamp_with_no_hermes_gets_the_builds_sdk_too() {
 #[test]
 fn a_writer_refreshed_brings_the_builds_sdk_with_it() {
     let mut lamp = lamp();
+    // A standalone image has neither a product target nor its slice.
     fs::remove_file(lamp.root.join("etc/systemd/system/pai.target")).unwrap();
+    fs::remove_file(lamp.root.join("etc/systemd/system/lampos.slice")).unwrap();
     assert!(!pai_update::sdk_tree::present(&lamp.root));
     lamp.round();
     assert_eq!(lamp.read(BACK), "lamp-update 1");
@@ -536,4 +538,21 @@ fn an_sdk_the_unit_cannot_write_is_said_and_its_request_taken_back() {
         lamp.said
     );
     assert_eq!(lamp.read(BACK), "lamp-update 1");
+}
+
+#[test]
+fn legacy_product_never_refreshes_writer_or_installs_parts_before_migration() {
+    let mut lamp = lamp();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    let before = parts_files(&lamp);
+    let state = lamp.state();
+    product_build_with_updater(&mut lamp, 2, "lamp-update 1");
+    for _ in 0..2 {
+        assert!(matches!(lamp.round(), Outcome::Refused(_)));
+        assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
+        assert_eq!(lamp.read(BACK), "old writer");
+        assert_eq!(lamp.state(), state);
+        assert_eq!(parts_files(&lamp), before);
+    }
 }

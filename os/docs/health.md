@@ -141,6 +141,10 @@ and `board/state` (`Bus::latest`) and creates nothing on the bus. A value
 that has outlived its fifteen seconds is the same as none: whoever wrote it
 has stopped.
 
+The `robot/health` header records `at_us` on the system monotonic clock.
+This lets the updater compare reports across a Health restart with the
+time it stopped writers. Individual parts still age from receipt by Health.
+
 ## How the lamp's health is worked out
 
 A part is whatever reports under a name. `serve` keeps each part's newest

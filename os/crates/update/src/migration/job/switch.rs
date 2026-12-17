@@ -1,0 +1,1009 @@
+//! The independent, operator-started gate job. The update daemon is never
+//! asked to change the sandbox it is running inside.
+use super::{essentials, payload, review, starts, verify_running};
+use crate::{
+    fetch::Channel,
+    manifest::{self, Manifest},
+    migration::{boundary::Boundary, host, setting_paths, transaction},
+    records::{self, Build, Records, State},
+    regular_file, rollout,
+    round::Config,
+    world::{BusEars, Monotonic, Systemd},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+pub(in crate::migration) const ACTIVE: &str = "migration-active.json";
+pub(in crate::migration) const HELD: &str = "migration-held.json";
+const KEPT: &str = "migration-kept.json";
+pub(super) const MAX: u64 = 32 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+enum Phase {
+    Programs,
+    Graph,
+    Settings,
+    Switch,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure: Option<String>,
+    #[serde(default)]
+    skills: Vec<records::SkillBack>,
+    #[serde(default)]
+    skill_scratch_owned: bool,
+    #[serde(default)]
+    held_units: Vec<String>,
+    #[serde(default)]
+    automatic_retry: bool,
+    #[serde(default)]
+    isolating: bool,
+    #[serde(default)]
+    isolated: Option<Vec<String>>,
+    phase: Phase,
+    release: String,
+    old: State,
+    baseline: host::Baseline,
+    #[serde(default)]
+    parents: host::Parents,
+    running: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    before: Option<host::health::Before>,
+}
+
+fn record(records: &Records, name: &str) -> PathBuf {
+    records.folder().join(name)
+}
+
+fn finish(records: &Records, name: &str) -> Result<(), String> {
+    decide(records, name)?;
+    // The decision is already durable. A cleanup error must never undo it.
+    if let Err(why) = super::reserve::release(records.folder()) {
+        eprintln!("lamp-update: reserve cleanup deferred: {why}");
+    }
+    Ok(())
+}
+
+fn decide(records: &Records, name: &str) -> Result<(), String> {
+    fs::rename(record(records, ACTIVE), record(records, name))
+        .and_then(|()| records::sync_folder(records.folder()))
+        .map_err(|_| "cannot persist migration outcome".into())
+}
+
+/// Retry an interrupted cleanup under the same lock as the switch.
+pub fn cleanup_completed(records: &Records) -> Result<(), String> {
+    if !super::reserve::present(records.folder()) {
+        return Ok(());
+    }
+    let _lock = match records.lock() {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
+        Err(_) => return Err("cannot inspect migration lock".into()),
+    };
+    if super::absent(&record(records, ACTIVE))
+        && [KEPT, HELD, "migration-reversed.json"]
+            .iter()
+            .any(|name| fs::symlink_metadata(record(records, name)).is_ok_and(|m| m.is_file()))
+    {
+        records::sync_folder(records.folder()).map_err(|_| "cannot sync migration outcome")?;
+        super::reserve::release(records.folder())?;
+    }
+    Ok(())
+}
+
+fn approved(
+    config: &Config,
+    channel: &mut dyn Channel,
+    records: &Records,
+    release: &[u8],
+) -> Result<(), String> {
+    rollout::authorize_for(
+        config,
+        records.folder(),
+        channel,
+        release,
+        rollout::Purpose::GateSwitch,
+    )
+    .map_err(String::from)
+}
+
+fn health(mut sample: impl FnMut() -> Result<(), String>, wait: Duration) -> Result<(), String> {
+    let until = Instant::now() + wait;
+    loop {
+        match sample() {
+            Ok(()) => return Ok(()),
+            Err(why) if Instant::now() >= until => return Err(why),
+            Err(_) => std::thread::sleep(Duration::from_secs(2)),
+        }
+    }
+}
+
+impl Job {
+    fn save(&mut self, records: &Records, phase: Phase) -> Result<(), String> {
+        self.phase = phase;
+        let bytes = serde_json::to_vec(self).map_err(|_| "cannot encode migration baseline")?;
+        if bytes.len() as u64 > MAX {
+            return Err("migration record too large".into());
+        }
+        records::write_whole(&record(records, ACTIVE), &bytes, 0o600)
+            .map_err(|_| "cannot persist migration baseline".into())
+    }
+
+    // Called with the updater lock held, including during the post-start check.
+    fn run(
+        &mut self,
+        config: &Config,
+        build: &Manifest,
+        records: &Records,
+        channel: &mut dyn Channel,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        let root = &config.root;
+        let graph = self.baseline.graph(root, build.sequence)?;
+        let approved_units = self.baseline.originals(root)?;
+        let files = payload::fetch(records.folder(), build, channel, config.keep_free)?;
+        approved(config, channel, records, self.release.as_bytes())?;
+        self.parents.record_units(root, &graph)?;
+        self.save(records, Phase::Programs)?;
+        host::programs::stage_with_reserve(root, build, &files, config.keep_free)?;
+        host::programs::verify(root, build)?;
+        let bundle = super::skills::read(&files, build)?;
+        drop(files);
+        // Wait before the last authorization and health sample. An hour of
+        // conversation must not turn an expired grant into permission.
+        let bus = config.on(crate::UPDATE_BUS_ROOT);
+        let mut subscribed = true;
+        let mut ears = BusEars::named(&bus, "migration", &mut |line| {
+            subscribed = false;
+            eprintln!("lamp-update: {line}");
+        });
+        let clock = Monotonic::default();
+        // No diagnostic shortcut if a turn or speech subscription failed.
+        let mut boundary = Boundary::wait(
+            &mut ears,
+            &clock,
+            manager,
+            config.quiet_wait,
+            subscribed.then_some(bus.as_path()),
+        )?;
+        approved(config, channel, records, self.release.as_bytes())?;
+        super::runtime::admit(root, manager)?;
+        let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
+        if self.running != intent {
+            return Err("activation changed while staging".into());
+        }
+        self.before = Some(before);
+        super::reserve::prepare(root, records.folder())?;
+        self.parents.create(root)?;
+        self.save(records, Phase::Graph)?;
+        // Fence stops both generations before transaction::prepare computes
+        // the per-person receipts and moves the stores.
+        self.baseline.legacy_boot(root, true)?;
+        graph.prepare_with(
+            &approved_units,
+            config.keep_free,
+            manager,
+            Some(&mut boundary),
+        )?;
+        drop(boundary);
+        drop(ears);
+        self.save(records, Phase::Settings)?;
+        let mut next = self.old.clone();
+        next.previous = next.installed.replace(Build {
+            sequence: build.sequence,
+            commit: build.commit.clone(),
+        });
+        self.baseline.install(root, build, &mut next)?;
+        // These are ordinary installed files, not model-store links.
+        for model in &build.models {
+            next.settings
+                .insert(model.path.clone(), model.sha256.clone());
+        }
+        host::programs::verify(root, build)?;
+        approved(config, channel, records, self.release.as_bytes())?;
+        let (steps, backs) = super::skills::plan(root, &bundle, &build.settings, &mut next)?;
+        self.baseline.save_launcher(root)?;
+        setting_paths::check(root, records.folder(), true)?;
+        self.skills = backs;
+        self.skill_scratch_owned = true;
+        self.save(records, Phase::Switch)?;
+        // First prove the moved stores. Overlay the signed product
+        // files and persist their receipts before opening either writer.
+        let cut = pai_bus::monotonic_us();
+        graph.finish_with(true, manager, || {
+            self.baseline.publish_boot(root)?;
+            setting_paths::apply(root, records.folder(), true)?;
+            super::runtime::apply(root, true, &self.baseline.rules)?;
+            self.baseline.launcher(root, true)?;
+            super::skills::install(root, &steps, &bundle, &next)?;
+            self.skill_scratch_owned = false;
+            self.save(records, Phase::Switch)?;
+            records
+                .save_state(&next)
+                .map_err(|_| "cannot save product state".to_owned())
+        })?;
+        let updater = super::mounts::verify(true)?;
+        let before = self.before.as_ref().ok_or("missing health baseline")?;
+        starts::replay(
+            root,
+            &self.baseline.independent(),
+            &self.running,
+            Some(&before.live),
+            true,
+            manager,
+        )?;
+        health(
+            || host::health::verify(&self.baseline, &self.running, before, cut, updater),
+            Duration::from_secs(120),
+        )?;
+        finish(records, KEPT)
+    }
+
+    fn undo(
+        &mut self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        let why = if self.isolating {
+            self.failure.clone().ok_or("missing hold reason")?
+        } else {
+            match self.reverse(root, build, records, manager) {
+                Ok(()) => return Ok(()),
+                Err(why) => why,
+            }
+        };
+        if super::absent(&record(records, ACTIVE)) {
+            return Err(why);
+        }
+        let isolate =
+            self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok();
+        let retry = super::reserve::release_failed(records.folder(), self.isolating || isolate)?;
+        // Moving and Reversing cannot enter held recovery. Without replay
+        // the journal stays unfinished and resume_legacy cannot open the
+        // fence. Use the normal verified path once, before recording failure.
+        let why = if retry {
+            match self.reverse(root, build, records, manager) {
+                Ok(()) => return Ok(()),
+                Err(error) if super::absent(&record(records, ACTIVE)) => return Err(error),
+                Err(error) => error,
+            }
+        } else {
+            why
+        };
+        self.failure = Some(why.clone());
+        if isolate {
+            // Once isolation starts, a cut must not resume normal store recovery.
+            self.isolating = true;
+            self.save(records, self.phase)?;
+            let graph = self.baseline.graph(root, build.sequence)?;
+            let prepared = self.isolated.clone();
+            graph.hold_legacy(manager, prepared.as_deref(), |stores| {
+                self.baseline.restore(root, build)?;
+                self.baseline.verify_restored(root)?;
+                super::runtime::apply(root, false, &self.baseline.rules)?;
+                let units = self
+                    .baseline
+                    .originals(root)?
+                    .into_keys()
+                    .collect::<Vec<_>>();
+                self.held_units = super::held::install(root, stores, &units)?;
+                self.isolated = Some(stores.to_vec());
+                records
+                    .save_state(&self.old)
+                    .map_err(|_| "cannot restore legacy state")?;
+                self.save(records, self.phase)
+            })?;
+        }
+        let result = self.resume_legacy(root, build, records, manager);
+        self.automatic_retry = result.is_err();
+        self.save(records, self.phase)?;
+        result.map_err(|error| format!("{why}, legacy restart unconfirmed ({error})"))?;
+        finish(records, HELD)?;
+        Err(format!("{why}, legacy target active, migration held"))
+    }
+
+    fn resume_legacy(
+        &self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        self.baseline.verify_restored(root)?;
+        if records.legacy_state()? != self.old
+            || !super::absent(&root.join("etc/systemd/system/pai.target"))
+        {
+            return Err("legacy state not restored".into());
+        }
+        if self.phase != Phase::Programs {
+            if !self.isolating {
+                let graph = self.baseline.graph(root, build.sequence)?;
+                if self.phase == Phase::Graph
+                    && transaction::before_copy(root, build.sequence).is_ok()
+                {
+                    graph.cancel_partial_fence(manager)?;
+                } else {
+                    graph.release_reversed(manager, || {
+                        super::runtime::apply(root, false, &self.baseline.rules)
+                    })?;
+                }
+            }
+            let mut running = self.running.clone();
+            let mut units = self.baseline.independent();
+            let mut required = self.before.as_ref().map(|b| b.live.clone());
+            // Exceptional recovery must bring the physical lamp back even
+            // when a required service was dormant at initial capture.
+            for name in essentials::UNITS {
+                units.insert(name.into());
+                running.insert(name.into());
+                // Otherwise replay queues dormant workers without waiting
+                // and the first fresh ring frame can race Voice startup.
+                if let Some(live) = &mut required {
+                    live.insert(name.into());
+                }
+            }
+            for name in &self.held_units {
+                running.remove(name);
+            }
+            let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
+            if self.isolating {
+                result?;
+                let stopped: Vec<_> = self
+                    .held_units
+                    .iter()
+                    .filter(|name| !name.contains('@'))
+                    .cloned()
+                    .collect();
+                if !stopped.is_empty() {
+                    let states = manager.states(&stopped)?;
+                    for name in stopped {
+                        if states
+                            .iter()
+                            .filter(|s| s.unit == name && s.active == "inactive" && s.pid == 0)
+                            .count()
+                            != 1
+                        {
+                            return Err("held service not confirmed stopped".into());
+                        }
+                    }
+                }
+            }
+        }
+        if self.phase == Phase::Programs {
+            for name in essentials::UNITS {
+                manager.start_unit(name)?;
+            }
+        }
+        essentials::verify(root, manager)?;
+        starts::legacy_only(manager)
+    }
+
+    fn reverse(
+        &mut self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        let sequence = build.sequence;
+        let graph = self.baseline.graph(root, sequence)?;
+        let baseline = self.baseline.clone();
+        let old = self.old.clone();
+        let old_state = || {
+            records
+                .save_state(&old)
+                .map_err(|_| "cannot restore product receipt".to_owned())
+        };
+        if self.phase == Phase::Switch && transaction::restore_state(root, sequence).is_ok() {
+            // A committed store must never be treated as an unfinished copy.
+            // Stop writers and prove both sides before withdrawing anything.
+            let mut prepare = || {
+                if !self.skill_scratch_owned && !self.skills.is_empty() {
+                    super::skills::check_scratch(root, &self.skills)?;
+                    self.skill_scratch_owned = true;
+                    self.save(records, Phase::Switch)?;
+                }
+                setting_paths::apply(root, records.folder(), false)?;
+                baseline.withdraw_boot(root)?;
+                baseline.launcher(root, false)?;
+                super::skills::restore(root, &self.skills)
+            };
+            graph.restore_with_runtime(manager, old_state, Some(&mut prepare), || {
+                // Withdrawing still enforces planned absences on replay.
+                // Restore boot rules only after Reversed, under the fence.
+                baseline.restore(root, build)?;
+                super::runtime::apply(root, false, &baseline.rules)
+            })?;
+        } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
+            self.baseline.originals(root)?;
+            baseline.legacy_boot(root, false)?;
+            super::runtime::apply(root, false, &baseline.rules)?;
+            graph.cancel_partial_fence(manager)?;
+        } else if self.phase != Phase::Programs {
+            if matches!(self.phase, Phase::Settings | Phase::Switch) {
+                transaction::check_direction(root, sequence, false)?;
+                baseline.withdraw_boot(root)?;
+                records
+                    .save_state(&old)
+                    .map_err(|_| "cannot restore product receipt")?;
+            }
+            graph.finish_with(false, manager, || {
+                // Boot rules must not see either side half populated.
+                if matches!(self.phase, Phase::Settings | Phase::Switch) {
+                    baseline.restore(root, build)?;
+                } else {
+                    baseline.legacy_boot(root, false)?;
+                }
+                super::runtime::apply(root, false, &baseline.rules)
+            })?;
+        }
+        host::programs::restore(root, build)?;
+        self.parents.undo_units(root, &graph)?;
+        self.parents.undo(root)?;
+        self.baseline.verify_restored(root)?;
+        if records.legacy_state()? != self.old {
+            return Err("restored product receipt differs".into());
+        }
+        if self.phase != Phase::Programs {
+            super::mounts::verify(false)?;
+            starts::replay(
+                root,
+                &self.baseline.independent(),
+                &self.running,
+                self.before.as_ref().map(|b| &b.live),
+                false,
+                manager,
+            )?;
+            let before = self
+                .before
+                .as_ref()
+                .ok_or("missing legacy health baseline")?;
+            let originals = self.baseline.originals(root)?;
+            let mut check = host::health::ReturnCheck::default();
+            health(
+                || {
+                    starts::legacy_only(manager)?;
+                    check.verify(before, &originals)
+                },
+                Duration::from_secs(120),
+            )?;
+        }
+        finish(records, "migration-reversed.json")
+    }
+}
+
+/// Expose only operational fields. Never print the signed envelope, private
+/// settings or arbitrary systemctl output from the root-only receipt.
+pub fn held_health(folder: &std::path::Path) -> Result<serde_json::Value, String> {
+    let data =
+        regular_file::read(&folder.join(HELD), MAX).map_err(|_| "no readable held migration")?;
+    let job: Job = serde_json::from_slice(&data).map_err(|_| "invalid held migration")?;
+    if job.automatic_retry || job.failure.is_none() {
+        return Err("inconsistent held migration".into());
+    }
+    Ok(serde_json::json!({
+        "status": "held", "held_units": job.held_units, "automatic_retry": false,
+        "failure": if job.isolating { "private store verification or recovery failed" } else { "legacy recovery incomplete" }
+    }))
+}
+
+/// The only forward entry. No call from ordinary serve, once, or check.
+pub fn migrate(
+    config: &Config,
+    pin: &str,
+    channel: &mut dyn Channel,
+    manager: &mut dyn Systemd,
+) -> Result<(), String> {
+    let records = Records::new(config.on(&config.records));
+    let _lock = records.lock().map_err(|_| "update lock unavailable")?;
+    if !super::absent(&record(&records, HELD))
+        || !super::absent(&record(&records, ACTIVE))
+        || !super::absent(&record(&records, KEPT))
+    {
+        return Err("migration already recorded".into());
+    }
+    let (old, build, bytes) = review(config, pin, channel, manager, &records)?;
+    super::mounts::verify(false)?;
+    let baseline = host::capture(&config.root, &old)?;
+    let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
+    let mut job = Job {
+        parents: host::Parents::capture(&config.root)?,
+        running,
+        before: Some(before),
+        old,
+        baseline,
+        failure: None,
+        skills: vec![],
+        skill_scratch_owned: false,
+        held_units: vec![],
+        automatic_retry: true,
+        isolating: false,
+        isolated: None,
+        phase: Phase::Programs,
+        release: String::from_utf8(bytes).map_err(|_| "bad release encoding")?,
+    };
+    match job.run(config, &build, &records, channel, manager) {
+        Ok(()) => Ok(()),
+        Err(why) if super::absent(&record(&records, ACTIVE)) => Err(why),
+        Err(why) => match job.undo(&config.root, &build, &records, manager) {
+            Ok(()) => Err(format!("migration failed ({why}), old product restored")),
+            Err(failure) => Err(format!(
+                "migration failed ({why}), recovery incomplete ({failure}), preserve all store data and migration records"
+            )),
+        },
+    }
+}
+
+// Only a fresh optional return enters here, under the updater lock. Refuse
+// changed choices before allocating space or handing off to the guard.
+fn begin_return(
+    root: &std::path::Path,
+    records: &Records,
+    baseline: &host::Baseline,
+    sequence: u64,
+) -> Result<(), String> {
+    baseline.check_return_controls(root)?;
+    setting_paths::check(root, records.folder(), false)?;
+    transaction::completed(root, sequence, true)?;
+    // An optional reversal must not stop a serving product if staging
+    // cannot fit. Capacity is checked again after the writer fence.
+    super::reserve::prepare(root, records.folder())?;
+    if let Err(why) = transaction::preflight_reverse(root, sequence)
+        .and_then(|()| transaction::publish(&record(records, KEPT), &record(records, ACTIVE)))
+    {
+        if super::absent(&record(records, ACTIVE)) {
+            super::reserve::release(records.folder())?;
+        }
+        return Err(why);
+    }
+    Ok(())
+}
+
+/// Offline reversal uses the original signed bytes even after the grant
+/// expires. A later ordinary update forbids rewind. Undo inventories live stores.
+pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<(), String> {
+    let records = Records::new(config.on(&config.records));
+    let _lock = records.lock().map_err(|_| "update lock unavailable")?;
+    let active = record(&records, ACTIVE);
+    let kept = record(&records, KEPT);
+    let pending = !super::absent(&active);
+    if !super::absent(&record(&records, HELD))
+        || pending != super::absent(&kept)
+        || !super::absent(&record(&records, "self.json"))
+        || !super::absent(&record(&records, "journal.json"))
+    {
+        return Err("missing or ambiguous migration, or update in progress".into());
+    }
+    let data = regular_file::read(if pending { &active } else { &kept }, MAX)
+        .map_err(|_| "unreadable migration job")?;
+    let mut job: Job = serde_json::from_slice(&data).map_err(|_| "invalid migration job")?;
+    let bytes = job.release.as_bytes();
+    if manifest::sha256_hex(bytes) != pin {
+        return Err("wrong migration release".into());
+    }
+    let (build, _) = manifest::open(bytes, &config.key).map_err(|_| "invalid recorded release")?;
+    verify_running(config, &build)?;
+    super::confirmed_bridge(&records, &job.old, build.sequence)?;
+    let state = records.legacy_state()?;
+    if state != job.old
+        && !state
+            .installed
+            .as_ref()
+            .is_some_and(|b| b.sequence == build.sequence && b.commit == build.commit)
+    {
+        return Err("another build is installed".into());
+    }
+    if !pending {
+        begin_return(&config.root, &records, &job.baseline, build.sequence)?;
+    }
+    // A manually requested undo can start after normal maintenance resumed.
+    // Re-enter the guarded daemon before touching either generation.
+    super::guard::ensure(&records, manager)?;
+    job.undo(&config.root, &build, &records, manager)
+}
+
+/// On boot the sandboxed daemon cannot restore host files itself. Only a
+/// recorded, abandoned job can request an independent offline reversal.
+/// A lock held by the forward job (including its own restart) means wait.
+pub fn recover_if_abandoned(config: &Config) -> Result<bool, String> {
+    let records = Records::new(config.on(&config.records));
+    let active = record(&records, ACTIVE);
+    if config.root != std::path::Path::new("/") || super::absent(&active) {
+        return Ok(false);
+    }
+    let Some(pin) = under_abandoned_lock(&records, || {
+        let bytes =
+            regular_file::read(&active, MAX).map_err(|_| "cannot read abandoned migration")?;
+        let job: Job =
+            serde_json::from_slice(&bytes).map_err(|_| "cannot decode abandoned migration")?;
+        let (build, _) = manifest::open(job.release.as_bytes(), &config.key)
+            .map_err(|_| "invalid migration envelope")?;
+        verify_running(config, &build)?;
+        Ok(manifest::sha256_hex(job.release.as_bytes()))
+    })?
+    else {
+        return Ok(false);
+    };
+    crate::world::output_within(
+        std::process::Command::new("/usr/bin/systemd-run").args([
+            "--no-block",
+            "--collect",
+            "--unit=physical-migration-recovery",
+            "/opt/lampOS/update/current/lamp-update",
+            "migrate-back",
+            "--release-sha256",
+            &pin,
+        ]),
+        Duration::from_secs(10),
+    )
+    .ok_or("cannot queue independent migration recovery")?;
+    Ok(true)
+}
+
+fn under_abandoned_lock<T>(
+    records: &Records,
+    read: impl FnOnce() -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    let _lock = match records.lock() {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
+        Err(_) => return Err("cannot inspect migration lock".into()),
+    };
+    if super::absent(&record(records, ACTIVE)) {
+        return Ok(None);
+    }
+    read().map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn optional_return_refuses_changed_controls_before_activation() {
+        use std::os::unix::fs::MetadataExt;
+        for (kit, agent) in [(true, true), (true, false), (false, false)] {
+            let (tmp, mut state, build) = host::tests::fixture();
+            let root = tmp.path();
+            let units = root.join("etc/systemd/system");
+            let old = units.join("lamp-control.service.d");
+            if !kit {
+                fs::remove_file(old.join("developer.conf")).unwrap();
+            }
+            if agent {
+                records::write_whole(&old.join("agent.conf"),
+                    b"[Service]\nEnvironment=LAMP_CONTROL_LOCAL_AGENT=lampagent\nSupplementaryGroups=lamp-agents\nReadWritePaths=/run/lampos-agent\n", 0o644).unwrap();
+            }
+            let baseline = host::capture(root, &state).unwrap();
+            baseline.install(root, &build, &mut state).unwrap();
+            let records = Records::new(root.join("var/lib/lampos-update"));
+            let _lock = records.lock().unwrap();
+            let kept = record(&records, KEPT);
+            let receipt = serde_json::to_vec(&baseline).unwrap();
+            fs::write(&kept, &receipt).unwrap();
+            let ino = fs::metadata(&kept).unwrap().ino();
+            let baseline: host::Baseline = serde_json::from_slice(&receipt).unwrap();
+            let current = units.join("pai-control.service.d");
+            let dev = current.join("developer.conf");
+            let local = current.join("agent.conf");
+            let changed = if kit {
+                pai_msgs::kit::OFF
+            } else {
+                pai_msgs::kit::ON
+            };
+            let mut cases = vec![
+                (&dev, Some(changed), "unexpected control setting"),
+                (&dev, None, "unexpected control setting"),
+                (&dev, Some("changed"), "unexpected control setting"),
+                (&local, Some("changed"), "unexpected control setting"),
+            ];
+            if kit {
+                cases.push((
+                    &local,
+                    (!agent).then_some(pai_msgs::local_agent::DROPIN_TEXT),
+                    "unexpected control setting",
+                ));
+            }
+            let pending = current.join("developer.pending");
+            let legacy = old.join("developer.pending");
+            for marker in [&pending, &legacy] {
+                cases.push((marker, Some("pending"), "control change in progress"));
+            }
+            for (path, replacement, reason) in cases {
+                baseline.check_return_controls(root).unwrap();
+                let before = fs::read(path).ok();
+                let set = |data: Option<&[u8]>| match data {
+                    Some(bytes) => records::write_whole(path, bytes, 0o644).unwrap(),
+                    None => fs::remove_file(path).unwrap(),
+                };
+                set(replacement.map(str::as_bytes));
+                assert_eq!(
+                    begin_return(root, &records, &baseline, build.sequence).unwrap_err(),
+                    reason
+                );
+                assert_eq!(fs::metadata(&kept).unwrap().ino(), ino);
+                assert_eq!(fs::read(&kept).unwrap(), receipt);
+                assert!(!record(&records, ACTIVE).try_exists().unwrap());
+                assert!(!units.join(".lampos-rename-fence").try_exists().unwrap());
+                assert!(!super::super::reserve::present(records.folder()));
+                assert_eq!(
+                    fs::read(path).ok().as_deref(),
+                    replacement.map(str::as_bytes)
+                );
+                set(before.as_deref());
+            }
+        }
+    }
+
+    #[test]
+    fn a_cut_at_the_kept_decision_cannot_free_space_early_or_reopen_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
+        let lock = records.lock().unwrap();
+        fs::write(record(&records, ACTIVE), b"pending").unwrap();
+        fs::write(record(&records, "migration-reversed.json"), b"older").unwrap();
+        super::super::reserve::prepare(root, records.folder()).unwrap();
+        drop(lock);
+        cleanup_completed(&records).unwrap();
+        assert!(super::super::reserve::present(records.folder()));
+        let lock = records.lock().unwrap();
+        decide(&records, KEPT).unwrap();
+        drop(lock);
+        assert!(super::super::reserve::present(records.folder()));
+        assert_eq!(under_abandoned_lock(&records, || Ok(1)).unwrap(), None);
+        cleanup_completed(&records).unwrap();
+        cleanup_completed(&records).unwrap();
+        assert!(!super::super::reserve::present(records.folder()));
+        assert_eq!(fs::read(record(&records, KEPT)).unwrap(), b"pending");
+    }
+
+    #[test]
+    fn abandoned_job_is_visible_only_between_lock_owners() {
+        let tmp = tempfile::tempdir().unwrap();
+        let records = Records::new(tmp.path().to_owned());
+        let probe = || under_abandoned_lock(&records, || Ok(1)).unwrap();
+        let forward = records.lock().unwrap();
+        fs::write(record(&records, ACTIVE), b"saved").unwrap();
+        assert_eq!(probe(), None);
+        drop(forward);
+        assert_eq!(probe(), Some(1));
+        let recovery = records.lock().unwrap();
+        assert_eq!(probe(), None);
+        finish(&records, "migration-reversed.json").unwrap();
+        drop(recovery);
+        assert_eq!(probe(), None);
+    }
+
+    #[test]
+    fn interrupted_program_staging_reopens_the_private_record_and_reverses() {
+        use crate::migration::{admission, fence::tests::Manager};
+        let (tmp, old, mut build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let (_inputs, _, files, programs) = host::programs::tests::fixture();
+        build.files = programs.files;
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let baseline = host::capture(&root, &old).unwrap();
+        let mut job = Job {
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Programs,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            before: None,
+            running: Default::default(),
+            old: old.clone(),
+            baseline,
+        };
+        job.save(&records, Phase::Programs).unwrap();
+        host::programs::stage(&root, &build, &files).unwrap();
+        host::programs::verify(&root, &build).unwrap();
+        assert!(admission::settled(&root).is_err());
+        job.parents.create(&root).unwrap();
+        drop(job);
+        let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
+        let mut prior: Job = serde_json::from_slice(&saved).unwrap();
+        prior
+            .undo(&root, &build, &records, &mut Manager::default())
+            .unwrap();
+        assert!(admission::settled(&root).is_ok());
+        assert_eq!(records.legacy_state().unwrap(), old);
+        assert!(host::programs::verify(&root, &build).is_err());
+        assert!(!root.join("var/lib/pai-setup").exists());
+        assert!(!root.join("opt/pai").exists());
+        prior.baseline.verify_restored(&root).unwrap();
+    }
+
+    #[test]
+    fn unreadable_memory_keeps_only_live_data_and_restarts_verified_product() {
+        held_memory(false);
+    }
+
+    #[test]
+    fn unsealable_memory_waits_for_restarting_voice_and_keeps_data_fenced() {
+        held_memory(true);
+    }
+
+    fn held_memory(bad_link: bool) {
+        use crate::migration::fence::tests::Manager;
+        use std::os::unix::fs::symlink;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        let wants = root.join("etc/systemd/system/lampos.target.wants");
+        fs::create_dir_all(&wants).unwrap();
+        for name in [
+            "lamp-memory.service",
+            "lamp-voice.service",
+            "lamp-expression.service",
+            "lamp-body.service",
+        ] {
+            symlink(format!("../{name}"), wants.join(name)).unwrap();
+        }
+        let old = root.join("var/lib/lampos-memory");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("kept"), b"forgotten").unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        let mut manager = Manager::default();
+        let baseline = host::capture(&root, &state).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        let mut job = Job {
+            phase: Phase::Switch,
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            before: bad_link.then(host::health::Before::default),
+            running: ["lamp-memory.service".to_owned()].into_iter().collect(),
+            parents: host::Parents::capture(&root).unwrap(),
+            old: state.clone(),
+            release: "offline".into(),
+            baseline,
+        };
+        job.parents.record_units(&root, &graph).unwrap();
+        job.parents.create(&root).unwrap();
+        job.save(&records, Phase::Switch).unwrap();
+        graph
+            .prepare(&job.baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        job.baseline.install(&root, &build, &mut state).unwrap();
+        let profile = root.join("etc/pai/robot.toml");
+        let original = fs::read(&profile).unwrap();
+        // Keep the old inode allocated even on filesystems that recycle it.
+        let _original = fs::File::open(&profile).unwrap();
+        graph
+            .finish_with(true, &mut manager, || {
+                setting_paths::apply(&root, records.folder(), true)
+            })
+            .unwrap();
+        assert_ne!(fs::read(&profile).unwrap(), original);
+        let new = root.join("var/lib/pai-memory");
+        fs::remove_file(new.join("kept")).unwrap();
+        fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
+        if bad_link {
+            symlink("../outside", new.join("private")).unwrap();
+            // Exercise a broad isolation like the pressure cut. The
+            // temporary Voice layout is needed even when unrelated
+            // programs, timers and sockets also have to stay stopped.
+            for store in [
+                "pai/voice",
+                "pai-apps-state",
+                "pai-tasks",
+                "pai-schedule",
+                "pai-actions",
+            ] {
+                fs::create_dir_all(root.join("var/lib").join(store)).unwrap();
+            }
+            manager.fault = 14;
+        }
+        let _ring = essentials::ring(&root);
+        let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
+        assert!(why.contains("migration held"), "{why}");
+        assert_eq!(
+            fs::read(root.join("etc/lampOS/robot.toml")).unwrap(),
+            original
+        );
+        starts::legacy_only(&mut manager).unwrap();
+        assert!(!old.exists());
+        assert!(!new.join("kept").exists());
+        if bad_link {
+            assert!(why.contains("cannot seal private store (symlink,"), "{why}");
+            assert!(job.before.as_ref().unwrap().live.is_empty());
+            assert!(super::super::absent(&record(&records, ACTIVE)));
+            assert_eq!(manager.fault, 0);
+            assert_eq!(job.held_units.len(), 20, "{:?}", job.held_units);
+            let drop =
+                root.join("etc/systemd/system/lamp-voice.service.d/zzzz-lampos-store-held.conf");
+            let policy = fs::read_to_string(drop).unwrap();
+            assert!(
+                policy.contains("TemporaryFileSystem=/var/lib/lampOS/voice/sessions:mode=0700")
+            );
+            assert!(policy.contains("InaccessiblePaths=-/var/lib/pai/voice"));
+            assert_eq!(
+                fs::read_link(new.join("private")).unwrap().to_str(),
+                Some("../outside")
+            );
+        }
+        assert_eq!(
+            fs::read(new.join("memory-days.sqlite3")).unwrap(),
+            b"unreadable"
+        );
+        assert!(job.held_units.iter().any(|s| s == "lamp-memory.service"));
+        let live = starts::capture(&job.baseline.independent(), &mut manager).unwrap();
+        assert_eq!(live.len(), 3);
+        assert!(!live.contains("lamp-memory.service"));
+        assert_eq!(
+            held_health(records.folder()).unwrap()["automatic_retry"],
+            false
+        );
+    }
+
+    #[test]
+    fn incomplete_cleanup_restarts_only_legacy_and_stops_automatic_recovery() {
+        use crate::migration::{admission, fence::tests::Manager};
+        let (tmp, old, build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let mut job = Job {
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Graph,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            before: None,
+            running: Default::default(),
+            baseline: host::capture(&root, &old).unwrap(),
+            old,
+        };
+        job.save(&records, Phase::Graph).unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        // Empty program inventory cannot complete withdrawal.
+        let mut manager = Manager::default();
+        let _ring = essentials::ring(&root);
+        let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
+        assert!(why.contains("migration held"), "{why}");
+        starts::legacy_only(&mut manager).unwrap();
+        let saved: Job =
+            serde_json::from_slice(&fs::read(record(&records, HELD)).unwrap()).unwrap();
+        assert!(saved.failure.is_some());
+        let status = held_health(records.folder()).unwrap();
+        assert_eq!(status["automatic_retry"], false);
+        assert!(!status.to_string().contains("offline test"));
+        assert!(admission::settled(&root).is_err());
+        drop(lock);
+        assert_eq!(under_abandoned_lock(&records, || Ok(1)).unwrap(), None);
+    }
+
+    #[test]
+    fn health_failure_cannot_be_counted_as_a_switch() {
+        assert!(health(|| Err("missing".into()), Duration::ZERO).is_err());
+        assert!(health(|| Ok(()), Duration::ZERO).is_ok());
+    }
+}

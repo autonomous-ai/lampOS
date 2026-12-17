@@ -280,7 +280,7 @@ jobs:
           npm pack --dry-run --json | node -e '
             const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
             const extra = files.filter((f) => !/^(package\.json|README\.md|LICENSE|src\/[^/]+)$/.test(f));
-            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json"].filter((f) => !files.includes(f));
+            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json", "src/pai_library.json"].filter((f) => !files.includes(f));
             if (extra.length || missing.length) { console.error({ extra, missing }); process.exit(1); }'
           cp package.json "$RUNNER_TEMP/package.json.as-committed"
           npm pkg fix

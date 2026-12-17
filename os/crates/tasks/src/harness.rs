@@ -1284,7 +1284,9 @@ pub struct Cli {
     caller_session: String,
     operation: Mutex<()>,
     poisoned: AtomicBool,
-    executable: ExecutableIdentity,
+    /// The program's identity each call checks; a stable new one from
+    /// lamp-update's install is followed ([`follow_executable`], #11288).
+    executable: Mutex<ExecutableIdentity>,
     /// Folders seen on each computer.
     folders: Mutex<NewFolder>,
     /// Whether the installed Harness has `resume` (openharness#3606,
@@ -1297,7 +1299,7 @@ fn invalid(code: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, code)
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ExecutableIdentity {
     dev: u64,
     ino: u64,
@@ -1327,7 +1329,62 @@ fn executable_identity(path: &Path) -> io::Result<ExecutableIdentity> {
     })
 }
 
+/// Whether a call may run the program now, with `held` the identity it last
+/// ran. The same file: yes. A changed one (#11288: lamp-update rewrote the
+/// wrapper seconds after lamp-tasks started, Nova 17 Dec, and every call
+/// was `executable_changed` until a restart) is read once more and
+/// followed, with its line, only when it is still a valid program
+/// ([`executable_identity`]: a regular, executable file of root or the
+/// service user, no group/other write, no set-ID), of the same owner and
+/// mode as the one held (lamp-update writes each the same way), and the
+/// same at two back-to-back reads. A file whose identity differs between
+/// those two reads, gone, unsafe, or of another owner or mode is refused,
+/// as before.
+fn follow_executable(
+    held: &mut ExecutableIdentity,
+    mut read: impl FnMut() -> io::Result<ExecutableIdentity>,
+) -> Result<Option<String>, &'static str> {
+    let now = read().map_err(|_| "executable_changed")?;
+    if now == *held {
+        return Ok(None);
+    }
+    if now.uid != held.uid || now.mode != held.mode || read().ok() != Some(now) {
+        return Err("executable_changed");
+    }
+    let shown = |id: &ExecutableIdentity| {
+        format!(
+            "ino={} bytes={} mtime={}.{:09}",
+            id.ino, id.bytes, id.modified, id.nanos
+        )
+    };
+    let line = format!(
+        "tasks: harness: the executable changed ({} → {}); following it",
+        shown(held),
+        shown(&now)
+    );
+    *held = now;
+    Ok(Some(line))
+}
+
 impl Cli {
+    /// The program is the one last checked, or a stable valid replacement
+    /// of it now followed ([`follow_executable`]); every spawn asks this
+    /// right before it. Its line goes to the journal and the call lines.
+    fn executable_current(&self) -> bool {
+        let mut held = self.executable.lock().unwrap_or_else(|e| e.into_inner());
+        match follow_executable(&mut held, || executable_identity(&self.config.executable)) {
+            Ok(None) => true,
+            Ok(Some(line)) => {
+                eprintln!("{line}");
+                if let Some(calls) = &self.config.calls {
+                    calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+                }
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// The wait for the OpenClaw Gateway before an OpenClaw launch
     /// ([`crate::gateway`]), with `CliConfig::openclaw_gateway`; none
     /// without.
@@ -1444,7 +1501,7 @@ impl Cli {
             caller_session,
             operation: Mutex::new(()),
             poisoned: AtomicBool::new(false),
-            executable,
+            executable: Mutex::new(executable),
             folders,
             resume: std::sync::OnceLock::new(),
         })
@@ -4038,9 +4095,7 @@ impl Cli {
         if self.poisoned.load(Ordering::Acquire) {
             return Err("cleanup_incomplete".into());
         }
-        if !executable_identity(&self.config.executable)
-            .is_ok_and(|identity| identity == self.executable)
-        {
+        if !self.executable_current() {
             return Err("executable_changed".into());
         }
         let mut command = Command::new(&self.config.executable);
@@ -4271,9 +4326,7 @@ impl Cli {
         if self.cancelled(also) {
             return Err(error("cancelled", false));
         }
-        if !executable_identity(&self.config.executable)
-            .is_ok_and(|identity| identity == self.executable)
-        {
+        if !self.executable_current() {
             return Err(error("executable_changed", false));
         }
         let deadline = Instant::now() + timeout;
@@ -7336,4 +7389,67 @@ pub fn iso_unix_ms(text: &str) -> Option<u64> {
     let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
     let days = (era * 146_097 + of_era_days).checked_sub(719_468)?;
     Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1_000 + millis)
+}
+
+#[cfg(test)]
+mod follow_executable_tests {
+    use super::*;
+
+    fn id(ino: u64, mode: u32, uid: u32) -> ExecutableIdentity {
+        ExecutableIdentity {
+            dev: 1,
+            ino,
+            bytes: 1325,
+            modified: 1_797_400_000,
+            nanos: 0,
+            mode,
+            uid,
+        }
+    }
+
+    /// Each read in turn, as the file gives it.
+    fn reads(
+        mut ids: Vec<io::Result<ExecutableIdentity>>,
+    ) -> impl FnMut() -> io::Result<ExecutableIdentity> {
+        ids.reverse();
+        move || ids.pop().expect("read more than given")
+    }
+
+    /// #11288: one change, the same at the second read, is followed with
+    /// its line; one that changes again between the two reads, or comes
+    /// back with another owner or mode, or is gone, is refused and the
+    /// identity held stays the old one.
+    #[test]
+    fn a_stable_replacement_is_followed_and_a_moving_one_refused() {
+        let old = id(1, 0o100755, 0);
+        let mut held = old;
+        assert_eq!(follow_executable(&mut held, reads(vec![Ok(old)])), Ok(None));
+        let new = id(2, 0o100755, 0);
+        let line = follow_executable(&mut held, reads(vec![Ok(new), Ok(new)]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(held, new);
+        assert!(
+            line.starts_with("tasks: harness: the executable changed (ino=1 "),
+            "{line}"
+        );
+        assert!(line.contains(" → ino=2 "), "{line}");
+        assert!(line.ends_with("); following it"), "{line}");
+        for second in [
+            vec![Ok(id(3, 0o100755, 0)), Ok(id(4, 0o100755, 0))],
+            vec![
+                Ok(id(3, 0o100755, 0)),
+                Err(invalid("unavailable_executable")),
+            ],
+            vec![Ok(id(3, 0o100700, 0))],
+            vec![Ok(id(3, 0o100755, 1000))],
+            vec![Err(invalid("invalid_executable"))],
+        ] {
+            assert_eq!(
+                follow_executable(&mut held, reads(second)),
+                Err("executable_changed")
+            );
+            assert_eq!(held, new);
+        }
+    }
 }

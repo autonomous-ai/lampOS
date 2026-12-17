@@ -27,15 +27,17 @@ export const SHOTS = {
 } as const;
 export type Shot = 'hero' | keyof typeof SHOTS;
 
+/** Model placement in metres, facing angle in radians from +Z, foot clearance to the housing. */
+export type Mount = { base: THREE.Vector3; forward: number; width: number; foot: number };
 /** Optional surroundings for the same live model, orbit controls and head light. */
 export interface StageView {
   select(place: string): void;
   pixelRatio: number;
   hdr: boolean;
-  furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture): void;
+  furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture, mount: Mount): void;
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   dispose(): void;
-  framing: { height: number; width: number; offset: number; centerY: number };
+  framing: { height: number; width: number; offset: number; centerY: number; front?: boolean };
 }
 export type StageEvents = { onModel?: (lamp: THREE.Group, camera: THREE.PerspectiveCamera) => void; view?: StageView; onPlaying?: (id: string | null) => void; onError?: (message: string) => void };
 
@@ -151,7 +153,9 @@ export class LampStage {
     this.still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.controls.addEventListener('start', () => { this.transition = undefined; });
     if (events.view) this.camera.far = 40;
-    if (events.view) events.view.furnish(this.scene, this.renderer, this.camera, grain());
+    if (events.view) events.view.furnish(this.scene, this.renderer, this.camera, grain(), {
+      base: LAMP_AT.clone(), forward: Math.PI / 2 - LAMP_FACES, width: .18, foot: .0035,
+    });
     else this.furnish();
     this.contact();
     this.size();
@@ -248,6 +252,8 @@ export class LampStage {
   /** A cue starts from the current orbit. Dragging cancels the remaining ease. */
   shot(name: Shot) {
     this.shotName = name;
+    const front = this.events.view?.framing.front;
+    this.controls.maxAzimuthAngle = front ? Math.PI / 2 - LAMP_FACES + .85 : VIEW.round + .8;
     this.transition = { time: performance.now(), eye: this.camera.position.clone(), target: this.controls.target.clone() };
   }
 
@@ -431,7 +437,10 @@ export class LampStage {
     const fit = Math.max((framing?.height ?? TALL) / Math.sin(up), (framing?.width ?? BROAD) / Math.sin(across));
     // (a narrow page looks at the lamp itself; a wide one at the lamp and the desk its light falls on)
     const room = Math.min(1, Math.max(0, (free.wide / free.high - 0.7) / 0.9));
-    const lookX = LAMP_AT.x + 0.03 + (framing?.offset ?? 0.2) * room;
+    const front = framing?.front;
+    const round = front ? Math.PI / 2 - LAMP_FACES : VIEW.round;
+    const down = front ? Math.PI / 2 - .17 : VIEW.down - .3 * (1 - room);
+    const lookX = front ? LAMP_AT.x : LAMP_AT.x + 0.03 + (framing?.offset ?? 0.2) * room;
     const shiftX = (this.room.right - this.room.left) / 2;
     const shiftY = (this.room.bottom - this.room.top) / 2 + (this.shotName === 'visit' ? free.high * 0.065 : 0);
     const first = atOnce || !this.framed || (!!this.events.view && this.still);
@@ -439,6 +448,7 @@ export class LampStage {
     this.fit = first ? fit : toward(this.fit, fit, dt, 0.16);
     this.shift.set(first ? shiftX : toward(this.shift.x, shiftX, dt, 0.16), first ? shiftY : toward(this.shift.y, shiftY, dt, 0.16));
     if (framing) this.look.y = framing.centerY;
+    this.look.z = front ? LAMP_AT.z : 0;
     this.look.x = first ? lookX : toward(this.look.x, lookX, dt, 0.16);
     const shot = this.shotName === 'hero' ? null : SHOTS[this.shotName];
     // The authored shot assumes a clear landscape viewport. Keep its eye and
@@ -456,7 +466,7 @@ export class LampStage {
       if (cue) {
         const at = shot ? new THREE.Vector3(...shot.target) : this.look;
         const eye = shot ? new THREE.Vector3(...shot.eye)
-          : new THREE.Vector3().setFromSphericalCoords(this.fit, VIEW.down - 0.3 * (1 - room), VIEW.round).add(at);
+          : new THREE.Vector3().setFromSphericalCoords(this.fit, down, round).add(at);
         const t = this.still ? 1 : Math.min(1, (performance.now() - cue.time) / 900);
         const eased = t * t * (3 - 2 * t);
         this.camera.position.lerpVectors(cue.eye, eye, eased);
@@ -469,7 +479,7 @@ export class LampStage {
       this.controls.maxDistance = this.fit * 1.9;
       if (!this.framed) {
         // (a narrow page looks from higher, as a phone held over a desk does: the desk fills its foot, not the dark under it)
-        this.camera.position.setFromSphericalCoords(this.fit, VIEW.down - 0.3 * (1 - room), VIEW.round).add(this.look);
+        this.camera.position.setFromSphericalCoords(this.fit, down, round).add(this.look);
         this.framed = true;
       } else if (Math.abs(this.fit - was) > 1e-6) {
         // (as near or as far as the person had it, of what fits now)

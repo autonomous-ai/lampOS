@@ -12,7 +12,10 @@ from .sim_goals import Goal, matches
 from .sim_room import Room, distance, facing
 from .testing import FakeBridge, _think_fast
 
-WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent")
+WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent", "work/docs")
+# Sample world state that moments set and change: kept for late listeners, cleared on every reset.
+# camera/caption says in words what the simulated camera shows, standing in for a vision model.
+WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption")
 
 
 class Player:
@@ -27,7 +30,7 @@ class Player:
         self.example = False
         self.injecting = False
         self.manual = set()
-        for topic in ("sim/scene", "sim/stage", "sim/clock", *WORK):
+        for topic in ("sim/scene", "sim/stage", "sim/clock", *WORLD):
             bridge.add_topic(topic, kind="event" if topic == "work/mail" else "latest")
         bridge.add_service("sim/scene", self.scene)
         bridge.add_service("sim/play", self.play)
@@ -159,7 +162,7 @@ class Player:
         self.hands = set()
         self.goals = []
         self.hand()
-        for topic in WORK:
+        for topic in WORLD:
             if topic not in self.manual:
                 self.bridge.kept.pop(topic, None)
         if "light/state" in self.bridge.kept:
@@ -202,7 +205,7 @@ class Player:
             self.bridge.add_topic(topic, kind="event")
         self.injecting = True
         try:
-            self.send(topic, data, topic in WORK and topic != "work/mail")
+            self.send(topic, data, topic in WORLD and topic != "work/mail")
         finally:
             self.injecting = False
 
@@ -236,24 +239,23 @@ class Player:
         takes = s.get("takes", 1)
         self.step += 1
         verbs = {
-            "sit": "sits down",
-            "stand": "stands up",
-            "look": "looks up",
-            "type": "types",
-            "lean": "leans in",
-            "leave": "leaves",
-            "stretch": "stretches",
-            "push": "pushes",
-            "pat": "pats the lamp",
-            "wave": "waves",
-            "drink": "drinks",
-            "nod": "nods",
-            "clap": "claps",
-            "knock": "knocks",
-            "laugh": "laughs",
-            "yawn": "yawns",
+            "sit": "sit down",
+            "stand": "stand up",
+            "look": "look up",
+            "lean": "lean in",
+            "pat": "pat the lamp",
         }
-        line = (p.get("name", who) + " " if p else "") + verbs.get(op, op)
+        name = p.get("name", who) if p else ""
+        # The visitor named "You" is addressed in the second person: "You sit down", "Sam sits down".
+        you = name == "You"
+
+        def verb(phrase):
+            first, _, rest = phrase.partition(" ")
+            if not you:
+                first += "es" if first.endswith(("ch", "sh")) else "s"
+            return " ".join(x for x in (first, rest) if x)
+
+        line = (name + " " if p else "") + (verb(verbs.get(op, op)) if p else op)
         if op == "if":
             branch = "then" if matches(self.bridge.kept.get(s["topic"]), s["is"]) else "else"
             for item in s[branch]:
@@ -282,7 +284,7 @@ class Player:
             )
             p.pop("look", None)
             self.schedule(self.t + takes, "arrive", (who, p["move"], s["to"]))
-            line += "s to " + {"across": "the desk", "chair": "the chair", "away": "the exit"}.get(
+            line = name + " " + verb("walk") + " to " + {"across": "the desk", "chair": "the chair", "away": "the exit"}.get(
                 s["to"], s["to"]
             )
         elif op == "leave":
@@ -295,7 +297,7 @@ class Player:
             self.request += 1
             request = self.request
             p["request"] = request
-            line += "s: " + s["text"]
+            line = name + " " + verb("say") + ": " + s["text"]
             if distance(p) <= 3:
                 name = s["text"].lower().startswith(("hey lamp", "lamp"))
                 if name:

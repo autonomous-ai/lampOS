@@ -10,10 +10,10 @@
 //!
 //! Under way: setup is done and the voice's onboarding file has no outcome
 //! for one of [`pai_msgs::ONBOARDING_STEPS`], or has not been written yet
-//! while the installed voice unit walks (`LAMP_ONBOARDING=on`): the 7071
+//! while the installed voice unit has onboarding on: the 7071
 //! image writes it only at the first step's end, so the walk's hello and
 //! its wait for the person to sit have none (Tests' and Third's P2 on
-//! #4455). The file is the one that unit names (`LAMP_ONBOARDING_FILE`).
+//! #4455). The file is the one that unit names.
 //! One that can't be read, or isn't the walk's, is no walk, and so is no
 //! file on a lamp whose voice doesn't walk. Held at most [`MOST_HELD`]
 //! rounds on a lamp, counted in the records and never reset, so a walk
@@ -26,8 +26,7 @@ use crate::{
 };
 use std::{fs, path::Path};
 
-/// The voice's onboarding file when its unit names none: the product
-/// unit's `LAMP_ONBOARDING_FILE`, the same since the 7071 image.
+/// The legacy voice's default onboarding file.
 pub const PROGRESS: &str = "/var/lib/lampOS/voice/onboarding/progress.json";
 /// Rounds a lamp is held for a walk, in all: 2 hours at `serve`'s 900 s.
 pub const MOST_HELD: u32 = 8;
@@ -79,13 +78,29 @@ pub fn begun(config: &Config) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether the installed voice unit walks (`LAMP_ONBOARDING=on`), and
-/// the onboarding file it names.
+/// Follow the installed product just as the setup marker and quiet wait
+/// do. The old unit can be an alias after migration, and progress left
+/// by the other layout must never decide whether a round is forced.
 fn file(config: &Config) -> (bool, String) {
-    let voice = fs::read_to_string(config.on(&config.units).join(VOICE_UNIT)).unwrap_or_default();
-    let walks = unit::environment(&voice, "LAMP_ONBOARDING").as_deref() == Some("on");
-    let progress =
-        unit::environment(&voice, "LAMP_ONBOARDING_FILE").unwrap_or_else(|| PROGRESS.to_owned());
+    let units = config.on(&config.units);
+    let (name, switch, setting, default) = if units.join("pai.target").is_file() {
+        (
+            "pai-voice.service",
+            "PAI_ONBOARDING",
+            "PAI_ONBOARDING_FILE",
+            "/var/lib/pai/voice/onboarding/progress.json",
+        )
+    } else {
+        (
+            VOICE_UNIT,
+            "LAMP_ONBOARDING",
+            "LAMP_ONBOARDING_FILE",
+            PROGRESS,
+        )
+    };
+    let voice = fs::read_to_string(units.join(name)).unwrap_or_default();
+    let walks = unit::environment(&voice, switch).as_deref() == Some("on");
+    let progress = unit::environment(&voice, setting).unwrap_or_else(|| default.to_owned());
     (walks, progress)
 }
 

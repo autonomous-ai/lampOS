@@ -21,7 +21,8 @@ For Physical Skills, use a real lamp or the
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
-[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
+[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
+[Rooms at work and in the kitchen](work-and-kitchen-rooms.md) adds a team desk, a meeting room and a kitchen with seven moments.
 
 [Your robot at the front desk](front-desk.md) teaches it to check in a Japanese-speaking guest, recommend ramen, call a meeting's host and message the right person about a parcel.
 

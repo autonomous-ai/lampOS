@@ -1840,7 +1840,8 @@ def _deploy(args: argparse.Namespace) -> int:
         if library.get("shipped"):
             print(f"shipped {DISTRIBUTION} {library['shipped']} with the program; the robot has {library['robot']}", flush=True)
         elif library.get("why"):
-            print(f"runs with the robot's {DISTRIBUTION} {library['robot']}, older than this {__version__}: {library['why']}", flush=True)
+            theirs = library["robot"] if " " in library["robot"] else f"{DISTRIBUTION} {library['robot']}"  # a former distribution's says its name
+            print(f"runs with the robot's {theirs}, older than this {__version__}: {library['why']}", flush=True)
     # Its files are there; whether it runs is the bridge's answer to start it, said as it is.
     trouble = _not_running(done.get("started"), name)
     if trouble is not None:
