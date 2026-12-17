@@ -331,3 +331,70 @@ fn unknown_scratch_is_never_consumed_or_overwritten() {
         saved.restore(root, &build).unwrap();
     }
 }
+
+// Scripts left by older factory images after their own 21233 round:
+// Bench M2's 20540 lamp (#10966) and Core Loop's stock 20876 image.
+const FACTORY: [(&str, &str); 4] = [
+    (
+        "agent-ns",
+        "61f39db92c493946329887035a6b9886b4594167f5236311def96285dd819e12",
+    ),
+    (
+        "openclaw-ns",
+        "88802648fb23a1726ec88601144289c796316d6567dbc9ec05211959fdcdefad",
+    ),
+    (
+        "agent-ns",
+        "f3472ffecd2c8a43799fb468109c2d0c45b849044796dfe08004bc638ddc6291",
+    ),
+    (
+        "openclaw-ns",
+        "025b1519323df804ec2543d3a86b30ec008ea9876db182ddddf161bebc5c5002",
+    ),
+];
+
+#[test]
+fn older_factory_scripts_are_recognized_and_anything_else_refused() {
+    for (name, digest) in FACTORY {
+        assert!(script(name, digest).is_ok(), "{name} {digest}");
+        let other = if name == "agent-ns" {
+            "openclaw-ns"
+        } else {
+            "agent-ns"
+        };
+        assert!(script(other, digest).is_err(), "{other} {digest}");
+    }
+    let changed = format!("0{}", &FACTORY[0].1[1..]);
+    assert_eq!(
+        script("agent-ns", &changed).unwrap_err(),
+        "unrecognized agent script agent-ns"
+    );
+}
+
+// The list comes from os/tools/agent-script-history.py. One line per
+// script and digest, a profile a lamp can hold, and every name checked.
+#[test]
+fn recognized_list_is_one_line_per_digest_with_a_real_profile() {
+    let mut seen = std::collections::BTreeSet::new();
+    for line in include_str!("scripts.txt").lines() {
+        let fields: Vec<_> = line.split(' ').collect();
+        let [name, digest, profile] = fields[..] else {
+            panic!("{line}")
+        };
+        assert!(
+            FILES.iter().any(|&(n, _)| n == name) && name != LAUNCHER,
+            "{line}"
+        );
+        assert!(
+            digest.len() == 64 && manifest::is_lower_hex(digest),
+            "{line}"
+        );
+        let bits = profile.strip_prefix("generic").unwrap_or(profile);
+        assert!(
+            profile == "fixed" || matches!(bits, "000" | "010" | "011" | "100" | "110" | "111"),
+            "{line}"
+        );
+        assert!(seen.insert((name, digest)), "{line}");
+        assert!(script(name, digest).is_ok(), "{line}");
+    }
+}
