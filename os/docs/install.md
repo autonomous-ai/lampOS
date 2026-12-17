@@ -494,7 +494,15 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   A lamp's own `legacy_head: true` goes too, as the build's pins have none:
   the product's voice and Expression read the head from `controls/touch`
   (#711), and a pat must not also be the old engine's `Pet` beside them
-  (#1176). Install first verifies the resulting product readers and the
+  (#1176). A HAT v2 lamp's own pins with no button (v2's slide section
+  exactly, `active_low` false) gain HAT v2's `button_chip`, BT_2 the primary
+  and BT_3 the reset on chip 1 (controls.md, #9865), and install says
+  `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to
+  PATH`, unless a unit is at the kit's reset stand-in's path
+  (`/etc/systemd/system/lamp-hatv2-reset.service`; a place that can't be
+  read counts as one there, and pins of another board never look): install moves none
+  aside, so BT_3 stays the stand-in's until a round's switch moves it
+  (updates.md), which gives the pins the same way. Install first verifies the resulting product readers and the
   relevant local overrides it preserves, before touching the pins or units
   (the preflight in "The install command", below). `/etc/pai` is made
   0755 and each of these

@@ -296,6 +296,16 @@ fn section_lines(text: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether `drop_in` has the HAT v2 kit's privacy drop-in's `[Unit]` and
+/// its two copies first in `[Service]`, whatever its command: the lamp it is
+/// on is a HAT v2 lamp (`crate::hatv2_buttons::kit_dev_drop_in`).
+pub(crate) fn hatv2_dev_copies(drop_in: &str) -> bool {
+    let mut own_unit = section_lines(drop_in, "[Unit]");
+    own_unit.sort();
+    own_unit == DEV_PRIVACY_UNIT
+        && section_lines(drop_in, "[Service]").starts_with(&DEV_PRIVACY_COPIES.map(String::from))
+}
+
 /// Whether `drop_in` is the HAT v2 factory kit's privacy drop-in for
 /// `unit`, a lamp-controls unit (#9865). The kit's `hatv2-setup.sh` wrote
 /// it as `zz-hatv2-dev.conf` on every v2 lamp it set up on a build before
@@ -540,7 +550,7 @@ fn reader(
     Ok(Some(text))
 }
 
-fn argument<'a>(text: &'a str, flag: &str) -> Result<Option<&'a str>, String> {
+pub(crate) fn argument<'a>(text: &'a str, flag: &str) -> Result<Option<&'a str>, String> {
     let mut values = text
         .lines()
         .filter_map(|line| line.strip_prefix("ExecStart="));
