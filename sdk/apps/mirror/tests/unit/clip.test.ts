@@ -48,15 +48,19 @@ test('the title card opens the clip, leaves, and returns for the result on longe
   assert.equal(score({ name: 'Lumi' }), '');
 });
 
-test("a heard line the story already shows is not captioned twice", () => {
-  const cues: Cue[] = [];
-  assert.equal(addCue(cues, { t: 1_000_000, text: 'The build passed', who: 'story' }), true);
-  assert.equal(addCue(cues, { t: 2_000_000, text: 'You: Yes!', who: 'person' }), true);
-  assert.equal(addCue(cues, { t: 2_100_000, text: 'Yes!', who: 'person' }), false);
-  assert.equal(cues.length, 2);
-  // The ears' report right after the stage's own line is the same words.
-  const stage: Cue[] = [{ t: 0, text: 'You: Yes!', who: 'story' }];
-  assert.equal(addCue(stage, { t: 100_000, text: 'Yes!', who: 'person' }), false);
-  assert.equal(addCue(stage, { t: 3_000_000, text: 'Yes!', who: 'person' }), true);
-  assert.equal(stage.length, 2);
+test("the ears' report of a stage line is not captioned twice; replies and other lines stay", () => {
+  // The stage's line, then voice/heard with exactly its words: skipped.
+  const cues: Cue[] = [{ t: 0, text: 'You: Yes!', who: 'person', said: 'Yes!' }];
+  assert.equal(addCue(cues, { t: 100_000, text: 'Yes!', who: 'person' }, true), false);
+  // A robot reply with the same words is the robot speaking: kept, in its own colour.
+  assert.equal(addCue(cues, { t: 600_000, text: 'Yes!', who: 'robot' }), true);
+  assert.equal(cues.at(-1)!.who, 'robot');
+  // A shorter or different heard line is kept; so is the same words long after.
+  const stage: Cue[] = [{ t: 0, text: 'You: Yes, ship it!', who: 'person', said: 'Yes, ship it!' }];
+  assert.equal(addCue(stage, { t: 200_000, text: 'Yes', who: 'person' }, true), true);
+  const later: Cue[] = [{ t: 0, text: 'You: Yes!', who: 'person', said: 'Yes!' }];
+  assert.equal(addCue(later, { t: 3_000_000, text: 'Yes!', who: 'person' }, true), true);
+  // A story line is not an utterance: a heard line after it always shows.
+  const story: Cue[] = [{ t: 0, text: 'The build passed', who: 'story' }];
+  assert.equal(addCue(story, { t: 100_000, text: 'The build passed', who: 'person' }, true), true);
 });

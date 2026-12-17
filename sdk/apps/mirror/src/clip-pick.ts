@@ -5,7 +5,7 @@ export type Span = { start: number; end: number };
 export type Run = { id: string; title: string; start: number; end?: number; met: number; total: number };
 /** A caption line as it stood at time t. Later lines replace it. A story line is the
     moment's own narration from the simulator's stage ("The build failed: 3 tests"). */
-export type Cue = { t: number; text: string; who: 'robot' | 'person' | 'story' };
+export type Cue = { t: number; text: string; who: 'robot' | 'person' | 'story'; said?: string };
 
 export const MIN_US = 1_000_000;
 const LEAD_US = 500_000, TAIL_US = 1_500_000;
@@ -23,11 +23,13 @@ export function trim(span: Span, selected: Span, edge: 'start' | 'end', to: numb
   return { start: selected.start, end: Math.min(span.end, Math.max(to, selected.start + shortest)) };
 }
 
-/** Add a caption unless it repeats what is already showing: the stage says
-    "You: Yes!" a moment before the robot's ears report "Yes!". */
-export function addCue(cues: Cue[], cue: Cue) {
+/** Add a caption unless the robot's ears report exactly the words a stage utterance
+    has just shown: the stage says "You: Yes!" a moment before voice/heard says "Yes!".
+    `heard` marks a voice/heard line; `said` on a stage cue holds its spoken words.
+    Robot replies and any other line are always kept, even when they repeat words. */
+export function addCue(cues: Cue[], cue: Cue, heard = false) {
   const last = cues.at(-1);
-  if (last && cue.who !== 'story' && cue.t - last.t < 2_500_000 && last.text.includes(cue.text)) return false;
+  if (heard && last?.said !== undefined && cue.t - last.t < 2_500_000 && cue.text === last.said) return false;
   cues.push(cue);
   return true;
 }

@@ -191,7 +191,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     for (const [topic,who] of [['voice/said','robot'],['voice/heard','person']] as const) {
       stops.push(link.subscribe(topic, msg => {
         const text = (msg as {text?:string})?.text;
-        if (typeof text === 'string' && text.trim()) addCue(cues, {t:now(),text:text.trim(),who});
+        if (typeof text === 'string' && text.trim()) addCue(cues, {t:now(),text:text.trim(),who}, topic === 'voice/heard');
       }));
     }
     queueMicrotask(changed);
@@ -276,7 +276,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     if (video && typeof stage.caption === 'string' && stage.caption !== story) {
       story = stage.caption;
       const line = momentCaption(story);
-      if (line) addCue(cues, {t, text: line, who: spokenWords(story) ? 'person' : 'story'});
+      const said = spokenWords(story);
+      if (line) addCue(cues, said ? {t, text: line, who: 'person', said} : {t, text: line, who: 'story'});
     }
     const id = stage.moment ? [stage.scene,stage.moment,stage.run].join('/') : '';
     if (current?.id === id) goals(current, stage);
