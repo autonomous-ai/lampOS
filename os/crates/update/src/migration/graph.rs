@@ -956,6 +956,8 @@ mod tests {
             || panic!("early profile"),
         );
         assert_eq!(cut.unwrap_err(), "before Reversed");
+        assert!(transaction::held_graph(root, 17).is_ok());
+        assert!(!transaction::isolation_required(root, 17));
         boot();
         assert!(mark.exists() && !light.exists());
         // Replaying Withdrawing checks all planned absences again.
@@ -970,6 +972,7 @@ mod tests {
             Err("after Reversed".into())
         });
         assert_eq!(cut.unwrap_err(), "after Reversed");
+        assert!(transaction::held_graph(root, 17).is_err());
         boot();
         assert!(mark.exists() && light.is_dir());
         graph

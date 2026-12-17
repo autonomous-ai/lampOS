@@ -678,12 +678,14 @@ mod tests {
         prepare(&root, 17, 0).unwrap();
         pin_graph(&root, 17, "graph".into()).unwrap();
         commit(&root, 17).unwrap();
+        assert!(isolation_required(&root, 17));
         assert_eq!(id(&kept).unwrap(), original);
         assert!(!root.join("var/lib/pai-journal").exists());
         fs::remove_file(&log).unwrap();
         fs::write(kept.join(".forgotten-boot"), "boot").unwrap();
         fs::write(kept.join("setup/.forgotten"), "").unwrap();
         reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        assert!(!isolation_required(&root, 17));
         authorize_restore(&root, 17, false).unwrap();
         withdraw(&root, 17, Some(|| Ok(()))).unwrap();
         retire::withdrawn(&root, 17).unwrap();
