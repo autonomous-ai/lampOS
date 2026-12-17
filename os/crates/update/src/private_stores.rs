@@ -210,18 +210,28 @@ impl Plan {
         let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
         let mut bytes = 0u64;
         let mut trees = BTreeMap::new();
+        // Every store is read, so one check names every refusal: one line
+        // each, the store by its fixed name.
+        let mut refused = Vec::new();
         for (old, new) in candidates(root, renamed)? {
             let name = if renamed { &new } else { &old };
             let path = root.join(name);
             if present(&path)? {
                 // The fixed store name is safe to report. Inner paths and
                 // link targets never leave copy::seal.
-                let (size, tag) = copy::store(&old)
-                    .seal(&path, &key)
-                    .map_err(|why| format!("{why} in /{name}"))?;
-                bytes = bytes.checked_add(size).ok_or(BAD)?;
-                trees.insert(old, (new, tag.as_ref().to_vec()));
+                match copy::store(&old).seal(&path, &key) {
+                    Ok((size, tag)) => {
+                        bytes = bytes.checked_add(size).ok_or(BAD)?;
+                        trees.insert(old, (new, tag.as_ref().to_vec()));
+                    }
+                    Err(why) => {
+                        refused.extend(why.lines().map(|line| format!("{line} in /{name}")))
+                    }
+                }
             }
+        }
+        if !refused.is_empty() {
+            return Err(refused.join("\n"));
         }
         let prefix = if renamed {
             "var/lib/pai-"
