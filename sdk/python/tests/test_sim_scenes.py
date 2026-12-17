@@ -424,3 +424,10 @@ def test_play_info_counts_who_listens(room):
     with pai.connect(f"127.0.0.1:{b.port}") as program, program.listen("work/build"):
         time.sleep(0.2)
         assert p.play({})["listening"].get("work/build", 0) == before.get("work/build", 0) + 1
+
+
+def test_stage_says_whether_the_run_is_the_example_until_the_next_run(room):
+    _, p = room
+    assert p.play({"moment": "build-light", "example": True})["example"] is True
+    assert p.advance(46)["example"] is True and not p.stage()["playing"]
+    assert p.play({"moment": "build-light"})["example"] is False

@@ -150,6 +150,8 @@ class Player:
         self.playing = bool(m)
         self.paused = False
         self.example = sim_examples.Example(self) if example else None
+        # Kept for the whole run and its final sample: Mirror counts only a learner's own runs as progress.
+        self.watching_example = bool(example)
         self.speed = speed
         self.last = self.clock()
         self.t = self.step = 0
@@ -459,6 +461,7 @@ class Player:
             "doors": dict(self.doors),
             "screens": dict(self.screens),
             "shot": self.shot,
+            "example": self.watching_example,
             "caption": self.caption,
             "goals": [g.result(self.t, self.bridge.kept) for g in self.goals],
         }

@@ -46,7 +46,8 @@ a terminal (`pai sim play build-light`) opens here too.
 ## Writing a moment for the player
 
 Mirror reads everything from the scene file through `sim/scene`, and the
-live results from `sim/stage`:
+live results from `sim/stage` (whose `example` says whether a run is the bundled example, so
+only a learner's own runs count as progress or tries):
 
 | Field | Where | What the player does with it |
 |---|---|---|

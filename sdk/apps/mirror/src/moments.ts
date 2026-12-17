@@ -11,6 +11,8 @@ type Stage = {
   scene: string; moment: string | null; run: number; step: number;
   playing: boolean; paused: boolean; speed: number; elapsed_s: number; duration_s: number;
   caption: string; people?: { id?: string; name?: string; speaking: boolean; request?: number }[];
+  /** Whether this run is the bundled example (simulators since #11348); absent on older ones. */
+  example?: boolean;
   goals: { say: string; status: Status }[];
 };
 type Level = 'easy' | 'normal' | 'expert';
@@ -112,6 +114,12 @@ export function mountMoments(link: Link) {
   let waiting = false;
   let lastLive = '';
   const modes = new Map<number, Mode>();
+  // Which kind of run: the simulator says, for any client and after a reload; otherwise what this
+  // tab asked for. Unknown means neither can tell (an older simulator, a run started elsewhere).
+  function modeOf(run: number): Mode | undefined {
+    if (stage?.run === run && typeof stage.example === 'boolean') return stage.example ? 'example' : 'program';
+    return modes.get(run);
+  }
   let lastMode: Mode = 'program';
   const runs = new Map<number, { since: number; until?: number }>();
   // What the robot did during this run, in moment time, for the result card.
@@ -278,7 +286,7 @@ export function mountMoments(link: Link) {
     const now = phase();
     const list = items();
     const { met, total, all } = score(list);
-    const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
+    const mode = mine() ? modeOf(stage!.run) ?? 'program' : lastMode;
     const missing = mine() && uncaptured.has(stage!.run);
     // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
     const ended = mine() ? runs.get(stage!.run)?.until : undefined;
@@ -458,7 +466,7 @@ export function mountMoments(link: Link) {
     roomTime.hidden = now !== 'playing';
     player.dataset.phase = now;
     player.toggleAttribute('data-chosen', !!chosen);
-    renderCaption(now === 'playing' && modes.get(active!.run) === 'example' ? 'Example · ' : '');
+    renderCaption(now === 'playing' && modeOf(active!.run) === 'example' ? 'Example · ' : '');
     renderCard();
     renderLive();
   }
@@ -611,8 +619,9 @@ export function mountMoments(link: Link) {
     if (was?.playing && !next.playing && !changed) {
       const run = runs.get(next.run);
       if (run) run.until = performance.now();
-      // Count a finished run of the learner's own program once.
-      if (mine() && modes.get(next.run) !== 'example' && !counted.has(next.run) && next.elapsed_s >= next.duration_s) {
+      // Count a finished run once, only when it is known to be the learner's own program: never the
+      // example, and never a run nobody can vouch for, so progress and tries stay honest.
+      if (mine() && modeOf(next.run) === 'program' && !counted.has(next.run) && next.elapsed_s >= next.duration_s) {
         counted.add(next.run);
         const perfect = next.goals.every(goal => goal.status === 'met');
         tries(perfect ? 'clear' : 'miss');
@@ -712,9 +721,9 @@ export function mountMoments(link: Link) {
     render();
   };
   play.onclick = () => mine() && stage?.playing ? void command({ pause: !stage.paused }) : start();
-  restart.onclick = () => start(mine() ? modes.get(stage!.run) ?? 'program' : lastMode);
+  restart.onclick = () => start(mine() ? modeOf(stage!.run) ?? 'program' : lastMode);
   // #11335 sets speed at the start of a run. Don't simulate a different clock locally.
-  speed.onchange = () => { if (mine() && stage?.playing) start(modes.get(stage.run) ?? 'program'); };
+  speed.onchange = () => { if (mine() && stage?.playing) start(modeOf(stage.run) ?? 'program'); };
 
   return (live = false) => {
     if (live && stage?.moment && link.state.phase === 'open') {

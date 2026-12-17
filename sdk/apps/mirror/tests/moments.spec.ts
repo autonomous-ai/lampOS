@@ -232,7 +232,7 @@ test('a first-timer reads the card, watches the example, tries a program and see
   // After three runs of their own program that miss something, the card offers the answer.
   await expect(card.getByRole('button', { name: 'Show me the answer' })).toHaveCount(0);
   for (const run of [10, 11]) {
-    await page.evaluate(({ run, g }) => window.fake.stage({ run, playing: true, elapsed_s: 0, goals: g }), { run, g: pending });
+    await page.evaluate(({ run, g }) => window.fake.stage({ run, playing: true, elapsed_s: 0, goals: g, example: false }), { run, g: pending });
     await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
       { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
   }
@@ -244,7 +244,7 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await player.getByLabel('Moment', { exact: true }).selectOption('');
   await page.evaluate(() => window.fake.release());
   await expect(player.getByRole('button', { name: /Moments/ })).toBeVisible();
-  await page.evaluate(() => window.fake.stage({ run: 4, moment: 'plain', playing: true, duration_s: 10, goals: [{ say: 'Wave', status: 'pending' }] }));
+  await page.evaluate(() => window.fake.stage({ run: 4, moment: 'plain', playing: true, duration_s: 10, example: false, goals: [{ say: 'Wave', status: 'pending' }] }));
   await expect(player.getByLabel('Moment', { exact: true })).toHaveValue('plain');
   await expect(player.locator('.live li')).toHaveText(['○ Wave']);
   // A goal met mid-run pops once.
@@ -256,6 +256,13 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await card.getByRole('button', { name: 'Next: Build light →' }).click();
   await expect(card.locator('.lead')).toHaveText('Your robot should:');
   // A moment completed with the learner's own program is marked done in the picker and the chooser.
+  await expect(player.getByLabel('Moment', { exact: true }).locator('option')).toHaveText(
+    ['None: just the room', 'Plain · Easy ✓', 'Build light · Normal']);
+  // An example this tab didn't start (another tab, or before a reload) never counts as the learner's.
+  await page.evaluate(g => window.fake.stage({ run: 6, moment: 'build-light', playing: true, elapsed_s: 0, duration_s: 45, example: true, goals: g }), pending);
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+    { say: 'Show red', status: 'met' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  await expect(card.locator('.lead')).toHaveText('The example: 2 of 2 ✓ Nice!');
   await expect(player.getByLabel('Moment', { exact: true }).locator('option')).toHaveText(
     ['None: just the room', 'Plain · Easy ✓', 'Build light · Normal']);
   await player.getByLabel('Moment', { exact: true }).selectOption('');
