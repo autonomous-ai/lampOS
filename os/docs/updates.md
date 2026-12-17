@@ -1842,9 +1842,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
-| `/etc/systemd/system/lamp-hatv2-reset.service is moved aside to …, the build's Controls reading BT_3, the reset, itself (#9865)` | a switch that restarts pai-controls (its unit changes, or the round writes its pins) on a HAT v2 lamp whose pins, as the round leaves them, name BT_3 in `button_chip`: the kit's reset stand-in (its own unit, word for word) is stopped, copied into the records' `aside/` folder, never deleted, and taken from its place |
+| `/etc/systemd/system/lamp-hatv2-reset.service is moved aside to …, the build's Controls reading BT_3, the reset, itself (#9865)` | a switch that restarts pai-controls (its unit changes, or it reads pins the round writes) on a HAT v2 lamp whose pins, the file its unit names with `--pins` as the round plans to leave it, name BT_3 in `button_chip`: the kit's reset stand-in (its own unit, word for word) is stopped, copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to /etc/lampOS/controls/controls-pins-hatv2.json, the kit's pins Controls starts from; as it was, it is kept in … (#9865)` | the same switch on a lamp with the kit's dev drop-in, before the stand-in moves: the kit's pins, which the drop-in copies over Controls' before each start, gain the section |
-| `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then the stand-in started; it waits for BT_3's line until the build's Controls lets it go |
+| `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then, once the units are back, the stand-in's start count reset and the stand-in started |
+| `/etc/systemd/system/lamp-hatv2-reset.service is put back where it was: the pins Controls reads, PATH, don't have it read BT_3 as written (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | the same switch, once the settings are written, when the pins Controls will read don't name BT_3 after all (a settings writer older than this lamp-update gives no `button_chip`): what it moved aside for HAT v2 is written back, systemd reloaded and the stand-in started, before Controls is restarted; the switch goes on |
 | `wrote …: the exit note install writes, which its unit was without` | a switch on a managed updater, before the reload: one of Cloud's fixed services, on the lamp or written by the round, had no `UNIT.d/exit-note.conf`, so `install`'s note is written (0644); one there is kept (#7135, "A part added over the air") |
 | `… is not written: …; the round goes on` | that exit note could not be written (its folder is a file, say); it is skipped, not listed as written, and the switch goes on (#7166) |
 | `the voice is stopped before the parts it reads restart` | see "The voice stopped first" |
@@ -3100,17 +3101,22 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   in such a file is refused as before. The kit's reset stand-in,
   `lamp-hatv2-reset.service` (BT_3 held 5 s and let go, a factory reset),
   holds BT_3's line, chip 1 line 5, so pai-controls' request fails beside
-  it once its pins name BT_3 (`button_chip`, controls.md). A round that
-  restarts pai-controls (its unit changes, or the round writes its pins)
-  moves it aside, as the acceleration drop-in, when
+  it once its pins name BT_3 (`button_chip`, controls.md). A round whose
+  switch restarts pai-controls (its unit changes, or it reads pins the
+  round writes) moves it aside, as the acceleration drop-in, when
   the unit at `/etc/systemd/system/lamp-hatv2-reset.service` is the kit's
   own (its one command word for word, `hatv2_buttons::is_stand_in`) and the
-  pins pai-controls reads, as this round writes them or else as they are,
-  name BT_3 as the reset (`hatv2_buttons::reads_bt3`): stopped first, then
-  copied into `aside/` and taken from its place. With pins that don't, it
-  stays, so a lamp never ends with neither reading its reset. A build put
-  back, or a round cut short, puts it back before the reload and starts it
-  again (`Journal::aside`). Its `multi-user.target.wants` link stays: with
+  pins pai-controls reads (the file its unit names with `--pins`), as this
+  round plans to write them or else as they are, name BT_3 as the reset
+  (`hatv2_buttons::reads_bt3`): stopped first, then copied into `aside/`
+  and taken from its place. With pins that don't, or a switch that doesn't
+  restart Controls, it stays, so a lamp never ends with neither reading its
+  reset. Once the settings are written, those pins are read again: when
+  they don't name BT_3 after all (a settings writer older than this
+  lamp-update gives no `button_chip`), it is put back and started again
+  before Controls restarts, and the switch goes on. A build put back, or a
+  round cut short, puts it back before the reload and starts it again once
+  the units are back, its start count reset first (`Journal::aside`). Its `multi-user.target.wants` link stays: with
   the unit aside it names nothing to start. On a lamp with the kit's dev
   drop-in, which copies `/etc/lampOS/controls/controls-pins-hatv2.json` over
   Controls' pins before each start, those kit pins are what Controls reads:

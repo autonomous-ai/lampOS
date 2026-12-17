@@ -1659,6 +1659,135 @@ fn a_kit_dev_lamps_pins_copy_gains_the_buttons_and_the_stand_in_moves_aside() {
     }
 }
 
+/// A HAT v2 lamp's own pins as lampOS gave them (case B): the product's,
+/// with v2's slide (active-high), no button and no reset.
+fn v2_own_pins() -> String {
+    let mut pins: serde_json::Value = serde_json::from_str(OLD_PINS).unwrap();
+    pins["buttons"] = serde_json::json!([]);
+    pins.as_object_mut().unwrap().remove("reset");
+    pins["privacy"]["active_low"] = false.into();
+    format!("{}\n", serde_json::to_string_pretty(&pins).unwrap())
+}
+
+/// Build 2 of the product with the settings on and build 1's pai-controls:
+/// its Controls is restarted only as the reader of the pins it writes.
+fn publish_pins_only(lamp: &mut Lamp) {
+    let mut build = product_build(lamp, 2);
+    let same = "pai-controls 1";
+    let file = build
+        .files
+        .iter_mut()
+        .find(|file| file.name == "pai-controls")
+        .unwrap();
+    file.sha256 = sha(same);
+    file.size = same.len() as u64;
+    lamp.channel.files.insert(
+        format!("{}pai-controls", build.files_url),
+        same.as_bytes().to_vec(),
+    );
+    build.settings = install::product_settings();
+    needing(lamp, build, manifest::SETTINGS_UPDATER);
+}
+
+/// A v2 lamp (case B) with its own pins, no button_chip, and the kit's
+/// stand-in, settings on, offered [`publish_pins_only`].
+fn v2_own_product() -> Lamp {
+    let mut lamp = old_product(true);
+    fs::write(lamp.root.join(PINS.trim_start_matches('/')), v2_own_pins()).unwrap();
+    fs::write(lamp.root.join(STAND_IN), KIT_UNIT).unwrap();
+    publish_pins_only(&mut lamp);
+    lamp
+}
+
+/// #9865, the Reviewer-lead's P2-1 on #11361: the production path. A v2
+/// lamp's own pins have no button_chip on the lamp; the round's merge gives
+/// it them, and the stand-in is moved on that planned text (the file still
+/// has none when it is decided), stopped before pai-controls restarts as
+/// the reader of the pins written. Its unit and binary are the same.
+#[test]
+fn a_v2_lamps_own_pins_gain_button_chip_and_the_stand_in_moves_before_controls_restarts() {
+    let mut lamp = v2_own_product();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    let calls = lamp.calls();
+    let at = |name: &str| {
+        calls
+            .iter()
+            .position(|call| call == name)
+            .unwrap_or_else(|| panic!("{name}: {calls:?}"))
+    };
+    assert!(
+        at("stop lamp-hatv2-reset.service") < at("restart pai-controls.service"),
+        "{calls:?}"
+    );
+    assert!(!lamp.root.join(STAND_IN).exists());
+    assert_eq!(
+        fs::read_to_string(lamp.records().join("aside/lamp-hatv2-reset.service")).unwrap(),
+        KIT_UNIT
+    );
+    let pins = lamp.read(PINS);
+    assert!(pai_update::hatv2_buttons::reads_bt3(&pins), "{pins}");
+    assert_eq!(
+        lamp.read("/etc/systemd/system/pai-controls.service"),
+        old_units()[2].1
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|call| call == "start lamp-hatv2-reset.service"),
+        "{calls:?}"
+    );
+}
+
+/// #9865, the Reviewer-lead's P2-2 on #11361: a settings writer older than
+/// this lamp-update leaves the lamp's own pins as they were, no
+/// button_chip. The stand-in, moved aside on the planned pins, is put back
+/// and started again before pai-controls restarts, and the switch goes on:
+/// BT_3 stays the stand-in's, never neither's.
+#[test]
+fn an_older_writer_that_gives_no_button_chip_has_the_stand_in_back_before_controls_restarts() {
+    let mut lamp = v2_own_product();
+    let own = v2_own_pins();
+    let mut writer = lamp.systemd.applier.take().unwrap();
+    let root = lamp.root.clone();
+    lamp.systemd.applier = Some(Box::new(move || {
+        writer()?;
+        // An older writer's merge knows no button_chip: the pins stay the
+        // lamp's own.
+        fs::write(root.join(PINS.trim_start_matches('/')), &own).unwrap();
+        Ok(())
+    }));
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    let calls = lamp.calls();
+    let at = |name: &str| {
+        calls
+            .iter()
+            .position(|call| call == name)
+            .unwrap_or_else(|| panic!("{name}: {calls:?}"))
+    };
+    let controls = at("restart pai-controls.service");
+    assert!(at("stop lamp-hatv2-reset.service") < controls, "{calls:?}");
+    assert!(at("start lamp-hatv2-reset.service") < controls, "{calls:?}");
+    assert_eq!(
+        fs::read_to_string(lamp.root.join(STAND_IN)).unwrap(),
+        KIT_UNIT
+    );
+    assert!(!pai_update::hatv2_buttons::reads_bt3(&lamp.read(PINS)));
+    assert!(
+        lamp.said.iter().any(|line| line.starts_with(
+            "/etc/systemd/system/lamp-hatv2-reset.service is put back where it was: the pins Controls reads"
+        )),
+        "{:?}",
+        lamp.said
+    );
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line == "lamp-hatv2-reset.service is started again (#9865)"),
+        "{:?}",
+        lamp.said
+    );
+}
+
 /// Anything else in such a drop-in, a place other than pai-controls' own
 /// folder under /etc, or a build whose pai-controls runs another command
 /// (the drop-in would run the old one over it), is still refused before

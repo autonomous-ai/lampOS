@@ -550,7 +550,7 @@ fn reader(
     Ok(Some(text))
 }
 
-fn argument<'a>(text: &'a str, flag: &str) -> Result<Option<&'a str>, String> {
+pub(crate) fn argument<'a>(text: &'a str, flag: &str) -> Result<Option<&'a str>, String> {
     let mut values = text
         .lines()
         .filter_map(|line| line.strip_prefix("ExecStart="));

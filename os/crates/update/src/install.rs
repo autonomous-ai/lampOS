@@ -2920,9 +2920,12 @@ fn own_pins_follow_build(
         done.push("took the old engine's head (legacy_head) out of");
     }
     // Install moves no stand-in aside: with one on the lamp, BT_3 stays its
-    // until a round's switch (round.rs, `hatv2_aside`).
+    // until a round's switch (round.rs, `hatv2_aside`). Looked for only on
+    // pins that want the buttons, so a v1 lamp never reads the place; one
+    // that can't be read counts as a stand-in there.
     let stand_in = config.on(crate::hatv2_buttons::STAND_IN_PATH);
-    if !fs::exists(&stand_in).map_err(|error| format!("{}: {error}", stand_in.display()))?
+    if crate::hatv2_buttons::wants_buttons(&pins, false)
+        && !fs::exists(&stand_in).unwrap_or(true)
         && crate::hatv2_buttons::give(&mut pins, false)
     {
         done.push("gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to");

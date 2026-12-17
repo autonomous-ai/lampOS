@@ -499,7 +499,8 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   and BT_3 the reset on chip 1 (controls.md, #9865), and install says
   `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to
   PATH`, unless a unit is at the kit's reset stand-in's path
-  (`/etc/systemd/system/lamp-hatv2-reset.service`): install moves none
+  (`/etc/systemd/system/lamp-hatv2-reset.service`; a place that can't be
+  read counts as one there, and pins of another board never look): install moves none
   aside, so BT_3 stays the stand-in's until a round's switch moves it
   (updates.md), which gives the pins the same way. Install first verifies the resulting product readers and the
   relevant local overrides it preserves, before touching the pins or units
