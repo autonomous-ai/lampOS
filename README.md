@@ -97,7 +97,7 @@ In JavaScript (Node.js 22+), install the SDK:
 npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
 
-Using the simulator? Run `pai sim status --json` and set `ROBOT` to its `robot` address before running this example as `node first.mjs`.
+Using a virtual lamp? Set `ROBOT` to the address shown by `pai sim status --json` before running `node first.mjs`. On macOS or Linux, `eval "$(pai sim --background)"` starts the lamp if needed and sets `ROBOT` for you.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
