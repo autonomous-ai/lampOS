@@ -52,6 +52,32 @@ def driver(args, **kwargs):
 
 
 class Review(unittest.TestCase):
+    def test_published_hold_cannot_complete_a_normal_back_row(self):
+        case = "21233-back-reacquired-full"
+        order = ["release", "held"]
+        stages = []
+
+        def isolated(args, **kwargs):
+            result = driver(args, **kwargs)
+            stage = args[1]
+            stages.append(stage)
+            rows = [json.loads(line[8:]) for line in result.stdout.splitlines()]
+            if stage == "cut":
+                rows[1]["outcome_order"] = order
+            elif stage == "recover":
+                rows[0]["ok"] = False
+            else:
+                self.fail("held disk advanced past recovery")
+            result.stdout = "".join("PAI-CUT " + json.dumps(row) + "\n" for row in rows).encode()
+            return result
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", isolated):
+            folder = Path(tmp) / case
+            with self.assertRaisesRegex(ValueError, "unfinished recovery"):
+                matrix.run_row(case, PIN, folder, "driver", set())
+            self.assertEqual(stages, ["cut", "recover"])
+            self.assertEqual(cuts.entry.read(folder / "cut.json")[1]["outcome_order"], order)
+
     def test_independent_batches_and_rejections(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", driver), \
                 patch.object(matrix, "seed"):

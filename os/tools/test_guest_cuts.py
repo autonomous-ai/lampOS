@@ -598,14 +598,15 @@ class Cuts(unittest.TestCase):
         with self.assertRaises(ValueError):
             classify(c.STATE, dict(installed=NEW, previous=NEW))
 
-    def test_reserve_reclaim_is_distinct_from_success_cleanup(self):
-        def event(name, mask):
-            data = name.encode() + bytes(1)
-            return struct.pack("=iIII", 1, mask, 0, len(data)) + data
+    @staticmethod
+    def watch_event(name, mask):
+        data = name.encode() + bytes(1)
+        return struct.pack("=iIII", 1, mask, 0, len(data)) + data
 
-        release = event(".migration-reserve", 0x40000200)
-        decision = event(c.UNDONE, 0x80)
-        noise = event(c.DATA, 0x80) + event(".migration-reserve", 0x200) + event(c.UNDONE, 0x40000080)
+    def test_reserve_reclaim_is_distinct_from_success_cleanup(self):
+        release = self.watch_event(".migration-reserve", 0x40000200)
+        decision = self.watch_event(c.UNDONE, 0x80)
+        noise = self.watch_event(c.DATA, 0x80) + self.watch_event(".migration-reserve", 0x200) + self.watch_event(c.UNDONE, 0x40000080)
         for first, last, expected in [(release, decision, ["release", "reversed"]),
                                       (decision, release, ["reversed", "release"])]:
             with patch.object(c.os, "read", side_effect=[first, noise + last, BlockingIOError()]):
@@ -614,6 +615,15 @@ class Cuts(unittest.TestCase):
             c.moved(release)
         with self.assertRaises(ValueError):
             c.moved(struct.pack("=iIII", -1, 0x4000, 0, 0), outcomes=True)
+
+    def test_reserve_release_alone_cannot_identify_a_published_hold(self):
+        release = self.watch_event(".migration-reserve", 0x40000200)
+        terminal = self.watch_event("migration-held.json", 0x80)
+        self.assertEqual(c.moved(release, outcomes=True), ["release"])
+        self.assertEqual(c.moved(release + terminal, outcomes=True), ["release", "held"])
+        self.assertEqual(c.moved(terminal), [])
+        for mask in (0x40000080, 0x200, 0x40000200):
+            self.assertEqual(c.moved(self.watch_event("migration-held.json", mask), outcomes=True), [])
 
     def test_reclaimed_success_is_saved_but_does_not_pass_the_failure_gate(self):
         case = "21233-abort-old-state-inodes"

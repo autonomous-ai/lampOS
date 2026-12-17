@@ -23,6 +23,7 @@ DATA = "rename-data.json"
 STATE = "state.json"
 KEPT = "migration-kept.json"
 UNDONE = "migration-reversed.json"
+HELD = "migration-held.json"
 FILES = {ACTIVE, DATA, STATE, KEPT, UNDONE}
 FORWARD = ("programs", "graph", "moving", "verified", "pinned", "accounts", "settings",
            "switch-owned", "committed", "switch-released", "new-state", "kept")
@@ -134,6 +135,8 @@ def moved(buf, *, outcomes=False):
                 result.append("release")
             elif mask == 0x80 and name == UNDONE:
                 result.append("reversed")
+            elif mask == 0x80 and name == HELD:
+                result.append("held")
         elif name in FILES:
             result.append(name)
         buf = buf[16 + size:]

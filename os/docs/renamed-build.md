@@ -142,7 +142,9 @@ For manual ISO preparation, use
    or a runtime memory service pre-start failure. No fixture edits a receipt.
    An injection without an observed job failure cannot pass.
    For ordinary explicit undo under block or inode pressure, `outcome_order`
-   records reserve deletion and reversed receipt publication. A release before
+   records reserve deletion and publication of a reversed or held receipt.
+   `["release", "held"]` distinguishes a published hold from reserve
+   deletion alone. A hold cannot satisfy an ordinary reversal row. A release before
    publication indicates recovery used the reserve. The opposite order means
    normal cleanup. This is diagnostic only. A zero exit remains uncovered.
 2. `recover` boots the same disk. Wait for automatic rollback. Only a

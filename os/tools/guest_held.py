@@ -22,7 +22,7 @@ OLD = Path("/var/lib/lampos-memory")
 LIVE = Path("/var/lib/pai-memory")
 DB = "memory-days.sqlite3"
 UNIT = "lamp-memory.service"
-HELD = guest.RECORDS / "migration-held.json"
+HELD = guest.RECORDS / cuts.HELD
 
 
 def fixture(root, person, insert):
