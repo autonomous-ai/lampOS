@@ -10,8 +10,9 @@
 //!   pixels on a side), else from the picture ([`cut`]), and enlarged to
 //!   [`SIDE`] (bilinear) on the seems thread ([`Cut::bytes`]), sent as red,
 //!   green and blue bytes interleaved; the model's own normalisation is
-//!   inside it. Offline it read sad 6 to 8 points better than the print's
-//!   alignment, the rest alike.
+//!   inside it. Offline, under the friend's judgement, it read sad 5 points
+//!   better than the print's alignment (RAF-DB 262 against 240 of 394,
+//!   AffectNet 84 against 73 of 203), the rest within 2.
 //! - **One read's mood ([`read`]):** a yawn first ([`yawning`]: the jaw open
 //!   and the eyes narrowed, from the movements) is `tired`. Else the model's
 //!   eight shares are grouped as happy (happiness), sad (sadness), stressed
@@ -38,8 +39,8 @@
 //! stressed 0%. The yawn: 131 of 277 yawning faces, no calm face of 933, 2
 //! of 1,057 reads in 92 minutes at the desk. No face or picture outlives the
 //! read; the sitting's numbers the friend keeps, in memory only, are dropped
-//! when the sitting ends, the yes goes or the camera closes
-//! (`crate::friend`).
+//! by the next read after the sitting ends, and at once when the yes goes or
+//! the camera closes (`crate::friend`).
 use crate::faces::Face;
 use crate::picture::{self, Frame, Picture};
 use pai_msgs::{HumanSeems, SeemsKind, SeemsMood, SeemsReader};
@@ -90,9 +91,10 @@ pub struct Cut {
 impl Cut {
     /// The face for the model as it was trained on faces: the square
     /// enlarged (or shrunk) to [`SIDE`] (bilinear on pixel centres), red,
-    /// green and blue bytes interleaved. Offline it read sad 6 to 8 points
-    /// better than the print's alignment (lamp-vision-evals
-    /// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`).
+    /// green and blue bytes interleaved. Offline it read sad 5 points better
+    /// than the print's alignment (lamp-vision-evals
+    /// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`; the
+    /// score files in the pre-release `lampos-rows-11183`).
     pub fn bytes(&self) -> Vec<u8> {
         let size = self.side as f32;
         let step = size / SIDE as f32;
