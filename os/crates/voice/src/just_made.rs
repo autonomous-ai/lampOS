@@ -311,7 +311,10 @@ pub fn note(events: &[Event], now: Instant) -> Option<String> {
          its name: act on it and never ask. To turn it off, turn it on or remove it, call \
          make_skill with turn_off, turn_on or remove and that name; to use or run it, call it as \
          for any skill, by its own function, by use_skill with that name, or by make_skill with \
-         run and that name, never a second make of it. Never list their skills for it.{which} \
+         run and that name, never a second make of it. A line that is a skill's own start \
+         words, even short ones that sound said to you (\"calm down\") or a word misheard, \
+         asks to run it: run it, never answer them in words alone. Never list their skills \
+         for it.{which} \
          {NOTE_NONE_FITS} A line about anything else, the light, music or a timer, is answered as it \
          is: no question about skills, and no skill turned on for it.)",
         done.join("; ")
@@ -887,6 +890,9 @@ mod tests {
             ),
             "{told}"
         );
+        // #10680 (21434, OpenClaw lamp: its made calm-down's own words,
+        // heard but not run in code, answered in words).
+        assert!(told.contains("(\"calm down\") or a word misheard"), "{told}");
         // A name the model passes that finds none: theirs offered, the one
         // of this conversation first.
         let answer = made_turn::asked(ask("it", false), &keeping, || true, |_, _| panic!("turned"));

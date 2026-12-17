@@ -69,10 +69,10 @@ pub const REQUEST_TOLD: &str = " At a time, on a repeat (\"daily at 9, read my m
 
 /// What `set_reminder`'s and `repeat_reminder`'s descriptions add.
 pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at a time. When \
-     they want the lamp itself to do something at a time, every day (read their mail or \
-     calendar, change the light) or when a web value passes a mark (a price under a number), \
-     call make_skill instead, never a reminder. Words said to them at a time or every day \
-     (\"every day at nine, say good morning\") stay a reminder.";
+     they want the lamp itself to act at a time, every day (read their mail, \"every morning at \
+     seven, turn the light warm\") or when a web value passes a mark (a price under a number), \
+     call make_skill instead, never a reminder nor the light now. Words said to them at a time \
+     or every day (\"every day at nine, say good morning\") stay a reminder.";
 
 /// What `service_read`'s description adds, first, beside its rule
 /// (`crate::services::tools_told`), so it is never the part cut.
@@ -153,7 +153,8 @@ pub const STANDING_TOLD: &str = " A standing ask is a make, judged by meaning, w
      headline\"), on a sensed event (\"when the air gets stuffy, flash the light red\"), when \
      a web value passes a mark (\"tell me if Bitcoin goes above sixty thousand\"), or each \
      time they say a phrase with a lamp act or a fetch (\"when I say space news, tell me the \
-     latest launch\": a skill hears its phrase, and may read the web). Call this for it now: \
+     latest launch\": a skill hears its phrase, and may read the web), or the light at a time \
+     (\"every morning at seven, turn the light warm\"). Call this for it now: \
      never remember it, search it once or answer it now in its place. Words said to them at a \
      time or every day (\"every day at nine, say good morning\", \"remind me every day at \
      nine to take my pills\") stay a reminder. An ask a built-in skill does is a make too: \
@@ -358,6 +359,12 @@ mod tests {
             assert!(!told.contains(" again"), "{told}");
         }
         assert!(SEARCH_TOLD.ends_with("stays a search."));
+        // #10680 (21434: "Every morning at seven, turn the light on warm."
+        // set a reminder and the light now on Hermes, no make): the light
+        // at a time is shown as a make on both sides of the choice.
+        for told in [STANDING_TOLD, REMINDER_TOLD] {
+            assert!(told.contains("every morning at seven, turn the light warm"), "{told}");
+        }
     }
 
     #[test]
