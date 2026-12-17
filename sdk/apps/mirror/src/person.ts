@@ -36,12 +36,14 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     if (((node as T.Bone).isBone || node.name === 'pelvis') && !/^eye_/.test(node.name)) bind.set(node, node.quaternion.clone());
     if (node instanceof T.Mesh) {
       node.frustumCulled = false;
-      node.castShadow = node.receiveShadow = true;
+      node.receiveShadow = true;
+      const shadow = !shadowless(node.name);
+      node.castShadow = shadow;
       const material = node.material as T.MeshPhysicalMaterial;
       if (material.isMeshPhysicalMaterial) {
         material.userData.sheen ??= material.sheen;
         material.userData.clearcoat ??= material.clearcoat;
-        const entry = { material, sheen: material.userData.sheen, clearcoat: material.userData.clearcoat, mesh: node };
+        const entry = { material, sheen: material.userData.sheen, clearcoat: material.userData.clearcoat, mesh: node, shadow };
         worn.add(entry);
         registered.push(entry);
         if (lowQuality) { material.sheen = material.clearcoat = 0; node.castShadow = false; }
@@ -314,7 +316,9 @@ export function tint(wanted: T.ColorRepresentation, base: T.ColorRepresentation 
 }
 
 // Every person's materials and meshes, so the room's quality level can lighten them all at once.
-type WornEntry = { material: T.MeshPhysicalMaterial; sheen: number; clearcoat: number; mesh: T.Mesh };
+type WornEntry = { material: T.MeshPhysicalMaterial; sheen: number; clearcoat: number; mesh: T.Mesh; shadow: boolean };
+// Small parts in or against the head: their shadows never show, and each would cost a draw per person per frame.
+export const shadowless = (mesh: string) => /^(eyes|eyelashes|eyebrow|teeth|tongue)/.test(mesh);
 const worn = new Set<WornEntry>();
 /** How many people's materials the quality level reaches now (for tests: back to its baseline once people leave). */
 export const peopleRegistered = () => worn.size;
@@ -340,7 +344,7 @@ export function peopleQuality(level: 'low' | 'medium' | 'high') {
   for (const one of worn) {
     one.material.sheen = lowQuality ? 0 : one.sheen;
     one.material.clearcoat = lowQuality ? 0 : one.clearcoat;
-    one.mesh.castShadow = !lowQuality;
+    one.mesh.castShadow = one.shadow && !lowQuality;
   }
 }
 

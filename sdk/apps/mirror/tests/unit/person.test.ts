@@ -176,3 +176,10 @@ test('someone still arriving when their room closes leaves at once instead of jo
   assert.match(office, /await unlessClosed\(\(\) => this\.disposed, this\.loadingPerson\)/);
   assert.ok(office.indexOf('await unlessClosed(() => this.disposed, addPerson(') < office.indexOf('this.people.push(person);'));
 });
+
+test('only the parts whose shadow can show cast one', async () => {
+  const { shadowless } = await import('../../src/person.ts');
+  for (const name of ['eyes', 'eyelashes01', 'eyebrow006', 'teeth_front', 'tongue01']) assert.ok(shadowless(name), name);
+  for (const name of ['body', 'short04', 'ponytail01', 'toigo_fisherman_sweater', 'shoes02', 'beard_short', 'spamrakuen_tbm_glasses_frames_01'])
+    assert.ok(!shadowless(name), name);
+});
