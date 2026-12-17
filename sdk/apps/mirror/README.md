@@ -98,6 +98,17 @@ retargeted from the Quaternius Universal Animation Library 1 and 2 (CC0) by
 pose in `src/moves.ts`. Every move works on any rig with the mannequin bone names.
 Changes cross-fade over 0.25 s. Open `/?person=dance` (or any action) to preview.
 
+On the kit simulator, Mirror draws the scene's people from `sim/stage` by
+itself (`src/stagepeople.ts`), so a room needs no code for them. Each person stands at
+their spot `[x, z, facing degrees]` in room metres, on the place's floor
+(`place.floor` in the scene file, default -0.73). Their `colour` dyes the
+sweater. Poses map to actions: sit, type, lean, stand, look and wave map directly, `drink` plays the toast,
+clap, laugh, stretch and yawn gesture, and speaking talks. A walk follows the
+simulator's move at the walk clip's pace. A seated person's spot is the seat of their chair. The
+nearest chair, stool or seat within a metre is pulled under them. An optional
+fourth spot number gives the seat height above the floor. Without it, a
+stool or bar seat counts as 0.78 m and anything else as 0.45 m.
+
 For any room, `await office.addPerson({ at, facing, action, robot, top })` adds
 another person on the floor at `at` (metres), facing `facing` radians about +Y.
 The office advances that person each frame. `top` dyes the sweater for a second

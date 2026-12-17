@@ -177,6 +177,8 @@ export class Office implements StageView {
   private personTime = 0;
 
   private people: { update(seconds: number): void }[] = [];
+  /** The room's scene, for things placed in it from outside (stagepeople.ts pulls chairs to seated people). */
+  get roomScene(): T.Scene | undefined { return this.scene; }
 
   /** Another person anywhere in this room (person.ts PersonOptions), advanced by this room's own frame. */
   async addPerson(options: import('./person.ts').PersonOptions) {
@@ -184,6 +186,8 @@ export class Office implements StageView {
     const { addPerson } = await import('./person.ts');
     const person = await addPerson(this.scene, this.renderer, options);
     this.people.push(person);
+    const dispose = person.dispose;
+    person.dispose = () => { dispose(); this.people = this.people.filter(one => one !== person); };
     return person;
   }
 

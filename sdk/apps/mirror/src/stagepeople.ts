@@ -1,0 +1,126 @@
+// The simulator's people, drawn in whatever room is open. pai sim keeps `sim/stage` with every person in the scene
+// (sdk/scenes/<place>.json): a spot [x, z, facing in degrees] in room metres, a pose, a colour, and while walking a
+// move {from, to, t0, takes}. Rooms need no code for them: each room puts its floor at y = -0.73 and its work
+// surface at y = 0, and a seated person's spot is the seat of their chair. The person loads only once a scene has
+// someone in it (person.ts, lazily), after the room's first picture.
+import * as T from 'three';
+import type { Action } from './person.ts';
+
+export type StagePerson = {
+  id: string; name?: string; colour?: string; pose?: string; speaking?: boolean; look?: string; away?: boolean;
+  /** x, z and facing in degrees; an optional fourth number is the seat's height above the floor in metres. */
+  at: [number, number, number, number?]; move?: { from: number[]; to: number[]; t0: number; takes: number };
+};
+type Person = Awaited<ReturnType<typeof import('./person.ts').addPerson>>;
+type Host = { addPerson(options: import('./person.ts').PersonOptions): Promise<Person> };
+
+export const FLOOR = -0.73;
+/** The seat height the person's seated pose is drawn for, and a bar stool's. */
+const CHAIR_SEAT = 0.45, STOOL_SEAT = 0.78;
+// The robot stands at about (-0.42, 0, -0.1) in every room; a person looking at it looks at its head.
+const ROBOT = new T.Vector3(-0.42, 0.3, -0.1);
+const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards']);
+
+/** The person's action for a stage pose. Unknown poses stand. */
+export function actionOf(person: StagePerson, wasSeated: boolean): Action {
+  const pose = person.pose ?? 'stand';
+  if (person.move || pose === 'walk' || pose === 'leave') return 'stroll';
+  if (person.speaking) return 'talk';
+  const map: Record<string, Action> = {
+    sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'talk',
+    clap: 'gesture', laugh: 'gesture', stretch: 'gesture', yawn: 'gesture', pat: 'wave', push: 'wave', knock: 'wave',
+    dance: 'dance', squat: 'squat', plank: 'plank', cook: 'cook', write: 'write', cards: 'cards', toast: 'toast',
+    luggage: 'luggage', gesture: 'gesture',
+  };
+  const action = map[pose] ?? 'stand';
+  // look and wave keep the posture they start in; a seated look stays seated.
+  return action === 'look' && !wasSeated ? 'look' : action;
+}
+
+/** A person's heading while walking: along the move; otherwise the spot's facing. */
+export function headingOf(person: StagePerson) {
+  const m = person.move;
+  if (m && m.from.length >= 2 && m.to.length >= 2 && (m.to[0] !== m.from[0] || m.to[1] !== m.from[1]))
+    return Math.atan2(m.to[0] - m.from[0], m.to[1] - m.from[1]);
+  return T.MathUtils.degToRad(person.at[2] ?? 0);
+}
+
+export class StagePeople {
+  private people = new Map<string, { person?: Person; loading?: Promise<void>; action?: Action; seated: boolean; seat?: number; data: StagePerson }>();
+  private host: Host;
+  /** The room's floor (sim/scene place.floor), -0.73 unless the place says otherwise. */
+  floor = FLOOR;
+  private scene: () => T.Scene | undefined;
+
+  constructor(host: Host, scene: () => T.Scene | undefined) {
+    this.host = host;
+    this.scene = scene;
+  }
+
+  private scene_ = '';
+
+  /** The newest sim/stage people (the away ones are already left out by the simulator). Another scene starts over. */
+  show(list: StagePerson[], scene = this.scene_) {
+    if (scene !== this.scene_) {
+      this.scene_ = scene;
+      for (const one of this.people.values()) one.person?.dispose();
+      this.people.clear();
+    }
+    const seen = new Set<string>();
+    for (const data of list) {
+      if (!data || typeof data.id !== 'string' || !Array.isArray(data.at) || data.away) continue;
+      seen.add(data.id);
+      const one = this.people.get(data.id) ?? { seated: false, data };
+      one.data = data;
+      this.people.set(data.id, one);
+      if (one.person) this.apply(one);
+      else one.loading ??= this.host.addPerson({
+        at: { x: data.at[0], y: this.floor, z: data.at[1] }, facing: headingOf(data), robot: ROBOT,
+        top: data.colour, action: 'stand',
+      }).then(person => {
+        if (!this.people.has(data.id)) { person.dispose(); return; }
+        one.person = person;
+        this.apply(one, true);
+      }, error => console.warn('Could not bring in', data.name ?? data.id, error)).finally(() => { one.loading = undefined; });
+    }
+    for (const [id, one] of this.people) if (!seen.has(id)) { one.person?.dispose(); this.people.delete(id); }
+  }
+
+  private apply(one: { person?: Person; action?: Action; seated: boolean; seat?: number; data: StagePerson }, first = false) {
+    const { person, data } = one;
+    if (!person) return;
+    const action = actionOf(data, one.seated);
+    if (action !== one.action) {
+      person.play(action);
+      one.action = action;
+      one.seated = SEATED.has(data.pose ?? '') && action !== 'stroll';
+      one.seat = one.seated ? data.at[3] ?? this.pullChair(data) : CHAIR_SEAT;
+    }
+    // A high seat lifts the whole seated person; their feet then rest on its footrest.
+    const lift = one.seated ? Math.max(0, (one.seat ?? CHAIR_SEAT) - CHAIR_SEAT) : 0;
+    person.setSpot({ x: data.at[0], y: this.floor + lift, z: data.at[1] }, headingOf(data), first);
+    if (data.look === 'lamp' && !data.move) person.lookAt(ROBOT);
+  }
+
+  // A seated person's chair comes to them: the room's nearest chair, stool or seat within a metre. Returns the seat
+  // height to draw them at: a stool's or bar seat's is higher.
+  private pullChair(data: StagePerson): number {
+    const scene = this.scene();
+    if (!scene) return CHAIR_SEAT;
+    const spot = new T.Vector3(data.at[0], 0, data.at[1]);
+    let best: T.Object3D | undefined, distance = 1;
+    scene.traverse(node => {
+      if (!/chair|stool|seat/i.test(node.name) || node.userData.person) return;
+      const d = Math.hypot(node.position.x - spot.x, node.position.z - spot.z);
+      if (d < distance && node.parent && !/chair|stool|seat/i.test(node.parent.name)) { best = node; distance = d; }
+    });
+    if (best) {
+      best.position.x = spot.x;
+      best.position.z = spot.z;
+      best.rotation.y = T.MathUtils.degToRad(data.at[2] ?? 0);
+    }
+    return best && /stool|bar/i.test(best.name) ? STOOL_SEAT : CHAIR_SEAT;
+  }
+
+  clear() { this.show([]); }
+}

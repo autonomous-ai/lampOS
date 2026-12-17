@@ -29,7 +29,9 @@ const look = {
   ...JSON.parse(process.env.PERSON_LOOK || '{}'),
 };
 // Dye the top and trousers, keeping each texture's knit and folds.
-const dye = { [look.top]: process.env.PERSON_TOP || '#46503f', [look.bottom]: process.env.PERSON_BOTTOM || '#3b3a38' };
+// The top is dyed a light neutral: Mirror tints it per person (sage by default, a scene's colour otherwise).
+const topBase = '#d6d0c4';
+const dye = { [look.top]: topBase, [look.bottom]: process.env.PERSON_BOTTOM || '#3b3a38' };
 await MeshoptEncoder.ready;
 const io = () => new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 let dyed;
@@ -83,7 +85,7 @@ try {
 }
 const doc = dyed;
 const root = doc.getRoot();
-root.listScenes()[0].setExtras({ motion: await motion(), clips: await clips(doc) });
+root.listScenes()[0].setExtras({ motion: await motion(), clips: await clips(doc), topBase });
 // The exporter masks body triangles under clothing. Drop unused expressions
 // too, including the copies attached to accessories in the full avatar.
 for (const mesh of root.listMeshes()) {

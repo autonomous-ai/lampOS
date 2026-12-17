@@ -51,8 +51,11 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   const direction = new T.Vector3();
   const q = new T.Quaternion(), angles = new T.Euler();
   const seat = chair.position.clone();
-  const yaw = chair.rotation.y;
+  let yaw = chair.rotation.y;
   const forward = new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+  // Where the person is going (setSpot): eased toward each frame, so a stage that moves them in steps reads as a walk.
+  const goal = seat.clone();
+  let goalYaw = yaw, chairOn = true;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let action: Action = 'type', elapsed = 0, clock = 0;
   let target: T.Vector3 | null = null;
@@ -120,7 +123,13 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     const breath = sample(idle,'pitch',(t/idle.duration)%1)-sample(idle,'pitch',0);
     const voice = standing ? motion.speak : motion.talk;
     const speech = (key:string) => sample(voice,key,(t/voice.duration)%1);
-    chair.position.copy(seat).addScaledVector(forward, -.35*smoothstep(up,0,.55));
+    if (!seat.equals(goal) || yaw !== goalYaw) {
+      const k = reduced ? 1 : 1-Math.exp(-6*dt);
+      seat.lerp(goal, k);
+      yaw += Math.atan2(Math.sin(goalYaw-yaw), Math.cos(goalYaw-yaw)) * (reduced ? 1 : 1-Math.exp(-5*dt));
+      forward.set(Math.sin(yaw),0,Math.cos(yaw));
+    }
+    if (chairOn) chair.position.copy(seat).addScaledVector(forward, -.35*smoothstep(up,0,.55));
     model.position.copy(seat).addScaledVector(forward, .035+.065*rise+.105*bend);
     if (walk) model.position.x += (1.5-Math.floor(cycles))*stride-stepAt('distance');
     model.rotation.y = lerp(yaw,1.5*PI,walk);
@@ -208,13 +217,31 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       set('jawOpen',talk*(.16+.11*sin(17*t)+.05*sin(27*t)));
     }
   }
-  return { play, update, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
+  /** Move the person's spot (floor position, or a raised one for a high seat; heading in radians); eased, so a walk
+      between spots stays smooth.
+      `jump` places them at once. The chair (or invisible spot) no longer follows once moved away from it. */
+  function setSpot(position: T.Vector3Like, heading: number, jump = false) {
+    goal.set(position.x, position.y, position.z);
+    goalYaw = heading;
+    chairOn = false;
+    if (jump) { seat.copy(goal); yaw = heading; forward.set(Math.sin(yaw),0,Math.cos(yaw)); }
+  }
+  return { play, update, setSpot, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // The art direction's shading for three.js 0.187: physical skin with a soft
 // sheen, knit and wool that catch the sun, clear eyes and hair cards smoothed by
 // multisampling instead of sorted blending.
+/** The sweater's default colour: sage, as the art direction's owner wears it. */
+export const SAGE = '#46503f';
+/** The material colour that makes a top dyed `base` (in the GLB) look `wanted`: their ratio in linear light. */
+export function tint(wanted: T.ColorRepresentation, base: T.ColorRepresentation = '#d6d0c4') {
+  const want = new T.Color(wanted), from = new T.Color(base);
+  return new T.Color(want.r / Math.max(from.r, 1e-3), want.g / Math.max(from.g, 1e-3), want.b / Math.max(from.b, 1e-3));
+}
+
 export function dress(model: T.Object3D) {
+  const base = model.userData.topBase as string | undefined;
   model.traverse(node => {
     if (!(node instanceof T.Mesh)) return;
     const old = node.material as T.MeshStandardMaterial;
@@ -227,7 +254,8 @@ export function dress(model: T.Object3D) {
     if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
     if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4') });
     else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
-    else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5') });
+    else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5'),
+      color: base ? tint(SAGE, base) : old.color });
     else if (/pants|trousers|jeans|skirt/.test(name)) Object.assign(material, { roughness: .86, sheen: .4, sheenRoughness: .7, sheenColor: new T.Color('#8a8780') });
     else if (/shoes|boots/.test(name)) material.roughness = .6;
     else if (card && !/eyelash|eyebrow/.test(name)) Object.assign(material, { roughness: .5, sheen: .5, sheenRoughness: .35, sheenColor: new T.Color('#8a6a55') });
@@ -276,7 +304,7 @@ export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, optio
     model.traverse(node => {
       if (node instanceof T.Mesh && /sweater|shirt|top|tunic/.test(node.material.name)) {
         node.material = node.material.clone();
-        node.material.color = new T.Color(options.top);
+        node.material.color = tint(options.top!, model.userData.topBase);
       }
     });
   }
@@ -288,7 +316,7 @@ export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, optio
   const person = place(model, spot, options.robot ?? ahead, animations);
   person.play(options.action ?? 'stand');
   person.update(0);
-  return Object.assign(person, { model, dispose: () => model.removeFromParent() });
+  return Object.assign(person, { model, dispose: (): void => { model.removeFromParent(); } });
 }
 
 export async function morningPerson(scene:T.Scene, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {

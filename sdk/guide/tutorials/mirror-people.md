@@ -45,7 +45,17 @@ with pai.connect(timeout=5):
 Give that picture to a vision model to count squats, read the cards on the
 table or check whether the onion is done.
 
-## 3. For room builders
+## 3. People in your own scene
+
+A scene file's people appear in Mirror by themselves. Give each person a spot
+`[x, z, facing]` in metres and degrees and a pose such as `sit`, `type`, `drink`
+or `wave`. A moment's `walk` step moves them between spots. Put a seated
+person's spot on their chair's seat. Add a fourth number for a high seat, for
+example `[0.25, 0.72, 190, 0.78]` for a bar stool. A place whose floor isn't
+73 cm below the work surface sets `"floor"` in its `place` (the kitchen's is
+-0.9).
+
+## 4. For room builders
 
 In a room built on Mirror's office, add people anywhere:
 

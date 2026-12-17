@@ -134,6 +134,7 @@ link.onState = (state) => {
   showState(state);
   syncPanels();
   syncHeadCamera();
+  if (state.phase !== 'open') stagePeople?.clear();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -234,6 +235,31 @@ link.subscribe('sim/camera/source', message => {
   }
 });
 window.addEventListener('mirror:place', syncHeadCamera);
+
+// ------------------------------------------------------------------ the simulator's people
+// Everyone in the simulated scene (sim/stage), drawn in the open room by stagepeople.ts; loaded on the first stage
+// that has someone in it. The ?person= preview places its own person instead.
+let stagePeople: import('./stagepeople.ts').StagePeople | undefined;
+let stageLoading: Promise<unknown> | undefined;
+let stageFloor: number | undefined;
+link.subscribe('sim/scene', message => {
+  const floor = (message as { place?: { floor?: unknown } })?.place?.floor;
+  stageFloor = typeof floor === 'number' && Number.isFinite(floor) ? floor : undefined;
+  if (stagePeople) stagePeople.floor = stageFloor ?? -0.73;
+});
+link.subscribe('sim/stage', message => {
+  const { people, scene } = (message ?? {}) as { people?: unknown; scene?: unknown };
+  const place = typeof scene === 'string' ? scene : '';
+  const office = lamp?.office;
+  if (!office || simSpeech.hidden || asked.has('person') || !Array.isArray(people)) return;
+  if (stagePeople) { stagePeople.show(people, place); return; }
+  if (!people.length) return;
+  stageLoading ??= import('./stagepeople.ts').then(({ StagePeople }) => {
+    stagePeople = new StagePeople(office, () => office.roomScene);
+    if (stageFloor !== undefined) stagePeople.floor = stageFloor;
+    stagePeople.show(people, place);
+  });
+});
 document.addEventListener('visibilitychange', syncHeadCamera);
 
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];

@@ -4,12 +4,12 @@
 // pose in person.ts by bone directions, so they hold on any rig with the mannequin bone names.
 import * as T from 'three';
 
-export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture'] as const;
+export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll'] as const;
 export type SceneMove = typeof sceneMoves[number];
 /** Moves that sit (the rest stand). */
 export const seatedMoves: readonly SceneMove[] = ['cards', 'write'];
 // The retargeted clip each clip-driven move plays (scripts/person-clips.mjs names them).
-const CLIP: Partial<Record<SceneMove, string>> = { dance: 'dance', gesture: 'gesture', toast: 'drink', luggage: 'walk' };
+const CLIP: Partial<Record<SceneMove, string>> = { dance: 'dance', gesture: 'gesture', toast: 'drink', luggage: 'walk', stroll: 'walk' };
 const FADE = 0.25;
 const { sin, cos, PI } = Math;
 const { clamp, smoothstep } = T.MathUtils;
