@@ -314,6 +314,12 @@ impl Baseline {
         settings::withdraw_boot(root)
     }
 
+    /// Whether the switch sets the HAT v2 kit's reset stand-in aside, so the
+    /// job stops it before [`Self::install`] and starts it again on return.
+    pub fn stand_in_aside(&self) -> bool {
+        self.settings.stand_in_aside()
+    }
+
     /// After graph.prepare, while both generations are stopped.
     pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
         self.settings.install(root, build, next, &self.rules)?;

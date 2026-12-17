@@ -218,6 +218,10 @@ fn genuine(path: &str, text: &str) -> bool {
 // shipped image catalog later grows other versions.
 const VOICE_KEEP: &str = "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf";
 const VOICE_KEEP_SHA: &str = "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf";
+// The new product's own hook, which a round of it leaves on a lamp that
+// then returned. The precheck passes it by the shipped catalog; so does
+// health, or the next switch returns by itself.
+const PAI_VOICE_KEEP: &str = "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf";
 
 // systemd merges overrides from the old alias too.
 fn known_override(name: &str, path: &str) -> bool {
@@ -239,6 +243,9 @@ fn known_override_at(root: &Path, name: &str, path: &str) -> bool {
         return false;
     };
     match (name, file) {
+        ("pai-voice.service", "pai-fault-keep.conf") if path == PAI_VOICE_KEEP => {
+            crate::migration::graph::image_dropin(path, &full)
+        }
         ("pai-voice.service", "lamp-fault-keep.conf") if path == VOICE_KEEP => {
             regular_file::read(&full, crate::manifest::MOST_UNIT_BYTES)
                 .is_ok_and(|bytes| crate::manifest::sha256_hex(&bytes) == VOICE_KEEP_SHA)
@@ -860,6 +867,18 @@ mod tests {
         assert!(!both());
         fs::write(&note, install::EXIT_NOTE).unwrap();
         assert!(!known_override_at(root, "pai-body.service", VOICE_KEEP));
+        // The new product's own hook from a round before a return, as
+        // shipped (`robots/lamp/rootfs`) and no other bytes.
+        if let Some(rootfs) = crate::repo_file::path("robots/lamp/rootfs") {
+            let own = root.join(&PAI_VOICE_KEEP[1..]);
+            fs::create_dir_all(own.parent().unwrap()).unwrap();
+            fs::write(&own, "[Service]\n").unwrap();
+            assert!(!known_override_at(root, name, PAI_VOICE_KEEP));
+            fs::copy(rootfs.join(&PAI_VOICE_KEEP[1..]), &own).unwrap();
+            assert!(known_override_at(root, name, PAI_VOICE_KEEP));
+            assert!(!known_override_at(root, "pai-body.service", PAI_VOICE_KEEP));
+            fs::remove_file(&own).unwrap();
+        }
         for other in [
             VOICE_KEEP.replace("lamp-voice", "pai-voice"),
             VOICE_KEEP.replace("/etc/", "/run/"),
