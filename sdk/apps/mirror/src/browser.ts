@@ -1,10 +1,9 @@
 /** Camera, Mic and Speaker on `pai sim`: this browser is the simulated lamp's webcam, microphone and speaker. The
-    webcam's frames are published on camera/jpeg and shown on the 3D room's wall; the microphone and the speaker go
+    webcam's frames are published on camera/jpeg, which the Camera pane shows; the microphone and the speaker go
     through the simulator's sim/listen and sim/speech, so the relay's key never reaches the page. Every device is off
     until its button is pressed, and let go when the link is. */
 import type { Link } from './link.ts';
 
-type Wall = (picture: HTMLCanvasElement | null) => void;
 type Which = 'camera' | 'mic' | 'speaker';
 
 const FRAME_EVERY_MS = 200, FRAME_WIDE = 320;
@@ -40,7 +39,7 @@ const TAP = URL.createObjectURL(new Blob([`
     process(inputs) { const one = inputs[0][0]; if (one) this.port.postMessage(one.slice()); return true; }
   });`], { type: 'text/javascript' }));
 
-export function browserSenses(link: Link, host: HTMLElement, wall: Wall, onSpeaker: () => void) {
+export function browserSenses(link: Link, host: HTMLElement, onSpeaker: () => void) {
   const panel = document.createElement('div');
   panel.id = 'sim-media';
   panel.hidden = true;
@@ -89,7 +88,6 @@ export function browserSenses(link: Link, host: HTMLElement, wall: Wall, onSpeak
       let encoding = false;
       const timer = window.setInterval(() => {
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        wall(canvas);
         if (encoding || link.state.phase !== 'open') return;
         encoding = true;
         canvas.toBlob((blob) => {
@@ -105,7 +103,6 @@ export function browserSenses(link: Link, host: HTMLElement, wall: Wall, onSpeak
         window.clearInterval(timer);
         open.getTracks().forEach((track) => track.stop());
         video.srcObject = null;
-        wall(null);
       };
       show('camera', true, 'Camera on');
       say('Your webcam is on camera/jpeg: programs on this simulator can read it.');

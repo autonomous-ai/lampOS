@@ -103,7 +103,7 @@ readAloud.onclick = () => {
   else synth.cancel();
 };
 
-const browser = browserSenses(link, $('#lamp-pane'), (picture) => lamp?.wall(picture), () => {
+const browser = browserSenses(link, $('#lamp-pane'), () => {
   if (readAloud.getAttribute('aria-pressed') === 'true') readAloud.click(); // one voice: the Speaker's
 });
 link.onState = (state) => {
