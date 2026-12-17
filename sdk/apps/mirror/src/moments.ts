@@ -185,6 +185,18 @@ export function mountMoments(link: Link) {
     } catch { return 0; }
   }
   const counted = new Set<number>();
+  // Moments this browser's learner has completed with their own program, as "room/moment".
+  const doneKey = 'mirror.moments.done';
+  function done(): Set<string> {
+    try { return new Set(JSON.parse(localStorage.getItem(doneKey) ?? '[]') as string[]); } catch { return new Set(); }
+  }
+  const isDone = (name: string) => done().has(`${scene?.name}/${name}`);
+  function markDone(name: string) {
+    const all = done().add(`${scene?.name}/${name}`);
+    try { localStorage.setItem(doneKey, JSON.stringify([...all])); } catch { /* storage blocked */ }
+    fillPicker();
+    lastCard = '';
+  }
   // A complete program: the moment's answer, or a starter with nothing left to fill in.
   function answer(m: Moment, js: boolean) {
     const given = js ? m.answer_js : m.answer;
@@ -364,6 +376,12 @@ export function mountMoments(link: Link) {
     } else note.classList.remove('warn');
   }
 
+  function fillPicker() {
+    choice.replaceChildren(new Option('None: just the room', ''), ...byLevel(scene?.moments ?? []).map(m =>
+      new Option((m.level && levels[m.level] ? `${m.title} · ${levels[m.level]}` : m.title) + (isDone(m.name) ? ' ✓' : ''), m.name)));
+    choice.value = chosen;
+  }
+
   function badge(level: Level) {
     const span = document.createElement('span');
     span.className = 'level';
@@ -375,6 +393,7 @@ export function mountMoments(link: Link) {
   // With no moment chosen, the card lists this room's moments, easiest first: one click opens one.
   function renderChooser() {
     card.dataset.phase = 'choose';
+    card.querySelector<HTMLElement>('.did')!.hidden = true;
     card.querySelector('h2')!.textContent = 'Moments in this room';
     card.querySelector('.story')!.textContent = 'Pick one. Each is a short scene your program responds to.';
     card.querySelector('.lead')!.textContent = '';
@@ -387,6 +406,12 @@ export function mountMoments(link: Link) {
       }, 'moment');
       const head = document.createElement('b');
       head.append(m.title, ...m.level && levels[m.level] ? [' ', badge(m.level)] : []);
+      if (isDone(m.name)) {
+        const tick = document.createElement('span');
+        tick.className = 'done';
+        tick.textContent = '✓ Done';
+        head.append(' ', tick);
+      }
       const line = document.createElement('small');
       line.textContent = m.story || m.promise || '';
       pick.append(head, line);
@@ -589,7 +614,9 @@ export function mountMoments(link: Link) {
       // Count a finished run of the learner's own program once.
       if (mine() && modes.get(next.run) !== 'example' && !counted.has(next.run) && next.elapsed_s >= next.duration_s) {
         counted.add(next.run);
-        tries(next.goals.every(goal => goal.status === 'met') ? 'clear' : 'miss');
+        const perfect = next.goals.every(goal => goal.status === 'met');
+        tries(perfect ? 'clear' : 'miss');
+        if (perfect) markDone(chosen);
       }
     }
     // A say step starts a new request for its person. Its words, language and caption come from the scene.
@@ -708,8 +735,7 @@ export function mountMoments(link: Link) {
     const sceneOff = link.subscribe('sim/scene', message => {
       const next = message as Scene;
       scene = typeof next?.name === 'string' && Array.isArray(next.moments) ? next : undefined;
-      choice.replaceChildren(new Option('None: just the room', ''),
-        ...byLevel(scene?.moments ?? []).map(m => new Option(m.level && levels[m.level] ? `${m.title} · ${levels[m.level]}` : m.title, m.name)));
+      fillPicker();
       lastCard = '';
       render();
     });

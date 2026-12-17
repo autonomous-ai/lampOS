@@ -255,10 +255,20 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.lead')).toHaveText('1 of 1 ✓ Nice!');
   await card.getByRole('button', { name: 'Next: Build light →' }).click();
   await expect(card.locator('.lead')).toHaveText('Your robot should:');
+  // A moment completed with the learner's own program is marked done in the picker and the chooser.
+  await expect(player.getByLabel('Moment', { exact: true }).locator('option')).toHaveText(
+    ['None: just the room', 'Plain · Easy ✓', 'Build light · Normal']);
+  await player.getByLabel('Moment', { exact: true }).selectOption('');
+  await page.evaluate(() => window.fake.release());
+  await player.getByRole('button', { name: /Moments/ }).click();
+  await expect(card.locator('.actions .moment b').first()).toHaveText('Plain Easy ✓ Done');
+  // The chooser carries nothing over from the last result.
+  await expect(card.locator('.did')).toBeHidden();
   expect(await page.evaluate(() => window.fake.calls)).toEqual([
     { moment: 'build-light', speed: 1, example: true },
     { moment: 'build-light', speed: 1 },
     { moment: 'build-light', speed: 1 },
+    { stop: true },
     { stop: true },
   ].map(request => ['sim/play', request]));
   await page.evaluate(() => window.fake.remove());
