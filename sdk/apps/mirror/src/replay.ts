@@ -3,7 +3,7 @@
 // frame, never from a screen capture, and stay in memory until the clip panel
 // saves or shares them, or the person discards them.
 import { FPS, ReplayClock } from './replay-clock.ts';
-import { Mix, RATE, ReplayBuffer } from './replay-buffer.ts';
+import { Mix, RATE, ReplayBuffer, RoomTone } from './replay-buffer.ts';
 import { setReplaySink, type Source } from './replay-audio.ts';
 import { HEIGHT, WIDTH } from './clip-card.ts';
 import type { Cue, Run, Span } from './clip-pick.ts';
@@ -96,6 +96,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
 
   function sound(ticket: number) {
     const mix = new Mix();
+    // Only simulated rooms get a room tone; Live and a real robot carry their own air.
+    const tone = link.info?.name === 'simulated lamp-bridge' ? new RoomTone() : undefined;
     const clock = () => Math.max(0,Math.round((now()-origin)*RATE/1e6));
     const feed = (source:Source, samples:Float32Array, rate:number) => {
       if (ticket === epoch && devices[source]) mix.append(source,samples,rate,clock());
@@ -157,6 +159,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
         const timestamp = origin + Math.round(1e6*mix.cursor/RATE);
         const samples = mix.take(1024);
         if (!(audible.length && timestamp - audible.at(-1)! < AUDIBLE_STEP_US) && samples.some(x => Math.abs(x) > 1e-3)) audible.push(timestamp);
+        // After the check above: the room's air is not sound that reached the clip.
+        if (tone && document.body.dataset.place !== 'live') tone.addTo(samples);
         const block = new AudioData({format:'f32',sampleRate:RATE,numberOfFrames:1024,numberOfChannels:1,
           timestamp,data:samples});
         try { audio.encode(block); } finally { block.close(); }

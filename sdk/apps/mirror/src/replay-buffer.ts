@@ -77,3 +77,31 @@ export class Mix {
     return out;
   }
 }
+
+// A quiet room under a simulated room's clip, so the robot's lines don't drop into digital
+// silence between them. Soft brown noise around -50 dBFS, faded in over half a second.
+// Nothing tonal or rhythmic: it should read as air, not as a game's ambience.
+const BROWN_RMS = 0.0575; // of the leaky integrator below fed with uniform noise in [-1, 1]
+export class RoomTone {
+  private y = 0;
+  private n = 0;
+  private level: number;
+  private seed: number;
+  constructor(level = 0.003, seed = 0x9e3779b9) {
+    this.level = level;
+    this.seed = seed;
+  }
+  private random() {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
+    return this.seed / 2 ** 31 - 1;
+  }
+  /** Mix the tone into `samples` in place. */
+  addTo(samples: Float32Array) {
+    const scale = this.level / BROWN_RMS;
+    for (let i = 0; i < samples.length; i++) {
+      this.y = (this.y + 0.02 * this.random()) / 1.02;
+      const fade = Math.min(1, this.n++ / (RATE / 2));
+      samples[i] = Math.max(-1, Math.min(1, samples[i] + this.y * scale * fade));
+    }
+  }
+}

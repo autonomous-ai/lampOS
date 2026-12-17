@@ -1,7 +1,7 @@
 import { ReplayClock } from '../../src/replay-clock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUDGET, Mix, RATE, ReplayBuffer, WINDOW_US } from '../../src/replay-buffer.ts';
+import { BUDGET, Mix, RATE, ReplayBuffer, RoomTone, WINDOW_US } from '../../src/replay-buffer.ts';
 
 const sample = (timestamp: number, type = 'key', byteLength = 1000) => ({timestamp,type,byteLength});
 type Frame = ReturnType<typeof sample> & {duration?: number};
@@ -149,4 +149,18 @@ test('one long stall, such as an encoder starting, does not lower the rate', () 
   // A room that really slows down still steps the rate down.
   for (let i=0;i<120;i++) pace.next(7_200_000+i*70_000,0);
   assert.ok(pace.fps < 30);
+});
+
+test('the room tone is quiet air: about -50 dBFS, no peaks, faded in, and steady', () => {
+  const tone = new RoomTone();
+  const sound = new Float32Array(RATE * 4);
+  for (let i = 0; i < sound.length; i += 1024) tone.addTo(sound.subarray(i, i + 1024));
+  const rms = (from: number, to: number) => Math.sqrt(sound.slice(from, to).reduce((s, x) => s + x * x, 0) / (to - from));
+  const level = rms(RATE, RATE * 4);
+  assert.ok(level > 0.0015 && level < 0.0045, String(level));
+  let peak = 0;
+  for (const x of sound) peak = Math.max(peak, Math.abs(x));
+  assert.ok(peak < 0.03, String(peak));
+  assert.ok(rms(0, 200) < level / 10);  // no click at the start
+  assert.ok(Math.abs(rms(RATE, RATE * 2) - rms(RATE * 3, RATE * 4)) < level / 2);  // no swells
 });
