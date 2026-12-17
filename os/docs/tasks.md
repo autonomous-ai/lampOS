@@ -1071,8 +1071,16 @@ nothing in the journal, only in the task store.
 The executable is resolved once to an absolute canonical regular file, owned
 by the service user or root, executable, without group/other write or set-ID
 bits. Its identity, size, modification time, mode and owner are checked again
-before each invocation. Replacing it requires a service restart. This is not
-a signature check or a sandbox for an untrusted executable.
+before each invocation. When they differ (#11288: lamp-update rewrote the
+wrapper two seconds after lamp-tasks started on Nova, 17 Dec, and every call
+was `executable_changed` until a restart), the file is read once more and
+followed only when it is still a valid executable as above, of the same owner
+and mode as the one held, and with the same identity at two back-to-back
+reads; the journal then says `tasks: harness: the executable changed (ino=…
+bytes=… mtime=… → ino=… …); following it` and the call goes on. A file gone,
+unsafe, of another owner or mode, or with a different identity at those two
+back-to-back reads is refused with `executable_changed`, as before. This is not a signature check or a sandbox for an untrusted
+executable.
 
 The child gets `AI_AGENT=lampos` and `HARNESS_AGENT_SESSION=<persistent store
 ID>`. It receives only explicitly allowed ordinary provisioning variables:
