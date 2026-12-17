@@ -24,8 +24,8 @@ slow rows). Its light is put back afterwards.
   words, gaps within max(0.5 s, 20 %), a move's step within 20 ms or 2 % (TEST.md, "What may differ in
   time"), the same exit, joints and light at the end (read once no joint has
   moved for 2 s, or after 30 s).
-- `programs.py` lists the 28 rows: Part 3's lessons, Part 1's CLI pages (not `pai find` nor the
-  `pai mirror` that opens a browser) and Part 4's programs.
+- `programs.py` lists the 28 rows: Part 3's lessons, Part 1's CLI pages (excluding network discovery
+  with `pai robots` or `pai find` and browser launch with `pai mirror`) and Part 4's programs.
   Each row starts from a warm light; a real lamp's own light is put back after the run.
   Physical Skills are left out (`pai sim` runs none) and named in every
   report. `KNOWN` names a row that differs, with why, on pai sim. The container is held to every row but for the

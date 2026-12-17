@@ -52,20 +52,20 @@ On macOS or Linux, install the CLI:
 curl -LsSf https://autonomous.ai/pai | sh
 ```
 
-Connect to yours (its name is on the label):
+The installer lists nearby robots and stops there. Match the name on your robot’s label, then replace `lamp-1a2b` below. Use a trusted network. Anyone on it can control the robot after setup.
 
 ```sh
-pai use lamp-xxxx
+pai use lamp-1a2b
+pai hello lamp-1a2b
+pai mirror
 ```
 
-No robot? Start a virtual one:
+**No robot?** Start a virtual lamp and watch it in your browser.
 
 ```sh
 pai sim --background
-pai mirror               # watch it in your browser
+pai mirror
 ```
-
-Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot.
 
 ## Write your first program
 
@@ -73,7 +73,6 @@ From the CLI:
 
 ```sh
 pai say "Hello, world"
-pai hello                      # it nods
 pai fast "Say good morning"    # its quick mind answers
 pai slow "Plan my evening"     # its agent takes the task
 ```
@@ -98,7 +97,7 @@ In JavaScript (Node.js 22+), install the SDK:
 npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
 
-Using the simulator? Copy the `ROBOT` assignment printed by `pai hello` into your terminal before running this example as `node first.mjs`.
+Using the simulator? Run `pai sim status --json` and set `ROBOT` to its `robot` address before running this example as `node first.mjs`.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -156,7 +155,7 @@ Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
 
 Control your robot from the terminal. No code.
 
-1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): find your robot, see what it has.
+1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): run `pai robots`, say hello and open Mirror.
 2. [Topics](sdk/guide/tutorials/cli/02-topics.md): read what the robot senses, live.
 3. [Services](sdk/guide/tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](sdk/guide/tutorials/cli/04-your-topic.md): publish your own messages.
