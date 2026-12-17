@@ -549,6 +549,17 @@ pub(super) mod tests {
                 })
                 .collect();
             match self.fault {
+                14 => {
+                    if let Some(row) = states
+                        .iter_mut()
+                        .find(|s| s.unit == "lamp-voice.service" && s.pid > 1)
+                    {
+                        row.active = "activating".into();
+                        row.sub = "auto-restart".into();
+                        row.pid = 0;
+                        self.fault = 0;
+                    }
+                }
                 3 => states.clear(),
                 4 => states[0].pid = 12,
                 5 => states[0].active = "deactivating".into(),

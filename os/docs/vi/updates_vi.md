@@ -604,6 +604,11 @@ chặn chương trình liên quan và giới hạn gắn kết che cả hai đư
 các dịch vụ khác. Bộ nhớ và nhận diện dùng chung bằng chứng từng người.
 Khi chặn nhận diện, giọng nói chạy ở chế độ phòng riêng, không dùng mẫu
 giọng chủ nhân. Nếu kho phiên thoại bị chặn, phiên dùng vùng lưu tạm.
+Trong vùng này, dịch vụ gắn các thư mục riêng có quyền 0700 cho phiên
+thoại, trạng thái tắt tiếng và thiết lập ban đầu. Bản giọng nói cũ chỉ
+tạo thư mục cuối cùng của từng phiên. Khi khôi phục, tác vụ chờ tối đa
+20 giây để các dịch vụ cũ đang khởi động chạy xong bước khởi động,
+rồi kiểm tra tiến trình và bản tin từ vòng đèn.
 Cấu hình nhà cung cấp giọng nói hoặc hiệu chuẩn thân máy chưa xác minh
 sẽ chặn khởi động.
 
@@ -882,6 +887,11 @@ chờ, chưa khởi động lại, cả thời điểm xét điều kiện và t
 đều bằng không. Điều kiện đã được xét mà không đạt vẫn chặn phép so sánh.
 
 ### Kiểm tra khi di chuyển dữ liệu (#10966)
+
+Trong kho Engine và Hermes, một tệp thường có thể có nhiều liên kết cứng.
+Trình kiểm tra đếm mọi tên trong cùng một kho và đối chiếu với số liên kết
+của inode. Dấu xác minh ghi nhận những tên dùng chung một tệp. Nếu có liên
+kết cứng bên ngoài kho, quá trình di chuyển dừng lại.
 
 Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
 nằm trong thư mục Hermes cũ và trỏ vào đó. Đổi chúng thành liên kết tương

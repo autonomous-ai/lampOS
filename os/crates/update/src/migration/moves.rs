@@ -726,6 +726,36 @@ mod tests {
     }
 
     #[test]
+    fn committed_engine_three_names_return_as_one_inode() {
+        let (_tmp, root) = image();
+        let old = root.join("var/lib/lampos-tasks");
+        let new = root.join("var/lib/pai-tasks");
+        // 21666 on both baselines: one name at admission, then one inode
+        // with three names at depths 5, 6 and 7 in one Engine root.
+        let names = ["a/b/c/d/item", "a/b/c/d/e/second", "a/b/c/d/e/f/third"];
+        fs::create_dir_all(old.join("a/b/c/d/e/f")).unwrap();
+        fs::write(old.join(names[0]), b"live").unwrap();
+        let original = id(&old.join(names[0])).unwrap().unwrap();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        let file = new.join(names[0]);
+        assert_eq!(id(&file).unwrap(), Some(original));
+        for name in &names[1..] {
+            fs::hard_link(&file, new.join(name)).unwrap();
+        }
+        assert!(authorize_restore(&root, 17, false).is_err());
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        assert!(!new.exists());
+        for name in names {
+            assert_eq!(id(&old.join(name)).unwrap(), Some(original));
+            assert_eq!(fs::read(old.join(name)).unwrap(), b"live");
+        }
+    }
+
+    #[test]
     fn undo_pins_current_writes_and_deletions_before_parent_publication() {
         let (_tmp, root) = image();
         prepare(&root, 17, 0).unwrap();
