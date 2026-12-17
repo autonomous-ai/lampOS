@@ -36,6 +36,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   movie.height = HEIGHT;
   const ctx = movie.getContext('2d', {alpha:false})!;
   const download = document.querySelector<HTMLButtonElement>('#download')!;
+  const seconds = document.getElementById('replay-seconds')!;
   const share = document.querySelector<HTMLButtonElement>('#share')!;
   const status = document.getElementById('buffer')!;
   const name = document.getElementById('lamp-name')!;
@@ -71,11 +72,12 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let syncSources: (() => void) | undefined;
   const stops: (()=>void)[] = [];
 
-  function report(note: string, available = false) {
+  function report(note: string, available = false, length = 0) {
     if (available && now() < errorUntil) return;
     if (status.textContent === note && download.disabled === !available) return;
     download.disabled = share.disabled = !available;
     status.textContent = note;
+    seconds.textContent = length ? length+' s' : '';
     download.title = note;
     share.title = available ? 'Download MP4 and open an X draft. Attach the file yourself.' : note;
   }
@@ -182,7 +184,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
           report('Waiting for a fresh frame');
         } else {
           const length = Math.ceil((chunk.timestamp-first.timestamp)/1e6);
-          report('Last '+length+' s in memory'+(audio ? '' : ' · silent'), true);
+          report('Last '+length+' s in memory'+(audio ? '' : ' · silent'), true, length);
         }
       },
       error(error) { if (ticket === epoch) { stop(); report(error.message); } },
@@ -237,10 +239,13 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     // Known sample counts let the muxer reserve its index and write directly
     // into the target without buffering a second copy of every sample.
     const fastStart = {expectedVideoChunks:ring.video.length,expectedAudioChunks:blocks.length};
-    const mux = new Muxer({target,fastStart,video:{codec:'avc',width:WIDTH,height:HEIGHT},
+    // Submit video first. Both tracks use the opening keyframe as zero,
+    // preserving the AAC packet's offset instead of moving its cue earlier.
+    const mux = new Muxer({target,fastStart,firstTimestampBehavior:'cross-track-offset',
+      video:{codec:'avc',width:WIDTH,height:HEIGHT},
       audio:withAudio ? {codec:'aac',numberOfChannels:1,sampleRate:RATE} : undefined});
     ring.video.forEach((chunk,i)=>mux.addVideoChunk(chunk,i===0 ? videoMeta : undefined,chunk.timestamp-first));
-    if (withAudio) blocks.forEach((chunk,i)=>mux.addAudioChunk(chunk,i===0 ? audioMeta : undefined,chunk.timestamp-blocks[0].timestamp));
+    if (withAudio) blocks.forEach((chunk,i)=>mux.addAudioChunk(chunk,i===0 ? audioMeta : undefined,chunk.timestamp-first));
     mux.finalize();
     save(new Blob([target.buffer],{type:'video/mp4'}),'physicalai-replay.mp4');
     if (post) {
