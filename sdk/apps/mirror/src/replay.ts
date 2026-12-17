@@ -45,9 +45,9 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let videoMeta: EncodedVideoChunkMetadata | undefined, audioMeta: EncodedAudioChunkMetadata | undefined;
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
   let cues: Cue[] = [];
+  let ready = false, aac = false, sixty = false, failed = '';
   // Whether any sound reached the clip since the encoders started.
   let heard = false;
-  let ready = false, aac = false, sixty = false, failed = '';
   // The room's smoothed draw interval, measured even while nothing records.
   let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
   let syncSources: (() => void) | undefined;
@@ -87,9 +87,9 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     video = audio = videoMeta = audioMeta = undefined;
     ring.clear();
     cues = [];
-    heard = false;
     pace = new ReplayClock();
     key = -Infinity;
+    heard = false;
     queueMicrotask(changed);
   }
 
