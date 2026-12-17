@@ -137,6 +137,19 @@ export function sayStep(steps: Step[], who: string, elapsed: number): Say | unde
   return found;
 }
 
+// A hint names Python calls; for a learner writing JavaScript, the same calls in the JS kit's words.
+// The JS kit has no gesture, say or sleep helpers: those go through the services and the room clock.
+export function jsHint(hint: string) {
+  return hint
+    .replace(/pai\.gesture\(("[^"]*")\)/g, 'robot.call("body/mood", { gesture: $1 })')
+    .replace(/pai\.gesture\b/g, 'robot.call("body/mood", …)')
+    .replace(/pai\.say\(("[^"]*")\)/g, 'robot.call("voice/say", { text: $1 })')
+    .replace(/pai\.say\b/g, 'robot.call("voice/say", …)')
+    .replace(/pai\.sleep\(([^()]*(?:\([^()]*\))?[^()]*)\)/g, 'a wait of $1 room seconds on sim/clock')
+    .replace(/pai\.sleep\b/g, 'a wait on sim/clock')
+    .replace(/pai\.(light|latest|publish|listen|call)\b/g, 'robot.$1');
+}
+
 export function score(items: Item[]) {
   const met = items.filter(item => item.status === 'met').length;
   return { met, total: items.length, all: !!items.length && met === items.length };

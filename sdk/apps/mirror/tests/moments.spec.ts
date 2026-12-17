@@ -21,7 +21,7 @@ declare global { interface Window { fake: Fake } }
 
 const scene = 'home-office-morning';
 const goals = [
-  { say: 'Show red', group: 'Turn red when the build breaks', hint: 'Publish light/request with red when work/build says failed.', topic: 'light/drawn' },
+  { say: 'Show red', group: 'Turn red when the build breaks', hint: 'Call pai.light("red", 3) when work/build says failed.', topic: 'light/drawn' },
   { say: 'React', group: 'Turn red when the build breaks', topic: 'body/gesture' },
   { say: 'Restore the light', at: 45, same: ['light/drawn', 'light/state'] },
 ];
@@ -199,8 +199,14 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.lead')).not.toHaveClass(/perfect/);
   await expect(card.locator(':scope > .note')).toHaveText('');
   await expect(card.locator('.goals li').first()).toHaveText(
-    '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
+    '○ Turn red when the build breaksCall pai.light("red", 3) when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
+  // A learner on the JavaScript starter reads the hint in the JS kit's calls.
+  await card.getByRole('button', { name: 'Starter code' }).click();
+  await card.getByRole('radio', { name: 'JavaScript' }).click();
+  await expect(card.locator('.goals small')).toHaveText('Call robot.light("red", 3) when work/build says failed.');
+  await card.getByRole('radio', { name: 'Python' }).click();
+  await expect(card.locator('.goals small')).toHaveText('Call pai.light("red", 3) when work/build says failed.');
   await expect(card.locator('.did summary')).toHaveText('What your robot did (2)');
   await card.locator('.did summary').click();
   await expect(card.locator('.did li')).toHaveText(['0:11 gesture shy', '0:11 light warm · 1']);

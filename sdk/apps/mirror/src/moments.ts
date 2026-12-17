@@ -1,6 +1,6 @@
 import { devices } from './devices.ts';
 import type { Link } from './link.ts';
-import { checklist, momentCaption, pcmSamples, sayStep, score, simVoiceName, voiceFor, type Item, type Rule, type Say, type Status } from './moment-text.ts';
+import { checklist, jsHint, momentCaption, pcmSamples, sayStep, score, simVoiceName, voiceFor, type Item, type Rule, type Say, type Status } from './moment-text.ts';
 import { replayAudio } from './replay-audio.ts';
 import './moments.css';
 
@@ -222,6 +222,7 @@ export function mountMoments(link: Link) {
       language = tab.dataset.language === 'js' ? 'js' : 'python';
       try { localStorage.setItem('mirror.starter', language); } catch { /* storage blocked: keep it for this page */ }
       void copyStarter(showing);
+      render();
     };
   }
 
@@ -291,7 +292,7 @@ export function mountMoments(link: Link) {
     // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
     const ended = mine() ? runs.get(stage!.run)?.until : undefined;
     const ready = document.body.dataset.runClip === 'ready' && ended !== undefined && readyAt >= ended && !missing;
-    const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name, did.length]);
+    const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name, did.length, language]);
     card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
@@ -331,7 +332,8 @@ export function mountMoments(link: Link) {
         li.textContent = (item.status === 'met' ? '✓ ' : '○ ') + item.say;
         if (item.status !== 'met' && item.hint) {
           const hint = document.createElement('small');
-          hint.textContent = item.hint;
+          // In the learner's language: a JavaScript learner reads the JS kit's calls.
+          hint.textContent = language === 'js' ? jsHint(item.hint) : item.hint;
           li.append(hint);
         }
         return li;

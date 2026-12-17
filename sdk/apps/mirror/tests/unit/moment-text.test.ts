@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checklist, describeGoal, momentCaption, pcmSamples, rankVoices, sayStep, score, simVoiceName, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
+import { checklist, describeGoal, jsHint, momentCaption, pcmSamples, rankVoices, sayStep, score, simVoiceName, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
 
 test('the visitor "You" reads in the second person and quoted words stay as spoken', () => {
   assert.equal(momentCaption('You walks to the chair'), 'You walk to the chair');
@@ -131,4 +131,16 @@ test('16-bit little-endian samples decode to -1..1', () => {
   const bytes = new Uint8Array([0x00, 0x80, 0xff, 0x7f, 0x00, 0x00]);
   const samples = pcmSamples(Buffer.from(bytes).toString('base64'));
   assert.deepEqual([...samples].map(x => Math.round(x * 1000) / 1000), [-1, 1, 0]);
+});
+
+test('hints read in JavaScript for a learner writing JavaScript', () => {
+  assert.equal(jsHint('It never turned red: when work/build says "failed", call pai.light("red", 3), which asks on light/request.'),
+    'It never turned red: when work/build says "failed", call robot.light("red", 3), which asks on light/request.');
+  assert.equal(jsHint('No wave: call pai.gesture("greeting") when humans/familiar says level "new".'),
+    'No wave: call robot.call("body/mood", { gesture: "greeting" }) when humans/familiar says level "new".');
+  assert.equal(jsHint('No break signal: after 25 room minutes (pai.sleep follows the room clock), call pai.say or pai.gesture.'),
+    'No break signal: after 25 room minutes (a wait on sim/clock follows the room clock), call robot.call("voice/say", …) or robot.call("body/mood", …).');
+  assert.equal(jsHint('A step with timer_s starts a timer: pai.sleep(step["timer_s"]) runs on room time, then say so.'),
+    'A step with timer_s starts a timer: a wait of step["timer_s"] room seconds on sim/clock runs on room time, then say so.');
+  assert.equal(jsHint('Read it with pai.latest("work/docs").'), 'Read it with robot.latest("work/docs").');
 });
