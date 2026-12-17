@@ -9,8 +9,9 @@ Try a 25-minute focus round in less than a minute.
    Open `pai mirror`, click the room name at the top
    and choose **Home office · Morning**.
 
-2. **Pick a moment.** Open **▶ Moments** at the bottom and choose
-   **Focus timer**. Its card tells the story in one line and lists what
+2. **Pick a moment.** Open **▶ Moments** at the bottom (or press **M**). It
+   lists the room's moments, easiest first. Choose **Focus timer · Normal**.
+   Its card tells the story in one line and lists what
    your robot should do: keep a steady white light while you focus, tell
    you when it's time for a break, and welcome you back. Nothing plays yet.
 
@@ -21,7 +22,8 @@ Try a 25-minute focus round in less than a minute.
 4. **Try your program.** Press **</> Starter code**. Mirror shows a short
    program and copies it. Save it as `focus_timer.py` and run
    `python focus_timer.py` in the simulator's terminal. When it prints
-   **Ready for Focus timer**, press **▶ Try my program**.
+   **Ready for Focus timer**, press **▶ Try my program**. If Mirror says no
+   program is listening yet, your program isn't running: start it first.
 
    ```python
    import pai
@@ -54,7 +56,9 @@ Try a 25-minute focus round in less than a minute.
 
 5. **Read the result and share it.** At the end a card shows your score,
    for example **2 of 3 ✓**, with one hint for each miss naming the topic
-   to publish or call. Press **↺ Try again**, or **🎬 Clip** to save the
+   to publish or call. **What your robot did** lists its lights, gestures and
+   lines with their times, to compare with the goals. A perfect run offers
+   the next moment. Press **↺ Try again**, or **🎬 Clip** to save the
    run as a video you can share. Stuck after three tries on a moment whose
    starter leaves a gap to fill? **💡 Show me the answer** shows a complete
    program.
