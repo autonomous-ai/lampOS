@@ -19,7 +19,7 @@ use std::{
 
 pub(in crate::migration) const ACTIVE: &str = "migration-active.json";
 pub(in crate::migration) const HELD: &str = "migration-held.json";
-const KEPT: &str = "migration-kept.json";
+pub(super) const KEPT: &str = "migration-kept.json";
 pub(super) const MAX: u64 = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]

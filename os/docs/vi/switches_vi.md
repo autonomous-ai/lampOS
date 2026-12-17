@@ -114,6 +114,16 @@ bước chỉ diễn ra trong chế độ giám sát. Đã bỏ dịch vụ tr�
 SDK và bước kiểm tra trước khi chuyển tác vụ. Việc chọn cổng vẫn theo
 `LAMP_HERMES_GATEWAY`. Bộ cài riêng của từng tác nhân vẫn hoạt động.
 
+## Giữ lựa chọn khởi động OpenClaw sau khi đổi tên (#11429)
+
+Trình cập nhật kiểm tra tác nhân mặc định một lần mỗi lượt và mỗi 10 giây
+giữa các lượt. Khi chọn OpenClaw, trình cập nhật khởi chạy cổng nếu cần.
+Bản cài mới bật cổng lúc khởi động. Khi vẫn còn biên nhận
+`migration-kept.json`, cả hai lần kiểm tra đều giữ nguyên liên kết khởi
+động của OpenClaw, kể cả khi chưa có liên kết. Chọn tác nhân khác sẽ dừng
+cổng OpenClaw và gỡ liên kết. Khi chưa biết lựa chọn, đèn giữ nguyên trạng
+thái cổng.
+
 ## Dọn các tuỳ chọn chưa dùng (14/12/2026)
 
 Đèn dùng ngưỡng gọi bình thường cả khi di chuyển. Tiến trình nhận tên
