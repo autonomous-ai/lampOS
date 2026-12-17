@@ -43,8 +43,19 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await tour.getByRole('button', { name: 'Step 4 of 5: Listen, Ask, Do' }).click();
   await expect(tour.locator('.tour-small')).toHaveText('topic · service · action');
   await expect(tour).not.toContainText('tool');
-  await tour.getByRole('button', { name: 'Step 5 of 5: Now try it' }).click();
-  await tour.getByRole('button', { name: 'Start exploring' }).click();
+  // The last step sends a first-timer to the lessons.
+  await tour.getByRole('button', { name: 'Step 5 of 5: Write your first program' }).click();
+  await expect(tour).toContainText('Lessons has 4 short programs');
+  await tour.getByRole('button', { name: 'Start a lesson' }).click();
+  await expect(page.locator('#learn-body .learn-lessons button')).toHaveCount(4);
+  // The tour comes back from Learn's header without folding the pane.
+  await page.locator('#fold-learn > summary').getByRole('button', { name: 'Tour' }).click();
+  await expect(tour).toBeVisible();
+  await expect(page.locator('#fold-learn')).toHaveAttribute('open', '');
+  await page.keyboard.press('Escape');
+  await expect(tour).toBeHidden();
+  await expect(page.locator('#learn-body')).toBeVisible();
+  await page.locator('#learn-body').getByRole('button', { name: 'Parts' }).click();
   // Sound's meter also reads ears/level; fold it so the map's own watch shows.
   await page.click('#fold-sound > summary');
   const box = page.locator('#learn-body');
@@ -103,6 +114,14 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect(map.locator('h4')).toHaveText(['Senses', 'Thinks', 'Does']);
   const moves = map.getByRole('button', { name: 'Moves body' });
   await expect.poll(() => moves.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
+  // News in words under a row, drawn once: the same news again does not fade the line in again.
+  const news = map.locator('.learn-news:visible').first();
+  await expect(news).toContainText(':', { timeout: 15000 });
+  const said = await news.evaluate(node => { (node.firstChild as Element & { kept?: boolean }).kept = true; return node.dataset.said; });
+  await page.waitForTimeout(2500);
+  const [now, kept] = await news.evaluate(node => [node.dataset.said, (node.firstChild as Element & { kept?: boolean }).kept === true]);
+  // Redrawn only for different news.
+  if (!kept) expect(now).not.toBe(said);
   await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
   expect(await audio()).toBe(before);

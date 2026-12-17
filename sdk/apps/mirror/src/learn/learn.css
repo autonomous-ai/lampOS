@@ -1,4 +1,4 @@
-#learn-body { padding: 0 11px 12px; max-height: 46dvh; overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
+#learn-body { padding: 0 11px 12px; max-height: max(46dvh, calc(100dvh - 230px)); overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
 #learn-body h3, #learn-body p { margin: 8px 0; }
 #learn-body h4, .topic[data-program]::before { color: var(--accent); font: 600 12px var(--sans); margin: 10px 0 3px; }
 .topic[data-program]::before { display: block; content: attr(data-program); margin-left: 11px; }
@@ -68,5 +68,6 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 #learn-body .learn-next { margin-top: 4px; background: var(--accent); color: #24180c; }
 #learn-body pre.learn-code { white-space: pre; overflow-wrap: normal; overflow-x: auto; font-size: 10.5px; line-height: 1.5; }
 .learn-nav { flex-wrap: wrap; }
-#learn-body .learn-nav button { padding: 5px 5px; white-space: nowrap; }
-#learn-body .learn-nav .learn-tour-button { margin-left: auto; width: 26px; padding: 5px 0; border-radius: 50%; }
+#learn-body .learn-nav button { padding: 5px 6px; white-space: nowrap; }
+#fold-learn > summary .learn-tour-button { margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 50%; font: 600 12px var(--sans); color: #fcfaf6; background: #ffffff14; border: 1px solid #ffffff2e; cursor: pointer; }
+#fold-learn > summary .learn-tour-button:hover { background: #ffb54733; }

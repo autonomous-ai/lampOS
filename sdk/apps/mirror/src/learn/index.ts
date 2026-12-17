@@ -38,14 +38,6 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     pane.scrollIntoView({ block: 'nearest' });
   }
 
-  function tourButton() {
-    const tour = button('?', () => window.dispatchEvent(new Event('mirror:tour')));
-    tour.setAttribute('aria-label', 'Tour');
-    tour.title = 'Take the tour';
-    tour.className = 'learn-tour-button';
-    return tour;
-  }
-
   function draw() {
     for (const stop of stops.splice(0)) stop();
     lines.clear();
@@ -57,8 +49,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     const taught = profile.lessons ?? [];
     const learn = (item?: Lesson) => { lessons = true; map = false; selected = undefined; lesson = item; draw(); box.scrollTop = 0; };
     row.append(button('Parts', () => show(false)), button('How it works', () => show(true)),
-      ...(taught.length ? [button('Lessons', () => learn())] : []),
-      tourButton());
+      ...(taught.length ? [button('Lessons', () => learn())] : []));
     row.children[lessons ? 2 : Number(map)].setAttribute('aria-pressed', 'true');
     box.replaceChildren(row);
     if (lessons) {
@@ -232,7 +223,20 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
   };
   const observer = new MutationObserver(draw);
   for (const node of [pane, panels]) observer.observe(node, { attributeFilter: ['hidden', 'open'] });
-  tour(() => { openPanel('learn'); show(false); }, () => document.getElementById('lamp-name')?.textContent?.trim() || 'your robot');
+  // The tour sits in Learn's header, so the views keep one row even in a narrow pane.
+  const again = button('?', () => window.dispatchEvent(new Event('mirror:tour')));
+  again.setAttribute('aria-label', 'Tour');
+  again.title = 'Take the tour';
+  again.className = 'learn-tour-button';
+  // A click on it must not fold the pane, and a press must not start dragging it.
+  again.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
+  again.addEventListener('pointerdown', event => event.stopPropagation());
+  pane.querySelector('summary')?.append(again);
+  const taught = profile.lessons ?? [];
+  tour(() => {
+    openPanel('learn');
+    if (taught.length) { lessons = true; map = false; selected = undefined; lesson = undefined; draw(); } else show(false);
+  }, () => document.getElementById('lamp-name')?.textContent?.trim() || 'your robot', taught.length);
   draw();
   return (key: Device) => {
     if (map || !selected || (typeof selected === 'object' && selected.device === key)) draw();

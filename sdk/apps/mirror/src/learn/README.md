@@ -6,8 +6,8 @@ amber tint and the pointer becomes a hand; a chosen part glows and carries an
 amber outline while its card is open. The markers follow the model and
 approximate where internal parts sit. Fold Learn, or turn it off in ☰, to
 return clicks to Customize. Panes have no close button: ☰ is the only place
-to turn one off or back on. **Tour** replays the five
-steps. The first visit is remembered when browser storage is available.
+to turn one off or back on. **?** in Learn's header replays the five
+steps; with lessons, the last one opens them. The first visit is remembered when browser storage is available.
 
 **Try** sends the indicated command to the connected robot or waits for one
 message. For the examples, point the installed PhysicalAI SDK at that same

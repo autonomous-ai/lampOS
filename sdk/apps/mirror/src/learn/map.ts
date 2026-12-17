@@ -88,6 +88,10 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
         const text = (profile.fields[topic] && reading(profile.fields[topic], message)) || profile.topics[topic];
         if (!text) return;
         const latest = news.get(name)!;
+        // The same news again changes nothing: a line that fades in on every repeat only blinks.
+        const said = `${topic} ${text}`;
+        if (latest.dataset.said === said) return;
+        latest.dataset.said = said;
         const tail = el('small', '');
         tail.append(word('topics'), ' ' + topic);
         latest.replaceChildren(el('span', `${chip.firstChild!.textContent}: `, 'learn-who'), text, tail);

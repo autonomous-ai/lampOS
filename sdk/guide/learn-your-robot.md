@@ -12,7 +12,7 @@ pai mirror
 ```
 
 On a real robot, open `http://<robot>:8765/` instead. A short tour runs the
-first time. **Tour** in Learn plays it again.
+first time and ends on the lessons. The **?** in Learn's header plays it again.
 
 ## Click a part
 

@@ -103,16 +103,19 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
 }
 
 // {name} becomes the robot's own name.
-const steps: [string, string, string?][] = [
+const base: [string, string, string?][] = [
   ['This is your robot', 'This is {name}, live. It moves and lights up as the real one does. Drag to look around.'],
   ['It senses', 'It sees, hears and feels. Click a part of it to see what that part senses.'],
   ['It runs programs', 'Small programs each do one job, like seeing or moving. How it works shows them at work.'],
   ['Listen, Ask, Do', 'Programs talk three ways: Listen to news, Ask a quick question, or Do a job that takes time.', 'topic · service · action'],
   ['Now try it', 'Press Try on any part to make it act, then copy the same line into your own program.'],
 ];
+// The last step for a robot with lessons: write a program of your own.
+const lessonStep: [string, string] = ['Write your first program', 'Lessons has {lessons} short programs, a few lines each, that tick off when your robot does them. Or press Try on any part to make it act.'];
 
 // A dark card at the bottom: a title, one line, dots and arrows.
-export function tour(start: () => void, name: () => string) {
+export function tour(start: () => void, name: () => string, lessons = 0) {
+  const steps = lessons ? [...base.slice(0, -1), lessonStep] : base;
   const key = 'mirror.tour.1';
   const box = el('aside');
   box.id = 'learn-tour';
@@ -143,19 +146,21 @@ export function tour(start: () => void, name: () => string) {
     skip.className = 'tour-skip';
     const row = el('div', '', 'tour-row');
     row.append(arrow('Back', '‹', i-1), dots,
-      i === steps.length-1 ? button('Start exploring', () => { close(); start(); }) : arrow('Next', '›', i+1));
+      i === steps.length-1 ? button(lessons ? 'Start a lesson' : 'Start exploring', () => { close(); start(); }) : arrow('Next', '›', i+1));
     const head = el('div', '', 'tour-head');
     head.append(el('h4', title), skip);
-    const line = el('p', text.replace('{name}', name()));
+    const line = el('p', text.replace('{name}', name()).replace('{lessons}', String(lessons)));
     if (small) line.append(el('small', small, 'tour-small'));
     box.replaceChildren(head, line, row);
   }
   box.addEventListener('keydown', event => {
-    if (event.key === 'Escape') close();
+    // The tour's own Escape: it closes the card and leaves the panes as they are.
+    if (event.key === 'Escape') { event.stopPropagation(); close(); }
     if (event.key === 'ArrowRight' && at < steps.length-1) step(at+1);
     if (event.key === 'ArrowLeft' && at > 0) step(at-1);
   });
-  window.addEventListener('mirror:tour', () => step(0));
+  // Asked for again: the keys go to the card, so Escape and the arrows work at once.
+  window.addEventListener('mirror:tour', () => { step(0); box.querySelector<HTMLButtonElement>('.tour-arrow:not(:disabled)')?.focus(); });
   box.hidden = true;
   try {
     if (localStorage.getItem(key)) return;
