@@ -75,7 +75,7 @@ test('every lesson ticks itself off when its own program runs on the simulator',
           // After the last lesson, the next step is the room's moments.
           await expect(box.getByRole('button', { name: 'Try a moment →' })).toBeVisible();
           await box.getByRole('button', { name: '← All lessons' }).click();
-          await expect(box).toContainText('4 of 4 done');
+          await expect(box).toContainText('All 4 lessons done');
           if (language === 'Python') await page.reload();
           else {
             await box.getByRole('button', { name: 'Open Moments →' }).click();
@@ -159,4 +159,29 @@ test('no lesson ticks itself off without the learner\'s program, even after the 
   } finally {
     sim.kill('SIGINT');
   }
+});
+
+test('the lesson list marks the next lesson, fills a bar and, with all done and no moments, points to the tutorials', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('mirror.tour.1', 'seen');
+    if (!sessionStorage.getItem('again')) localStorage.setItem('mirror.lessons.1', JSON.stringify(['nod']));
+  });
+  await page.goto('/?quality=low');
+  const box = page.locator('#learn-body');
+  await box.getByRole('button', { name: 'Lessons' }).click();
+  await expect(box.locator('.learn-progress-done')).toHaveCount(1);
+  await expect(box.locator('[data-next=true]')).toContainText('React to a clap');
+  await expect(box.locator('.learn-next')).toHaveText('Next');
+  await expect(box.getByRole('link', { name: /tutorials/ })).toHaveCount(0);
+  await page.evaluate(() => {
+    sessionStorage.setItem('again', '1');
+    localStorage.setItem('mirror.lessons.1', JSON.stringify(['nod', 'react-to-a-clap', 'follow-a-face', 'light-a-mood']));
+  });
+  await page.reload();
+  await box.getByRole('button', { name: 'Lessons' }).click();
+  await expect(box).toContainText('All 4 lessons done. Nice work!');
+  await expect(box.locator('.learn-progress-done')).toHaveCount(4);
+  await expect(box.locator('[data-next=true]')).toHaveCount(0);
+  await expect(box.getByRole('link', { name: 'Go further: the tutorials ↗' }))
+    .toHaveAttribute('href', 'https://github.com/autonomous-ai/physical-ai/blob/main/sdk/guide/tutorials/README.md');
 });

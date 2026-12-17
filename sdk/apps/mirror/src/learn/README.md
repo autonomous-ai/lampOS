@@ -58,3 +58,7 @@ control whether Learn can run camera, microphone and speaker examples.
 A program card shows its plain name from the map, the parts that use it, and
 each topic and service with its plain meaning from the profile's `topics` and
 `services`. Names without one are listed after **Also**.
+
+The lesson list marks the first lesson not yet done as **Next** (or **Start
+here**), fills one bar segment per lesson done, and, once all are done in a
+room without Moments, links the tutorials.

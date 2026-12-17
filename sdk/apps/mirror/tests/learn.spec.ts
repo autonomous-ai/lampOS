@@ -191,7 +191,8 @@ test('on a phone, the tour card sits below the robot and Learn\'s tabs', async (
   const lessons = page.locator('#learn-body .learn-lessons button');
   await expect(lessons).toHaveCount(4);
   await lessons.nth(2).hover();
-  const borders = await lessons.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).borderTopColor));
+  // The hovered lesson looks like the one beside it (the first, marked Next, has its own outline).
+  const borders = await lessons.evaluateAll(nodes => nodes.slice(1).map(node => getComputedStyle(node).borderTopColor));
   expect(new Set(borders).size).toBe(1);
   await context.close();
 });

@@ -60,6 +60,11 @@ button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0
 .learn-lessons strong { font-size: 12.5px; }
 .learn-lessons small { color: var(--muted); font-size: 11px; }
 .learn-lessons button[data-done=true] strong { color: #a9dfbd; }
+#learn-body .learn-lessons button[data-next=true] { border-color: #ffb54759; }
+.learn-next { margin-left: 7px; padding: 1px 6px; border-radius: 6px; background: #ffb54726; color: var(--accent); font: 600 10px var(--sans); vertical-align: 1px; }
+.learn-progress { display: grid; grid-auto-flow: column; gap: 4px; margin: -2px 0 8px; }
+.learn-progress span { height: 4px; border-radius: 2px; background: #ffffff17; transition: background .4s; }
+.learn-progress .learn-progress-done { background: #a9dfbd; }
 .learn-note { display: block; color: var(--muted); font-size: 11px; margin: 3px 0 6px; }
 #learn-body .learn-check { padding: 7px 9px; border-radius: 8px; background: #00000030; color: #c9cdd3; }
 #learn-body .learn-check[data-done=true] { color: #a9dfbd; background: #a9dfbd18; }

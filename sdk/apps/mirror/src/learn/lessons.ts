@@ -27,6 +27,7 @@ export type Lesson = {
 };
 
 const KEY = 'mirror.lessons.1';
+const TUTORIALS = 'https://github.com/autonomous-ai/physical-ai/blob/main/sdk/guide/tutorials/README.md';
 export function doneLessons(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]); } catch { return new Set(); }
 }
@@ -46,23 +47,42 @@ export function matches(message: unknown, is: Match = {}) {
 export function lessonList(box: HTMLElement, lessons: Lesson[], open: (lesson: Lesson) => void) {
   const done = doneLessons();
   const count = lessons.filter(lesson => done.has(lesson.id)).length;
-  box.append(el('p', `Small programs, a few lines each: ${count} of ${lessons.length} done.`));
+  const all = count === lessons.length;
+  box.append(el('p', all ? `All ${count} lessons done. Nice work!` : `Small programs, a few lines each: ${count} of ${lessons.length} done.`));
+  // One segment per lesson, filled as each is done.
+  const bar = el('div', '', 'learn-progress');
+  bar.setAttribute('aria-hidden', 'true');
+  for (const lesson of lessons) bar.append(el('span', '', done.has(lesson.id) ? 'learn-progress-done' : ''));
+  box.append(bar);
+  const next = lessons.find(lesson => !done.has(lesson.id));
   const list = el('ol', '', 'learn-lessons');
   for (const lesson of lessons) {
     const item = el('li');
     const pick = button('', () => open(lesson));
-    pick.append(el('strong', (done.has(lesson.id) ? '✓ ' : '') + lesson.title), el('small', lesson.goal));
+    const title = el('strong', (done.has(lesson.id) ? '✓ ' : '') + lesson.title);
+    if (lesson === next) title.append(el('span', count ? 'Next' : 'Start here', 'learn-next'));
+    pick.append(title, el('small', lesson.goal));
     if (done.has(lesson.id)) pick.dataset.done = 'true';
+    if (lesson === next) pick.dataset.next = 'true';
     item.append(pick);
     list.append(item);
   }
   box.append(list);
   // After the lessons: the room's moments, where your own program helps a person in a whole scene.
+  // A room without them points to the tutorials once the lessons are done.
   const moments = momentsHere();
   if (moments) {
     const after = el('div', '', 'learn-after');
     after.append(el('p', 'Next: Moments. Someone in the room needs your robot, and your own program helps them.'),
       button('Open Moments →', moments));
+    box.append(after);
+  } else if (all) {
+    const after = el('div', '', 'learn-after');
+    const link = el('a', 'Go further: the tutorials ↗', 'learn-setup') as HTMLAnchorElement;
+    link.href = TUTORIALS;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    after.append(el('p', 'Next: topics, services and your own moment, one short step at a time.'), link);
     box.append(after);
   }
 }

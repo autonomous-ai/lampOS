@@ -79,8 +79,10 @@ to a clap, follow a face and light a mood. Each lesson gives:
    the lesson says what to do instead, such as clap near it.
 
 The lesson ticks itself off when your own program makes the robot do it, not
-when Mirror does. After the last one, **Try a moment** opens the room's
-Moments, where your program helps a person in a whole scene.
+when Mirror does. The list marks the lesson to do **Next** and fills a bar as
+you go. After the last one, **Try a moment** opens the room's Moments, where
+your program helps a person in a whole scene. A room without Moments points you
+to the tutorials instead.
 
 ## Panes
 
