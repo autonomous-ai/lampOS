@@ -336,7 +336,7 @@ class Server:
         known = {name: entry["summary"] for name, entry in catalog()["topics"].items()}
         try:  # a program's own topics are on the robot and not in the catalog
             for each in self.lamp().topics():
-                known.setdefault(each["topic"], f"({each['type']}, not in this kit's reference)")
+                known.setdefault(each["topic"], f"({each['type']}, not in this PhysicalAI SDK's reference)")
             note = None
         except LampError as error:
             note = f"the reference's topics only, the robot wasn't reached: {error}"
@@ -352,7 +352,7 @@ class Server:
             entry = catalog()[part].get(current(name)) if isinstance(name, str) else None
             if entry is not None:
                 return {"name": name, "is": part[:-1], **entry}
-        raise Refused(f"no topic or service {name!r} in this kit's reference; robot_topics lists the topics")
+        raise Refused(f"no topic or service {name!r} in this PhysicalAI SDK's reference; robot_topics lists the topics")
 
     def _read(self, topic: str, count: int = 1, seconds: float = 3.0, picture: bool = False) -> Any:
         if not isinstance(topic, str):
