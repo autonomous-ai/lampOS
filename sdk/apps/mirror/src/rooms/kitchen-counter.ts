@@ -177,15 +177,17 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, sage, ISLAND.w - 0.1, -FLOOR - 0.14, ISLAND.d - 0.16, ISLAND.x, (FLOOR - 0.04) / 2 + 0.03, ISLAND.z - 0.04);
 
   // On the island: the hob with the onion pan, a board with an onion and a knife, onions and a mug.
-  const { pan, onion } = hobAndPan(root, 0.62, -0.08);
+  // The pan sits just right of the robot, in the default view with the panes shown, so the onion
+  // browning (Onion check, Recipe steps) happens on camera. The board is in front, at the island's edge.
+  const { pan, onion } = hobAndPan(root, 0.24, -0.13);
   const raw = onion.color.clone(), cooked = new T.Color('#d39a45');
   let brown = 0, brownTarget = 0;
   footprint(pan, 0.27, 0.27, true, 0.3);
   const prep = new T.Group();
   root.add(prep);
-  place(props, prep, 'wooden_cutting_board', 0.02, 0, 0.12, 1, 0.15);
-  place(props, prep, 'yellow_onion', -0.06, 0.04, 0.08, 1.05, 0.3);
-  knife(prep, 0.09, 0.2, -0.3);
+  place(props, prep, 'wooden_cutting_board', -0.12, 0, 0.255, 1, 0.15);
+  place(props, prep, 'yellow_onion', -0.2, 0.04, 0.215, 1.05, 0.3);
+  knife(prep, -0.05, 0.335, -0.3);
   place(props, root, 'wooden_spoon', 1.02, 0, 0.14, 1, 1.75);
   const onions = props.getObjectByName('yellow_onion_prop');
   if (onions) for (const [dx, dz, turn] of [[-0.05, 0.02, 1], [0.04, -0.03, 2.2], [0.01, 0.05, 4]]) {
@@ -195,10 +197,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(extra);
   }
   mug(root, -0.72, -0.32, '#e9c46a');
-  // Clear the board for dinner. A plate directly in front of the stool is hidden behind the diner.
+  // Clear the board for dinner. The plate sits in front of the robot, clear of the hob and the player bar:
+  // a plate directly in front of the stool is hidden behind the diner.
   const dinnerPlate = dinner(), dessert = slice();
   for (const plate of [dinnerPlate, dessert]) {
-    plate.position.set(-0.09, 0, 0.18);
+    plate.position.set(-0.19, 0, 0.15);
     plate.visible = false;
     root.add(plate);
   }
