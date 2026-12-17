@@ -216,9 +216,8 @@
         "        elif armed and air[\"feel\"] == \"stuffy\":",
         "            pai.say(\"TODO: suggest a break\")",
         "            break",
-        "",
-        "# Then: keep listening, and say once when feel",
-        "# is \"fresh\" again."
+        "    # TODO: keep listening to air/state here, and say once",
+        "    # when feel is \"fresh\" again."
       ],
       "answer": [
         "import pai",

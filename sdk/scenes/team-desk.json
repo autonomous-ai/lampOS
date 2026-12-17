@@ -325,10 +325,9 @@
         "        if heard.get(\"finished\"):",
         "            pages = pai.latest(\"work/docs\")[\"pages\"]",
         "            page = best_page(heard[\"text\"], pages)",
-        "            pai.say(page[\"text\"])",
-        "",
-        "# TODO: when no page shares enough words, say that",
-        "# the handbook doesn't cover it."
+        "            # TODO: when the page shares too few words with the",
+        "            # question, say the handbook doesn't cover it.",
+        "            pai.say(page[\"text\"])"
       ],
       "answer": [
         "import pai",
