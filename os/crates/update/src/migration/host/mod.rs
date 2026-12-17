@@ -160,7 +160,9 @@ fn capture_files(root: &Path) -> Result<Baseline, String> {
     let helpers = helpers::Helpers::capture(root)?;
     let (settings, rules) = settings::Settings::capture(root, helpers.installs_hook())?;
     for variant in &variants {
-        if *variant != generated::Variant::Start && !helpers.gateway_ready(variant.unit().0) {
+        if generated::needs_entry_points(*variant, &enabled)
+            && !helpers.gateway_ready(variant.unit().0)
+        {
             return Err("gateway lacks approved entry points".into());
         }
     }

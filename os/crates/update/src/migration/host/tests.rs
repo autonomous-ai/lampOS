@@ -484,6 +484,59 @@ fn older_factory_image_gets_the_new_watch_only_while_switched() {
 }
 
 fn image_round_trip(on: bool, older: bool) {
+    image_round_trip_with(on, older, None);
+}
+
+/// 20540 and 20876 stepped up to 21233 keep a disabled
+/// `lamp-hermes-gateway.service` with neither `hermes-gateway-ns` nor
+/// `hermes-run-env.sh` (Bench M2, #9961). Both pinned texts switch and
+/// return, and the unit comes back byte for byte.
+#[test]
+fn a_disabled_leftover_hermes_gateway_switches_and_returns() {
+    for profile in [
+        "skills-true-tasks-false-one-path-false",
+        "skills-true-tasks-true-one-path-false",
+    ] {
+        image_round_trip_with(true, false, Some(profile));
+    }
+}
+
+/// The same leftover, enabled, still needs its live entry points, and a
+/// lamp with no gateway unit is unaffected.
+#[test]
+fn only_an_enabled_gateway_needs_its_entry_points() {
+    let (tmp, state, _) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    stock_hook(&root);
+    let check = |root: &Path| {
+        let mut errors = Vec::new();
+        precheck::check_files(root, Some(&state), &mut errors, &mut Default::default());
+        errors.contains(&"gateway lacks approved entry points".to_owned())
+    };
+    capture(&root, &state).unwrap();
+    assert!(!check(&root));
+    let dir = root.join("etc/systemd/system");
+    fs::copy(
+        format!("{OLD}/skills-true-tasks-false-one-path-false/lamp-hermes-gateway.service.fixture"),
+        dir.join("lamp-hermes-gateway.service"),
+    )
+    .unwrap();
+    let carried = capture(&root, &state).unwrap();
+    assert_eq!(carried.variants, [generated::Variant::Hermes(false)]);
+    assert!(!check(&root));
+    std::os::unix::fs::symlink(
+        "../lamp-hermes-gateway.service",
+        dir.join("multi-user.target.wants/lamp-hermes-gateway.service"),
+    )
+    .unwrap();
+    assert_eq!(
+        capture(&root, &state).err().as_deref(),
+        Some("gateway lacks approved entry points")
+    );
+    assert!(check(&root));
+}
+
+fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>) {
     use crate::migration::fence::tests::Manager;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let (tmp, mut state, build) = stock();
@@ -514,6 +567,15 @@ fn image_round_trip(on: bool, older: bool) {
         fs::remove_file(etc.join("systemd/system/lamp-control.service.d/developer.conf")).unwrap();
     }
     stock_hook(&root);
+    let gateway = dir.join("lamp-hermes-gateway.service");
+    let leftover = leftover.map(|profile| {
+        let bytes = fs::read(format!(
+            "{OLD}/{profile}/lamp-hermes-gateway.service.fixture"
+        ))
+        .unwrap();
+        fs::write(&gateway, &bytes).unwrap();
+        bytes
+    });
     let shared = root.join("usr/local/lib/pai");
     assert!(!shared.exists());
     let mut manager = Manager::default();
@@ -551,6 +613,14 @@ fn image_round_trip(on: bool, older: bool) {
         .finish_with(true, &mut manager, || baseline.publish_boot(&root))
         .unwrap();
     baseline.check_return_controls(&root).unwrap();
+    if leftover.is_some() {
+        // Carried under its new name and never enabled.
+        assert!(dir.join("pai-hermes-gateway.service").is_file());
+        assert!(
+            !dir.join("multi-user.target.wants/pai-hermes-gateway.service")
+                .exists()
+        );
+    }
     assert!(root.join("etc/pai/robot.toml").is_file());
     assert!(root.join("etc/pai/ROBOT.md").is_file());
     assert!(dir.join("pai.slice").is_file());
@@ -596,6 +666,10 @@ fn image_round_trip(on: bool, older: bool) {
     }
     assert!(!etc.join("lampOS/robot.toml").exists());
     assert!(!etc.join("lampOS/ROBOT.md").exists());
+    if let Some(bytes) = &leftover {
+        assert_eq!(&fs::read(&gateway).unwrap(), bytes);
+        assert!(!dir.join("pai-hermes-gateway.service").exists());
+    }
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
     assert!(!shared.exists());
