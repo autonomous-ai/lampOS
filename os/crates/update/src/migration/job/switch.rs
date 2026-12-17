@@ -109,19 +109,17 @@ pub fn cleanup_completed(records: &Records) -> Result<(), String> {
 }
 
 fn approved(
+    route: super::Route,
     config: &Config,
     channel: &mut dyn Channel,
     records: &Records,
     release: &[u8],
 ) -> Result<(), String> {
-    rollout::authorize_for(
-        config,
-        records.folder(),
-        channel,
-        release,
-        rollout::Purpose::GateSwitch,
-    )
-    .map_err(String::from)
+    if route == super::Route::Stable {
+        super::automatic::policy(config)?;
+    }
+    rollout::authorize_for(config, records.folder(), channel, release, route.switch())
+        .map_err(String::from)
 }
 
 fn health(mut sample: impl FnMut() -> Result<(), String>, wait: Duration) -> Result<(), String> {
@@ -149,6 +147,7 @@ impl Job {
     // Called with the updater lock held, including during the post-start check.
     fn run(
         &mut self,
+        route: super::Route,
         config: &Config,
         build: &Manifest,
         records: &Records,
@@ -159,7 +158,7 @@ impl Job {
         let graph = self.baseline.graph(root, build.sequence)?;
         let approved_units = self.baseline.originals(root)?;
         let files = payload::fetch(records.folder(), build, channel, config.keep_free)?;
-        approved(config, channel, records, self.release.as_bytes())?;
+        approved(route, config, channel, records, self.release.as_bytes())?;
         self.parents.record_units(root, &graph)?;
         self.save(records, Phase::Programs)?;
         host::programs::stage_with_reserve(root, build, &files, config.keep_free)?;
@@ -183,7 +182,7 @@ impl Job {
             config.quiet_wait,
             subscribed.then_some(bus.as_path()),
         )?;
-        approved(config, channel, records, self.release.as_bytes())?;
+        approved(route, config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
         self.baseline.originals(root)?;
         let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
@@ -222,7 +221,7 @@ impl Job {
                 .insert(model.path.clone(), model.sha256.clone());
         }
         host::programs::verify(root, build)?;
-        approved(config, channel, records, self.release.as_bytes())?;
+        approved(route, config, channel, records, self.release.as_bytes())?;
         let (steps, backs) = super::skills::plan(root, &bundle, &build.settings, &mut next)?;
         self.baseline.save_launcher(root)?;
         setting_paths::check(root, records.folder(), true)?;
@@ -568,6 +567,16 @@ pub fn migrate(
     channel: &mut dyn Channel,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
+    forward(super::Route::Gate, config, pin, channel, manager)
+}
+
+pub(super) fn forward(
+    route: super::Route,
+    config: &Config,
+    pin: &str,
+    channel: &mut dyn Channel,
+    manager: &mut dyn Systemd,
+) -> Result<(), String> {
     let records = Records::new(config.on(&config.records));
     let _lock = super::forward_lock(&records, &crate::world::Statvfs)?;
     if !super::absent(&record(&records, HELD))
@@ -576,7 +585,7 @@ pub fn migrate(
     {
         return Err("migration already recorded".into());
     }
-    let (old, build, bytes) = review(config, pin, channel, manager, &records)?;
+    let (old, build, bytes) = review(config, pin, channel, manager, &records, route.switch())?;
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
     let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
@@ -597,7 +606,7 @@ pub fn migrate(
         phase: Phase::Programs,
         release: String::from_utf8(bytes).map_err(|_| "bad release encoding")?,
     };
-    match job.run(config, &build, &records, channel, manager) {
+    match job.run(route, config, &build, &records, channel, manager) {
         Ok(()) => Ok(()),
         Err(why) if super::absent(&record(&records, ACTIVE)) => Err(why),
         Err(why) => match job.undo(&config.root, &build, &records, manager) {
