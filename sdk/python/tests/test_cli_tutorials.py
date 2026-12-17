@@ -125,9 +125,9 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         elif argv[1] == "mirror" and not expected:
             assert "http://" in out
         elif argv[1] == "doctor":
-            assert "all good: pai ls lists what the robot has" in out
+            assert "Explore topics and services:\n  pai ls" in out
         elif argv[1] == "ls":
-            assert all(part in out for part in ("topics:", "services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
+            assert all(part in out for part in ("Topics:", "Services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
         elif argv[1] == "hz":
             assert re.search(r"average rate: \d+\.\d{2} a second \(window: \d+\)", out)
         else:  # pai slow too: the page shows the whole run, states and answer

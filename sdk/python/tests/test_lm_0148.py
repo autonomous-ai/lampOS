@@ -64,7 +64,7 @@ def test_a_command_that_takes_nothing_else_takes_the_lamp_plainly(bridge, capsys
         bridge.add_service("apps/list", lambda request: [])
         assert run_cli(capsys, *command, at) == run_cli(capsys, *command, "--robot", at), command
     code, _, err = run_cli(capsys, "doctor", at, "--robot", "lamp-1a2b.local")
-    assert (code, err) == (2, f"pai: two robots: {at} and --robot lamp-1a2b.local; name one\n")
+    assert (code, err) == (2, f"Checking your robot... failed\n\n  two robots: {at} and --robot lamp-1a2b.local\n\nTry:\n  pai robots\n")
 
 
 def test_lm_call_on_a_group_lists_its_services(bridge, capsys):
@@ -93,13 +93,13 @@ def test_doctor_under_tmux_or_ssh_on_a_mac_gives_the_ssh_tunnel(bridge, capsys, 
     for shell in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):
         monkeypatch.setenv(shell, "set")
         code, out, _ = run_cli(capsys, "doctor", at)
-        assert code == 3 and f"FAIL  {at} is out of reach: No route to host" in out
-        assert ("fix: this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
+        assert code == 3 and f"  {at} is out of reach: No route to host" in out
+        assert ("  this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
                 f"terminal run ssh -N -L {bridge.port}:127.0.0.1:{bridge.port} <user>@127.0.0.1, then here "
                 f"export ROBOT=127.0.0.1:{bridge.port}") in out, out  # its own port at both ends (0.1.49)
         monkeypatch.delenv(shell)
     code, out, _ = run_cli(capsys, "doctor", at)  # a terminal of its own: allow it in Local Network, as before
-    assert "fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
+    assert "  allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
 
 
 def test_think_slow_asks_the_lamp_to_say_its_answer_only_when_asked(bridge, capsys):

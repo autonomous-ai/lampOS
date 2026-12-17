@@ -46,18 +46,18 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
         again = run_cli(tmp_path, "--json", "sim", "--background")
         assert json.loads(again.stdout)["robot"] == f"127.0.0.1:{port}"
         pid = json.loads(again.stdout)["pid"]
-        assert run_cli(tmp_path, "sim", "status").stdout == f"the simulated robot at 127.0.0.1:{port}, in the background\n"
+        assert run_cli(tmp_path, "sim", "status").stdout == "Your virtual lamp is running in the background.\n"
         said = json.loads(run_cli(tmp_path, "--json", "sim", "status").stdout)
         assert said == {"running": [{"robot": f"127.0.0.1:{port}", "where": "background"}]}
         if sys.platform != "win32":
             assert os.getsid(pid) == pid  # a session of its own: no hang-up reaches it
     finally:
         stopped = run_cli(tmp_path, "sim", "stop")
-    assert (stopped.returncode, stopped.stdout) == (0, f"stopped the simulated robot at 127.0.0.1:{port}\n")
+    assert (stopped.returncode, stopped.stdout) == (0, "Stopping your virtual lamp... done\n")
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", port), timeout=1)
-    assert run_cli(tmp_path, "sim", "stop").stdout == "no pai sim is running\n"
-    assert run_cli(tmp_path, "sim", "status").stdout == "no pai sim is running\n"
+    assert run_cli(tmp_path, "sim", "stop").stdout == "No virtual lamp is running.\n"
+    assert run_cli(tmp_path, "sim", "status").stdout == "No virtual lamp is running.\n"
 
 
 def test_a_background_sim_that_cannot_start_says_why(tmp_path):
@@ -65,8 +65,9 @@ def test_a_background_sim_that_cannot_start_says_why(tmp_path):
         held.bind(("127.0.0.1", 0))
         held.listen()
         refused = run_cli(tmp_path, "sim", "--background", "--port", str(held.getsockname()[1]))
-    assert refused.returncode == 1 and "no simulated robot on port" in refused.stderr
-    assert run_cli(tmp_path, "sim", "stop").stdout == "no pai sim is running\n"
+    assert refused.returncode == 1 and refused.stderr.startswith("Starting your virtual lamp... failed\n")
+    assert "sim.log" in refused.stderr and refused.stderr.endswith("Try:\n  pai sim\n")
+    assert run_cli(tmp_path, "sim", "stop").stdout == "No virtual lamp is running.\n"
 
 
 def test_light_command_sets_the_lamps_own_light():
@@ -111,8 +112,8 @@ def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
         try:
             port = started.stdout.strip().rstrip("'").rsplit(":", 1)[1]
             assert port != "8765", started.stderr
-            command = "$env:ROBOT" if sys.platform == "win32" else "export ROBOT"
-            assert f"port 8765 is in use (another pai sim, or another program), so this simulated robot is on port {port}: use the {command} line above" in started.stderr
+            assert started.stdout == robot_line(port)
+            assert port not in started.stderr and "pai mirror" in started.stderr
         finally:
             run_cli(tmp_path, "sim", "stop")
 
@@ -136,14 +137,14 @@ def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_
     runs = [foreground(tmp_path, first), foreground(tmp_path, second)]
     try:
         seen = run_cli(tmp_path, "sim", "status").stdout
-        assert all(f"the simulated robot at 127.0.0.1:{each}, in a terminal" in seen for each in (first, second))
+        assert all(f"pai sim stop --port {each}" in seen for each in (first, second))
         both = run_cli(tmp_path, "sim", "stop")
         assert both.returncode == 1 and "2 simulated robots run in terminals" in both.stderr
-        assert run_cli(tmp_path, "sim", "stop", "--port", str(second)).stdout == f"stopped the simulated robot at 127.0.0.1:{second}\n"
+        assert run_cli(tmp_path, "sim", "stop", "--port", str(second)).stdout == "Stopping your virtual lamp... done\n"
         assert runs[1].wait(10) == 0 and runs[0].poll() is None
-        assert run_cli(tmp_path, "sim", "stop").stdout == f"stopped the simulated robot at 127.0.0.1:{first}\n"
+        assert run_cli(tmp_path, "sim", "stop").stdout == "Stopping your virtual lamp... done\n"
         assert runs[0].wait(10) == 0
-        assert run_cli(tmp_path, "sim", "stop").stdout == "no pai sim is running\n"
+        assert run_cli(tmp_path, "sim", "stop").stdout == "No virtual lamp is running.\n"
     finally:
         for run in runs:
             if run.poll() is None:
