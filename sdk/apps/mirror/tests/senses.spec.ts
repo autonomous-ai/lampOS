@@ -141,3 +141,75 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('leaving Live cancels capture before a delayed scene reply, even with a late mic grant', async ({page}) => {
+  const home = mkdtempSync(join(tmpdir(), 'mirror-late-'));
+  const env = {...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: resolve('../../python/src')};
+  const sim = spawn('.venv/bin/python', ['-m','pai','sim','--json','--port','0','--mirror','dist'],
+    {env, stdio: ['ignore','pipe','inherit']});
+  const lines = createInterface({input:sim.stdout});
+  try {
+    const first = await lines[Symbol.asyncIterator]().next();
+    if (first.done) throw Error('Simulator stopped before reporting its address');
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'mediaDevices', {value: {
+        async getUserMedia({audio}: MediaStreamConstraints) {
+          const stats = document.body.dataset;
+          stats.asked = (stats.asked ?? '') + (audio ? 'mic' : 'camera');
+          if (!audio) throw Error('Unexpected camera request');
+          await new Promise<void>(resolve => window.addEventListener('grant-mic', () => resolve(), {once:true}));
+          return {getTracks: () => [{stop: () => { stats.stopped = 'mic'; }}]};
+        },
+      }});
+    });
+    await page.goto('http://' + JSON.parse(first.value).robot + '/');
+    await page.waitForFunction(() => [...window.mirror!.link.services.values()].some(s => s.name === 'sim/scene'));
+    await page.evaluate(() => {
+      const link = window.mirror!.link, call = link.call.bind(link);
+      link.subscribe('sim/scene', data => {
+        document.body.dataset.reportedRoom = (data as {name:string}).name;
+      });
+      link.call = async (name, request, timeout) => {
+        if (name === 'sim/scene' && (request as {scene:string}).scene === 'home-office-morning') {
+          document.body.dataset.scene = 'waiting';
+          await new Promise<void>(resolve => window.addEventListener('release-scene', () => resolve(), {once:true}));
+          const response = await call(name,request,timeout);
+          document.body.dataset.scene = 'answered';
+          return response;
+        }
+        return call(name,request,timeout);
+      };
+    });
+    const body = page.locator('body');
+    await page.click('#room');
+    await page.click('[data-room="meeting-room"]');
+    await expect(body).toHaveAttribute('data-reported-room','meeting-room');
+    await page.click('#room');
+    await page.click('#live-room');
+    await expect(body).toHaveAttribute('data-asked','mic');
+    await page.click('#room');
+    await page.click('#home-room');
+    await expect(body).toHaveAttribute('data-scene','waiting');
+    await page.evaluate(() => window.dispatchEvent(new Event('grant-mic')));
+    await expect(body).toHaveAttribute('data-stopped','mic');
+    await expect(body).toHaveAttribute('data-asked','mic');
+    await expect(body).toHaveAttribute('data-place','home-office-morning');
+    await expect(body).toHaveAttribute('data-scene','waiting');
+    await page.click('#room');
+    await page.click('[data-room="kitchen-counter"]');
+    await expect(body).toHaveAttribute('data-place','kitchen-counter');
+    await page.evaluate(() => window.dispatchEvent(new Event('release-scene')));
+    await expect(body).toHaveAttribute('data-scene','answered');
+    await expect(body).toHaveAttribute('data-reported-room','kitchen-counter');
+    await expect(body).toHaveAttribute('data-place','kitchen-counter');
+    await expect(body).toHaveAttribute('data-asked','mic');
+  } finally {
+    lines.close();
+    if (sim.exitCode === null && sim.signalCode === null) {
+      const exited = once(sim,'exit');
+      sim.kill('SIGINT');
+      await exited;
+    }
+    rmSync(home,{recursive:true,force:true});
+  }
+});
