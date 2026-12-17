@@ -66,10 +66,14 @@ export function lessonList(box: HTMLElement, lessons: Lesson[], open: (lesson: L
 
 /** Opens the Moments player when this room has moments (the simulator's rooms do); otherwise undefined. */
 function momentsHere() {
-  const root = document.querySelector<HTMLElement>('[aria-label="Moments"]');
-  const pill = root?.querySelector<HTMLButtonElement>('.pill');
-  if (!root || root.hidden || !pill) return undefined;
-  return () => pill.click();
+  const root = document.getElementById('moments');
+  if (!root || root.hidden) return undefined;
+  return () => {
+    // Moments opens its player and chooser on this event; a build without it still has the pill to press.
+    window.dispatchEvent(new CustomEvent('mirror:moments'));
+    const pill = root.querySelector<HTMLButtonElement>('.pill');
+    if (pill && !pill.hidden) pill.click();
+  };
 }
 
 /** One lesson. Returns a function that stops its listening. */

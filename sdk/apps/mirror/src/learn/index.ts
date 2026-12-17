@@ -223,6 +223,9 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
   };
   const observer = new MutationObserver(draw);
   for (const node of [pane, panels]) observer.observe(node, { attributeFilter: ['hidden', 'open'] });
+  // The room's moments can arrive after the lesson list: redraw the list (not a lesson under way) to offer them.
+  const moments = document.getElementById('moments');
+  if (moments) new MutationObserver(() => { if (lessons && !lesson) draw(); }).observe(moments, { attributeFilter: ['hidden'] });
   // The tour sits in Learn's header, so the views keep one row even in a narrow pane.
   const again = button('?', () => window.dispatchEvent(new Event('mirror:tour')));
   again.setAttribute('aria-label', 'Tour');

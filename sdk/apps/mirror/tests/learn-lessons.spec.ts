@@ -87,6 +87,12 @@ test('the lesson tabs fit a narrow pane and a prompt gesture counts immediately'
   const box = page.locator('#learn-body');
   await box.getByRole('button', { name: 'Lessons' }).click();
   expect(await box.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  // Moments that arrive after the list was drawn are offered at once, and go when the room has none.
+  const moments = page.locator('#moments');
+  await moments.evaluate(node => { (node as HTMLElement).hidden = true; });
+  await expect(box.getByRole('button', { name: 'Open Moments →' })).toHaveCount(0);
+  await moments.evaluate(node => { (node as HTMLElement).hidden = false; });
+  await expect(box.getByRole('button', { name: 'Open Moments →' })).toBeVisible();
   // Supply an event as soon as the lesson starts listening, independent of process startup time.
   await page.evaluate(() => {
     const link = window.mirror!.link;
