@@ -2,6 +2,7 @@
 
 import base64
 import io
+import sys
 import time
 
 import pytest
@@ -117,11 +118,25 @@ def test_without_a_relay_this_computers_voice_gives_a_lines_sound(bridge):
 def test_a_persons_line_is_spoken_in_their_named_voice(bridge):
     asked = []
     sim_browser.install(bridge, Relay(), render=lambda text, voice=None: asked.append((text, voice)) or (b"\x01\x00", 22050))
-    assert service(bridge, "sim/speech")({"text": "Yes!", "voice": "Daniel"})["rate"] == 22050
+    reply = service(bridge, "sim/speech")({"text": "Yes!", "voice": "Daniel"})
+    assert (reply["rate"], reply["voice"]) == (22050, "Daniel")  # echoed: older sims ignore voice
     assert asked == [("Yes!", "Daniel")]  # a person's voice is never the relay's robot voice
+    assert "voice" not in service(bridge, "sim/speech")({"text": "hi"})
     for bad in ["", "x" * 41, "-v evil", "rm;ls", 3]:
         with pytest.raises(ValueError):
             service(bridge, "sim/speech")({"text": "hi", "voice": bad})
+
+
+def test_a_missing_named_voice_fails_instead_of_using_another(bridge):
+    sim_browser.install(bridge, None, render=lambda text, voice=None: None if voice else (b"\x01\x00", 22050),
+                        own_voice=lambda: True)
+    with pytest.raises(RuntimeError, match="no voice named Nobody"):
+        service(bridge, "sim/speech")({"text": "hi", "voice": "Nobody"})
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="named macOS voices")
+def test_only_the_named_voice_is_tried():
+    assert sim_browser.own_speech("hello", "No Such Voice Here") is None
 
 
 def test_a_failing_relay_falls_back_to_this_computers_voice(bridge):

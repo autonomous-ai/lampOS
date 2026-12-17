@@ -101,10 +101,30 @@ def renderers(path: str, voice: str | None = None) -> list[list[str]]:
     aloud but writes an almost empty file, so Samantha, which every Mac has, follows."""
     if sys.platform == "darwin":
         out = ["-o", path, f"--data-format=LEI16@{SPEECH_RATE}", "-f", "-"]
-        named = [["say", "-v", voice, *out]] if voice else []
-        return [*named, ["say", *out], ["say", "-v", "Samantha", *out]]
-    named = [[tool, "-v", voice, "-w", path, "--stdin"] for tool in ("espeak-ng", "espeak")] if voice else []
-    return [*named, ["espeak-ng", "-w", path, "--stdin"], ["espeak", "-w", path, "--stdin"]]
+        if voice:  # a named voice or none: never another speaker's
+            return [["say", "-v", voice, *out]] if voice in mac_voices() else []
+        return [["say", *out], ["say", "-v", "Samantha", *out]]
+    if voice:
+        return [[tool, "-v", voice, "-w", path, "--stdin"] for tool in ("espeak-ng", "espeak")]
+    return [["espeak-ng", "-w", path, "--stdin"], ["espeak", "-w", path, "--stdin"]]
+
+
+_mac_voices: set[str] | None = None
+
+
+def mac_voices() -> set[str]:
+    """The voices ``say`` has, by name. ``say -v`` with an unknown name quietly uses the default
+    voice, so a person's voice is checked against this list first."""
+    global _mac_voices
+    if _mac_voices is None:
+        found: set[str] = set()
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            listed = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=20).stdout
+            # "Grandma (English (US)) en_US    # Hello!": the name, then a locale, then the sample
+            found = {name for line in listed.splitlines()
+                     if (name := re.split(r"\s+[a-z]{2,3}[_-][A-Za-z0-9]+\s+#", line, maxsplit=1)[0].strip())}
+        _mac_voices = found
+    return _mac_voices
 
 
 def has_own_voice() -> bool:
@@ -112,8 +132,8 @@ def has_own_voice() -> bool:
 
 
 def own_speech(text: str, voice: str | None = None) -> tuple[bytes, int] | None:
-    """The words as 16-bit mono sound and its rate, in this computer's own voice (``voice`` if it
-    has one by that name, as a person in a moment keeps theirs), or None."""
+    """The words as 16-bit mono sound and its rate, in this computer's own voice, or None. With
+    ``voice`` (a person in a moment keeps theirs) only that voice is used."""
     env = {key: value for key, value in os.environ.items() if key not in SECRET_NAMES}
     handle, path = tempfile.mkstemp(prefix="pai-sim-speech-", suffix=".wav")
     os.close(handle)
@@ -152,10 +172,11 @@ def _speech(relay: Relay | None, render: Render, request: Any) -> dict[str, Any]
         if not isinstance(voice, str) or not VOICE_NAME.fullmatch(voice):
             raise ValueError("voice is a voice's name: letters, digits, spaces and ()._- up to 40")
         own = render(text, voice)
-        if own is None:
-            raise RuntimeError("no voice here: no say, espeak-ng or espeak")
+        if own is None:  # the page falls back to its own speech for this line
+            raise RuntimeError(f"no voice named {voice} here")
         sound, rate = own
-        return {"pcm": base64.b64encode(sound[: len(sound) // 2 * 2]).decode(), "rate": rate}
+        # Echoed, so a page can tell this from a simulator that ignores ``voice``.
+        return {"pcm": base64.b64encode(sound[: len(sound) // 2 * 2]).decode(), "rate": rate, "voice": voice}
     if relay is not None:
         with contextlib.suppress(RuntimeError):  # the relay failed: this computer's own voice
             sound = relay.speech(text)
