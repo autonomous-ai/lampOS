@@ -1638,7 +1638,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 15] = [
+const KEPT_IN_CODE: [(&str, &str); 16] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1692,6 +1692,13 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
     ("/var/lib/pai-tasks/harness-hold.env", "Harness's pin"),
     // Each skill run's folder, removed after its run (skill_run.rs).
     ("/var/lib/pai-tasks/runs", "removed after each run"),
+    // The old product's Update now mark (`update_now::LEGACY_MARK`, audit
+    // R4): a time only, read before the migration, which moves the old
+    // cloud's folder to pai-cloud's, wiped by the plan.
+    (
+        "/var/lib/lampos-cloud/update-now",
+        "the old product's Update now mark, a time only, read before the migration",
+    ),
 ];
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
