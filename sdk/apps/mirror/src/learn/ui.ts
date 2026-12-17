@@ -1,5 +1,6 @@
 import type { Link } from '../link.ts';
 import { snippets, type Demo, type Ports } from './catalog.ts';
+import { paintCode } from './code.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') {
   const node = document.createElement(tag);
@@ -51,7 +52,7 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
   let cancel = () => {};
 
   function display() {
-    sample.textContent = snippets(active)[language];
+    paintCode(sample, snippets(active)[language], language);
     for (const tab of languages.children) tab.setAttribute('aria-pressed', String(tab.textContent === language));
     for (const [i, choice] of [...choices.children].entries()) choice.setAttribute('aria-pressed', String(demos[i] === active));
   }

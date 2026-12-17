@@ -1,3 +1,4 @@
+import { paintCode } from './code.ts';
 import type { Link } from '../link.ts';
 import { button, el } from './ui.ts';
 
@@ -104,7 +105,7 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
   let language: 'Python' | 'JavaScript' = 'Python';
   const file = lesson.id.replace(/-/g, '_');
   const paint = () => {
-    code.textContent = (language === 'Python' ? lesson.python : lesson.js).join('\n');
+    paintCode(code, (language === 'Python' ? lesson.python : lesson.js).join('\n'), language);
     how.textContent = language === 'Python' ? `Save it as ${file}.py and run: python ${file}.py`
       : `Save it as ${lesson.id}.mjs and run: node ${lesson.id}.mjs`;
     // A first program needs the kit: one link to setting it up, in the language on show.

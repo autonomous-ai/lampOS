@@ -75,3 +75,9 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 #learn-body .learn-setup:hover { text-decoration: underline; }
 .learn-after { margin-top: 10px; padding: 8px 9px; border-radius: 10px; background: #ffb5470f; border: 1px solid #ffb54733; }
 #learn-body .learn-after p { margin: 0 0 6px; }
+/* Code colour: warm names, green text, faint comments, on the dark code panel. */
+#learn-body pre .code-keyword { color: #ffb86b; }
+#learn-body pre .code-string { color: #a9dfbd; }
+#learn-body pre .code-number { color: #d6b8ff; }
+#learn-body pre .code-call { color: #8ecbff; }
+#learn-body pre .code-comment { color: #8d97a6; font-style: italic; }
