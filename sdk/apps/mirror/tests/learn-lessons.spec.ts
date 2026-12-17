@@ -192,8 +192,9 @@ test('on a 1280×720 laptop, a lesson shows all its steps without scrolling, wit
   await page.goto('/?quality=low');
   const box = page.locator('#learn-body');
   await box.getByRole('button', { name: 'Lessons' }).click();
-  await box.getByRole('button', { name: /React to a clap/ }).click();
-  const step = box.getByText(/\d\. Try it/);
+  // Make it nod has all three steps: Watch it, Your program and Try it.
+  await box.getByRole('button', { name: /Make it nod/ }).click();
+  const step = box.getByText('3. Try it');
   expect(await step.evaluate(node => node.getBoundingClientRect().bottom <= document.getElementById('learn-body')!.getBoundingClientRect().bottom)).toBe(true);
   await expect(box.locator('.learn-codebox .learn-copy')).toHaveText('Copy');
 });
