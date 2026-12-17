@@ -220,7 +220,7 @@ fn move_people_forget_one() {
         )
         .unwrap();
         let voice = |dir: &Path| Store {
-            path: dir.join("owner-voice.json"),
+            path: dir.join(Path::new(super::PATH).file_name().unwrap()),
             uid: fs::metadata(dir).unwrap().uid(),
         };
         let mut print = vec![0f32; 192];
