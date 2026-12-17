@@ -36,6 +36,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   movie.height = HEIGHT;
   const ctx = movie.getContext('2d', {alpha:false})!;
   const button = document.querySelector<HTMLButtonElement>('#record')!;
+  // The simulator's colour-bar test card says "no camera here": leave it out of clips.
+  const testCard = document.getElementById('camera-simulated');
   const ring = new ReplayBuffer<EncodedVideoChunk, EncodedAudioChunk>();
   let video: VideoEncoder | undefined, audio: AudioEncoder | undefined;
   let videoMeta: EncodedVideoChunkMetadata | undefined, audioMeta: EncodedAudioChunkMetadata | undefined;
@@ -289,7 +291,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     const scale = Math.max(WIDTH/canvas.width,HEIGHT/canvas.height);
     const w = canvas.width*scale, h = canvas.height*scale;
     ctx.drawImage(canvas,(WIDTH-w)/2,(HEIGHT-h)/2,w,h);
-    if (devices.camera && picture.complete && picture.naturalWidth && picture.dataset.stale === 'false') {
+    if (devices.camera && picture.complete && picture.naturalWidth && picture.dataset.stale === 'false' && testCard?.hidden !== false) {
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(1024,26,224,168,16);

@@ -36,7 +36,8 @@ Nothing is recorded until the person presses ● Record or a moment's run
 plays. Record stops by itself at 60 seconds. A moment's run is captured from
 its first playing `sim/stage` update until 1.5 s after its last, then
 offered as "🎬 Clip this run?". With the moment player on screen, its result
-card offers the clip instead, by a cancelable `mirror:clip` window event.
+card's own 🎬 button offers the clip instead, by a cancelable `mirror:clip`
+window event. The simulator's colour-bar test card is left out of clips.
 
 Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
 720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on
