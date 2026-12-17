@@ -65,20 +65,26 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 330 trường hợp. 36 lượt đầu ngắt điện
+`python3 guest_cuts.py plan` để liệt kê 350 trường hợp. 38 lượt đầu ngắt điện
 tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
 tệp chạy, thư mục kho thật của cả hai và tệp dịch vụ gateway OpenClaw.
 Bản 21233 có thể thiếu gateway Hermes. Nếu có, tệp dịch vụ này cũng phải
 là tệp thường. Giá trị `both_agents=true` trong sự kiện boundary chỉ xác
 nhận dữ liệu thử đã có. Kiểm tra riêng trạng thái sẵn sàng của gateway.
+Chỉ dùng công cụ này cho bản có ghi Parking và Stopping. Với các bản
+trước đó như 21702, dùng công cụ ở `98680b0af6`. Parking đứng trước
+thay đổi quy tắc khởi động. Stopping đứng trước khi chặn các tiến trình
+ghi và di chuyển kho. Graph đứng sau khi niêm phong đồ thị và trước khi
+niêm phong tài khoản. Từ Moving trở đi, chỉ thử lại sau khi nhật ký dữ
+liệu của đúng bản này đã kết thúc, kể cả khi công việc vẫn ở Stopping.
 Mỗi bản gốc có
-12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét năm loại lỗi.
+14 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét năm loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 48 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
 Với danh sách 62 cặp, nhật ký của ảnh cài đặt giữ nguyên vị trí. Ở mỗi
-bản gốc, thử cả `full` và `inodes` tại 30 mốc còn thao tác tiếp theo và
+bản gốc, thử cả `full` và `inodes` tại 32 mốc còn thao tác tiếp theo và
 mốc hoàn tác dở dang. Trước khi tiếp tục, phải thấy ENOSPC và ghi số
-khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 124 lượt
+khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 132 lượt
 đều phải khôi phục, đối chiếu ngoại tuyến và thử lại trên chính đĩa đó.
 Lần đọc trạng thái đích cuối phải ghi rõ pending=false.
 Bốn lượt cách ly khi hết dung lượng được tính riêng. Dùng đĩa bỏ đi còn
@@ -88,8 +94,8 @@ tối đa 16 GiB khi thử hết khối hoặc tối đa 65.536 inode trống v�
 Sau khi chạy đủ các lượt thử dung lượng của một bản gốc, dùng
 `python3 guest_pressure_review.py BASELINE PIN SEQUENCE BATCH...`.
 Mỗi thư mục cha của một đợt chỉ được liệt kê một lần. Công cụ chỉ đọc
-biên nhận, yêu cầu 65 đĩa và 65 nonce khác nhau cho mỗi bản gốc. Nó kiểm
-tra 62 lượt khôi phục, đối chiếu và thử lại, hai lượt cách ly khi hết
+biên nhận, yêu cầu 69 đĩa và 69 nonce khác nhau cho mỗi bản gốc. Nó kiểm
+tra 66 lượt khôi phục, đối chiếu và thử lại, hai lượt cách ly khi hết
 tài nguyên qua lần khởi động mới và một lượt cách ly khi còn ít chỗ.
 Thiếu hoặc trùng lượt, đổi ảnh đĩa, sai dữ liệu hoặc thử lại chưa xong
 đều không đạt. Dùng mã băm của gói đã ký và số thứ tự ban đầu. Việc
@@ -132,7 +138,7 @@ Trên máy chủ chạy `python3 guest_matrix.py run CASE PIN OUT DRIVER`. Dùng
 `all` thay CASE để dừng khi gặp trường hợp đầu tiên chưa đạt. DRIVER là
 bộ gọi máy ảo cục bộ ngoài Git, nhận `STAGE CASE PIN NONCE SEED`.
 Đặt thời hạn của bộ gọi đủ cho trình cập nhật chờ yên tĩnh trọn 3.600 giây
-giữa Programs và Graph. Bộ điều phối cho phép 7.800 giây khi ngắt ở lượt
+giữa Programs và Parking. Bộ điều phối cho phép 7.800 giây khi ngắt ở lượt
 chuyển, dọn dẹp hoặc thử lại, 9.600 giây khi lượt ngắt có cả hoàn tác và
 4.200 giây khi khôi phục hoặc đối chiếu. Hết giờ không được tính là đã ngắt.
 Để tạo đĩa mồi thủ công, chạy `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED`
@@ -168,7 +174,7 @@ và hỏi riêng ID chính tắc của từng tên. Chỉ khi kiểm tra bản m
 phép cả hai tên cùng báo đang chạy. Cả hai ID phải là `pai.target` và liên kết
 `lampos.target` phải trỏ trực tiếp tới `pai.target`.
 
-Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 36 mốc ngắt
+Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 38 mốc ngắt
 điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục
 `.migration-reserve`. Tạo lời nhắc qua Schedule rồi ngắt điện. Chỉ chạy
 `cut` và `recover` trên cùng đĩa. Lần khởi động mới phải tự dọn thư mục

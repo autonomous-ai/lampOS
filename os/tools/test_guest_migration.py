@@ -200,6 +200,21 @@ class Bench(unittest.TestCase):
             self.assertEqual([c.args[0][1] for c in calls], ["migration-check", "migrate"])
             self.assertTrue(all(c.kwargs["stdout"] is m.sys.stderr for c in calls))
 
+    def test_stopping_spans_both_sides_of_first_data_write(self):
+        for phase, step in [("Graph", "graph"), ("Stopping", "moving"),
+                            ("Stopping", "verified"), ("Stopping", "pinned")]:
+            self.reversal(phase)
+            with patch.object(m.os.path, "lexists", return_value=False), \
+                    self.assertRaisesRegex(ValueError, "missing data reversal"):
+                guest_retry.retry(21233, self.pin, f"21233-forward-{step}-full")
+        self.run_command.assert_not_called()
+        for phase in ("Parking", "Stopping"):
+            self.write("state.json", dict(installed=self.old))
+            self.reversal(phase)
+            with patch.object(m.os.path, "lexists", return_value=False):
+                result = guest_retry.retry(21233, self.pin, f"21233-forward-{phase.lower()}-full")
+            self.assertTrue(result["ok"])
+
     def test_retry_cli_one_receipt_or_no_success_output(self):
         self.reversal()
         out = io.StringIO()

@@ -102,7 +102,7 @@ class Review(unittest.TestCase):
                     # Each single-row launch begins with a separate clone registry.
                     result = matrix.run_row(case, PIN, batches[i % 2] / case, "driver", set())
                     self.assertTrue(result["ok"])
-                self.assertEqual(review.review(baseline, PIN, SEQ, batches)["cases"], 65)
+                self.assertEqual(review.review(baseline, PIN, SEQ, batches)["cases"], 69)
                 for folders in [batches[:1], batches + batches]:
                     with self.assertRaises(ValueError):
                         review.review(baseline, PIN, SEQ, folders)

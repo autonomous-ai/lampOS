@@ -111,7 +111,7 @@ class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (330, 48))
+        self.assertEqual((len(rows), len(excluded)), (350, 48))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
@@ -123,12 +123,57 @@ class Cuts(unittest.TestCase):
         self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
         self.assertEqual(c.ROUTES["back"][1][:3], ("republished", "reacquired", "restoring"))
 
+    def test_staging_seal_precedes_graph_and_accounts(self):
+        self.assertEqual(c.FORWARD, ("programs", "parking", "stopping", "moving", "verified",
+                                    "pinned", "graph", "accounts", "settings", "switch-owned",
+                                    "committed", "switch-released", "new-state", "kept"))
+        for route, last in [("early", "stopping"), ("move", "moving"), ("abort", "switch-owned"),
+                            ("incomplete", "switch-owned"), ("committed", "committed")]:
+            self.assertEqual(c.ROUTES[route][0][-1], last)
+        for phase in ("Parking", "Stopping", "Graph"):
+            job = dict(phase=phase, release="release", old=dict(installed=OLD))
+            self.assertEqual(c.classify(c.ACTIVE, job, PIN, OLD, NEW, False), phase.lower())
+            with self.assertRaises(ValueError):
+                c.classify(c.ACTIVE, job, PIN, OLD, NEW, True)
+
+    def test_replay_rejects_old_graph_order_and_missing_publications(self):
+        from unittest.mock import Mock
+
+        def job(phase):
+            return c.ACTIVE, dict(phase=phase, release="release", old=dict(installed=OLD))
+
+        def data(phase, **seals):
+            return c.DATA, dict(version=2, sequence=NEW["sequence"], moves={}, phase=phase, **seals)
+
+        rows = [job("Programs"), job("Parking"), job("Stopping"), data("Moving"),
+                data("Verified", graph=None), data("Verified", graph=PIN),
+                job("Graph"), data("Verified", graph=PIN, accounts=PIN)]
+
+        def observe(events):
+            proc = Mock()
+            proc.poll.return_value = None
+            changes = [change for name, _ in events for change in ([name], [], [])]
+            with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                    patch.object(c.select, "select", return_value=([1], [], [])), \
+                    patch.object(c, "changes", side_effect=changes), \
+                    patch.object(c.os, "waitpid", return_value=(1, 0)), \
+                    patch.object(c.os, "WIFSTOPPED", return_value=True), \
+                    patch.object(c, "check_locations"), \
+                    patch.object(c.entry, "read", side_effect=[row for _, row in events]):
+                c.stop_at(proc, 1, c.through("accounts"), (PIN, OLD, NEW), False)
+
+        observe(rows)
+        for invalid in ([rows[0], job("Graph")], rows[:1] + rows[2:], rows[:2] + rows[3:],
+                        rows[:5] + rows[6:], rows[:6] + rows[7:]):
+            with self.assertRaisesRegex(ValueError, "wrong journal boundary"):
+                observe(invalid)
+
     def test_customer_power_first(self):
         rows = list(c.cases())
         power = [row for row in rows if row[1][0] == 21233 and row[1][-1] == "power"]
-        self.assertEqual(len(power), 37)
-        self.assertEqual(rows[:37], power)
-        self.assertEqual([r[1][2] for r in power[:12]], list(c.FORWARD))
+        self.assertEqual(len(power), 39)
+        self.assertEqual(rows[:39], power)
+        self.assertEqual([r[1][2] for r in power[:14]], list(c.FORWARD))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name in ("openclaw", "hermes"):
@@ -660,12 +705,12 @@ class Cuts(unittest.TestCase):
                 matrix.run_row(case, PIN, path, "driver", set())
             self.assertEqual(c.entry.read(path / "cut.json")[1]["outcome_order"], order)
 
-    def test_forward_observer_allows_full_quiet_wait_before_graph(self):
+    def test_forward_observer_allows_full_quiet_wait_before_parking(self):
         from unittest.mock import Mock
         proc = Mock()
         proc.poll.return_value = None
         rows = [dict(release="release", old=dict(installed=OLD), phase=phase)
-                for phase in ("Programs", "Graph")]
+                for phase in ("Programs", "Parking")]
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
                 patch.object(c.time, "monotonic", side_effect=[0, 100, 3701]), \
                 patch.object(c.select, "select", return_value=([1], [], [])), \
@@ -673,11 +718,11 @@ class Cuts(unittest.TestCase):
                 patch.object(c.os, "waitpid", return_value=(1, 0)), \
                 patch.object(c.os, "WIFSTOPPED", return_value=True), \
                 patch.object(c.entry, "read", side_effect=rows):
-            c.stop_at(proc, 1, ["programs", "graph"], (PIN, OLD, NEW), False)
+            c.stop_at(proc, 1, ["programs", "parking"], (PIN, OLD, NEW), False)
         self.assertEqual([call.args[0] for call in proc.send_signal.call_args_list],
                          [c.signal.SIGSTOP, c.signal.SIGCONT, c.signal.SIGSTOP])
         for steps, back, limit in [(["programs"], False, 1800),
-                                   (["programs", "graph"], False, 5400),
+                                   (["programs", "parking"], False, 5400),
                                    (["republished"], True, 1800)]:
             with patch.object(c.time, "monotonic", side_effect=[0, limit]), \
                     self.assertRaisesRegex(ValueError, "boundary missed"):
@@ -726,7 +771,7 @@ class Cuts(unittest.TestCase):
             for fault, blocks, free in [("full", 0, 42), ("inodes", 128, 0)]:
                 cases = [case for case, (b, route, _, kind) in rows.items()
                          if b == base and route != "held" and kind == fault]
-                self.assertEqual(len(cases), 31)
+                self.assertEqual(len(cases), 33)
                 for case in cases:
                     self.assertEqual(matrix.stages(case), matrix.STAGES)
                     evidence = c.pressure(fault, SimpleNamespace(f_bavail=blocks, f_ffree=free))
@@ -799,7 +844,7 @@ class Cuts(unittest.TestCase):
                 if route != "held" and fault in ("full", "inodes"):
                     result = matrix.run_row(name, PIN, Path(tmp) / name, "driver", seen)
                     self.assertTrue(result["ok"] and result["retry"])
-            self.assertEqual(len(seen), 124)
+            self.assertEqual(len(seen), 132)
             for pending in (True, None, 0):
                 with self.assertRaisesRegex(ValueError, "unfinished retry"):
                     matrix.run_row("21233-forward-moving-inodes", PIN, Path(tmp) / str(pending),
@@ -849,14 +894,14 @@ def linux_publication_probe():
 import json, os, sys, time
 from pathlib import Path
 root = Path(sys.argv[1])
-for phase in ['Programs', 'Graph']:
+for phase in ['Programs', 'Parking']:
     stage = root / 'stage'
     stage.write_text(json.dumps(dict(phase=phase, old=dict(installed=json.loads(sys.argv[2])), release='release')))
     os.replace(stage, root / 'migration-active.json')
     time.sleep(0.5)
 """, tmp, json.dumps(OLD)]
         with c.child(command) as (proc, fd):
-            c.stop_at(proc, fd, ["programs", "graph"], (PIN, OLD, NEW), False)
+            c.stop_at(proc, fd, ["programs", "parking"], (PIN, OLD, NEW), False)
             proc.send_signal(c.signal.SIGCONT)
             assert proc.wait(timeout=5) == 0
 

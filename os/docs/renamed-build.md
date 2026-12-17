@@ -63,13 +63,19 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 330 cases. Run the 36 power cuts on 21233
+`python3 guest_cuts.py plan` for 350 cases. Run the 38 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
 wrappers, both real store directories and the OpenClaw gateway unit.
 Stock 21233 can omit the Hermes gateway. If present, it must also be a
 regular file. The boundary event must include `both_agents=true`. This
 proves fixture presence only. Gateway readiness is checked separately.
-Each baseline has 12 forward
+Use this runner only for releases that write Parking and Stopping.
+Keep the earlier observer at `98680b0af6` for earlier builds such as 21702.
+Parking precedes boot-rule changes. Stopping precedes the writer fence
+and store moves. Graph follows the graph seal and precedes the account
+seal. From Moving onward, retry requires this release's retired journal
+even if the job still reports Stopping.
+Each baseline has 14 forward
 and 24 undo publications crossed with five faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 48 excluded cells with no remaining
 operation after kept or outcome. Only power cuts apply there. Distinguish
@@ -80,19 +86,19 @@ A missing write earns no credit. Rust fault tests exercise rename, parent
 sync and Hermes link cuts separately from these guest journal rows.
 
 For the 62-pair catalog only, the image journal stays in place. For each
-baseline run both `full` and `inodes` at all 30 nonterminal boundaries and
+baseline run both `full` and `inodes` at all 32 nonterminal boundaries and
 the incomplete-undo row. The guest must observe ENOSPC with the other
 resource still available before resuming the updater. Record both counts.
 Require recovery, offline comparison and retry on the audited disk for
-each of these 124 cases.
+each of these 132 cases.
 The final target sample must explicitly report pending=false. Keep the four held recovery cases separate.
 Use a disposable root with at most 16 GiB free for block exhaustion or
 at most 65,536 free inodes and at least 128 MiB free for inode exhaustion.
 
 After all pressure runs, check the saved case directories for one baseline
 with `python3 guest_pressure_review.py BASELINE PIN SEQUENCE BATCH...`.
-Supply each batch parent once. The read-only check requires 65 distinct
-disks and nonces per baseline across launches. It checks 62 recovery,
+Supply each batch parent once. The read-only check requires 69 distinct
+disks and nonces per baseline across launches. It checks 66 recovery,
 audit and retry sequences, both exhaustion holds across a new boot and
 the low-space hold. Missing rows, duplicate cases, changed snapshots,
 inventory drift and an unfinished retry fail the check. Use the original
@@ -131,7 +137,7 @@ Run `python3 guest_matrix.py run CASE PIN OUT DRIVER` on the host. Use
 `all` for CASE to stop at the first held row. DRIVER is the bench's local
 launcher adapter, outside Git. It receives `STAGE CASE PIN NONCE SEED`.
 Set adapter deadlines to cover the updater’s full 3,600-second quiet wait
-between Programs and Graph. The coordinator allows 7,800 seconds for
+between Programs and Parking. The coordinator allows 7,800 seconds for
 forward and cleanup cuts or retry, 9,600 for cuts that also run undo, and
 4,200 for recovery or audit. A timeout never counts as a cut.
 For manual ISO preparation, use
@@ -168,7 +174,7 @@ and queries each canonical ID separately. Only a candidate result can pass
 with both names active. Both IDs must be `pai.target` and the installed
 `lampos.target` symlink must point directly to `pai.target`.
 
-Each baseline adds `cleanup-kept-power` immediately after its 36 power
+Each baseline adds `cleanup-kept-power` immediately after its 38 power
 boundaries. Stop with `migration-kept.json` published and the
 `.migration-reserve` directory still present. Create a Schedule reminder
 before cutting power. Run only `cut` and `recover` on the same disk. A new

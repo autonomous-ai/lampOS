@@ -19,7 +19,7 @@ def retry(baseline, pin, case):
     old = reversed_job["old"]
     installed = old["installed"]
     guest.require(guest.sha(reversed_job["release"].encode()) == pin
-                  and reversed_job["phase"] in ("Programs", "Graph", "Settings", "Switch")
+                  and reversed_job["phase"] in ("Programs", "Parking", "Stopping", "Graph", "Settings", "Switch")
                   and installed["sequence"] == baseline
                   and re.fullmatch("[0-9a-f]{40}", installed["commit"])
                   and guest.read(records / "state.json") == old,
@@ -31,9 +31,12 @@ def retry(baseline, pin, case):
                       records / "migration-active.json", records / "migration-kept.json",
                       records / "migration-held.json")),
                   "unfinished reversal")
-    # Programs and early Graph failures can precede the first data journal.
+    # Stopping spans the first store moves. Only a cut before Moving can
+    # legitimately lack a retired data journal from this release.
     journal = records / "rename-data.json"
-    early = reversed_job["phase"] in ("Programs", "Graph")
+    early = reversed_job["phase"] in ("Programs", "Parking") or (
+        reversed_job["phase"] == "Stopping" and case.startswith(
+            (f"{baseline}-forward-stopping-", f"{baseline}-early-outcome-")))
     if os.path.lexists(journal):
         data = guest.read(journal)
         # transaction::withdraw and retire::withdrawn both save Reversed.

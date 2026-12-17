@@ -100,7 +100,7 @@ def check(folder, baseline, pin, sequence, route, fault, disks, nonces):
 
 def review(baseline, pin, sequence, folders):
     expected = cases(baseline)
-    require(len(expected) == 65 and type(sequence) is int and sequence > 21525, "invalid plan")
+    require(len(expected) == 69 and type(sequence) is int and sequence > 21525, "invalid plan")
     disks, nonces, done = set(), set(), set()
     for folder in folders:
         found = False

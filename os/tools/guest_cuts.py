@@ -31,17 +31,24 @@ KEPT = "migration-kept.json"
 UNDONE = "migration-reversed.json"
 HELD = "migration-held.json"
 FILES = {ACTIVE, DATA, STATE, KEPT, UNDONE}
-FORWARD = ("programs", "graph", "moving", "verified", "pinned", "accounts", "settings",
+FORWARD = ("programs", "parking", "stopping", "moving", "verified", "pinned",
+           "graph", "accounts", "settings",
            "switch-owned", "committed", "switch-released", "new-state", "kept")
 RESTORE = ("restoring", "withdrawing", "old-state", "reversed", "retired", "outcome")
+
+
+def through(step):
+    return FORWARD[:FORWARD.index(step) + 1]
+
+
 # Prefixes end at the last durable write before abandoning the owned process.
 ROUTES = {
     "forward": ((), FORWARD),
-    "early": (FORWARD[:2], ("outcome",)),
-    "move": (FORWARD[:3], ("reversing", "reversed", "retired", "outcome")),
-    "abort": (FORWARD[:8], ("old-state", "reversing", "reversed", "retired", "outcome")),
-    "incomplete": (FORWARD[:8], ("old-state",)),
-    "committed": (FORWARD[:9], RESTORE),
+    "early": (through("stopping"), ("outcome",)),
+    "move": (through("moving"), ("reversing", "reversed", "retired", "outcome")),
+    "abort": (through("switch-owned"), ("old-state", "reversing", "reversed", "retired", "outcome")),
+    "incomplete": (through("switch-owned"), ("old-state",)),
+    "committed": (through("committed"), RESTORE),
     "back": (FORWARD, ("republished", "reacquired") + RESTORE),
 }
 
@@ -76,7 +83,7 @@ def classify(name, obj, pin, prior, target, back):
         require(entry.sha(obj["release"].encode()) == pin and obj["old"]["installed"] == prior,
                 "foreign job")
         phase = obj["phase"]
-        require(phase in ("Programs", "Graph", "Settings", "Switch"), "unknown job")
+        require(phase in ("Programs", "Parking", "Stopping", "Graph", "Settings", "Switch"), "unknown job")
         if name == UNDONE:
             return "outcome"
         if phase == "Switch":
@@ -274,7 +281,7 @@ def check_locations(root, data, route):
 
 def stop_at(proc, fd, steps, identity, back, route=None):
     remaining = list(steps)
-    waits_for_quiet = not back and "graph" in remaining
+    waits_for_quiet = not back and "parking" in remaining
     deadline = time.monotonic() + (SWITCH_SECONDS if waits_for_quiet else JOB_SECONDS)
     parents = set()
     while remaining:
