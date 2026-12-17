@@ -6,7 +6,8 @@ program Mirror shows after three tries, and that is what runs here. Each program
 way a learner does: watch the example first (it leaves its last messages kept, as a real room
 would), start the program, wait for its "Ready" line, then play the moment.
 It needs a free port and takes a few minutes, so it runs only with PAI_STARTERS=1 (set
-PAI_STARTERS=<room or moment> for one). The JavaScript runs need Node 22 or newer.
+PAI_STARTERS=<room or moment> for one, and PAI_STARTERS_SPEED to play faster than 2×). The JavaScript runs need
+Node 22 or newer.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ HERE = Path(__file__).resolve().parents[1]
 JS_KIT = HERE.parent / "js"
 WANTED = os.environ.get("PAI_STARTERS", "")
 # Spoken lines take real seconds, so a faster run would squeeze a reply out of its goal's window.
-SPEED = 2
+SPEED = float(os.environ.get("PAI_STARTERS_SPEED", 2))
 
 pytestmark = pytest.mark.skipif(not WANTED, reason="set PAI_STARTERS=1 to run every moment's starter code")
 

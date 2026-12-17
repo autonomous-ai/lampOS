@@ -197,6 +197,7 @@ test('a first-timer reads the card, watches the example, tries a program and see
     { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
   await expect(card.locator('.lead')).toHaveText('1 of 2 ✓');
   await expect(card.locator('.lead')).not.toHaveClass(/perfect/);
+  await expect(card.locator(':scope > .note')).toHaveText('');
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
@@ -374,4 +375,17 @@ test('keyboard focus stays in the player when the card rebuilds or hides', async
   await page.mouse.click(5, 300);
   await page.evaluate(g => window.fake.stage({ run: 2, playing: true, elapsed_s: 0, goals: g }), pending);
   await expect(player.getByRole('button', { name: 'Pause' })).not.toBeFocused();
+});
+
+test('a program run that misses at 4× suggests a slower speed', async ({ page }) => {
+  await fake(page);
+  const player = page.locator('#moments');
+  const card = player.locator('.card');
+  await player.getByRole('button', { name: /Moments/ }).click();
+  await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
+  await page.evaluate(g => window.fake.stage({ moment: 'build-light', run: 1, speed: 4, playing: true, duration_s: 45, example: false, goals: g }), pending);
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+    { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  await expect(card.locator(':scope > .note')).toHaveText(
+    'This ran at 4×, but your robot speaks and moves in real time. Try 1× or 2× before changing your program.');
 });

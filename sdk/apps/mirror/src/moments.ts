@@ -356,8 +356,11 @@ export function mountMoments(link: Link) {
         buttons.push(button('💡 Show me the answer', () => void copyStarter('answer')));
       }
       actions.replaceChildren(...buttons);
+      // Room time runs faster than speech and gestures: at 4× a right program can miss a tight window.
+      const fast = mode === 'program' && !all && (stage?.speed ?? 1) > 2;
       note.textContent = missing ? 'This run was not captured, so there is no clip of it.'
-        : mode === 'example' ? 'Now run your own program and try it.' : '';
+        : mode === 'example' ? 'Now run your own program and try it.'
+        : fast ? `This ran at ${stage!.speed}×, but your robot speaks and moves in real time. Try 1× or 2× before changing your program.` : '';
     } else {
       lead.classList.remove('perfect');
       lead.textContent = list.length ? 'Your robot should:' : '';
