@@ -145,6 +145,20 @@ test('tour, internal markers, model picking, examples and live program map', asy
     return count;
   });
   expect(fades).toBeLessThanOrEqual(5);
+  // A chip glows for news, not for the same state said again each second.
+  const glows = await map.evaluate(async node => {
+    const old = Element.prototype.animate;
+    const counts = new Map<Element, number>();
+    Element.prototype.animate = function (frames, options) {
+      if (this.classList.contains('learn-chip') && node.contains(this)) counts.set(this, (counts.get(this) ?? 0) + 1);
+      return old.call(this, frames, options);
+    };
+    await new Promise(resolve => setTimeout(resolve, 6000));
+    Element.prototype.animate = old;
+    return [...counts.values()];
+  });
+  // About once a second would be 4 or more in 6 s for most programs; news comes to a few at a time.
+  expect(glows.filter(n => n >= 4).length).toBeLessThanOrEqual(2);
   await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
   expect(await audio()).toBe(before);

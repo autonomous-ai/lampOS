@@ -49,7 +49,7 @@ From a terminal: `pai sim hear clap`, `pai sim people 1`, `pai sim air stuffy`.
 
 **How it works** is a live map of the robot's programs in three rows: what
 it **senses**, what it **thinks** about and what it **does**. A program glows
-when its news arrives, and each row says its newest news in plain words. Clap
+when its news changes, and each row says its newest news in plain words. Clap
 or bring someone in, then watch the map.
 
 Programs talk three ways:

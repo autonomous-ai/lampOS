@@ -18,8 +18,10 @@ A sensor card shows live readings for the declared topics listed in its
 the card or turning off its device stops those subscriptions.
 
 **How it works** is a live map in three rows, Senses, Thinks and Does. Each
-program glows when its news arrives, and each row shows its newest news in
-plain words. A robot's profile names the rows in `map`; without one, parts
+program glows when its news changes (a steady state said again each second
+does not glow, and one program glows at most every 2 s unless it was quiet),
+and each row shows its newest news in plain words, kept for 4 s before another
+topic replaces it. A robot's profile names the rows in `map`; without one, parts
 with readings sense, other parts do, and described programs in between think.
 Pictures and sound stay off the map. **Every program** below it lists all of
 them, with a search.

@@ -35,6 +35,8 @@ export function rows(programs: Map<string, Ports>, profile: Profile): Rows {
 // be quiet for its next message to count as an event that shows at once.
 const HOLD = 4000;
 const QUIET = 5000;
+// The shortest time between two glows of one program's chip.
+const GLOW = 2000;
 
 export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Ports>, profile: Profile, open: (name: string) => void) {
   const stops: (() => void)[] = [];
@@ -78,6 +80,8 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
   // Glow a program when its news arrives; news that changes slowly also shows in words under its row.
   const last = new Map<string, number>();
   const shown = new Map<HTMLElement, { topic: string; at: number }>();
+  const sent = new Map<string, string>();
+  const glowed = new Map<HTMLElement, number>();
   const started = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   for (const name of chips.keys()) {
@@ -88,7 +92,16 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
         const before = last.get(topic);
         last.set(topic, now);
         const chip = chips.get(name)!;
-        if (!reduced && !chip.getAnimations().length) chip.animate([{ boxShadow: '0 0 0 3px #ffbd65', borderColor: '#ffbd65' }, {}], 600);
+        // Glow for news, not for a steady state said again each second: a message that changed, at
+        // most once every GLOW per program, or at once after a quiet spell.
+        const state = JSON.stringify(message);
+        const changed = sent.get(topic) !== state;
+        sent.set(topic, state);
+        const event = before === undefined || now - before > QUIET;
+        if (!reduced && changed && (event || now - (glowed.get(chip) ?? -Infinity) > GLOW)) {
+          glowed.set(chip, now);
+          chip.animate([{ boxShadow: '0 0 0 3px #ffbd65', borderColor: '#ffbd65' }, {}], 600);
+        }
         // Kept topics replay their last message on subscribe; streams arrive several times a second.
         if (now - started < 1500 || (before !== undefined && now - before < 500)) return;
         const text = (profile.fields[topic] && reading(profile.fields[topic], message)) || profile.topics[topic];
@@ -100,7 +113,6 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
         // Several steady topics of a row arrive together each second; a row keeps its line for HOLD
         // so it can be read. A topic that was quiet for a while (a clap, someone arriving) shows at once.
         const current = shown.get(latest);
-        const event = before === undefined || now - before > QUIET;
         if (current && current.topic !== topic && now - current.at < HOLD && !event) return;
         latest.dataset.said = said;
         const tail = el('small', '');
