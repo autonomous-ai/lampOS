@@ -56,6 +56,8 @@ The catalogs also include `brain/events` and `tasks/engines`.
 - With `PAI_RELAY_KEY` set (exported, or in a `.env`), `pai sim` answers think fast and think slow through the relay and speaks what the simulated robot says (`PAI_SIM_SPEAKER=silent` turns speech off), and takes a question in its terminal, typed or spoken (`sounddevice` for the microphone). Without it, or with `--fast`, they give the stand-in answers.
 - `pai mirror` on `pai sim` has Camera, Mic and Speaker buttons: your webcam on `camera/jpeg`, and, with the relay key, talking and hearing in the browser.
 
+- A line is heard once: Mirror's page plays it when it can play sound, otherwise your computer does, and it is the same sound. Muting the speaker in Mirror mutes both, and `PAI_SIM_SPEAKER=silent` is silent with Mirror open too.
+
 ## 0.1.113rc4 · release candidate 4
 
 The bridge starts after setup by default. Discovery, setup and connection diagnostics
