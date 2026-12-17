@@ -636,13 +636,18 @@ function syncPanels() {
   for (const row of rows.values()) if (row.open) watch(row, open && !folded('topics'));
   fitPanels();
 }
+let previousFocus: HTMLElement | null = null;
 function setPanels(open: boolean) {
+  if (!open && document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
   panels.hidden = !open;
   inspect.setAttribute('aria-expanded', String(open));
   inspect.querySelector('span')!.textContent = open ? 'Hide all panes' : 'Show all panes';
   syncPanels();
   $('#panel-menu').hidePopover();
-  $('#menu').focus({ preventScroll: true });
+  const fallback = document.body.classList.contains('clean') ? '[data-device=speaker]' : '#menu';
+  const target = open && previousFocus?.checkVisibility({visibilityProperty:true}) ? previousFocus : $(fallback);
+  target.focus({ preventScroll: true });
+  if (open) previousFocus = null;
 }
 const replay = makeReplay(link, devices, camera, syncPanels);
 if (lamp) lamp.office.afterDraw = replay.frame;
@@ -672,7 +677,8 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)';
 });
 document.addEventListener('keydown', event => {
-  if (gallery.open) return;
+  if (gallery.open || event.defaultPrevented || event.isComposing || event.repeat) return;
+  if (event.key === 'Escape' && event.composedPath().includes(document.getElementById('learn-tour')!)) return;
   if (event.key === 'Escape' && document.fullscreenElement) { void document.exitFullscreen(); return; }
   if (event.key === 'Escape' && $('#panel-menu').matches(':popover-open')) return;
   if (event.key === 'Escape' && document.body.classList.contains('clean')) {
@@ -681,7 +687,7 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (event.key === 'Escape' && !panels.hidden) { setPanels(false); return; }
-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
+  if (event.ctrlKey || event.metaKey || event.altKey ||
       (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
   if (event.key.toLowerCase() === 'f') fullscreen.click();
   if (event.key.toLowerCase() === 't') {
