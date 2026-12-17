@@ -6919,3 +6919,58 @@ fn a_lamp_update_back_from_before_the_plan_writes_the_rest_and_the_round_says_so
         lamp.said
     );
 }
+
+/// Case 9 host control. A changed program forces a real switch in this
+/// fixture. Reissuing A as C must not make another C check replay the switch.
+#[test]
+fn repeating_the_signed_return_preserves_the_predecessor_and_skill_receipts() {
+    let skills = skills_with_checks("1", "");
+    let mut lamp = Lamp::new().with_skills(&skills, &[("dance", NEW_SKILL)]);
+    lamp.put_skill_file("dance/SKILL.md", "original");
+    lamp.record_as_installs(&[
+        ("dance/skill.toml", NEW_SKILL),
+        ("dance/SKILL.md", "original"),
+    ]);
+    for (sequence, voice, doc) in [
+        (2, "voice A", "original"),
+        (3, "voice B", "changed"),
+        (4, "voice A", "original"),
+    ] {
+        build_with_product_skills(
+            &mut lamp,
+            sequence,
+            voice,
+            &skills,
+            &bundle(&[("dance/skill.toml", NEW_SKILL), ("dance/SKILL.md", doc)]),
+        );
+        assert_eq!(lamp.round(), Outcome::Switched(sequence));
+        assert_eq!(lamp.state()["installed"]["sequence"], sequence);
+        if sequence > 2 {
+            assert_eq!(lamp.state()["previous"]["sequence"], sequence - 1);
+        }
+        assert_eq!(lamp.skill_file("dance/SKILL.md").as_deref(), Some(doc));
+        assert_eq!(
+            lamp.state()["settings"]["/var/lib/pai/skills/dance/SKILL.md"],
+            sha(doc)
+        );
+    }
+    let mut before = lamp.files();
+    let calls = lamp.calls();
+    lamp.phases.clear();
+    lamp.targets.clear();
+    assert_eq!(lamp.round(), Outcome::UpToDate(4));
+    assert_eq!(lamp.phases, ["checking"]);
+    assert!(lamp.targets.is_empty());
+    assert_eq!(lamp.calls(), calls);
+    let mut after = lamp.files();
+    // The audit trail must record the check. Compare every other file byte for byte.
+    let log = "var/lib/lampos-update/log.jsonl";
+    let initial = before.remove(log).unwrap();
+    let final_log = after.remove(log).unwrap();
+    let event: serde_json::Value =
+        serde_json::from_slice(final_log.strip_prefix(initial.as_slice()).unwrap()).unwrap();
+    assert_eq!(event["event"], "up-to-date", "{event}");
+    for path in before.keys().chain(after.keys()) {
+        assert!(before.get(path) == after.get(path), "changed {path}");
+    }
+}
