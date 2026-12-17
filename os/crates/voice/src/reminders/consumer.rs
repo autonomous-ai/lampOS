@@ -633,12 +633,15 @@ impl<P: Persistence> Consumer<P> {
                 self.retire(token.clone(), proof, heard_some, light_cut);
             }
             ToWorker::Abandon {
-                no_audio, stopped, ..
+                no_audio,
+                stopped,
+                quiet,
+                ..
             } => {
                 for joined in joined {
-                    self.abandoned(joined.token, no_audio, stopped);
+                    self.abandoned(joined.token, no_audio, stopped, quiet);
                 }
-                self.abandoned(token.clone(), no_audio, stopped);
+                self.abandoned(token.clone(), no_audio, stopped, quiet);
             }
             ToWorker::RungOffline { .. } => {
                 for joined in joined {
@@ -762,8 +765,22 @@ impl<P: Persistence> Consumer<P> {
         );
         self.retry.insert(token.key.clone(), (token, proof));
     }
-    fn abandoned(&mut self, token: PreparedToken, no_audio: bool, stopped: bool) {
+    fn abandoned(&mut self, token: PreparedToken, no_audio: bool, stopped: bool, quiet: bool) {
         self.prune_abandoned();
+        // The model chose a later moment (#10683): offered again, uncounted.
+        if quiet && no_audio {
+            let proof = QualifiedRetirement {
+                correlation: token.correlation.clone(),
+                retired_by_session: self.session.clone(),
+                basis: RetirementBasis::Abandoned {},
+            };
+            self.journal.item(
+                &token.key,
+                "not said: the model chose a later moment, to be offered again",
+            );
+            self.retry.insert(token.key.clone(), (token, proof));
+            return;
+        }
         // Stopped by the person over its ring: heard, and not rung again.
         if stopped && !no_audio {
             self.abandoned.insert(token.key.clone());

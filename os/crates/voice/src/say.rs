@@ -428,6 +428,22 @@ pub fn moment_turn(note: &str) -> String {
     )
 }
 
+/// The turn for a due reminder (#10683), as the second route frames it,
+/// where [`STAY_QUIET`] is offered: the model picks its moment from the
+/// conversation and what it knows of the room now (`world_told`'s line in
+/// the same request). Left unsaid, the reminder is kept, and the voice
+/// offers it again once the talk has paused or who is at the lamp changed
+/// (`reminders::ChosenQuiet`).
+pub fn reminder_moment_turn(note: &str) -> String {
+    format!(
+        "A reminder the person asked for is due. Decide from the conversation and what you know \
+         of the room now whether this is the moment to say it. If it is, say it as the note below \
+         asks. If it is not (people are talking to each other, or nobody is here to hear it), \
+         call {STAY_QUIET} and say nothing at all: the reminder is kept, and you are asked again \
+         once the talk pauses or someone comes to the lamp.\n\n{note}"
+    )
+}
+
 /// [`STAY_QUIET`]'s declaration, offered only on a moment's turn.
 pub fn stay_quiet_tool() -> pai_gemini::Tool {
     pai_gemini::Tool {

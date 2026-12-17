@@ -499,6 +499,7 @@ fn only_a_ring_cut_by_a_line_waits_for_its_stop() {
                 token: token.clone(),
                 no_audio: true,
                 stopped: false,
+                quiet: false,
             },
             false,
         ),
@@ -507,6 +508,7 @@ fn only_a_ring_cut_by_a_line_waits_for_its_stop() {
                 token: token.clone(),
                 no_audio: false,
                 stopped: true,
+                quiet: false,
             },
             false,
         ),
@@ -765,6 +767,7 @@ fn parent_poll_cost() {
                 token: offered.token,
                 no_audio: false,
                 stopped: false,
+                quiet: false,
             };
             let mut full = false;
             for _ in 0..1024 {
@@ -948,4 +951,62 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     // No folder: nothing to clear, and no error.
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
+}
+
+/// #10683: the model's `stay_quiet` on a reminder's turn, none of it
+/// played, is dropped as a quiet abandon (offered again, uncounted); with
+/// audio out it is the plain abandon it was.
+#[test]
+fn a_reminder_the_model_stayed_quiet_on_is_abandoned_as_quiet() {
+    for audio in [false, true] {
+        let (turn, privacy) = owner(1);
+        let (mut receipt, probe) = receipt_for_test(turn, privacy, 7);
+        assert_eq!(receipt.key().id, 1);
+        if audio {
+            receipt.audio();
+        }
+        receipt.stayed_quiet();
+        drop(receipt);
+        assert!(
+            matches!(
+                probe.settlement(),
+                Some(ToWorker::Abandon { no_audio, quiet, .. }) if no_audio != audio && quiet != audio
+            ),
+            "{:?}",
+            probe.settlement()
+        );
+    }
+}
+
+/// #10683: a reminder the model stayed quiet on is not offered to it again
+/// until the talk pauses after a new line, or who is at the lamp changes;
+/// another item is never held by it.
+#[test]
+fn a_reminder_left_for_later_waits_for_the_talk_to_pause_or_someone_to_come() {
+    use super::{ChosenQuiet, TALK_PAUSE_US};
+    let due = offer();
+    let now = 1_000_000_000;
+    let heard = Some(now - 1_000_000);
+    // Nothing chosen: it may begin.
+    let mut quiet = ChosenQuiet::default();
+    assert!(quiet.may_begin(&due, heard, true, now));
+    // Chosen with someone here: held while nothing changes, however long.
+    quiet.chose(due.token.key.clone(), heard);
+    assert!(!quiet.may_begin(&due, heard, true, now));
+    assert!(!quiet.may_begin(&due, heard, true, now + 10 * TALK_PAUSE_US));
+    // A new line: still held while the talk goes on...
+    let line = Some(now + 5_000_000);
+    assert!(!quiet.may_begin(&due, line, true, now + 6_000_000));
+    // ...offered again once it has paused.
+    assert!(quiet.may_begin(&due, line, true, now + 5_000_000 + TALK_PAUSE_US));
+    // An empty room: held until someone comes.
+    quiet.chose(due.token.key.clone(), None);
+    assert!(!quiet.may_begin(&due, None, false, now));
+    assert!(!quiet.may_begin(&due, None, false, now + 10 * TALK_PAUSE_US));
+    assert!(quiet.may_begin(&due, None, true, now + 10 * TALK_PAUSE_US));
+    // Another item is not held by it.
+    quiet.chose(due.token.key.clone(), None);
+    let mut other = offer();
+    other.token.key.id = 4;
+    assert!(quiet.may_begin(&other, None, false, now));
 }

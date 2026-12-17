@@ -1812,6 +1812,28 @@ new one is not behind it when it comes due. Only an item set without
 speaking (from an app, or an agent's `schedule` call) can wait behind an
 overdue one while nobody is seen or heard (Nine and the reviewer on #1103).
 
+**The model picks the moment (#10683).** On the second route a due
+reminder's turn is a moment, as a skill's own note is
+(`say::reminder_moment_turn`): the model reads the conversation and what it
+knows of the room now (`world_told`'s line in the same request: who is in
+view, whether people talk to each other or to it) and either says the
+reminder or calls `stay_quiet`, which only that turn and a moment's are
+offered. With none of its words out the turn ends unsaid: the skill's say is
+answered `unsaid` (`the brain chose to stay quiet`), and the attempt is
+dropped as a quiet abandon (`Abandon { quiet: true }`), which the consumer
+offers again after its pace and never counts toward a hold
+(`not said: the model chose a later moment, to be offered again`). The voice
+then does not ask the model about that item again until something it chose
+on has changed (`reminders::ChosenQuiet`): a person's line heard since and
+then the talk's pause (`TALK_PAUSE_US`, 20 s), or someone come to or gone
+from the lamp (`eyes/near`). No new timer: an empty room keeps it until
+someone comes. The journal says
+`pai-voice: the model chose to stay quiet on the reminder due: it is kept for when the talk pauses or someone comes or goes`
+and, when it is offered again,
+`pai-voice: the reminder the model stayed quiet on is offered to it again: the talk paused`
+(or `who is at the lamp changed`). The agent route and the Live route say
+reminders as before.
+
 **Due while the microphones are off (#1545).** A muted lamp opens no
 session (`service_waiting_for_privacy`), so a reminder that comes due while
 the privacy switch is closed, or the lamp is muted or asleep, is not said
