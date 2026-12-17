@@ -114,6 +114,12 @@ test('on a phone, tapping the name opens Customize without raising the keyboard'
   await page.locator('#lamp-name').tap();
   await expect(page.locator('#display-name')).toBeVisible();
   await expect(page.locator('#display-name')).not.toBeFocused();
+  // Make your own, tapped, shows the maker without the keyboard over it.
+  await page.getByRole('button', { name: /^Pattern/ }).tap();
+  await page.locator('#customize-body').getByRole('button', { name: 'Make your own', exact: true }).tap();
+  const name = page.locator('#customize-body form input[name=name]');
+  await expect(name).toBeVisible();
+  await expect(name).not.toBeFocused();
   await phone.close();
 });
 

@@ -305,7 +305,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
   let before = choice.skin;
   let editing: string | undefined;
   const fallback = ['#1d2b4f', '#f3d98b', '#b3122a', '#9caf88', '#eeece6'];
-  tools.make.onclick = () => {
+  tools.make.onclick = event => {
     const from = skins().find(s => s.id === choice.skin && s.pattern !== 'photo');
     const own = from && mine.includes(from);
     editing = own ? from.id : undefined;
@@ -324,7 +324,9 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     field('metal').value = String(Math.round(100 * draft.metalness));
     form.hidden = false;
     tools.make.parentElement!.hidden = true;
-    field('name').focus();
+    // A finger tap leaves the name alone: the phone's keyboard would cover the maker.
+    if ((event as PointerEvent).pointerType !== 'touch') field('name').focus();
+    else form.scrollIntoView({ block: 'nearest' });
     preview();
   };
   function preview() {
