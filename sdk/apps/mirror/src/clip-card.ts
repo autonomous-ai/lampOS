@@ -3,6 +3,8 @@
 import type { Cue } from './clip-pick.ts';
 
 export const WIDTH = 1280, HEIGHT = 720;
+// Robot lines warm, people's lines blue (as in the Sound pane), the story white.
+const CUE_COLOURS = { robot: '#ffe7bf', person: '#d4efff', story: '#f6f7fb' } as const;
 export type Card = { name: string; skin?: string; title?: string; met?: number; total?: number; room?: string };
 
 const ease = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
@@ -84,7 +86,7 @@ function caption(ctx: CanvasRenderingContext2D, cue: Cue) {
   const width = Math.min(960, ctx.measureText(cue.text).width + 48);
   ctx.fillStyle = '#111820d0';
   ctx.beginPath(); ctx.roundRect((WIDTH - width) / 2, 584, width, 62, 18); ctx.fill();
-  ctx.fillStyle = cue.who === 'robot' ? '#ffe7bf' : '#d4efff';
+  ctx.fillStyle = CUE_COLOURS[cue.who];
   ctx.fillText(cue.text, WIDTH / 2, 616, width - 40);
   ctx.restore();
 }
@@ -152,7 +154,7 @@ function tall(ctx: CanvasRenderingContext2D, source: CanvasImageSource, card: Ca
   }
   if (cue) {
     ctx.font = '500 36px system-ui, sans-serif';
-    ctx.fillStyle = cue.who === 'robot' ? '#ffe7bf' : '#d4efff';
+    ctx.fillStyle = CUE_COLOURS[cue.who];
     lines(ctx, cue.text, TALL_W - 100, 3).forEach((line, i) => ctx.fillText(line, TALL_W / 2, PICTURE_Y + PICTURE_H + 90 + i * 50));
   }
   // The small mark, centred near the foot.

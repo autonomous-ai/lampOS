@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cueAt, MIN_US, runSpan, trim, type Run } from '../../src/clip-pick.ts';
+import { addCue, cueAt, MIN_US, runSpan, trim, type Cue, type Run } from '../../src/clip-pick.ts';
 import { cardAlpha, score } from '../../src/clip-card.ts';
 
 const span = { start: 0, end: 60_000_000 };
@@ -46,4 +46,17 @@ test('the title card opens the clip, leaves, and returns for the result on longe
   assert.equal(score({ name: 'Lumi', met: 3, total: 3 }), '✓ 3/3');
   assert.equal(score({ name: 'Lumi', met: 2, total: 3 }), '2/3');
   assert.equal(score({ name: 'Lumi' }), '');
+});
+
+test("a heard line the story already shows is not captioned twice", () => {
+  const cues: Cue[] = [];
+  assert.equal(addCue(cues, { t: 1_000_000, text: 'The build passed', who: 'story' }), true);
+  assert.equal(addCue(cues, { t: 2_000_000, text: 'You: Yes!', who: 'person' }), true);
+  assert.equal(addCue(cues, { t: 2_100_000, text: 'Yes!', who: 'person' }), false);
+  assert.equal(cues.length, 2);
+  // The ears' report right after the stage's own line is the same words.
+  const stage: Cue[] = [{ t: 0, text: 'You: Yes!', who: 'story' }];
+  assert.equal(addCue(stage, { t: 100_000, text: 'Yes!', who: 'person' }), false);
+  assert.equal(addCue(stage, { t: 3_000_000, text: 'Yes!', who: 'person' }), true);
+  assert.equal(stage.length, 2);
 });

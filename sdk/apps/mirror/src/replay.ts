@@ -6,9 +6,9 @@ import { FPS, ReplayClock } from './replay-clock.ts';
 import { Mix, RATE, ReplayBuffer } from './replay-buffer.ts';
 import { setReplaySink, type Source } from './replay-audio.ts';
 import { HEIGHT, WIDTH } from './clip-card.ts';
-import type { Cue, Run, Span } from './clip-pick.ts';
+import { addCue, type Cue, type Run, type Span } from './clip-pick.ts';
 import type { Snapshot } from './clip-render.ts';
-import { checklist, score, type Rule, type Status } from './moment-text.ts';
+import { checklist, momentCaption, score, spokenWords, type Rule, type Status } from './moment-text.ts';
 import type { Link } from './link.ts';
 
 // Level 3.1 carries 720p at 30 fps, level 4.0 at 60.
@@ -22,7 +22,7 @@ export const RECORD_US = 60_000_000;
 // Keep capturing briefly after a moment ends, so its clip holds the reaction.
 const TAIL_US = 1_500_000;
 type Stage = { scene?: string; moment?: string | null; run?: number; playing?: boolean; elapsed_s?: number; speed?: number;
-  duration_s?: number; goals?: { say: string; status: Status }[] };
+  duration_s?: number; caption?: string; goals?: { say: string; status: Status }[] };
 type Moment = { name: string; title?: string; lasts?: number; goals?: Rule[] };
 
 export type Devices = Record<'camera' | Source,boolean>;
@@ -44,7 +44,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let video: VideoEncoder | undefined, audio: AudioEncoder | undefined;
   let videoMeta: EncodedVideoChunkMetadata | undefined, audioMeta: EncodedAudioChunkMetadata | undefined;
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
-  let cues: Cue[] = [];
+  let cues: Cue[] = [], story = '';
   let ready = false, aac = false, sixty = false, failed = '';
   // The room's smoothed draw interval, measured even while nothing records.
   let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
@@ -85,6 +85,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     video = audio = videoMeta = audioMeta = undefined;
     ring.clear();
     cues = [];
+    story = '';
     pace = new ReplayClock();
     key = -Infinity;
     queueMicrotask(changed);
@@ -190,7 +191,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     for (const [topic,who] of [['voice/said','robot'],['voice/heard','person']] as const) {
       stops.push(link.subscribe(topic, msg => {
         const text = (msg as {text?:string})?.text;
-        if (typeof text === 'string' && text.trim()) cues.push({t:now(),text:text.trim(),who});
+        if (typeof text === 'string' && text.trim()) addCue(cues, {t:now(),text:text.trim(),who});
       }));
     }
     queueMicrotask(changed);
@@ -271,6 +272,12 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   function follow(stage: Stage) {
     if (!stage || typeof stage !== 'object') return;
     const t = now();
+    // The moment's story, filtered as the player shows it, goes into the clip's captions.
+    if (video && typeof stage.caption === 'string' && stage.caption !== story) {
+      story = stage.caption;
+      const line = momentCaption(story);
+      if (line) addCue(cues, {t, text: line, who: spokenWords(story) ? 'person' : 'story'});
+    }
     const id = stage.moment ? [stage.scene,stage.moment,stage.run].join('/') : '';
     if (current?.id === id) goals(current, stage);
     if (current && current.end === undefined && (current.id !== id || !stage.playing)) {

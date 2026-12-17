@@ -46,6 +46,8 @@ card's own 🎬 button offers the clip instead, by a cancelable `mirror:clip`
 window event. While it holds a run's clip, the recorder sets `data-run-clip="ready"`
 on `<body>` and fires `mirror:clip-ready` on window, so the card can show that
 button. The simulator's colour-bar test card is left out of clips.
+A moment's story from `sim/stage` ("The build failed: 3 tests") is captioned in white,
+filtered as the player shows it, and a heard line it already shows is not repeated.
 
 Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
 720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on

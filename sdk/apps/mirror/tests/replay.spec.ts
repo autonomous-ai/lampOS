@@ -167,9 +167,11 @@ test("a moment's run is captured while it plays and offered at its end", async (
   await page.evaluate(async () => {
     const link = window.mirror!.link;
     link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    // The story the player shows: a clock jump is not story and is left out.
+    const story = ['You lean in.', 'Clock x30', 'The build failed: 3 tests', 'You say: Yes!', 'The build passed'];
     const stage = (elapsed: number, playing: boolean, met: number) => link.publish('sim/stage', {
       scene:'home-office-morning', moment:'focus-timer', run:3, step:1, playing, paused:false, speed:1,
-      elapsed_s:elapsed, duration_s:4, caption:'', people:[],
+      elapsed_s:elapsed, duration_s:4, caption:story[elapsed] ?? '', people:[],
       goals:[0,1,2].map(i => ({say:'Goal '+i, status: i < met ? 'met' : 'pending'})),
     });
     for (let i = 0; i <= 4; i++) { stage(i, true, Math.min(2, i)); await new Promise(r => setTimeout(r, 1000)); }
@@ -185,6 +187,26 @@ test("a moment's run is captured while it plays and offered at its end", async (
   const panel = page.locator('#clip-panel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.clip-pick')).toHaveText('Focus timer · ✓ 3/3');
+  // The moment's story is burned into the clip as white captions.
+  const captioned = await panel.evaluate(async (dialog: HTMLDialogElement) => {
+    const video = dialog.querySelector('video')!;
+    const overlay = dialog.querySelector<HTMLCanvasElement>('.clip-screen canvas')!;
+    video.pause();
+    // The fake bridge's own chatter can replace a story line, so look across the run.
+    let most = 0;
+    for (let at = .2; at < 5; at += .4) {
+      video.currentTime = at;
+      await new Promise(resolve => { video.onseeked = resolve; });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      // Story lines are near white; robot lines are warm and people's lines blue.
+      const band = overlay.getContext('2d')!.getImageData(160, 586, 960, 58).data;
+      let white = 0;
+      for (let k = 0; k < band.length; k += 4) if (band[k] > 236 && band[k+1] > 236 && band[k+2] > 236 && band[k+3] > 200) white++;
+      most = Math.max(most, white);
+    }
+    return most;
+  });
+  expect(captioned).toBeGreaterThan(40);
   const saved = page.waitForEvent('download');
   await panel.getByRole('button', {name:'Save'}).click();
   expect((await saved).suggestedFilename()).toBe('lamp-focus-timer.mp4');

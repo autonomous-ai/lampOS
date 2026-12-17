@@ -3,8 +3,9 @@
 export type Span = { start: number; end: number };
 /** One moment run seen on sim/stage: from its first playing update to its last. */
 export type Run = { id: string; title: string; start: number; end?: number; met: number; total: number };
-/** A caption line as it stood at time t. Later lines replace it. */
-export type Cue = { t: number; text: string; who: 'robot' | 'person' };
+/** A caption line as it stood at time t. Later lines replace it. A story line is the
+    moment's own narration from the simulator's stage ("The build failed: 3 tests"). */
+export type Cue = { t: number; text: string; who: 'robot' | 'person' | 'story' };
 
 export const MIN_US = 1_000_000;
 const LEAD_US = 500_000, TAIL_US = 1_500_000;
@@ -20,6 +21,15 @@ export function trim(span: Span, selected: Span, edge: 'start' | 'end', to: numb
   const shortest = Math.min(MIN_US, span.end - span.start);
   if (edge === 'start') return { start: Math.max(span.start, Math.min(to, selected.end - shortest)), end: selected.end };
   return { start: selected.start, end: Math.min(span.end, Math.max(to, selected.start + shortest)) };
+}
+
+/** Add a caption unless it repeats what is already showing: the stage says
+    "You: Yes!" a moment before the robot's ears report "Yes!". */
+export function addCue(cues: Cue[], cue: Cue) {
+  const last = cues.at(-1);
+  if (last && cue.who !== 'story' && cue.t - last.t < 2_500_000 && last.text.includes(cue.text)) return false;
+  cues.push(cue);
+  return true;
 }
 
 /** The caption showing at time t: the newest line, for a few seconds after it last changed. */
