@@ -9,44 +9,48 @@ Try a 25-minute focus round in less than a minute.
    Open `pai mirror`, click the room name at the top
    and choose **Home office · Morning**.
 
-2. **Pick a moment.** Open **Moments** and choose **Focus timer**. Watch once
-   at **1×**. Someone sits down, asks for a focus round, takes a break and
-   comes back. The room supplies the spoken request.
+2. **Pick a moment.** Open **▶ Moments** at the bottom and choose
+   **Focus timer**. Its card tells the story in one line and lists what
+   your robot should do: keep a steady white light while you focus, tell
+   you when it's time for a break, and welcome you back. Nothing plays yet.
 
-3. **Write your program.** Save this as `focus.py`. The lamp listens for the
-   request, keeps its ring white while the person works and nods when they
-   return. `pai.sleep` follows the room clock, which speeds up during the round.
+3. **Watch the example.** Press **▶ Watch the example**. The built-in skill
+   plays the moment and the checklist ticks ✓ as it goes. The room speeds
+   up during the round; the clock beside the timeline shows room time.
+
+4. **Try your program.** Press **</> Starter code**. Mirror shows a short
+   program and copies it. Save it as `focus_timer.py` and run
+   `python focus_timer.py` in the simulator's terminal. When it prints
+   **Ready for Focus timer**, press **▶ Try my program**.
 
    ```python
    import pai
 
-   with pai.connect() as lamp:
-       with lamp.listen("voice/heard") as speech:
+   with pai.connect():
+       print("Ready for Focus timer", flush=True)
+       with pai.listen("voice/heard") as speech:
            for line in speech:
                if line["finished"] and "focus round" in line["text"]:
                    break
-
-       with lamp.light("white", 3):
-           pai.sleep(25 * 60)
-       lamp.say("Time for a break.")
-
-       with lamp.listen("room/activity") as activity:
+       with pai.light("white", 3):          # a steady light while they work
+           pai.sleep(25 * 60)                # room seconds: the room speeds up
+       pai.say("Time for a break.")         # or a gesture
+       with pai.listen("room/activity") as activity:
            for change in activity:
                if change["state"] == "away":
                    break
            for change in activity:
                if change["state"] == "at_desk":
-                   lamp.gesture("nod")
+                   pai.gesture("nod")         # welcome them back
                    break
    ```
 
-4. **Watch the goals tick.** Run `python focus.py` in the simulator’s terminal,
-   then click **Restart** in Mirror. Look for **Show white**, **Stay quiet**,
-   **Signal a break** and **Move**. The nod when the person returns earns
-   that last tick at the end. Run the program again before each replay.
+   `pai.sleep` follows the room clock. Change a colour, a line or a
+   gesture and try again: run the program before each try.
 
-5. **Save or share.** At the end, choose **Download** to save the last 30 seconds
-   as an MP4, or **Share** to download a clip and open an X draft. Each click
-   captures a fresh clip. Review the file and attach it yourself before posting.
-   To fit the whole round in one clip, run the program again and select **2×**
-   to restart the moment. Save as soon as it ends.
+5. **Read the result and share it.** At the end a card shows your score,
+   for example **2 of 3 ✓**, with one hint for each miss naming the topic
+   to publish or call. Press **↺ Try again**, or **🎬 Clip** to save the
+   run as a video you can share.
+
+Next, [make your own moment](make-a-moment.md).

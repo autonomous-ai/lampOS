@@ -1,15 +1,24 @@
 # Learn
 
-Open **Learn** from the pane menu and click the robot, a dot or a part name.
-The dot positions follow the model and approximate where internal parts sit.
-Fold or close Learn to return clicks to Customize. **Tour** replays the five
+**Learn** opens by default at the top of the left column. Click the robot,
+an amber ring marker or a part name. A part under the pointer gets a soft
+amber tint and the pointer becomes a hand; a chosen part glows and carries an
+amber outline while its card is open. The markers follow the model and
+approximate where internal parts sit. Fold Learn, or turn it off in ☰, to
+return clicks to Customize. Panes have no close button: ☰ is the only place
+to turn one off or back on. **Tour** replays the five
 steps. The first visit is remembered when browser storage is available.
 
 **Try** sends the indicated command to the connected robot or waits for one
 message. For the examples, point the installed PhysicalAI SDK at that same
 robot with `ROBOT`. Use an ES module for JavaScript.
 
-**How it works** groups the bridge declarations by name prefix. The bridge
+A sensor card shows live readings for the declared topics listed in its
+`readings` array. The profile's `fields` entries label each value. Closing
+the card or turning off its device stops those subscriptions.
+
+**How it works** lets you search by program, topic, service or action.
+It groups the bridge declarations by name prefix. The bridge
 doesn't report its subscriber graph. Connections to other programs are
 examples from the profile, with Mirror as the default destination. A pulse
 means Mirror received a message. The map shares existing subscriptions and
@@ -21,7 +30,9 @@ programs, a scene node and an example topic, service or action. The action
 list comes from `actions/tools`. Only declared examples can run. Offsets in
 screen pixels place internal markers around the projected node.
 
-On the kit simulator, the microphones can simulate a clap, the camera an
-arrival or departure, and the air sensors stuffy or fresh air. These use
+On the kit simulator, the Parts view starts with **Try in the simulator**:
+a clap, someone arriving or leaving, and stuffy or fresh air, one click each.
+The same buttons sit on the Microphones, Camera and Air sensors cards, beside
+the live reading they change. These use
 the same `sim/sense` service as `pai sim`. The shared device switches also
 control whether Learn can run camera, microphone and speaker examples.

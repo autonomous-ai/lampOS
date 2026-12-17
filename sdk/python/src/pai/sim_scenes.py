@@ -235,24 +235,23 @@ class Player:
         takes = s.get("takes", 1)
         self.step += 1
         verbs = {
-            "sit": "sits down",
-            "stand": "stands up",
-            "look": "looks up",
-            "type": "types",
-            "lean": "leans in",
-            "leave": "leaves",
-            "stretch": "stretches",
-            "push": "pushes",
-            "pat": "pats the lamp",
-            "wave": "waves",
-            "drink": "drinks",
-            "nod": "nods",
-            "clap": "claps",
-            "knock": "knocks",
-            "laugh": "laughs",
-            "yawn": "yawns",
+            "sit": "sit down",
+            "stand": "stand up",
+            "look": "look up",
+            "lean": "lean in",
+            "pat": "pat the lamp",
         }
-        line = (p.get("name", who) + " " if p else "") + verbs.get(op, op)
+        name = p.get("name", who) if p else ""
+        # The visitor named "You" is addressed in the second person: "You sit down", "Sam sits down".
+        you = name == "You"
+
+        def verb(phrase):
+            first, _, rest = phrase.partition(" ")
+            if not you:
+                first += "es" if first.endswith(("ch", "sh")) else "s"
+            return " ".join(x for x in (first, rest) if x)
+
+        line = (name + " " if p else "") + (verb(verbs.get(op, op)) if p else op)
         if op == "if":
             branch = "then" if matches(self.bridge.kept.get(s["topic"]), s["is"]) else "else"
             for item in s[branch]:
@@ -281,7 +280,7 @@ class Player:
             )
             p.pop("look", None)
             self.schedule(self.t + takes, "arrive", (who, p["move"], s["to"]))
-            line += "s to " + {"across": "the desk", "chair": "the chair", "away": "the exit"}.get(
+            line = name + " " + verb("walk") + " to " + {"across": "the desk", "chair": "the chair", "away": "the exit"}.get(
                 s["to"], s["to"]
             )
         elif op == "leave":
@@ -294,7 +293,7 @@ class Player:
             self.request += 1
             request = self.request
             p["request"] = request
-            line += "s: " + s["text"]
+            line = name + " " + verb("say") + ": " + s["text"]
             if distance(p) <= 3:
                 name = s["text"].lower().startswith(("hey lamp", "lamp"))
                 if name:
