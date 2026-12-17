@@ -132,6 +132,14 @@ fn verified(root: &Path, j: &Journal, old: &str, new: &str) -> Result<bool, Stri
     Ok(true)
 }
 
+// A failed first scratch allocation can send undo straight to isolation.
+// The reserve has now been released and both generations are fenced. Retry
+// only the path conversion, never ordinary withdrawal or a pinned return.
+fn restore_settings(root: &Path) -> Result<(), String> {
+    let journal = journal_path(root);
+    crate::migration::setting_paths::apply(root, journal.parent().ok_or(BAD)?, false)
+}
+
 fn restored_profile(
     root: &Path,
     item: &Item,
@@ -152,6 +160,9 @@ fn restored_profile(
 pub(in crate::migration) fn held_stores(root: &Path, sequence: u64) -> Result<Vec<String>, String> {
     let mut j = pinned(root, sequence)?;
     if j.version == 2 {
+        if j.phase == Phase::Committed {
+            restore_settings(root)?;
+        }
         // Atomic path translation replaces the profile inode. An unrelated
         // store fault can prevent the normal live inventory. Only re-pin a
         // sole, restored profile with the original keyed seal, before even
@@ -230,6 +241,50 @@ mod tests {
         assert_eq!(restored_profile(&root, &item, &secret).unwrap(), None);
     }
     use super::*;
+
+    #[test]
+    fn held_retries_settings_after_unavailable_scratch_before_first_rename() {
+        use crate::migration::setting_paths;
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, root) = super::super::tests::image();
+        let old = root.join("etc/lampOS");
+        let new = root.join("etc/pai");
+        fs::create_dir_all(old.join("voice")).unwrap();
+        fs::create_dir_all(&new).unwrap();
+        let profile = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        fs::write(old.join("robot.toml"), profile).unwrap();
+        fs::write(
+            old.join("ROBOT.md"),
+            include_str!("../../../../deploy/robots/lamp/ROBOT.md"),
+        )
+        .unwrap();
+        let config = r#"{"credential_file":"/etc/lampOS/voice/credential"}"#;
+        let provider = old.join("voice/provider.json");
+        fs::write(&provider, config).unwrap();
+        fs::set_permissions(&provider, fs::Permissions::from_mode(0o600)).unwrap();
+        let _pin = File::open(old.join("robot.toml")).unwrap();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        let records = root.join("var/lib/lampos-update");
+        setting_paths::apply(&root, &records, true).unwrap();
+        let scratch = records.join(".migration-setting.tmp");
+        // Refuse the first replacement without exhausting the host volume.
+        fs::create_dir(&scratch).unwrap();
+        assert!(setting_paths::apply(&root, &records, false).is_err());
+        fs::remove_dir(&scratch).unwrap();
+        assert_ne!(fs::read_to_string(new.join("robot.toml")).unwrap(), profile);
+        assert_ne!(
+            fs::read_to_string(new.join("voice/provider.json")).unwrap(),
+            config
+        );
+        for _ in 0..2 {
+            assert!(held_stores(&root, 17).unwrap().is_empty());
+            assert_eq!(fs::read_to_string(old.join("robot.toml")).unwrap(), profile);
+            assert_eq!(fs::read_to_string(&provider).unwrap(), config);
+        }
+    }
+
     fn committed() -> (tempfile::TempDir, PathBuf) {
         let (dir, root) = super::super::tests::image();
         prepare_copy(&root, 17, 0).unwrap();
