@@ -503,6 +503,30 @@ pub fn migrate(
     }
 }
 
+// Only a fresh optional return enters here, under the updater lock. Refuse
+// changed choices before allocating space or handing off to the guard.
+fn begin_return(
+    root: &std::path::Path,
+    records: &Records,
+    baseline: &host::Baseline,
+    sequence: u64,
+) -> Result<(), String> {
+    baseline.check_return_controls(root)?;
+    transaction::completed(root, sequence, true)?;
+    // An optional reversal must not stop a serving product if staging
+    // cannot fit. Capacity is checked again after the writer fence.
+    super::reserve::prepare(root, records.folder())?;
+    if let Err(why) = transaction::preflight_reverse(root, sequence)
+        .and_then(|()| transaction::publish(&record(records, KEPT), &record(records, ACTIVE)))
+    {
+        if super::absent(&record(records, ACTIVE)) {
+            super::reserve::release(records.folder())?;
+        }
+        return Err(why);
+    }
+    Ok(())
+}
+
 /// Offline reversal uses the original signed bytes even after the grant
 /// expires. A later ordinary update forbids rewind. Undo inventories live stores.
 pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<(), String> {
@@ -538,18 +562,7 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
         return Err("another build is installed".into());
     }
     if !pending {
-        transaction::completed(&config.root, build.sequence, true)?;
-        // An optional reversal must not stop a serving product if staging
-        // cannot fit. Capacity is checked again after the writer fence.
-        super::reserve::prepare(&config.root, records.folder())?;
-        if let Err(why) = transaction::preflight_reverse(&config.root, build.sequence)
-            .and_then(|()| transaction::publish(&kept, &active))
-        {
-            if super::absent(&active) {
-                super::reserve::release(records.folder())?;
-            }
-            return Err(why);
-        }
+        begin_return(&config.root, &records, &job.baseline, build.sequence)?;
     }
     // A manually requested undo can start after normal maintenance resumed.
     // Re-enter the guarded daemon before touching either generation.
@@ -613,6 +626,81 @@ fn under_abandoned_lock<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn optional_return_refuses_changed_controls_before_activation() {
+        use std::os::unix::fs::MetadataExt;
+        for (kit, agent) in [(true, true), (true, false), (false, false)] {
+            let (tmp, mut state, build) = host::tests::fixture();
+            let root = tmp.path();
+            let units = root.join("etc/systemd/system");
+            let old = units.join("lamp-control.service.d");
+            if !kit {
+                fs::remove_file(old.join("developer.conf")).unwrap();
+            }
+            if agent {
+                records::write_whole(&old.join("agent.conf"),
+                    b"[Service]\nEnvironment=LAMP_CONTROL_LOCAL_AGENT=lampagent\nSupplementaryGroups=lamp-agents\nReadWritePaths=/run/lampos-agent\n", 0o644).unwrap();
+            }
+            let baseline = host::capture(root, &state).unwrap();
+            baseline.install(root, &build, &mut state).unwrap();
+            let records = Records::new(root.join("var/lib/lampos-update"));
+            let _lock = records.lock().unwrap();
+            let kept = record(&records, KEPT);
+            let receipt = serde_json::to_vec(&baseline).unwrap();
+            fs::write(&kept, &receipt).unwrap();
+            let ino = fs::metadata(&kept).unwrap().ino();
+            let baseline: host::Baseline = serde_json::from_slice(&receipt).unwrap();
+            let current = units.join("pai-control.service.d");
+            let dev = current.join("developer.conf");
+            let local = current.join("agent.conf");
+            let changed = if kit {
+                pai_msgs::kit::OFF
+            } else {
+                pai_msgs::kit::ON
+            };
+            let mut cases = vec![
+                (&dev, Some(changed), "unexpected control setting"),
+                (&dev, None, "unexpected control setting"),
+                (&local, Some("changed"), "unexpected control setting"),
+            ];
+            if kit {
+                cases.push((
+                    &local,
+                    (!agent).then_some(pai_msgs::local_agent::DROPIN_TEXT),
+                    "unexpected control setting",
+                ));
+            }
+            let pending = current.join("developer.pending");
+            let legacy = old.join("developer.pending");
+            for marker in [&pending, &legacy] {
+                cases.push((marker, Some("pending"), "control change in progress"));
+            }
+            for (path, replacement, reason) in cases {
+                baseline.check_return_controls(root).unwrap();
+                let before = fs::read(path).ok();
+                let set = |data: Option<&[u8]>| match data {
+                    Some(bytes) => records::write_whole(path, bytes, 0o644).unwrap(),
+                    None => fs::remove_file(path).unwrap(),
+                };
+                set(replacement.map(str::as_bytes));
+                assert_eq!(
+                    begin_return(root, &records, &baseline, build.sequence).unwrap_err(),
+                    reason
+                );
+                assert_eq!(fs::metadata(&kept).unwrap().ino(), ino);
+                assert_eq!(fs::read(&kept).unwrap(), receipt);
+                assert!(!record(&records, ACTIVE).try_exists().unwrap());
+                assert!(!units.join(".lampos-rename-fence").try_exists().unwrap());
+                assert!(!super::super::reserve::present(records.folder()));
+                assert_eq!(
+                    fs::read(path).ok().as_deref(),
+                    replacement.map(str::as_bytes)
+                );
+                set(before.as_deref());
+            }
+        }
+    }
+
     #[test]
     fn a_cut_at_the_kept_decision_cannot_free_space_early_or_reopen_undo() {
         let tmp = tempfile::tempdir().unwrap();

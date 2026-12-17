@@ -473,9 +473,12 @@ Connect SDK mặc định bật sau khi cài mới. Bản 21233 và 21434 xóa t
 thiết lập khi người dùng tắt quyền truy cập. Khi chuyển từ hai bản này,
 nếu không có tệp cũ, kể cả khi chưa từng bật, tác vụ ghi rõ trạng thái
 tắt và ghi quyền sở hữu tệp mới vào biên nhận. Tác vụ kiểm tra lựa chọn
-trước khi kích hoạt và khi kiểm tra sức khỏe. Khi hoàn tác, tác vụ chỉ
-gỡ tệp khớp với biên nhận và dừng nếu lựa chọn đã thay đổi. Tệp bật có
-sẵn được khôi phục với inode ban đầu.
+trước khi kích hoạt và khi kiểm tra sức khỏe. Trước khi người dùng hoàn tác,
+trình cập nhật giữ khóa và kiểm tra sự hiện diện cùng từng byte của cả
+hai tệp quyền nhà phát triển và Local Agent. Nếu lựa chọn đã đổi hoặc
+quyền đang được thay đổi, tác vụ giữ nguyên biên nhận, sản phẩm đang chạy
+và lựa chọn hiện tại. Khi tiếp tục hoàn tác bị gián đoạn, tác vụ vẫn chấp
+nhận tệp đã gỡ. Tệp bật có sẵn được khôi phục với inode ban đầu.
 
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước

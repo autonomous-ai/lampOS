@@ -219,7 +219,7 @@ impl Settings {
         Ok(files)
     }
 
-    fn validate(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+    pub(super) fn controls_match(&self, root: &Path, installed: bool) -> Result<(), String> {
         for (old, new, text) in controls() {
             let expected = if new == pai_msgs::kit::FLAG && self.kit_off {
                 if self.retired.contains_key(&old) {
@@ -229,9 +229,10 @@ impl Settings {
             } else {
                 self.retired.contains_key(&old).then_some(text)
             };
-            if let Some(actual) = bytes(root, new)?
-                && Some(actual.as_slice()) != expected.map(str::as_bytes)
-            {
+            let actual = bytes(root, new)?;
+            // An interrupted install or withdrawal may have no file yet.
+            // A serving candidate must still match even when a file vanished.
+            if (installed || actual.is_some()) && actual.as_deref() != expected.map(str::as_bytes) {
                 return Err("unexpected control setting".into());
             }
         }
@@ -244,6 +245,11 @@ impl Settings {
         {
             return Err("control change in progress".into());
         }
+        Ok(())
+    }
+
+    fn validate(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+        self.controls_match(root, false)?;
         let mut pins = overrides();
         pins.insert(OLD.into(), manifest::sha256_hex(rules));
         if self.retired.get(OLD) != pins.get(OLD)

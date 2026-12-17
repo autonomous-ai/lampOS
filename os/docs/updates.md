@@ -4519,7 +4519,11 @@ legacy developer flag as Off, because both releases deleted the file when
 the owner disabled access. This also covers a lamp that never enabled it.
 The migration receipt records ownership of the new explicit Off flag.
 The job checks the installed choice before activation and during Health.
-On return it removes only the matching flag. A changed choice stops undo.
+Before an optional return, the updater checks the presence and exact bytes
+of both the developer access and Local Agent flags under its lock. A change
+or a pending developer transition leaves the kept receipt, current product
+and owner settings in place. Recovery of an already active return still
+allows partially withdrawn files.
 An existing legacy On flag returns with its original inode. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
