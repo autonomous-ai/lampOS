@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from pai import cli, mcp_server
+from pai import cli, mcp_server, testing
 from pai._catalog import catalog
 from pai.mcp_server import Server
 from pai.testing import FakeBody
@@ -115,7 +115,7 @@ def test_an_action_without_its_flag_is_refused_and_nothing_reaches_the_lamp(brid
     looking = server(bridge)
     assert "--allow-actions" in refused(looking, "voice_say", text="Hi")
     assert "--allow-actions" in refused(looking, "apps_stop", name="x")
-    assert "--allow-actions" in refused(looking, "lamp_publish", topic="light/command", message={"on": True})
+    assert "--allow-actions" in refused(looking, "robot_publish", topic="light/command", message={"on": True})
     assert "--allow-private" in refused(server(bridge, actions=True), "schedule_call", op="pending")
     assert "--allow-private" in refused(server(bridge, actions=True), "actions_call", name="list_reminders")
     assert not calls
@@ -134,20 +134,55 @@ def test_a_call_reaches_the_service_and_returns_its_answer(bridge):
         acting.close()
 
 
+@pytest.mark.parametrize("robot_names", ["robot/", "lamp/"])
+def test_a_renamed_tool_or_argument_answers_alike_in_either_spelling(bridge, monkeypatch, robot_names):
+    """For one release lamp_<x> tools and lamp/ arguments answer as their robot_ and robot/ names:
+    the same refusals, one call each, on a robot renamed or not yet (the bridge's old view)."""
+    if robot_names == "lamp/":
+        shown = testing.Client.json
+
+        def as_not_renamed(peer, message):
+            if "X-PAI-Names" in peer.ws.request.headers:
+                del peer.ws.request.headers["X-PAI-Names"]
+            shown(peer, message)
+
+        monkeypatch.setattr(testing.Client, "json", as_not_renamed)
+    bridge.add_topic("robot/health", kept={"level": "ok"}, kind="latest")
+    bridge.add_service("robot/socket", lambda request: {"lines": [request["line"]]})
+    acting, both = server(bridge, actions=True), server(bridge, actions=True, private=True)
+    try:
+        for of, args in [(acting, {"path": "/x.sock", "line": "hi"}), (both, {"path": "/x.sock", "nope": 1})]:
+            assert refused(of, "lamp_socket", **args) == refused(of, "robot_socket", **args)
+        assert "--allow-private" in refused(acting, "lamp_socket", path="/x.sock", line="hi")
+        assert bridge.calls == []
+        for tool in ("lamp_socket", "robot_socket"):
+            assert said(both, tool, path="/x.sock", line="hi") == {"lines": ["hi"]}
+        assert len(bridge.calls) == 2
+        for name in ("lamp/health", "robot/health"):
+            for tool in ("lamp_describe", "robot_describe"):
+                assert said(acting, tool, name=name)["is"] == "topic"
+            for tool in ("lamp_read", "robot_read"):
+                assert said(acting, tool, topic=name)["messages"] == [{"level": "ok"}]
+        assert refused(acting, "lamp_describe", name="lamp/nothing") == refused(acting, "robot_describe", name="lamp/nothing")
+    finally:
+        acting.close()
+        both.close()
+
+
 def test_a_topics_kept_value_is_read_and_a_private_one_is_not(bridge):
     looking = server(bridge)
     try:
         began = time.monotonic()
-        assert said(looking, "lamp_read", topic="air/state")["messages"] == [{"co2_ppm": 612}]
+        assert said(looking, "robot_read", topic="air/state")["messages"] == [{"co2_ppm": 612}]
         assert time.monotonic() - began < 2.5  # one kept value ends the listening, not its 3 s
-        assert "--allow-private" in refused(looking, "lamp_read", topic="voice/heard")
-        assert said(looking, "lamp_read", topic="light/state", seconds=0.2)["messages"] == []
-        assert "count" in refused(looking, "lamp_read", topic="air/state", count=21)
+        assert "--allow-private" in refused(looking, "robot_read", topic="voice/heard")
+        assert said(looking, "robot_read", topic="light/state", seconds=0.2)["messages"] == []
+        assert "count" in refused(looking, "robot_read", topic="air/state", count=21)
     finally:
         looking.close()
     allowed = server(bridge, private=True)
     try:
-        assert said(allowed, "lamp_read", topic="voice/heard", seconds=0.2)["messages"] == []
+        assert said(allowed, "robot_read", topic="voice/heard", seconds=0.2)["messages"] == []
     finally:
         allowed.close()
 
@@ -156,26 +191,26 @@ def test_topics_are_listed_with_the_lamps_own_and_without_a_lamp(bridge):
     bridge.add_topic("gym/reps", "json", kind="latest")
     looking = server(bridge)
     try:
-        listed = {each["topic"]: each for each in said(looking, "lamp_topics")["topics"]}
+        listed = {each["topic"]: each for each in said(looking, "robot_topics")["topics"]}
         assert listed["gym/reps"]["needs"] == "--allow-private"  # a program's own: not known to be harmless
         assert "needs" not in listed["air/state"]
     finally:
         looking.close()
     nobody = Server("127.0.0.1:1")
-    answer = said(nobody, "lamp_topics", filter="light/")
+    answer = said(nobody, "robot_topics", filter="light/")
     assert "wasn't reached" in answer["note"] and any(each["topic"] == "light/state" for each in answer["topics"])
-    assert said(nobody, "lamp_describe", name="voice/say")["is"] == "service"
-    assert "Check the address and network with pai doctor" in refused(nobody, "lamp_read", topic="air/state")
+    assert said(nobody, "robot_describe", name="voice/say")["is"] == "service"
+    assert "Check the address and network with pai doctor" in refused(nobody, "robot_read", topic="air/state")
 
 
 def test_a_lamp_that_went_away_is_reached_again_by_the_next_call(bridge):
     looking = server(bridge)
     try:
-        said(looking, "lamp_read", topic="air/state")
+        said(looking, "robot_read", topic="air/state")
         first = looking.lamp()
         bridge.drop_clients()
         bridge.wait_for(lambda: first.closed)
-        assert said(looking, "lamp_read", topic="air/state")["messages"] == [{"co2_ppm": 612}]
+        assert said(looking, "robot_read", topic="air/state")["messages"] == [{"co2_ppm": 612}]
         assert looking.lamp() is not first
     finally:
         looking.close()
@@ -214,7 +249,7 @@ def test_stdio_answers_each_request_once_and_nothing_else(bridge):
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             request(2, "ping"),
             request(3, "tools/list"),
-            request(4, "tools/call", name="lamp_read", arguments={"topic": "air/state"}),
+            request(4, "tools/call", name="robot_read", arguments={"topic": "air/state"}),
             request(5, "tools/call", name="nothing_here"),
             request(6, "resources/list"),
             b"not json",
@@ -247,7 +282,7 @@ def test_the_official_client_speaks_with_it(bridge):
         async with stdio_client(params) as (reading, writing), ClientSession(reading, writing) as session:
             hello = await session.initialize()
             tools = (await session.list_tools()).tools
-            read = await session.call_tool("lamp_read", {"topic": "air/state"})
+            read = await session.call_tool("robot_read", {"topic": "air/state"})
             moved = await session.call_tool("body_mood", {"gesture": "nod"})
             await session.send_ping()
             return hello, tools, read, moved
@@ -271,11 +306,11 @@ def test_a_picture_is_given_as_its_size_even_with_private_allowed(bridge):
     allowed = server(bridge, private=True)
     try:
         for topic in ("camera/jpeg", "gym/photo"):
-            result = allowed.result("lamp_read", {"topic": topic})
+            result = allowed.result("robot_read", {"topic": topic})
             text = result["content"][0]["text"]
             assert not result["isError"] and len(result["content"]) == 1, text
             assert JPEG[:64] not in text and "omitted" in text and len(text) < 600, text
-        assert said(allowed, "lamp_read", topic="camera/jpeg")["messages"][0]["format"] == "jpeg"
+        assert said(allowed, "robot_read", topic="camera/jpeg")["messages"][0]["format"] == "jpeg"
     finally:
         allowed.close()
 
@@ -284,18 +319,18 @@ def test_the_picture_itself_only_when_asked_for_and_allowed(bridge):
     bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kept=FRAME, kind="latest")
     allowed = server(bridge, private=True)
     try:
-        result = allowed.result("lamp_read", {"topic": "camera/jpeg", "picture": True})
+        result = allowed.result("robot_read", {"topic": "camera/jpeg", "picture": True})
         assert not result["isError"], result
         words, picture = result["content"]
         assert JPEG[:64] not in words["text"]
         assert picture == {"type": "image", "data": JPEG, "mimeType": "image/jpeg"}
-        assert "camera/jpeg" in refused(allowed, "lamp_read", topic="air/state", picture=True)
-        assert "count" in refused(allowed, "lamp_read", topic="camera/jpeg", picture=True, count=5)
+        assert "camera/jpeg" in refused(allowed, "robot_read", topic="air/state", picture=True)
+        assert "count" in refused(allowed, "robot_read", topic="camera/jpeg", picture=True, count=5)
     finally:
         allowed.close()
     looking = server(bridge)
     try:
-        assert "--allow-private" in refused(looking, "lamp_read", topic="camera/jpeg", picture=True)
+        assert "--allow-private" in refused(looking, "robot_read", topic="camera/jpeg", picture=True)
     finally:
         looking.close()
     offered = {each["name"]: each["inputSchema"]["properties"] for each in Server("x", private=True).tools()}
@@ -307,7 +342,7 @@ def test_the_picture_itself_only_when_asked_for_and_allowed(bridge):
 def test_publishing_a_privacy_permission_needs_both_flags(bridge, topic):
     acting = server(bridge, actions=True)
     try:
-        assert "--allow-private" in refused(acting, "lamp_publish", topic=topic, message={})
+        assert "--allow-private" in refused(acting, "robot_publish", topic=topic, message={})
         assert not bridge.count("publish")
     finally:
         acting.close()
@@ -330,7 +365,7 @@ def test_without_private_only_the_light_volume_and_setting_functions(bridge):
 def test_a_bug_inside_a_tool_is_not_said_as_no_such_tool(monkeypatch):
     looking = Server("x")
     monkeypatch.setattr(looking, "_describe", lambda name: {}["missing"])
-    asked = json.dumps(request(1, "tools/call", name="lamp_describe", arguments={"name": "light/state"})) + "\n"
+    asked = json.dumps(request(1, "tools/call", name="robot_describe", arguments={"name": "light/state"})) + "\n"
     wrote = io.BytesIO()
     mcp_server.serve(looking, io.BytesIO(asked.encode()), wrote)
     reply = json.loads(wrote.getvalue())
