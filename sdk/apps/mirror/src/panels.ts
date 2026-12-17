@@ -1,16 +1,19 @@
 // Store only the layout, never topic data or media.
-const key = 'mirror.layout.1';
+const key = 'mirror.layout.2';
 const pane = (id: string) => document.getElementById('fold-' + id) as HTMLDetailsElement;
 const columns = () => ['side','messages'].map(id => document.getElementById(id)!);
 const panes = (column: Element) => Array.from(column.querySelectorAll<HTMLDetailsElement>(':scope > details'));
 type Entry = { id: string; side: number; closed: boolean; folded: boolean };
 let change = () => {};
 
-function save() {
-  const layout = columns().flatMap((column, side) => panes(column).map(section => ({
+function snapshot(): Entry[] {
+  return columns().flatMap((column, side) => panes(column).map(section => ({
     id: section.id.slice(5), side, closed: section.hidden, folded: !section.open,
   })));
-  try { localStorage.setItem(key, JSON.stringify(layout)); } catch { /* session only */ }
+}
+
+function save() {
+  try { localStorage.setItem(key, JSON.stringify(snapshot())); } catch { /* session only */ }
   change();
 }
 
@@ -31,16 +34,41 @@ export function mountPanels(sync: () => void) {
   const all = [...panes(left), ...panes(right)];
   const menu = document.getElementById('panel-menu')!;
   const items = new Map<HTMLDetailsElement, HTMLInputElement>();
-  try {
-    const saved: Entry[] = JSON.parse(localStorage.getItem(key) || '[]');
-    for (const entry of saved) {
+  const defaults = snapshot();
+  function restore(layout: Entry[]) {
+    const entries = layout.filter(entry => all.includes(pane(entry.id)));
+    // Place new panes next to their default neighbour without reordering saved ones.
+    for (const [index, entry] of defaults.entries()) {
+      if (entries.some(item => item.id === entry.id)) continue;
+      const previous = defaults.slice(0,index).reverse().find(other => other.side === entry.side &&
+        entries.some(item => item.id === other.id && item.side === entry.side));
+      const after = previous ? entries.findIndex(item => item.id === previous.id) + 1 : 0;
+      entries.splice(after, 0, entry);
+    }
+    for (const entry of entries) {
       const section = pane(entry.id);
-      if (!all.includes(section)) continue;
       (entry.side === 1 ? right : left).append(section);
       section.open = !entry.folded;
       section.hidden = !!entry.closed;
     }
+  }
+  try {
+    const current = localStorage.getItem(key);
+    const saved: Entry[] = JSON.parse(current ?? localStorage.getItem('mirror.layout.1') ?? '[]');
+    // In the original layout these two were hidden placeholders.
+    restore(current ? saved : saved.filter(e => e.id !== 'learn' && e.id !== 'customize'));
   } catch { /* use defaults */ }
+  const resetLayout = document.createElement('button');
+  resetLayout.textContent = 'Reset layout';
+  resetLayout.onclick = () => {
+    restore(defaults.slice());
+    document.body.classList.remove('clean');
+    document.getElementById('panels')!.hidden = false;
+    left.scrollTop = right.scrollTop = 0;
+    save();
+    menu.hidePopover();
+  };
+  menu.append(resetLayout);
   change = () => {
     for (const [section,input] of items) input.checked = !section.hidden;
     const visible = !document.getElementById('panels')!.hidden;

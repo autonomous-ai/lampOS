@@ -334,3 +334,23 @@ test('Change room opens a gallery and Escape dismisses only the gallery', async 
     await expect(page.locator('#gallery')).toBeHidden();
   }
 });
+
+test('old hidden placeholders become defaults once and Reset layout restores both columns', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('mirror.layout.1',JSON.stringify([
+    {id:'camera',side:0,closed:false,folded:true},
+    {id:'lamp',side:1,closed:false,folded:false},
+    {id:'customize',side:1,closed:true,folded:true},
+    {id:'learn',side:1,closed:true,folded:true},
+  ])));
+  await page.goto('/');
+  await expect(page.locator('#side > #fold-learn[open] + #fold-camera:not([open])')).toBeVisible();
+  await expect(page.locator('#messages > #fold-lamp + #fold-customize[open]')).toBeVisible();
+  await page.click('#menu');
+  await page.getByRole('checkbox',{name:'Learn',exact:true}).uncheck();
+  await page.reload();
+  await expect(page.locator('#fold-learn')).toBeHidden();
+  await page.click('#menu');
+  await page.getByRole('button',{name:'Reset layout'}).click();
+  await expect(page.locator('#side > #fold-learn[open] + #fold-camera[open]')).toBeVisible();
+  await expect(page.locator('#messages > #fold-lamp + #fold-customize[open]')).toBeVisible();
+});

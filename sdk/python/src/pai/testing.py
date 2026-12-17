@@ -390,7 +390,7 @@ class FakeBridge:
             file = (self.pages / (path.lstrip("/") or "index.html")).resolve()
             if file.is_file() and file.is_relative_to(self.pages.resolve()):
                 kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-                return Response(200, "OK", Headers({"Content-Type": kind}), file.read_bytes())
+                return Response(200, "OK", Headers({"Content-Type": kind, "Cache-Control": "no-store"}), file.read_bytes())
         elif path == "/" and self.front_page is not None:
             return _html(connection, self.front_page)
         return connection.respond(404, "not here\n")
