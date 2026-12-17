@@ -7400,6 +7400,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut gesture_fates = Fates::default();
     let mut handed_over = None;
     let mut gesture_now = [0.0f32; 5];
+    // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
+    // out under it over `EASE_OUT` rather than unwinding at `GESTURE_STEP`.
+    let mut taken_over: Option<(Duration, [f32; 5])> = None;
     // Steps a played outside clip has wanted yaw of the base while none was commanded (said once).
     // The base's yaw was cut to its reach under a gesture, said once a gesture.
     let mut yaw_cut_said = false;
@@ -8807,6 +8810,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some((clip, since)) = pending {
             if upright && !yielding {
                 playing = Some((clip, now));
+                taken_over = (gesture_now != [0.0; 5]).then_some((now, gesture_now));
                 playing_by = pending_by;
                 pending = None;
                 report.gestures += 1;
@@ -8924,6 +8928,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut gesture_wanted = [0.0f32; 5];
+        if playing.is_none() {
+            taken_over = None;
+        }
         if let Some((clip, since)) = playing {
             let elapsed = now.saturating_sub(since).as_micros();
             match (
@@ -8966,6 +8973,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             });
                         } else {
                             resumed = None;
+                        }
+                    }
+                    if let Some((at, left)) = taken_over {
+                        let t = now.saturating_sub(at).as_secs_f32() / EASE_OUT.as_secs_f32();
+                        if t < 1.0 {
+                            let stays = 1.0 - t * t * (3.0 - 2.0 * t);
+                            for (wanted, left) in gesture_wanted.iter_mut().zip(left) {
+                                *wanted += left * stays;
+                            }
+                        } else {
+                            taken_over = None;
                         }
                     }
                 }
