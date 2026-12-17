@@ -164,7 +164,6 @@ def catalog():
     pairs = {
         "opt/lampOS/apps": "opt/pai/apps",
         "etc/lampos/decisions.key": "etc/pai/decisions.key",
-        "var/lib/lamp-journal": "var/lib/pai-journal",
     }
     for old, new, names in [
         ("var/lib/lampos-", "var/lib/pai-",

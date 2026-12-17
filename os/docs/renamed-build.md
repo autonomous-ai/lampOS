@@ -79,7 +79,7 @@ republication from reacquisition before skill restoration and Restoring.
 A missing write earns no credit. Rust fault tests exercise rename, parent
 sync and Hermes link cuts separately from these guest journal rows.
 
-For the 63-pair catalog including the image journal, on each
+For the 62-pair catalog only, the image journal stays in place. For each
 baseline run both `full` and `inodes` at all 30 nonterminal boundaries and
 the incomplete-undo row. The guest must observe ENOSPC with the other
 resource still available before resuming the updater. Record both counts.
