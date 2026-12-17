@@ -19825,7 +19825,8 @@ mod tests {
             Some(vec![(
                 "Claude Code: sum up my inbox".to_owned(),
                 77,
-                "failed".to_owned()
+                "failed".to_owned(),
+                crate::task_news::Handle::default()
             )])
         );
     }
