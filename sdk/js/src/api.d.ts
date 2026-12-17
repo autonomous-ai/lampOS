@@ -240,6 +240,8 @@ export declare const topics: {
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
   /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
+  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
+  readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
@@ -944,6 +946,9 @@ export type SeemsReader = "fer_plus" | "blendshapes";
 
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
+
+/** Whether the owner's opt-in to seen activity stands, as `pai-seen` holds it: the kept yes (or, with `PAI_NOTICING_BY_DEFAULT`, no answer yet), not taken back, and not undone by a forget since. */
+export type SeenOptIn = { on: boolean };
 
 /** One whole run (`robot/selftest`). */
 export type SelfTest = { occasion: Occasion; started: number; took: number; verdict: Verdict; parts: Array<PartResult>; build?: string | null; lamp?: string | null };

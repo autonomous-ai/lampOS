@@ -247,6 +247,8 @@ class topics:
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
     """Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text"""
+    seen_opt_in = Topic("seen/opt_in")
+    """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")

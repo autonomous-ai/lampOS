@@ -240,6 +240,8 @@ export const topics = Object.freeze({
   room_stood_up: new Topic("room/stood_up"),
   /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
   schedule_due: new Topic("schedule/due"),
+  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
+  seen_opt_in: new Topic("seen/opt_in"),
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   selftest_speaker: new Topic("selftest/speaker"),
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
