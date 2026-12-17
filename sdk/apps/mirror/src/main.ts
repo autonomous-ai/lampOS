@@ -18,7 +18,7 @@ import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { cameraSource } from './cameraSource.ts';
 import { browserSenses } from './browser.ts';
-import { bindRelay, devices, mountDevices } from './devices.ts';
+import { bindRelay, devices, mountDevices, selectInputs } from './devices.ts';
 import { profile } from './profile.ts';
 import { mountLearn } from './learn/index.ts';
 import { Listening, Player } from './listen.ts';
@@ -121,11 +121,13 @@ function chooseRoom(next: boolean) {
   document.body.dataset.place = id;
   const label = live ? 'This computer' : 'Home office · Morning';
   $('#room span').textContent = label;
-  $('#room .live-badge').hidden = !live;
+  $('#devices .live-badge').hidden = !live;
   $('#room').setAttribute('aria-label', 'Change room · ' + (live ? 'LIVE · ' : '') + label);
   liveRoom.setAttribute('aria-current', String(live));
   homeRoom.setAttribute('aria-current', String(!live));
-  bindRelay();
+  note.hidden = true;
+  // Release the previous camera owner before the other source starts.
+  if (!live) selectInputs('simulated');
   clearPicture('');
   roomLevel = 0;
   listening.stop();
@@ -134,7 +136,9 @@ function chooseRoom(next: boolean) {
   syncMoments(live);
   replay.restart();
   window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id}}));
-  connectMedia();
+  if (live) selectInputs('live');
+  updateLearn('camera');
+  updateLearn('mic');
   syncPanels();
 }
 liveRoom.onclick = () => { gallery.close(); chooseRoom(true); };
@@ -155,12 +159,12 @@ function syncRelay() {
   liveRoom.hidden = !names.split(',').includes('sim/sense');
   hostSpeaker();
   if (live && liveRoom.hidden) chooseRoom(false);
-  else connectMedia();
+  connectMedia();
 }
 function connectMedia() {
   bindRelay();
   note.hidden = true;
-  if (live && mediaServices) {
+  if (mediaServices) {
     synth?.cancel();
     bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
       note.textContent = message;
@@ -173,6 +177,9 @@ link.onState = (state) => {
   if (state.phase !== 'open') source.disconnected();
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
   syncRelay();
+  const robot = state.phase === 'open' && simSpeech.hidden;
+  document.body.classList.toggle('robot-link', robot);
+  if (!live) selectInputs(robot ? 'robot' : 'simulated');
   if (lamp) lamp.stage.simulated = !simSpeech.hidden;
   if (simSpeech.hidden && lastLine) {
     lastLine = '';

@@ -146,7 +146,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
     };
     const unsubscribe = link.subscribe('voice/said', (message) => {
       const said = message as { text?: unknown; finished?: unknown };
-      if (typeof said?.text === 'string' && said.text.trim() && said.finished !== false) line(said.text);
+      if (context.state === 'running' && typeof said?.text === 'string' && said.text.trim() && said.finished !== false) line(said.text);
     });
     // Autoplay may suspend this tab until a user gesture. Leave speech to
     // the simulator host until Web Audio can actually play the line.

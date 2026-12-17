@@ -299,22 +299,18 @@ test('device controls live only in the header and persist in the clean view', as
   await expect(page.locator('#panels [data-device], #listen, #read-aloud, #fold-sim')).toHaveCount(0);
   await page.keyboard.press('t');
   await expect(page.locator('#panels')).toBeHidden();
-  for (const key of ['camera','mic','speaker']) {
-    const icon = page.locator('#devices [data-device='+key+']');
-    await expect(icon).toHaveAttribute('aria-pressed','true');
-    await icon.click();
-    await expect(icon).toHaveAttribute('aria-pressed','false');
-  }
+  const icon = page.locator('#devices [data-device=speaker]');
+  await expect(page.locator('#devices button:visible')).toHaveCount(1);
+  await expect(icon).toHaveAttribute('aria-pressed','true');
+  await icon.click();
+  await expect(icon).toHaveAttribute('aria-pressed','false');
   await page.keyboard.press('t');
-  await expect(page.locator('#camera-frame')).toBeHidden();
+  await expect(page.locator('#camera-frame')).toBeVisible();
   await expect(page.locator('#audio-topic')).toBeDisabled();
   await page.reload();
-  for (const key of ['camera','mic','speaker']) {
-    const icon = page.locator('#devices [data-device='+key+']');
-    await expect(icon).toHaveAttribute('aria-pressed','false');
-    await icon.click();
-    await expect(icon).toHaveAttribute('aria-pressed','true');
-  }
+  await expect(icon).toHaveAttribute('aria-pressed','false');
+  await icon.click();
+  await expect(icon).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#camera-frame')).toBeVisible();
   await expect(page.locator('#audio-topic')).toBeEnabled();
 });

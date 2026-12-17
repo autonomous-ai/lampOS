@@ -1,6 +1,8 @@
-"""``pai sim``'s speaker on a relay key: what the simulated robot says is spoken by the relay and
-played on this computer, one line after another. ``PAI_SIM_SPEAKER=silent`` plays nothing and asks
-the relay for nothing. A relay that fails leaves the line to this computer's own voice."""
+"""``pai sim``'s voice: what the simulated robot says is spoken on this computer, one line after
+another: by the relay with a key, by this computer's own speech without one or when the relay
+fails. ``PAI_SIM_SPEAKER=silent`` is silent and asks the relay for nothing, and so is a CI job and
+a run with nobody at a terminal. pai.testing's bridge on its own, which programs' tests use, never
+speaks."""
 
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import sys
 import tempfile
 import threading
 import wave
-from typing import Any, Callable, TextIO
+from typing import Any, Callable, Mapping, TextIO
 
 from .sim_relay import MIC_RATE, SECRET_NAMES, SPEECH_RATE, Relay
 from .testing import FakeBridge
@@ -23,6 +25,30 @@ NO_MIC = ('no microphone package: add it with  pip install sounddevice  '
           '(with uvx: --with sounddevice). Typing a question works without it')
 LINES = 20  # waiting to be spoken; more are left out
 MOST_SECONDS = 180
+
+
+def silent(environ: Mapping[str, str]) -> bool:
+    return environ.get("PAI_SIM_SPEAKER", environ.get("LAMP_SIM_SPEAKER")) == "silent"
+
+
+def unattended(environ: Mapping[str, str], terminal: bool) -> bool:
+    return environ.get("CI", "").lower() not in ("", "0", "false") or not terminal
+
+
+def at_a_terminal() -> bool:
+    """Whether a person ran this command: its stdin or its stdout is a terminal (with
+    ``eval "$(pai sim --background)"`` only stdin is)."""
+    for stream in (sys.stdin, sys.stdout):
+        with contextlib.suppress(AttributeError, ValueError):
+            if stream.isatty():
+                return True
+    return False
+
+
+def child_environ(environ: Mapping[str, str], terminal: bool) -> dict[str, str]:
+    """A background sim has no terminal of its own, so whether anyone is there is decided by the
+    command that starts it, and passed on in the setting there already is."""
+    return {**environ, "PAI_SIM_SPEAKER": "silent"} if unattended(environ, terminal) else dict(environ)
 
 
 def players(path: str) -> list[list[str]]:
@@ -54,7 +80,7 @@ def _run(commands: list[list[str]], words: str | None = None) -> bool:
 def say_aloud(relay: Relay | None, text: str, note: Callable[[str], None]) -> None:
     if relay is None:
         if not _run(own_voices(), text):
-            note("this computer could not play its own voice")
+            note("nothing here can speak (no say, espeak-ng, espeak or spd-say), so the words are only on Mirror")
         return
     try:
         sound = relay.speech(text)
@@ -86,8 +112,12 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, elsewhere: Calla
         with contextlib.suppress(OSError, ValueError):
             print(f"sim: {line}", file=out, flush=True)
 
-    if os.environ.get("PAI_SIM_SPEAKER") == "silent":
+    if silent(os.environ):
         note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only on Mirror")
+        return
+    # A background sim's starter has decided already (child_environ).
+    if unattended(os.environ, at_a_terminal() or bool(os.environ.get("LAMP_SIM_BACKGROUND"))):
+        note("speaker silent (CI, or nobody at a terminal): what it says is only on Mirror. Run pai sim in a terminal to hear it")
         return
     waiting: queue.Queue[str] = queue.Queue(LINES)
 

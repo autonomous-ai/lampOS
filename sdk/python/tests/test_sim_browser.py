@@ -1,4 +1,4 @@
-"""pai sim's side of Mirror's Camera, Mic and Speaker buttons."""
+"""pai sim's side of Mirror's camera, mic and speaker."""
 
 import base64
 import io
@@ -116,6 +116,9 @@ def test_the_speaker_is_lent_and_comes_back():
 
 
 def test_the_terminal_stays_quiet_while_the_browser_speaks(bridge, monkeypatch):
+    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(sim_voice, "at_a_terminal", lambda: True)
     spoken = []
     monkeypatch.delenv("PAI_SIM_SPEAKER", raising=False)
     monkeypatch.setattr(sim_voice, "say_aloud", lambda relay, text, note: spoken.append(text))
