@@ -20,8 +20,29 @@ mkdirSync(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
+// Smooth, area-weighted vertex normals over a welded, indexed mesh (shared vertices stay shared).
+function smoothNormals(doc) {
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const pos = prim.getAttribute('POSITION').getArray();
+    const idx = prim.getIndices().getArray();
+    const n = new Float32Array(pos.length);
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) { n[v] += fx; n[v + 1] += fy; n[v + 2] += fz; }
+    }
+    for (let v = 0; v < n.length; v += 3) {
+      const len = Math.hypot(n[v], n[v + 1], n[v + 2]) || 1;
+      n[v] /= len; n[v + 1] /= len; n[v + 2] /= len;
+    }
+    prim.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(n).setBuffer(doc.getRoot().listBuffers()[0]));
+  }
+}
+
 // Each prop: texture size, how much geometry to keep (and how far it may move: background props more),
-// and which parts of a set to keep.
+// and which parts of a set to keep. reshade: smooth the normals so a hard-edged mesh can simplify.
 const PROPS = {
   modern_arm_chair_01: { size: 256, ratio: 0.5 },
   potted_plant_02: { size: 256, ratio: 0.15, error: 0.02 },
@@ -42,7 +63,7 @@ const PROPS = {
   strawberry_chocolate_cake: { size: 256, ratio: 0.18, error: 0.01 },
   wine_bottles_01: { size: 192, ratio: 0.4, keep: /(bordeaux|burgundy)$/ },
   wicker_basket_02: { size: 192, ratio: 0.3 },
-  bar_chair_round_01: { size: 256, ratio: 0.3, error: 0.01 },
+  bar_chair_round_01: { size: 256, ratio: 0.3, error: 0.01, reshade: true },
   planter_pot_clay: { size: 128, ratio: 0.6 },
   ClassicNightstand_01: { size: 512, ratio: 1 },
   alarm_clock_01: { size: 192, ratio: 0.4, drop: /_Glass$/ },
@@ -50,7 +71,7 @@ const PROPS = {
   standing_picture_frame_01: { size: 256, ratio: 1, drop: /_glass$/ },
   side_table_01: { size: 512, ratio: 1 },
   sofa_02: { size: 512, ratio: 1 },
-  modern_coffee_table_02: { size: 384, ratio: 0.25, error: 0.01 },
+  modern_coffee_table_02: { size: 384, ratio: 0.25, error: 0.01, reshade: true },
   standing_picture_frame_02: { size: 192, ratio: 1, drop: /_glass$/ },
   wooden_bowl_02: { size: 128, ratio: 0.6 },
   mid_century_lounge_chair: { size: 384, ratio: 1 },
@@ -80,13 +101,19 @@ for (const [room, names] of Object.entries(ROOMS)) {
     }
     for (const mesh of root.listMeshes()) for (const prim of mesh.listPrimitives()) {
       if (spec.drop && spec.drop.test(prim.getMaterial()?.getName() ?? '')) prim.dispose();
-      else prim.setAttribute('TANGENT', null);
+      else {
+        prim.setAttribute('TANGENT', null);
+        // Hard-edged normals split nearly every vertex, so the simplifier cannot collapse anything:
+        // drop them, simplify the welded shape, and compute smooth normals again.
+        if (spec.reshade) prim.setAttribute('NORMAL', null);
+      }
     }
     // Keep the colour and normal maps. Roughness comes from one factor to keep the pack small.
     for (const mat of root.listMaterials()) {
       mat.setOcclusionTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.7);
     }
     await doc.transform(prune(), weld(), ...(spec.ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: spec.ratio, error: spec.error ?? 0.004 })] : []));
+    if (spec.reshade) smoothNormals(doc);
     for (const texture of root.listTextures()) {
       const normal = root.listMaterials().some(m => m.getNormalTexture() === texture);
       const px = normal ? Math.min(spec.size, 128) : spec.size;
