@@ -17,9 +17,10 @@ class Activation(unittest.TestCase):
         labels = ("parent", "a", "stopped", "b", "c", "repeat", "final")
         self.paths = [Path(tmp.name) / name for name in labels]
         self.parent, self.a, self.stopped, self.b, self.c, self.repeat, self.final = self.paths
-        self.base = ["pai.target", "pai-health.service"]
+        self.base = ["pai.target", "pai-health.service", activation.REGION]
         self.gateway = "pai-openclaw-gateway.service"
-        self.write_disk(self.parent, ["lampos.target", "lamp-health.service"])
+        self.full_parent = ["lampos.target", "lamp-health.service", "lamp-region.path"]
+        self.write_disk(self.parent, self.full_parent)
         for disk in (self.stopped, self.final):
             self.write_disk(disk, self.base)
         self.live = [self.a, self.b, self.c, self.repeat]
@@ -42,8 +43,7 @@ class Activation(unittest.TestCase):
             self.assertTrue(all(d == {"added": 1, "lost": 0} for d in changes.values()))
 
     def test_existing_gateway_and_loss_between_samples(self):
-        self.write_disk(self.parent, ["lampos.target", "lamp-health.service",
-                                      "lamp-openclaw-gateway.service"])
+        self.write_disk(self.parent, self.full_parent + ["lamp-openclaw-gateway.service"])
         for path in self.live:
             self.capture(path, self.base + [self.gateway])
         self.write_disk(self.final, self.base + [self.gateway])
@@ -53,13 +53,53 @@ class Activation(unittest.TestCase):
         self.assertFalse(activation.check(*self.paths)["changes"])
 
     def test_equal_count_substitution_and_private_diagnostic(self):
-        self.write_disk(self.final, ["pai.target", self.gateway])
+        self.write_disk(self.final, ["pai.target", activation.REGION, self.gateway])
         output = io.StringIO()
         with redirect_stdout(output):
             self.assertEqual(activation.main(list(map(str, self.paths))), 1)
         self.assertEqual(json.loads(output.getvalue())["changes"],
                          {"stopped_final": {"added": 1, "lost": 1}})
         self.assertNotIn(self.gateway, output.getvalue())
+
+    def test_full_image_keeps_its_parent_digest_and_needs_the_region_watch(self):
+        result = activation.check(*self.paths)
+        self.assertEqual(result["changes"], {})
+        self.assertFalse(result["region_watch_added"])
+        self.assertEqual(result["parent_count"], 3)
+        self.capture(self.c, ["pai.target", "pai-health.service"])
+        self.assertEqual(activation.check(*self.paths)["changes"],
+                         {"C": {"added": 0, "lost": 1}})
+
+    def test_older_image_expects_only_the_region_watch_while_switched(self):
+        self.write_disk(self.parent, ["lampos.target", "lamp-health.service"])
+        result = activation.check(*self.paths)
+        self.assertEqual(result["changes"], {})
+        self.assertTrue(result["region_watch_added"])
+        self.assertEqual(result["parent_count"], 2)
+        labels = ("A", "B", "C", "repeat")
+        for bits in itertools.product((False, True), repeat=4):
+            for path, enabled in zip(self.live, bits):
+                self.capture(path, self.base + [self.gateway] * enabled)
+            changes = activation.check(*self.paths)["changes"]
+            self.assertEqual(changes, {label: {"added": 1, "lost": 0}
+                                       for label, on in zip(labels, bits) if on})
+
+    def test_older_image_gateway_cannot_pass_as_the_region_watch(self):
+        self.write_disk(self.parent, ["lampos.target", "lamp-health.service"])
+        old = ["pai.target", "pai-health.service"]
+        for path in self.live:
+            self.capture(path, old + [self.gateway])
+        for disk in (self.stopped, self.final):
+            self.write_disk(disk, old + [self.gateway])
+        changes = activation.check(*self.paths)["changes"]
+        self.assertEqual(len(changes), 6)
+        self.assertTrue(all(d == {"added": 1, "lost": 1} for d in changes.values()))
+        for path in self.live:
+            self.capture(path, old)
+        for disk in (self.stopped, self.final):
+            self.write_disk(disk, old)
+        changes = activation.check(*self.paths)["changes"]
+        self.assertTrue(all(d == {"added": 0, "lost": 1} for d in changes.values()))
 
     def test_reusing_c_as_the_repeat_is_refused(self):
         self.paths[5] = self.c

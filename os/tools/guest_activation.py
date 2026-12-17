@@ -7,6 +7,13 @@ of product activation symlink basenames, one per line, including the two
 updater links. The four live inputs are the same JSON captures used by
 guest_return. This compares unit membership only. Keep the independent
 signature, link target, inode and boot checks.
+
+An older factory image has no Region watch link. While switched, migration
+installs pai-region.path with its wants link (Baseline::add_region_watch), and
+return removes both. Every checkpoint here is switched, so pai-region.path is
+expected at each one whether or not the parent had lamp-region.path. The
+region_watch_added field says which case applied. parent_count and
+parent_sha256 still describe the mapped parent alone.
 """
 
 import argparse
@@ -17,6 +24,7 @@ import sys
 
 
 UPDATER = {"lamp-update.service", "lamp-update-back.timer"}
+REGION = "pai-region.path"
 CATALOG = Path(__file__).resolve().parents[1] / "crates/update/src/migration/original-units.txt"
 
 
@@ -49,9 +57,11 @@ def check(parent, a, stopped_a, b, c, repeat, final):
     if len({(st.st_dev, st.st_ino) for st in map(Path.stat, paths)}) != len(paths):
         raise ValueError
     pairs = mapping()
-    expected = {pairs[name] for name in disk(parent, set(pairs))}
-    if not {"pai.target", "pai-health.service"} <= expected:
+    mapped = {pairs[name] for name in disk(parent, set(pairs))}
+    if not {"pai.target", "pai-health.service"} <= mapped:
         raise ValueError
+    region_watch_added = REGION not in mapped
+    expected = mapped | {REGION}
     allowed = set(pairs.values())
     stages = {}
     for label, path in (("A", a), ("B", b), ("C", c), ("repeat", repeat)):
@@ -65,8 +75,13 @@ def check(parent, a, stopped_a, b, c, repeat, final):
         label: {"added": len(actual - expected), "lost": len(expected - actual)}
         for label, actual in stages.items() if actual != expected
     }
-    digest = hashlib.sha256("".join(n + "\n" for n in sorted(expected)).encode()).hexdigest()
-    return {"parent_count": len(expected), "parent_sha256": digest, "changes": changes}
+    digest = hashlib.sha256("".join(n + "\n" for n in sorted(mapped)).encode()).hexdigest()
+    return {
+        "parent_count": len(mapped),
+        "parent_sha256": digest,
+        "region_watch_added": region_watch_added,
+        "changes": changes,
+    }
 
 
 def main(argv):
