@@ -57,7 +57,7 @@ Programs talk three ways:
 | Word | Technical name | What it is | Example |
 |---|---|---|---|
 | **Listen** | topic | news anyone can hear | `room/presence`: someone arrived |
-| **Ask** | service | a quick question with one answer | `sim/sense` |
+| **Ask** | service | a quick question with one answer | `body/mood`: nod once |
 | **Do** | action | a job that takes time | `light_colour`: turn the light blue |
 
 Click a program to see what it Listens to, Asks and Does. **Every program**
@@ -66,13 +66,20 @@ below the map lists them all, with a search such as `body/mood`.
 ## Lessons
 
 **Lessons** holds four small programs, a few lines each: make it nod, react
-to a clap, follow a face and light a mood. Each lesson shows what the robot
-will do, gives the program in Python and JavaScript with a Copy button, and
-ticks itself off when your own program makes the robot do it. After the last
-one, **Try a moment** opens the room's Moments, where your program helps a
-person in a whole scene. In the
-simulator, a button such as **Clap** or **Someone arrives** makes the room
-change your program waits for.
+to a clap, follow a face and light a mood. Each lesson gives:
+
+1. **Watch it** (when there is something to show): Mirror makes the robot do
+   it once, so you know what to look for.
+2. **Your program**, in Python or JavaScript, with **Copy**. Save it, run it
+   where you set up the kit, and your program finds the simulator by itself.
+   New to the kit? The link under the program shows how to set it up.
+3. **Try it**: in the simulator, a button such as **Clap** or **Someone
+   arrives** makes the room change your program waits for. On a real robot,
+   the lesson says what to do instead, such as clap near it.
+
+The lesson ticks itself off when your own program makes the robot do it, not
+when Mirror does. After the last one, **Try a moment** opens the room's
+Moments, where your program helps a person in a whole scene.
 
 ## Panes
 
@@ -81,5 +88,6 @@ back on, open ☰. **Reset layout** there puts everything back.
 
 ## Next
 
-Copy a Try line into your own program, then follow
-[Connect](tutorials/01-connect.md) and [Topics](tutorials/02-topics.md).
+Finish the lessons, then try a Moment. To go further, follow
+[Connect](tutorials/01-connect.md), [Topics](tutorials/02-topics.md) and
+[Services](tutorials/03-services.md), or [make your own moment](tutorials/make-a-moment.md).
