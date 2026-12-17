@@ -463,7 +463,18 @@ fn sealed_unit_changes_refuse_before_stopping_the_product() {
     assert!(graph.prepare(&units, 0, &mut manager).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), changed);
     assert!(!dir.join("pai.slice").exists());
-    assert!(!dir.join("lamp-body-port.service.d").exists());
+    // The folder holds only the image's unchanged exit note: prepare wrote
+    // nothing there.
+    let port = dir.join("lamp-body-port.service.d");
+    let names: Vec<_> = fs::read_dir(&port)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["exit-note.conf"]);
+    assert_eq!(
+        fs::read(port.join("exit-note.conf")).unwrap(),
+        fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap()
+    );
     assert!(capture(&root, &state).is_ok());
 }
 
