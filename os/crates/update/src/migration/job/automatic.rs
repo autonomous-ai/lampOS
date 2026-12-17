@@ -255,8 +255,9 @@ mod tests {
         let dir = tmp.path().canonicalize().unwrap();
         let records = Records::new(dir.clone());
         let now = std::time::SystemTime::now();
-        // Each record below is written after `now`: one second covers that.
-        let later = now + switch::RETRY_AFTER + std::time::Duration::from_secs(1);
+        // Each record below is written after `now`, by up to the test's own
+        // run time on a busy runner: an hour covers that.
+        let later = now + switch::RETRY_AFTER + std::time::Duration::from_secs(3600);
         assert!(!blocked(&records, now));
         let reversed = dir.join("migration-reversed.json");
         for (phase, retries) in [

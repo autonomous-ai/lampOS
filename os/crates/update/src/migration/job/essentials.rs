@@ -43,8 +43,12 @@ fn body_required(before: Option<&Before>, motorless_vm: impl FnOnce() -> bool) -
 // and a forced wait only reversed the switch. Preserve the actual
 // baseline in the receipt for reversal.
 pub(super) fn candidate(before: &Before, running: &BTreeSet<String>) -> Result<Before, String> {
+    proof(before, running, require_body(Some(before)))
+}
+
+fn proof(before: &Before, running: &BTreeSet<String>, physical: bool) -> Result<Before, String> {
     let mut proof = before.clone();
-    if require_body(Some(before)) {
+    if physical {
         if !running.contains(BODY_UNIT) {
             return Err("required Body missing from activation plan".into());
         }
@@ -213,23 +217,24 @@ mod tests {
     /// A physical lamp whose Body was down before the switch (Health live,
     /// Body not): the proof queues Body instead of waiting for it, and
     /// still needs it in the plan. Once Body was live it is required.
+    /// `proof` takes the physical-lamp answer, so a motorless VM runner
+    /// tests the same case.
     #[test]
     fn a_complete_baseline_with_body_down_queues_body_forward() {
         let mut before = Before::default();
         before.live.insert("lamp-health.service".into());
         let mut running = BTreeSet::from([BODY_UNIT.to_owned()]);
-        let proof = candidate(&before, &running).unwrap();
-        assert!(require_body(Some(&before)));
-        assert!(!proof.live.contains(BODY_UNIT));
+        let queued = proof(&before, &running, true).unwrap();
+        assert!(!queued.live.contains(BODY_UNIT));
         before.live.insert(BODY_UNIT.into());
         assert!(
-            candidate(&before, &running)
+            proof(&before, &running, true)
                 .unwrap()
                 .live
                 .contains(BODY_UNIT)
         );
         running.clear();
-        assert!(candidate(&before, &running).is_err());
+        assert!(proof(&before, &running, true).is_err());
     }
 
     #[test]
