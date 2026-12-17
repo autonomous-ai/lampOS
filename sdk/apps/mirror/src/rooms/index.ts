@@ -67,12 +67,12 @@ export const HOME = 'home-office-morning';
 export const ROOMS: Room[] = ([
   { id: HOME, label: 'Home office · Morning', picture: 'morning.jpg', order: 0 },
   {
-    id: 'shop-counter', label: 'Shop counter', picture: 'rooms/shop-counter.jpg', order: 20,
-    load: (ctx: RoomContext) => import('./shop-counter.ts').then(room => room.build(ctx)),
+    id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,
+    load: (ctx: RoomContext) => import('./hotel-front-desk.ts').then(room => room.build(ctx)),
   },
   {
-    id: 'studio-front-desk', label: 'Studio front desk', picture: 'rooms/studio-front-desk.jpg', order: 21,
-    load: (ctx: RoomContext) => import('./studio-front-desk.ts').then(room => room.build(ctx)),
+    id: 'office-reception', label: 'Office reception', picture: 'rooms/office-reception.jpg', order: 50,
+    load: (ctx: RoomContext) => import('./office-reception.ts').then(room => room.build(ctx)),
   },
 ] as Room[]).sort((a, b) => a.order - b.order);
 

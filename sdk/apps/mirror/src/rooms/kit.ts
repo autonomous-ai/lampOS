@@ -125,6 +125,17 @@ export function place(pack: T.Object3D, parent: T.Object3D, name: string, x: num
   return prop;
 }
 
+/** A copy of a pack's prop, placed like place() while the original stays in the pack for more copies. */
+export function copy(pack: T.Object3D, parent: T.Object3D, name: string, x: number, y: number, z: number, scale = 1, turn = 0) {
+  const prop = pack.getObjectByName(name + '_prop')?.clone();
+  if (!prop) return undefined;
+  prop.position.set(x, y, z);
+  prop.scale.setScalar(scale);
+  prop.rotation.y = turn;
+  parent.add(prop);
+  return prop;
+}
+
 /** Scale a prop so its largest horizontal side is `size` metres. */
 export function fit(prop: T.Object3D | undefined, size: number) {
   if (!prop) return;

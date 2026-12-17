@@ -239,7 +239,6 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
-mountGallery(link, chooseRoom, gallery);
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -888,3 +887,5 @@ window.mirror = {
   Player,
   ring: () => lamp?.ringNow() ?? [],
 };
+// Last: a room asked for in the address is chosen at once, which needs everything above.
+mountGallery(link, chooseRoom, gallery);

@@ -14,20 +14,18 @@ import { join } from 'node:path';
 
 // Each prop's longest texture side. Keep packs small: the robot serves them over a venue's Wi-Fi.
 const ROOMS = {
-  'shop-counter': {
+  'hotel-front-desk': {
     props: {
-      CashRegister_01: 256, wooden_display_shelves_01: 256, boombox: 256, portable_cassette_player: 192,
-      Camera_01: 192, vintage_video_camera: 192, alarm_clock_01: 128, retro_multimeter: 192, screwdrivers_02: 128,
-      magnifying_glass_01: 128, hanging_industrial_lamp: 128, potted_plant_02: 256, wall_clock: 192, cardboard_box_01: 128,
+      alarm_clock_01: 128, ceramic_vase_03: 128, potted_plant_02: 192, vintage_stapler: 128, standing_picture_frame_02: 128,
     },
-    surfaces: { floor: ['checkered_pavement_tiles.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
-    environment: 'lebombo_1k.hdr',
+    surfaces: { floor: ['floor_tiles_06.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
+    environment: 'hotel_room_1k.hdr',
   },
-  'studio-front-desk': {
+  'office-reception': {
     props: {
       modern_ceiling_lamp_01: 128, pachira_aquatica_01: 384, ceramic_vase_01: 128, ceramic_vase_03: 128,
       standing_picture_frame_02: 192, Sofa_01: 256, modern_coffee_table_01: 256, mid_century_lounge_chair: 256,
-      vintage_stapler: 128, bar_chair_round_01: 192,
+      vintage_stapler: 128, bar_chair_round_01: 192, cardboard_box_01: 192,
     },
     // One of the four trees laid out side by side in the original.
     keep: { pachira_aquatica_01: /_b$/ },
