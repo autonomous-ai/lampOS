@@ -34,11 +34,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
     let voice = pai_msgs::CameraPermit::WRITERS;
     // Every ask of the who socket, from the parts that ask it (#10152): the
     // camera loop takes each call and holds it to what its caller may ask.
-    let name = who_service(
-        std::env::var(pai_msgs::known::WHO_SERVICE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )?;
+    let name = who_service_of(std::env::var_os(pai_msgs::known::WHO_SERVICE_ENVIRONMENT))?;
     let identity = who
         .then(|| {
             Server::bind_private(
@@ -83,6 +79,23 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
         who: identity,
         known,
     })
+}
+
+/// [`who_service`] of the environment's value as it is: one that is not
+/// UTF-8 is refused, never read as unset, so a recording session's eyes
+/// never fall back to the lamp's `eyes/who`.
+pub fn who_service_of(given: Option<std::ffi::OsString>) -> io::Result<&'static str> {
+    let given = given
+        .map(|value| {
+            value.into_string().map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{} is not UTF-8", pai_msgs::known::WHO_SERVICE_ENVIRONMENT),
+                )
+            })
+        })
+        .transpose()?;
+    who_service(given.as_deref())
 }
 
 /// The who service's name: the lamp's own (`eyes/who`) unless the
@@ -157,8 +170,8 @@ pub enum WhoCall {
 const MOST_LINE_BYTES: usize = 1024;
 
 /// One call from the bus's `eyes/who`, checked as a who socket line is
-/// (`who_callers`): its caller as the kernel named it for the call (`lampos`'s
-/// uid, `lampos`; root by hand on the evidence of a login session's cgroup,
+/// (`who_callers`): its caller as the kernel named it for the call (`pai`'s
+/// uid, `pai`; root by hand on the evidence of a login session's cgroup,
 /// read now), each request taken only from the parts that ask it, `kit_on`
 /// read only for the bridge. Refusals are counted in `refusals` and the
 /// first for a unit said, unit names and numbers only.
@@ -358,6 +371,16 @@ mod tests {
         for wrong in ["", "eyes/permit", "eyes/eval-who", "eyes/who "] {
             assert!(who_service(Some(wrong)).is_err(), "{wrong:?}");
         }
+        // The environment's value as it is: unset is the lamp's, a value
+        // that is not UTF-8 is refused, never read as unset.
+        use std::os::unix::ffi::OsStringExt;
+        assert_eq!(who_service_of(None).unwrap(), "eyes/who");
+        assert_eq!(
+            who_service_of(Some("eyes/eval_who".into())).unwrap(),
+            "eyes/eval_who"
+        );
+        let not_utf8 = std::ffi::OsString::from_vec(b"eyes/eval_who\xff".to_vec());
+        assert!(who_service_of(Some(not_utf8)).is_err());
     }
 
     /// The bus's `eyes/who`: the camera loop's handling of `{"who":true}`,

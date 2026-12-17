@@ -1817,6 +1817,8 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct KnownWait {
+        // The key must be there (`null` for a first wait): `{}` is no wait.
+        #[serde(deserialize_with = "Option::deserialize")]
         known_wait: Option<u64>,
     }
     if let Ok(KnownWait { known_wait }) = serde_json::from_slice(line) {
@@ -6518,6 +6520,7 @@ mod tests {
             Some(Ask::KnownWait(None))
         );
         assert_eq!(ask_of(br#"{"known_wait":-1}"#), None);
+        assert_eq!(ask_of(b"{}"), None, "no key, no wait");
         assert_eq!(ask_of(br#"{"known_wait":1,"known":true}"#), None);
         assert_eq!(
             ask_of(br#"{"list":true,"waiting":true}"#),

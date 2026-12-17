@@ -2145,7 +2145,7 @@ goes.
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender
   (`who_callers::ASKERS`: `pai-voice.service` as root, `pai-cloud`,
-  `pai-skills` and `pai-bridge` as `lampos`, and root by hand,
+  `pai-skills` and `pai-bridge` as `pai`, and root by hand,
   `pai_bus::Writer::by_hand`, on a login session's cgroup read as the call
   comes). Anyone else is answered `not allowed` before a byte of the call
   is read. Each call taken is then held to what its caller may ask, by the
@@ -2168,14 +2168,16 @@ goes.
 - **The wait for who is known**, the subscription's form on the bus, on
   its own private service `eyes/known` (`pai_msgs/EyesKnown`,
   `pai_msgs::known::KNOWN_SERVICE`; `pai_ipc::eyes_who::wait`), which takes
-  a call only from `pai-voice.service` as root, `pai-skills` as `lampos`
+  a call only from `pai-voice.service` as root, `pai-skills` as `pai`
   and root by hand (`who_callers::KNOWN_ASKERS`), then holds it to what its
   caller may ask as `eyes/who` does: `{"known_wait":REV}`
   (`pai_msgs::known::KNOWN_WAIT`) is answered the
   known answer with `rev`, the eyes' count of changes and renewals
   (`KnownNow::revision`), at once when `REV` is not that count (a first
   wait sends `null`), else at the turn of the loop after any change or
-  renewal, and at the latest a second on (`SUBSCRIBE_HEARTBEAT`). A reader
+  renewal, and at the latest a second on (`SUBSCRIBE_HEARTBEAT`; after an
+  eyes restart, a wait whose `REV` happens to equal the new count waits
+  for that second too). A reader
   asks again with the `rev` it was given, so it hears each change at the
   turn of the loop that made it, as a subscriber does. The waits keep the
   subscribers' shares (`known_now::Waiters`: 5 for the voice, 2 for
@@ -2183,7 +2185,10 @@ goes.
   heartbeat; the journal counts waits refused, numbers only.
   `known_subscribe` is the socket's alone (`not_understood` on the bus),
   and `known_wait` `eyes/known`'s alone (`not_understood` on `eyes/who` and
-  on the socket; anything else on `eyes/known` is `not_understood`).
+  on the socket; anything else on `eyes/known` is `not_understood`), each
+  after the caller check: a caller asking what it may not ask is answered
+  `{"error":"authority"}` first. A call's body must name its key: `{}` is
+  no wait.
 - **One limit: a stop is heard at the wait's bound.** A socket
   subscription closed the moment the eyes stopped, and its reader read
   nobody at once. A wait has no connection to close: its reader learns the
@@ -2198,9 +2203,31 @@ goes.
   their who socket is then the session's own, so no part asking the lamp's
   eyes who is known is told a participant's name; any other value is
   refused at start (`services::who_service`).
+- **Receipts.** Each answered call leaves the bus's content-free receipt
+  on the service's `done` topic (unit, status, reply size, time to
+  answer), public under the PM's receipt contract (#10152, 15 Dec). On
+  `eyes/known` a reply's size and time follow who is known (a name's
+  length; an arrival or a leaving), so a reader of the receipts can tell
+  when who is known changed, never who: the contract's design, kept as a
+  decision.
 - **Its cost**: a call is a datagram each way and one read of the
   caller's cgroup (`/proc/<pid>/cgroup`), against a connection, a line
-  and the same read on the socket. The round trip on the Mac: owed below.
+  and the same read on the socket. Measured on a Mac
+  (`pai_ipc::eyes_who::tests::round_trip_before_and_after`, `--ignored`,
+  300 each, against a server that answers at once, so only the transport
+  is timed; load average about 17; the run's output is
+  `who-bus-round-trip-20261216.txt` in the pre-release asset
+  `lampos-rows-11252`):
+
+  | 300 each, a Mac | p50 | p95 | max |
+  |---|---|---|---|
+  | an ask on the socket (a connection, a line, its answer) | 10 µs | 21 µs | 38 µs |
+  | an ask on `eyes/who` (the process's client kept) | 236 µs | 374 µs | 1.50 ms |
+  | a change heard on the socket (a line pushed on a kept subscription) | 16 µs | 36 µs | 363 µs |
+  | a change heard on `eyes/known` (a `known_wait` answered) | 68 µs | 118 µs | 1.71 ms |
+
+  On a lamp both wait for a turn of the eyes' loop, up to 250 ms while a
+  face is in view, which dominates; the lamp's figure is the kit's.
 
 ### Held through a miss
 
