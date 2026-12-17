@@ -1,4 +1,5 @@
-// Colour for the short Python and JavaScript programs Learn shows. It only wraps the text in spans, so copying the
+// Colour for the short Python and JavaScript programs Learn shows (Moments' starter code uses it too: keep
+// paintCode and the code-* class names stable). It only wraps the text in spans, so copying the
 // code (its textContent) gives back exactly what was shown.
 
 const KEYWORDS = new Set([

@@ -126,3 +126,34 @@ test('the lesson tabs fit a narrow pane and a prompt gesture counts immediately'
   await box.getByRole('button', { name: 'JavaScript' }).click();
   await expect(box.getByRole('link', { name: 'New here? Set up JavaScript ↗' })).toHaveAttribute('href', /js\/README\.md#set-up$/);
 });
+
+test('no lesson ticks itself off without the learner\'s program, even after the room changes', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => { try { localStorage.setItem('mirror.tour.1', 'seen'); } catch { /* the tour shows instead */ } });
+  const home = info.outputPath('home');
+  const sim = spawn('.venv/bin/python', ['-m', 'pai', 'sim', '--json', '--port', '0', '--mirror', 'dist'], {
+    env: { ...process.env, PYTHONPATH: resolve('../../python/src'), XDG_CONFIG_HOME: home, XDG_STATE_HOME: home },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  try {
+    const first = await createInterface({ input: sim.stdout })[Symbol.asyncIterator]().next();
+    if (first.done) throw new Error('pai sim did not start');
+    await page.goto(`http://${JSON.parse(first.value).robot}/?quality=low`);
+    const box = page.locator('#learn-body');
+    await box.getByRole('button', { name: 'Lessons' }).click();
+    for (const title of LESSONS) {
+      await box.getByRole('button', { name: new RegExp(title) }).click();
+      // The robot's own reactions to a clap or a visitor, and its light's repeats, are not the learner's program.
+      for (let i = 0; i < 2; i++) {
+        if (await box.getByText('With your program running, press:').count()) await box.locator('.learn-row').last().getByRole('button').click();
+        await page.waitForTimeout(2500);
+        if (title === 'Follow a face') await page.evaluate(() => window.mirror!.link.call('sim/sense', { sense: 'people', value: '0' }));
+      }
+      await expect(box.locator('.learn-check')).not.toContainText('Lesson done');
+      await box.getByRole('button', { name: '← All lessons' }).click();
+    }
+    await expect(box).toContainText('0 of 4 done');
+  } finally {
+    sim.kill('SIGINT');
+  }
+});
