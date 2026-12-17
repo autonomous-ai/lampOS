@@ -4569,6 +4569,26 @@ their own marker. Shared services such as actions and policy still run.
 Health reads the same hardware choices when it starts. Install a robot profile
 before starting the product. A condition does not stop a running service.
 
+## The signed 21233 product transaction
+
+The intermediate installer accepts the pinned GitHub 21233 envelope and
+its 9,602,800-byte lamp-update after verification against the lamp's key.
+The caller supplies both inputs again for offline recovery. The installer
+checks the newer confirmed updater before and after the transaction.
+It runs the old product installer once with self-update disabled and
+settings enabled. Only the envelope comes from the local staging folder.
+The signed manifest names the release assets.
+
+Before a fresh installation, the updater keeps the previous product
+receipt in `legacy-21233-before.json` and prepares the fixed settings
+writer through its locked refresh and probe. It releases the records lock
+for the old transaction. A pending 21233 journal takes the recovery path
+without refreshing the writer. If the cut followed the new receipt write,
+recovery first restores the prior product fields so the receipt matches
+the files after rollback. A different journal, an unfinished rollback or
+a held result cannot authorize the rename. The caller must separately
+check health and current authorization.
+
 ## Private verification for the product rename
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration moves the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
