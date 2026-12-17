@@ -22,16 +22,18 @@ const CHAIR_SEAT = 0.45, STOOL_SEAT = 0.78;
 // The robot stands at about (-0.42, 0, -0.1) in every room; a person looking at it looks at its head.
 const ROBOT = new T.Vector3(-0.42, 0.3, -0.1);
 const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards', 'read']);
+// Poses of the upper body and face: the person keeps sitting or standing as they were.
+const POSTURE = new Set(['clap', 'laugh', 'yawn', 'stretch']);
 
 /** The person's action for a stage pose. Unknown poses stand. */
 export function actionOf(person: StagePerson, wasSeated: boolean): Action {
   const pose = person.pose ?? 'stand';
   if (person.move || pose === 'walk' || pose === 'leave') return 'stroll';
   // Speaking keeps the posture: seated people talk with their hands in place, standing ones gesture.
-  if (person.speaking) return SEATED.has(pose) || (wasSeated && pose === 'look') ? 'talk' : 'gesture';
+  if (person.speaking) return SEATED.has(pose) || (wasSeated && (pose === 'look' || POSTURE.has(pose))) ? 'talk' : 'gesture';
   const map: Record<string, Action> = {
     sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'talk',
-    clap: 'gesture', laugh: 'gesture', stretch: 'gesture', yawn: 'gesture', pat: 'wave', push: 'wave', knock: 'wave',
+    clap: 'clap', laugh: 'laugh', stretch: 'stretch', yawn: 'yawn', pat: 'wave', push: 'wave', knock: 'wave',
     dance: 'dance', squat: 'squat', plank: 'plank', cook: 'cook', write: 'write', cards: 'cards', toast: 'toast',
     luggage: 'luggage', gesture: 'gesture', read: 'read',
   };
@@ -160,7 +162,7 @@ export class StagePeople {
     if (action !== one.action) {
       person.play(action);
       one.action = action;
-      one.seated = SEATED.has(data.pose ?? '') && action !== 'stroll';
+      one.seated = POSTURE.has(data.pose ?? '') ? one.seated : SEATED.has(data.pose ?? '') && action !== 'stroll';
       one.seat = one.seated ? data.at[3] ?? this.pullChair(data) : CHAIR_SEAT;
     }
     // A high seat lifts the whole seated person; their feet then rest on its footrest.

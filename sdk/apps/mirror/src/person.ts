@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Moves, sceneMoves, seatedMoves, type SceneMove } from './moves.ts';
+import { Moves, postureMoves, sceneMoves, seatedMoves, type SceneMove } from './moves.ts';
 import { babble, mouthAt, track, type Track } from './speech.ts';
 
 export const actions = ['sit', 'type', 'lean', 'stand', 'walk', 'wave', 'talk', 'look', ...sceneMoves] as const;
@@ -93,7 +93,10 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     target = point;
     gazeAge = 0;
   }
+  let posed = false;  // whether any action has set sitting or standing yet
   function play(next: Action) {
+    const first = !posed;
+    posed = true;
     action = next;
     lookAt(['wave','talk','look'].includes(next) ? robot : null);
     glance = false;
@@ -103,7 +106,9 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     if (next === 'stand' || next === 'walk') standing = true;
     if (next === 'walk') up = 1;
     if (isMove(next)) {
-      standing = !seatedMoves.includes(next);
+      // A yawn or a laugh keeps the posture; someone who starts with one stands (a seat is asked for with sit).
+      if (!postureMoves.includes(next)) standing = !seatedMoves.includes(next);
+      else if (first) { standing = true; up = 1; }
       if (next === 'luggage' || next === 'plank') up = 1;
       moves.play(next);
     } else if (!['wave','talk','look'].includes(next) || moves.current) moves.play(undefined);
@@ -243,12 +248,12 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
         if (index !== undefined) mesh.morphTargetInfluences![index] = v;
       };
       for (const side of ['Left','Right']) {
-        set('eyeBlink'+side,Math.max(0,1-10*Math.abs(t-nextBlink)));
-        set('mouthSmile'+side,.13+.38*wave);
+        set('eyeBlink'+side,Math.max(moves.face.shut,1-10*Math.abs(t-nextBlink)));
+        set('mouthSmile'+side,Math.max(.13+.38*wave,.75*moves.face.smile));
       }
       // The line's visemes, the jaw with them, and the brows on a question or an exclamation near its end.
       const w = mouth.weights;
-      set('jawOpen', .45*mouth.open);
+      set('jawOpen', Math.max(.45*mouth.open, .8*moves.face.jaw));
       for (const shape of ['aa_02','ey_eh_uh_04','y_iy_ih_ix_06','ow_08','w_uw_07']) set(shape, .95*(w[shape] ?? 0));
       for (const side of ['Left','Right']) set('mouthPress'+side, .7*(w.mouthPress ?? 0));
       const ending = speech ? smoothstep(t - speech.start, speech.track.seconds - .8, speech.track.seconds) : 0;

@@ -4,10 +4,13 @@
 // pose in person.ts by bone directions, so they hold on any rig with the mannequin bone names.
 import * as T from 'three';
 
-export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll', 'read'] as const;
+export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll', 'read',
+  'clap', 'laugh', 'yawn', 'stretch'] as const;
 export type SceneMove = typeof sceneMoves[number];
 /** Moves that sit (the rest stand). */
 export const seatedMoves: readonly SceneMove[] = ['cards', 'write', 'read'];
+/** Moves of the upper body and face only: a person keeps sitting or standing as they were. */
+export const postureMoves: readonly SceneMove[] = ['clap', 'laugh', 'yawn', 'stretch'];
 // The retargeted clip each clip-driven move plays (scripts/person-clips.mjs names them).
 const CLIP: Partial<Record<SceneMove, string>> = { dance: 'dance', gesture: 'gesture', toast: 'drink', luggage: 'walk', stroll: 'walk' };
 const FADE = 0.25;
@@ -24,6 +27,20 @@ export function aim(bone: T.Object3D, child: T.Object3D, direction: T.Vector3) {
   bone.getWorldQuaternion(q2).premultiply(q1);
   bone.quaternion.copy(bone.parent!.getWorldQuaternion(q1).invert().multiply(q2));
   bone.updateWorldMatrix(false, true);
+}
+
+/** Turn a hand about its own finger direction until the line across its knuckles (index to pinky) lies along
+    `across` (world), so its palm faces where it should: each other for a clap. */
+export function roll(hand: T.Object3D, finger: T.Object3D, index: T.Object3D, pinky: T.Object3D, across: T.Vector3) {
+  hand.updateWorldMatrix(true, true);
+  const axis = finger.getWorldPosition(new T.Vector3()).sub(hand.getWorldPosition(new T.Vector3())).normalize();
+  const flat = (v: T.Vector3) => v.addScaledVector(axis, -v.dot(axis)).normalize();
+  const from = flat(index.getWorldPosition(new T.Vector3()).sub(pinky.getWorldPosition(new T.Vector3())));
+  const to = flat(across.clone());
+  const angle = Math.atan2(new T.Vector3().crossVectors(from, to).dot(axis), from.dot(to));
+  const turn = new T.Quaternion().setFromAxisAngle(axis, angle);
+  const world = hand.getWorldQuaternion(new T.Quaternion()).premultiply(turn);
+  hand.quaternion.copy(hand.parent!.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));
 }
 
 /** Bend a two-bone limb so its end reaches `goal`, the middle joint bending toward `hint` (all world). */
@@ -122,6 +139,8 @@ export class Moves {
   }
 
   get current() { return this.move; }
+  /** What the move asks of the face this frame (person.ts adds it to the speech and the blinks): 0 to 1 each. */
+  readonly face = { jaw: 0, smile: 0, shut: 0 };
 
   /** Free this person's own props and clip state (the clips themselves are shared). */
   dispose() {
@@ -197,7 +216,80 @@ export class Moves {
         aim(bone('lowerarm' + k), bone('hand' + k), fore(s));
       }
     };
+    // Blend a move's aimed bones over the pose below by k (0 leaves the pose as it was), so a seated person's clap
+    // starts from their hands on the desk and a stretch rises out of whatever they were doing.
+    const over = (k: number, names: string[], pose: () => void) => {
+      const before = names.map(name => bone(name).quaternion.clone());
+      pose();
+      names.forEach((name, i) => bone(name).quaternion.slerpQuaternions(before[i], bone(name).quaternion.clone(), k));
+    };
+    const ARMS = ['upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'];
+    this.face.jaw = this.face.smile = this.face.shut = 0;
     switch (this.move) {
+      case 'clap': {
+        // Hands meet in front of the chest about twice a second, a small nod with the claps; a rest every few seconds.
+        const bout = 1 - smoothstep((this.time % 5) / 5, .75, .85) * (1 - smoothstep((this.time % 5) / 5, .95, 1));
+        const k = smoothstep(this.time, 0, .4) * bout;
+        const open = .5 + .5 * cos(this.time * 2 * PI * 2.2);
+        over(k, [...ARMS, 'hand_l', 'hand_r'], () => {
+          // The wrists go either side of a point in front of the chest, the gap opening to 24 cm and closing to the
+          // palms' own thickness; fingers up and forward, palms toward each other (the knuckles' line upright).
+          const fingers = forward.clone().multiplyScalar(.6).addScaledVector(up, 1).normalize();
+          const centre = bone('upperarm_l').getWorldPosition(new T.Vector3()).lerp(bone('upperarm_r').getWorldPosition(new T.Vector3()), .5)
+            .addScaledVector(forward, .28).addScaledVector(up, -.16).addScaledVector(fingers, -.05);
+          for (const s of [1, -1]) {
+            const k = s > 0 ? '_l' : '_r';
+            const goal = centre.clone().addScaledVector(right, -s * (.045 + .11 * open));
+            reach(bone('upperarm' + k), bone('lowerarm' + k), bone('hand' + k), goal, up.clone().negate().addScaledVector(right, -s * .7));
+            aim(bone('hand' + k), bone('middle_01' + k), fingers.clone().addScaledVector(right, s * .25));
+            roll(bone('hand' + k), bone('middle_01' + k), bone('index_01' + k), bone('pinky_01' + k), up);
+          }
+        });
+        bone('head').rotateX(.06 * k * open);
+        this.face.smile = .5 * k;
+        break;
+      }
+      case 'laugh': {
+        // Head back, shoulders shaking with each breath of laughter, mouth open in a smile; then it settles, and again.
+        const k = smoothstep(this.time % 6, 0, .3) * (1 - smoothstep(this.time % 6, 3, 4));
+        const shake = .5 + .5 * sin(this.time * 2 * PI * 4.5);
+        bone('spine_03').rotateX(-.06 * k - .045 * k * shake);
+        bone('head').rotateX(-.25 * k);
+        for (const s of ['l', 'r']) bone('clavicle_' + s).rotateZ((s === 'l' ? 1 : -1) * .05 * k * shake);
+        this.face.jaw = k * (.45 + .3 * shake);
+        this.face.smile = k;
+        this.face.shut = .6 * k;
+        break;
+      }
+      case 'yawn': {
+        // Once every eight seconds: the head tips back, the mouth opens wide behind a hand, the eyes close; it takes
+        // four seconds and the body goes back to what it was doing.
+        const y = this.time % 8;
+        const k = smoothstep(y, 0, 1.2) * (1 - smoothstep(y, 3, 4));
+        const mouth = bone('head').getWorldPosition(new T.Vector3()).addScaledVector(forward, .14).addScaledVector(up, -.07);
+        over(k, ['upperarm_r', 'lowerarm_r', 'hand_r'], () => {
+          reach(bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'), mouth, up.clone().negate().addScaledVector(right, .6));
+          aim(bone('hand_r'), bone('middle_01_r'), up.clone().addScaledVector(right, -.5));
+        });
+        bone('spine_03').rotateX(-.08 * k);
+        bone('head').rotateX(-.3 * k);
+        this.face.jaw = smoothstep(y, .6, 1.6) * (1 - smoothstep(y, 2.8, 3.6));
+        this.face.shut = k;
+        break;
+      }
+      case 'stretch': {
+        // Both arms up overhead, the back arching, held a moment, then down again; once every seven seconds.
+        const y = this.time % 7;
+        const k = smoothstep(y, 0, 1.3) * (1 - smoothstep(y, 3, 4.3));
+        over(k, ARMS, () => arms(s => up.clone().addScaledVector(right, -s * .18).addScaledVector(forward, .05),
+          s => up.clone().addScaledVector(right, s * .25)));
+        bone('spine_02').rotateX(-.08 * k);
+        bone('spine_03').rotateX(-.1 * k);
+        bone('head').rotateX(-.15 * k);
+        this.face.jaw = .25 * k;
+        this.face.shut = .8 * k;
+        break;
+      }
       case 'squat': {
         // Down for 1.2 s, up for 1.2 s: hips back and low, feet planted, arms out for balance.
         const depth = .5 - .5 * cos(this.time * PI / 1.2);

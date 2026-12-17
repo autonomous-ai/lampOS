@@ -202,3 +202,53 @@ test('the culling sphere around the pelvis holds every pose of every look', asyn
     assert.ok(reach + .3 <= BODY_RADIUS, `${file} reaches ${reach.toFixed(2)} m from its pelvis`);
   }
 });
+
+test('a clap, a laugh, a yawn and a stretch keep a seated person seated, and the face takes part', async () => {
+  const { postureMoves } = await import('../../src/moves.ts');
+  const glb = readFileSync('public/people/kim.glb');
+  const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+  const bones = nodes.map(n => { const bone = new Bone(); bone.name = n.name; if (n.translation) bone.position.fromArray(n.translation); return bone; });
+  nodes.forEach((n, i) => n.children?.forEach(c => bones[i].add(bones[c])));
+  const model = new Group().add(bones[0]);
+  model.userData = json.scenes[0].extras;
+  const chair = new Group();
+  chair.position.set(.19, -.73, .69);
+  const person = place(model, chair, new Vector3(-.42, .24, -.1));
+  const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
+  person.play('sit');
+  for (let i = 0; i < 120; i++) person.update(1 / 60);
+  const seat = at('pelvis').y;
+  for (const move of postureMoves) {
+    person.play(move);
+    let lowest = Infinity, highest = -Infinity, wrist = -Infinity;
+    for (let i = 0; i < 60 * 4; i++) {
+      person.update(1 / 60);
+      lowest = Math.min(lowest, at('pelvis').y); highest = Math.max(highest, at('pelvis').y);
+      wrist = Math.max(wrist, at('hand_r').y - at('head').y);
+    }
+    assert.ok(Math.abs(lowest - seat) < .03 && Math.abs(highest - seat) < .03, `${move}: stays seated`);
+    assert.ok(bones.every(b => b.quaternion.toArray().every(Number.isFinite)), `${move} is finite`);
+    if (move === 'stretch') assert.ok(wrist > .1, 'the stretch lifts the hands above the head');
+    if (move === 'yawn') assert.ok(wrist > -.2, 'a hand comes up to the mouth');
+  }
+  person.play('sit');
+  for (let i = 0; i < 120; i++) person.update(1 / 60);
+  assert.ok(Math.abs(at('pelvis').y - seat) < .03, 'and back to sitting');
+});
+
+test('someone whose first action is a yawn is standing, not sitting on nothing', () => {
+  const glb = readFileSync('public/people/ben.glb');
+  const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+  const bones = nodes.map(n => { const bone = new Bone(); bone.name = n.name; if (n.translation) bone.position.fromArray(n.translation); return bone; });
+  nodes.forEach((n, i) => n.children?.forEach(c => bones[i].add(bones[c])));
+  const model = new Group().add(bones[0]);
+  model.userData = json.scenes[0].extras;
+  const spot = new Group();
+  spot.position.set(1, -.73, .3);
+  const person = place(model, spot, new Vector3(-.42, .24, -.1));
+  person.play('yawn');
+  for (let i = 0; i < 60; i++) person.update(1 / 60);
+  assert.ok(model.getObjectByName('head')!.getWorldPosition(new Vector3()).y - spot.position.y > 1.3, 'stands');
+});
