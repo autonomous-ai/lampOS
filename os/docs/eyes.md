@@ -3225,7 +3225,7 @@ skills, attention). The eyes only say what they saw. Code:
 rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
 bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on
 in the product). The thumbs-up, the point and the wave come later: on the
-desk video below, the thumbs-up's rules said 1.9 an hour and the point's 12
+desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
 (the bar is 1), and the wave needs the body's points
 (`humans/bodies/tracked`) faster than the looks.
 
@@ -3284,10 +3284,11 @@ desk video below, the thumbs-up's rules said 1.9 an hour and the point's 12
   failures: ... (an op's refusals, failures, open breaker and `out of
   time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
   ms`.
-- **Measured offline** (`lamp-vision-evals/data/gestures-baseline-20261215`,
-  the same models in float on the Mac and `tools/gestures/lamp_rules.py`,
-  this judging in Python, its numbers set on HaGRID's dev split and half the
-  AMI and HMDB video): on HaGRID's test stills with a near face, a raised
+- **Measured offline** (the same models in float on the Mac and
+  `tools/gestures/lamp_rules.py`, this judging in Python, its numbers set on
+  HaGRID's dev split and half the AMI and HMDB video; the score files are in
+  the pre-release `lampos-rows-10791`, #10791's body names which file each
+  number comes from): on HaGRID's test stills with a near face, a raised
   hand (an open palm or a stop) was said on 306 of 330 (92.7%; 306 of 400,
   76.5%, of all, the rest without a near face); of 346 stills of other
   gestures with a near face, none. On 5.3 hours of people at a desk or a
@@ -3298,7 +3299,13 @@ desk video below, the thumbs-up's rules said 1.9 an hour and the point's 12
   light, covering their face, arriving, an empty seat). The CPU around the
   asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
   rules) took 1.6 ms a searching look on the office Mac, about 0.6% of a core
-  at four looks a second; nothing with nobody near.
+  at four looks a second; nothing with nobody near. While the hands are on,
+  each look decodes its frame at its full size (`Picture::from_jpeg_full`),
+  as the gaze already does: the product's eyes have the gaze on
+  (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
+  but a lamp with the NPU on and the gaze off gives up the scaled decode's
+  saving (`look_decode.rs`: the whole-frame decode was 4.6 points of a core
+  with nobody in view on lamp-6baf).
 
 ### Who counts as someone at the lamp (`PAI_FACES_AT_DESK_ONLY=on`)
 

@@ -1257,8 +1257,10 @@ impl HandTrack {
 
 /// Whether anyone wants a hand looked for (`humans/hands/wanted`): pai-control
 /// says `true` while a computer's `look` at `hand` stands, `false` when it
-/// ends. The eyes look for a hand only while it is true, so with nobody
-/// wanting one nothing runs and nothing is published.
+/// ends. While it is true the eyes also look for a hand with no face near,
+/// in the whole picture, and say `humans/hands/tracked`; with a near face
+/// they look for hands in any case (`humans/gestures`). With nobody wanting
+/// one and nobody near, nothing runs and nothing is published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandsWanted {
     pub wanted: bool,

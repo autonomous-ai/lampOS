@@ -29,18 +29,23 @@ The conversion's record for `pai-npu`'s `palm` and `hand` ops (docs/npu.md, "`pa
   - **hand:** the world landmarks and their Gemm are dropped, and the 7 × 7 × 672 GlobalAveragePool becomes a
     depthwise 7 × 7 Conv of 1/49 weights. The NPU's own average divides by 49 as 21/1024, 0.49 % too much: every
     landmark × 1.0049, 0.72 px off. Difference from the original: 2.3e-5.
-- **Calibration** (`make_hands_set.py` in the vision evals, seed 20261215). The `.nb` files' int16 fixed points
-  were calibrated on HaGRID pictures: HaGRID's licence (its licensor's reworking of CC BY-SA 4.0, commercial use
-  allowed, ShareAlike on adapted material) is then a question for these two files too, and the PM's ruling on HaGRID
-  (#10818) must cover them. The calibration set: HaGRID 384p stills of 13 classes, split
+- **Licence, as ruled.** The weights are Google's, Apache-2.0. The PM cleared these two files, by the SHA-256s
+  above, for the Store as Apache-2.0 on 15 Dec (#8964 c7734749010) and again on 16 Dec (#8964 c7758865118, item 3:
+  "`expression`, `palm`, `hand` are cleared"); they are the two files of the draft release `models-2026-12-15`.
+  HaGRID pictures set only the int16 fixed points (below); no weight was trained on them. HaGRID's licence (its
+  licensor's reworking of CC BY-SA 4.0) allows commercial use, so the rule that keeps a model off customers' lamps,
+  data whose terms rule out commercial use (#8964 c7758865118, item 1; Backend c7768224324), does not hold them.
+  #10818's licence question is about its pose net, trained on HaGRID, not these files.
+- **Calibration** (`make_hands_set.py` in the vision evals, seed 20261215). The calibration set: HaGRID 384p stills
+  of 13 classes, split
   by `user_id` (a quarter of the people held out), none of the gesture test sets' pictures, and person-free desk
   pictures (COCO, as the look set names them). Palm: 300 calibration and 100 held-out inputs (whole picture,
   person's region, close hand, hard: far, dim or blurred, and no hand). Hand: 300 calibration and 100 held-out
   crops, cut from the float palm's detections. Only these 192 and 224 px u8 inputs went to the x86-64 host, and
   they were deleted there afterwards.
 - **Checked** on the held-out inputs, the float ONNX given each input's bytes / 255 and the `.nb` the bytes
-  (`compare_hands.py` in the vision evals, `models/npu-hands/check_report.md`), on Vivante's simulator of the
-  `.nb`:
+  (`compare_hands.py` in the vision evals; its report, `check_report.md`, is attached to the pre-release
+  `lampos-rows-10791`), on Vivante's simulator of the `.nb`:
   - **palm:** all 83 palms the float model finds at score 0.5, none missed, none extra; box IoU 0.9979 mean
     (0.9907 least); the 7 keypoints 0.019 px mean, 0.047 p95 and 0.156 most (of 192); scores within 0.0084 on
     every anchor.

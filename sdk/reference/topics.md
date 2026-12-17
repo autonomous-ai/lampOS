@@ -1628,7 +1628,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/familiar`](#topic-humans-familiar) | `pai_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
 | [`humans/gestures`](#topic-humans-gestures) | `pai_msgs/HumanGesture` | event | as it happens | not seen on the lamp read | A gesture seen: a person near the lamp raised a hand. |
 | [`humans/hands/tracked`](#topic-humans-hands-tracked) | `pai_msgs/HandTrack` | event | as it happens | none in 4 s | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. |
-| [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true |
+| [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. |
 | [`humans/posture`](#topic-humans-posture) | `pai_msgs/HumanPosture` | latest | at least every 30 s; each good for 90 s | none in 4 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… |
 | [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
 | [`room/activity`](#topic-room-activity) | `pai_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
@@ -1926,7 +1926,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HandsWanted` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true
+Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. While it is true the eyes also look for a hand with no face near, in the whole picture, and say `humans/hands/tracked`; with a near face they look for hands in any case (`humans/gestures`)
 
 - **Published by:** pai-control
 - **Listened to by:** not said in docs/bus.md

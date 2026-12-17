@@ -3,7 +3,7 @@
 //! NPU), and said once on `humans/gestures` (`pai_msgs::HumanGesture`).
 //! This module is the judging alone, numbers in and gestures out; the
 //! eyes' look feeds it ([`crate::hands_look`]). The thumbs-up and the point
-//! (their rules said 1.9 and 12 an hour on the desk's nobody-gesturing
+//! (their rules said 1.1 and 6.8 an hour on the desk's nobody-gesturing
 //! video, over the 1 an hour bar) and the wave (from the body's points)
 //! come later.
 //!
@@ -244,12 +244,16 @@ impl Gestures {
             }
         }
         // A track this look did not see starts its runs again: a still
-        // gesture needs looks in a row. What it said stays said until the
-        // hand is seen without it or is gone, so a held gesture missed for
-        // a look is not said twice.
+        // gesture needs looks in a row. A miss is no look of the hand
+        // without its gesture either, so the looks without it start again
+        // too: what it said stays said until the hand is seen without it
+        // [`RE_ARM_LOOKS`] looks in a row or is gone, and a held gesture
+        // missed for a look, between looks without it or not, is not said
+        // twice.
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if !taken.get(index).copied().unwrap_or(false) {
                 track.runs = [0; 1];
+                track.without = [0; 1];
             }
         }
         said

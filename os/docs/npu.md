@@ -518,7 +518,10 @@ model's answer); the model runs only where it is given by path.
 ### `palm` and `hand`: the eyes' hands on the same socket (the gestures goal, on with `faces`)
 
 The `faces` socket also answers `palm` and `hand`: MediaPipe's palm detector
-and hand landmarks (OpenCV Zoo's 2023feb conversions, Apache-2.0), the eyes'
+and hand landmarks (OpenCV Zoo's 2023feb conversions, Apache-2.0; the PM
+cleared these two `.nb` files for the Store on 16 Dec, #8964 c7758865118
+item 3, and their int16 fixed points were calibrated on HaGRID stills, whose
+terms allow commercial use: `models/training/npu-yunet/hands/README.md`), the eyes'
 hands for `humans/gestures` and `humans/hands/tracked` (eyes.md,
 "Gestures"). No switch of their own: they are served wherever `faces` is (the
 product, their models from the Store's `palm/<board>/` and `hand/<board>/`
@@ -547,7 +550,8 @@ Store serves them).
   0.9979 mean (0.9907 least), points 0.019 px mean and 0.156 px most (of
   192); the hand landmarks 0.114 px mean, 0.472 px p95 and 2.13 px most (of
   224), presence within 0.011, and the fingers' rules the same on 100 of
-  100. Not yet measured on a lamp. Checked at each load, loaded at start
+  100 (the report, `check_report.md`, is attached to the pre-release
+  `lampos-rows-10791`). Not yet measured on a lamp. Checked at each load, loaded at start
   beside YuNet, and kept. Until the Store serves them, the asks are answered
   `unavailable` and the eyes have no hands (no CPU fallback, below).
 - **Their inputs:** one u8 tensor each, `[1, 192, 192, 3]` and
@@ -592,7 +596,7 @@ doesn't work", for the eyes' side, their breaker and its journal lines). The tab
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
-| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone | nothing |
+| an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
 | the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `busy` at once, `retry_ms` 1000, while its load or Store fetch is under way or due, nudging the aside thread to load it; `unavailable` after a load or fetch failed, until it is tried again | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); `busy` never counts toward the gaze's own breakers, and 3 `unavailable` open them, never the look's | until loaded |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[pai-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
