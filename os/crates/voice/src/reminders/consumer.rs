@@ -310,6 +310,11 @@ struct Consumer<P: Persistence> {
     /// link is back ([`ToWorker::LinkBack`]; the Reviewer-lead's P2 on
     /// #8800).
     link_waits: BTreeSet<DeliveryKey>,
+    /// The items the model stayed quiet on (`Abandon`'s `quiet`, #10683):
+    /// passed over as [`Self::link_waits`] are, so a later item is still
+    /// offered, until the voice says to offer them again
+    /// ([`ToWorker::QuietOver`]).
+    quiet_waits: BTreeSet<DeliveryKey>,
 }
 
 /// The walk for the soonest ring not yet due: a page of the store a tick,
@@ -355,6 +360,7 @@ impl<P: Persistence> Consumer<P> {
             refusing_since: None,
             upcoming: None,
             link_waits: BTreeSet::new(),
+            quiet_waits: BTreeSet::new(),
         }
     }
     /// With `PAI_OFFLINE_RINGS=on` (#8632): one page of the store, at most
@@ -560,6 +566,10 @@ impl<P: Persistence> Consumer<P> {
                 self.link_waits.clear();
                 return Ok(());
             }
+            ToWorker::QuietOver {} => {
+                self.quiet_waits.clear();
+                return Ok(());
+            }
             ToWorker::RingStopped { token } => {
                 self.ring_stopped(token.clone());
                 return Ok(());
@@ -649,7 +659,10 @@ impl<P: Persistence> Consumer<P> {
                 }
                 self.rung_offline(token.clone());
             }
-            ToWorker::Noticed {} | ToWorker::RingStopped { .. } | ToWorker::LinkBack {} => {
+            ToWorker::Noticed {}
+            | ToWorker::RingStopped { .. }
+            | ToWorker::LinkBack {}
+            | ToWorker::QuietOver {} => {
                 unreachable!("answered above")
             }
         }
@@ -715,6 +728,11 @@ impl<P: Persistence> Consumer<P> {
         self.link_waits.insert(token.key.clone());
         self.retry.insert(token.key.clone(), (token, proof));
     }
+    /// Whether `key` is passed over for now: waiting for the link, or left
+    /// by the model for a later moment.
+    fn passed_over(&self, key: &DeliveryKey) -> bool {
+        self.link_waits.contains(key) || self.quiet_waits.contains(key)
+    }
     /// Only items still waiting to be said are counted, so the counts stay
     /// within the ledger's bound.
     fn prune_abandoned(&mut self) {
@@ -727,6 +745,7 @@ impl<P: Persistence> Consumer<P> {
         self.abandoned.retain(|key| waiting(key));
         self.unvoiced.retain(|key, _| waiting(key));
         self.light_cuts.retain(|key, _| waiting(key));
+        self.quiet_waits.retain(|key| waiting(key));
     }
     /// A fenced retirement of `token`'s attempt: offered again. One a line
     /// cut in on after some of its audio came (`heard_some`) is offered
@@ -776,8 +795,9 @@ impl<P: Persistence> Consumer<P> {
             };
             self.journal.item(
                 &token.key,
-                "not said: the model chose a later moment, to be offered again",
+                "not said: the model chose a later moment, passed over until the voice offers it again",
             );
+            self.quiet_waits.insert(token.key.clone());
             self.retry.insert(token.key.clone(), (token, proof));
             return;
         }
@@ -1043,7 +1063,7 @@ impl<P: Persistence> Consumer<P> {
             let unheld = self.retry.contains_key(&key)
                 || self.ledger.view(&key).is_ok_and(|view| view.is_none());
             // One rung offline and not told is said on its own (#8708).
-            if !unheld || self.link_waits.contains(&key) || self.ledger.rung_untold(&key) {
+            if !unheld || self.passed_over(&key) || self.ledger.rung_untold(&key) {
                 continue;
             }
             let request = Request::Get { id };
@@ -1137,7 +1157,7 @@ impl<P: Persistence> Consumer<P> {
         // journaled and passed over like a held one, never allowed to
         // silence every later item (#5498).
         // One waiting for the link is passed over, unjournaled (#8708).
-        let tried = if self.link_waits.contains(&key) {
+        let tried = if self.passed_over(&key) {
             Some(key)
         } else if self.known(&key)? {
             self.held(&key)?;
@@ -1179,7 +1199,7 @@ impl<P: Persistence> Consumer<P> {
                 id,
                 delivery,
             };
-            if tried.as_ref() == Some(&key) || self.link_waits.contains(&key) {
+            if tried.as_ref() == Some(&key) || self.passed_over(&key) {
                 continue;
             }
             if !self.known(&key)? {

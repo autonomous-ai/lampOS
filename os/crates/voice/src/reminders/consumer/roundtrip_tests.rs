@@ -287,6 +287,7 @@ impl RoundtripFixture {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            quiet_over_owed: false,
         });
         self.worker = Some(worker);
         self.parent().poll(monotonic_us());

@@ -1159,41 +1159,79 @@ fn never_voiced_attempts_are_offered_again_five_times_then_held() {
     ticks_offer_nothing(&mut worker, &engine, &socket, 4);
 }
 
+/// The model stays quiet on `token`'s attempt, none of it played (#10683).
+fn stay_quiet(worker: &mut Consumer<Disk>, token: &PreparedToken) -> u64 {
+    let now = pai_ipc::monotonic_us();
+    worker
+        .command(
+            ToWorker::Abandon {
+                token: token.clone(),
+                no_audio: true,
+                stopped: false,
+                quiet: true,
+            },
+            now,
+        )
+        .unwrap();
+    assert!(matches!(
+        worker.outgoing.pop_front(),
+        Some(FromWorker::Settled { .. })
+    ));
+    now
+}
+
 /// #10683: the model staying quiet on an item, none of it played, is its
-/// choice of a later moment, not a failure: offered again after the pacing
-/// every time, never counted toward [`NO_AUDIO_RETRIES`] or held.
+/// choice of a later moment, not a failure: passed over until the voice
+/// says to offer it again, then offered every time, never counted toward
+/// [`NO_AUDIO_RETRIES`] or held.
 #[test]
 fn a_reminder_the_model_stayed_quiet_on_is_offered_again_uncounted() {
     let (engine, socket) = served(1);
     let mut worker = consumer(Disk::default());
     let mut offered = begin(&mut worker, &engine, &socket);
     for _ in 0..=2 * NO_AUDIO_RETRIES {
-        let now = pai_ipc::monotonic_us();
-        worker
-            .command(
-                ToWorker::Abandon {
-                    token: offered.token.clone(),
-                    no_audio: true,
-                    stopped: false,
-                    quiet: true,
-                },
-                now,
-            )
-            .unwrap();
-        assert!(matches!(
-            worker.outgoing.pop_front(),
-            Some(FromWorker::Settled { .. })
-        ));
-        assert_eq!(worker.next_offer_us, now + PACE_US);
+        stay_quiet(&mut worker, &offered.token);
         assert_eq!(
             worker.journal.lines.last().unwrap(),
-            "reminder id 1 delivery 1: not said: the model chose a later moment, to be offered again"
+            "reminder id 1 delivery 1: not said: the model chose a later moment, passed over until the voice offers it again"
         );
+        ticks_offer_nothing(&mut worker, &engine, &socket, 2);
+        worker
+            .command(ToWorker::QuietOver {}, pai_ipc::monotonic_us())
+            .unwrap();
         worker.next_offer_us = 0;
         let next = begin(&mut worker, &engine, &socket);
+        assert_eq!(next.token.key, offered.token.key);
         assert!(next.token.attempt > offered.token.attempt);
         offered = next;
     }
+}
+
+/// #10683 (pre-review P2 on #11306): the item the model left for later
+/// holds only itself: the next due item is offered meanwhile, and the
+/// quiet one comes back once the voice says so.
+#[test]
+fn a_reminder_left_for_later_does_not_hold_the_next_one() {
+    let (engine, socket) = served(2);
+    let mut worker = consumer(Disk::default());
+    let first = begin(&mut worker, &engine, &socket);
+    stay_quiet(&mut worker, &first.token);
+    worker.next_offer_us = 0;
+    let second = begin(&mut worker, &engine, &socket);
+    assert_ne!(second.token.key, first.token.key);
+    // The second said whole elsewhere is not needed here: given up before
+    // any audio, it is retried as before, and the first stays passed over.
+    abandon_as(&mut worker, &second.token, true);
+    worker.next_offer_us = 0;
+    let again = begin(&mut worker, &engine, &socket);
+    assert_eq!(again.token.key, second.token.key);
+    abandon_as(&mut worker, &again.token, true);
+    worker
+        .command(ToWorker::QuietOver {}, pai_ipc::monotonic_us())
+        .unwrap();
+    worker.next_offer_us = 0;
+    let back = begin(&mut worker, &engine, &socket);
+    assert_eq!(back.token.key, first.token.key);
 }
 
 /// Four reminders set for three to four hours, so kept as reminders, not

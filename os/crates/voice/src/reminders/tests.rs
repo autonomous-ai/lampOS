@@ -44,6 +44,7 @@ impl Test {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            quiet_over_owed: false,
         };
         Self {
             parent,
@@ -954,14 +955,13 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
 }
 
 /// #10683: the model's `stay_quiet` on a reminder's turn, none of it
-/// played, is dropped as a quiet abandon (offered again, uncounted); with
-/// audio out it is the plain abandon it was.
+/// played, is dropped as a quiet abandon (passed over, offered again
+/// uncounted); with audio out it is the plain abandon it was.
 #[test]
 fn a_reminder_the_model_stayed_quiet_on_is_abandoned_as_quiet() {
     for audio in [false, true] {
         let (turn, privacy) = owner(1);
         let (mut receipt, probe) = receipt_for_test(turn, privacy, 7);
-        assert_eq!(receipt.key().id, 1);
         if audio {
             receipt.audio();
         }
@@ -978,35 +978,118 @@ fn a_reminder_the_model_stayed_quiet_on_is_abandoned_as_quiet() {
     }
 }
 
-/// #10683: a reminder the model stayed quiet on is not offered to it again
-/// until the talk pauses after a new line, or who is at the lamp changes;
-/// another item is never held by it.
+/// #10683 (pre-review P1/P3 on #11306): a reminder the model left for later
+/// is offered to it again once, when the talk's pause ends after its choice
+/// (also when the last line came before it), when someone comes, when the
+/// face there has stayed gone (never a flicker), or at its last chance
+/// before Schedule's two-hour cut; never in a long-quiet room with nothing
+/// changed, and never twice for one choice.
 #[test]
-fn a_reminder_left_for_later_waits_for_the_talk_to_pause_or_someone_to_come() {
-    use super::{ChosenQuiet, TALK_PAUSE_US};
-    let due = offer();
-    let now = 1_000_000_000;
-    let heard = Some(now - 1_000_000);
-    // Nothing chosen: it may begin.
+fn a_reminder_left_for_later_is_offered_again_on_a_change_or_its_last_chance() {
+    use super::{ChosenQuiet, LAST_CHANCE_BEFORE_MS, TALK_PAUSE_US};
+    use pai_schedule::engine::REMINDER_TOO_LATE_MS;
+    let now = 10_000_000_000;
+    let stayed = |_: u64| false;
+    // Nothing chosen: nothing to offer again.
     let mut quiet = ChosenQuiet::default();
-    assert!(quiet.may_begin(&due, heard, true, now));
-    // Chosen with someone here: held while nothing changes, however long.
-    quiet.chose(due.token.key.clone(), heard);
-    assert!(!quiet.may_begin(&due, heard, true, now));
-    assert!(!quiet.may_begin(&due, heard, true, now + 10 * TALK_PAUSE_US));
-    // A new line: still held while the talk goes on...
-    let line = Some(now + 5_000_000);
-    assert!(!quiet.may_begin(&due, line, true, now + 6_000_000));
-    // ...offered again once it has paused.
-    assert!(quiet.may_begin(&due, line, true, now + 5_000_000 + TALK_PAUSE_US));
-    // An empty room: held until someone comes.
-    quiet.chose(due.token.key.clone(), None);
-    assert!(!quiet.may_begin(&due, None, false, now));
-    assert!(!quiet.may_begin(&due, None, false, now + 10 * TALK_PAUSE_US));
-    assert!(quiet.may_begin(&due, None, true, now + 10 * TALK_PAUSE_US));
-    // Another item is not held by it.
-    quiet.chose(due.token.key.clone(), None);
-    let mut other = offer();
-    other.token.key.id = 4;
-    assert!(quiet.may_begin(&other, None, false, now));
+    assert!(!quiet.again(None, true, stayed, now));
+    // R05: the talk had stopped 2 s before the choice and nobody speaks
+    // again: its pause ends 18 s later, and it is offered again once.
+    let line = Some(now - 2_000_000);
+    quiet.chose(now, None);
+    assert!(!quiet.again(line, true, stayed, now + 1_000_000));
+    assert!(quiet.again(line, true, stayed, now - 2_000_000 + TALK_PAUSE_US));
+    assert!(!quiet.again(line, true, stayed, now + 10 * TALK_PAUSE_US));
+    // The talk goes on after the choice: once it pauses.
+    quiet.chose(now, None);
+    let later = Some(now + 30_000_000);
+    assert!(!quiet.again(later, true, stayed, now + 31_000_000));
+    assert!(quiet.again(later, true, stayed, now + 30_000_000 + TALK_PAUSE_US));
+    // R07: a room quiet for five minutes, nobody here: held while nothing
+    // changes, offered again once someone comes.
+    let long_ago = Some(now - 300_000_000);
+    quiet.chose(now, None);
+    assert!(!quiet.again(long_ago, false, stayed, now + 1));
+    assert!(!quiet.again(long_ago, false, stayed, now + 3_600_000_000));
+    assert!(quiet.again(long_ago, true, stayed, now + 3_600_000_000));
+    // Someone here: held while they stay (a flicker is no leaving), offered
+    // again once their face has stayed gone.
+    quiet.chose(now, None);
+    assert!(!quiet.again(long_ago, true, stayed, now + 1));
+    assert!(!quiet.again(long_ago, false, stayed, now + 2));
+    assert!(quiet.again(long_ago, false, |since| since == now, now + 3));
+    // Due an hour ago: its last chance, before Schedule's cut.
+    let due = now - 3_600_000_000;
+    let last = due + (REMINDER_TOO_LATE_MS - LAST_CHANCE_BEFORE_MS) * 1_000;
+    assert!(last < due + REMINDER_TOO_LATE_MS * 1_000);
+    quiet.chose(now, Some(due));
+    assert!(!quiet.again(long_ago, false, stayed, last - 1));
+    assert!(quiet.again(long_ago, false, stayed, last));
+    // Its last chance gone already when it chose: none again from it.
+    quiet.chose(last + 1, Some(due));
+    assert!(!quiet.again(long_ago, false, stayed, last + 3_600_000_000));
+}
+
+/// #10683: the parent tells the consumer, once, to stop passing over the
+/// reminder the model left for later.
+#[test]
+fn the_voice_tells_the_consumer_once_to_offer_the_quiet_one_again() {
+    let mut test = Test::new();
+    test.parent.quiet_over();
+    test.parent.poll(AT);
+    assert!(matches!(test.command(), Some(ToWorker::QuietOver {})));
+    test.parent.poll(AT + 1);
+    assert!(test.command().is_none());
+}
+
+/// #10683 (pre-review P2 on #11306), the voice loop's own step
+/// (`coordinator::offer_quiet_one_again`): the model's `stay_quiet` on the
+/// reminder being said is taken once, with when it was due; with nothing
+/// changed the consumer is told nothing; once the talk's pause ends it is
+/// told, once, to offer it again. A turn with audio out is no choice.
+#[test]
+fn the_loops_step_offers_the_quiet_one_again_only_on_a_change() {
+    use super::{ChosenQuiet, TALK_PAUSE_US};
+    let now = 10_000_000_000;
+    let line = Some(now - 1_000_000);
+    let step = |chosen: &mut ChosenQuiet, parent: &mut Reminders, at| {
+        crate::coordinator::offer_quiet_one_again(chosen, parent, (line, true), |_| false, at);
+        parent.poll(at);
+    };
+    let mut test = Test::new();
+    let (turn, privacy) = owner(1);
+    let due = Offer {
+        late: true,
+        late_by_ms: Some(5_000),
+        ..offer()
+    };
+    let mut receipt = test.parent.admitted(due.clone(), turn, privacy, 7);
+    let mut chosen = ChosenQuiet::default();
+    // Not chosen yet: nothing.
+    step(&mut chosen, &mut test.parent, now);
+    assert!(test.command().is_none());
+    receipt.stayed_quiet();
+    assert_eq!(test.parent.left_for_later(), Some(Some(AT - 5_000_000)));
+    assert_eq!(test.parent.left_for_later(), None, "taken once");
+    let mut test = Test::new();
+    let mut receipt = test.parent.admitted(due.clone(), turn, privacy, 7);
+    receipt.stayed_quiet();
+    step(&mut chosen, &mut test.parent, now);
+    assert!(test.command().is_none());
+    step(&mut chosen, &mut test.parent, now + 1);
+    assert!(test.command().is_none());
+    step(
+        &mut chosen,
+        &mut test.parent,
+        now - 1_000_000 + TALK_PAUSE_US,
+    );
+    assert!(matches!(test.command(), Some(ToWorker::QuietOver {})));
+    step(&mut chosen, &mut test.parent, now + 10 * TALK_PAUSE_US);
+    assert!(test.command().is_none());
+    // Words out before its call: no choice to keep.
+    let mut test = Test::new();
+    let mut receipt = test.parent.admitted(due, turn, privacy, 7);
+    receipt.audio();
+    receipt.stayed_quiet();
+    assert_eq!(test.parent.left_for_later(), None);
 }

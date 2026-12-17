@@ -325,7 +325,13 @@ mod tests {
             }
         ));
         for timer in [false, true] {
-            assert!(!handles(services, Asker::Reminder { timer }));
+            assert!(!handles(
+                services,
+                Asker::Reminder {
+                    timer,
+                    moment: !timer
+                }
+            ));
         }
     }
 
