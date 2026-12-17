@@ -251,10 +251,14 @@ impl Lines for FileLines {
     }
 }
 
-/// The lines themselves, held for as long as this lives.
+/// The lines themselves, held for as long as this lives: one request on
+/// each chip a pin is on.
 #[cfg(target_os = "linux")]
 pub struct GpioLines {
-    request: gpiocdev::Request,
+    requests: Vec<gpiocdev::Request>,
+    /// Each line's request, by the line: a line names one input, whichever
+    /// chip it is on (the pins' check).
+    at: std::collections::BTreeMap<u32, usize>,
 }
 
 #[cfg(target_os = "linux")]
@@ -271,18 +275,40 @@ impl GpioLines {
     /// Take every configured line as an input. Fails if another program
     /// holds one of them: two readers of one line is a fault to be seen.
     pub fn open(config: &PinsConfig) -> io::Result<Self> {
-        let mut builder = gpiocdev::Request::builder();
-        builder
-            .on_chip(&config.chip)
-            .with_consumer("lampOS-controls");
+        Self::open_on(config, |_| config.chip.clone())
+    }
+
+    /// [`Self::open`], each pin on the chip `chip_of` says, the buttons of a
+    /// touch pins file's `button_chip` on theirs (#9865): one request a
+    /// chip, all taken or none.
+    pub fn open_on(config: &PinsConfig, chip_of: impl Fn(&Pin) -> String) -> io::Result<Self> {
+        let mut chips: Vec<(String, Vec<&Pin>)> = Vec::new();
         for pin in config.buttons.iter().chain(&config.head_pads) {
-            builder
-                .with_line(pin.line)
-                .as_input()
-                .with_bias(bias(pin.pull));
+            let chip = chip_of(pin);
+            match chips.iter_mut().find(|(named, _)| *named == chip) {
+                Some((_, pins)) => pins.push(pin),
+                None => chips.push((chip, vec![pin])),
+            }
         }
-        let request = builder.request().map_err(io::Error::other)?;
-        Ok(Self { request })
+        if chips.is_empty() {
+            // As before: a request of no line, refused as it was.
+            chips.push((config.chip.clone(), Vec::new()));
+        }
+        let mut requests = Vec::new();
+        let mut at = std::collections::BTreeMap::new();
+        for (chip, pins) in chips {
+            let mut builder = gpiocdev::Request::builder();
+            builder.on_chip(&chip).with_consumer("lampOS-controls");
+            for pin in pins {
+                builder
+                    .with_line(pin.line)
+                    .as_input()
+                    .with_bias(bias(pin.pull));
+                at.insert(pin.line, requests.len());
+            }
+            requests.push(builder.request().map_err(io::Error::other)?);
+        }
+        Ok(Self { requests, at })
     }
 
     /// What one line reads with a pull-down and with a pull-up, held for
@@ -320,8 +346,13 @@ impl GpioLines {
 #[cfg(target_os = "linux")]
 impl Lines for GpioLines {
     fn high(&mut self, line: u32) -> io::Result<bool> {
+        let request = self
+            .at
+            .get(&line)
+            .and_then(|index| self.requests.get(*index))
+            .ok_or_else(|| io::Error::other(format!("line {line} is not read")))?;
         // No active-low flag is asked of the kernel: active is electrical high.
-        Ok(self.request.value(line).map_err(io::Error::other)? == gpiocdev::line::Value::Active)
+        Ok(request.value(line).map_err(io::Error::other)? == gpiocdev::line::Value::Active)
     }
 }
 
