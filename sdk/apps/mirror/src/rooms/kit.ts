@@ -145,6 +145,19 @@ export function fit(prop: T.Object3D | undefined, size: number) {
   prop.scale.setScalar(size / Math.max(box.x, box.z, 1e-6));
 }
 
+/** A geometry with every attribute as plain 32-bit floats. The packs store positions as 16-bit numbers scaled into
+    ±1 (glTF quantization); moved into the room's metres they would be clipped at 1 m from its middle. */
+function plain(geo: T.BufferGeometry) {
+  for (const name of Object.keys(geo.attributes)) {
+    const at = geo.getAttribute(name);
+    if (at.array instanceof Float32Array && !at.normalized && !('isInterleavedBufferAttribute' in at)) continue;
+    const values = new Float32Array(at.count * at.itemSize);
+    for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) values[i * at.itemSize + k] = at.getComponent(i, k);
+    geo.setAttribute(name, new T.BufferAttribute(values, at.itemSize));
+  }
+  return geo;
+}
+
 /** Join the room's still meshes that share a material into one mesh each, so the frame and its shadow and occlusion
     passes draw a few dozen meshes rather than hundreds. Anything under `moving` (animated parts) is left alone. */
 export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
@@ -158,13 +171,18 @@ export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
   root.traverse(child => {
     if (!(child instanceof T.Mesh) || Array.isArray(child.material) || child instanceof T.InstancedMesh || !still(child)) return;
     const geo = child.geometry;
-    const key = [child.material.uuid, child.castShadow, child.receiveShadow, geo.index ? 'i' : 'n',
-      Object.keys(geo.attributes).sort().join(',')].join('|');
+    // Only geometries whose attributes match in name, array type, size and normalization (and morphs) can be joined.
+    const layout = Object.keys(geo.attributes).sort().map(name => {
+      const at = geo.attributes[name];
+      return [name, at.array.constructor.name, at.itemSize, at.normalized, 'isInterleavedBufferAttribute' in at].join(':');
+    });
+    const key = [child.material.uuid, child.castShadow, child.receiveShadow, geo.index ? 'i' : 'n', ...layout,
+      Object.keys(geo.morphAttributes).sort().join(',')].join('|');
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(child);
   });
   for (const meshes of groups.values()) {
     if (meshes.length < 2) continue;
-    const parts = meshes.map(mesh => mesh.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)));
+    const parts = meshes.map(mesh => plain(mesh.geometry.clone()).applyMatrix4(new T.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)));
     const joined = mergeGeometries(parts, false);
     for (const part of parts) part.dispose();
     if (!joined) continue;

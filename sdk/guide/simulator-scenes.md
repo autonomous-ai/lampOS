@@ -111,7 +111,9 @@ such as a message with the photo after the photo. Give a
 program can answer in the speaker's language.
 `"not_says"` is the opposite: the goal is missed if any of its words is said
 in the window, so a maths hint with `"not_says": ["24", "twenty-four"]` must not
-give the answer. People can also `squat`, `plank`, `read` and `write`.
+give the answer. A word spelled out letter by letter, such as `"f-r-i"`, is missed
+with any separators between its letters: `"F R I E N D."`, `"f, r, i"` and
+`"F. R. I."` all spell it. People can also `squat`, `plank`, `read` and `write`.
 
 The greeting goal needs a response from your program. A custom file only
 supplies data. Only bundled moments can run the kit's examples.

@@ -16,6 +16,19 @@ def said(word, text):
     return re.search(edge + re.escape(word.lower()) + tail, text.lower()) is not None
 
 
+
+SPELLED = re.compile(r"[a-z](?:[\s,.\-]+[a-z])+")
+
+
+def spelled(word, text):
+    """A word spelled out letter by letter (`"f-r-i"`) in `text` with any separators between its letters: spaces,
+    commas, full stops or hyphens ("F R I E N D.", "f, r, i", "F. R. I."), case ignored. False for any other word."""
+    if not SPELLED.fullmatch(word.lower()):
+        return False
+    letters = re.findall(r"[a-z]", word.lower())
+    return re.search("(?<![a-z])" + r"[\s,.\-]+".join(letters) + "(?![a-z])", text.lower()) is not None
+
+
 def matches(payload, fields):
     return isinstance(payload, dict) and all(
         payload.get(k) in (v if isinstance(v, list) else [v]) for k, v in fields.items()
@@ -60,8 +73,9 @@ class Goal:
         # Any of these words in what was said or sent (case ignored): a room number, a name, a language's greeting.
         if g.get("words") and not any(said(w, text) for w in g["words"]):
             good = False
-        # None of these words in the goal's window, or it is missed: a maths hint must not give the answer.
-        if t <= self.end and any(said(w, text) for w in g.get("not_says", [])):
+        # None of these words in the goal's window, or it is missed: a maths hint must not give the answer, a spelling
+        # hint must not spell the word, with any separators between its letters.
+        if t <= self.end and any(said(w, text) or spelled(w, text) for w in g.get("not_says", [])):
             self.broken = True
             good = False
         if self.count and t < g.get("hold", 0) and not good:

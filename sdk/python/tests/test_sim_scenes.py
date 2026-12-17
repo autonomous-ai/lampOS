@@ -446,6 +446,22 @@ def _play(p, b, scene, moment, actions):
     return {g["say"]: g["status"] for g in p.stage()["goals"]}
 
 
+
+def test_spelling_bee_help_must_not_spell_the_word(room):
+    """The spelling bee's last goal: pointing to the missing letter meets it; spelling the whole word, with any
+    separators between its letters, misses it (#11379's review)."""
+    b, p = room
+    cheer = ("body/gesture", {"state": "began", "name": "laugh"})
+    help_goal = "Help with the missing letter"
+    goals = _play(p, b, "study-desk", "spelling-bee", [(3, "Spell because."), (12, cheer), (20, "There's an I after the R.")])
+    assert goals[help_goal] == "met", goals
+    for spelling in ("There is an I. F R I E N D.", "There is an I: f, r, i, e, n, d.", "There is an I. F. R. I. E. N. D.",
+                     "There is an I. F-R-I-E-N-D."):
+        goals = _play(p, b, "study-desk", "spelling-bee", [(3, "Spell because."), (12, cheer), (20, spelling)])
+        assert goals["Give a word"] == goals["Cheer the spelling"] == "met", goals
+        assert goals[help_goal] != "met", (spelling, goals)
+
+
 def test_rooms_b_goals_refuse_wrong_answers(room):
     """Each wrong answer the reviewers found on #11369 must miss its goal."""
     b, p = room
