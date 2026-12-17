@@ -168,3 +168,13 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 #sim-room b { display: block; color: var(--said); }
 #sim-room code { display: inline-block; font: 11px var(--mono); color: var(--muted); }
 #sim-room span:last-of-type::after { content: ''; display: block; }
+
+/* pai sim: Camera, Mic and Speaker, under the lamp */
+#sim-media { position: absolute; z-index: 1; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100% - 20px); }
+#sim-media[hidden] { display: none; }
+#sim-media > div { display: flex; gap: 6px; padding: 6px; background: rgba(15, 19, 34, 0.9); border: 1px solid var(--line); border-radius: 999px; }
+#sim-media button { padding: 5px 14px; border-radius: 999px; background: var(--pane-2); border: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+#sim-media button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+#sim-media button:disabled { color: var(--faint); cursor: default; }
+#sim-media p { margin: 0; font-size: 12px; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); overflow-wrap: anywhere; }
+#sim-media p:empty { display: none; }

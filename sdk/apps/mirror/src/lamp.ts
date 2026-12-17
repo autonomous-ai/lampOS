@@ -15,6 +15,7 @@
 //   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
+import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, type Scene } from 'three';
 import { LampStage } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
@@ -74,6 +75,7 @@ export class LiveLamp {
   private ring = new Float32Array(LEDS * 3);
   private stand: number[] = [...STAND];
   private heard = 0;
+  private screen: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
 
   constructor(canvas: HTMLCanvasElement, onError: (message: string) => void) {
     this.stage = new LampStage(canvas, { onError });
@@ -114,6 +116,29 @@ export class LiveLamp {
 
   light(message: LightMessage): void {
     ringOf(message, this.ring);
+  }
+
+  /** A picture on the room's wall behind the lamp (the webcam's, on pai sim), drawn again each call; null takes it down. */
+  wall(picture: HTMLCanvasElement | null): void {
+    const scene = (this.stage as unknown as { scene: Scene }).scene;
+    if (this.screen && (!picture || this.screen.material.map?.image !== picture)) {
+      scene.remove(this.screen);
+      this.screen.geometry.dispose();
+      this.screen.material.map?.dispose();
+      this.screen.material.dispose();
+      this.screen = null;
+    }
+    if (!picture) return;
+    if (!this.screen) {
+      const map = new CanvasTexture(picture);
+      map.colorSpace = SRGBColorSpace;
+      const wide = 0.42;
+      this.screen = new Mesh(new PlaneGeometry(wide, (wide * picture.height) / picture.width), new MeshBasicMaterial({ map, fog: false }));
+      this.screen.name = 'webcam-wall';
+      this.screen.position.set(-0.15, 0.25, -0.389); // just off lamp-school's wall (WALL_Z)
+      scene.add(this.screen);
+    }
+    this.screen.material.map!.needsUpdate = true;
   }
 
   /** Seconds since the joints last said where they are; Infinity before they ever did. */

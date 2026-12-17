@@ -403,6 +403,11 @@ or export it. What the simulated robot says is then spoken on your computer, thr
 or press Enter, speak and press Enter again (the microphone needs `pip install sounddevice`). `pai sim` says whether the relay accepts the key and never prints it. `--fast`
 never uses it, and a program you `pai deploy` to the simulated robot is not given it.
 
+`pai mirror` has three buttons under the simulated lamp. **Camera** puts your webcam on
+`camera/jpeg`, where your programs read it, and on the wall behind the lamp; it needs no key.
+**Mic** (press, speak, press again) and **Speaker** talk to the robot from the browser, through
+the relay, so they need the key.
+
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh
