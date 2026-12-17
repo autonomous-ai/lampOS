@@ -331,6 +331,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     if (known) { choice.skin = known.id; choice.color = null; showPatterns(true); save(); } else keep(linked);
     say(`${linked.name} came with the link. It is in your patterns now.`);
     open(false);   // (unfolded, so the person sees what came, without the keyboard)
+    // On a small screen other panes sit above Customize: bring the new skin and its message into view.
+    requestAnimationFrame(() => grid.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' }));
   }
   apply();
   // Pictures decode before photo skins can paint.
