@@ -9,7 +9,6 @@ import './clip.css';
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
 
 const TAG = '#LampHackathon';
-const UNDO_MS = 8000;
 const clock = (us: number) => {
   const s = Math.max(0, Math.round(us / 1e6));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -345,6 +344,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     if (dropped) offerUndo(dropped); else showToast();
   });
   // Kept for a few seconds after Discard or Esc, then let go with its pictures.
+  const UNDO_MS = 8000;
   let undoable: { snap: Snapshot; range: Span; run?: Run } | undefined, undoTimer = 0;
   function offerUndo(dropped: NonNullable<typeof undoable>) {
     undoable = dropped;
