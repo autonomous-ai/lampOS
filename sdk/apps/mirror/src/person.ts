@@ -259,10 +259,12 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   }
   /** Speak `text` (or stop, with null): the mouth follows the words over `seconds` (by default an unhurried pace),
       the head nods with each word and the brows rise on a question. The pose stays as it is. */
+  /** Walk (stroll) at this many metres a second: the stride matches, so the feet stay planted. */
+  function walkSpeed(metresPerSecond: number) { moves.stride(metresPerSecond, pace); }
   function say(text: string | null, seconds?: number) {
     speech = text ? { track: track(text, seconds), start: clock } : null;
   }
-  return { play, update, setSpot, say, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
+  return { play, update, setSpot, say, walkSpeed, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // The art direction's shading for three.js 0.187: physical skin with a soft
