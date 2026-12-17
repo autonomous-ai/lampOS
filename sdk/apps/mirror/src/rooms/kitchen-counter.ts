@@ -99,6 +99,47 @@ function knife(parent: T.Object3D, x: number, z: number, turn: number) {
   return group;
 }
 
+/** A white plate with a salmon fillet, a mound of rice and broccoli (Calorie coach's dinner). */
+function dinner() {
+  const plate = new T.Group();
+  const china = new T.MeshPhysicalMaterial({ color: '#f6f3ee', roughness: 0.25, clearcoat: 0.8 });
+  part(plate, new T.LatheGeometry([[0, 0], [0.1, 0], [0.13, 0.012], [0.135, 0.016], [0.128, 0.016], [0.098, 0.006], [0, 0.006]].map(([r, y]) => new T.Vector2(r, y)), 48), china, 0, 0, 0);
+  const salmon = part(plate, new RoundedBoxGeometry(0.1, 0.028, 0.055, 3, 0.012), new T.MeshPhysicalMaterial({ color: '#e8835a', roughness: 0.55, sheen: 0.4 }), -0.03, 0.02, 0.025);
+  salmon.rotation.y = 0.4;
+  const crust = part(plate, new RoundedBoxGeometry(0.096, 0.006, 0.05, 2, 0.003), surface('#b4572f', 0.6), -0.03, 0.034, 0.025);
+  crust.rotation.y = 0.4;
+  const rice = part(plate, new T.SphereGeometry(0.045, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), surface('#f3efe4', 0.9), 0.045, 0.006, -0.03);
+  rice.scale.y = 0.6;
+  const green = surface('#3f7a3a', 0.8), stem = surface('#8db57a', 0.7);
+  for (const [x, z] of [[0.05, 0.05], [0.075, 0.03], [0.03, 0.07]]) {
+    part(plate, new T.CylinderGeometry(0.004, 0.005, 0.02, 8), stem, x, 0.016, z);
+    part(plate, new T.IcosahedronGeometry(0.014, 1), green, x, 0.03, z).scale.y = 0.8;
+  }
+  return plate;
+}
+
+/** A slice of chocolate cake with a strawberry on a small plate (the dessert). */
+function slice() {
+  const plate = new T.Group();
+  const china = new T.MeshPhysicalMaterial({ color: '#f6f3ee', roughness: 0.25, clearcoat: 0.8 });
+  part(plate, new T.LatheGeometry([[0, 0], [0.07, 0], [0.092, 0.01], [0.096, 0.013], [0.09, 0.013], [0.068, 0.005], [0, 0.005]].map(([r, y]) => new T.Vector2(r, y)), 40), china, 0, 0, 0);
+  const wedge = new T.Shape();
+  wedge.moveTo(0, 0);
+  wedge.lineTo(0.09, -0.028);
+  wedge.lineTo(0.09, 0.028);
+  wedge.closePath();
+  const layers = [['#3b2016', 0.02], ['#f2e6d8', 0.006], ['#4a2a1c', 0.02], ['#2e180f', 0.006]] as const;
+  let y = 0.005;
+  for (const [colour, h] of layers) {
+    const geo = new T.ExtrudeGeometry(wedge, { depth: h, bevelEnabled: false });
+    const layer = part(plate, geo, surface(colour, 0.7), -0.045, y + h, 0);
+    layer.rotation.x = Math.PI / 2;
+    y += h;
+  }
+  part(plate, new T.SphereGeometry(0.012, 14, 10), new T.MeshPhysicalMaterial({ color: '#c8202a', roughness: 0.35, clearcoat: 0.6 }), 0.0, y + 0.01, 0).scale.y = 1.2;
+  return plate;
+}
+
 export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const root = new T.Group();
   root.name = 'kitchen-counter';
@@ -142,7 +183,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   place(props, root, 'wooden_cutting_board', 0.02, 0, 0.12, 1, 0.15);
   place(props, root, 'yellow_onion', -0.06, 0.04, 0.08, 1.05, 0.3);
   knife(root, 0.09, 0.2, -0.3);
-  place(props, root, 'wooden_spoon', 0.4, 0, 0.18, 1, 1.2);
+  place(props, root, 'wooden_spoon', 1.02, 0, 0.14, 1, 1.75);
   const onions = props.getObjectByName('yellow_onion_prop');
   if (onions) for (const [dx, dz, turn] of [[-0.05, 0.02, 1], [0.04, -0.03, 2.2], [0.01, 0.05, 4]]) {
     const extra = onions.clone();
@@ -151,6 +192,14 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(extra);
   }
   mug(root, -0.72, -0.32, '#e9c46a');
+  // Calorie coach's plates appear when the camera sees them (camera/caption), in front of the first stool.
+  const dinnerPlate = dinner(), dessert = slice();
+  for (const plate of [dinnerPlate, dessert]) {
+    plate.position.set(0.3, 0, 0.24);
+    plate.visible = false;
+    root.add(plate);
+  }
+  let lastRun: unknown;
   place(props, root, 'strawberry_chocolate_cake', 1.12, 0, -0.18, 0.9, 0.4);
 
   // Stools at the island's front, where a person sits down with a plate.
@@ -220,10 +269,20 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // Morning sun through the garden window, low from the back left, across the island.
     sun: { color: '#ffe6c4', intensity: 7, position: [-2.6, 2.3, -3.6], target: [-0.2, 0, 0], angle: 0.36, penumbra: 0.6 },
     // The onion in the pan turns golden when the moment's camera says so (camera/caption).
-    topics: ['camera/caption'],
-    onTopic(_topic, message) {
+    topics: ['camera/caption', 'sim/stage'],
+    onTopic(topic, message) {
+      if (topic === 'sim/stage') {
+        const run = (message as { run?: unknown })?.run;
+        if (run !== lastRun) {
+          lastRun = run;
+          dinnerPlate.visible = dessert.visible = false;
+        }
+        return;
+      }
       const text = String((message as { text?: unknown })?.text ?? '').toLowerCase();
       if (text.includes('onion')) brownTarget = text.includes('golden') ? 1 : 0;
+      if (text.includes('salmon')) [dinnerPlate.visible, dessert.visible] = [true, false];
+      if (text.includes('cake')) [dinnerPlate.visible, dessert.visible] = [false, true];
     },
     update(_t, dt) {
       if (Math.abs(brownTarget - brown) < 0.001) return;
