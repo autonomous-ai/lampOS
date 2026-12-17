@@ -8,5 +8,8 @@ test('scene people keep one look: their own, the owner for you, else chosen by i
   assert.equal(lookOf({ id: 'ana', at }), 'ana');
   assert.equal(lookOf({ id: 'mia', at, appearance: 'young' }), 'young');
   assert.equal(lookOf({ id: 'walker', at }), lookOf({ id: 'walker', at }));
+  assert.equal(lookOf({ id: 'kenji', name: 'Kenji', at }), 'ren', 'a Japanese man looks like one');
+  assert.equal(lookOf({ id: 'lucia', name: 'Lucía', at }), 'young', 'accents do not matter');
+  assert.equal(lookOf({ id: 'guest2', name: 'Priya Shah', at }), 'ana', 'the first name decides');
   assert.equal(lookOf({ id: 'x', at, appearance: 'nobody' }), lookOf({ id: 'x', at }));
 });

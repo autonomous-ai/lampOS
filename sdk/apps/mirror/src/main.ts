@@ -242,9 +242,9 @@ try {
   if (!physical && asked.get('people') === 'lineup') {
     // Every look side by side in front of the desk, each doing something different.
     const office = lamp.office;
-    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
+    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['ren', 'stand'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
     void Promise.all(lineup.map(([look, action], i) => office.addPerson({
-      at: { x: [-1.45, -.9, -.32, .62, 1.12, 1.62][i], y: -.73, z: [.25, .48, .6, .6, .4, .2][i] }, facing: -.15 + .1 * (i - 2.5), look, action,
+      at: { x: [-1.5, -1, -.45, .3, .75, 1.22, 1.7][i], y: -.73, z: [.25, .45, .6, .66, .6, .4, .2][i] }, facing: -.15 + .08 * (i - 3), look, action,
     }))).then(() => { $<HTMLCanvasElement>('#stage').dataset.person = 'lineup'; })
       .catch(error => console.warn('Could not load the people', error));
     lamp.stage.shot('wide');

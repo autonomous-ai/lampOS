@@ -178,15 +178,15 @@ unison. Anyone with nowhere of their own to look turns to the nearest speaker wi
 people taking turns, listening, dancing and raising a glass, run through
 the same stage code a scene uses.
 
-There are six looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
-`elder` (about 70, grey hair and glasses) and `young` (about 19), each in
+There are seven looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
+`elder` (about 70, grey hair and glasses), `young` (about 19) and `ren` (an Asian man of about 30), each in
 `public/people/<look>.glb` (0.7 to 0.9 MB). Each look loads only when someone wears it.
 They differ in age, ancestry, skin, hair, face and clothes, all CC0 pieces.
 `scripts/person.mjs` builds them from the LOOKS table, with clips
 retargeted to each body. The leg IK measures each body's own legs. A scene
-person may name a look with `"appearance"`. Otherwise `you` is the owner and
-everyone else keeps a look chosen by their id. Open `/?people=lineup`
-to see all six.
+person may name a look with `"appearance"`. Otherwise `you` is the owner, a common first name
+picks a fitting look (Kenji is `ren`, Priya is `ana`), and everyone else keeps a look chosen by their id. Open `/?people=lineup`
+to see all seven.
 
 For any room, `await office.addPerson({ at, facing, action, robot, top, look })` adds
 another person on the floor at `at` (metres), facing `facing` radians about +Y.

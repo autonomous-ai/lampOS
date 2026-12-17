@@ -44,6 +44,10 @@ export const LOOKS = {
     body: { gender: 1, age: .86, muscle: .4, weight: .58, race: { african: 0, asian: .05, caucasian: .95 } },
     skin: { tone: .08, color: null }, eyes: 'blue', hair: { style: 'short01', color: '#8e8a86' }, eyebrowHeight: .7,
     glasses: 'spamrakuen_tbm_glasses_frames_01', outfit: null, top: 'toigo_fisherman_sweater', bottom: 'toigo_wool_pants', shoes: 'shoes01' } },
+  ren: { topColor: '#2f3f56', bottomColor: '#5a5650', recipe: {
+    body: { gender: 1, age: .5, muscle: .5, weight: .45, race: { african: 0, asian: .9, caucasian: .1 } },
+    skin: { tone: .2, color: null }, eyes: 'brown', hair: { style: 'short03', color: '#1d1a18' }, eyebrows: 'eyebrow004',
+    outfit: null, top: 'elvs_crude_t-shirt_male', bottom: 'toigo_wool_pants', shoes: 'shoes03' } },
   young: { topColor: '#d9d4ca', bottomColor: '#3c4a3a', recipe: {
     body: { gender: 0, age: .38, muscle: .45, weight: .4, race: { african: .1, asian: .2, caucasian: .7 } },
     skin: { tone: .22, color: null }, eyes: 'green', hair: { style: 'toigo_inverted_bob', color: '#6f3420' },
