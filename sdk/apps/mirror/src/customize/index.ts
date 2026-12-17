@@ -107,6 +107,9 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     const skin = skins().find(s => s.id === choice.skin);
     tools.link.disabled = !skin || skin.pattern === 'photo';
     tools.file.disabled = !skin;
+    // A greyed-out tool says why.
+    tools.link.title = !skin ? 'Pick a pattern first' : skin.pattern === 'photo' ? 'A photo skin is too big for a link: use Save file' : 'Copy a link to this skin';
+    tools.file.title = skin ? 'Download this skin\'s .json file' : 'Pick a pattern first';
     tools.remove.hidden = !mine.some(s => s.id === skin?.id);
     const colour = colours.find(c => c.id === choice.color);
     const finish = finishes.find(f => f.id === choice.finish);

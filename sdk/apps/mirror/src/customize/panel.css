@@ -31,6 +31,7 @@
 #customize-body [hidden] { display: none; }
 .skin-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .skin-tools button, .maker-actions button { font-size: 11px; padding: 3px 8px; }
+#customize-body button:disabled { opacity: .45; cursor: default; }
 .maker { display: grid; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid #ffffff24; border-radius: 9px; background: #0002; }
 .maker label { display: grid; grid-template-columns: 4.2em 1fr; align-items: center; gap: 6px; font-weight: 600; }
 .maker input[name=name], .maker select { min-width: 0; padding: 4px 6px; background: #0003; color: inherit; border: 1px solid #ffffff38; border-radius: 6px; font: inherit; font-weight: 400; }
