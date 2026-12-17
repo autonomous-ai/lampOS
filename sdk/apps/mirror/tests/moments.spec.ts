@@ -302,3 +302,24 @@ test('a late speech reply never speaks after its run stopped, and an unechoed on
   expect(await page.evaluate(() => window.fake.spoken)).toEqual(['Yes!']);
   expect(await page.evaluate(() => window.fake.mouths.filter(m => (m as { text: unknown }).text))).toEqual([]);
 });
+
+test('M opens and folds the player, and P pauses and resumes a run', async ({ page }) => {
+  await fake(page);
+  const player = page.locator('#moments');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('m');
+  await expect(player.locator('.card h2')).toHaveText('Moments in this room');
+  await page.keyboard.press('m');
+  await expect(player.getByRole('button', { name: /Moments/ })).toBeVisible();
+  await page.keyboard.press('m');
+  await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('p');
+  expect(await page.evaluate(() => window.fake.calls)).toEqual([]);
+  await page.evaluate(g => {
+    window.fake.stage({ moment: 'build-light', run: 1, playing: true, duration_s: 45, goals: g });
+  }, pending);
+  await expect(player.getByRole('button', { name: 'Pause' })).toHaveAttribute('title', 'Pause (P)');
+  await page.keyboard.press('p');
+  expect(await page.evaluate(() => window.fake.calls)).toEqual([['sim/play', { pause: true }]]);
+});

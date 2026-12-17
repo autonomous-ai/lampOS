@@ -133,8 +133,26 @@ export function mountMoments(link: Link) {
     pill.setAttribute('aria-expanded', String(open));
     player.hidden = !open;
   }
-  pill.onclick = () => { expand(true); choice.focus(); };
+  pill.onclick = () => {
+    expand(true);
+    render();
+    // Focus the first moment to pick (or the picker), so keys and screen readers start there.
+    (card.querySelector<HTMLButtonElement>('.actions button:not([hidden])') ?? choice).focus();
+  };
   fold.onclick = () => { expand(false); pill.focus(); };
+  pill.title = 'Moments (M)';
+  fold.title = 'Fold moments (M)';
+  // M opens or folds the player, P pauses or resumes a run: like F, R and T, never while typing.
+  document.addEventListener('keydown', event => {
+    if (root.hidden || document.querySelector('dialog[open]') || event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey ||
+      (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'm') (player.hidden ? pill : fold).click();
+    else if (key === 'p' && mine() && stage?.playing) play.click();
+    else return;
+    event.preventDefault();
+  });
 
   function phase(): 'before' | 'playing' | 'after' {
     // Picking a moment again opens its card, not the result of the run before.
@@ -397,7 +415,8 @@ export function mountMoments(link: Link) {
     const active = mine() ? stage! : undefined;
     const running = active?.playing && !active.paused;
     play.textContent = running ? 'Ⅱ' : '▶';
-    play.ariaLabel = play.title = running ? 'Pause' : 'Resume';
+    play.ariaLabel = running ? 'Pause' : 'Resume';
+    play.title = play.ariaLabel + ' (P)';
     restart.disabled = !active;
     const duration = active?.duration_s ?? moment()?.lasts ?? 0;
     const elapsed = active?.elapsed_s ?? 0;

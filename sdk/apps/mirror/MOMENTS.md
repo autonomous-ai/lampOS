@@ -39,7 +39,8 @@ sit through a run that can only score nothing.
 1×, 2× or 4× apply to the next run. Changing speed while playing starts a
 new run because the simulator sets speed at launch. Pause and resume keep
 room time. Fold with − while playing, or choose **None: just the room** to
-stop. T hides the interface without stopping playback. A run started from
+stop. T hides the interface without stopping playback. **M** opens or folds the player and **P** pauses or
+resumes a run (not while typing). A run started from
 a terminal (`pai sim play build-light`) opens here too.
 
 ## Writing a moment for the player
