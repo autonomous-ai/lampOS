@@ -30,8 +30,19 @@ which inputs are enabled. The browser asks for permission when needed.
 Programs connected to the simulator can read webcam images on `camera/jpeg`.
 
 **T** hides the panels and leaves capture running. The red badge stays visible.
-Switch to a simulated room to release both inputs and clear the replay.
+Switch to a simulated room to release both inputs.
 Reloading also opens a simulated room.
+
+## Watch a physical robot
+
+On the same network, open **☰ → Robot address** in your local Mirror, enter
+the robot’s address (for example, `my-robot.local:8765`) and press Enter.
+You can also append `?robot=my-robot.local:8765` to the local Mirror URL.
+
+The studio shows the robot’s actual pose. **See** uses its camera, **Hear**
+shows its microphone level, and **Say** follows speech on its speaker.
+**Body** lists the joint angles and light. This view has no room picker,
+Moments or recording controls. It never requests your computer’s camera or microphone.
 
 ## Make space
 

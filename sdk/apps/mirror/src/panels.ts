@@ -30,6 +30,7 @@ export function openPanel(name: string) {
   section.hidden = false;
   section.open = true;
   save();
+  section.querySelector('summary')!.focus({preventScroll:true});
   section.scrollIntoView({block:'nearest'});
 }
 
@@ -109,14 +110,22 @@ export function mountPanels(sync: () => void, senses: readonly string[]) {
     };
     section.ontoggle = save;
     title.title = 'Drag to rearrange · Alt + arrow keys to move';
+    title.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight');
     title.onkeydown = event => {
-      if (!event.altKey || !event.key.startsWith('Arrow')) return;
+      if (!event.altKey || event.ctrlKey || event.metaKey || !event.key.startsWith('Arrow')) return;
       event.preventDefault();
       const column = section.parentElement!;
-      if (event.key === 'ArrowLeft') left.append(section);
-      if (event.key === 'ArrowRight') right.append(section);
-      if (event.key === 'ArrowUp' && section.previousElementSibling) column.insertBefore(section,section.previousElementSibling);
-      if (event.key === 'ArrowDown' && section.nextElementSibling) section.nextElementSibling.after(section);
+      const visible = panes(column).filter(item => !item.hidden);
+      const index = visible.indexOf(section);
+      if (event.key === 'ArrowLeft' && column !== left) left.append(section);
+      if (event.key === 'ArrowRight' && column !== right) right.append(section);
+      if (event.key === 'ArrowUp') visible[index-1]?.before(section);
+      if (event.key === 'ArrowDown') visible[index+1]?.after(section);
+      const destination = section.parentElement!;
+      const order = panes(destination).filter(item => !item.hidden);
+      const side = destination === left ? 'left' : 'right';
+      document.getElementById('pane-status')!.textContent =
+        `${name}, ${side} column, ${order.indexOf(section)+1} of ${order.length}`;
       title.focus();
       save();
     };

@@ -57,9 +57,11 @@ export type Room = {
   label: string;
   /** The gallery's picture, served beside index.html. */
   picture: string;
+  /** All geometry comes from the module. Only the lighting panorama needs a download. */
+  procedural?: boolean;
   order: number;
   /** The built-in morning office has no loader: the stage builds it. */
-  load?(ctx: RoomContext): Promise<RoomBuild>;
+  load?(): Promise<{ build(ctx: RoomContext): Promise<RoomBuild> }>;
 };
 
 export const HOME = 'home-office-morning';
@@ -68,23 +70,23 @@ export const ROOMS: Room[] = ([
   { id: HOME, label: 'Home office · Morning', picture: 'morning.jpg', order: 0 },
   {
     id: 'open-office', label: 'Office · Team desk', picture: 'rooms/open-office.jpg', order: 10,
-    load: (ctx: RoomContext) => import('./open-office.ts').then(room => room.build(ctx)),
+    load: () => import('./open-office.ts'),
   },
   {
     id: 'meeting-room', label: 'Meeting room', picture: 'rooms/meeting-room.jpg', order: 11,
-    load: (ctx: RoomContext) => import('./meeting-room.ts').then(room => room.build(ctx)),
+    load: () => import('./meeting-room.ts'),
   },
   {
     id: 'kitchen-counter', label: 'Kitchen counter', picture: 'rooms/kitchen-counter.jpg', order: 12,
-    load: (ctx: RoomContext) => import('./kitchen-counter.ts').then(room => room.build(ctx)),
+    load: () => import('./kitchen-counter.ts'),
   },
   {
     id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,
-    load: (ctx: RoomContext) => import('./hotel-front-desk.ts').then(room => room.build(ctx)),
+    load: () => import('./hotel-front-desk.ts'),
   },
   {
     id: 'office-reception', label: 'Office reception', picture: 'rooms/office-reception.jpg', order: 50,
-    load: (ctx: RoomContext) => import('./office-reception.ts').then(room => room.build(ctx)),
+    load: () => import('./office-reception.ts'),
   },
 ] as Room[]).sort((a, b) => a.order - b.order);
 

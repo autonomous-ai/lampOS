@@ -1,4 +1,5 @@
 // Small helpers shared by room packs. Distances are metres, the work surface's top at y = 0.
+import { roomBytes } from './bytes.ts';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoomContext } from './index.ts';
@@ -107,7 +108,7 @@ export function pendant(parent: T.Object3D, x: number, y: number, z: number,
 
 /** Load a room's glTF pack. Every mesh casts and receives shadows. */
 export async function pack(ctx: RoomContext, url: string) {
-  const { scene } = await ctx.loader.loadAsync(url);
+  const { scene } = await ctx.loader.parseAsync((await roomBytes(url)).slice(0), 'rooms/');
   scene.traverse(child => {
     if (child instanceof T.Mesh) child.castShadow = child.receiveShadow = true;
   });
