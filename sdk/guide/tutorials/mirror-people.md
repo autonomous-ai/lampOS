@@ -72,5 +72,5 @@ friend.lookAt(robotHeadPosition);   // or null to look ahead again
 
 `at` is a spot on the floor in metres. `facing` is a heading in radians, where 0
 faces +Z. `top` dyes the person's sweater, so a second or third person looks
-different. Every person shares one 1.1 MB download, which loads only when a room
-asks for a person.
+different. Each look is one download of 0.7 to 1.2 MB, shared by everyone who wears it
+and loaded only when a room asks for that person.
