@@ -30,6 +30,7 @@ function agentScreen() {
   const texture = canvasTexture(1024, 576, () => {});
   let done = false;
   let notice: [string, string] | null = null;
+  let docs: { source?: string; pages?: { title?: string; text?: string }[] } | null = null;
   const finished: [string, string][] = [
     ['#8ab4f8', '● coding agent · Move sign-in to the new auth service'],
     ['#9aa3ad', ''],
@@ -58,12 +59,36 @@ function agentScreen() {
     }
     ctx.font = `500 18px ${FONT}`;
     ctx.fillStyle = '#9aa3ad';
-    ctx.fillText('agent — sign-in-migration', 120, 26);
+    ctx.fillText(docs ? 'Team handbook — wiki' : 'agent — sign-in-migration', 120, 26);
     ctx.font = `25px ${MONO}`;
-    (done ? finished : lines).forEach(([colour, text], i) => {
+    if (docs) {
+      // The team handbook open in a document window, the pages the robot answers from.
+      ctx.fillStyle = '#f7f5f0';
+      ctx.fillRect(0, 40, 1024, 536);
+      ctx.font = `700 34px ${FONT}`;
+      ctx.fillStyle = '#2a2f36';
+      ctx.fillText(docs.source ?? 'Handbook', 40, 100);
+      let y = 150;
+      for (const page of docs.pages ?? []) {
+        ctx.font = `600 24px ${FONT}`;
+        ctx.fillStyle = '#7d4a12';
+        ctx.fillText(page.title ?? '', 40, y);
+        y += 32;
+        ctx.font = `400 21px ${FONT}`;
+        ctx.fillStyle = '#3d434b';
+        let line = '';
+        for (const word of (page.text ?? '').split(' ')) {
+          if (ctx.measureText(line + word).width > 930) { ctx.fillText(line, 40, y); y += 28; line = ''; }
+          line += word + ' ';
+        }
+        ctx.fillText(line, 40, y);
+        y += 44;
+      }
+    } else (done ? finished : lines).forEach(([colour, text], i) => {
       ctx.fillStyle = colour;
       ctx.fillText(text, 34, 92 + i * 38);
     });
+    if (!docs) {
     ctx.fillStyle = '#18202a';
     ctx.fillRect(34, 520, 956, 14);
     ctx.fillStyle = '#8ab4f8';
@@ -72,6 +97,7 @@ function agentScreen() {
     if (cursor) {
       ctx.fillStyle = '#cfd6dd';
       ctx.fillRect(34 + 14 * 15.1, 92 + 11 * 38 - 22, 14, 28);
+    }
     }
     if (notice) {
       // The camera crops the right side of the monitor when the panes are hidden.
@@ -103,6 +129,7 @@ function agentScreen() {
     blink(on: boolean) { if (on !== cursor) { cursor = on; draw(); } },
     finish(now: boolean) { if (now !== done) { done = now; draw(); } },
     notify(next: [string, string] | null) { notice = next; draw(); },
+    handbook(next: typeof docs) { docs = next; draw(); },
   };
 }
 
@@ -290,16 +317,19 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     sun: { color: '#e9f0ff', intensity: 9, position: [-1.9, 2.6, -4.6], target: [-0.2, 0, 0.1], angle: 0.42, penumbra: 0.85 },
     // The agent's terminal follows the moment's work/agent: progress while working, all done when finished.
     // A review request shows as a notification on it (work/review). A new simulator run (sim/stage) clears both.
-    topics: ['work/agent', 'work/review', 'sim/stage'],
+    topics: ['work/agent', 'work/review', 'work/docs', 'sim/stage'],
     onTopic(topic, message) {
-      const m = message as { state?: string; by?: string; title?: string; number?: number; run?: unknown };
+      const m = message as { state?: string; by?: string; title?: string; number?: number; run?: unknown; moment?: string };
       if (topic === 'work/agent') terminal.finish(m?.state === 'finished');
       if (topic === 'work/review' && m?.state === 'requested') {
         terminal.notify([`${m.by ?? 'Someone'} requested a review`, `#${m.number ?? ''} ${m.title ?? ''}`.trim()]);
       }
+      if (topic === 'work/docs' && m) terminal.handbook(message as Parameters<typeof terminal.handbook>[0]);
       if (topic === 'sim/stage' && newRun(m)) {
         terminal.finish(false);
         terminal.notify(null);
+        // The handbook stays open only for the moment that brings it.
+        if (m?.moment !== 'ask-the-handbook') terminal.handbook(null);
       }
     },
     update(t) {
