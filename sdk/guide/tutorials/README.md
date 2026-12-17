@@ -25,6 +25,8 @@ For Physical Skills, use a real lamp or the
 
 [Your robot at the front desk](front-desk.md) teaches it to check in a Japanese-speaking guest, recommend ramen, call a meeting's host and message the right person about a parcel.
 
+[Your robot as a practice coach](practice-coach.md) keeps time with nods, says when you rush and catches a wrong chord.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

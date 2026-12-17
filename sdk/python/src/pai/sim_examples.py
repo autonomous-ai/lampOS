@@ -16,6 +16,8 @@ BUNDLED = {
     "ramen-nearby",
     "visitor-host",
     "delivery",
+    "keep-time",
+    "wrong-chord",
 }
 
 
@@ -122,6 +124,15 @@ class Example:
                 )
             if "leave" in words:
                 self.once("leave", 0.5, "nod", None, 0, "Yes, please leave it here on the desk.")
+        elif moment == "keep-time":
+            if topic == "music/playing" and data.get("state") == "started":
+                for bar in range(4):
+                    self.once(("bar", bar), 0.2 + bar * 240 / 90, "nod")
+            if topic == "music/tempo" and data.get("rushing"):
+                self.once("rushing", 0.6, None, None, 0, "You're rushing a little. Back to ninety.")
+        elif moment == "wrong-chord" and topic == "music/chord" and data.get("chord") != data.get("expected"):
+            self.once("name", 0.6, None, None, 0, "Bar 3 should be C major. Listen.")
+            self.once("play", 1.4, "nod", None, 0, None, None, ("music/play", {"bar": data.get("bar"), "chord": data.get("expected")}))
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

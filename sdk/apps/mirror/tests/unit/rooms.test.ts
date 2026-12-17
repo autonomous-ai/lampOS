@@ -21,8 +21,8 @@ test('every room has a unique simulator place, a gallery picture and its own laz
   assert.equal(roomOf(null), undefined);
 });
 
-test('the front desk moments use the player shape', () => {
-  for (const id of ['hotel-front-desk', 'office-reception']) {
+test('the rooms B moments use the player shape', () => {
+  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner']) {
     const scene = JSON.parse(readFileSync(here(`../../scenes/${id}.json`), 'utf8'));
     assert.equal(scene.moments.length, 2);
     for (const moment of scene.moments) {
