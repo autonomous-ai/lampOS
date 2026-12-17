@@ -5014,8 +5014,11 @@ cleanup on startup under the updater lock only if a terminal receipt exists
 and there is no active job. Cleanup cannot reverse a kept decision.
 If undo fails with fewer than 256 free inodes or 48 MiB available and the
 reserve still exists, the job frees it and retries verified reversal once.
-This lets a failed journal write finish before the fence opens. An existing
-or required isolation decision skips that retry and frees the reserve before
+A version 2 move in Restoring or Withdrawing uses its saved live inventory
+and rechecks the seals under the writer fence. It cannot take a new inventory.
+If replay fails, the current journal determines whether isolation is still
+possible. A saved isolation decision, a Committed return or a version 1
+return eligible for isolation skips the retry and frees the reserve before
 writing isolation decisions, service conditions and the held receipt.
 
 A requested reversal checks journal capacity before stopping the

@@ -53,6 +53,13 @@ pub(in crate::migration) fn held_graph(root: &Path, sequence: u64) -> Result<Str
     pinned(root, sequence)?.graph.ok_or_else(|| BAD.into())
 }
 
+// A v2 return with a saved live inventory can replay under the fence.
+// It must prove the same seals again and cannot capture a new inventory.
+pub(in crate::migration) fn isolation_required(root: &Path, sequence: u64) -> bool {
+    pinned(root, sequence)
+        .is_ok_and(|j| j.version != 2 || !matches!(j.phase, Phase::Restoring | Phase::Withdrawing))
+}
+
 // The guarded held-job path can resume after a cut between account files.
 // Locked checks the entire projected snapshot, including already old files.
 pub(in crate::migration) fn restore_held_accounts(
