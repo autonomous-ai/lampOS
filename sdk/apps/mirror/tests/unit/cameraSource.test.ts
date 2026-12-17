@@ -49,3 +49,20 @@ test('a closing socket cannot interrupt Live room cleanup', () => {
   camera.release();
   assert.equal(sent, 2);
 });
+
+test("the robot's camera is named as such, this tab's or another's, not as a hidden webcam", async () => {
+  const { CameraTurn, HEAD_ID } = await import('../../src/cameraturn.ts');
+  const claims: { id?: string }[] = [];
+  const turn = new CameraTurn((_topic, value) => { claims.push(value as { id?: string }); return true; });
+  turn.frame({ data: 'x' });
+  const id = claims.find(claim => claim.id)?.id ?? '';
+  assert.ok(id.startsWith(HEAD_ID) && id.length <= 64, id);
+  let receive!: Listener;
+  const labels: string[] = [];
+  cameraSource({ state: { phase: 'open' }, subscribe(_t, hear) { receive = hear; return () => {}; }, publish() {} }, label => labels.push(label),
+    other => turn.owns(other));
+  receive({ source: 'webcam', id }, 0, 0n);
+  receive({ source: 'webcam', id: HEAD_ID + 'another-tab' }, 0, 0n);
+  receive({ source: 'webcam', id: 'someone-else' }, 0, 0n);
+  assert.deepEqual(labels, ["Robot's camera", "Robot's camera · in another tab", 'Webcam · other tab (hidden)']);
+});

@@ -1,6 +1,7 @@
 // The live pose, orbit controls and ring spotlight belong to LampStage. This view
 // supplies the room and the final image. All distances are in metres, desk at y=0.
 import type { morningPerson } from './person.ts';
+import type { HeadCamera } from './headcam.ts';
 import * as T from 'three';
 import { Morning, dust, steam } from './morning.ts';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
@@ -196,13 +197,34 @@ export class Office implements StageView {
   private loadingPerson?: ReturnType<typeof morningPerson>;
   private person?: Awaited<ReturnType<typeof morningPerson>>;
   private personTime = 0;
+  private people: { update(seconds: number): void; fade(camera: T.Camera | null): void }[] = [];
+  /** Everyone added with addPerson: their own group, so they stay in whichever room is shown (hidden only in Live). */
+  private crowd = new T.Group();
+  /** The room's scene, for things placed in it from outside (stagepeople.ts pulls chairs to seated people). */
+  get roomScene(): T.Scene | undefined { return this.scene; }
 
-  async placePerson(action = 'type') {
+  /** Another person anywhere in this room (person.ts PersonOptions), advanced by this room's own frame. */
+  async addPerson(options: import('./person.ts').PersonOptions) {
+    if (!await this.roomReady || this.disposed) throw Error('Room unavailable');
+    const { addPerson, unlessClosed } = await import('./person.ts');
+    // The room may close while this person compiles: then they leave at once instead of joining a closed room.
+    const person = await unlessClosed(() => this.disposed, addPerson(this.crowd, this.renderer, options));
+    this.people.push(person);
+    const dispose = person.dispose;
+    person.dispose = () => { dispose(); this.people = this.people.filter(one => one !== person); };
+    (await import('./person.ts')).peopleQuality(this.level);
+    return person;
+  }
+
+  async placePerson(action = 'type', look?: import('./person.ts').Look) {
     if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
     const { morningPerson } = await import('./person.ts');
-    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed);
+    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed, look);
     try {
-      return this.person = await this.loadingPerson;
+      const { unlessClosed, peopleQuality } = await import('./person.ts');
+      this.person = await unlessClosed(() => this.disposed, this.loadingPerson);
+      peopleQuality(this.level);
+      return this.person;
     } catch (error) {
       this.loadingPerson = undefined;
       throw error;
@@ -210,6 +232,10 @@ export class Office implements StageView {
   }
 
   private scene!: T.Scene;
+  /** The robot's head camera, rendered after each room frame while it runs (headcam.ts). */
+  headCamera?: HeadCamera;
+  /** Where the robot's camera sits on its head, once the model is in. */
+  lens: T.Object3D | null = null;
   private pickCamera!: T.PerspectiveCamera;
 
   onHead(x: number, y: number, bone: string) {
@@ -313,7 +339,7 @@ export class Office implements StageView {
     scene.add(fill);
     Object.assign(this.key.shadow.camera, { near: 2, far: 10 });
     Object.assign(this.key.shadow, { bias: -0.0004, normalBias: 0.02, radius: 3 });
-    scene.add(this.key, this.key.target);
+    scene.add(this.key, this.key.target, this.crowd);
     this.scenery.add(this.motes);
     if (this.hdr) {
       this.air = new Morning(camera);
@@ -329,6 +355,7 @@ export class Office implements StageView {
 
   private quality(level: Quality) {
     this.level = level;
+    if (this.person || this.people.length) void import('./person.ts').then(({ peopleQuality }) => peopleQuality(level));
     this.renderer.domElement.dataset.quality = level;
     this.renderer.shadowMap.enabled = level !== 'low';
     this.key.castShadow = level !== 'low';
@@ -429,6 +456,7 @@ export class Office implements StageView {
     this.key.visible = true;
     this.live = id === 'live';
     this.scenery.visible = !this.live;
+    this.crowd.visible = !this.live; // people stay in every room but Live
     if (this.live && !this.studio) {
       const { base, forward, width, foot } = this.mount;
       this.studio = studio(base, forward, width, foot);
@@ -487,7 +515,10 @@ export class Office implements StageView {
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera, idleSkips = 0) {
     if (this.resting) return;
     const start = performance.now();
-    if (!this.live && !this.build) this.person?.update((start - this.personTime) / 1000);
+    if (!this.live) {
+      if (!this.build) this.person?.update((start - this.personTime) / 1000);
+      for (const one of this.people) one.update((start - this.personTime) / 1000);
+    }
     this.personTime = start;
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;
@@ -508,12 +539,20 @@ export class Office implements StageView {
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
     this.eye.copy(camera.position);
     if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
+    for (const one of this.people) one.fade(camera);
+    this.person?.fade(camera);
     renderer.render(scene, camera);
+    for (const one of this.people) one.fade(null);
+    this.person?.fade(null);
     this.afterRoomDraw?.();
     this.afterRoomDraw = undefined;
     this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
+    if (this.headCamera) {
+      this.headCamera.attach(this.lens);
+      this.headCamera.render(renderer, scene, start);
+    }
     if (!this.hdr || this.fixed) return;
     const next = this.budget.sample(start, performance.now() - start, this.level, idleSkips);
     if (this.level !== next) this.quality(next);
@@ -525,6 +564,9 @@ export class Office implements StageView {
     this.windows.dispose();
     this.furnished(false);
     this.disposed = true;
+    this.headCamera?.dispose();
+    for (const one of [...this.people]) (one as { dispose?: () => void }).dispose?.();
+    (this.person as { dispose?: () => void } | undefined)?.dispose?.();
     this.lighting?.dispose();
     for (const map of this.environments.values()) void map.then(tex => tex.dispose(), () => {});
     this.ao?.gtaoMaterial.dispose();

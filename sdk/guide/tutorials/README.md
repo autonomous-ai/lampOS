@@ -19,6 +19,7 @@ For Physical Skills, use a real lamp or the
 6. [Think fast](cli/06-think-fast.md): a quick line from the robot's chat model.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
+   Then [people in Mirror's rooms](mirror-people.md): bring in a person and see them through the robot's camera.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
 [Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.

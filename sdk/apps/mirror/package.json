@@ -7,13 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "lint": "tsc --noEmit --noImplicitReturns --allowUnreachableCode false --allowUnusedLabels false",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/unit/*.test.ts\"",
     "model": "node scripts/model.mjs",
     "fake:setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -r dev/requirements.txt",
     "fake": ".venv/bin/python dev/fake_bridge.py",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "lint": "tsc --noEmit --noImplicitReturns --allowUnreachableCode false --allowUnusedLabels false && node --check scripts/person.mjs && node --check scripts/person-clips.mjs && node --check scripts/person-motion.mjs",
+    "person": "node scripts/person.mjs"
   },
   "dependencies": {
     "mp4-muxer": "5.2.2",

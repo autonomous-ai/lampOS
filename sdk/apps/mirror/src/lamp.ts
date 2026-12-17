@@ -80,7 +80,10 @@ export class LiveLamp {
 
   /** The lamp's model, brought in: over when it is drawn. */
   load(url: string): Promise<void> {
-    return this.stage.load(url, this.office.loader);
+    return this.stage.load(url, this.office.loader).then(() => {
+      // The robot's camera sits in the shade's face and looks where the face looks.
+      this.office.lens = this.stage['face'];
+    });
   }
 
   joints(message: JointStateMessage): void {
