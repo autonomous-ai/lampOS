@@ -79,6 +79,9 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await player.getByRole('button', { name: /Moments/ }).click();
   await expect(player.getByLabel('Moment', { exact: true }).locator('option'))
     .toHaveText(['None: just the room', 'Plain · Easy', 'Build light · Normal']);
+  // Opening Moments with nothing chosen lists this room's moments, easiest first.
+  await expect(card.locator('h2')).toHaveText('Moments in this room');
+  await expect(card.locator('.actions .moment b')).toHaveText(['Plain Easy', 'Build light Normal']);
 
   // Choosing a moment opens its card and starts nothing.
   await player.getByLabel('Moment', { exact: true }).selectOption('build-light');

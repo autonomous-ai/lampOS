@@ -220,20 +220,14 @@ export function mountMoments(link: Link) {
     const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
     const missing = mine() && uncaptured.has(stage!.run);
     const key = JSON.stringify([chosen, now, list, mode, missing, scene?.name]);
-    card.hidden = !m || now === 'playing';
+    card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
-    if (!m) return;
+    starter.hidden = true;
+    if (!m) return renderChooser();
     card.dataset.phase = now;
     const title = card.querySelector('h2')!;
-    title.textContent = m.title;
-    if (m.level && levels[m.level]) {
-      const badge = document.createElement('span');
-      badge.className = 'level';
-      badge.dataset.level = m.level;
-      badge.textContent = levels[m.level];
-      title.append(' ', badge);
-    }
+    title.replaceChildren(m.title, ...m.level && levels[m.level] ? [' ', badge(m.level)] : []);
     card.querySelector('.story')!.textContent = m.story || m.promise || '';
     const lead = card.querySelector('.lead')!;
     const goals = card.querySelector('.goals')!;
@@ -281,6 +275,36 @@ export function mountMoments(link: Link) {
     }
   }
 
+  function badge(level: Level) {
+    const span = document.createElement('span');
+    span.className = 'level';
+    span.dataset.level = level;
+    span.textContent = levels[level];
+    return span;
+  }
+
+  // With no moment chosen, the card lists this room's moments, easiest first: one click opens one.
+  function renderChooser() {
+    card.dataset.phase = 'choose';
+    card.querySelector('h2')!.textContent = 'Moments in this room';
+    card.querySelector('.story')!.textContent = 'Pick one. Each is a short scene your program responds to.';
+    card.querySelector('.lead')!.textContent = '';
+    card.querySelector('.goals')!.replaceChildren();
+    card.querySelector('.note')!.textContent = '';
+    card.querySelector('.actions')!.replaceChildren(...byLevel(scene?.moments ?? []).map(m => {
+      const pick = button('', () => {
+        choice.value = m.name;
+        choice.dispatchEvent(new Event('change'));
+      }, 'moment');
+      const head = document.createElement('b');
+      head.append(m.title, ...m.level && levels[m.level] ? [' ', badge(m.level)] : []);
+      const line = document.createElement('small');
+      line.textContent = m.story || m.promise || '';
+      pick.append(head, line);
+      return pick;
+    }));
+  }
+
   function renderLive() {
     const list = phase() === 'playing' ? items() : [];
     const key = JSON.stringify(list.map(item => item.status === 'met'));
@@ -315,6 +339,7 @@ export function mountMoments(link: Link) {
     clock.textContent = time(elapsed) + ' / ' + time(duration);
     roomTime.hidden = now !== 'playing';
     player.dataset.phase = now;
+    player.toggleAttribute('data-chosen', !!chosen);
     renderCaption(now === 'playing' && modes.get(active!.run) === 'example' ? 'Example · ' : '');
     renderCard();
     renderLive();

@@ -30,12 +30,12 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 /* Before and after: one small card. */
 #moments .card { padding: 14px 16px 12px; margin-bottom: 8px; }
 #moments .card h2 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
-#moments .card h2 .level {
+#moments :is(.card h2, .moment) .level {
   margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .04em;
   color: #211809; background: #a7f0c0; vertical-align: 1px;
 }
-#moments .card h2 .level[data-level=normal] { background: var(--accent); }
-#moments .card h2 .level[data-level=expert] { background: #f2a3a0; }
+#moments :is(.card h2, .moment) .level[data-level=normal] { background: var(--accent); }
+#moments :is(.card h2, .moment) .level[data-level=expert] { background: #f2a3a0; }
 #moments .card .story { margin: 5px 0 0; font-size: 15px; line-height: 1.35; }
 #moments .card .lead { margin: 10px 0 4px; color: #c4bbad; }
 #moments .card[data-phase=after] .lead { color: #f4efe6; font-size: 18px; font-weight: 600; margin-top: 8px; }
@@ -51,6 +51,13 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .actions button:hover { background: rgba(255, 255, 255, .14); }
 #moments .actions .primary { background: var(--accent); border-color: var(--accent); color: #211809; }
 #moments .actions .primary:hover { background: #ffc56e; }
+#moments .card[data-phase=choose] .actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+#moments .actions .moment {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;
+  border-radius: 12px; padding: 9px 12px; font-weight: 400;
+}
+#moments .actions .moment b { font-weight: 600; }
+#moments .actions .moment small { color: #c4bbad; font-size: 11.5px; line-height: 1.35; }
 #moments .note { margin: 8px 0 0; font-size: 12px; color: #c4bbad; }
 #moments .languages { display: flex; gap: 4px; margin-top: 10px; }
 #moments .languages button {
@@ -82,6 +89,8 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 }
 #moments .live [data-status=met] { color: #a7f0c0; }
 #moments .player:not([data-phase=playing]) .room-time { display: none; }
+/* Nothing chosen yet: no empty timeline. */
+#moments .player:not([data-chosen]) :is(.timeline, [aria-label=Restart]) { visibility: hidden; }
 @container (max-width: 485px) {
   #moments .timeline { order: 1; flex-basis: 100%; }
   #moments .bar select:first-of-type { flex: 1; min-width: 0; }
