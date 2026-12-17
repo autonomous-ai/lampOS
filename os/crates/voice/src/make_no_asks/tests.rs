@@ -926,11 +926,7 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
             NOW,
             || None,
         );
-        assert_eq!(
-            served.join().unwrap(),
-            2,
-            "{words}: {told}"
-        );
+        assert_eq!(served.join().unwrap(), 2, "{words}: {told}");
         assert!(told.get("put_back").is_none(), "{words}: {told}");
         assert_eq!(told["made"], "evening-dim", "{words}: {told}");
         asked.join().unwrap();

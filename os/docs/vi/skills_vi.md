@@ -6172,8 +6172,11 @@ bằng lời nói:
   `judge=yes|no|unclear|timeout|error` chỉ với số đếm, không ghi lời. Vì
   vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
   `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
-  tới DeepSeek, điều mà phần brief của lần tạo (chỉ có request) không gửi.
-  Mỗi lần tạo bằng giọng nói tiếng Anh cộng thêm tối đa 1,5 giây.
+  và toàn bộ skill.toml tới DeepSeek, điều mà phần brief của lần tạo (chỉ có
+  request) không gửi. Mỗi lần tạo bằng giọng nói tiếng Anh cộng thêm tối đa
+  khoảng 1,5 giây (giới hạn, cộng 0,1 giây dư); và vì mọi lần tạo đều được
+  xét, judge hết giờ hay lỗi sẽ từ chối mọi skill tự chạy (trigger hay giờ)
+  hoặc cử động thân, theo `on_judge_lost`, không còn là trường hợp hiếm.
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật

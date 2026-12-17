@@ -2217,8 +2217,8 @@ fn make_in_heard(
             })
             .unwrap_or_default()
     });
-    // The person's own line alone, for the judge of a made skill with no
-    // word of the ask (#7621): never the newest words heard, another
+    // The person's own line alone, for the judge of a voice make
+    // (#7621): never the newest words heard, another
     // utterance's, since a false refusal is worse than no check (#6537).
     let _own = (made_in != 0).then(|| {
         OwnLine::set(heard_lines.or_else(|| {
@@ -8174,7 +8174,7 @@ light = { dim = 1 }
     pub(crate) const FOURTEEN_ASK: &str = "every day at 4:15 in the morning, look up the title of the \
                                 example.com web page and tell me what it says";
 
-    /// #7621: moon-time, with no word of Fourteen's line, is
+    /// #7621: moon-time, made of Fourteen's line, is
     /// judged in one more call of the make's chat; its no refuses it with
     /// no repair and no agent, nothing kept or put on, and the voice model
     /// is told to say exactly the ask-again line, never the skill's name.
@@ -8434,8 +8434,7 @@ light = { dim = 1 }
         // This test's scripted replies include the judge's (#7621).
         made_skill::set_english_here(Some(true));
         let (root, keeping) = keeping("one-ask");
-        // The fixture's evening-dim shares no word with the blink ask, so
-        // the make's judge is asked too (#7621, always on): its yes keeps it.
+        // Every voice make's judge is asked (#7621, #10680): its yes keeps it.
         let (url, served) = service(vec![(200, good()), (200, "Yes.".to_owned())]);
         let url_gone = url.clone();
         let asked = manage_helper(&keeping.manage);
@@ -9101,7 +9100,7 @@ light = { dim = 1 }
         ] {
             let (root, keeping) = keeping(name);
             // Each make's judge (#7621, always on) is asked after it, and
-            // says yes: the fixture's evening-dim shares no word with the ask.
+            // says yes.
             let (url, served) = service_sent(vec![
                 (200, good()),
                 (200, "Yes.".to_owned()),
@@ -12249,8 +12248,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_make_asking_for_a_linked_service_goes_straight_to_the_agent() {
         services_through_agent(Some(true));
-        // The agent's fixture skill, evening-dim, shares no word with these
-        // asks, and the chat here is never to be asked: the make's judge
+        // The chat here is never to be asked: the make's judge
         // (#7621, its own tests above) is left out of this routing test by
         // its one bound, the lamp's language.
         made_skill::set_english_here(Some(false));

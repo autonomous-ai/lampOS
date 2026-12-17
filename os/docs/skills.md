@@ -10306,9 +10306,12 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `made_skill::on_judge_lost` says (the first builder's ruling: kept when the skill runs only when asked and never moves the body; asked again when it runs on its own, by a trigger or a time, or moves the body), journaled as
   `judge=yes|no|unclear|timeout|error` with counts only, never words. So a
   paraphrase ("remind me to drink water" made as `hydration-nudge`) is kept.
-  The person's own line goes to DeepSeek in this call, which the make's brief
-  (the request alone) does not send. Up to 1.5 seconds are added to every
-  English voice make.
+  The person's own line and the whole skill.toml go to DeepSeek in this call,
+  which the make's brief (the request alone) does not send. About 1.5 seconds
+  (the bound, plus 0.1 s of slack) are added at most to every English voice
+  make; and since every make is judged now, a timeout or an error of the judge
+  refuses any make that runs on its own (a trigger or a time) or moves the
+  body, as `on_judge_lost` says, not only a rare one.
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

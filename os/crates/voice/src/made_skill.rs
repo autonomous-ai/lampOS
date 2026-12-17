@@ -405,9 +405,9 @@ pub fn set_off_said_here(on: Option<bool>) {
 /// as `moon-time`, a say on "moon time", from an old ask the voice model
 /// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
 /// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
-/// the lamp in English, every voice make's skill is judged in one short
-/// call ([`made_for_judge`], [`Judge`], [`judge_ask`]); a clear no refuses it, before anything is kept, and the
-/// person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
+/// the lamp in English, every voice make's skill is judged in one
+/// short call ([`made_for_judge`], [`Judge`], [`judge_ask`]); a clear no
+/// refuses it, before anything is kept, and the person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
 /// it; a timeout or an error does as [`on_judge_lost`] says: kept when it
 /// runs only when asked and never moves the body, asked again otherwise.
 /// Kept only as the name `process`'s pass list still gives the workers;
@@ -543,8 +543,7 @@ fn made_for_judge(files: &Files) -> Option<String> {
     Some(format!("{name}: {}", files.toml.trim()))
 }
 
-/// What the judge answered of a made skill with no word of the ask
-/// ([`Judge`]).
+/// What the judge answered of a voice make ([`Judge`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Judged {
     /// It does what was asked: kept.
@@ -588,8 +587,8 @@ impl Judged {
     }
 }
 
-/// What a judge that gave no answer does to a made skill with no word of
-/// the ask ([`Judged::Timeout`], [`Judged::Failed`]).
+/// What a judge that gave no answer does to a voice make
+/// ([`Judged::Timeout`], [`Judged::Failed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnJudgeLost {
     /// Kept, as if the judge said yes (fail open).
@@ -10322,7 +10321,7 @@ pub struct Asked<'a> {
     /// `request` argument, which may carry a read's (App Only's P1 on
     /// #6142). `None` for the app's typed ask, held to `request`.
     pub heard: Option<&'a str>,
-    /// The judge of a voice make with no word of the ask (#7621): none for
+    /// The judge of a voice make (#7621): none for
     /// the app's.
     pub judge: Option<Judge<'a>>,
     /// The engine whose answer this is ([`MadeWith`]), written on the card
@@ -22238,8 +22237,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         panic!("judged: {question}")
     }
 
-    /// #7621, its switch on: moon-time and morning-skip, with no word of
-    /// Fourteen's line, go to the judge; its clear no refuses them before
+    /// #7621, its switch on: moon-time and morning-skip, made of Fourteen's
+    /// line, go to the judge; its clear no refuses them before
     /// anything is kept, with no repair, and the person is asked again with
     /// no word of what was nearly made.
     #[test]
@@ -22487,7 +22486,10 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         };
         assert!(!judged_unrelated(&morning, &judged_by(line, line, &ask)));
         let seen = seen.into_inner();
-        assert!(seen.starts_with(&format!("Asked: {line}. Made: sunrise-glow: ")), "{seen}");
+        assert!(
+            seen.starts_with(&format!("Asked: {line}. Made: sunrise-glow: ")),
+            "{seen}"
+        );
         for written in ["at = \"07:00\"", "#FFF1E0", "light"] {
             assert!(seen.contains(written), "{written}: {seen}");
         }
