@@ -68,7 +68,7 @@ Apps reach topics only through the app socket: `topic.subscribe` and `topic.publ
 
 From Monday 21 Dec (the PM, #11258).
 1. **SDK** (blue, sim-2): app mode (1), `pai sim app` (3), `pai.testing.FakeLamp`, then `pai app push` (2).
-2. **Builder 4**, the lamp runtime and pai-control: `topic.subscribe` and `topic.publish` with the `topics` grant, and the app check accepting `topics` in `app.json`; a "forget me" op on the control door (`pair.forget`), the paired computer removing only itself, so `pai unpair` can tell the robot; the lamp ships `pai` (4), adding files only.
+2. **Builder 4**, the lamp runtime and pai-control: `topic.subscribe` and `topic.publish` with the `topics` grant, and the app check accepting `topics` in `app.json`; a "forget me" op on the control door (`pair.forget`), the paired computer removing only itself, so `pai unpair` can tell the robot; `app.list` saying whether each app is running, has finished (with its exit code) or failed, not only `stopped` (the owner's mark), and an op that gives a paired computer the last lines of its own pushed app's log, so `pai app` can say why an app did not work; the lamp ships `pai` (4), adding files only.
 3. **Reviewer 1**, security: the `topics` grant, the consumers' own checks on command topics, and the private switch on raw topics.
 4. **Pipeline**, packaging: `pai` in the lamp's SDK folder.
 5. **The Store's owner** (named by the other team): the reader takes and shows `topics`, and `min_build` does the gating.
