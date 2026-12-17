@@ -234,6 +234,10 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
             ),
             1,
+        ).replacen(
+            "InaccessiblePaths=-/var/lib/pai-journal ",
+            "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal ",
+            1,
         ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
