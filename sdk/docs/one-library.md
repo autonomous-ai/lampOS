@@ -27,20 +27,20 @@ An app reaches the same topics a program uses, raw ones included (`camera/jpeg`,
 - **Read and publish are granted separately**, per topic or per group: a name ending in `/*` covers every topic under it.
 - **The lamp enforces it.** pai-control gains two ops, `topic.subscribe` and `topic.publish`. Each checks the topic against the installed manifest's `topics` and refuses anything else `no_grant`, as every op is refused today.
 - **In app mode, `pai.listen` and `pai.publish` work as in a program**, for the granted topics only. `pai.say`, `pai.light`, `pai.gesture` and `pai.move` use the ops they map to (`say`, `light`, `gesture`, `move`), with the grants those need today (`speak`, `light`, `body`).
-- **Command topics are never granted for publishing:** `body/*`, `light/*` and `expression/*`, refused by the Store's reader and by pai-control. An app moves and lights the lamp only through the `move`, `gesture` and `light` ops. These pass the same checks a skill's motion and light pass today:
+- **Command topics too, through the ops' full gate.** An app may read and publish any topic it declares, `body/*`, `light/*`, `expression/*` and `voice/*` included. Every `topic.publish` to those passes the same checks the `move`, `gesture`, `light` and `say` ops pass today, applied by pai-control to each message. A raw publish on the bus today skips some of them (it passes only what the part reading it checks), so pai-control adds them. None is looser than the ops:
   - pai-control holds a `move` to 40 to 1,000 ms steps, home at both ends and the body's reach check (`pai_body::moves::check_reach`, `os/crates/control/src/protocol.rs`).
   - It then sends the move to the body's mood socket at `skill` priority. There the body plays it with its own move check, reach, speed and anti-tip limits, or refuses it when the person is using the lamp (`os/crates/control/src/parts.rs`).
   - Every arm goal is checked by `Bus::goal_refused` before it is written (`os/docs/body.md`).
   - A `light` goes out as a `light/request` at `skill` priority, under the ring's own night caps (`parts.rs`).
   - A `say` goes to the voice's say socket, through its quiet, privacy, pause and busy gates (`parts.rs`).
   
-  No new path goes around any of them.
+  On `topic.publish`, pai-control also rewrites each message's source to `skill:<app>` and its priority to `skill`, so an app can never claim `person` or `safety` priority (a raw `light/request` names its own, `idle` to `person`, `sdk/reference/topics.md`). It holds body moves to the `move` check and refuses while the person is using the lamp. No path goes around any of these checks.
 - **Raw camera and microphone topics count as the `camera` and `microphone` grants do today.** The Store page names each read grant to the person in plain words ("reads your camera", "hears your room", "moves the arm"). The private switch ends them at once, as it ends `camera.stream` and `microphone.stream` today (`os/crates/tasks/script-helper/README.md`).
 - The rest of point 1 is unchanged: `lampos`'s app-only ops (`phrases.set`, `app.took`, `app.answer`, `app.settings.get`, `app.panel.set`) become `pai.app.*`. `pai.think_fast` and `pai.think_slow` have no op on the app socket yet. `lampos.testing.FakeLamp` becomes `pai.testing.FakeLamp`, serving the same protocol, topics included.
 
 **Two options for the owner**, instead of the design:
-- **(A) The op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
-- **(B) Apps may also publish to command topics** (`body/*`, `light/*`, `expression/*`), granted like any topic, through today's safety gate. Today a message published on these topics (as a program's is, through the bridge) passes only what the part that reads it checks: the body's arm-goal check (`Bus::goal_refused`) and the ring's own caps. It skips what the ops add: pai-control's `move` check, `skill` priority, and the refusal while the person is using the lamp. So B's gate is looser than the design's, unless pai-control applies those to each published message.
+- **(A) Command topics never granted.** Apps read and publish other topics by grant. `body/*`, `light/*` and `expression/*` are refused for publishing by the Store's reader and by pai-control, and an app moves and lights the lamp only through the ops.
+- **(B) The op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
 
 **2. `pai app push` replaces `lamp app push`.** The same `app.push` op on the paired control door. It needs the owner's `skills` grant, and the package is unsigned, as today (`os/docs/apps.md`, `app.push`). `pai app check`, `pack` and `submit` are in `pai` already. `lamp app push` keeps working.
 
@@ -59,13 +59,13 @@ Apps reach topics only through the app socket: `topic.subscribe` and `topic.publ
 From Monday 21 Dec (the PM, #11258).
 1. **SDK** (blue, sim-2): app mode (1), `pai sim app` (3), `pai.testing.FakeLamp`, then `pai app push` (2).
 2. **Builder 4**, the lamp runtime and pai-control: `topic.subscribe` and `topic.publish` with the `topics` grant; the lamp ships `pai` (4), adding files only.
-3. **Reviewer 1**, security: the `topics` grant, the command-topic refusal, and the private switch on raw topics.
+3. **Reviewer 1**, security: the `topics` grant, the ops' gate on every command-topic publish, and the private switch on raw topics.
 4. **Pipeline**, packaging: `pai` in the lamp's SDK folder.
 5. **The Store's owner** (named by the other team): the reader takes and shows `topics`, and `min_build` does the gating.
 6. **Later**, each in its own PR: move the examples, the guide and the skill-writing agent to `pai`, then retire `lampos`.
 
 ## For the reviewers
 
-- **Owner:** which line for apps? The design (topics by per-topic grants, command topics never granted for publishing), (A) the op menu only, or (B) command topics granted for publishing too, through today's gate.
-- **Security:** the `topics` grant is a second filter on the same socket. Please check the read list, the command-topic refusal, and that no granted topic reaches the bridge or the LAN.
+- **Owner:** which line for apps? The design: any declared topic, read and publish, command topics included through the ops' full gate (the person's ask). Or (A) command topics never granted. Or (B) the op menu only.
+- **Security:** the `topics` grant is a second filter on the same socket. Please check the read list, that every command-topic publish gets the ops' full gate and `skill:<app>` priority, and that no granted topic reaches the bridge or the LAN.
 - **Store:** the plain words the page shows for each topic grant.
