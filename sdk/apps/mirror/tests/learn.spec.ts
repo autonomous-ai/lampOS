@@ -44,6 +44,11 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await box.getByText('Parts', { exact: true }).click();
   await box.getByText('Camera', { exact: true }).click();
   await expect(box).not.toContainText('Someone arrives');
+  const reading = box.locator('.learn-reading');
+  await expect(reading).toContainText(/Someone is here|Nobody here/);
+  await page.locator('#devices [data-device=camera]').click();
+  await expect(reading).toHaveCount(0);
+  expect(await page.evaluate(() => window.mirror!.link.reading('room/presence'))).toBe(false);
   const { x, y } = await page.evaluate(() => (window as unknown as { aim(): { x: number; y: number } }).aim());
   await page.evaluate(() => {
     const canvas = document.getElementById('stage')!;
@@ -62,6 +67,9 @@ test('tour, internal markers, model picking, examples and live program map', asy
   const line = box.locator('.learn-edge span').filter({ hasText: 'body/joint_states' });
   await expect.poll(() => line.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
+  const search = box.getByRole('searchbox');
+  await search.fill('BODY/MOOD');
+  await expect(box.locator('.learn-group:visible')).toHaveCount(1);
   await box.getByText('body', { exact: true }).first().click();
   await expect(box).toContainText('body/mood');
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(false);

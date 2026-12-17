@@ -19,6 +19,10 @@ test('Try changes only the connected simulator using pai sim requests', async ({
     await page.click('#menu');
     await page.getByLabel('Learn', { exact: true }).check();
     const box = page.locator('#learn-body');
+    const readings: Record<string, string> = {
+      Clap: 'Last sudden sound -18 dBFS', 'Someone arrives': 'Someone is here', Leaves: 'Nobody here',
+      Stuffy: '1520 ppm', Fresh: '612 ppm',
+    };
     for (const [part, labels] of [
       ['Microphones', ['Clap']],
       ['Camera', ['Someone arrives', 'Leaves']],
@@ -29,11 +33,13 @@ test('Try changes only the connected simulator using pai sim requests', async ({
       for (const label of labels) {
         await box.getByText('Try · ' + label).click();
         const result = box.locator('output');
+        await expect(box.locator('.learn-reading').filter({ hasText: readings[label] })).toBeVisible();
         await expect(result).toContainText('"sense"');
         await expect(box.locator('pre')).toContainText((await result.innerText()));
       }
     }
     await box.getByText('Parts', { exact: true }).click();
+    expect(await page.evaluate(() => window.mirror!.link.reading('air/state'))).toBe(false);
     await box.getByText('Light ring').click();
     await box.getByText('Try · Light blue').click();
     await expect(box.locator('output')).toContainText(/blue/i);

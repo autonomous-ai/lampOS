@@ -3,17 +3,20 @@ import profiles from './descriptions.json' with { type: 'json' };
 
 export type Part = {
   title: string; about: string; programs: string[]; node: string;
+  readings?: string[];
   simulation?: Record<string, { sense: string; value: string }>;
   device?: Device; materials?: string[]; offset?: number[]; try: string;
 };
 type Example = { label: string; request: Record<string, string> };
+type Fields = Record<string, string | Record<string, string>>;
 type Profile = {
+  fields: Record<string, Fields>;
   parts: Part[]; calls: Record<string, Example>; readers: Record<string, string>;
   topics: Record<string, string>; watch: Record<string, string>;
 };
 export function descriptions(id: string): Profile {
   return Object.hasOwn(profiles, id) ? (profiles as unknown as Record<string, Profile>)[id]
-    : { parts: [], calls: {}, readers: {}, topics: {}, watch: {} };
+    : { fields: {}, parts: [], calls: {}, readers: {}, topics: {}, watch: {} };
 }
 
 export const program = (topic: string) => topic.split('/')[0] || 'Other';
@@ -71,4 +74,17 @@ export function snippets({ name, request }: Demo) {
     Python: `import pai\n\nwith pai.connect():\n    ${py}`,
     JavaScript: `import * as pai from "@autonomous-ai/physical-ai";\n\nconst robot = await pai.connect();\ntry {\n  ${js}\n} finally {\n  robot.close();\n}`,
   };
+}
+
+// Format only declared scalar fields. Omit missing measurements and keep zero and false.
+export function reading(fields: Fields, value: unknown) {
+  if (!value || typeof value !== 'object') return '';
+  const message = value as Record<string, unknown>;
+  return Object.entries(fields).flatMap(([key, format]) => {
+    const field = message[key];
+    if (typeof field !== 'string' && typeof field !== 'number' && typeof field !== 'boolean') return [];
+    const text = String(field);
+    if (typeof format === 'string') return format.replace('{value}', () => text);
+    return Object.hasOwn(format, text) ? format[text] : [];
+  }).join(' · ');
 }

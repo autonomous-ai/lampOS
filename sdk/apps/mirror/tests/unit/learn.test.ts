@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actions, catalog, connections, demo, descriptions, simulations, snippets } from '../../src/learn/catalog.ts';
+import { actions, catalog, connections, demo, descriptions, reading, simulations, snippets } from '../../src/learn/catalog.ts';
 
 test('the profile supplies examples only for advertised ports', () => {
   const profile = descriptions('lamp');
@@ -27,4 +27,12 @@ test('room controls require both the simulator identity and its service', () => 
     { sense: 'people', value: '1' }, { sense: 'people', value: '0' },
     { sense: 'hear', value: 'clap' }, { sense: 'air', value: 'stuffy' }, { sense: 'air', value: 'fresh' },
   ]);
+});
+
+test('readings distinguish false, zero, absent and malformed measurements', () => {
+  const { fields } = descriptions('lamp');
+  assert.equal(reading(fields['room/presence'], { someone: false }), 'Nobody here');
+  assert.equal(reading(fields['air/state'], { temperature_c: 0, humidity_pct: 22 }), '0 °C · 22% RH');
+  assert.equal(reading(fields['air/state'], { co2_ppm: null, feel: {} }), '');
+  assert.equal(reading(fields['ears/level'], undefined), '');
 });
