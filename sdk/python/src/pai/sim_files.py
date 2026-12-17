@@ -32,6 +32,10 @@ PEOPLE = {
     "drink",
     "yawn",
     "laugh",
+    "squat",
+    "plank",
+    "read",
+    "write",
 }
 ROOM = {"sound", "event", "air", "door", "screen", "clock", "shot", "if"}
 
@@ -175,6 +179,8 @@ def validate(file):
             check(isinstance(g.get("never", []), list))
             check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
             check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))
+            # Words that must not be said in the goal's window: a hint that gives the answer misses.
+            check(isinstance(g.get("not_says", []), list) and all(isinstance(w, str) and w for w in g.get("not_says", [])))
 
 
 def load(data, places):

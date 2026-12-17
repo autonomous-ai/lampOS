@@ -109,6 +109,9 @@ in a script without spaces, such as Japanese, any part of the text matches.
 such as a message with the photo after the photo. Give a
 `say` step a `locale`, such as `"ja-JP"`, and `voice/heard` carries it, so a
 program can answer in the speaker's language.
+`"not_says"` is the opposite: the goal is missed if any of its words is said
+in the window, so a maths hint with `"not_says": ["24", "twenty-four"]` must not
+give the answer. People can also `squat`, `plank`, `read` and `write`.
 
 The greeting goal needs a response from your program. A custom file only
 supplies data. Only bundled moments can run the kit's examples.
@@ -120,6 +123,11 @@ Keep each file within 64 KB, with up to 200 props and 12 people.
 A place's `"time": "23:35"` starts the room clock there on each run; without it the day starts at 9:00.
 
 The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
+The [home gym](../scenes/home-gym.json) (squat coach, plank timer, cool-down) and the
+[kid's study desk](../scenes/study-desk.json) (maths hint, reading buddy, spelling bee) use
+`humans/exercise` and `eyes/read` events, an `air` step and both text goals.
+An event's topic exists as soon as its room opens, so a program that listens
+before you press play gets the moment's first event too.
 See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
 The simulator keeps the latest calendar, build, review, agent and handbook

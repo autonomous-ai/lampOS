@@ -169,6 +169,12 @@ class Player:
             light = {"on": True, "colour": "warm", "level": 2 if self.place["light"]["luma"] < 30 else 1}
             self.keep("light/state", light)
             self.keep("light/drawn", light)
+        # A program can listen before a moment plays: the room's event topics exist from the start, so the
+        # first event of a moment reaches it (a topic that appears with its first message loses that message).
+        for moment in self.file["moments"]:
+            for s in moment.get("steps", []):
+                if s.get("do") == "event":
+                    self.declare(s["topic"])
         m = m or {}
         self.duration = m.get("lasts", 0)
         start = m.get("start", {})
@@ -200,9 +206,12 @@ class Player:
             "body/hand", {"pushed": bool(self.hands), "since_us": time.monotonic_ns() // 1000 if self.hands else 0}
         )
 
-    def inject(self, topic, data):
+    def declare(self, topic):
         if not any(c["topic"] == topic for c in self.bridge.channels.values()):
             self.bridge.add_topic(topic, kind="event")
+
+    def inject(self, topic, data):
+        self.declare(topic)
         self.injecting = True
         try:
             self.send(topic, data, topic in WORLD and topic != "work/mail")
@@ -244,6 +253,7 @@ class Player:
             "look": "look up",
             "lean": "lean in",
             "pat": "pat the lamp",
+            "plank": "hold a plank",
         }
         name = p.get("name", who) if p else ""
         # The visitor named "You" is addressed in the second person: "You sit down", "Sam sits down".

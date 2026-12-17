@@ -504,3 +504,45 @@ def test_list_topics_are_checked_member_by_member(room):
         moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
         with pytest.raises(ValueError):
             p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_a_hint_that_gives_the_answer_misses(room):
+    """"words" needs one of its words in the text; "not_says" fails the goal when any of its words is said."""
+    b, p = room
+    p.scene({"scene": "study-desk"})
+    p.play({"moment": "maths-hint", "speed": 1})
+    p.advance(7)
+    testing._say(b, {"text": "It's twenty-four."}, wait=False)
+    state = p.advance(27)
+    hint = next(g for g in state["goals"] if g["say"] == "Give a hint")
+    assert hint["status"] == "missed"
+    p.scene({"scene": "home-gym"})
+    p.play({"moment": "squat-coach", "speed": 1})
+    p.advance(14)
+    testing._say(b, {"text": "Knees OUT!"}, wait=False)
+    state = p.advance(18)
+    assert next(g for g in state["goals"] if g["say"] == "Say knees out")["status"] == "met"
+
+
+@pytest.mark.parametrize(
+    "scene, moment",
+    [
+        ("home-gym", "squat-coach"),
+        ("home-gym", "plank-timer"),
+        ("home-gym", "cool-down"),
+        ("study-desk", "maths-hint"),
+        ("study-desk", "reading-buddy"),
+        ("study-desk", "spelling-bee"),
+    ],
+)
+def test_rooms_d_moments_are_met_by_their_example_only(room, scene, moment):
+    """Each gym and study desk moment: its example meets every goal; doing nothing meets none but an
+    untouched light's "give it back"."""
+    _b, p = room
+    p.scene({"scene": scene})
+    p.play({"moment": moment, "example": True})
+    goals = p.advance(50)["goals"]
+    assert goals and all(g["status"] == "met" for g in goals), goals
+    p.play({"moment": moment})
+    goals = p.advance(50)["goals"]
+    assert {g["say"] for g in goals if g["status"] == "met"} <= {"Give the light back"}, goals

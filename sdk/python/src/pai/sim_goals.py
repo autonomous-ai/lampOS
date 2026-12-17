@@ -60,6 +60,10 @@ class Goal:
         # Any of these words in what was said or sent (case ignored): a room number, a name, a language's greeting.
         if g.get("words") and not any(said(w, text) for w in g["words"]):
             good = False
+        # None of these words in the goal's window, or it is missed: a maths hint must not give the answer.
+        if t <= self.end and any(said(w, text) for w in g.get("not_says", [])):
+            self.broken = True
+            good = False
         if self.count and t < g.get("hold", 0) and not good:
             self.broken = True
         if t <= self.end and good:

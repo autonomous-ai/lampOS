@@ -1,0 +1,580 @@
+{
+  "scene": 1,
+  "name": "study-desk",
+  "title": "Kid's study desk",
+  "like": "home-office-morning",
+  "place": {
+    "desk": "wall",
+    "room": {
+      "size": [
+        3.4,
+        2.6,
+        3.2
+      ],
+      "wall": "#eef1e6",
+      "floor": "#b49a7c",
+      "accent": "#5f8fb8"
+    },
+    "props": [
+      {
+        "kind": "book",
+        "at": [
+          0.15,
+          0,
+          0.18
+        ]
+      },
+      {
+        "kind": "pencils",
+        "at": [
+          -0.05,
+          0,
+          0.0
+        ]
+      },
+      {
+        "kind": "globe",
+        "at": [
+          0.75,
+          0,
+          -0.15
+        ]
+      },
+      {
+        "kind": "window",
+        "at": [
+          -0.8,
+          1,
+          -0.38
+        ]
+      },
+      {
+        "kind": "chair",
+        "at": [
+          0.3,
+          -0.73,
+          0.6
+        ]
+      },
+      {
+        "kind": "shelf",
+        "at": [
+          1.2,
+          0.7,
+          -0.3
+        ]
+      }
+    ],
+    "spots": {
+      "chair": [
+        0.3,
+        0.6,
+        210
+      ],
+      "door": [
+        2,
+        1,
+        265
+      ],
+      "away": [
+        4,
+        1,
+        270
+      ],
+      "side": [
+        1.0,
+        0.6,
+        235
+      ]
+    },
+    "people": [
+      {
+        "id": "mia",
+        "name": "Mia",
+        "role": "family",
+        "known": "close",
+        "colour": "#5f8fb8",
+        "at": "chair",
+        "pose": "write"
+      }
+    ],
+    "sound": {
+      "floor_db": -62,
+      "bed": [
+        "room-tone",
+        "birds"
+      ]
+    },
+    "air": {
+      "co2_ppm": 640,
+      "temperature": 22.5,
+      "humidity": 45,
+      "room_m3": 28
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "maths-hint",
+      "title": "Maths hint",
+      "lasts": 34,
+      "story": "Mia is stuck on a maths problem. Your robot reads it and gives a hint, never the answer.",
+      "promise": "It lights the page, reads the problem, hints without the answer and cheers when Mia gets it.",
+      "example": "maths-hint",
+      "starter": [
+        "# Maths hint: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"eyes/read\") as pages, pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Maths hint\", flush=True)",
+        "    page = next(iter(pages))                  # the problem on the page",
+        "    glow = pai.light(\"white\", 4, wait=False)  # light up the page",
+        "    hint = pai.think_fast(\"Give one short hint for this problem. Never say the answer: \" + page[\"text\"])",
+        "    pai.say(hint)",
+        "    for line in heard:",
+        "        if line.get(\"finished\") and \"twenty-four\" in line[\"text\"].lower():",
+        "            pai.gesture(\"laugh\", wait=False)",
+        "            pai.say(\"Yes! You got it.\")",
+        "            glow.release()                     # give the light back",
+        "            break"
+      ],
+      "start": {
+        "mia": {
+          "at": "chair",
+          "pose": "write"
+        }
+      },
+      "steps": [
+        {
+          "at": 3,
+          "do": "say",
+          "who": "mia",
+          "text": "Lamp, I'm stuck on number three.",
+          "takes": 2.2,
+          "to": "lamp",
+          "caption": "Mia is stuck on problem 3."
+        },
+        {
+          "at": 5.5,
+          "do": "event",
+          "topic": "eyes/read",
+          "message": {
+            "kind": "page",
+            "text": "3. Sam has 4 bags. Each bag holds 6 apples. How many apples does Sam have?"
+          },
+          "caption": "The page: 4 bags, 6 apples in each. How many apples?"
+        },
+        {
+          "at": 9,
+          "do": "look",
+          "who": "mia",
+          "caption": "Mia looks up at Lamp."
+        },
+        {
+          "at": 15,
+          "do": "write",
+          "who": "mia",
+          "caption": "Mia counts on her fingers and writes."
+        },
+        {
+          "at": 20,
+          "do": "say",
+          "who": "mia",
+          "text": "Is it twenty-four?",
+          "takes": 1.8,
+          "to": "lamp",
+          "caption": "Mia: \"Is it twenty-four?\""
+        },
+        {
+          "at": 26,
+          "do": "write",
+          "who": "mia",
+          "caption": "Mia writes 24 and moves on."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Light the page",
+          "from": 5.5,
+          "to": 10,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "white",
+              "warm"
+            ]
+          },
+          "group": "Light up the page",
+          "hint": "The page stayed dim: when eyes/read sends the page, call pai.light(\"white\", 4)."
+        },
+        {
+          "say": "Give a hint",
+          "from": 5.5,
+          "to": 19.5,
+          "topic": "voice/said",
+          "not_says": [
+            "24",
+            "twenty-four",
+            "twenty four"
+          ],
+          "group": "Give a hint, never the answer",
+          "hint": "Say one hint on voice/said after eyes/read, and keep 24 out of it: Mia should find it herself."
+        },
+        {
+          "say": "Cheer the answer",
+          "from": 21.8,
+          "to": 26,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "group": "Cheer when Mia gets it",
+          "hint": "It didn't cheer: when voice/heard says twenty-four, call pai.gesture(\"laugh\", wait=False)."
+        }
+      ],
+      "level": "normal",
+      "starter_js": [
+        "// Maths hint: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = text => robot.call(\"voice/say\", { text });",
+        "const gesture = name => robot.call(\"body/mood\", { gesture: name }).catch(() => {});   // don't wait for it",
+        "const heard = robot.listen(\"voice/heard\");",
+        "console.log(\"Ready for Maths hint\");",
+        "let page;",
+        "for await (const read of robot.listen(\"eyes/read\")) { page = read; break; }   // the problem on the page",
+        "const glow = await robot.light(\"white\", 4);                     // light up the page",
+        "const hint = await robot.call(\"think/fast\", { prompt: \"Give one short hint for this problem. Never say the answer: \" + page.text });",
+        "await say(hint.text);",
+        "for await (const line of heard) {",
+        "  if (line.finished && line.text.toLowerCase().includes(\"twenty-four\")) {",
+        "    gesture(\"laugh\");",
+        "    await say(\"Yes! You got it.\");",
+        "    await glow.release();                                       // give the light back",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
+      ]
+    },
+    {
+      "name": "reading-buddy",
+      "title": "Reading buddy",
+      "lasts": 34,
+      "story": "Mia reads her book aloud. Your robot follows each line with its light and helps with a hard word.",
+      "promise": "Its light moves on as each line is read, it helps with the hard word and cheers at the end.",
+      "example": "reading-buddy",
+      "starter": [
+        "# Reading buddy: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Reading buddy\", flush=True)",
+        "    level = 4",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text = line[\"text\"].lower()",
+        "        if \"the end\" in text:",
+        "            pai.gesture(\"laugh\", wait=False)",
+        "            pai.say(\"Lovely reading!\")",
+        "            break",
+        "        if \"e-nor\" in text:                    # stuck on a word",
+        "            pai.say(\"Enormous. It means very, very big.\")",
+        "        level = 9 - level                      # 4, 5, 4: move to the next line",
+        "        pai.light(\"warm\", level, wait=False)"
+      ],
+      "start": {
+        "mia": {
+          "at": "chair",
+          "pose": "read"
+        }
+      },
+      "steps": [
+        {
+          "at": 2,
+          "do": "say",
+          "who": "mia",
+          "text": "Lamp, can I read to you?",
+          "takes": 1.8,
+          "to": "lamp",
+          "caption": "Mia wants to read her book aloud."
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "mia",
+          "text": "The little fox ran up the hill.",
+          "takes": 3,
+          "to": "lamp",
+          "caption": "Mia reads: \"The little fox ran up the hill.\""
+        },
+        {
+          "at": 10.5,
+          "do": "say",
+          "who": "mia",
+          "text": "It saw a big, round moon.",
+          "takes": 3,
+          "to": "lamp",
+          "caption": "Mia reads: \"It saw a big, round moon.\""
+        },
+        {
+          "at": 15,
+          "do": "say",
+          "who": "mia",
+          "text": "The moon was so, e-nor, e-nor…",
+          "takes": 3,
+          "to": "lamp",
+          "caption": "Mia reads: \"The moon was so, e-nor, e-nor…\""
+        },
+        {
+          "at": 18.5,
+          "do": "look",
+          "who": "mia",
+          "caption": "Mia is stuck on a long word and looks at Lamp."
+        },
+        {
+          "at": 21.5,
+          "do": "say",
+          "who": "mia",
+          "text": "Enormous! The moon was enormous.",
+          "takes": 3,
+          "to": "lamp",
+          "caption": "Mia reads: \"Enormous! The moon was enormous.\""
+        },
+        {
+          "at": 21.6,
+          "do": "read",
+          "who": "mia",
+          "caption": "Mia finds her place and reads on."
+        },
+        {
+          "at": 26,
+          "do": "say",
+          "who": "mia",
+          "text": "The end!",
+          "takes": 1.2,
+          "to": "lamp",
+          "caption": "Mia reads: \"The end!\""
+        }
+      ],
+      "goals": [
+        {
+          "say": "Follow each line",
+          "from": 6,
+          "to": 20,
+          "topic": "light/drawn",
+          "windows": [
+            [
+              8.5,
+              10.5
+            ],
+            [
+              13,
+              15
+            ],
+            [
+              17.5,
+              20
+            ]
+          ],
+          "minimum": 3,
+          "group": "Follow each line with its light",
+          "hint": "Its light didn't follow the lines: after each finished line on voice/heard, change pai.light's level."
+        },
+        {
+          "say": "Help with the hard word",
+          "from": 18,
+          "to": 21.5,
+          "topic": "voice/said",
+          "words": [
+            "enormous"
+          ],
+          "group": "Help with the hard word",
+          "hint": "Mia got stuck on \"e-nor…\": when voice/heard has it, say the word \"enormous\" with pai.say."
+        },
+        {
+          "say": "Cheer the end",
+          "from": 27,
+          "to": 31,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "group": "Cheer at the end",
+          "hint": "It didn't cheer: when voice/heard says \"The end\", call pai.gesture(\"laugh\", wait=False)."
+        }
+      ],
+      "level": "normal",
+      "starter_js": [
+        "// Reading buddy: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = text => robot.call(\"voice/say\", { text });",
+        "const gesture = name => robot.call(\"body/mood\", { gesture: name }).catch(() => {});   // don't wait for it",
+        "console.log(\"Ready for Reading buddy\");",
+        "let level = 4;",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const text = line.text.toLowerCase();",
+        "  if (text.includes(\"the end\")) { gesture(\"laugh\"); await say(\"Lovely reading!\"); break; }",
+        "  if (text.includes(\"e-nor\")) await say(\"Enormous. It means very, very big.\");   // stuck on a word",
+        "  level = 9 - level;                                            // 4, 5, 4: move to the next line",
+        "  robot.light(\"warm\", level);",
+        "}",
+        "robot.close();"
+      ]
+    },
+    {
+      "name": "spelling-bee",
+      "title": "Spelling bee",
+      "lasts": 30,
+      "story": "Mia practises her spelling words. Your robot gives her a word, cheers when she gets it and helps when she misses a letter.",
+      "promise": "It gives a word to spell, cheers a right spelling and points to the missing letter without spelling it all.",
+      "example": "spelling-bee",
+      "starter": [
+        "# Spelling bee: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "words = [\"because\", \"friend\"]",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Spelling bee\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        letters = \"\".join(c for c in line[\"text\"].lower() if c.isalpha())",
+        "        if \"spelling\" in line[\"text\"].lower():",
+        "            pai.say(\"Spell because.\")",
+        "        elif letters == words[0]:",
+        "            pai.gesture(\"laugh\", wait=False)",
+        "            pai.say(\"Perfect! Now spell friend.\")",
+        "            words.pop(0)",
+        "        elif words and letters and letters != words[0]:",
+        "            pai.say(\"Almost! There's an I after the R.\")   # a hint, not the word"
+      ],
+      "start": {
+        "mia": {
+          "at": "chair",
+          "pose": "write"
+        }
+      },
+      "steps": [
+        {
+          "at": 2,
+          "do": "say",
+          "who": "mia",
+          "text": "Lamp, can you test my spelling?",
+          "takes": 2,
+          "to": "lamp",
+          "caption": "Mia wants to practise her spelling words."
+        },
+        {
+          "at": 5,
+          "do": "look",
+          "who": "mia",
+          "caption": "Mia waits for her first word."
+        },
+        {
+          "at": 8,
+          "do": "say",
+          "who": "mia",
+          "text": "B, E, C, A, U, S, E.",
+          "takes": 3,
+          "to": "lamp",
+          "caption": "Mia spells: B-E-C-A-U-S-E."
+        },
+        {
+          "at": 16,
+          "do": "say",
+          "who": "mia",
+          "text": "F, R, E, N, D.",
+          "takes": 2.6,
+          "to": "lamp",
+          "caption": "Mia spells: F-R-E-N-D. A letter is missing."
+        },
+        {
+          "at": 19,
+          "do": "write",
+          "who": "mia",
+          "caption": "Mia thinks it over."
+        },
+        {
+          "at": 23,
+          "do": "say",
+          "who": "mia",
+          "text": "F, R, I, E, N, D!",
+          "takes": 2.6,
+          "to": "lamp",
+          "caption": "Mia spells: F-R-I-E-N-D."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Give a word",
+          "from": 2,
+          "to": 8,
+          "topic": "voice/said",
+          "words": [
+            "because"
+          ],
+          "group": "Give Mia a word to spell",
+          "hint": "Mia waited for a word: when voice/heard asks about spelling, say \"Spell because.\""
+        },
+        {
+          "say": "Cheer the spelling",
+          "from": 11,
+          "to": 15.5,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "group": "Cheer when she spells it right",
+          "hint": "It didn't cheer: join the letters Mia says and compare them with the word, then call pai.gesture(\"laugh\", wait=False)."
+        },
+        {
+          "say": "Help with the missing letter",
+          "from": 18.5,
+          "to": 23,
+          "topic": "voice/said",
+          "words": [
+            "an i",
+            "letter i",
+            "i after",
+            "i before"
+          ],
+          "not_says": [
+            "f, r, i",
+            "f-r-i"
+          ],
+          "group": "Help with a missed letter, not the whole word",
+          "hint": "When the letters are wrong, point to the missing one (\"There's an I after the R\") rather than spelling the word."
+        }
+      ],
+      "level": "expert",
+      "starter_js": [
+        "// Spelling bee: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = text => robot.call(\"voice/say\", { text });",
+        "const gesture = name => robot.call(\"body/mood\", { gesture: name }).catch(() => {});   // don't wait for it",
+        "console.log(\"Ready for Spelling bee\");",
+        "const words = [\"because\", \"friend\"];",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const letters = line.text.toLowerCase().replace(/[^a-z]/g, \"\");",
+        "  if (line.text.toLowerCase().includes(\"spelling\")) await say(\"Spell because.\");",
+        "  else if (letters === words[0]) {",
+        "    gesture(\"laugh\");",
+        "    words.shift();",
+        "    await say(words.length ? \"Perfect! Now spell \" + words[0] + \".\" : \"Yes! Two out of two.\");",
+        "    if (!words.length) break;",
+        "  } else if (letters) await say(\"Almost! There's an I after the R.\");   // a hint, not the word",
+        "}",
+        "robot.close();"
+      ]
+    }
+  ]
+}

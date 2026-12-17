@@ -63,6 +63,21 @@ const ROOMS = {
     surfaces: { floor: ['herringbone_parquet.jpg', 512] },
     environment: 'brown_photostudio_02_1k.hdr',
   },
+  'home-gym': {
+    props: {
+      potted_plant_04: 256, boombox: 192, steel_frame_shelves_01: 256, wooden_stool_02: 192,
+    },
+    surfaces: { floor: ['rubber_tiles.jpg', 512], top: ['oak_veneer_01.jpg', 512] },
+    environment: 'yoga_room_1k.hdr',
+  },
+  'study-desk': {
+    props: {
+      book_encyclopedia_set_01: 256, stationery_supplies: 192, rubber_duck_toy: 128, potted_plant_01: 256,
+      alarm_clock_01: 128, wooden_bookshelf_worn: 256, SchoolChair_01: 192,
+    },
+    surfaces: { floor: ['plank_flooring_02.jpg', 512], top: ['white_oak_veneer.jpg', 512] },
+    environment: 'reading_room_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);

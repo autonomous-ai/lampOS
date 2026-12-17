@@ -112,6 +112,14 @@ export const ROOMS: Room[] = ([
     id: 'museum-exhibit', label: 'Museum exhibit', picture: 'rooms/museum-exhibit.jpg', order: 91, procedural: true,
     load: (ctx: RoomContext) => import('./museum-exhibit.ts').then(room => room.build(ctx)),
   },
+  {
+    id: 'home-gym', label: 'Home gym corner', picture: 'rooms/home-gym.jpg', order: 13,
+    load: (ctx: RoomContext) => import('./home-gym.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'study-desk', label: "Kid's study desk", picture: 'rooms/study-desk.jpg', order: 75,
+    load: (ctx: RoomContext) => import('./study-desk.ts').then(room => room.build(ctx)),
+  },
 ] as Room[]).sort((a, b) => a.order - b.order);
 
 export const roomOf = (id: string | undefined | null) => ROOMS.find(room => room.id === id);

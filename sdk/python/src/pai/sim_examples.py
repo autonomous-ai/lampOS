@@ -42,7 +42,14 @@ BUNDLED = {
     "painting-story",
     "visita-en-espanol",
     "closing-time",
+    "squat-coach",
+    "plank-timer",
+    "cool-down",
+    "maths-hint",
+    "reading-buddy",
+    "spelling-bee",
 }
+COUNT = ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
 
 CALORIES = {"salmon": 650, "cake": 350}
 
@@ -66,6 +73,7 @@ class Example:
         self.seen = set()
         self.deadline = None
         self.sentences = 0
+        self.lines = 0
 
     def once(self, key, delay, *response):
         if key not in self.seen:
@@ -292,6 +300,54 @@ class Example:
         elif moment == "closing-time" and topic == "museum/closing" and data.get("in_min"):
             self.once("dim", 0.4, None, "warm", 1)
             self.once("say", 0.8, None, None, 0, "We close in five minutes. Thank you for visiting!")
+        elif moment == "squat-coach" and topic == "humans/exercise":
+            if data.get("form") == "knees_in":
+                self.once("knees", 0.2, None, None, 0, "Knees out!")
+            elif data.get("phase") == "up" and isinstance(data.get("rep"), int) and 0 < data["rep"] <= len(COUNT):
+                self.once(("rep", data["rep"]), 0.2, None, None, 0, COUNT[data["rep"] - 1] + ".")
+            elif data.get("state") == "done":
+                self.once("done", 0.4, "laugh", None, 0, "Great set!")
+        elif moment == "plank-timer" and topic == "humans/exercise" and data.get("exercise") == "plank":
+            if data.get("goal_s"):
+                self.once("go", 0.3, None, "blue", 3, "Go! Thirty seconds.")
+            elif data.get("left_s") == 5:
+                self.once("five", 0.2, None, "orange", 4, "Five more! You've got this!")
+            elif data.get("state") == "done":
+                self.once("done", 0.3, "laugh", "green", 4, "Thirty seconds! Brilliant.")
+                self.once("release", 5, None, "release")
+        elif moment == "cool-down" and topic == "air/state":
+            if data.get("feel") in ("stuffy", "very_stuffy"):
+                self.once("stuffy", 0.4, None, "blue", 2, "The air is stuffy. Let's open the window.")
+            elif data.get("feel") == "fresh" and "stuffy" in self.seen:
+                self.once("fresh", 0.4, "nod", None, 0, "Much better. Great work today.")
+                self.once("release", 3, None, "release")
+        elif moment == "spelling-bee" and words:
+            letters = "".join(c for c in words.lower() if c.isalpha())
+            if "spelling" in words.lower():
+                self.once("word", 0.5, None, None, 0, "Spell because.")
+            elif letters == "because":
+                self.once("right", 0.4, "laugh", None, 0, "Perfect! Now spell friend.")
+            elif letters == "friend":
+                self.once("friend", 0.4, "nod", None, 0, "Yes! Two out of two.")
+            elif letters and "right" in self.seen:
+                self.once("hint", 0.4, None, None, 0, "Almost! There's an I after the R.")
+        elif moment == "maths-hint":
+            if topic == "eyes/read" and data.get("kind") == "page":
+                self.once("light", 0.3, None, "white", 4)
+                self.once("hint", 1.2, None, None, 0, "Four bags with six in each. What do you get if you add six, four times?")
+            if "twenty-four" in words.lower():
+                self.once("yes", 0.4, "laugh", None, 0, "Yes! You got it.")
+                self.once("release", 4, None, "release")
+        elif moment == "reading-buddy" and words:
+            low = words.lower()
+            if "the end" in low:
+                self.once("end", 0.4, "laugh", None, 0, "Lovely reading!")
+                self.once("release", 4, None, "release")
+            elif "read to you" not in low:
+                self.lines += 1
+                if "e-nor" in low:
+                    self.once("help", 0.4, None, None, 0, "Enormous. It means very, very big.")
+                self.once(("line", self.lines), 0.2, None, "warm", 4 + self.lines % 2)
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
