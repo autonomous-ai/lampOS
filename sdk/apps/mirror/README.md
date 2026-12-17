@@ -38,10 +38,15 @@ its first playing `sim/stage` update until 1.5 s after its last, then
 offered as "🎬 Clip this run?". With the moment player on screen, its result
 card offers the clip instead, by a cancelable `mirror:clip` window event.
 
-Use localhost or HTTPS in a browser that supports WebCodecs H.264. Video
-targets 720p at 30 fps. When drawing or encoding falls behind, Mirror steps
-down to 24, 20, 15 or 10 fps and recovers when the room runs smoothly. The
-previous picture stays during a stall so the sound stays in sync. Memory
+Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
+720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on
+Apple silicon, and at 30 fps otherwise, as on an Intel Mac. While recording,
+the room draws every refresh. When drawing or encoding falls behind, Mirror
+steps down to 30, 24, 20, 15 or 10 fps and recovers when the room runs
+smoothly. One long stall does not lower the rate, and the previous picture
+stays during it so the sound stays in sync. The H.264 encoder is started once
+on a blank picture at the page's first quiet moment, because a cold hardware
+encoder took about four seconds to deliver its first picture. Memory
 holds at most 65 seconds or 24 MB of encoded samples.
 
 After Stop, the clip panel loops the clip with trim handles. The title card,

@@ -4,16 +4,19 @@ import { readFile } from 'node:fs/promises';
 const aacSupported = (page: Page) => page.evaluate(async () => typeof AudioEncoder !== 'undefined' &&
   !!(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:1,bitrate:96000})).supported);
 
-// Count encoders the page creates, so a test can tell nothing records unasked.
+// Count encoders that encode pictures of the room, so a test can tell nothing
+// records unasked. The one-time warm-up encodes a single blank picture at time 0.
 async function countEncoders(page: Page) {
   await page.addInitScript(() => {
-    const Original = window.VideoEncoder;
-    if (!Original) return;
-    window.VideoEncoder = class extends Original {
-      constructor(init: VideoEncoderInit) {
-        super(init);
+    if (!window.VideoEncoder) return;
+    const seen = new WeakSet<VideoEncoder>();
+    const encode = VideoEncoder.prototype.encode;
+    VideoEncoder.prototype.encode = function (frame: VideoFrame, options?: VideoEncoderEncodeOptions) {
+      if (frame.timestamp > 0 && !seen.has(this) && document.getElementById('clip-panel')?.hasAttribute('open') !== true) {
+        seen.add(this);
         document.body.dataset.encoders = String(Number(document.body.dataset.encoders || 0) + 1);
       }
+      return encode.call(this, frame, options);
     };
   });
 }

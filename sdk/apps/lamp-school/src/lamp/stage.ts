@@ -31,6 +31,8 @@ export type Shot = 'hero' | keyof typeof SHOTS;
 export interface StageView {
   select(place: string): void;
   pixelRatio: number;
+  /** Draw every refresh, even at rest (a recording is following each picture). */
+  busy?: boolean;
   hdr: boolean;
   furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture): void;
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
@@ -493,7 +495,7 @@ export class LampStage {
     if (this.events.view) {
       if (this.renderer.getPixelRatio() !== Math.min(window.devicePixelRatio || 1, this.events.view.pixelRatio)) this.size();
       const atRest = !this.held || this.pose.every((angle, i) => Math.abs(angle - this.goal[i]) < 0.01);
-      if (atRest && !this.playing && !this.transition && now - this.last < 32) return;
+      if (atRest && !this.playing && !this.transition && !this.events.view.busy && now - this.last < 32) return;
     }
     // (the time that has really passed, so that a move lasts what it lasts on a computer that draws slowly too: at five
     // pictures a second a nod is still three seconds, drawn in fewer poses. A quarter of a second at most, for a page that

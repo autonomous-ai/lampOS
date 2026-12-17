@@ -3,7 +3,7 @@
 // Share…, Save or Discard. Nothing leaves this computer unless the person shares it.
 import { drawCard, HEIGHT, score, WIDTH, type Card } from './clip-card.ts';
 import { cueAt, runSpan, trim, type Run, type Span } from './clip-pick.ts';
-import { copyRange, ENCODERS, renderRange, type Snapshot } from './clip-render.ts';
+import { copyRange, encoders, renderRange, type Snapshot } from './clip-render.ts';
 import './clip.css';
 
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
@@ -122,7 +122,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
       if (waiting && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
     }, controller.signal, config);
     current.promise = (async () => {
-      for (const config of ENCODERS) {
+      for (const config of encoders(source.fps)) {
         if (controller.signal.aborted) break;
         if (!(await VideoEncoder.isConfigSupported(config).catch(() => undefined))?.supported) continue;
         const began = performance.now();

@@ -11,24 +11,27 @@ export type Snapshot = {
   video: EncodedVideoChunk[]; audio: EncodedAudioChunk[];
   videoMeta: EncodedVideoChunkMetadata; audioMeta?: EncodedAudioChunkMetadata;
   span: Span; cues: Cue[];
+  /** The frame rate the clip was recorded at, and is saved at. */
+  fps?: number;
 };
 
 // In Chrome on a Mac, 'quality' without a hardware preference picked a software
 // encoder about eight times slower than the hardware one. Ask for hardware first,
 // then fall back to the realtime encoder the live replay already uses.
-const BASE: VideoEncoderConfig = {
-  codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 4_000_000, framerate: FPS, avc: { format: 'avc' },
-};
-export const ENCODERS: VideoEncoderConfig[] = [
-  { ...BASE, latencyMode: 'quality', hardwareAcceleration: 'prefer-hardware' },
-  { ...BASE, latencyMode: 'realtime' },
+const base = (fps: number): VideoEncoderConfig => ({
+  codec: fps > FPS ? 'avc1.420028' : 'avc1.42001f', width: WIDTH, height: HEIGHT,
+  bitrate: fps > FPS ? 6_000_000 : 4_000_000, framerate: fps, avc: { format: 'avc' },
+});
+export const encoders = (fps = FPS): VideoEncoderConfig[] => [
+  { ...base(fps), latencyMode: 'quality', hardwareAcceleration: 'prefer-hardware' },
+  { ...base(fps), latencyMode: 'realtime' },
 ];
 
-function muxer(target: ArrayBufferTarget, audio: boolean) {
+function muxer(target: ArrayBufferTarget, audio: boolean, fps = FPS) {
   // Both tracks share the replay clock: offset them together to keep their sync.
   return new Muxer({
     target, fastStart: 'in-memory', firstTimestampBehavior: 'cross-track-offset',
-    video: { codec: 'avc', width: WIDTH, height: HEIGHT, frameRate: FPS },
+    video: { codec: 'avc', width: WIDTH, height: HEIGHT, frameRate: fps },
     audio: audio ? { codec: 'aac', numberOfChannels: 1, sampleRate: RATE } : undefined,
   });
 }
@@ -56,7 +59,7 @@ export function copyRange(snap: Snapshot, range: Span = snap.span) {
   const frames = snap.video.slice(first).filter(c => c.timestamp < range.end);
   const from = frames[0].timestamp, to = endOf(frames.at(-1)!);
   const target = new ArrayBufferTarget();
-  const mux = muxer(target, hasAudio(snap, from, to));
+  const mux = muxer(target, hasAudio(snap, from, to), snap.fps);
   frames.forEach((chunk, i) => mux.addVideoChunk(chunk, i ? undefined : snap.videoMeta, chunk.timestamp - from));
   addAudio(mux, snap, from, to);
   mux.finalize();
@@ -69,14 +72,15 @@ const abortError = () => new DOMException('The clip was replaced', 'AbortError')
     second into the clip. Each output picture shows the newest captured one at or
     before its time, so a stall in the room holds its picture and the card still moves. */
 export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: CanvasRenderingContext2D, t: number) => void,
-  progress: (done: number) => void, signal: AbortSignal, config = ENCODERS[0]) {
+  progress: (done: number) => void, signal: AbortSignal, config = encoders(snap.fps)[0]) {
   let key = 0, last = -1;
   snap.video.forEach((chunk, i) => {
     if (chunk.type === 'key' && chunk.timestamp <= range.start) key = i;
     if (chunk.timestamp < range.end) last = i;
   });
   if (last < key) throw new Error('Nothing in this range');
-  const step = 1e6 / FPS;
+  const fps = snap.fps ?? FPS;
+  const step = 1e6 / fps;
   const total = Math.max(1, Math.round((range.end - range.start) / step));
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
@@ -89,7 +93,7 @@ export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: Canva
   still.height = HEIGHT;
   const stillCtx = still.getContext('2d', { alpha: false })!;
   const target = new ArrayBufferTarget();
-  const mux = muxer(target, hasAudio(snap, range.start, range.end));
+  const mux = muxer(target, hasAudio(snap, range.start, range.end), fps);
   let failure: unknown, tick = 0, latest = false;
   const decoded: VideoFrame[] = [];
   const encoder = new VideoEncoder({
@@ -128,7 +132,7 @@ export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: Canva
     draw(ctx, stamp / 1e6);
     const picture = new VideoFrame(canvas, { timestamp: stamp, duration: Math.round(step) });
     // A keyframe every two seconds keeps scrubbing in players responsive.
-    try { encoder.encode(picture, { keyFrame: tick % (2 * FPS) === 0 }); } finally { picture.close(); }
+    try { encoder.encode(picture, { keyFrame: tick % (2 * fps) === 0 }); } finally { picture.close(); }
     progress(++tick / total);
   }
   async function pump(final: boolean) {

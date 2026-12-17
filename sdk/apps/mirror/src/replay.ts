@@ -10,10 +10,11 @@ import type { Cue, Run, Span } from './clip-pick.ts';
 import type { Snapshot } from './clip-render.ts';
 import type { Link } from './link.ts';
 
-const VIDEO: VideoEncoderConfig = {
-  codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 2_500_000, framerate: FPS,
-  latencyMode: 'realtime', avc: { format: 'avc' },
-};
+// Level 3.1 carries 720p at 30 fps, level 4.0 at 60.
+const VIDEO = (fps: number): VideoEncoderConfig => ({
+  codec: fps > FPS ? 'avc1.420028' : 'avc1.42001f', width: WIDTH, height: HEIGHT,
+  bitrate: fps > FPS ? 4_000_000 : 2_500_000, framerate: fps, latencyMode: 'realtime', avc: { format: 'avc' },
+});
 const AUDIO: AudioEncoderConfig = {codec:'mp4a.40.2',sampleRate:RATE,numberOfChannels:1,bitrate:96000};
 const now = () => Math.round(performance.now()*1000);
 export const RECORD_US = 60_000_000;
@@ -40,7 +41,9 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let videoMeta: EncodedVideoChunkMetadata | undefined, audioMeta: EncodedAudioChunkMetadata | undefined;
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
   let cues: Cue[] = [];
-  let ready = false, aac = false, failed = '';
+  let ready = false, aac = false, sixty = false, failed = '';
+  // The room's smoothed draw interval, measured even while nothing records.
+  let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
   let syncSources: (() => void) | undefined;
   const stops: (()=>void)[] = [];
   let clips: Clips | undefined;
@@ -174,7 +177,11 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
         label();
       },
     });
-    video.configure(VIDEO);
+    // 60 fps where the room itself runs at its best at 60 Hz (Apple silicon), else 30.
+    const stage = document.getElementById('stage');
+    fps = sixty && stage?.dataset.quality === 'high' && drawEvery > 0 && drawEvery < 18_200 ? 60 : FPS;
+    pace = new ReplayClock(fps);
+    video.configure(VIDEO(fps));
     if (aac) sound(ticket);
     for (const [topic,who] of [['voice/said','robot'],['voice/heard','person']] as const) {
       stops.push(link.subscribe(topic, msg => {
@@ -202,7 +209,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     const last = ring.video.at(-1)!;
     return {
       video: ring.video.slice(), audio: ring.audio.filter(c => c.timestamp >= first), videoMeta, audioMeta,
-      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(),
+      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps,
     };
   }
 
@@ -273,6 +280,9 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
 
   function frame(canvas:HTMLCanvasElement) {
     const time = now();
+    const gap = time - lastDraw;
+    lastDraw = time;
+    if (gap > 0 && gap < 250_000) drawEvery = drawEvery ? drawEvery * .9 + gap * .1 : gap;
     if (video?.state !== 'configured' || !canvas.width || !canvas.height) return;
     const timing = pace.next(time,video.encodeQueueSize);
     if (!timing) return;
@@ -306,14 +316,36 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   }
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('pagehide',() => { recording = undefined; stop(); });
+  // Starting a hardware encoder can take seconds the first time. Do it once,
+  // on one blank picture, before the person presses Record. Nothing of the room is used.
+  function warm() {
+    if (warmed || !ready || document.hidden || video) return;
+    warmed = true;
+    const blank = document.createElement('canvas');
+    blank.width = WIDTH;
+    blank.height = HEIGHT;
+    blank.getContext('2d')!.fillRect(0,0,WIDTH,HEIGHT);
+    const encoder = new VideoEncoder({output() {}, error() {}});
+    try {
+      encoder.configure(VIDEO(sixty ? 60 : FPS));
+      const picture = new VideoFrame(blank,{timestamp:0});
+      try { encoder.encode(picture,{keyFrame:true}); } finally { picture.close(); }
+      void encoder.flush().catch(() => {}).finally(() => { if (encoder.state !== 'closed') encoder.close(); });
+    } catch { if (encoder.state !== 'closed') encoder.close(); }
+  }
   if (typeof VideoEncoder !== 'undefined') void Promise.all([
-    VideoEncoder.isConfigSupported(VIDEO),
+    VideoEncoder.isConfigSupported(VIDEO(FPS)),
+    VideoEncoder.isConfigSupported(VIDEO(60)).catch(()=>undefined),
     typeof AudioEncoder === 'undefined' ? undefined : AudioEncoder.isConfigSupported(AUDIO).catch(()=>undefined),
-  ]).then(([v,a])=>{ ready=!!v.supported; aac=!!a?.supported; label(); }).catch(()=>label());
+  ]).then(([v,v60,a])=>{
+    ready=!!v.supported; sixty=!!v60?.supported; aac=!!a?.supported; label();
+    // At the first quiet moment: it runs beside the room without holding up its drawing.
+    if (window.requestIdleCallback) window.requestIdleCallback(warm, {timeout:1500}); else window.setTimeout(warm, 500);
+  }).catch(()=>label());
   label();
   return {
     frame, restart: sync, channels: () => syncSources?.(), devices: () => syncSources?.(),
-    active: () => video?.state === 'configured', recording: () => recording !== undefined,
+    active: () => video?.state === 'configured', recording: () => recording !== undefined, fps: () => fps,
     connect: (target: Clips) => { clips = target; },
   };
 }

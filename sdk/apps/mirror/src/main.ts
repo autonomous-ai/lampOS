@@ -557,7 +557,11 @@ function setPanels(open: boolean) {
 }
 // While the clip panel covers the room, the room rests unless something is recording it.
 let clipOpen = false;
-const rest = () => { if (lamp) lamp.office.resting = clipOpen && !replay.active(); };
+const rest = () => {
+  if (!lamp) return;
+  lamp.office.resting = clipOpen && !replay.active();
+  lamp.office.busy = replay.active();
+};
 const replay = makeReplay(link, devices, camera, () => { syncPanels(); rest(); });
 if (lamp) lamp.office.afterDraw = replay.frame;
 replay.connect(mountClip(open => { clipOpen = open; rest(); }));

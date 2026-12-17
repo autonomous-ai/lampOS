@@ -188,6 +188,8 @@ export class Office implements StageView {
   afterDraw?: (canvas: HTMLCanvasElement) => void;
   /** Skip drawing: the last picture stays on screen (the clip panel covers it). */
   resting = false;
+  /** Draw every refresh while a recording follows the room. */
+  busy = false;
   private lightStarted = performance.now();
   private head?: T.Object3D;
   headBone = "";

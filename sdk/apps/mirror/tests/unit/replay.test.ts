@@ -121,3 +121,32 @@ test('slower room draws keep a steady cadence instead of skipping every other pi
     for (let i=1;i<stamps.length;i++) assert.ok(Math.abs(stamps[i]-stamps[i-1]-1e6/fps)<1);
   }
 });
+
+test('a 60 fps clock follows a 60 Hz room with jitter and holds 60', () => {
+  const pace = new ReplayClock(60);
+  const stamps: number[] = [];
+  for (let i=0;i<600;i++) {
+    const frame = pace.next(i*1e6/60 + [0,1500,-1200,2400,-800][i%5],0);
+    if (frame) stamps.push(frame.timestamp);
+  }
+  assert.equal(pace.fps,60);
+  assert.ok(stamps.length >= 595, String(stamps.length));
+});
+
+test('a 60 fps clock settles at 30 on a room that draws 30 times a second', () => {
+  const pace = new ReplayClock(60);
+  for (let i=0;i<300;i++) pace.next(i*1e6/30,0);
+  assert.equal(pace.fps,30);
+});
+
+test('one long stall, such as an encoder starting, does not lower the rate', () => {
+  const pace = new ReplayClock();
+  pace.next(0,0);
+  pace.next(33_333,0);
+  pace.next(5_100_000,0);
+  for (let i=1;i<120;i++) pace.next(5_100_000+i*1e6/60,0);
+  assert.equal(pace.fps,30);
+  // A room that really slows down still steps the rate down.
+  for (let i=0;i<120;i++) pace.next(7_200_000+i*70_000,0);
+  assert.ok(pace.fps < 30);
+});
