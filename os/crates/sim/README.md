@@ -63,12 +63,12 @@ port 8765. Use your normal private home directory. The body refuses to start if
 your home is under a shared writable folder such as `/tmp`.
 
 Run this in one terminal and leave it running. Both the release candidate and the
-0.1.113 Python kit use the [published 0.1.113rc6 simulator bundle](https://github.com/autonomous-ai/physical-ai/releases/tag/physical-ai-sdk-0.1.113rc6).
+0.1.113 Python kit use the [published 0.1.113rc4 simulator bundle](https://github.com/autonomous-ai/physical-ai/releases/tag/physical-ai-sdk-0.1.113rc4).
 The tag below selects the simulator independently of the installed Python version.
 It skips the GitHub tag search and verifies the platform archive against its SHA-256.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc6
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc4
 ```
 
 Wait for the simulator to print the address. In a second terminal with the
