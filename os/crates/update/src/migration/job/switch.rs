@@ -4,7 +4,7 @@ use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
-    migration::{boundary::Boundary, host, transaction},
+    migration::{boundary::Boundary, host, setting_paths, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
     round::Config,
@@ -210,6 +210,7 @@ impl Job {
         approved(config, channel, records, self.release.as_bytes())?;
         let (steps, backs) = super::skills::plan(root, &bundle, &build.settings, &mut next)?;
         self.baseline.save_launcher(root)?;
+        setting_paths::check(root, records.folder(), true)?;
         self.skills = backs;
         self.skill_scratch_owned = true;
         self.save(records, Phase::Switch)?;
@@ -218,6 +219,7 @@ impl Job {
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
             self.baseline.publish_boot(root)?;
+            setting_paths::apply(root, records.folder(), true)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
             self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
@@ -410,6 +412,7 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                setting_paths::apply(root, records.folder(), false)?;
                 baseline.withdraw_boot(root)?;
                 baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
@@ -549,6 +552,7 @@ fn begin_return(
     sequence: u64,
 ) -> Result<(), String> {
     baseline.check_return_controls(root)?;
+    setting_paths::check(root, records.folder(), false)?;
     transaction::completed(root, sequence, true)?;
     // An optional reversal must not stop a serving product if staging
     // cannot fit. Capacity is checked again after the writer fence.
@@ -883,7 +887,16 @@ mod tests {
             .prepare(&job.baseline.originals(&root).unwrap(), 0, &mut manager)
             .unwrap();
         job.baseline.install(&root, &build, &mut state).unwrap();
-        graph.finish(true, &mut manager).unwrap();
+        let profile = root.join("etc/pai/robot.toml");
+        let original = fs::read(&profile).unwrap();
+        // Keep the old inode allocated even on filesystems that recycle it.
+        let _original = fs::File::open(&profile).unwrap();
+        graph
+            .finish_with(true, &mut manager, || {
+                setting_paths::apply(&root, records.folder(), true)
+            })
+            .unwrap();
+        assert_ne!(fs::read(&profile).unwrap(), original);
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
         fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
@@ -906,6 +919,10 @@ mod tests {
         let _ring = essentials::ring(&root);
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
+        assert_eq!(
+            fs::read(root.join("etc/lampOS/robot.toml")).unwrap(),
+            original
+        );
         starts::legacy_only(&mut manager).unwrap();
         assert!(!old.exists());
         assert!(!new.join("kept").exists());

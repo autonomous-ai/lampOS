@@ -24,6 +24,8 @@ Use the new names in new work. `pai` names the software, `robot` names the machi
 | Script helper control socket setting | `LAMP_CONTROL_SOCKET` | `PAI_CONTROL_SOCKET` |
 | Agent tool for the light | `lamp_light` | `robot_light` |
 
+During migration, the updater changes the credential and instruction paths in Voice’s `provider.json` and `second.json` while both generations are stopped. It also translates the expression catalogue and controls pins in `robot.toml`. The reset plan keeps the shared Auto Update flag at its original location. A comment in the Store environment file is left unchanged. It never opens the referenced files. A return translates the current settings back before taking the new inventory, preserving later edits.
+
 For renamed environment settings, the `PAI_` value wins even when it’s empty. The program reads the `LAMP_` value only if the new name is absent.
 
 In a skill script, call `await Lamp.local()` without a path. The lamp supplies both variable names for the same socket at `/run/pai-control/control.sock`. An explicit `path` overrides both settings. For one release, the old path `/run/lampos-control/control.sock` also points to that same socket inside a private skill run.
