@@ -175,6 +175,7 @@ impl Job {
         )?;
         approved(config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
+        self.baseline.originals(root)?;
         let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
         if self.running != intent {
             return Err("activation changed while staging".into());
@@ -231,6 +232,10 @@ impl Job {
         })?;
         let updater = super::mounts::verify(true)?;
         let before = self.before.as_ref().ok_or("missing health baseline")?;
+        // A new watch has no old activation state to replay on return.
+        if self.baseline.add_region_watch {
+            manager.start_unit("pai-region.path")?;
+        }
         starts::replay(
             root,
             &self.baseline.independent(),
@@ -449,7 +454,13 @@ impl Job {
         host::programs::restore(root, build)?;
         self.parents.undo_units(root, &graph)?;
         self.parents.undo(root)?;
-        self.baseline.verify_restored(root)?;
+        if self.phase == Phase::Programs {
+            // No unit was touched. A concurrent edit that cancelled this
+            // attempt belongs to the next admission, not held recovery.
+            self.baseline.verify_settings(root)?;
+        } else {
+            self.baseline.verify_restored(root)?;
+        }
         if records.legacy_state()? != self.old {
             return Err("restored product receipt differs".into());
         }
@@ -819,6 +830,15 @@ mod tests {
 
     #[test]
     fn interrupted_program_staging_reopens_the_private_record_and_reverses() {
+        program_staging(false);
+    }
+
+    #[test]
+    fn an_edit_during_quiet_wait_cancels_only_the_staged_programs() {
+        program_staging(true);
+    }
+
+    fn program_staging(edit: bool) {
         use crate::migration::{admission, fence::tests::Manager};
         let (tmp, old, mut build) = host::tests::fixture();
         let root = tmp.path().canonicalize().unwrap();
@@ -852,6 +872,11 @@ mod tests {
         drop(job);
         let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
         let mut prior: Job = serde_json::from_slice(&saved).unwrap();
+        let file = root.join("etc/systemd/system/lamp-body-port.service");
+        if edit {
+            fs::write(&file, "# concurrent edit\n").unwrap();
+            assert!(prior.baseline.originals(&root).is_err());
+        }
         prior
             .undo(&root, &build, &records, &mut Manager::default())
             .unwrap();
@@ -860,7 +885,12 @@ mod tests {
         assert!(host::programs::verify(&root, &build).is_err());
         assert!(!root.join("var/lib/pai-setup").exists());
         assert!(!root.join("opt/pai").exists());
-        prior.baseline.verify_restored(&root).unwrap();
+        if edit {
+            assert_eq!(fs::read_to_string(file).unwrap(), "# concurrent edit\n");
+            host::capture(&root, &old).unwrap();
+        } else {
+            prior.baseline.verify_restored(&root).unwrap();
+        }
     }
 
     #[test]

@@ -1,61 +1,61 @@
-lamp-bridge.service pai-bridge.service 017fc6afb16e57b547d37c4f53957606992d45ded2b4deedfc4a8feb7a7a3047
-lampos.target pai.target cdc90f174f669a873ef44ac575a6628b9de37f62b5dc6adfabf2b17731221b9b
-lampos.slice pai.slice 0a886601584ccba861c50c95e5b6be6d71ccdc2a5ec6b87f79ccc880698b9336
-lampos-voice.slice pai-voice.slice d6b922239d5fde57fe1744fcebc54b150e56a8591774be21037563d71a378985
-lampos-parts.slice pai-parts.slice b3b61552b34a4cc6b29158d5636aedacca3411afcc7a02aa37d8d88e5b738a50
-lamp-voice.service pai-voice.service d4519477c60bb637a0bb1ccef6b85466463502282c4e6d4b7621aad026c84df8
-lamp-body.service pai-body.service 41d905eb67a75904d787a938a32613f9a2d9560cc40cd4619f69b930a9f3048d
-lamp-body-port.service pai-body-port.service 03324dc9aff7f881c677783d472db1aad2c4fc57547a5e269aeb375bf6889613
-lamp-eyes.service pai-eyes.service 5301e0d32eb131e4a05b7dbecb1d23aa8e055453714fbb34c7523e8d50011c66 f460eb4b6cd2d10f9f2633eda390ae331619a47e39c55e730d0a7192834642d3
-lamp-name.service pai-name.service b712479c1b318db024b183f38c047dde3bb59cdb166d82d8a18a0312f400bbe5
-lamp-expression.service pai-expression.service bc57bc31973ee40439bc0a2da916ab738c082598b8f7790f5745ab51a74a467f
-lamp-actions.service pai-actions.service 598dcd0ab2512a7dac12a54442231ebf4f32f78673caeebe33eb35a6299b63fc
-lamp-memory.service pai-memory.service 80339cdf4ee90f1cb43c0f461e6d86c2c95ef27dd8be642e7e415112462f2877
-lamp-policy.service pai-policy.service 23f1640d6e3201eab74292bf1ea925a48f33cf05d5b25beb3942e201f1e75471
-lamp-cloud.service pai-cloud.service 4eaf3b21178827a4dd1bcc98d26ba4866f433e5aba53a4562491792d463885e7
-lamp-health.service pai-health.service 4e0078fff4c1488eadc2f94c3ea9bd533e93d0830e8fe9606fe11a5c05d3a467
-lamp-controls.service pai-controls.service 1ffbb077b9294adb093a95b61ff9c88568c87c1ce0c1437216a84925c12ffe89
-lamp-ears.service pai-ears.service 1964908a215ac53bbb520ff31171af9eabbafde393b699c78a07dfa522f6e258
-lamp-schedule.service pai-schedule.service ac1cf4b880bd5f0af3dc1b072212466214714918716f51008b779624c6d00583 6c4d611dbcad739cd2a4bbf63370628035326108ef77bcfd66e5025db0075e1f
-lamp-air.service pai-air.service d999f4172c38d220f058cbb221deef38913f5e254ed405286451dcba5b7c319d
-lamp-air-clock.service pai-air-clock.service e44fdb4eff238e3e3a923c8652f2764008f899735e18e572f0eddc7a6368fa36
-lamp-tasks.service pai-tasks.service 08e81f3461250f0853624cd3da4b008693ddaf971dabafe789faf88c8d7e5efb
-lamp-addons.service pai-addons.service 835d9edd21e5f0a6beecb5b2cee7164d03420dc6a580bbfc1df00fd10b86b024
-lamp-services.service pai-services.service c688d7f5e08a05c871c69b1095a76e7cab58bc404bb9485e93fb12d045da269d
-lamp-mood.service pai-mood.service 7435036a71c8d8a3008ac5c28f441c8e6bfe9615f01a2f4546a0dab983af0860
-lamp-world.service pai-world.service c4237adab04c603d5d0103070a735b33453ffc94bc92f1e7dadc92b97234da4c
-lamp-phonon.service pai-phonon.service 567457e981d0dc3fb405b4d6b2cbb9546300c4cde7122f4dbf37d2d22bec184b
-lamp-seen.service pai-seen.service 065b41b29d2c56418291edd57a497e7c2af02685efc1a97a712c682c0b177722
-lamp-npu.service pai-npu.service 574c2ddb288aa8d15e4f59680fe32fa2c204a2b2d89e7319a1fff7304904210a
-lamp-control.service pai-control.service 5af037eb90b08efed7af75234a40ef2a217bbed3760c3e49e60dad54f9e4f2db
-lamp-peek.service pai-peek.service 9e07158284d773916e2cab07403269d57d4fd6a071ebc633699348aad0daf4ac d326f8180a6374daf48d2139dc3aa0fd29f0afb821487a5bfdb1292283be27ea
-lamp-play.service pai-play.service 8dffe1c3bfd888555db107da11131167493dcc215d6022331db182607e3d11fd
-lamp-skills.service pai-skills.service 2c57d02d24443e9b255a48599ce40cfdaf3caf838c99f954ccabea18755934cb
-lamp-skills-manage.socket pai-skills-manage.socket cccc47802af2eaf914e751755eb383a7aa550b5974892e63708a9f0bf3e75cb1
-lamp-skills-manage@.service pai-skills-manage@.service c27946c774c8ff2372d9b5cc9c3e4119d755a36c85607cb4391fd042461dcf38
-lamp-eyes-camera.socket pai-eyes-camera.socket 3b57d0851f3e508b57531275665cb866f8da4ef0dd15c256a7603b7d8d82d211
-lamp-eyes-camera@.service pai-eyes-camera@.service 5b92d232bcc70ef8b01fb0b96755dab0def07e48a916c9101cfbc1c048fdcfb5
-lamp-records.service pai-records.service 494fc5c1073d9ec4fa94264881450e6b0ccd2740554f7a19a5d4b54de05df3d3
-lamp-records.timer pai-records.timer 5e0a975c32a5cb49b9da40750a5031a10e8abfbebbf20bc7b83c0d8df316cc1b
-lamp-selftest.service pai-selftest.service 43c436438fdd707544b634924dbc4dcfc6259ab614741d76f844ca6a9fe4449f
-lamp-selftest.timer pai-selftest.timer b6a55a36ae1bb7fceac98f1c87a39c621cd59210522af68e0bdb524bf93716df
-lamp-setup.service pai-setup.service a85fc29cadcc158592a35a3ccafc15e65482220bdebdc24882a355a9a06e4e49
-lamp-setup-reset.service pai-setup-reset.service a1ad5c149224ed7af118125c07ffefae2d50ca91bc3ca62e59f2869fb4d04e71
-lampos-setup-done.path pai-setup-done.path e47c332e1a5ed3a76804cb5754bac40c41c1a99a64a8efee224e914ac6c2958e
-lamp-setup-change.socket pai-setup-change.socket f05157bb6237f49780920536b0ded320b04d6271d8530b4a54f5ff3fbbea1ba3
-lamp-setup-change@.service pai-setup-change@.service b3b4a0099efc70ecea49b47c3372a4c0503fa218074d2feea13f36b6ebb88e98
-lamp-setup-wifi.socket pai-setup-wifi.socket 2b2bdd437ed76f0477c7e6526e9912ab6ded5c38d975371e69ba615d4fe49a4e
-lamp-setup-wifi@.service pai-setup-wifi@.service 415bbce98e08ebda2abc136f2b49fec6bd9db04b6133e7a4138deeafc22b1955
-lamp-setup-keys.socket pai-setup-keys.socket d288c9878ab34164d6cd1ce44fb66d3bf6381b359ebb1b1f2e0fb60773f074a5
-lamp-setup-keys@.service pai-setup-keys@.service 2634e3405f6fd9da0cb489c44c53d125eb7887750244d92a188fa944f98cbbdc
-lamp-setup-wifi-restore.service pai-setup-wifi-restore.service 460d50ac298751592c3211a02a10c69fbc86c13df410d4c20d2f512b9516e5e9
-lamp-waking.service pai-waking.service 289c61dcfa01d0c56ca1586fa2de2f907e4ea0c90ef81b18d449b1fce03f6091
-lamp-apps-manage.socket pai-apps-manage.socket c9938b699bb0e198a8f09570cb4532cdcf3bf0021a485bfb4a3c87a76908cd0c
-lamp-apps-manage@.service pai-apps-manage@.service 444ef7f677eab3258b49a74ca816f3d1d0f01288f8f764a39b4d2bcd4f4093a1
-lamp-apps-folders.service pai-apps-folders.service cde9174de1a86226269286a24db65c4caf30c2fb5de2e7bf7659da05ecf1ab84
-lamp-apps-start.service pai-apps-start.service 37538ab534a31fe4c5ecec9ea21017eb885a10d8707d8585008f53b2953f30a3
-lamp-app@.service pai-app@.service 29853eba4f8a8c79c92c9a59a85c6b19950fa13deed71454ec9587917777fdea
-lamp-app-net@.service pai-app-net@.service ee631f0e623a70d7e34a8f861eb7521f5352fcd9dc68d97d9cf4b068375f64a3
-lamp-setup-recover.service pai-setup-recover.service 6c702a4f517b728f467337519b04093a354c649cf5bdaf47b9104a0afefbf675
-lamp-region.service pai-region.service 5fced15d774290ac39858c842334d9167128ce9efddd1f8ef7b26ae224f676c5
-lamp-region.path pai-region.path 761420a8b00145394780134e62d8a9cbcba20a8827d4490752cd358196496d2e
+lamp-bridge.service pai-bridge.service
+lampos.target pai.target
+lampos.slice pai.slice
+lampos-voice.slice pai-voice.slice
+lampos-parts.slice pai-parts.slice
+lamp-voice.service pai-voice.service
+lamp-body.service pai-body.service
+lamp-body-port.service pai-body-port.service
+lamp-eyes.service pai-eyes.service
+lamp-name.service pai-name.service
+lamp-expression.service pai-expression.service
+lamp-actions.service pai-actions.service
+lamp-memory.service pai-memory.service
+lamp-policy.service pai-policy.service
+lamp-cloud.service pai-cloud.service
+lamp-health.service pai-health.service
+lamp-controls.service pai-controls.service
+lamp-ears.service pai-ears.service
+lamp-schedule.service pai-schedule.service
+lamp-air.service pai-air.service
+lamp-air-clock.service pai-air-clock.service
+lamp-tasks.service pai-tasks.service
+lamp-addons.service pai-addons.service
+lamp-services.service pai-services.service
+lamp-mood.service pai-mood.service
+lamp-world.service pai-world.service
+lamp-phonon.service pai-phonon.service
+lamp-seen.service pai-seen.service
+lamp-npu.service pai-npu.service
+lamp-control.service pai-control.service
+lamp-peek.service pai-peek.service
+lamp-play.service pai-play.service
+lamp-skills.service pai-skills.service
+lamp-skills-manage.socket pai-skills-manage.socket
+lamp-skills-manage@.service pai-skills-manage@.service
+lamp-eyes-camera.socket pai-eyes-camera.socket
+lamp-eyes-camera@.service pai-eyes-camera@.service
+lamp-records.service pai-records.service
+lamp-records.timer pai-records.timer
+lamp-selftest.service pai-selftest.service
+lamp-selftest.timer pai-selftest.timer
+lamp-setup.service pai-setup.service
+lamp-setup-reset.service pai-setup-reset.service
+lampos-setup-done.path pai-setup-done.path
+lamp-setup-change.socket pai-setup-change.socket
+lamp-setup-change@.service pai-setup-change@.service
+lamp-setup-wifi.socket pai-setup-wifi.socket
+lamp-setup-wifi@.service pai-setup-wifi@.service
+lamp-setup-keys.socket pai-setup-keys.socket
+lamp-setup-keys@.service pai-setup-keys@.service
+lamp-setup-wifi-restore.service pai-setup-wifi-restore.service
+lamp-waking.service pai-waking.service
+lamp-apps-manage.socket pai-apps-manage.socket
+lamp-apps-manage@.service pai-apps-manage@.service
+lamp-apps-folders.service pai-apps-folders.service
+lamp-apps-start.service pai-apps-start.service
+lamp-app@.service pai-app@.service
+lamp-app-net@.service pai-app-net@.service
+lamp-setup-recover.service pai-setup-recover.service
+lamp-region.service pai-region.service
+lamp-region.path pai-region.path

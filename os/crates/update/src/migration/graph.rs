@@ -90,6 +90,7 @@ enum Action<'a> {
 /// the outer journal again on recovery. The index never supplies a path.
 pub struct Graph<'a> {
     fence: Fence,
+    pub(super) check_static: bool,
     pub(super) sdk: Option<sdk::Plan>,
     late: Option<late::Late>,
     work: PathBuf,
@@ -190,6 +191,7 @@ impl<'a> Graph<'a> {
         Ok(Self {
             fence,
             work,
+            check_static: false,
             sdk: None,
             late: None,
             actions,
@@ -287,6 +289,9 @@ impl<'a> Graph<'a> {
     /// All old unit texts must match the prior build or known local units
     /// approved by the caller. Reject unrelated files and overrides.
     fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
+        if self.check_static {
+            super::catalog::recheck(&self.fence.root, approved)?;
+        }
         let dir = self.fence.armed()?;
         let pending = self.work.with_extension("pending");
         create(&pending, 0o700)?;
@@ -530,6 +535,9 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
         boundary: Option<&mut super::boundary::Boundary<'_>>,
     ) -> Result<(), String> {
+        if self.check_static {
+            super::catalog::recheck(&self.fence.root, approved)?;
+        }
         self.recheck_dropins()?;
         if let Some(sdk) = self.sdk {
             sdk.verify(&self.fence.root)?;
