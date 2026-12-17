@@ -214,6 +214,11 @@ impl Job {
             sequence: build.sequence,
             commit: build.commit.clone(),
         });
+        // The kit's stand-in holds BT_3's line. The renamed Controls reads
+        // the reset itself from the carried pins (#9865).
+        if self.baseline.stand_in_aside() {
+            manager.stop(crate::hatv2_buttons::STAND_IN)?;
+        }
         self.baseline.install(root, build, &mut next)?;
         // These are ordinary installed files, not model-store links.
         for model in &build.models {
@@ -411,6 +416,11 @@ impl Job {
                 }
             }
         }
+        // The legacy Controls cannot read BT_3: give the reset back to the
+        // kit's stand-in, whose unit the settings restore put back.
+        if self.baseline.stand_in_aside() {
+            manager.start_added(crate::hatv2_buttons::STAND_IN)?;
+        }
         essentials::verify(root, manager, require_body)?;
         starts::legacy_only(manager)
     }
@@ -455,7 +465,13 @@ impl Job {
             self.before.as_ref().map(|b| &b.live),
             false,
             manager,
-        )
+        )?;
+        // The legacy Controls cannot read BT_3: the kit's stand-in, put
+        // back with the settings, takes the reset again.
+        if self.baseline.stand_in_aside() {
+            manager.start_added(crate::hatv2_buttons::STAND_IN)?;
+        }
+        Ok(())
     }
 
     fn reverse_files(
@@ -1268,6 +1284,69 @@ mod tests {
         for live_before in [false, true] {
             return_with_dead_body(live_before);
         }
+    }
+
+    #[test]
+    fn a_return_gives_bt3_back_to_the_kits_stand_in() {
+        use crate::hatv2_buttons as v2;
+        use crate::migration::fence::tests::Manager;
+        let (tmp, old, build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let pins = root.join("etc/lampOS/controls/controls-pins.json");
+        fs::create_dir_all(pins.parent().unwrap()).unwrap();
+        fs::write(
+            &pins,
+            include_str!("../../../../controls/fixtures/privacy-pins-hat-v2.json"),
+        )
+        .unwrap();
+        let kit = fs::read("tests/fixtures/lamp-hatv2-reset.service").unwrap();
+        let unit = root.join(&v2::STAND_IN_PATH[1..]);
+        fs::write(&unit, &kit).unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let mut before = host::health::Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-expression.service",
+                BODY_UNIT,
+            ]
+            .map(String::from),
+        );
+        let baseline = host::capture(&root, &old).unwrap();
+        assert!(baseline.stand_in_aside());
+        let mut job = Job {
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Graph,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            before: Some(before),
+            running: Default::default(),
+            baseline,
+            old,
+        };
+        job.save(&records, Phase::Graph).unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        let mut manager = Manager::default();
+        manager.queued = Some(vec![]);
+        let _ring = essentials::ring(&root);
+        let _ = job.undo(&root, &build, &records, &mut manager);
+        assert!(
+            manager
+                .queued
+                .as_ref()
+                .unwrap()
+                .contains(&v2::STAND_IN.to_owned())
+        );
+        assert_eq!(fs::read(&unit).unwrap(), kit);
     }
 
     fn return_with_dead_body(live_before: bool) {

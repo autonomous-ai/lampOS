@@ -35,6 +35,75 @@ pub(super) struct Settings {
     // Only a captured absence authorizes withdrawing the build's pair.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     build_profile: bool,
+    // The lamp's own Controls settings, carried in place of the build's
+    // defaults: pin lines, pad names and switches, no personal data. The
+    // old files stay untouched, so a return needs nothing from here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    own_controls: BTreeMap<String, String>,
+    // The digest of the HAT v2 kit's reset stand-in, set aside at the
+    // switch because the carried pins have Controls read BT_3 itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stand_in: Option<String>,
+}
+
+// The settings a build writes and a lamp keeps as its own, old path then
+// new, carried in place of the build's defaults. The build's pins are the
+// v1 board's: a HAT v2 lamp's own pins read its privacy slide the other way,
+// and every lamp's hold its factory head calibration. None names a path.
+// records.json does, and stays the build's.
+const OWN_CONTROLS: [(&str, &str); 3] = [
+    (
+        "/etc/lampOS/controls/controls.json",
+        "/etc/pai/controls/controls.json",
+    ),
+    (
+        "/etc/lampOS/controls/controls-pins.json",
+        "/etc/pai/controls/controls-pins.json",
+    ),
+    (
+        "/etc/lampOS/expression/expression.json",
+        "/etc/pai/expression/expression.json",
+    ),
+];
+
+// The lamp's own Controls settings as the renamed Controls will read them.
+// The pins gain HAT v2's buttons by the round's own rule (#11361) unless a
+// unit that is not the kit's stand-in holds BT_3. Returns the digest of the
+// kit's stand-in when the carried pins take BT_3 from it.
+fn own_controls(root: &Path) -> Result<(BTreeMap<String, String>, Option<String>), String> {
+    use crate::hatv2_buttons as v2;
+    let mut own = BTreeMap::new();
+    let unit = bytes(root, v2::STAND_IN_PATH)?;
+    let free = match &unit {
+        Some(unit) => std::str::from_utf8(unit).is_ok_and(v2::is_stand_in),
+        None => true,
+    };
+    for (old, new) in OWN_CONTROLS {
+        let Some(found) = bytes(root, old).map_err(|why| format!("{why} {old}"))? else {
+            continue;
+        };
+        let text = String::from_utf8(found).map_err(|_| format!("{BAD} {old}"))?;
+        let text = match (new == OWN_CONTROLS[1].1 && free)
+            .then(|| v2::given_text(&text, false))
+            .flatten()
+        {
+            Some(given) => given,
+            None => text,
+        };
+        own.insert(new.to_owned(), text);
+    }
+    let stand_in = match unit {
+        Some(unit)
+            if free
+                && own
+                    .get(OWN_CONTROLS[1].1)
+                    .is_some_and(|pins| v2::reads_bt3(pins)) =>
+        {
+            Some(manifest::sha256_hex(&unit))
+        }
+        _ => None,
+    };
+    Ok((own, stand_in))
 }
 
 fn bytes(root: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -161,6 +230,11 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
     }
 }
 impl Settings {
+    /// Whether the switch sets the HAT v2 kit's reset stand-in aside.
+    pub(super) fn stand_in_aside(&self) -> bool {
+        self.stand_in.is_some()
+    }
+
     pub(super) fn parks(&self, path: &str) -> bool {
         self.retired
             .contains_key(&format!("/etc/systemd/system/{path}"))
@@ -188,12 +262,18 @@ impl Settings {
             }
         }
         let build_profile = missing_pair(root, "lampOS")?;
+        if bytes(root, &backup(crate::hatv2_buttons::STAND_IN_PATH))?.is_some() {
+            return Err(BAD.into());
+        }
+        let (own_controls, stand_in) = own_controls(root)?;
         let mut this = Self {
             missing: BTreeSet::new(),
             kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
             retired,
             parts: parts(root, "lampOS", build_profile)?,
             build_profile,
+            own_controls,
+            stand_in,
         };
         for dir in parents(this.files()?) {
             if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
@@ -208,6 +288,7 @@ impl Settings {
     // supplied by a receipt. No guessed optional parts or old service flags.
     pub(super) fn files(&self) -> Result<BTreeMap<String, String>, String> {
         let mut files = Self::fixed_files(&self.parts)?;
+        files.extend(self.own_controls.clone());
         for (old, new, text) in controls() {
             if self.retired.contains_key(&old) {
                 files.insert(new.into(), text.into());
@@ -449,6 +530,12 @@ impl Settings {
         for (name, sha) in &self.retired {
             flip(root, name, sha, true)?
         }
+        // The caller stopped the stand-in. Its unit is kept beside, by
+        // digest, and its enablement link is left: systemd skips a link
+        // without a unit, and a return finds it in place.
+        if let Some(sha) = &self.stand_in {
+            flip(root, crate::hatv2_buttons::STAND_IN_PATH, sha, true)?;
+        }
         for (name, text) in self.files()? {
             // Until Committed, a reboot must not populate a planned
             // absence or change permissions in the sealed inventory.
@@ -522,6 +609,9 @@ impl Settings {
         }
         for (name, sha) in &self.retired {
             flip(root, name, sha, false)?
+        }
+        if let Some(sha) = &self.stand_in {
+            flip(root, crate::hatv2_buttons::STAND_IN_PATH, sha, false)?;
         }
         // rmdir only. A private copy, the SDK or another owner can still
         // need the parent. Never descend into a directory to make it empty.
@@ -609,6 +699,103 @@ mod tests {
         fs,
         os::unix::fs::{MetadataExt, symlink},
     };
+
+    #[test]
+    fn own_controls_are_carried_and_the_kit_stand_in_hands_bt3_over() {
+        use crate::hatv2_buttons as v2;
+        use crate::migration::{fence::tests::Manager, host};
+        // A HAT v2 lamp's own pins (the Controls fixture: v2's slide is
+        // active-high) and 21233's v1 pins, each with a factory head
+        // calibration from `discover-head`.
+        let calibrated = |text: &str| {
+            let mut pins: serde_json::Value = serde_json::from_str(text).unwrap();
+            pins["head_pads"] = serde_json::json!([
+                {"name": "head-3", "line": 97, "active_low": false, "pull": "down"}
+            ]);
+            pins["head_rest"] = serde_json::json!({"head-3": 812});
+            pins
+        };
+        let v2_pins = calibrated(include_str!(
+            "../../../../controls/fixtures/privacy-pins-hat-v2.json"
+        ));
+        assert_eq!(v2_pins["privacy"]["active_low"], false);
+        let v1_pins = calibrated(include_str!(
+            "../../../../../deploy/product/settings/controls-pins.json"
+        ));
+        assert_eq!(v1_pins["privacy"]["active_low"], true);
+        let kit = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
+        let person = kit.replace("lamp-hatv2-reset.py", "my-reset.py");
+        let own = "{\n  \"enabled\": true\n}\n";
+        let face = "{\"own\": \"catalogue\"}\n";
+        // (pins, unit at the stand-in's path, whether BT_3 moves to Controls)
+        for (pins, unit, hands_over) in [
+            (&v2_pins, Some(&kit), true),
+            (&v2_pins, Some(&person), false),
+            (&v2_pins, None, true),
+            (&v1_pins, Some(&kit), false),
+        ] {
+            let (tmp, mut state, build) = host::tests::stock();
+            let root = tmp.path().canonicalize().unwrap();
+            let old = root.join("etc/lampOS/controls");
+            fs::create_dir_all(&old).unwrap();
+            let pins_text = serde_json::to_string_pretty(pins).unwrap() + "\n";
+            fs::write(old.join("controls-pins.json"), &pins_text).unwrap();
+            fs::write(old.join("controls.json"), own).unwrap();
+            fs::create_dir_all(root.join("etc/lampOS/expression")).unwrap();
+            fs::write(root.join("etc/lampOS/expression/expression.json"), face).unwrap();
+            let stand_in = root.join(&v2::STAND_IN_PATH[1..]);
+            if let Some(unit) = unit {
+                fs::write(&stand_in, unit).unwrap();
+            }
+            let baseline = host::capture(&root, &state).unwrap();
+            // The receipt carries the decision through a restart.
+            let baseline: host::Baseline =
+                serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+            let aside = hands_over && unit == Some(&kit);
+            assert_eq!(baseline.stand_in_aside(), aside);
+            let mut parents = host::Parents::capture(&root).unwrap();
+            let mut manager = Manager::default();
+            let graph = baseline.graph(&root, build.sequence).unwrap();
+            parents.record_units(&root, &graph).unwrap();
+            parents.create(&root).unwrap();
+            graph
+                .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+                .unwrap();
+            baseline.install(&root, &build, &mut state).unwrap();
+            let new = root.join("etc/pai/controls");
+            assert_eq!(fs::read_to_string(new.join("controls.json")).unwrap(), own);
+            assert_eq!(
+                fs::read_to_string(root.join("etc/pai/expression/expression.json")).unwrap(),
+                face
+            );
+            let carried: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(new.join("controls-pins.json")).unwrap())
+                    .unwrap();
+            let mut expected = pins.clone();
+            if hands_over {
+                expected["button_chip"] = v2::button_chip();
+            }
+            // Pins, slide direction and calibration come through exactly.
+            assert_eq!(carried, expected);
+            assert_eq!(carried["privacy"], pins["privacy"]);
+            assert_eq!(carried["head_rest"], pins["head_rest"]);
+            assert_eq!(stand_in.exists(), unit.is_some() && !aside);
+            // A return gives the old product its stand-in, byte for byte,
+            // and leaves the lamp's own old settings as they were.
+            baseline.restore(&root, &build).unwrap();
+            assert!(!new.join("controls-pins.json").exists());
+            assert_eq!(
+                fs::read_to_string(old.join("controls-pins.json")).unwrap(),
+                pins_text
+            );
+            assert_eq!(fs::read_to_string(&stand_in).ok().as_ref(), unit);
+            assert!(
+                !root
+                    .join(format!("{}.before-pai", &v2::STAND_IN_PATH[1..]))
+                    .exists()
+            );
+        }
+    }
 
     #[test]
     fn absent_profile_is_installed_after_commit_and_never_moves_back() {
