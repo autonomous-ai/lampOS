@@ -1167,8 +1167,8 @@ def _sim(args: argparse.Namespace) -> int:
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     sim_senses.room(bridge)
+    sim_senses.camera(bridge, card=not args.fast)
     if not args.fast:
-        sim_senses.camera(bridge)
         sim_senses.ears_and_light(bridge)
     # seed_catalog already declares ears/sudden. A second channel would send two claps.
     bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too

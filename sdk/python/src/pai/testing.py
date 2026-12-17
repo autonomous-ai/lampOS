@@ -47,7 +47,10 @@ import logging
 import unicodedata
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .sim_senses import Camera
 
 from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
@@ -189,6 +192,7 @@ class FakeBridge:
         self.channels: dict[int, dict[str, Any]] = {}
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
+        self.camera: Camera | None = None
         self.clients: list[Client] = []
         # What the clients did, for a test to read: kept only while ``record`` (pai sim runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
@@ -274,6 +278,8 @@ class FakeBridge:
                 observe(topic, payload)
             ids = {i for i, channel in self.channels.items() if channel["topic"] == topic}
             for client in self.clients:
+                if topic == "camera/jpeg" and self.camera and not self.camera.visible(client):
+                    continue
                 for sub, channel in client.subscriptions.items():
                     if channel in ids:
                         client.send(struct.pack("<BIQ", 0x01, sub, time.time_ns()) + data)
@@ -420,6 +426,8 @@ class FakeBridge:
         finally:
             with self.lock:
                 self.clients.remove(client)
+                if self.camera:
+                    self.camera.release(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
 
     def _violation(self, client: Client, text: str, said: str | None = None) -> None:
@@ -459,6 +467,8 @@ class FakeBridge:
                     if advertised is None:
                         self._violation(client, f"unadvertise of unknown client channel {channel}")
                     else:
+                        if self.camera and advertised["topic"] in ("camera/jpeg", "sim/camera"):
+                            self.camera.release(client)
                         self._unpublishing({advertised["topic"]})
             else:
                 self._violation(client, f"unexpected op {op!r}")
@@ -561,6 +571,8 @@ class FakeBridge:
             topic = advertised["topic"]
             kind = client.kinds.get(channel, "event")  # latest: a topic it keeps the newest of (#9491)
             with self.lock:
+                if self.camera and self.camera.receive(client, topic, payload):
+                    return
                 if self.record:
                     self.published.append((topic, payload))
                 # The bridge puts it on the bus; its next rescan finds a new topic (here at once).

@@ -1,3 +1,4 @@
+import { cameraSource } from './cameraSource.ts';
 // Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (~/lamp-tools/lamp-sdk/DESIGN.md). Open it
 // in any browser on the lamp's network, with nothing to install, and the lamp is there live:
 //   the lamp       lamp-school's 3D lamp, posed from body/joint_states, its ring from light/state (lamp.ts)
@@ -103,6 +104,7 @@ readAloud.onclick = () => {
 };
 
 link.onState = (state) => {
+  if (state.phase !== 'open') source.disconnected();
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
@@ -224,6 +226,21 @@ let captured: unknown = null;
 let newestPicture = '';
 /** Whether the newest picture is the simulated lamp's test card: it carries the JPEG comment "simulated camera" right after its header. */
 let simulated = false;
+const cameraLabel = document.createElement('span');
+cameraLabel.setAttribute('role', 'status');
+cameraLabel.hidden = true;
+cameraNote.before(cameraLabel);
+const source = cameraSource(link, label => {
+  cameraLabel.hidden = !label;
+  cameraLabel.textContent = label;
+  newestPicture = '';
+  camera.removeAttribute('src');
+  cameraEmpty.textContent = label || 'No picture yet';
+  cameraEmpty.hidden = false;
+  simulated = false;
+  arrived = frames = 0;
+  captured = null;
+});
 const takePicture = (message: unknown) => {
   const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
@@ -260,6 +277,7 @@ const setCamera = (open: boolean) => {
 };
 cameraToggle.addEventListener('click', () => setCamera(!stopCamera));
 camera.addEventListener('load', () => {
+  if (!camera.hasAttribute('src')) return;
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
 });

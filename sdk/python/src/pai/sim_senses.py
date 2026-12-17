@@ -1,5 +1,5 @@
 """What ``pai sim`` says by itself, as often as a lamp does, so a program that reads it has
-something to read. None of it is sensed: camera/jpeg is a still test picture twice a second,
+something to read. Without a webcam, camera/jpeg is a still test picture twice a second,
 ears/level a quiet room ten times a second, and light/state the kept light once a second."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 import threading
 import time
 
-from .testing import FakeBridge
+from .testing import Client, FakeBridge
 from .sim_scenes import Player
 
 EVERY = 0.5
@@ -107,12 +107,68 @@ def ears_and_light(bridge: FakeBridge) -> None:
     threading.Thread(target=light, name="simulated light's word", daemon=True).start()
 
 
-def camera(bridge: FakeBridge) -> None:
+class Camera:
+    """One webcam at a time. All switches and deliveries hold the bridge lock.
+
+    The public label lets Mirror identify its own turn. Only the socket owns
+    that turn. Programs (no browser Origin) can read it, other pages cannot.
+    """
+
+    def __init__(self, bridge: FakeBridge, card: bool):
+        self.bridge = bridge
+        self.owner: Client | None = None
+        self.idle = {"source": "test-card" if card else "off", "id": ""}
+        self.deadline = 0.0
+        bridge.kept.pop("camera/jpeg", None)
+        bridge.add_topic("sim/camera/source", kind="latest", kept=self.idle)
+
+    def visible(self, client: Client) -> bool:
+        return self.owner is None or self.owner is client or "Origin" not in client.ws.request.headers
+
+    def release(self, client: Client) -> None:
+        if client is self.owner:
+            self.owner = None
+            self.bridge.emit("sim/camera/source", self.idle, keep=True)
+
+    def receive(self, client: Client, topic: str, payload: object) -> bool:
+        if topic == "sim/camera/source":
+            return True  # only this simulator announces the source
+        if topic == "sim/camera":
+            if isinstance(payload, dict) and "Origin" in client.ws.request.headers:
+                label = payload.get("id")
+                if payload.get("on") is False:
+                    self.release(client)
+                elif payload.get("on") is True and isinstance(label, str) and 0 < len(label) <= 64:
+                    self.owner = client
+                    self.deadline = time.monotonic() + 3
+                    self.bridge.emit("sim/camera/source", {"source": "webcam", "id": label}, keep=True)
+            return True
+        if topic != "camera/jpeg":
+            return False
+        if client is self.owner and isinstance(payload, dict) and payload.get("data"):
+            self.deadline = time.monotonic() + 3
+            self.bridge.emit(topic, payload)
+        return True  # never retain or record webcam frames, even on a latest channel
+
+    def tick(self) -> None:
+        with self.bridge.lock:
+            if self.owner is not None:
+                if time.monotonic() < self.deadline:
+                    return
+                self.release(self.owner)
+            if self.idle["source"] == "test-card":
+                now = time.time()
+                stamp = {"sec": int(now), "nsec": int(now % 1 * 1e9)}
+                self.bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})
+
+
+def camera(bridge: FakeBridge, *, card: bool = True) -> None:
+    with bridge.lock:
+        source = bridge.camera = Camera(bridge, card)
+
     def send() -> None:
         while not bridge._closed.wait(EVERY):
-            now = time.time()
-            stamp = {"sec": int(now), "nsec": int(now % 1 * 1e9)}
-            bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})
+            source.tick()
 
     threading.Thread(target=send, name="simulated camera", daemon=True).start()
 
