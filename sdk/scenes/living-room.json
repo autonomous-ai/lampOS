@@ -313,7 +313,52 @@
         "            break",
         "    pai.flush()"
       ],
-      "level": "easy"
+      "level": "easy",
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: say movie night.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (heard.finished && heard.text.toLowerCase().includes(\"movie\")) {",
+        "    robot.publish(\"home/scene\", { scene: \"movie\" });",
+        "    break;",
+        "  }",
+        "}",
+        "for await (const tv of robot.listen(\"media/tv\")) {",
+        "  if (tv?.state === \"ended\") {",
+        "    robot.publish(\"home/scene\", { scene: \"normal\" });",
+        "    break;",
+        "  }",
+        "}",
+        "await new Promise((done) => setTimeout(done, 500));",
+        "robot.close();"
+      ],
+      "starter_js": [
+        "// Movie night: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: say movie night.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (heard.finished && heard.text.toLowerCase().includes(\"movie\")) {",
+        "    robot.publish(\"home/scene\", { scene: \"movie\" });",
+        "    break;",
+        "  }",
+        "}",
+        "for await (const tv of robot.listen(\"media/tv\")) {",
+        "  if (tv?.state === \"ended\") {",
+        "    // TODO: publish home/scene { scene: \"normal\" }.",
+        "    break;",
+        "  }",
+        "}",
+        "await new Promise((done) => setTimeout(done, 500));",
+        "robot.close();"
+      ]
     },
     {
       "name": "doorbell",
@@ -459,7 +504,30 @@
         "            who = ring.get(\"known\")",
         "            pai.say(f\"It's {who} at the door.\" if who else \"At the door: \" + ring[\"seen\"])"
       ],
-      "level": "easy"
+      "level": "easy",
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: waiting for the doorbell.\");",
+        "for await (const ring of robot.listen(\"home/doorbell\")) {",
+        "  if (ring?.state === \"ringing\") await say(ring.known ? `It's ${ring.known} at the door.` : \"At the door: \" + ring.seen);",
+        "}"
+      ],
+      "starter_js": [
+        "// Who's at the door?: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: waiting for the doorbell.\");",
+        "for await (const ring of robot.listen(\"home/doorbell\")) {",
+        "  if (ring?.state === \"ringing\") console.log(\"TODO: say who it is:\", ring.seen);",
+        "}"
+      ]
     },
     {
       "name": "find-the-remote",
@@ -592,6 +660,43 @@
         "            pai.say(\"It's \" + where)",
         "        elif \"thank\" in text:",
         "            pai.say(\"You're welcome. Enjoy the film.\")"
+      ],
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: ask me where the remote is.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (!heard.finished) continue;",
+        "  const text = heard.text.toLowerCase();",
+        "  if (text.includes(\"remote\")) {",
+        "    const seen = (await robot.latest(\"camera/caption\")).text;",
+        "    await say(\"It's \" + seen.split(\"remote is \").pop());",
+        "  } else if (text.includes(\"thank\")) {",
+        "    await say(\"You're welcome. Enjoy the film.\");",
+        "  }",
+        "}"
+      ],
+      "starter_js": [
+        "// Where's the remote?: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "console.log(\"Ready: ask me where the remote is.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (!heard.finished) continue;",
+        "  const text = heard.text.toLowerCase();",
+        "  if (text.includes(\"remote\")) {",
+        "    const seen = (await robot.latest(\"camera/caption\")).text;",
+        "    // TODO: say where the remote is, from: seen",
+        "  } else if (text.includes(\"thank\")) {",
+        "    // TODO: answer the thanks.",
+        "  }",
+        "}"
       ]
     }
   ]

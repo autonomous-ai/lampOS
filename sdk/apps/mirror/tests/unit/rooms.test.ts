@@ -40,6 +40,8 @@ test('the team desk, meeting room, kitchen, bedside and living room moments are 
       assert.ok(m.starter.some((line: string) => line.includes('print("Ready')), `${m.name} prints Ready`);
       if (m.starter.some((line: string) => line.includes('TODO'))) assert.ok(m.answer?.length, `${m.name} has an answer`);
       assert.ok(['easy', 'normal', 'expert'].includes(m.level), `${m.name} has a level`);
+      assert.ok(m.starter_js?.some((line: string) => line.includes('console.log("Ready')), `${m.name} has a JavaScript starter`);
+      if (m.starter_js.some((line: string) => line.includes('TODO'))) assert.ok(m.answer_js?.length, `${m.name} has a JavaScript answer`);
     }
   }
 });

@@ -284,7 +284,46 @@
         "        elif \"night\" in text:",
         "            pai.say(\"Goodnight. Sweet dreams.\")"
       ],
-      "level": "easy"
+      "level": "easy",
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "const STORY = \"A small lamp lived on a windowsill. Every night it watched the moon, and every night the moon winked back.\";",
+        "console.log(\"Ready: ask me for a bedtime story.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (!heard.finished) continue;",
+        "  const text = heard.text.toLowerCase();",
+        "  if (text.includes(\"story\")) {",
+        "    await robot.light(\"warm\", 1, 30);",
+        "    await say(STORY);",
+        "  } else if (text.includes(\"night\")) {",
+        "    await say(\"Goodnight. Sweet dreams.\");",
+        "  }",
+        "}"
+      ],
+      "starter_js": [
+        "// Candle-light story: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "const STORY = \"A small lamp lived on a windowsill. Every night it watched the moon, and every night the moon winked back.\";",
+        "console.log(\"Ready: ask me for a bedtime story.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (!heard.finished) continue;",
+        "  const text = heard.text.toLowerCase();",
+        "  if (text.includes(\"story\")) {",
+        "    // TODO: glow like a candle first: robot.light(...)",
+        "    await say(STORY);",
+        "  } else if (text.includes(\"night\")) {",
+        "    // TODO: say goodnight.",
+        "  }",
+        "}"
+      ]
     },
     {
       "name": "sunrise-wake",
@@ -392,7 +431,7 @@
         },
         {
           "say": "Say good morning",
-          "from": 18.5,
+          "from": 18,
           "to": 28,
           "topic": "voice/said",
           "words": [
@@ -434,7 +473,38 @@
         "        if heard.get(\"finished\") and \"morning\" in heard[\"text\"].lower():",
         "            pai.say(\"Good morning! It's seven o'clock.\")"
       ],
-      "level": "normal"
+      "level": "normal",
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "robot.subscribe(\"home/alarm\", async (alarm) => {",
+        "  if (alarm?.state === \"soon\") await robot.light(\"orange\", 1, 20);",
+        "  if (alarm?.state === \"due\") await robot.light(\"white\", 5, 20);",
+        "});",
+        "console.log(\"Ready: waiting for the alarm.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (heard.finished && heard.text.toLowerCase().includes(\"morning\")) await say(\"Good morning! It's seven o'clock.\");",
+        "}"
+      ],
+      "starter_js": [
+        "// Sunrise wake-up: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "robot.subscribe(\"home/alarm\", async (alarm) => {",
+        "  if (alarm?.state === \"soon\") await robot.light(\"orange\", 1, 20);",
+        "  // TODO: at \"due\", go to daylight: white, level 5.",
+        "});",
+        "console.log(\"Ready: waiting for the alarm.\");",
+        "for await (const heard of robot.listen(\"voice/heard\")) {",
+        "  if (heard.finished && heard.text.toLowerCase().includes(\"morning\")) await say(\"Good morning! It's seven o'clock.\");",
+        "}"
+      ]
     },
     {
       "name": "night-light",
@@ -586,6 +656,33 @@
         "        elif motion[\"state\"] == \"still\" and glow:",
         "            glow.release()",
         "            glow = None"
+      ],
+      "answer_js": [
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "let glow = null;",
+        "console.log(\"Ready: watching for movement.\");",
+        "for await (const motion of robot.listen(\"home/motion\")) {",
+        "  if (motion?.state === \"moving\" && !glow) glow = await robot.light(\"warm\", 1);",
+        "  else if (motion?.state === \"still\" && glow) { await glow.release(); glow = null; }",
+        "}"
+      ],
+      "starter_js": [
+        "// Night light: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "",
+        "let glow = null;",
+        "console.log(\"Ready: watching for movement.\");",
+        "for await (const motion of robot.listen(\"home/motion\")) {",
+        "  if (motion?.state === \"moving\" && !glow) glow = await robot.light(\"warm\", 1);",
+        "  // TODO: when the state is \"still\", release the glow.",
+        "}"
       ]
     }
   ]
