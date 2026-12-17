@@ -117,11 +117,21 @@ test('tour, internal markers, model picking, examples and live program map', asy
   // News in words under a row, drawn once: the same news again does not fade the line in again.
   const news = map.locator('.learn-news:visible').first();
   await expect(news).toContainText(':', { timeout: 15000 });
-  const said = await news.evaluate(node => { (node.firstChild as Element & { kept?: boolean }).kept = true; return node.dataset.said; });
-  await page.waitForTimeout(2500);
-  const [now, kept] = await news.evaluate(node => [node.dataset.said, (node.firstChild as Element & { kept?: boolean }).kept === true]);
-  // Redrawn only for different news.
-  if (!kept) expect(now).not.toBe(said);
+  // Compare consecutive renders of the same row. Between two samples the news can
+  // change from A to B and back to A, or a different row can become visible first.
+  const lines = await news.evaluate(async node => {
+    const history = [node.textContent];
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        history.push(Array.from(record.addedNodes, child => child.textContent).join(''));
+      }
+    });
+    observer.observe(node, { childList: true });
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    observer.disconnect();
+    return history;
+  });
+  for (let i = 1; i < lines.length; i++) expect(lines[i]).not.toBe(lines[i - 1]);
   await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
   expect(await audio()).toBe(before);
