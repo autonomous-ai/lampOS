@@ -838,6 +838,68 @@ mod tests {
     }
 
     #[test]
+    fn absent_light_stays_absent_until_reversed_and_profile_retries_under_fence() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let root = &graph.fence.root;
+        let mut manager = Manager::default();
+        let light = root.join("var/lib/lampOS/light");
+        let rules = root.join("etc/tmpfiles.d/lampos.conf");
+        let mark = dir.join(".lampos-rename-fence");
+        let original = include_str!("../../tests/fixtures/21233/lampos.conf.fixture");
+        fs::create_dir_all(rules.parent().unwrap()).unwrap();
+        let boot = || {
+            if fs::read_to_string(&rules).is_ok_and(|text| {
+                text.lines()
+                    .any(|line| line.starts_with("d /var/lib/lampOS/light "))
+            }) {
+                fs::create_dir_all(&light).unwrap();
+            }
+        };
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        let save = || -> Result<(), String> {
+            fs::write(root.join("var/lib/lampos-update/state.json"), "old").unwrap();
+            Ok(())
+        };
+        // Lose power after the old-state write but before the Reversed save.
+        let cut = graph.restore_with_runtime(
+            &mut manager,
+            || {
+                save()?;
+                Err("before Reversed".into())
+            },
+            Some(&mut || Ok(())),
+            || panic!("early profile"),
+        );
+        assert_eq!(cut.unwrap_err(), "before Reversed");
+        boot();
+        assert!(mark.exists() && !light.exists());
+        // Replaying Withdrawing checks all planned absences again.
+        let publish = || {
+            transaction::completed(root, 17, false)?;
+            assert!(mark.exists());
+            fs::write(&rules, original).unwrap();
+            Ok(())
+        };
+        let cut = graph.restore_with_runtime(&mut manager, save, None, || {
+            publish()?;
+            Err("after Reversed".into())
+        });
+        assert_eq!(cut.unwrap_err(), "after Reversed");
+        boot();
+        assert!(mark.exists() && light.is_dir());
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || panic!("state already saved"),
+                None,
+                publish,
+            )
+            .unwrap();
+        assert!(!mark.exists() && light.is_dir());
+    }
+
+    #[test]
     fn rollback_runtime_failure_keeps_fence_and_retries_after_reversal() {
         let (_tmp, graph, approved, dir) = fixture();
         let mut manager = Manager::default();

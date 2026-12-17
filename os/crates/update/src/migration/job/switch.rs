@@ -359,8 +359,7 @@ impl Job {
         let graph = self.baseline.graph(root, sequence)?;
         let baseline = self.baseline.clone();
         let old = self.old.clone();
-        let settings = || {
-            baseline.restore(root, build)?;
+        let old_state = || {
             records
                 .save_state(&old)
                 .map_err(|_| "cannot restore product receipt".to_owned())
@@ -378,12 +377,10 @@ impl Job {
                 baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
             };
-            graph.restore_with_runtime(manager, settings, Some(&mut prepare), || {
-                // A cut after an uncommitted Switch was reversed also
-                // resumes here with a pinned, already reversed graph.
-                if baseline.verify_restored(root).is_err() {
-                    baseline.restore(root, build)?;
-                }
+            graph.restore_with_runtime(manager, old_state, Some(&mut prepare), || {
+                // Withdrawing still enforces planned absences on replay.
+                // Restore boot rules only after Reversed, under the fence.
+                baseline.restore(root, build)?;
                 super::runtime::apply(root, false, &baseline.rules)
             })?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {

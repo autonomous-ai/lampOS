@@ -413,7 +413,9 @@ Tác vụ chỉ công bố `pai.conf` sau Committed để lần khởi động l
 Switch không thay đổi danh mục đã niêm phong.
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
-khi di chuyển kho về và chỉ khôi phục quy tắc cũ khi dữ liệu đã trở lại.
+khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.
+Quy tắc cũ chỉ được khôi phục khi Reversed đã ghi bền vững và rào chắn
+ghi vẫn còn hiệu lực.
 Nếu máy khởi động lại giữa chừng, tmpfiles không tạo lại thư mục trống
 cho giọng nói, sự đồng ý, kỹ năng phát triển hay đèn ở phía vừa rời đi.
 

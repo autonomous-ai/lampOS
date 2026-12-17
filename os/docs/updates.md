@@ -4793,7 +4793,8 @@ Before moving stores the job parks the verified `lampos.conf` outside
 the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
 so a reboot at Switch cannot change the sealed inventory. It withdraws
 `pai.conf` before moving stores
-back and restores the original rules after the data returns. This keeps
+back. The old state receipt precedes Reversed, but the original rules
+return only after Reversed is durable, while writers are still fenced. This keeps
 a reboot during either move from recreating empty directories for Voice,
 consent, development skills or light on the side just vacated.
 
