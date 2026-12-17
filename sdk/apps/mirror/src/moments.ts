@@ -185,7 +185,7 @@ export function mountMoments(link: Link) {
         : [button('↺ Try again', () => start('program'), 'primary'),
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
       if (canClip) buttons.push(button('🎬 Clip', clip));
-      if (m.starter && !all) buttons.push(button('</> Starter code', () => void copyStarter()));
+      if (m.starter && (mode === 'example' || !all)) buttons.push(button('</> Starter code', () => void copyStarter()));
       actions.replaceChildren(...buttons);
       note.textContent = mode === 'example' ? 'Now run your own program and try it.' : '';
     } else {
