@@ -172,11 +172,33 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     add(panel.querySelector('.rings')!, 'ring:' + r.id, r.name, swatch, () => { choice.ring = r.id; }, false);
   }
   const grid = panel.querySelector('.finishes')!;
+  // Pattern thumbnails are drawn in idle time, one at a time, so they never hold up Mirror's first frames
+  // (some patterns are hundreds of strokes), and are kept, so saving or removing a skin does not redraw them all.
+  const thumbs = new WeakMap<Skin, HTMLCanvasElement>();
+  const waiting: [Skin, HTMLCanvasElement][] = [];
+  const idle = (run: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 800 }) : setTimeout(run, 16));
+  const drawNext = () => {
+    const next = waiting.shift();
+    if (!next) return;
+    next[1].getContext('2d')?.drawImage(drawTile(next[0], 96), 0, 0);
+    idle(drawNext);
+  };
+  const thumb = (skin: Skin) => {
+    let swatch = skin.image ? undefined : thumbs.get(skin);   // (a photo skin redraws once its picture has decoded)
+    if (!swatch) {
+      swatch = document.createElement('canvas');
+      swatch.width = swatch.height = 96;
+      if (!waiting.length) idle(drawNext);
+      waiting.push([skin, swatch]);
+      thumbs.set(skin, swatch);
+    }
+    return swatch;
+  };
   function renderPatterns() {
     for (const button of grid.querySelectorAll('button')) for (const [id, b] of pressed) if (b === button) pressed.delete(id);
     grid.replaceChildren();
     for (const skin of [...catalog, ...mine]) {
-      const swatch = drawTile(skin, 96);
+      const swatch = thumb(skin);
       swatch.className = 'finish-swatch';
       add(grid, skin.id, skin.name, swatch, () => { choice.skin = skin.id; choice.color = null; });
     }
