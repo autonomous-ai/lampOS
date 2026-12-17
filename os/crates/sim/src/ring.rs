@@ -14,10 +14,11 @@ pub const PIXELS: usize = 32;
 /// The ring's own name on the bus.
 const SOURCE: &str = "ring";
 
-/// What the lamp shows when nothing asks: off.
+/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
+/// the app's "default") and as `pai sim`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
-        on: false,
+        on: true,
         colour: "warm".to_owned(),
         level: 1,
     }
@@ -556,6 +557,45 @@ mod tests {
     }
 
     #[test]
+    fn a_lamp_nobody_has_asked_anything_rests_lit_warm() {
+        let (mut ring, _asker, clock, root) = asked("rest");
+        ring.step(&clock).unwrap();
+        let view = ring.view();
+        assert_eq!(view["on"], true);
+        assert_eq!(view["colour"], "warm");
+        assert_eq!(view["level"], 1);
+        assert!(bright(ring.pixels[0]) > 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `light_off` is the person's own light, off: it holds against the lit rest, and after a program's light has come and gone.
+    #[test]
+    fn a_light_turned_off_stays_off() {
+        let (mut ring, mut asker, mut person, clock, root) = with_person("stays-off");
+        let off = Light {
+            on: false,
+            colour: "warm".to_owned(),
+            level: 1,
+        };
+        person.publish_json(1, &off).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["on"], false);
+        assert_eq!(ring.pixels, [[0; 3]; PIXELS]);
+        // A request made after it shows while it holds, and leaves the light off when it lapses.
+        std::thread::sleep(Duration::from_millis(30));
+        asker
+            .publish_json(1, &request(light("blue", 3), None, 300, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["colour"], "blue");
+        std::thread::sleep(Duration::from_millis(400));
+        ring.step(&clock).unwrap();
+        assert_eq!(ring.view()["on"], false);
+        assert_eq!(ring.pixels, [[0; 3]; PIXELS]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_light_without_a_pattern_is_the_steady_view_it_always_was() {
         let (mut ring, mut asker, clock, root) = asked("steady");
         let l = light("warm", 3);
@@ -610,7 +650,11 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         ring.step(&clock).unwrap();
         assert!(ring.view().get("pattern").is_none());
-        assert_eq!(bright(ring.pixels[0]), 0, "the light is off again");
+        assert_eq!(
+            ring.pixels,
+            [colour_of(&rest()); PIXELS],
+            "the light is back at rest"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
