@@ -6,7 +6,7 @@
 //! signed with the Store's key (as `pai-skills pack --key-file`).
 //!
 //! `serve` also runs `faces`, the eyes' face detector, for pai-eyes alone
-//! on the bus's private call `npu/faces` (`pai_npu::faces`, #8964, #10152),
+//! on the bus's private call `npu/look` (`pai_npu::faces`, #8964, #10152),
 //! and the eyes' face mesh (`mesh`), face print (`print`) and gaze (`gaze`,
 //! `gaze_mesh`) on the same call, and Light-ASD's two encoders on `npu/asd`:
 //! in the product while `PAI_EYES_NPU` in its own environment is `shadow` or
@@ -163,7 +163,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     if flags.contains_key("faces-socket") {
         eprintln!(
             "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's {} and {} (#10152)",
-            pai_msgs::NpuFaces::NAME,
+            pai_msgs::NpuLook::NAME,
             pai_msgs::NpuAsd::NAME
         );
     }
@@ -241,7 +241,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for pai-eyes alone, on the bus's npu/faces and npu/asd, each
+    // `faces`, for pai-eyes alone, on the bus's npu/look and npu/asd, each
     // on its own thread (#8964, #10152).
     let faces = match faces_settings {
         None => None,
@@ -268,7 +268,10 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             conditions,
         )
     });
-    pai_npu::services::start(
+    // Each call declared on its own: one the bus refuses is said, the others
+    // serve, and it is tried again on each tick; only none served is an
+    // exit (#10152).
+    let mut waiting = pai_npu::services::start(
         bus,
         service.clone(),
         faces.clone(),
@@ -281,6 +284,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         let mut apps_at: Option<Instant> = None;
         loop {
             let now = Instant::now();
+            waiting.retry();
             ticking.tick(now);
             // A newer model the Store offers, at most each 6 h.
             ticking.refresh(now);
@@ -339,7 +343,7 @@ fn start_faces(
     };
     eprintln!(
         "[pai-npu] faces on the bus's {}{} for {} only (model {}{}{}{})",
-        pai_msgs::NpuFaces::NAME,
+        pai_msgs::NpuLook::NAME,
         if settings.asd_models.is_some() {
             format!(" and {}", pai_msgs::NpuAsd::NAME)
         } else {

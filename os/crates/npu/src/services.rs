@@ -1,7 +1,7 @@
 //! pai-npu's calls on the bus (#10152), each a private call, its bytes
 //! attached as a sealed memory file (`docs/bus.md`, "Attachments"):
 //! `npu/app`, pai-control's, for an app's `pose` (its JPEG attached) and
-//! `status`; `npu/faces`, the eyes', for a look's `faces`, `mesh` and
+//! `status`; `npu/look`, the eyes', for a look's `faces`, `mesh` and
 //! `print` (the picture, crop or aligned face attached, the raw tensors back
 //! attached); `npu/asd`, the eyes', for Light-ASD's two encoders, on a
 //! thread of its own; and `npu/body`, the eyes', for their body (`pose` on
@@ -23,7 +23,7 @@ use pai_eyes::{
     npu,
     picture::Picture,
 };
-use pai_msgs::{ImageRef, NpuAsd, NpuBody, NpuFaces, NpuApp};
+use pai_msgs::{ImageRef, NpuApp, NpuAsd, NpuBody, NpuLook};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -125,6 +125,7 @@ pub fn detect(faces: &faces::Faces, jpeg: &[u8], check: &dyn Fn() -> Conditions)
     Ok(json!({"faces":boxes,"width":faces::WIDTH,"height":faces::HEIGHT}))
 }
 
+#[derive(Clone)]
 enum Endpoint {
     Infer(Arc<Service>),
     Faces(Arc<faces::Faces>),
@@ -247,7 +248,7 @@ impl Endpoint {
     fn names(&self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
             Self::Infer(_) => (NpuApp::NAME, NpuApp::STEM, NpuApp::CALLERS),
-            Self::Faces(_) => (NpuFaces::NAME, NpuFaces::STEM, NpuFaces::CALLERS),
+            Self::Faces(_) => (NpuLook::NAME, NpuLook::STEM, NpuLook::CALLERS),
             Self::Asd(_) => (NpuAsd::NAME, NpuAsd::STEM, NpuAsd::CALLERS),
             Self::Body(..) => (NpuBody::NAME, NpuBody::STEM, NpuBody::CALLERS),
         }
@@ -284,7 +285,7 @@ impl Endpoint {
     }
 }
 
-/// Serves `npu/faces` (or, with `asd`, `npu/asd`) on `server`, on this
+/// Serves `npu/look` (or, with `asd`, `npu/asd`) on `server`, on this
 /// thread, until the process ends: its models loaded first, here. For a
 /// test's server, bound with its caller named in the kernel's place.
 pub fn serve_faces(bus: Bus, server: Server, faces: Arc<faces::Faces>, asd: bool, check: Check) {
@@ -322,13 +323,13 @@ fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Attached) 
 }
 
 /// The bus's call each of the eyes' ops is asked on (`faces::OPS`): Light-ASD's
-/// on `npu/asd`, the body's on `npu/body`, every other on `npu/faces`; none for
+/// on `npu/asd`, the body's on `npu/body`, every other on `npu/look`; none for
 /// an op pai-npu does not answer.
 pub fn call_for(op: &str) -> Option<&'static str> {
     match op {
         faces::ASD_VISUAL_OP | faces::ASD_AUDIO_OP => Some(NpuAsd::NAME),
         faces::POSE_OP => Some(NpuBody::NAME),
-        op if faces::OPS.contains(&op) => Some(NpuFaces::NAME),
+        op if faces::OPS.contains(&op) => Some(NpuLook::NAME),
         _ => None,
     }
 }
@@ -347,26 +348,83 @@ pub fn serve_body(
 }
 
 /// pai-npu's calls, each bound and served on a thread of its own:
-/// `npu/app` always; with `faces`, `npu/faces`, `npu/asd` when Light-ASD
-/// is served, and `npu/body` with `pose`.
+/// `npu/app` always; with `faces`, `npu/look`, `npu/asd` when Light-ASD
+/// is served, and `npu/body` with `pose`. Each is declared on its own: one
+/// the bus refuses (a call another build left that this one can't take,
+/// a server still bound to it) is said once and kept in [`Waiting`], tried
+/// again at each [`Waiting::retry`], and the others serve meanwhile. Only
+/// when none can be served is it an error (lamp-9e5f, 17 Dec: one refused
+/// call took a released lamp-npu's every path down until a reboot).
 pub fn start(
     bus: Bus,
     service: Arc<Service>,
     faces: Option<Arc<faces::Faces>>,
     pose: Option<faces::Pose>,
     check: Check,
-) -> io::Result<()> {
-    Endpoint::Infer(service).listen(bus.clone(), check.clone())?;
+) -> io::Result<Waiting> {
+    let mut calls = vec![Endpoint::Infer(service)];
     if let Some(f) = faces {
         if f.serves_asd() {
-            Endpoint::Asd(f.clone()).listen(bus.clone(), check.clone())?;
+            calls.push(Endpoint::Asd(f.clone()));
         }
         if let Some(pose) = pose {
-            Endpoint::Body(f.clone(), pose).listen(bus.clone(), check.clone())?;
+            calls.push(Endpoint::Body(f.clone(), pose));
         }
-        Endpoint::Faces(f).listen(bus, check)?;
+        calls.push(Endpoint::Faces(f));
     }
-    Ok(())
+    let mut waiting = Waiting {
+        bus: bus.clone(),
+        check: check.clone(),
+        calls: Vec::new(),
+    };
+    let (mut served, mut refused) = (0, None);
+    for call in calls {
+        match call.clone().listen(bus.clone(), check.clone()) {
+            Ok(()) => served += 1,
+            Err(error) => {
+                eprintln!(
+                    "[pai-npu] {}: the bus refused it ({error}): the other calls serve, and it is tried again every 10 s",
+                    call.names().0
+                );
+                refused = Some(error);
+                waiting.calls.push(call);
+            }
+        }
+    }
+    match refused {
+        Some(error) if served == 0 => Err(error),
+        _ => Ok(waiting),
+    }
+}
+
+/// The calls [`start`] could not declare, each tried again at
+/// [`Self::retry`] until it is declared.
+pub struct Waiting {
+    bus: Bus,
+    check: Check,
+    calls: Vec<Endpoint>,
+}
+
+impl Waiting {
+    /// Each call still refused tried again; one declared now is said, one
+    /// still refused is not said again.
+    pub fn retry(&mut self) {
+        let (bus, check) = (&self.bus, &self.check);
+        self.calls.retain(
+            |call| match call.clone().listen(bus.clone(), check.clone()) {
+                Ok(()) => {
+                    eprintln!("[pai-npu] {}: declared on the bus now", call.names().0);
+                    false
+                }
+                Err(_) => true,
+            },
+        );
+    }
+
+    /// The calls still refused, by name.
+    pub fn names(&self) -> Vec<&'static str> {
+        self.calls.iter().map(|call| call.names().0).collect()
+    }
 }
 
 #[cfg(test)]
@@ -553,21 +611,21 @@ mod tests {
         }
     }
 
-    /// A released build's public `npu/app` (#10823), as it declares it.
+    /// A released build's public `npu/infer` (#10823), as it declares it.
     fn released(bus: &Bus) -> io::Result<Server> {
         Server::bind(
             bus,
-            "npu/app",
-            "pai_msgs/NpuApp",
+            "npu/infer",
+            "pai_msgs/NpuInfer",
             "npu",
             &[Writer::new("pai-control.service", "pai")],
         )
     }
 
-    /// A released build's public `npu/app`, still served or left behind
+    /// A released build's public `npu/infer`, still served or left behind
     /// by one that stopped, never stops this build: `npu/app` is a name of
     /// its own. And after a rollback the released build declares its public
-    /// `npu/app` again, which a private `npu/app` would have refused
+    /// `npu/infer` again, which a private `npu/infer` would have refused
     /// (lamp-9e5f, 17 Dec), while this build's private call still refuses a
     /// public server.
     #[test]
@@ -577,15 +635,29 @@ mod tests {
             let bus = Bus::new(root.path()).unwrap();
             let before = released(&bus).unwrap();
             let before = keep.then_some(before);
-            start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
+            start(
+                bus.clone(),
+                service(root.path()),
+                None,
+                None,
+                Arc::new(open),
+            )
+            .unwrap();
             assert!(served(&bus, NpuApp::NAME, NpuApp::STEM), "kept: {keep}");
             drop(before);
         }
         let root = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(root.path()).unwrap();
-        start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
-        let after = released(&bus).expect("the released build's npu/app after a rollback");
-        assert!(served(&bus, "npu/app", "pai_msgs/NpuApp"));
+        start(
+            bus.clone(),
+            service(root.path()),
+            None,
+            None,
+            Arc::new(open),
+        )
+        .unwrap();
+        let after = released(&bus).expect("the released build's npu/infer after a rollback");
+        assert!(served(&bus, "npu/infer", "pai_msgs/NpuInfer"));
         assert_eq!(
             Server::bind(&bus, NpuApp::NAME, NpuApp::STEM, "npu", NpuApp::CALLERS)
                 .err()

@@ -1,5 +1,5 @@
 //! `PAI_EYES_NPU` with stand-ins for the NPU: the switch, the call's
-//! contract as pai-npu's `npu/faces` speaks it (#10152), the decode (the
+//! contract as pai-npu's `npu/look` speaks it (#10152), the decode (the
 //! same as the CPU's), the shadow agreement's sums, the fallback and a
 //! private lamp.
 use super::stand_in::{Reply, StandIn, refusal};
@@ -150,14 +150,14 @@ fn tensors_of_another_shape_or_size_are_refused() {
     assert!(outputs_of(&described, &bytes).is_err());
 }
 
-/// A stand-in for pai-npu's `npu/faces`: checks each ask as the real one
+/// A stand-in for pai-npu's `npu/look`: checks each ask as the real one
 /// does and answers with `answer`; the frames it was sent.
 fn stand_in(
     answer: impl Fn() -> (Value, Vec<u8>) + Send + 'static,
 ) -> (StandIn, Arc<Mutex<Vec<Vec<u8>>>>) {
     let frames = Arc::new(Mutex::new(Vec::new()));
     let kept = frames.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, frame| {
         assert_eq!(asked, &ask_line());
         assert_eq!(
             asked,
@@ -186,7 +186,7 @@ fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
     // Through the call: the line as it is read.
     let lines = Arc::new(Mutex::new(Vec::new()));
     let kept = lines.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, frame| {
         assert_eq!(frame.len(), 245_760);
         kept.lock().unwrap().push(asked.clone());
         let (tensors, bytes) = as_npu_sends(&nothing());
@@ -273,7 +273,7 @@ fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first
     let kept = lines.clone();
     let says = Arc::new(Mutex::new(true));
     let saying = says.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, frame| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, frame| {
         assert_eq!(frame.len(), 245_760);
         kept.lock().unwrap().push(asked.clone());
         let (tensors, bytes) = as_npu_sends(&nothing());
@@ -347,7 +347,7 @@ fn a_refusal_no_lamp_npu_and_a_silent_one_each_fail_the_ask() {
     let began = Instant::now();
     assert!(matches!(
         ask(
-            &StandIn::nobody(NpuFaces::NAME).link,
+            &StandIn::nobody(NpuLook::NAME).link,
             &picture(),
             Duration::from_secs(5)
         ),
@@ -356,7 +356,7 @@ fn a_refusal_no_lamp_npu_and_a_silent_one_each_fail_the_ask() {
     assert!(began.elapsed() < Duration::from_secs(1), "nobody: at once");
     // One that takes the ask and never answers: let go at the wait, and
     // its late answer is never waited for.
-    let silent = StandIn::serving(NpuFaces::NAME, |_, _| Reply::Silent);
+    let silent = StandIn::serving(NpuLook::NAME, |_, _| Reply::Silent);
     let began = Instant::now();
     assert!(matches!(
         ask(&silent.link, &picture(), Duration::from_millis(150)),
@@ -380,7 +380,7 @@ fn a_refusal_no_lamp_npu_and_a_silent_one_each_fail_the_ask() {
         ),
         (json!("not an answer"), vec![]),
     ] {
-        let odd = StandIn::serving(NpuFaces::NAME, move |_, _| {
+        let odd = StandIn::serving(NpuLook::NAME, move |_, _| {
             Reply::Answer(line.clone(), bytes.clone())
         });
         assert!(matches!(
@@ -891,7 +891,7 @@ fn on_mesh_falls_back_to_the_cpu_per_face_on_any_failure() {
 fn the_mesh_call_takes_the_crops_bytes_and_its_landmarks_come_back_as_numbers() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, crop| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, crop| {
         assert_eq!(
             asked,
             &json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
@@ -923,7 +923,7 @@ fn landmarks_of_another_shape_are_refused() {
     assert!(landmarks_of(described.as_array().unwrap(), &bytes[..100]).is_err());
     let two = json!([described[0], described[0]]);
     assert!(landmarks_of(two.as_array().unwrap(), &bytes).is_err());
-    let nobody = StandIn::nobody(NpuFaces::NAME);
+    let nobody = StandIn::nobody(NpuLook::NAME);
     assert!(ask_mesh(&nobody.link, &[0.0; 10], Duration::from_millis(10)).is_err());
 }
 
@@ -1208,7 +1208,7 @@ fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
 fn the_print_call_takes_the_aligned_faces_f32_and_its_print_comes_back_of_length_one() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, face| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, face| {
         assert_eq!(
             asked,
             &json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
@@ -1341,7 +1341,7 @@ fn answer_for(op: &str, nan: bool) -> (Value, Vec<u8>) {
 /// ask; how many asks reached it.
 fn fake_lamp(lamp: Arc<Mutex<Lamp>>) -> (StandIn, Arc<AtomicUsize>) {
     let asks = Arc::new(AtomicUsize::new(0));
-    let mut stand_in = StandIn::nobody(NpuFaces::NAME);
+    let mut stand_in = StandIn::nobody(NpuLook::NAME);
     serve_lamp(&mut stand_in, lamp, asks.clone());
     (stand_in, asks)
 }
@@ -1445,7 +1445,7 @@ fn every_op_answers_from_the_npu_when_lamp_npu_does() {
 
 #[test]
 fn with_no_lamp_npu_every_op_falls_back_at_once_and_its_breaker_opens() {
-    let nobody = StandIn::nobody(NpuFaces::NAME);
+    let nobody = StandIn::nobody(NpuLook::NAME);
     let mut npu = npu_at(&nobody.link);
     for _ in 0..5 {
         let (whose, took) = look(&mut npu);
@@ -1526,7 +1526,7 @@ fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_on
 
 #[test]
 fn a_probe_that_fails_keeps_the_breaker_open_for_another_cool_off() {
-    let nobody = StandIn::nobody(NpuFaces::NAME);
+    let nobody = StandIn::nobody(NpuLook::NAME);
     let mut npu = npu_at(&nobody.link);
     for _ in 0..3 {
         look(&mut npu);
@@ -1796,7 +1796,7 @@ fn the_bodys_ask_is_pose_with_its_input_and_its_answer_is_read() {
     assert!(ask_pose(&socket, &input[..10], Duration::from_secs(2)).is_err());
 }
 
-/// A stand-in pai-npu on `npu/faces` for one op: checks each ask's line
+/// A stand-in pai-npu on `npu/look` for one op: checks each ask's line
 /// and its bytes' size, keeps the bytes and answers `answer()`.
 fn stand_in_for(
     expected: Value,
@@ -1805,7 +1805,7 @@ fn stand_in_for(
 ) -> (StandIn, Arc<Mutex<Vec<Vec<u8>>>>) {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let kept = sent.clone();
-    let stand_in = StandIn::serving(NpuFaces::NAME, move |asked, bytes| {
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, bytes| {
         assert_eq!(asked, &expected);
         assert_eq!(bytes.len(), size);
         kept.lock().unwrap().push(bytes.to_vec());
@@ -1884,7 +1884,7 @@ fn a_gaze_answer_of_another_shape_or_value_is_refused() {
     let patch = vec![0u8; crate::gaze::PATCH_BYTES];
     assert!(matches!(
         ask_gaze(
-            &StandIn::nobody(NpuFaces::NAME).link,
+            &StandIn::nobody(NpuLook::NAME).link,
             &patch,
             Duration::from_millis(10)
         ),
@@ -1902,7 +1902,7 @@ fn a_gaze_answer_of_another_shape_or_value_is_refused() {
         "{refused:?}"
     );
     // Silent: the ask's wait is all it costs.
-    let silent = StandIn::serving(NpuFaces::NAME, |_, _| Reply::Silent);
+    let silent = StandIn::serving(NpuLook::NAME, |_, _| Reply::Silent);
     let began = Instant::now();
     assert!(ask_gaze(&silent.link, &patch, Duration::from_millis(100)).is_err());
     assert!(began.elapsed() < Duration::from_secs(2));

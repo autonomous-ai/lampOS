@@ -5,7 +5,7 @@
 //!
 //! The eyes' own picture (`picture.rs`: 320x256, planes of blue, green and
 //! red, whole numbers 0 to 255) goes as bytes to pai-npu's `faces` op on
-//! the bus's private call `npu/faces` ([`Link`]: the bytes attached as a
+//! the bus's private call `npu/look` ([`Link`]: the bytes attached as a
 //! sealed memory file, #10152), which answers with YuNet's twelve raw output
 //! tensors, attached the same way. They are read through their own
 //! quantisation, put back in the order the ONNX model gives them (the cut
@@ -51,7 +51,7 @@ use crate::{
     picture::{HEIGHT, Picture, WIDTH},
 };
 use pai_bus::{Bus, service::Calls};
-use pai_msgs::{NPU_SERVER, NpuAsd, NpuBody, NpuFaces};
+use pai_msgs::{NPU_SERVER, NpuAsd, NpuBody, NpuLook};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -78,7 +78,7 @@ const MOST_TIMES: usize = 400;
 const MOST_ANSWER_BYTES: usize = 1 << 20;
 
 /// Where the eyes ask pai-npu (#10152, "100% of vision data over bus
-/// topics"): a private call on the bus, `npu/faces` for a look's `faces`,
+/// topics"): a private call on the bus, `npu/look` for a look's `faces`,
 /// `mesh` and `print`, or `npu/asd` for Light-ASD's encoders. The ask's line
 /// is the call's body and its bytes an attachment, a sealed memory file
 /// (`docs/bus.md`, "Attachments"); the answer comes the same way, taken only
@@ -92,10 +92,10 @@ pub struct Link {
 }
 
 impl Link {
-    /// `npu/faces` on `bus`.
+    /// `npu/look` on `bus`.
     pub fn faces(bus: &Bus) -> Self {
         Self {
-            calls: Calls::new_private_from(bus, NpuFaces::NAME, NpuFaces::STEM, "eyes", NPU_SERVER),
+            calls: Calls::new_private_from(bus, NpuLook::NAME, NpuLook::STEM, "eyes", NPU_SERVER),
         }
     }
 
@@ -1390,7 +1390,7 @@ impl Npu {
             } else {
                 String::new()
             },
-            NpuFaces::NAME,
+            NpuLook::NAME,
             if switch.mode == Mode::Shadow {
                 ", the CPU's kept"
             } else {

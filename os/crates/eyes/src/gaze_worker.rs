@@ -16,7 +16,7 @@
 //! [`DEADLINE`] after its look began (its wait the time left, taken again
 //! after the patch is cut, the model's ask not made with too little, its
 //! patch not cut with the model's breaker open), so the gaze's asks are off
-//! `npu/faces` before the next
+//! `npu/look` before the next
 //! look's, which begins 250 ms after this one did. Until the model has
 //! answered (a product lamp's pai-npu has no `gaze/` from the Store, and
 //! says `busy` or `unavailable`), a patch is cut and asked at most every
@@ -46,7 +46,7 @@ pub const LATE: Duration = Duration::from_millis(180);
 /// Every ask of an offer ends by this long after its look began: each waits
 /// at most the time left ([`npu::WAIT`] at most), and one with under
 /// [`LEAST_ASK`] left is not made (counted). The next look begins 250 ms
-/// after this one did, so the gaze's asks are off `npu/faces` before
+/// after this one did, so the gaze's asks are off `npu/look` before
 /// its `faces` ask.
 pub const DEADLINE: Duration = Duration::from_millis(200);
 /// The least time left worth an ask: about a crop's ask on the lamp.
@@ -352,7 +352,7 @@ pub struct Worker {
 }
 
 impl Worker {
-    /// The thread, asking pai-npu on `link` (`npu/faces`).
+    /// The thread, asking pai-npu on `link` (`npu/look`).
     pub fn start(link: npu::Link) -> std::io::Result<Self> {
         let mesh_link = link.clone();
         let gazer = Gazer::new(

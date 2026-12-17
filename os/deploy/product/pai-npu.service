@@ -33,7 +33,7 @@ Nice=10
 # The models' source: the Store's own host (#7415, Backend3's, 20 Nov), pinned; under it each op's folder by the
 # board's NPU, `pose/VIP9000NANODI_PID0X1000003B/{lamp-model.json,lamp-model.sig,<model>}` (docs/npu.md).
 # PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on the bus's private
-# calls npu/faces and npu/asd (#10152, the frame attached as a sealed memory file); on, the same line here and in
+# calls npu/look and npu/asd (#10152, the frame attached as a sealed memory file); on, the same line here and in
 # pai-eyes.service (its why and rules are its row in docs/switches.md). Unset, nothing of it runs: no call served, no
 # fetch, no file. On, the models come from the same Store as
 # `pose`'s, its `faces/`, `mesh/` and `print/` folders, each fetched once, checked by the Store's signature and this

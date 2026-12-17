@@ -28,15 +28,17 @@ impl NpuApp {
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-control.service", "pai")];
 }
 
-/// `npu/faces`: the eyes' look on the NPU, `faces`, `mesh` and `print`
+/// `npu/look`: the eyes' look on the NPU, `faces`, `mesh` and `print`
 /// (their picture, crop or aligned face attached; the raw tensors back
 /// attached), asked by pai-eyes alone and answered on a thread no
-/// Light-ASD run holds up (`docs/npu.md`, "faces").
-pub struct NpuFaces;
+/// Light-ASD run holds up (`docs/npu.md`, "faces"); the gaze's `gaze` and
+/// `gaze_mesh` too. Never `npu/faces`, which released builds declare public
+/// (#10823), for the reason [`NpuApp`] gives.
+pub struct NpuLook;
 
-impl NpuFaces {
-    pub const NAME: &'static str = "npu/faces";
-    pub const STEM: &'static str = "pai_msgs/NpuFaces";
+impl NpuLook {
+    pub const NAME: &'static str = "npu/look";
+    pub const STEM: &'static str = "pai_msgs/NpuLook";
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-eyes.service", "pai")];
 }
 

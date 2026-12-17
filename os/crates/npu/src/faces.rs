@@ -3,7 +3,7 @@
 //! YuNet (2023mar) converted for the A733's NPU at the eyes' fixed input,
 //! 320x256, B, G, R in planes, as `pai_eyes::picture` makes it, int16
 //! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It is asked
-//! on the bus's private call `npu/faces` (`pai_msgs::NpuFaces`, #10152), its
+//! on the bus's private call `npu/look` (`pai_msgs::NpuLook`, #10152), its
 //! frame attached as a sealed memory file (`docs/bus.md`, "Attachments"):
 //! one frame is 245,760 bytes, past any message. Its model is pinned
 //! here by its size and SHA-256 and checked at each load. In the product
@@ -72,7 +72,7 @@
 //! the eyes stopped waiting for is passed over unrun (its `expires_ms`).
 //!
 //! With `,gaze` in the switch (its model from the Store's `gaze` folder) or
-//! `--faces-gaze-model`, `npu/faces` also answers `gaze`: an ETH-XGaze
+//! `--faces-gaze-model`, `npu/look` also answers `gaze`: an ETH-XGaze
 //! ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0: licences set aside by
 //! the product owner on 16 Dec 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
 //! [`GAZE_BYTES`] bytes as `pai_eyes::gaze::patch` cuts it from the frame
@@ -87,7 +87,7 @@
 //! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
 //! the mouth's.
 //!
-//! Only `pai-eyes.service` run as `pai` may ask (`NpuFaces::CALLERS`),
+//! Only `pai-eyes.service` run as `pai` may ask (`NpuLook::CALLERS`),
 //! as the kernel names the caller; any other is answered `not allowed` by
 //! the bus and nothing of it runs. Its own heat budget (`Config::each`),
 //! apart from apps' `pose`; refused while the lamp is private, read at the
@@ -213,10 +213,10 @@ pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 /// body's own call and thread, `npu/body` ([`body_answer`]).
 pub const POSE_OP: &str = "pose";
 /// Every op the eyes ask pai-npu (#10152): each is answered on the bus,
-/// `npu/faces`, `npu/asd` or `npu/body` (`crate::services::call_for`), and a
+/// `npu/look`, `npu/asd` or `npu/body` (`crate::services::call_for`), and a
 /// test holds every `*_OP` this file declares to this list, so a new op can't
 /// stay off the bus. An op that runs on a thread of its own (a body, Light-ASD)
-/// has a call of its own; every other is answered on `npu/faces` (the gaze's
+/// has a call of its own; every other is answered on `npu/look` (the gaze's
 /// two among them, their models loaded aside: [`start_aside`]).
 pub const OPS: &[&str] = &[
     OP,
@@ -403,7 +403,7 @@ pub struct Spec {
     pub outputs: usize,
     /// How the outputs go back.
     pub answer: Answered,
-    /// A look's op (`faces`, `mesh`, `print`): served on `npu/faces`' own
+    /// A look's op (`faces`, `mesh`, `print`): served on `npu/look`' own
     /// thread and never queued for the NPU behind Light-ASD. The NPU runs
     /// one network at a time (on lamp-6baf a YuNet run asked during the
     /// visual encoder's waited for it, up to 0.4 s), so while an encoder
@@ -417,7 +417,7 @@ pub struct Spec {
     pub per_window: usize,
     /// An op asked beside the looks, not by them (`gaze`, `gaze_mesh`): its
     /// model is loaded on a thread of its own ([`Faces::preload_aside`]),
-    /// never on `npu/faces`' own, so its load (about a second) never holds a
+    /// never on `npu/look`' own, so its load (about a second) never holds a
     /// look; until then its asks are `unavailable`.
     pub aside: bool,
 }
@@ -767,7 +767,7 @@ impl Default for Config {
 ///   `--faces-print-model` without `--faces-model` is refused.
 ///
 /// `--faces-socket`, which units from before #10152 pass, is taken and
-/// ignored: `faces` is asked on the bus's `npu/faces`.
+/// ignored: `faces` is asked on the bus's `npu/look`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub model: Origin,
@@ -958,7 +958,7 @@ struct Slot {
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
     /// only with it, so each net's `vip_init` and `vip_destroy` pair on the
-    /// thread that serves its op (`vip_lite.h`): `npu/faces`' for a
+    /// thread that serves its op (`vip_lite.h`): `npu/look`' for a
     /// look's ops, Light-ASD's for its two; the eyes ask at least twice a
     /// second while the camera is open.
     net: Mutex<Option<Box<dyn Net>>>,
@@ -1012,7 +1012,7 @@ pub struct Faces {
     /// free (`busy` at once otherwise), Light-ASD's wait for it
     /// ([`Spec::first`]).
     npu: Mutex<()>,
-    /// The run or load under way on `npu/faces`' thread, by the real
+    /// The run or load under way on `npu/look`' thread, by the real
     /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
@@ -1220,7 +1220,7 @@ impl Faces {
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on `npu/faces`' own
+    /// A look's models (`faces`, `mesh`, `print`), on `npu/look`' own
     /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
     /// gaze's [`Faces::preload_aside`], on theirs ([`start_aside`]).
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
@@ -1368,7 +1368,7 @@ impl Faces {
     /// is started on its own thread. Meanwhile `unavailable`, with when to
     /// ask again; no thread reads the folder while a fetch writes it, since
     /// a fetch is started only under the slot's `fetching` lock, after the
-    /// read, and the next read waits for its end (`npu/faces`' thread, and
+    /// read, and the next read waits for its end (`npu/look`' thread, and
     /// the aside thread for the gaze's mesh, which is the mesh's model).
     fn kept_or_fetched(&self, slot: &Slot, now: Instant) -> Result<PathBuf, Refused> {
         let op = slot.spec.op;
@@ -1577,7 +1577,7 @@ impl Faces {
                 }
                 // The gate guards no data, only the NPU's turn: one left by
                 // a thread that panicked holding it is free, and taken as
-                // is, never a panic on `npu/faces`' thread.
+                // is, never a panic on `npu/look`' thread.
                 Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             }
         } else {
@@ -1856,13 +1856,13 @@ pub fn encode(tensors: &[Tensor]) -> (Vec<Value>, Vec<u8>) {
 }
 
 /// Whether `asked` is one of Light-ASD's encoders' asks, which go on the
-/// bus's `npu/asd` and its own thread; every other op goes on `npu/faces`.
+/// bus's `npu/asd` and its own thread; every other op goes on `npu/look`.
 pub fn is_asd(asked: &Value) -> bool {
     matches!(asked["op"].as_str(), Some(ASD_VISUAL_OP | ASD_AUDIO_OP))
 }
 
 impl Faces {
-    /// The answer to one call's ask on `npu/faces` (`asd` false) or
+    /// The answer to one call's ask on `npu/look` (`asd` false) or
     /// `npu/asd` (`asd` true): its line, and its tensors' bytes to attach
     /// (none for a refusal). `bytes` reads the call's attachment, given the
     /// most the ask's op takes, so an attachment past it is never read.

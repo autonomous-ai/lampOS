@@ -1,5 +1,5 @@
 //! `faces` (#8964) with a stand-in NPU: the call's contract on the bus's
-//! `npu/faces` and `npu/asd` (#10152: the ask's line and its frame attached
+//! `npu/look` and `npu/asd` (#10152: the ask's line and its frame attached
 //! in, the twelve raw tensors attached out), who may ask, the model's pin,
 //! its own heat budget, one frame at a time, and nothing answered while the
 //! lamp is private. With the switch off and no model by path, nothing of it
@@ -9,7 +9,7 @@ use pai_bus::{
     service::{Caller, Calls, Server, Writer},
 };
 use pai_msgs::HeatLevel;
-use pai_msgs::{NpuAsd, NpuBody, NpuFaces};
+use pai_msgs::{NpuApp, NpuAsd, NpuBody, NpuLook};
 use pai_npu::{
     engine::{Backend, Fake, Format, Input, LoadError, Net, Quant, Tensor},
     faces::{self, Config, FRAME_BYTES, Faces, Origin, SWITCH, Settings, Wanted},
@@ -101,7 +101,7 @@ fn unit(name: &str) -> Caller {
     }
 }
 
-/// `npu/faces`, and `npu/asd` beside it when Light-ASD is served, on a bus
+/// `npu/look`, and `npu/asd` beside it when Light-ASD is served, on a bus
 /// of their own, each on its own thread; the calls to them, as the eyes ask.
 #[derive(Clone)]
 struct Served {
@@ -145,7 +145,7 @@ fn served_posing(
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(root.path()).unwrap();
     let ends = [
-        (NpuFaces::NAME, NpuFaces::STEM, false),
+        (NpuLook::NAME, NpuLook::STEM, false),
         (NpuAsd::NAME, NpuAsd::STEM, true),
     ];
     for (name, type_name, asd) in ends {
@@ -175,7 +175,7 @@ fn served_posing(
         });
     }
     Served {
-        faces: calls(&bus, NpuFaces::NAME, NpuFaces::STEM),
+        faces: calls(&bus, NpuLook::NAME, NpuLook::STEM),
         asd: calls(&bus, NpuAsd::NAME, NpuAsd::STEM),
         body: calls(&bus, NpuBody::NAME, NpuBody::STEM),
         _root: Arc::new(root),
@@ -187,7 +187,7 @@ fn anyone() -> &'static str {
     "pai-eyes.service"
 }
 
-/// Asks on `served`'s `npu/faces` (Light-ASD's ops on `npu/asd`), its
+/// Asks on `served`'s `npu/look` (Light-ASD's ops on `npu/asd`), its
 /// frame attached, within `wait`: the answer's line and the bytes attached
 /// to it, or `None` for no answer.
 fn ask_waiting(
@@ -417,7 +417,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     let npu = product_unit("pai-npu.service");
     let eyes = product_unit("pai-eyes.service");
     let words = exec_start(&npu);
-    // No socket (the eyes ask on the bus's npu/faces, #10152) and no model
+    // No socket (the eyes ask on the bus's npu/look, #10152) and no model
     // by path.
     assert_eq!(flag(&words, "--faces-socket"), None);
     assert_eq!(flag(&words, "--socket"), None);
@@ -634,7 +634,7 @@ fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
     assert_eq!(given.lock().unwrap().len(), 1);
     // The detector's own net never ran for it.
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
-    // A body asked on `npu/faces` is refused there: it has its own call.
+    // A body asked on `npu/look` is refused there: it has its own call.
     let (answer, _) = ask_waiting(
         &Served {
             body: npu.faces.clone(),
@@ -833,6 +833,168 @@ fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
     }
 }
 
+/// pai-npu's own service, with no model: all `npu/app` needs here.
+fn npu_service(dir: &Path) -> Arc<pai_npu::service::Service> {
+    pai_npu::service::Service::new(
+        pai_npu::service::Config::new("test", None),
+        Box::new(Fake::new(INPUT, vec![])),
+        Store::new(dir.join("models")),
+        Box::new(|| panic!("keys")),
+        Box::new(|| panic!("channel")),
+        Box::new(|_| panic!("job")),
+    )
+}
+
+/// Whether `name` is served on `bus`: an ask from this test, which no call
+/// allows, reaches a server (refused, or passed over where the kernel names
+/// no caller, or not answered), never "nobody there".
+fn reached(bus: &Bus, name: &str, stem: &str, private: bool) -> bool {
+    let open = if private {
+        pai_bus::service::Client::new_private
+    } else {
+        pai_bus::service::Client::new
+    };
+    let mut client = open(bus, name, stem, "test").unwrap();
+    match client.call(
+        "reached",
+        &json!({"op": "status"}),
+        Duration::from_millis(300),
+    ) {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::NotConnected,
+    }
+}
+
+/// Every call this build serves with Light-ASD and the body.
+const EVERY_CALL: [(&str, &str); 4] = [
+    (NpuApp::NAME, NpuApp::STEM),
+    (NpuLook::NAME, NpuLook::STEM),
+    (NpuAsd::NAME, NpuAsd::STEM),
+    (NpuBody::NAME, NpuBody::STEM),
+];
+
+/// A released build's two public calls (#10823), as it declares them.
+fn released(bus: &Bus) -> (Server, Server) {
+    (
+        Server::bind(
+            bus,
+            "npu/infer",
+            "pai_msgs/NpuInfer",
+            "npu",
+            &[Writer::new("pai-control.service", "pai")],
+        )
+        .unwrap(),
+        Server::bind(
+            bus,
+            "npu/faces",
+            "pai_msgs/NpuFaces",
+            "npu",
+            &[Writer::new("pai-eyes.service", "pai")],
+        )
+        .unwrap(),
+    )
+}
+
+/// This build's calls started on `bus` as pai-npu starts them: the looks,
+/// Light-ASD and the body beside `npu/app`.
+fn started(dir: &Path, bus: &Bus) -> pai_npu::services::Waiting {
+    let rig = with_asd(dir, ASD_VISUAL_INPUT, |config| config);
+    let pose: faces::Pose = Arc::new(|_, _, _| Ok(json!({"ok": true, "pose": null, "model": "m"})));
+    pai_npu::services::start(
+        bus.clone(),
+        npu_service(dir),
+        Some(rig.faces),
+        Some(pose),
+        Arc::new(|| OPEN),
+    )
+    .unwrap()
+}
+
+/// A released build's public `npu/infer` and `npu/faces` (#10823), still
+/// served or left behind by one that stopped, never stop this build: its
+/// calls have names of their own, and every one of them serves.
+#[test]
+fn a_released_builds_public_calls_left_on_the_bus_never_stop_this_build() {
+    for keep in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let before = keep.then_some(released(&bus));
+        let waiting = started(dir.path(), &bus);
+        assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+        for (name, stem) in EVERY_CALL {
+            assert!(reached(&bus, name, stem, true), "{name}, kept: {keep}");
+        }
+        drop(before);
+    }
+}
+
+/// After a rollback the released build declares its public `npu/infer`
+/// and `npu/faces` again: this build's private calls never took those
+/// names (a private one refuses a public server, and that build would not
+/// start: lamp-9e5f, 17 Dec). This build's own calls still refuse one.
+#[test]
+fn after_a_rollback_the_released_builds_public_names_are_its_own_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let _waiting = started(dir.path(), &bus);
+    let after = released(&bus);
+    assert!(reached(&bus, "npu/infer", "pai_msgs/NpuInfer", false));
+    assert!(reached(&bus, "npu/faces", "pai_msgs/NpuFaces", false));
+    for (name, stem) in EVERY_CALL {
+        assert_eq!(
+            Server::bind(&bus, name, stem, "npu", &[])
+                .err()
+                .map(|error| error.kind()),
+            Some(std::io::ErrorKind::PermissionDenied),
+            "{name}"
+        );
+    }
+    drop(after);
+}
+
+/// A call the bus refuses (here `npu/asd`, a server another program still
+/// holds) is said and kept to try again; the other calls serve meanwhile,
+/// and it is declared at the first try after the holder goes. With no call
+/// it can serve, `start` is an error and pai-npu exits.
+#[test]
+fn a_refused_call_waits_for_its_retry_while_the_others_serve() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let holder =
+        Server::bind_private(&bus, NpuAsd::NAME, NpuAsd::STEM, "holder", NpuAsd::CALLERS).unwrap();
+    let mut waiting = started(dir.path(), &bus);
+    assert_eq!(waiting.names(), vec![NpuAsd::NAME]);
+    for (name, stem) in EVERY_CALL
+        .into_iter()
+        .filter(|(name, _)| *name != NpuAsd::NAME)
+    {
+        assert!(reached(&bus, name, stem, true), "{name}");
+    }
+    waiting.retry();
+    assert_eq!(waiting.names(), vec![NpuAsd::NAME], "still held");
+    drop(holder);
+    waiting.retry();
+    assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+    assert!(reached(&bus, NpuAsd::NAME, NpuAsd::STEM, true));
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let _holder =
+        Server::bind_private(&bus, NpuApp::NAME, NpuApp::STEM, "holder", NpuApp::CALLERS).unwrap();
+    assert!(
+        pai_npu::services::start(
+            bus.clone(),
+            npu_service(dir.path()),
+            None,
+            None,
+            Arc::new(|| OPEN)
+        )
+        .is_err()
+    );
+}
+
 #[test]
 fn only_the_eyes_may_ask_another_unit_is_refused_unrun() {
     let dir = tempfile::tempdir().unwrap();
@@ -850,8 +1012,8 @@ fn only_the_eyes_may_ask_another_unit_is_refused_unrun() {
     assert_eq!(faces.counts.answered.load(Ordering::SeqCst), 0);
     // The product's callers: the eyes' unit run as pai, for the look's
     // ops and Light-ASD's alike.
-    assert_eq!(NpuFaces::CALLERS, &[Writer::new("pai-eyes.service", "pai")]);
-    assert_eq!(NpuAsd::CALLERS, NpuFaces::CALLERS);
+    assert_eq!(NpuLook::CALLERS, &[Writer::new("pai-eyes.service", "pai")]);
+    assert_eq!(NpuAsd::CALLERS, NpuLook::CALLERS);
 }
 
 #[test]
@@ -1031,14 +1193,14 @@ fn an_ask_the_eyes_stopped_waiting_for_is_passed_over_unrun_and_the_call_serves_
     let bus = Bus::new(root.path()).unwrap();
     let server = Server::bind_private_for_test(
         &bus,
-        NpuFaces::NAME,
-        NpuFaces::STEM,
+        NpuLook::NAME,
+        NpuLook::STEM,
         "npu",
         EYES,
         unit(anyone()),
     )
     .unwrap();
-    let asking = calls(&bus, NpuFaces::NAME, NpuFaces::STEM);
+    let asking = calls(&bus, NpuLook::NAME, NpuLook::STEM);
     let late = asking.call_attached(
         "late",
         &faces::ask_line(),
@@ -1380,10 +1542,10 @@ fn the_gazes_mesh_is_the_mesh_under_its_own_op_and_budget_apart_from_the_mouths(
 }
 
 /// The eyes' own gaze asks (`pai_eyes::npu`), sent as the eyes send them,
-/// are read and answered on `npu/faces`: the two sides' lines, sizes and
+/// are read and answered on `npu/look`: the two sides' lines, sizes and
 /// answers can't drift apart (#10797's review).
 #[test]
-fn the_eyes_gaze_asks_are_read_and_answered_on_npu_faces() {
+fn the_eyes_gaze_asks_are_read_and_answered_on_npu_look() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, _, _) = with_gaze_and_mesh(dir.path(), Duration::ZERO);
     assert_eq!(pai_eyes::npu::gaze_ask_line(), faces::gaze_ask_line());
@@ -1405,7 +1567,7 @@ fn the_eyes_gaze_asks_are_read_and_answered_on_npu_faces() {
     let link = pai_eyes::npu::Link::with_calls(npu.faces.clone());
     let patch = vec![128u8; pai_eyes::gaze::PATCH_BYTES];
     let crop = vec![0.5f32; faces::MESH_BYTES];
-    // The aside thread loads the two models as `npu/faces` starts: until
+    // The aside thread loads the two models as `npu/look` starts: until
     // then the asks are `unavailable`.
     let began = Instant::now();
     let (angles, landmarks) = loop {
@@ -1428,7 +1590,7 @@ fn the_eyes_gaze_asks_are_read_and_answered_on_npu_faces() {
 /// The gaze model's load (about a second on the lamp) is on the aside
 /// thread: a look asked meanwhile is answered at once, and the gaze's asks
 /// are `busy` until it is loaded (never counted against the eyes' breaker),
-/// never waiting on `npu/faces`.
+/// never waiting on `npu/look`.
 #[test]
 fn a_gaze_model_loading_never_holds_a_look() {
     let dir = tempfile::tempdir().unwrap();
@@ -1478,7 +1640,7 @@ fn a_gaze_model_that_failed_to_load_is_unavailable_until_its_retry() {
         .lock()
         .unwrap()
         .push_back(LoadError::Failed("no /dev/vipcore".into()));
-    // The load fails on the aside thread, as `npu/faces` starts.
+    // The load fails on the aside thread, as `npu/look` starts.
     faces.preload_aside(Instant::now()).unwrap_err();
     let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let (line, _) = ask(&npu, &faces::gaze_ask_line(), &patch()).unwrap();
@@ -1524,7 +1686,7 @@ fn patch() -> Vec<u8> {
 fn a_gaze_patch_in_gives_its_two_numbers_out_on_the_same_call() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, gaze) = with_gaze(dir.path());
-    // Loaded before `npu/faces` is served (the aside thread's work).
+    // Loaded before `npu/look` is served (the aside thread's work).
     faces.preload_aside(Instant::now()).unwrap();
     let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
@@ -2614,7 +2776,7 @@ fn without_its_models_asd_is_refused_unrun_and_one_of_another_input_never_runs()
     let began = Instant::now();
     assert!(ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).is_none());
     assert!(began.elapsed() < Duration::from_secs(1));
-    // Asked on `npu/faces` instead, it is refused there, unrun.
+    // Asked on `npu/look` instead, it is refused there, unrun.
     let line = faces::asd_visual_ask_line();
     let (answer, _) = npu
         .faces
@@ -3138,7 +3300,7 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     assert!(huge.check("asd_visual", pai_npu::BOARD).is_err());
 }
 
-// The HOLD on #9821: `npu/faces`' thread and Light-ASD's.
+// The HOLD on #9821: `npu/look`' thread and Light-ASD's.
 
 /// A stand-in visual encoder whose run panics: Light-ASD's thread dies
 /// holding the NPU's gate.
@@ -3171,7 +3333,7 @@ impl Backend for PanicsOn {
 fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_find_no_server() {
     // Nothing on the path can panic today. Were Light-ASD's thread to panic
     // with the NPU's gate held, a look still takes the gate (it guards no
-    // data) and `npu/faces`' thread serves on; and `npu/asd` goes with its
+    // data) and `npu/look`' thread serves on; and `npu/asd` goes with its
     // thread, so Light-ASD's later asks find no server at once (the eyes'
     // breaker for them opens), never a wait.
     let dir = tempfile::tempdir().unwrap();
@@ -3212,8 +3374,7 @@ fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_find_no
     );
     // A look is answered on the NPU, and the next one too.
     for runs in 1..=2 {
-        let (look, _) =
-            ask_within(&npu, &faces::ask_line(), &frame()).expect("npu/faces serves on");
+        let (look, _) = ask_within(&npu, &faces::ask_line(), &frame()).expect("npu/look serves on");
         assert_eq!(look["ok"], true, "{look}");
         assert_eq!(detector.runs.load(Ordering::SeqCst), runs);
         std::thread::sleep(Duration::from_millis(110));
@@ -3247,7 +3408,7 @@ fn spread(times: &mut [Duration]) -> (f64, f64, f64) {
 /// The look's round trip with a fake NPU, #10152's latency budget: the same
 /// `Faces::ask` behind faces.sock's transport as it was (a stream per ask, a
 /// line and the frame each way, read on one thread) and behind the bus's
-/// `npu/faces` as the eyes now ask it (the frame and the tensors attached),
+/// `npu/look` as the eyes now ask it (the frame and the tensors attached),
 /// 2,000 looks each, alternating, the heat budget off.
 /// `cargo test -p pai-npu --release --test faces -- --ignored a_looks_round_trip --nocapture`
 #[test]
@@ -3288,7 +3449,7 @@ fn a_looks_round_trip_with_a_fake_npu_as_faces_sock_was_and_on_the_bus() {
     let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let (mut before, mut after) = (Vec::new(), Vec::new());
     let picture = frame();
-    // `npu/faces` loads its model on its own thread first, the NPU held
+    // `npu/look` loads its model on its own thread first, the NPU held
     // meanwhile: one ask on the bus waits for that before either is timed.
     assert_eq!(
         ask(&npu, &faces::ask_line(), &picture).unwrap().0["ok"],
@@ -3316,6 +3477,6 @@ fn a_looks_round_trip_with_a_fake_npu_as_faces_sock_was_and_on_the_bus() {
     let (b50, b95, bmax) = spread(&mut before);
     let (a50, a95, amax) = spread(&mut after);
     println!(
-        "a look's round trip, fake NPU, {ROUNDS} looks each: faces.sock p50 {b50:.3} ms p95 {b95:.3} ms max {bmax:.3} ms; npu/faces on the bus p50 {a50:.3} ms p95 {a95:.3} ms max {amax:.3} ms"
+        "a look's round trip, fake NPU, {ROUNDS} looks each: faces.sock p50 {b50:.3} ms p95 {b95:.3} ms max {bmax:.3} ms; npu/look on the bus p50 {a50:.3} ms p95 {a95:.3} ms max {amax:.3} ms"
     );
 }
