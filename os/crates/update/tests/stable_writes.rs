@@ -84,6 +84,22 @@ const STABLE: &str = "tests/fixtures/21233";
 fn compare(name: &str, actual: &[u8]) {
     let path = Path::new(STABLE).join(format!("{name}.fixture"));
     let mut expected = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    // #10529 (#11329) drops the LAMP_MEMORY_HITS_PLACES_20 line and its comment
+    // from the product unit only. Pin the 21233 fixture and the reviewed bytes.
+    if name == "product/lamp-voice.service" {
+        use pai_update::manifest::sha256_hex;
+        assert_eq!(
+            sha256_hex(&expected),
+            "d4519477c60bb637a0bb1ccef6b85466463502282c4e6d4b7621aad026c84df8",
+            "{name}: changed 21233 fixture"
+        );
+        let digest = sha256_hex(actual);
+        assert_eq!(
+            digest, "ff2bf49b31314cb5dc5bfb87f763b439f083c4e1f4be8c972511831e4776dc7e",
+            "{name}: expected the reviewed bytes, installed {digest}"
+        );
+        return;
+    }
     // #10971 deliberately synchronized the title across the three schema copies.
     // Keep the original fixture and allow only this exact change.
     if name == "sdk-python/lampos/skill-format.schema.json" {
