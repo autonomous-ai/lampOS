@@ -331,6 +331,21 @@ Hệ thống kiểm tra khả năng đọc của bản cũ trước khi gỡ ch�
 tác vụ xóa khóa, bằng chứng và chỉ xóa thư mục tạm rỗng. Khi đặt lại,
 phiên bản 2 để trình thiết lập xử lý kho đang dùng.
 
+Các tệp lệnh tác tử của lamp cũ trong `/usr/local/lib/lampos` và
+`/usr/local/bin` giữ nguyên nội dung từ bản dựng đã cài tác tử: một vòng
+cập nhật thường không ghi lại chúng. Quá trình đổi tên chỉ nhận một tệp
+khi mã băm chính xác của nó có trong `migration/host/helpers/scripts.txt`,
+nơi cũng ghi các cờ (skills, tasks, đường chạy chung) để tạo lại tệp. Danh
+sách này gồm mọi nội dung các hàm sinh đã tạo ở mọi commit đi tới được từ
+main và các bản dựng `lampos-lamp-voice-*` đã phát hành.
+`os/tools/agent-script-history.py` dựng danh sách bằng cách chạy các hàm
+sinh của từng commit với mọi tổ hợp cờ; không có dòng nào chọn bằng tay.
+Tệp không khớp dòng nào vẫn dừng quá trình đổi tên ("unrecognized agent
+script"). `skill-start` không nằm trong danh sách: nó được thay bằng
+`pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
+ra cho gateway và skill-start được mọi vòng 21233 ghi lại, nên mã băm 21233
+là đủ.
+
 ## Cập nhật theo từng đợt có chữ ký
 
 Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
