@@ -138,8 +138,8 @@ pub fn told_with_clock(file: &[u8], now: i64) -> Option<String> {
 /// on "what time is it?" whose first event came 2100 ms later.
 /// How long until their own timer or reminder is not in the clock: it
 /// is list_reminders' (#10681: "how long until the timer goes off?",
-/// told to answer "how long until" from the clock, made no call on 7 of
-/// 8 kit runs).
+/// told to answer "how long until" from the clock, made no call on 9 of
+/// 10 runs of kit-10682 1e7e60846cc8 on build 21434, ~/lamp-rows/skill-builder/kit-10682).
 pub fn told_asked(file: &[u8], now: i64) -> Option<String> {
     Some(format!(
         "\n\nThe time\n{} Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due.",
