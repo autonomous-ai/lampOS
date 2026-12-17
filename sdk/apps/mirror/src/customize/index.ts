@@ -72,7 +72,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     input.select();
   };
 
-  badge.onclick = () => open();
+  // A tap leaves the swatches in view; a click or the keyboard goes straight to the name.
+  badge.onclick = event => open((event as PointerEvent).pointerType !== 'touch');
   badge.title = 'Customize your robot';
   badge.dir = 'auto';
   badge.textContent = input.value = choice.name;

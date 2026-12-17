@@ -105,6 +105,17 @@ test('the panel remains usable when browser storage is blocked', async ({ page }
   await expect(page.locator('#lamp-name')).toHaveText('Mango');
 });
 
+test('on a phone, tapping the name opens Customize without raising the keyboard', async ({ browser, baseURL }) => {
+  const phone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await phone.newPage();
+  await page.goto('/');
+  await expect(page.locator('#display-name')).toBeAttached({ timeout: 45000 });
+  await page.locator('#lamp-name').tap();
+  await expect(page.locator('#display-name')).toBeVisible();
+  await expect(page.locator('#display-name')).not.toBeFocused();
+  await phone.close();
+});
+
 test('make a skin, share it by link to a fresh browser, and open a photo as a skin', async ({ browser, baseURL }) => {
   test.setTimeout(480_000);   // (two pages draw the room in software here)
   const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
