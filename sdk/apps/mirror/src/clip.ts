@@ -324,8 +324,9 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     clearTimeout(keepTimer);
     offered = undefined;
   }
-  // With the moment player on screen, its result card offers the clip instead.
-  const player = () => { const m = document.getElementById('moments'); return !!m && !m.hidden; };
+  // When the moment player's result card shows its own 🎬 Clip, that is the one place to clip.
+  const player = () => [...document.querySelectorAll<HTMLElement>('#moments button')]
+    .some(button => button.offsetParent !== null && button.textContent?.includes('🎬'));
   function showToast() {
     if (!offered || !pending || panel.open || player()) return;
     const { met, total } = offered.run;
