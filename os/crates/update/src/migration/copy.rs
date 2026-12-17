@@ -70,14 +70,22 @@ pub(crate) fn store(old: &str) -> Store {
 }
 
 impl Store {
-    // The original root an absolute link may name, only while `path` is
-    // that original store. A renamed copy never names its original.
+    // The root an absolute link may name: the store's own name where it
+    // sits, original or renamed. A renamed store never names its original,
+    // and an original store never names its renamed path. After the switch
+    // an engine's runtime spells new links with the renamed root.
     fn own_root(self, path: &Path) -> Option<&'static str> {
-        match self {
-            Self::Hermes => [HERMES].into_iter().find(|name| path.ends_with(name)),
-            Self::Engine => ENGINES.into_iter().find(|name| path.ends_with(name)),
-            _ => None,
-        }
+        let names: &[&'static str] = match self {
+            Self::Hermes => &[HERMES],
+            Self::Engine => &ENGINES,
+            _ => return None,
+        };
+        names.iter().find_map(|old| {
+            if path.ends_with(old) {
+                return Some(*old);
+            }
+            crate::private_stores::renamed_store(old).filter(|new| path.ends_with(new))
+        })
     }
 }
 

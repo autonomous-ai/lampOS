@@ -5472,7 +5472,13 @@ journal's `engine_links`, written only when one does). An absolute link to
 any other place still blocks the move. Before moving a folder, replace those
 links with relative links.
 On return, restore the original spelling only for surviving, unchanged links
-after moving the folder back. A retry checks any staged link before using it.
+after moving the folder back. After the switch, an engine's runtime may spell
+new links with the renamed root (`/var/lib/pai-tasks/…`). The return journals
+those as `back_links`, makes them relative at the renamed root before moving
+the folder back, and leaves them relative, because the renamed root is gone
+after the return. Each name owns only its own root: an original store never
+names its renamed path, and a renamed store never names its original.
+A retry checks any staged link before using it.
 Compare the returned tree and people against the live inventory taken under
 the lock. Before releasing old readers, check the memory and gallery formats
 and read the schedule and task snapshots directly from the stored bytes.

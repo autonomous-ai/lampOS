@@ -18,6 +18,11 @@ pub(super) struct Plan {
     // when a store has some, so other journals keep their exact form.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     engine_links: BTreeMap<String, move_links::Links>,
+    // On a return: absolute links the runtimes spelled with the renamed
+    // root after the switch, by original store. Written only when a store
+    // has some.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    back_links: BTreeMap<String, move_links::Links>,
     // Keep the original spelling of DynamicUser aliases, not another tree.
     aliases: BTreeMap<String, String>,
 }
@@ -40,6 +45,7 @@ impl Plan {
                 && self.aliases.is_empty()
                 && self.links == move_links::Links::default()
                 && self.engine_links.is_empty()
+                && self.back_links.is_empty()
                 && j.accounts.is_none()
                 && j.legacy_parents.is_empty();
         }
@@ -86,6 +92,16 @@ impl Plan {
             })
             && self.engine_links.iter().all(|(old, links)| {
                 matches!(copy::store(old), copy::Store::Engine)
+                    && j.items.iter().any(|i| i.old == *old)
+                    && *links != move_links::Links::default()
+            })
+            && (self.back_links.is_empty()
+                || matches!(
+                    j.phase,
+                    Phase::Restoring | Phase::Withdrawing | Phase::Reversed
+                ))
+            && self.back_links.iter().all(|(old, links)| {
+                matches!(copy::store(old), copy::Store::Engine | copy::Store::Hermes)
                     && j.items.iter().any(|i| i.old == *old)
                     && *links != move_links::Links::default()
             })
@@ -352,6 +368,12 @@ fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
                 next.engine_links.insert(old.clone(), links);
             }
         }
+        if returning && matches!(copy::store(&old), copy::Store::Engine | copy::Store::Hermes) {
+            let back = move_links::Links::plan_back(&path, &old)?;
+            if back != move_links::Links::default() {
+                next.back_links.insert(old.clone(), back);
+            }
+        }
         if let Some(text) = alias(root, &old)? {
             if returning {
                 return Err(BAD.into());
@@ -427,8 +449,15 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
         }
         let new = location(root, p, item)?;
         // A cut during a link edit may have left a journaled temporary
-        // sibling. The store's link rewrite resolves that sibling in apply().
-        if new || p.links_for(&item.old).is_none() {
+        // sibling where the rewrite runs: the old name for the store's own
+        // links, the renamed one for links written after the switch.
+        // apply() and apply_back() resolve it, then the store is sealed.
+        let rewrites_here = if new {
+            p.back_links.contains_key(&item.old)
+        } else {
+            p.links_for(&item.old).is_some()
+        };
+        if !rewrites_here {
             sealed(&root.join(if new { &item.new } else { &item.old }), j, item)?;
         }
     }
@@ -459,8 +488,15 @@ fn drive_one(
         (&new_path, &old_path)
     };
     let links = p.links_for(&i.old);
+    let back = p.back_links.get(&i.old);
     if !new && let Some(links) = links {
         links.apply(&old_path, &i.old, forward, cut)?;
+    }
+    if new
+        && !forward
+        && let Some(back) = back
+    {
+        back.apply_back(&new_path, &i.old, cut)?;
     }
     if new != forward {
         sealed(src, j, i)?;
@@ -480,6 +516,9 @@ fn drive_one(
             links.apply(dst, &i.old, false, cut)?;
         }
         links.verify(dst, &i.old, forward)?;
+    }
+    if !forward && let Some(back) = back {
+        back.verify_back(dst, &i.old)?;
     }
     reconcile_alias(root, &i.new, None)?;
     reconcile_alias(
@@ -505,6 +544,10 @@ pub(super) fn verify(root: &Path, j: &Journal, forward: bool) -> Result<(), Stri
         if let Some(links) = p.links_for(&i.old) {
             sealed(&path, j, i)?;
             links.verify(&path, &i.old, forward)?;
+        }
+        if let Some(back) = p.back_links.get(&i.old) {
+            sealed(&path, j, i)?;
+            back.verify_back(&path, &i.old)?;
         }
     }
     let live = private_stores::Plan::read(root, forward, &j.secret)?;
@@ -897,6 +940,61 @@ mod tests {
             fs::read_link(home.join(".harness/cli")).unwrap(),
             Path::new(spelled)
         );
+    }
+
+    /// core-loop-m2's probe on #11470: after the switch, a runtime spells a
+    /// new link with the renamed root. The return carries it back relative,
+    /// also when cut anywhere in that rewrite or the rename after it.
+    #[test]
+    fn a_link_written_after_the_switch_with_the_renamed_root_returns_relative() {
+        use std::os::unix::fs::symlink;
+        for (store, renamed) in [
+            ("lampos-tasks", "pai-tasks"),
+            ("lampos-hermes", "pai-hermes"),
+        ] {
+            for point in [
+                "link-created",
+                "link-before-rename",
+                "link-after-rename",
+                "link-synced",
+                "before-rename",
+                "moved",
+            ] {
+                let (_tmp, root) = image();
+                let base = root.join(BASE);
+                fs::create_dir_all(base.join(store).join("h/.local/cli")).unwrap();
+                fs::write(base.join(store).join("h/.local/cli/run"), b"cli").unwrap();
+                prepare(&root, 17, 0).unwrap();
+                pin_graph(&root, 17, "graph".into()).unwrap();
+                commit(&root, 17).unwrap();
+                fs::create_dir_all(base.join(renamed).join("h/.harness")).unwrap();
+                symlink(
+                    format!("/var/lib/{renamed}/h/.local/cli"),
+                    base.join(renamed).join("h/.harness/cli"),
+                )
+                .unwrap();
+                reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+                let j = Journal::load(&root, 17).unwrap();
+                assert_eq!(plan(&j).unwrap().back_links.len(), 1, "{store}");
+                let mut seen = false;
+                let cut = undo(&root, j, Some(|| Ok(())), &mut |p| {
+                    if p == point && !seen {
+                        seen = true;
+                        Err("cut".into())
+                    } else {
+                        Ok(())
+                    }
+                });
+                assert_eq!(cut.unwrap_err(), "cut", "{store} {point}");
+                withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+                let link = base.join(store).join("h/.harness/cli");
+                assert_eq!(
+                    fs::read_link(&link).unwrap(),
+                    Path::new("../../h/.local/cli")
+                );
+                assert_eq!(fs::read(link.join("run")).unwrap(), b"cli");
+            }
+        }
     }
 
     #[test]

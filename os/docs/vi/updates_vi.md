@@ -1058,7 +1058,13 @@ nằm trong thư mục Hermes cũ và trỏ vào đó, cùng với mỗi thư m�
 có liên kết như vậy (trường `engine_links` của nhật ký, chỉ ghi khi có).
 Liên kết tuyệt đối trỏ tới nơi khác vẫn chặn việc di chuyển. Đổi chúng thành
 liên kết tương đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
-dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Khi thử lại, kiểm tra
+dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Sau khi chuyển đổi,
+chương trình của engine có thể ghi liên kết mới bằng thư mục đã đổi tên
+(`/var/lib/pai-tasks/…`). Khi chuyển về, nhật ký ghi chúng vào `back_links`,
+đổi chúng thành liên kết tương đối ở thư mục đã đổi tên trước khi chuyển thư
+mục về, và giữ chúng ở dạng tương đối, vì thư mục đã đổi tên không còn sau
+khi chuyển về. Mỗi tên chỉ được trỏ vào thư mục của chính nó: kho gốc không
+trỏ vào đường dẫn đã đổi tên, và kho đã đổi tên không trỏ vào kho gốc. Khi thử lại, kiểm tra
 liên kết tạm trước khi dùng. Đối chiếu cây thư mục và dữ liệu từng người
 với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chương trình cũ
 đọc, kiểm tra ở chế độ chỉ đọc định dạng bộ nhớ, danh sách khuôn mặt và
