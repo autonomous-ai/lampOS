@@ -26,6 +26,8 @@ Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, 
 | Biến chỉ đường dẫn socket điều khiển của tập lệnh | `LAMP_CONTROL_SOCKET` | `PAI_CONTROL_SOCKET` |
 | Công cụ để tác nhân AI điều khiển ánh sáng | `lamp_light` | `robot_light` |
 
+Khi chuyển đổi, trình cập nhật đặt quyền cho tệp và thư mục mới ngay cả khi chạy với `umask 077`. Thư mục mới chứa cấu hình bổ sung của systemd và kỹ năng đi kèm dùng quyền `0755`, còn tệp công khai trong đó dùng `0644`. Thư mục tạm riêng dùng `0700` và tệp tạm riêng dùng `0600`. Các thư mục cấu hình bổ sung của systemd có sẵn giữ nguyên quyền.
+
 Trong lúc chuyển đổi, khi cả hai phiên bản đã dừng, trình cập nhật đổi đường dẫn đến tệp thông tin xác thực và tệp chỉ dẫn trong `provider.json` và `second.json` của Voice. Trình cập nhật cũng đổi đường dẫn đến danh mục biểu cảm và sơ đồ chân điều khiển trong `robot.toml`. Kế hoạch đặt lại vẫn dùng cờ cập nhật tự động chung ở vị trí cũ. Chú thích trong tệp môi trường của Store được giữ nguyên. Trình cập nhật không mở các tệp mà đường dẫn trỏ tới. Khi quay lại, trình cập nhật đổi ngược đường dẫn trong cấu hình hiện tại trước khi kiểm kê lại, giữ nguyên các chỉnh sửa sau lần chuyển đổi. Nếu đĩa đầy trước bước này, khi cô lập dữ liệu gặp lỗi, trình cập nhật giải phóng vùng dự phòng và thử đổi lại đường dẫn trong lúc các dịch vụ ghi dữ liệu vẫn dừng. Trình cập nhật vẫn kiểm tra dấu xác thực ban đầu trước khi mở lại các dịch vụ cũ.
 
 Với các biến môi trường đã đổi tên, giá trị của biến `PAI_` được ưu tiên ngay cả khi để trống. Chương trình chỉ đọc biến `LAMP_` khi chưa đặt biến mới.

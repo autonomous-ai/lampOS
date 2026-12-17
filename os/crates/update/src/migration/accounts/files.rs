@@ -101,18 +101,19 @@ impl Locked {
             return Err(BAD.into());
         }
         // POSIX record lock on the same inode as lckpwdf. Never block a round.
-        let lock = File::from(
-            unix::open(
-                dir.join(".pwd.lock"),
-                OFlags::RDWR
-                    | OFlags::CREATE
-                    | OFlags::NOFOLLOW
-                    | OFlags::NONBLOCK
-                    | OFlags::CLOEXEC,
-                Mode::RUSR | Mode::WUSR,
-            )
-            .map_err(|_| BAD)?,
-        );
+        let path = dir.join(".pwd.lock");
+        let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let mode = Mode::RUSR | Mode::WUSR;
+        let lock = match unix::open(&path, flags | OFlags::CREATE | OFlags::EXCL, mode) {
+            Ok(fd) => {
+                unix::fchmod(&fd, mode).map_err(|_| BAD)?;
+                File::from(fd)
+            }
+            Err(rustix::io::Errno::EXIST) => {
+                File::from(unix::open(&path, flags, Mode::empty()).map_err(|_| BAD)?)
+            }
+            Err(_) => return Err(BAD.into()),
+        };
         trusted(&lock, owner).map_err(|_| BAD)?;
         unix::fcntl_lock(&lock, FlockOperation::NonBlockingLockExclusive)
             .map_err(|_| "local account databases busy")?;

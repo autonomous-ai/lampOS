@@ -3,6 +3,7 @@
 //! passes the same inventory, person and reminder checks as a forward copy.
 use super::*;
 use crate::private_stores::{Plan, candidates, present, valid_pair};
+#[cfg(test)]
 use std::os::unix::fs::PermissionsExt;
 
 const BAD: &str = "reverse migration evidence changed";
@@ -295,9 +296,7 @@ pub(in crate::migration) fn run(
     if j.phase == Phase::CopyBack {
         // Only disposable partial copies can exist in this phase.
         clear(&back)?;
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&back)
+        records::create_folder(&back, 0o700)
             .and_then(|()| records::sync_parent(&back))
             .map_err(|_| BAD)?;
         for (n, item) in j.items.iter_mut().enumerate() {
@@ -309,10 +308,7 @@ pub(in crate::migration) fn run(
         for (n, (name, identity)) in j.legacy_parents.iter_mut().enumerate() {
             let slot = back.join(format!("parent-{n}"));
             let mode = parent_mode(name)?;
-            fs::DirBuilder::new()
-                .mode(mode)
-                .create(&slot)
-                .and_then(|()| fs::set_permissions(&slot, fs::Permissions::from_mode(mode)))
+            records::create_folder(&slot, mode)
                 .and_then(|()| records::sync_folder(&slot))
                 .map_err(|_| BAD)?;
             *identity = id(&slot)?.ok_or(BAD)?;

@@ -469,6 +469,57 @@ pub fn unix_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
+/// Set the final mode on a newly created directory, independent of the
+/// launcher's umask. An existing directory is never ours to chmod.
+pub(crate) fn create_folder(path: &Path, mode: u32) -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, open};
+    fs::DirBuilder::new().mode(0o700).create(path)?;
+    let dir = File::from(open(
+        path,
+        OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    dir.set_permissions(fs::Permissions::from_mode(mode))?;
+    dir.sync_all()
+}
+
+/// Like create_dir_all, with the requested mode on every new component.
+pub(crate) fn create_folders(path: &Path, mode: u32) -> io::Result<()> {
+    let mut missing = Vec::new();
+    for part in path.ancestors() {
+        if part.as_os_str().is_empty() || part.is_dir() {
+            break;
+        }
+        missing.push(part);
+    }
+    for part in missing.into_iter().rev() {
+        match create_folder(part, mode) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && part.is_dir() => (),
+            result => result?,
+        }
+    }
+    Ok(())
+}
+
+// A shared lock or log may already exist. Set permissions only on the
+// exclusively created descriptor, never on an existing inode.
+fn private_file(path: &Path, append: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .append(append)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    match options.create_new(true).open(path) {
+        Ok(file) => {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            Ok(file)
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => options.create_new(false).open(path),
+        Err(e) => Err(e),
+    }
+}
+
 /// Writes `bytes` to `path` whole: beside, synced, renamed, folder synced.
 pub fn write_whole(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let name = path
@@ -553,21 +604,13 @@ impl Records {
     }
 
     fn make(&self) -> io::Result<()> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(self.folder.join("previous"))
+        create_folders(&self.folder.join("previous"), 0o700)
     }
 
     /// One lamp-update at a time: a second is told, and does nothing.
     pub fn lock(&self) -> io::Result<Lock> {
         self.make()?;
-        let file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(self.folder.join("lock"))?;
+        let file = private_file(&self.folder.join("lock"), false)?;
         rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).map_err(
             |_| io::Error::new(io::ErrorKind::WouldBlock, "another lamp-update is at work"),
         )?;
@@ -896,12 +939,7 @@ impl Records {
         // after it must start on a line of its own, or both would be lost to
         // one broken line (#6266).
         let cut = ends_cut(&path);
-        if let Ok(mut file) = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(&path)
-        {
+        if let Ok(mut file) = private_file(&path, true) {
             let _ = if cut {
                 writeln!(file, "\n{entry}")
             } else {

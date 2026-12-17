@@ -236,12 +236,14 @@ fn present(parent: &File, name: &str) -> io::Result<bool> {
 }
 
 fn output(dir: &File, name: &str) -> io::Result<File> {
-    Ok(File::from(at::openat(
+    let file = File::from(at::openat(
         dir,
         name,
         OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::RUSR | Mode::WUSR,
-    )?))
+    )?);
+    file.set_permissions(Permissions::from_mode(0o600))?;
+    Ok(file)
 }
 
 fn transfer(from: &File, name: &str, to: &File, target: &str) -> io::Result<()> {
@@ -418,6 +420,7 @@ fn reserve(base: &File, parts: &[Part<'_>], pending: &str, claim: &str) -> io::R
     at::mkdirat(base, pending, Mode::RWXU)?;
     base.sync_all()?;
     let work = destination(base, pending, false)?;
+    work.set_permissions(Permissions::from_mode(0o700))?;
     for part in parts {
         let parent = destination(&work, &part.name, true)?;
         let hash = part.hash.as_str();

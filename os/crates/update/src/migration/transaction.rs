@@ -7,7 +7,7 @@ use rustix::fs::{self as unix, Mode, OFlags, RenameFlags};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -406,9 +406,7 @@ fn stage_with_space(
         return Err("private stage already exists".into());
     }
     journal.save(root)?;
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&work)
+    records::create_folder(&work, 0o700)
         .and_then(|()| records::sync_folder(&root.join(BASE)))
         .map_err(|_| "cannot prepare private stage")?;
     for (index, item) in journal.items.iter_mut().enumerate() {

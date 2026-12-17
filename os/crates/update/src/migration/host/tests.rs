@@ -284,10 +284,61 @@ pub(in crate::migration) fn stock() -> (tempfile::TempDir, State, Manifest) {
 /// pre-created directories. Only systemd operations are simulated.
 #[test]
 fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
+    stock_round_trip(true);
+}
+
+#[test]
+fn stock_round_trip_under_private_mask() {
+    // umask is process-wide. Never change it in the shared test process.
+    const CHILD: &str = "PAI_TEST_PRIVATE_MIGRATION_MASK";
+    if std::env::var_os(CHILD).is_some() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let private = tmp.path().join("private");
+        std::fs::create_dir(&private).unwrap();
+        let public = private.join("skills/product");
+        crate::records::create_folders(&public, 0o755).unwrap();
+        for (dir, mode) in [
+            (private.as_path(), 0o700),
+            (public.parent().unwrap(), 0o755),
+            (&public, 0o755),
+        ] {
+            assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o777, mode);
+        }
+        for on in [true, false] {
+            stock_round_trip(on);
+        }
+        return;
+    }
+    let result = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"umask 077; exec "$@""#, "migration-test"])
+        .arg(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "migration::host::tests::stock_round_trip_under_private_mask",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let report = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && report.contains("1 passed"),
+        "{report} {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn stock_round_trip(on: bool) {
     use crate::migration::fence::tests::Manager;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let (tmp, mut state, build) = stock();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
+    let control = etc.join("systemd/system/pai-control.service.d");
+    assert!(!control.exists());
+    if !on {
+        fs::remove_file(etc.join("systemd/system/lamp-control.service.d/developer.conf")).unwrap();
+    }
     stock_hook(&root);
     let shared = root.join("usr/local/lib/pai");
     assert!(!shared.exists());
@@ -297,6 +348,7 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     let graph = baseline.graph(&root, build.sequence).unwrap();
     let kept = etc.join("systemd/system/lamp-voice.service.d");
     fs::create_dir(&kept).unwrap();
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o700)).unwrap();
     let before = || {
         graph
             .unit_dirs()
@@ -309,7 +361,14 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     let units = baseline.originals(&root).unwrap();
     parents.create(&root).unwrap();
     graph.prepare(&units, 0, &mut manager).unwrap();
+    let mode = |path: &Path| fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+    assert_eq!(mode(&control), 0o755);
+    assert_eq!(mode(&kept), 0o700);
+    assert_eq!(mode(&etc.join("pai/setup")), 0o755);
+    assert_eq!(mode(&root.join("var/lib/pai-setup")), 0o700);
     baseline.install(&root, &build, &mut state).unwrap();
+    assert_eq!(mode(&control.join("developer.conf")), 0o644);
+    assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
     graph.finish(true, &mut manager).unwrap();
     assert!(root.join("var/lib/pai-setup/done").is_file());
     graph

@@ -221,10 +221,7 @@ fn stage_parents(
     use std::os::unix::fs::PermissionsExt;
     let scratch = scratch(root, j.sequence);
     if id(&scratch)?.is_none() {
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&scratch)
-            .map_err(|_| BAD)?;
+        records::create_folder(&scratch, 0o700).map_err(|_| BAD)?;
     }
     let meta = fs::symlink_metadata(&scratch).map_err(|_| BAD)?;
     if !meta.is_dir()
@@ -238,10 +235,7 @@ fn stage_parents(
         let slot = scratch.join(format!("parent-{n}"));
         let mode = reverse::parent_mode(name)?;
         if id(&slot)?.is_none() {
-            fs::DirBuilder::new()
-                .mode(0o700)
-                .create(&slot)
-                .map_err(|_| BAD)?;
+            records::create_folder(&slot, 0o700).map_err(|_| BAD)?;
         }
         let m = fs::symlink_metadata(&slot).map_err(|_| BAD)?;
         if !m.is_dir()
