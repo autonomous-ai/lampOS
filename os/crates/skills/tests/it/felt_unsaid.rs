@@ -105,6 +105,37 @@ fn a_skill_whose_while_reads_what_mood_felt_hides_its_names_too() {
     assert!(skill.reads_what_stays_on_the_lamp());
 }
 
+/// A `sooner` reads its own topic: one on what Mood felt, a trigger's or a
+/// `[[while]]`'s, hides the skill's names as its own test would.
+#[test]
+fn a_sooner_on_what_mood_felt_hides_the_skill_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let trigger = |sooner: &str| {
+        format!(
+            "[trigger]\nname = \"rested\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\nfor = \"10m\"\nrearm = \"ends\"\n{sooner}\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
+        )
+    };
+    let felt =
+        "sooner = { topic = \"mood/state\", field = \"felt.until_us\", above = 0, for = \"5m\" }";
+    let energy =
+        "sooner = { topic = \"mood/state\", field = \"energy\", above = 0.8, for = \"5m\" }";
+    let skill = skill_of(&dir.path().join("a"), &trigger(felt));
+    assert!(skill.triggers[0].reads_what_stays_on_the_lamp());
+    assert!(skill.reads_what_stays_on_the_lamp());
+    let skill = skill_of(&dir.path().join("b"), &trigger(energy));
+    assert!(!skill.reads_what_stays_on_the_lamp());
+    let condition = |field: &str| {
+        format!(
+            "[trigger]\nname = \"low\"\ntopic = \"mood/state\"\nfield = \"energy\"\nbelow = 0.3\n\n[[while]]\ntopic = \"voice/state\"\nfield = \"quiet_s\"\nabove = 60\nsooner = {{ topic = \"mood/state\", field = \"{field}\", above = 0, above_to = 30 }}\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = {{ dim = 1 }}\n"
+        )
+    };
+    let skill = skill_of(&dir.path().join("c"), &condition("felt.until_us"));
+    assert!(!skill.triggers[0].reads_what_stays_on_the_lamp());
+    assert!(skill.reads_what_stays_on_the_lamp());
+    let skill = skill_of(&dir.path().join("d"), &condition("warmth"));
+    assert!(!skill.reads_what_stays_on_the_lamp());
+}
+
 #[test]
 fn a_daily_watch_on_what_mood_felt_says_no_why_when_reset() {
     let dir = tempfile::tempdir().unwrap();

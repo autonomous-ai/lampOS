@@ -10734,9 +10734,10 @@ A once-a-day trigger whose watch is reset after it had begun holding says once
 `<trigger> watch reset after N s: <why>`, where why is `stopped holding: <topic> <field> no longer <value>`
 (or `<field> no longer rising` for a rise), `went silent: nothing held it on <topic> for N s, past its N s`,
 `left its window HH:MM–HH:MM` or `no trusted local moment`. A watch that never held says nothing.
-A skill that reads what stays on the lamp, in a trigger or a `[[while]]`
-(`Skill::reads_what_stays_on_the_lamp`: `mood/state`'s `felt`, as the feelings skill's
-`glad`, `lively` and `low` do), says its triggers `trigger` in these lines, as one with no
+A skill that reads what stays on the lamp, in a trigger or a `[[while]]`, either's
+`sooner` included (`Skill::reads_what_stays_on_the_lamp`: a topic of
+`pai_msgs::STAYS_ON_THE_LAMP` such as `ears/body`, or `mood/state`'s `felt`, as the
+feelings skill's `glad`, `lively` and `low` do; today no other skill does), says its triggers `trigger` in these lines, as one with no
 name, says `(held by a condition)` for what held one back, and `what it reads stays on
 the lamp` for a watch reset's why: `skills/events` leaves the lamp through the developer
 kit's bridge, and `low chance dropped` would tell a laptop the lamp felt low (#1671).
@@ -10747,8 +10748,13 @@ the journal and `robot/did`; its moves are sent to the body under `unnamed`
 `skill:unnamed`. The same skill's run no trigger held (its owner's by voice, a tool's)
 is said as ever. Its name on `skills/events`, a breath's period on `light/request` and
 the timing of a run are still told (`privacy-switch.md`). Tests:
-`crates/skills/tests/it/felt_unsaid.rs`, and `crates/skills/src/main.rs`'s
-`a_feelings_run_hides_what_it_did_and_a_voice_run_does_not`.
+`crates/skills/tests/it/felt_unsaid.rs`, and in `crates/skills/src/main.rs`, each
+through `start` with the body's socket read back:
+`each_feelings_run_a_trigger_held_hides_its_move_and_light` (glad-lift, perk and
+low-droop as their recorded cases make them), `a_hidden_run_whose_move_is_refused_names_no_clip`
+(the move refused without `body`), `a_feelings_move_asked_by_voice_is_named_as_ever` and
+`a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever` (head pat's
+wiggle, loaded beside feelings).
 A due chance any other gate drops or holds back, for every trigger kind,
 says one journal line naming the gate (#2602; on lamp-52e6 two Welcome
 back runs were lost with nothing said): `pai-skills: <skill> not run:

@@ -79,7 +79,8 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   `pai_msgs::leaving_the_lamp`); schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
-  an object is still sent as it is). Each channel also says `lamp_kind`, an
+  an object is still sent as it is, but on a topic with a field that stays on
+  the lamp, where it goes as `{}`). Each channel also says `lamp_kind`, an
   extra field a Foxglove client ignores: `latest` or `event` as the topic's bus
   declaration says, `unknown` when it is undeclared, so a client never replays
   an old event to a new listener (the library's HOLD on #9427). A channel id
