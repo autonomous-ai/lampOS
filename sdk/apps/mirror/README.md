@@ -203,7 +203,7 @@ npm run build
   sage cabinets, white tiles and morning sun through a garden window.
 - **Bedside table · Night** (`bedside-table`): a nightstand beside an upholstered bed, moonlight through
   a curtained window, and the robot's ring as the warmest light in the room.
-- **Living room · Evening** (`living-room`): a side table at the end of a leather sofa, popcorn on the
+- **Living room · Evening** (`living-room`): a side table at the end of a low sofa, popcorn on the
   coffee table, dusk through the window and the TV's flickering glow.
 
 Open one directly with `?room=open-office`, `?room=meeting-room`, `?room=kitchen-counter`, `?room=bedside-table` or `?room=living-room`.
@@ -223,7 +223,7 @@ plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.co
 [stool](https://polyhaven.com/a/bar_chair_round_01), [clay pot](https://polyhaven.com/a/planter_pot_clay),
 [nightstand](https://polyhaven.com/a/ClassicNightstand_01), [alarm clock](https://polyhaven.com/a/alarm_clock_01),
 [throw pillows](https://polyhaven.com/a/throw_pillows_01), photo frames ([01](https://polyhaven.com/a/standing_picture_frame_01), [02](https://polyhaven.com/a/standing_picture_frame_02)),
-[side table](https://polyhaven.com/a/side_table_01), [sofa](https://polyhaven.com/a/sofa_03), [coffee table](https://polyhaven.com/a/modern_coffee_table_02),
+[side table](https://polyhaven.com/a/side_table_01), [sofa](https://polyhaven.com/a/sofa_02), [coffee table](https://polyhaven.com/a/modern_coffee_table_02),
 [bowl](https://polyhaven.com/a/wooden_bowl_02) and [lounge chair](https://polyhaven.com/a/mid_century_lounge_chair).
 The desks, monitors, keyboards, mugs, table, island, hob, pan, fridge, bed, curtains, TV, floor lamp, windows and lights are built in code.
 Surfaces use the CC0 [white oak](https://polyhaven.com/a/white_oak_veneer), [wool carpet](https://polyhaven.com/a/poly_wool_herringbone),
