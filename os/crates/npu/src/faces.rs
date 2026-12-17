@@ -1691,7 +1691,9 @@ impl Faces {
                 let (palm, hand) = self.hands.as_ref().ok_or_else(|| {
                     Refused::new(
                         "bad_request",
-                        format!("{op}: not served here (no --faces-palm-model)"),
+                        format!(
+                            "{op}: not served here (faces by path without --faces-palm-model and --faces-hand-model)"
+                        ),
                         None,
                     )
                 })?;

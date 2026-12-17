@@ -147,7 +147,7 @@ export declare const topics: {
   readonly humans_gestures: Topic<"humans/gestures", HumanGesture>;
   /** A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. */
   readonly humans_hands_tracked: Topic<"humans/hands/tracked", HandTrack>;
-  /** Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true */
+  /** Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. */
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;

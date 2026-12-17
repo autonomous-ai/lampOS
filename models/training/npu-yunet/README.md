@@ -374,5 +374,6 @@ the float models (`compare_hands.py`) runs on the Mac, in the vision evals.
 On 100 held-out inputs each, on Vivante's simulator of the `.nb`: the palm
 detector found all 83 palms the float model found, none extra, box IoU
 0.9979 mean; the hand landmarks were 0.114 px mean and 0.472 p95 (of 224)
-from float's, the fingers' rules the same on 100 of 100. Not yet measured
-on a lamp when recorded.
+from float's, the fingers' rules the same on 100 of 100 (`check_report.md`,
+attached to the pre-release `lampos-rows-10791`). Not yet measured on a lamp
+when recorded.

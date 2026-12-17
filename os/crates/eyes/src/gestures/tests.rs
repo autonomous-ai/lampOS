@@ -64,6 +64,25 @@ fn a_raised_hand_held_five_looks_is_said_once_and_again_after_it_is_let_go() {
 }
 
 #[test]
+fn a_look_that_misses_the_hand_between_looks_without_it_does_not_re_arm_it() {
+    // Reviewer 4's sequence on #10791: raised x5, closed x2, missed x1,
+    // closed x1, raised x5. The closed looks are not three in a row, so
+    // the hand that stayed up is said once in all.
+    let mut gestures = Gestures::default();
+    let closed = [hand(0.62, 0.35, None)];
+    let mut said = looks(&mut gestures, 0, 5, &[raised()]);
+    said.extend(looks(&mut gestures, 5 * LOOK, 2, &closed));
+    said.extend(gestures.look(7 * LOOK, &[], Some(face()), ASPECT));
+    said.extend(looks(&mut gestures, 8 * LOOK, 1, &closed));
+    said.extend(looks(&mut gestures, 9 * LOOK, 5, &[raised()]));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].at_us, 4 * LOOK);
+    // Three closed looks in a row after it do re-arm it.
+    assert!(looks(&mut gestures, 14 * LOOK, 3, &closed).is_empty());
+    assert_eq!(looks(&mut gestures, 17 * LOOK, 5, &[raised()]).len(), 1);
+}
+
+#[test]
 fn fewer_looks_or_looks_with_a_gap_say_nothing() {
     let mut gestures = Gestures::default();
     assert!(looks(&mut gestures, 0, 4, &[raised()]).is_empty());
