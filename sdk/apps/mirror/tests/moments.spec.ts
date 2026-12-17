@@ -1,85 +1,144 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('the morning player follows the simulator and sends only explicit commands', async ({ page }) => {
+type Fake = {
+  stage: (next: object) => void;
+  release: (result?: object) => void;
+  calls: unknown[];
+  clips: unknown[];
+  subscriptions: () => number;
+  remove: () => void;
+};
+declare global { interface Window { fake: Fake } }
+
+const scene = 'home-office-morning';
+const goals = [
+  { say: 'Show red', group: 'Turn red when the build breaks', hint: 'Publish light/request with red when work/build says failed.', topic: 'light/drawn' },
+  { say: 'React', group: 'Turn red when the build breaks', topic: 'body/gesture' },
+  { say: 'Restore the light', at: 45, same: ['light/drawn', 'light/state'] },
+];
+
+// Stand in for the simulator's three sim topics and its sim/play service.
+async function fake(page: Page) {
   await page.goto('/');
-  const player = page.locator('#moments');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
-  await expect(player).toBeHidden();
-  const result = await page.evaluate(async () => {
+  await expect(page.locator('#moments')).toBeHidden();
+  await page.evaluate(({ scene, goals }) => {
     const link = window.mirror!.link;
     const messages = new Map<string, (data: unknown) => void>();
     const calls: unknown[] = [];
+    const clips: unknown[] = [];
     const subscribe = link.subscribe.bind(link);
     link.subscribe = (topic, read) => {
       if (!topic.startsWith('sim/')) return subscribe(topic, read);
       messages.set(topic, data => read(data, 1, 1n));
       return () => messages.delete(topic);
     };
-    let release!: () => void;
+    let release: (result?: object) => void = () => {};
     link.call = async (service, request) => {
       calls.push([service, request]);
-      await new Promise<void>(resolve => { release = resolve; });
+      return new Promise(resolve => { release = resolve as typeof release; });
     };
+    window.addEventListener('mirror:clip', event => {
+      clips.push((event as CustomEvent).detail);
+      event.preventDefault();
+    });
     link.services.set(-1, { id: -1, type: 'json', name: 'sim/play' });
     link.onServices();
-    const scene = 'home-office-morning';
     messages.get('sim/scene')!({ name: scene, moments: [
-      { name: 'rubber-duck', title: 'Rubber duck' }, { name: 'focus-timer', title: 'Focus timer' },
-      { name: 'build-light', title: 'Build light' }, { name: 'other', title: 'Other' },
+      { name: 'build-light', title: 'Build light', lasts: 45, example: 'build-light', goals,
+        story: 'Your tests fail, then pass. Teach your robot to react.',
+        starter: ['import pai', 'pai.listen("work/build")'] },
+      { name: 'plain', title: 'Plain', lasts: 10, goals: [{ say: 'Wave', topic: 'body/gesture' }] },
     ] });
-    const stage = { scene, moment: null as string | null, run: 0, speed: 1, playing: false, paused: false,
-      elapsed_s: 0, duration_s: 46, goals: [{ say: 'Stay quiet', status: 'pending' }] };
-    const send = () => messages.get('sim/stage')!({ ...stage });
-    send();
-    const root = document.querySelector('#moments')!;
-    const pill = root.querySelector('button')!;
-    const controls = root.querySelector('fieldset')!;
-    const [choice, speed] = controls.querySelectorAll('select');
-    const [play, restart, fold] = controls.querySelectorAll('button');
-    const change = (select: HTMLSelectElement, value: string) => {
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
+    const stage = { scene, moment: null, run: 0, step: 0, speed: 1, playing: false, paused: false,
+      elapsed_s: 0, duration_s: 0, caption: '', goals: [] };
+    const send = (next: object) => messages.get('sim/stage')!(Object.assign(stage, next) && { ...stage });
+    send({});
+    window.fake = {
+      stage: send, calls, clips,
+      release: result => release(result),
+      subscriptions: () => messages.size,
+      remove: () => { link.services.delete(-1); link.onServices(); },
     };
-    async function reply(next: Partial<typeof stage>) {
-      Object.assign(stage, next);
-      send();
-      release();
-      await Promise.resolve();
-      await Promise.resolve();
-    }
-    pill.click();
-    const options = [...choice.options].map(o => o.text);
-    change(speed, '2');
-    change(choice, 'focus-timer');
-    const busy = controls.disabled;
-    await reply({ moment: 'focus-timer', run: 1, playing: true, speed: 2 });
-    play.click();
-    await reply({ paused: true, elapsed_s: 18, goals: [{ say: 'Stay quiet', status: 'met' }] });
-    const paused = [play.title, root.querySelector('span')!.textContent, root.querySelector('li')!.textContent];
-    play.click();
-    await reply({ paused: false });
-    restart.click();
-    await reply({ run: 2, elapsed_s: 0 });
-    fold.click();
-    send();
-    const folded = controls.hidden;
-    pill.click();
-    change(choice, '');
-    await reply({ run: 3, moment: null, playing: false });
-    const stopped = controls.hidden;
-    Object.assign(stage, { run: 4, moment: 'rubber-duck', playing: true });
-    send();
-    const external = choice.value;
-    link.services.delete(-1);
-    link.onServices();
-    return { options, calls, busy, paused, folded, stopped, external, subscriptions: messages.size };
-  });
-  expect(result).toEqual({
-    options: ['None: just the room', 'Focus timer', 'Build light', 'Rubber duck'],
-    calls: [{ moment: 'focus-timer', speed: 2 }, { pause: true }, { pause: false },
-      { moment: 'focus-timer', speed: 2 }, { stop: true }].map(request => ['sim/play', request]),
-    busy: true, paused: ['Resume', '0:18 / 0:46', '✓ Stay quiet'], folded: true, stopped: true,
-    external: 'rubber-duck', subscriptions: 0,
-  });
+  }, { scene, goals });
+}
+
+const pending = goals.map(goal => ({ say: goal.say, status: 'pending' }));
+
+test('a first-timer reads the card, watches the example, tries a program and sees one hint per miss', async ({ page }) => {
+  await fake(page);
+  const player = page.locator('#moments');
+  const card = player.locator('.card');
+  await player.getByRole('button', { name: /Moments/ }).click();
+  await expect(player.getByLabel('Moment', { exact: true }).locator('option'))
+    .toHaveText(['None: just the room', 'Build light', 'Plain']);
+
+  // Choosing a moment opens its card and starts nothing.
+  await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
+  await expect(card.locator('h2')).toHaveText('Build light');
+  await expect(card.locator('.story')).toHaveText('Your tests fail, then pass. Teach your robot to react.');
+  await expect(card.locator('.goals li')).toHaveText(['Turn red when the build breaks', 'Restore the light']);
+  await expect(card.locator('.actions button')).toHaveText(['▶ Watch the example', '▶ Try my program', '</> Starter code']);
+  await card.getByRole('button', { name: 'Starter code' }).click();
+  await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
+  expect(await page.evaluate(() => window.fake.calls)).toEqual([]);
+
+  // Watch the example: the story as a caption, the checklist ticks, and a miss is not red mid-play.
+  await card.getByRole('button', { name: 'Watch the example' }).click();
+  await page.evaluate(g => {
+    window.fake.stage({ moment: 'build-light', run: 1, playing: true, duration_s: 45, goals: g });
+    window.fake.release({ run: 1 });
+  }, pending);
+  await expect(card).toBeHidden();
+  await expect(player.locator('.caption')).toHaveText('Example · Your tests fail, then pass. Teach your robot to react.');
+  await page.evaluate(() => window.fake.stage({ step: 4, elapsed_s: 10, caption: 'The build failed: 3 tests' }));
+  await expect(player.locator('.caption')).toHaveText('Example · The build failed: 3 tests');
+  await page.evaluate(() => window.fake.stage({ step: 5, caption: 'screen' }));
+  await page.evaluate(() => window.fake.stage({ step: 6, caption: 'You types' }));
+  await expect(player.locator('.caption')).toHaveText('Example · You type');
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 13, goals: [
+    { say: 'Show red', status: 'met' }, { say: 'React', status: 'missed' }, { say: 'Restore the light', status: 'pending' }] }));
+  await expect(player.locator('.live li')).toHaveText(['○ Turn red when the build breaks', '○ Restore the light']);
+  await expect(player.locator('.live [data-status=missed]')).toHaveCount(0);
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+    { say: 'Show red', status: 'met' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  await expect(card.locator('.lead')).toHaveText('The example: 2 of 2 ✓ Nice!');
+  await expect(card.locator('.actions button').first()).toHaveText('▶ Try my program');
+
+  // Try my program, then a result with one hint per miss, Try again and Clip.
+  await card.getByRole('button', { name: 'Try my program' }).click();
+  await page.evaluate(g => {
+    window.fake.stage({ run: 2, playing: true, elapsed_s: 0, step: 0, caption: '', goals: g });
+    window.fake.release({ run: 2 });
+  }, pending);
+  await expect(player.locator('.caption')).toHaveText('Your tests fail, then pass. Teach your robot to react.');
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+    { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  await expect(card.locator('.lead')).toHaveText('1 of 2 ✓');
+  await expect(card.locator('.goals li').first()).toHaveText(
+    '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
+  await expect(card.locator('.goals small')).toHaveCount(1);
+  await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="clip">Clip</button>'); });
+  await page.evaluate(() => window.fake.stage({}));
+  await card.getByRole('button', { name: '🎬 Clip' }).click();
+  expect(await page.evaluate(() => window.fake.clips)).toMatchObject([{ moment: 'build-light', title: 'Build light', score: '1/2' }]);
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await page.evaluate(() => window.fake.release({ run: 3 }));
+
+  // None stops the room and folds to the pill. A run started elsewhere opens its moment here.
+  await player.getByLabel('Moment', { exact: true }).selectOption('');
+  await page.evaluate(() => window.fake.release());
+  await expect(player.getByRole('button', { name: /Moments/ })).toBeVisible();
+  await page.evaluate(() => window.fake.stage({ run: 4, moment: 'plain', playing: true, duration_s: 10, goals: [{ say: 'Wave', status: 'pending' }] }));
+  await expect(player.getByLabel('Moment', { exact: true })).toHaveValue('plain');
+  await expect(player.locator('.live li')).toHaveText(['○ Wave']);
+  expect(await page.evaluate(() => window.fake.calls)).toEqual([
+    { moment: 'build-light', speed: 1, example: true },
+    { moment: 'build-light', speed: 1 },
+    { moment: 'build-light', speed: 1 },
+    { stop: true },
+  ].map(request => ['sim/play', request]));
+  await page.evaluate(() => window.fake.remove());
   await expect(player).toBeHidden();
+  expect(await page.evaluate(() => window.fake.subscriptions())).toBe(0);
 });
