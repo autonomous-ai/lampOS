@@ -275,6 +275,35 @@ class Stages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 s.load_bundle(path)
 
+    def test_verify_sees_legacy_settings_outside_the_store_list(self):
+        pins = "etc/lampOS/controls/controls-pins.json"
+
+        def written_fresh(c):
+            for k in ("parent", "ordinary", "returned"):
+                c[k]["entries"][pins] = entry("lamp's own pins")
+            for k in ("first", "second"):
+                c[k]["entries"]["etc/pai/controls/controls-pins.json"] = entry("build default")
+
+        def dropped(c):
+            for k in ("parent", "ordinary", "returned"):
+                c[k]["entries"][pins] = entry("lamp's own pins")
+
+        def carried(c):
+            written_fresh(c)
+            for k in ("first", "second"):
+                c[k]["entries"]["etc/pai/controls/controls-pins.json"] = entry("lamp's own pins")
+        result, rows = self.run_compare(written_fresh)
+        self.assertEqual(result["blockers"], ["verify"])
+        self.assertEqual(result["verify"]["outside_stores"], {"changed": 1})
+        self.assertIn(["verify-outside", "changed", None, pins], rows)
+        result, _ = self.run_compare(dropped)
+        self.assertEqual(result["verify"]["outside_stores"], {"not_carried": 1})
+        result, _ = self.run_compare(carried)
+        self.assertTrue(result["ok"], json.dumps(result, indent=1))
+        self.assertEqual(result["verify"]["outside_stores"], {"carried": 1})
+        self.assertIsNone(s.outside_target("var/lib/lampos-update/state.json"))
+        self.assertIsNone(s.outside_target("etc/lampOS/person/name"))  # a store: checked above
+
     def test_store_names_map_longest_first(self):
         self.assertEqual(s.renamed("etc/lampOS/setup/voice"), "etc/pai/setup/voice")
         self.assertEqual(s.renamed("var/lib/lampos-hermes.old/x"), "var/lib/pai-hermes.old/x")

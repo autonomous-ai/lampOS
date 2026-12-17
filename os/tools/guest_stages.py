@@ -70,6 +70,22 @@ def renamed(name):
     return None
 
 
+# Every other legacy settings or state path, which the store list does not
+# name: the migration must still carry it, or say why not (#11258 Controls).
+OUTSIDE = (("etc/lampOS/", "etc/pai/"), ("var/lib/lampOS/", "var/lib/pai/"),
+           ("var/lib/lampos-", "var/lib/pai-"))
+NEVER_MOVED = ("var/lib/lampos-update",)
+
+
+def outside_target(name):
+    if renamed(name) is not None or any(g.under(name, n) for n in NEVER_MOVED):
+        return None
+    for old, new in OUTSIDE:
+        if name.startswith(old):
+            return new + name[len(old):]
+    return None
+
+
 def in_new_store(name):
     return any(g.under(name, new) for _, new in PAIRS)
 
@@ -240,12 +256,33 @@ def verify(parent, ordinary, first, bundle, private):
             out["changed" if reason is None else "explained"] += 1
             why[reason or "unexplained"] += 1
             private.append(["verify", "changed", reason, name])
+    outside = Counter()
+    for name, entry in sorted(parent["entries"].items()):
+        target = outside_target(name)
+        if target is None or checked_elsewhere(name):
+            continue
+        there = first["entries"].get(target)
+        if there is not None and same(entry, there):
+            outside["carried"] += 1
+        elif name in every_boot:
+            outside["changes_on_ordinary_boot"] += 1
+        elif there is None:
+            outside["not_carried"] += 1
+            private.append(["verify-outside", "not_carried", None, name])
+        elif stat.S_ISDIR(entry["mode"]) and same(dict(entry, content=None),
+                                                  dict(there, content=None)):
+            outside["carried"] += 1
+        else:
+            reason = why_changed(name, entry, there, parent, first, bundle, every_boot)
+            outside["changed" if reason is None else "explained"] += 1
+            private.append(["verify-outside", "changed", reason, name])
     other, index = tables_beyond_index(parent, first)
     mute = mute_kept(parent["mute"]["legacy"], first["mute"]["renamed"])
     return dict(counts=dict(sorted(out.items())), explained=dict(sorted(why.items())),
+                outside_stores=dict(sorted(outside.items())),
                 memory=dict(index_tables=index, other=other),
                 mute=mute, clear=not out["missing"] and not out["changed"] and not other
-                and mute["clear"])
+                and mute["clear"] and not outside["not_carried"] and not outside["changed"])
 
 
 def returned_checks(parent, ordinary, back, updater, seq, private):
