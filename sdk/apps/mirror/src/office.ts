@@ -176,6 +176,7 @@ export class Office implements StageView {
   private motes = dust();
   private plume = steam();
   private drift = true;
+  afterDraw?: (canvas:HTMLCanvasElement) => void;
   private eye = new T.Vector3();
   private motion = matchMedia('(prefers-reduced-motion: reduce)');
   private lighting?: T.DataTexture;
@@ -189,19 +190,21 @@ export class Office implements StageView {
   readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private level: Quality;
   private fixed: boolean;
+  private software: boolean;
   private budget = new FrameBudget();
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     const info = gl?.getExtension('WEBGL_debug_renderer_info');
     const software = info && /swiftshader|llvmpipe|software rasterizer/i.test(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    this.software = !!software;
     const forced = new URLSearchParams(location.search).get('quality');
     this.fixed = forced === 'low' || forced === 'medium' || forced === 'high';
     this.hdr = !!gl?.getExtension('EXT_color_buffer_float') && forced !== 'low' && (!software || this.fixed);
     this.level = this.hdr ? forced === 'medium' ? 'medium' : 'high' : 'low';
   }
 
-  get pixelRatio() { return this.level === 'high' ? 2 : this.level === 'medium' ? 1.5 : 1; }
+  get pixelRatio() { return this.level === 'high' ? 2 : this.level === 'medium' ? 1.5 : this.software ? .64 : 1; }
 
   furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture) {
     this.scene = scene;
@@ -300,6 +303,7 @@ export class Office implements StageView {
     this.eye.copy(camera.position);
     if (this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
     renderer.render(scene, camera);
+    this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;

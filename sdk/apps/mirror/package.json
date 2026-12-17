@@ -15,6 +15,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "mp4-muxer": "5.2.2",
     "three": "0.187.0"
   },
   "devDependencies": {

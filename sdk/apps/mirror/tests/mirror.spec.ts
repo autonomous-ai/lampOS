@@ -189,6 +189,16 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
   await page.getByRole('button', { name: 'Read aloud' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-spoken', /.+/, { timeout: 20000 });
   await expect(words).toHaveText(/.+/);
+  for (const width of [1440,1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('#sim-speech').evaluate(box => {
+      const bounds = box.getBoundingClientRect();
+      const button = box.querySelector('button')!.getBoundingClientRect();
+      const line = box.querySelector('p')!.getBoundingClientRect();
+      return button.top >= bounds.top && button.bottom <= bounds.bottom &&
+        button.right <= bounds.right && line.top + 18 <= bounds.bottom;
+    })).toBe(true);
+  }
 });
 
 test('the morning room fills the window between floating tools on one connection', async ({ page }) => {

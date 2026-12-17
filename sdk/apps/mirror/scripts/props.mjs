@@ -12,7 +12,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const room = new Document();
 const scene = room.createScene('Morning');
 const sizes = {
-  wooden_table_02: 512, classic_laptop: 384, mug: 128, potted_plant_04: 256,
+  wooden_table_02: 384, classic_laptop: 320, mug: 128, potted_plant_04: 256,
   dining_chair_02: 128, hanging_picture_frame_02: 256, binder_notebook: 192, book_encyclopedia_set_01: 192,
 };
 for (const [name, size] of Object.entries(sizes)) {

@@ -13,6 +13,7 @@ import './style.css';
 import { mountPanels } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
+import { makeReplay, type Devices } from './replay.ts';
 import { profile } from './profile.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
@@ -115,6 +116,7 @@ link.onState = (state) => {
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
+  replay.restart();
   syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
@@ -246,28 +248,27 @@ window.setInterval(() => {
 }, 200);
 // The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
 // bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
-const cameraToggle = $<HTMLButtonElement>('#camera-toggle');
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
 const remembered = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
-let wantsCamera = remembered('mirror.camera') !== 'closed';
+const devices: Devices = {
+  camera: remembered('mirror.camera') !== 'closed',
+  mic: remembered('mirror.mic') !== 'closed',
+  speaker: remembered('mirror.speaker') !== 'closed',
+};
 const setCamera = (open: boolean) => {
-  cameraToggle.setAttribute('aria-pressed', String(open));
-  cameraToggle.textContent = open ? 'Close' : 'Open';
   cameraFrame.hidden = !open;
   if (open && !stopCamera) stopCamera = link.subscribe('camera/jpeg', takePicture);
   else if (!open && stopCamera) {
     stopCamera();
     stopCamera = null;
     newestPicture = '';
+    camera.removeAttribute('src');
+    cameraEmpty.hidden = false;
+    arrived = 0;
   }
   showCamera();
 };
-cameraToggle.addEventListener('click', () => {
-  wantsCamera = !wantsCamera;
-  try { window.localStorage.setItem('mirror.camera', wantsCamera ? 'open' : 'closed'); } catch { /* session only */ }
-  setCamera(wantsCamera);
-});
 camera.addEventListener('load', () => {
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
@@ -509,7 +510,7 @@ function syncPanels() {
   const simulated = !simSpeech.hidden;
   $('#fold-sim').hidden = !simulated;
   showRoom(open && simulated && !folded('sim') && !folded('sound'));
-  setCamera(open && !folded('camera') && wantsCamera);
+  setCamera(devices.camera && ((open && !folded('camera')) || replay.active()));
   const sound = open && !folded('sound');
   if (!sound) {
     listening.stop();
@@ -533,6 +534,31 @@ function setPanels(open: boolean) {
   $('#panel-menu').hidePopover();
   $('#menu').focus({ preventScroll: true });
 }
+const replay = makeReplay(link, devices, camera, syncPanels);
+if (lamp) lamp.office.afterDraw = replay.frame;
+function showDevices() {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-device]')) {
+    const key = button.dataset.device as keyof Devices;
+    const enabled = devices[key];
+    button.setAttribute('aria-pressed', String(enabled));
+    const title = key === 'camera' ? 'Camera' : key === 'mic' ? 'Mic' : 'Speaker';
+    button.title = title + (enabled ? ' on' : ' off') + ' in Mirror and replay';
+    if (!button.querySelector('svg')) button.textContent = key === 'camera' ? (enabled ? 'On' : 'Off') : title + (enabled ? ' on' : ' muted');
+    button.onclick = () => {
+      devices[key] = !devices[key];
+      try { localStorage.setItem('mirror.' + key, devices[key] ? 'open' : 'closed'); } catch { /* session only */ }
+      if (!simSpeech.hidden) {
+        const relay = document.querySelector<HTMLButtonElement>('#sim-media [data-media=' + key + ']');
+        if (relay && (relay.getAttribute('aria-pressed') === 'true') !== devices[key]) relay.click();
+      }
+      if (!devices[key] && key !== 'camera') listening.stop();
+      showDevices();
+      replay.restart();
+      syncPanels();
+    };
+  }
+}
+showDevices();
 mountPanels(syncPanels);
 $('#fold-sim').addEventListener('toggle', syncPanels);
 inspect.onclick = () => setPanels(panels.hidden);
