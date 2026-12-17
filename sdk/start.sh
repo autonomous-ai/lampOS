@@ -74,7 +74,8 @@ def strong(text):
     return bold + text + plain
 
 
-if not shutil.which("pai", path=path):
+visible = shutil.which("pai", path=path)
+if not visible or not os.path.samefile(visible, pai):
     home = os.path.expanduser("~")
     entry = shlex.quote(folder)
     if folder.startswith(home + "/"):

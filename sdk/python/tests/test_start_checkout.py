@@ -183,3 +183,25 @@ def test_address_fallback_and_terminal_controls_are_never_printed(run):
 def test_discovery_failure_does_not_claim_an_empty_network(run, extra):
     out, _ = run(str(START), **extra)
     assert out == DONE + "✗ Could not list robots.\n  Try: pai robots\n\n" + SIM
+
+
+@pytest.mark.parametrize("same", [False, True])
+def test_hint_only_when_the_first_pai_is_a_different_executable(run, tmp_path, same):
+    installed = tmp_path / ".local/bin/pai"
+    previous = tmp_path / "venv/bin/pai"
+    previous.parent.mkdir(parents=True)
+    if same:
+        previous.symlink_to(installed)
+    else:
+        previous.write_text("#!/bin/sh\nexit 99\n")
+        previous.chmod(0o755)
+    path = f"{previous.parent}:{tmp_path / 'bin'}:/usr/bin:/bin"
+    out, _ = run(str(START), folder=".local/bin", PATH=path)
+    if same:
+        assert out == DONE + NEXT
+    else:
+        hint = out.removeprefix(DONE + "In this terminal, run ").removesuffix("\n\n" + NEXT)
+        assert hint == "export PATH=~/.local/bin:$PATH"
+        located = subprocess.check_output(["sh", "-ec", hint + "\ncommand -v pai"],
+                                          env=dict(HOME=str(tmp_path), PATH=path), text=True)
+        assert located.strip() == str(installed)
