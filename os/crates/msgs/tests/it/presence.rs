@@ -8,6 +8,7 @@ use std::time::Duration;
 fn presence_is_two_numbers_and_ignores_fields_added_later() {
     let away = RoomPresence {
         someone: false,
+        someone_now: None,
         nobody_s: 312,
         by: None,
     };
@@ -29,6 +30,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
     // Nobody since the eyes began looking a moment ago.
     RoomPresence {
         someone: false,
+        someone_now: None,
         nobody_s: 0,
         by: None,
     }
@@ -36,6 +38,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
     .unwrap();
     RoomPresence {
         someone: true,
+        someone_now: None,
         nobody_s: 0,
         by: None,
     }
@@ -43,6 +46,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
     .unwrap();
     let both = RoomPresence {
         someone: true,
+        someone_now: None,
         nobody_s: 4,
         by: None,
     };
@@ -51,6 +55,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
     // never while nobody is there.
     let face = RoomPresence {
         someone: true,
+        someone_now: None,
         nobody_s: 0,
         by: Some(SeenBy::Face),
     };
@@ -68,10 +73,48 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
     );
     let nobody_by = RoomPresence {
         someone: false,
+        someone_now: None,
         nobody_s: 9,
         by: Some(SeenBy::Face),
     };
     assert!(nobody_by.check().is_err());
+}
+
+#[test]
+fn someone_now_is_said_beside_someone_and_never_without_it() {
+    // Seen now: both, the newer field after the older ones.
+    let now = RoomPresence {
+        someone: true,
+        someone_now: Some(true),
+        nobody_s: 0,
+        by: Some(SeenBy::Face),
+    };
+    let text = serde_json::to_string(&now).unwrap();
+    assert_eq!(
+        text,
+        r#"{"someone":true,"someone_now":true,"nobody_s":0,"by":"face"}"#
+    );
+    assert_eq!(serde_json::from_str::<RoomPresence>(&text).unwrap(), now);
+    now.check().unwrap();
+    // A glance away: someone held, not seen now.
+    RoomPresence {
+        someone_now: Some(false),
+        ..now
+    }
+    .check()
+    .unwrap();
+    // An older eyes' message has none, and reads as not said.
+    let older: RoomPresence = serde_json::from_str(r#"{"someone":true,"nobody_s":0}"#).unwrap();
+    assert_eq!(older.someone_now, None);
+    // Seen now but nobody held is no reading the eyes make.
+    let wrong = RoomPresence {
+        someone: false,
+        someone_now: Some(true),
+        nobody_s: 3,
+        by: None,
+    };
+    assert!(wrong.check().unwrap_err().0.contains("someone_now"));
+    const { assert!(RoomPresence::NOW_WITHIN_S < RoomPresence::SOMEONE_WITHIN_S) };
 }
 
 #[test]

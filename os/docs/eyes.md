@@ -3646,11 +3646,18 @@ and of the crops offered while it reads only the newest is read
 With `PAI_PRESENCE=on` beside `PAI_BUS=on`, the eyes also say on
 `room/presence` (`pai_msgs::RoomPresence`) whether anyone is at the lamp:
 `someone` while a face was seen or a voice heard within 20 s, else
-`nobody_s`, how long nobody has been there. Once a second while they look
-and at once when `someone` changes, each good for 3 s
+`nobody_s`, how long nobody has been there; and `someone_now`, the same
+within 5 s only, the exact reading the presence goal is measured on
+(`someone` holds it so that what readers do on a leaving stays calm,
+presence.md, "Two readings"). Once a second while they look and at once
+when `someone` or `someone_now` changes, each good for 3 s
 (`crates/eyes/src/away.rs`, said from `bus_out.rs`'s turn of the loop, so
-`main.rs` is unchanged). A face is any face of a look as published on
-`humans/faces/tracked`; a voice is any line on `voice/heard`, which the eyes
+`main.rs` is unchanged). A face is a face of a look as published on
+`humans/faces/tracked` that the detector is at least 0.70 sure of or that
+is at least 0.10 of the picture tall by its own height, before the
+picture's edge cuts it (`away::face_counts`): a far face it is
+unsure of, as the empty desk's evenings found them, is nobody; a voice is
+any line on `voice/heard`, which the eyes
 subscribe to as `eyes_presence`, timed by when the voice heard it. With no
 look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also
