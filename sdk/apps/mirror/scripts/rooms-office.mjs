@@ -20,28 +20,29 @@ mkdirSync(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
-// Each prop: texture size, how much geometry to keep, and which parts of a set to keep.
+// Each prop: texture size, how much geometry to keep (and how far it may move: background props more),
+// and which parts of a set to keep.
 const PROPS = {
   modern_arm_chair_01: { size: 256, ratio: 0.5 },
-  potted_plant_02: { size: 256, ratio: 0.3 },
+  potted_plant_02: { size: 256, ratio: 0.15, error: 0.02 },
   potted_plant_04: { size: 192, ratio: 0.5 },
-  potted_plant_01: { size: 256, ratio: 0.15 },
+  potted_plant_01: { size: 256, ratio: 0.08, error: 0.02 },
   pachira_aquatica_01: { size: 256, ratio: 0.35, keep: /_a$/ },
   office_notepads: { size: 192, ratio: 1, keep: /(yellow_pad|sticky_stack|a4_stack)$/ },
   binder_notebook: { size: 192, ratio: 0.3, keep: /closed$/ },
   steel_frame_shelves_03: { size: 256, ratio: 0.6 },
   wall_clock: { size: 192, ratio: 0.6, drop: /_glass$/ },
-  CoffeeCart_01: { size: 256, ratio: 0.35 },
-  book_encyclopedia_set_01: { size: 192, ratio: 0.2, keep: /book0[1-4]$/ },
-  modern_wooden_cabinet: { size: 256, ratio: 0.4 },
+  CoffeeCart_01: { size: 256, ratio: 0.2, error: 0.02 },
+  book_encyclopedia_set_01: { size: 192, ratio: 0.12, error: 0.01, keep: /book0[1-4]$/ },
+  modern_wooden_cabinet: { size: 256, ratio: 0.2, error: 0.01 },
   wooden_cutting_board: { size: 256, ratio: 0.6 },
   yellow_onion: { size: 128, ratio: 0.3 },
   vintage_electric_kettle: { size: 256, ratio: 0.4, drop: /_glass$/ },
   wooden_spoon: { size: 128, ratio: 0.3 },
-  strawberry_chocolate_cake: { size: 256, ratio: 0.3 },
+  strawberry_chocolate_cake: { size: 256, ratio: 0.18, error: 0.01 },
   wine_bottles_01: { size: 192, ratio: 0.4, keep: /(bordeaux|burgundy)$/ },
   wicker_basket_02: { size: 192, ratio: 0.3 },
-  bar_chair_round_01: { size: 256, ratio: 0.5 },
+  bar_chair_round_01: { size: 256, ratio: 0.3, error: 0.01 },
   planter_pot_clay: { size: 128, ratio: 0.6 },
   ClassicNightstand_01: { size: 512, ratio: 1 },
   alarm_clock_01: { size: 192, ratio: 0.4, drop: /_Glass$/ },
@@ -49,7 +50,7 @@ const PROPS = {
   standing_picture_frame_01: { size: 256, ratio: 1, drop: /_glass$/ },
   side_table_01: { size: 512, ratio: 1 },
   sofa_03: { size: 512, ratio: 0.8 },
-  modern_coffee_table_02: { size: 384, ratio: 0.5 },
+  modern_coffee_table_02: { size: 384, ratio: 0.25, error: 0.01 },
   standing_picture_frame_02: { size: 192, ratio: 1, drop: /_glass$/ },
   wooden_bowl_02: { size: 128, ratio: 0.6 },
   mid_century_lounge_chair: { size: 384, ratio: 1 },
@@ -85,7 +86,7 @@ for (const [room, names] of Object.entries(ROOMS)) {
     for (const mat of root.listMaterials()) {
       mat.setOcclusionTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.7);
     }
-    await doc.transform(prune(), weld(), ...(spec.ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: spec.ratio, error: 0.004 })] : []));
+    await doc.transform(prune(), weld(), ...(spec.ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: spec.ratio, error: spec.error ?? 0.004 })] : []));
     for (const texture of root.listTextures()) {
       const normal = root.listMaterials().some(m => m.getNormalTexture() === texture);
       const px = normal ? Math.min(spec.size, 128) : spec.size;
