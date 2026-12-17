@@ -131,6 +131,9 @@ Both use one MuJoCo archive. Each archive has a matching `.sha256` file.
 If main moved, an upload was partial or a digest failed, keep the draft
 private and reconcile the target and existing assets before retrying.
 The workflow never overwrites assets. The release owner publishes manually.
+After publishing, the release owner moves the sim README's `--from` pin
+(the command in `os/crates/sim/README.md` and `os/docs/develop.md`) to the
+new bundle.
 
 After publication, use fresh signed-out accounts on both platforms. Run the
 hackathon page verbatim, including the unpinned command below.

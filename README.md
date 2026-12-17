@@ -1,3 +1,21 @@
+<p align="center">
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="900"></a>
+</p>
+
+### 🔥 The #1 Lamp Hackathon is ON · Dec 18 → Jan 3
+
+Your desk lamp, but it **sees, hears, talks and moves**. Teach it a new trick. Theme: **Lamp at Work** 💡
+Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 · 👉 **[Grab your spot](https://www.autonomous.ai/lamp-hackathon)**
+
+> [!TIP]
+> **No lamp? No problem 🧪** [Install the CLI](#1-set-up), then start a virtual one: `pai sim --background`, and `pai mirror` to watch it. For the full virtual lamp that hears and talks, follow [this link](https://www.autonomous.ai/api-keys/lamp-hackathon) to issue an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
+>
+> ```sh
+> PAI_RELAY_KEY=paste-your-key-here
+> ```
+
+---
+
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 AI agents have a mind but no body. Robots have a body but no mind.
@@ -34,7 +52,13 @@ On macOS or Linux, install the CLI:
 curl -LsSf https://autonomous.ai/pai | sh
 ```
 
-No robot? Use the simulator:
+Connect to yours (its name is on the label):
+
+```sh
+pai use lamp-xxxx
+```
+
+No robot? Start a virtual one:
 
 ```sh
 pai sim --background
@@ -42,12 +66,6 @@ pai mirror               # watch it in your browser
 ```
 
 Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot.
-
-```sh
-pai robots                     # find it
-export ROBOT=lamp-1a2b.local
-pai doctor                     # check the connection
-```
 
 ## Write your first program
 
