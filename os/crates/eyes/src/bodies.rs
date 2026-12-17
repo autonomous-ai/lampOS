@@ -14,12 +14,14 @@
 //!   [`from_picture`]), at most one each period ([`Bodies::EVERY`], 100 ms),
 //!   so at the look's own rate (2 to 4 a second): no frame is decoded for it.
 //!   Fitted into MoveNet's 192 by 192 on a thread of its own with room for
-//!   one picture (the look copies it, about a megabyte of floats): one the
-//!   thread has no room for is dropped, never waited for. After a refusal
-//!   nothing is offered for as long as pai-npu asks (`retry_ms`); after a
-//!   failure with no wait said, 1 s doubled with each such failure in a row
-//!   ([`back_off`]): with no model source, no NPU or no pai-npu, about one
-//!   ask each 512 s. A frame decoded for it alone would cost its whole
+//!   one picture (the look copies it, about a megabyte of floats, only when
+//!   that room is free): one the thread has no room for is dropped before
+//!   it is copied, never waited for. After a refusal nothing is offered for
+//!   as long as pai-npu asks (`retry_ms`); after a failure with no wait
+//!   said, 1 s doubled with each such failure in a row ([`back_off`]): with
+//!   no model source, no NPU or no pai-npu, about one ask each 512 s. A
+//!   picture already waiting when a run fails is let go unrun until that
+//!   wait ends ([`waits`]). A frame decoded for it alone would cost its whole
 //!   entropy decode ([`input`], `examples/body_cost.rs`): about 1.6 ms of the
 //!   Mac's CPU at 74 KB, more for larger frames, so ten a second would be
 //!   over the eyes' 3% budget on the lamp.
@@ -264,7 +266,9 @@ struct Shared {
     /// wait ([`back_off`]).
     not_before_us: AtomicU64,
     /// A job waits for the thread (the channel's one slot is taken): the
-    /// next look's picture is not copied, as it would be dropped.
+    /// next look's picture is not copied, as it would be dropped. Set by the
+    /// look (Acquire), cleared by the thread as it takes the job (Release),
+    /// so a slot read free is free.
     busy: AtomicBool,
 }
 
@@ -347,7 +351,7 @@ impl Worker {
         self.offered_us = Some(at_us);
         // The picture (about 1 MB) is copied only for an empty slot. Set
         // before the send, so the thread's taking it clears it after.
-        if self.shared.busy.swap(true, Ordering::Relaxed) {
+        if self.shared.busy.swap(true, Ordering::Acquire) {
             return false;
         }
         match self.jobs.try_send(Job {
@@ -356,7 +360,14 @@ impl Worker {
             at_us,
         }) {
             Ok(()) => true,
-            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
+            // A slot full with the flag read free: cleared again, so the
+            // next look is tried rather than none ever copied again.
+            Err(TrySendError::Full(_)) => {
+                self.shared.busy.store(false, Ordering::Release);
+                false
+            }
+            // The thread is gone: the flag stays set and nothing is copied.
+            Err(TrySendError::Disconnected(_)) => false,
         }
     }
 }
@@ -371,26 +382,29 @@ pub fn waits(at_us: u64, last_us: Option<u64>, not_before_us: u64) -> bool {
 
 /// The thread: each frame made MoveNet's input, asked of pai-npu and said;
 /// a sure body and any wait after a failure told to the looks (`shared`).
+/// Each job taken frees the slot for the next look (`busy`).
 fn run(
     socket: &std::path::Path,
     mut out: pai_bus::Publisher,
     jobs: mpsc::Receiver<Job>,
     shared: &Shared,
 ) {
-    let (mut runs, mut said_n, mut bodies_seen, mut sure_n) = (0u32, 0u32, 0u32, 0u32);
+    let (mut runs, mut said_n, mut bodies_seen, mut sure_n, mut let_go) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
     let mut failed: BTreeMap<String, u32> = BTreeMap::new();
     let mut in_a_row = 0u32;
     let mut worked = Duration::ZERO;
     let mut since = Instant::now();
     let mut last_us = None;
     for job in jobs {
-        shared.busy.store(false, Ordering::Relaxed);
+        shared.busy.store(false, Ordering::Release);
         // Offered before a run failed, it waits out that run's back-off too.
         if waits(
             job.at_us,
             last_us,
             shared.not_before_us.load(Ordering::Relaxed),
         ) {
+            let_go += 1;
             continue;
         }
         last_us = Some(job.at_us);
@@ -445,12 +459,12 @@ fn run(
                     .join(", ")
             };
             eprintln!(
-                "pai-eyes: {}, last minute: {runs} runs, {said_n} said ({bodies_seen} with a body, {sure_n} sure), {failures}, {:.2} ms fitting a run",
+                "pai-eyes: {}, last minute: {runs} runs, {said_n} said ({bodies_seen} with a body, {sure_n} sure), {failures}, {let_go} let go in a back-off, {:.2} ms fitting a run",
                 Bodies::TOPIC,
                 worked.as_secs_f64() * 1e3 / f64::from(runs.max(1))
             );
-            (runs, said_n, bodies_seen, sure_n, worked, since) =
-                (0, 0, 0, 0, Duration::ZERO, Instant::now());
+            (runs, said_n, bodies_seen, sure_n, let_go, worked, since) =
+                (0, 0, 0, 0, 0, Duration::ZERO, Instant::now());
             failed.clear();
         }
     }
@@ -688,10 +702,13 @@ mod tests {
         assert!(!waits(10 * s, None, 11 * s), "the first run");
     }
 
-    /// The reviewer's case on #10739: two looks offered during a slow first
-    /// load. The one that waited in the slot while that run failed (a
-    /// timeout, 1 s's back-off) is let go unrun; the next past the wait is
-    /// asked. And while a job waits, the next look's picture is not copied.
+    /// The reviewer's case on #10739, through the looks' own
+    /// [`Worker::offer`]: two looks offered during a slow first load. The one
+    /// that waited in the slot while that run failed (a timeout, 1 s's
+    /// back-off) is let go unrun; the next past the wait is asked. While a
+    /// job waits, the next look's picture is not copied; and each job the
+    /// thread takes frees the slot (`busy`), or no look after the first
+    /// would ever run.
     #[test]
     fn a_look_offered_during_a_slow_first_load_is_not_asked_before_its_wait() {
         use std::io::{BufRead, BufReader, Read, Write};
@@ -737,22 +754,42 @@ mod tests {
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
         let (told, asked) = (shared.clone(), socket.clone());
         let thread = std::thread::spawn(move || run(&asked, out, taken, &told));
+        let mut worker = Worker {
+            jobs,
+            offered_us: None,
+            someone_us: None,
+            shared: shared.clone(),
+        };
         let picture = Picture {
             planes: vec![90.0; 3 * PICTURE_WIDTH * PICTURE_HEIGHT],
             filled: (320, 240),
         };
-        let s = 1_000_000u64;
-        let job = |at_us| Job {
-            picture: picture.clone(),
-            stamp: 1.0,
-            at_us,
+        // Whether the thread took the job in the slot (the flag cleared)
+        // within 5 s.
+        let freed = || {
+            let began = Instant::now();
+            while shared.busy.load(Ordering::Acquire) {
+                if began.elapsed() > Duration::from_secs(5) {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            true
         };
-        // The first load, then a look 100 ms on, which waits in the slot.
-        jobs.send(job(10 * s)).unwrap();
-        jobs.send(job(10 * s + 100_000)).unwrap();
-        // A look past the failure's wait (11 s): sent once the slot is free.
-        jobs.send(job(12 * s)).unwrap();
-        drop(jobs);
+        let s = 1_000_000u64;
+        // The first load, taken by the thread, which frees the slot.
+        assert!(worker.offer(true, 10 * s, 1.0, &picture));
+        assert!(freed(), "the thread took the first look");
+        // A look 100 ms on, copied into the free slot: it waits there while
+        // the first load runs (300 ms). The next, a period on, finds it
+        // waiting and is not copied.
+        assert!(worker.offer(true, 10 * s + 100_000, 1.0, &picture));
+        assert!(!worker.offer(true, 10 * s + 200_000, 1.0, &picture));
+        // The load fails (1 s's back-off, to 11 s); the waiting look is
+        // taken and let go, and a look past the wait is copied and asked.
+        assert!(freed(), "the thread took the waiting look");
+        assert!(worker.offer(true, 12 * s, 1.0, &picture));
+        drop(worker);
         thread.join().unwrap();
         assert_eq!(asks.load(Ordering::SeqCst), 2, "the first load and 12 s");
         assert_eq!(
@@ -767,6 +804,7 @@ mod tests {
     #[test]
     fn a_look_is_not_copied_while_a_job_waits_for_the_thread() {
         let (jobs, taken) = mpsc::sync_channel::<Job>(1);
+        let behind = jobs.clone();
         let mut worker = Worker {
             jobs,
             offered_us: None,
@@ -783,10 +821,28 @@ mod tests {
         // A period on, the first job still waiting: dropped, not copied.
         assert!(!worker.offer(true, 11 * s, 1.0, &picture));
         assert_eq!(worker.offered_us, Some(11 * s));
-        // The thread takes the job and clears the flag: the next is offered.
+        // The thread takes the job and clears the flag, as `run` does (its
+        // own clearing proven on the thread itself, above): the next is
+        // offered.
         assert_eq!(taken.recv().unwrap().at_us, 10 * s);
-        worker.shared.busy.store(false, Ordering::Relaxed);
+        worker.shared.busy.store(false, Ordering::Release);
         assert!(worker.offer(true, 12 * s, 1.0, &picture));
+        // A slot found full with the flag free (never so in the eyes): the
+        // flag is cleared again, so the look after the slot empties is
+        // copied, never none again.
+        assert_eq!(taken.recv().unwrap().at_us, 12 * s);
+        worker.shared.busy.store(false, Ordering::Release);
+        behind
+            .try_send(Job {
+                picture: picture.clone(),
+                stamp: 1.0,
+                at_us: 0,
+            })
+            .unwrap();
+        assert!(!worker.offer(true, 13 * s, 1.0, &picture));
+        assert!(!worker.shared.busy.load(Ordering::Acquire));
+        assert_eq!(taken.recv().unwrap().at_us, 0);
+        assert!(worker.offer(true, 14 * s, 1.0, &picture));
     }
 
     #[test]
