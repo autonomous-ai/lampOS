@@ -167,6 +167,16 @@ const showModelFailed = (why: string) => {
 };
 try {
   lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
+  if (asked.get('people') === 'lineup') {
+    // Every look side by side in front of the desk, each doing something different.
+    const office = lamp.office;
+    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
+    void Promise.all(lineup.map(([look, action], i) => office.addPerson({
+      at: { x: [-1.45, -.9, -.32, .62, 1.12, 1.62][i], y: -.73, z: [.25, .48, .6, .6, .4, .2][i] }, facing: -.15 + .1 * (i - 2.5), look, action,
+    }))).then(() => { $<HTMLCanvasElement>('#stage').dataset.person = 'lineup'; })
+      .catch(error => console.warn('Could not load the people', error));
+    lamp.stage.shot('wide');
+  }
   if (asked.has('person')) {
     const action = asked.get('person') || 'type';
     const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'].includes(action);
@@ -251,7 +261,7 @@ link.subscribe('sim/stage', message => {
   const { people, scene } = (message ?? {}) as { people?: unknown; scene?: unknown };
   const place = typeof scene === 'string' ? scene : '';
   const office = lamp?.office;
-  if (!office || simSpeech.hidden || asked.has('person') || !Array.isArray(people)) return;
+  if (!office || simSpeech.hidden || asked.has('person') || asked.has('people') || !Array.isArray(people)) return;
   if (stagePeople) { stagePeople.show(people, place); return; }
   if (!people.length) return;
   stageLoading ??= import('./stagepeople.ts').then(({ StagePeople }) => {

@@ -55,12 +55,17 @@ example `[0.25, 0.72, 190, 0.78]` for a bar stool. A place whose floor isn't
 73 cm below the work surface sets `"floor"` in its `place` (the kitchen's is
 -0.9).
 
+People come in six looks: `owner`, `ana`, `ben`, `kim`, `elder` and `young`.
+Add `"appearance": "elder"` to a person to choose one. Without it, `you` is the
+owner and the others get a look picked from their id. A person's `"colour"`
+sets their top. Open `/?people=lineup` to see all six.
+
 ## 4. For room builders
 
 In a room built on Mirror's office, add people anywhere:
 
 ```ts
-const friend = await office.addPerson({ at: { x: 1, y: -0.73, z: 0.3 }, facing: -0.4, action: 'toast', top: '#7a4b3a' });
+const friend = await office.addPerson({ at: { x: 1, y: -0.73, z: 0.3 }, facing: -0.4, action: 'toast', look: 'ana', top: '#7a4b3a' });
 friend.play('dance');               // any move above
 friend.lookAt(robotHeadPosition);   // or null to look ahead again
 ```

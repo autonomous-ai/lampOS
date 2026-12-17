@@ -46,6 +46,11 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   const pelvis = bone('pelvis');
   const hip = pelvis.position.y;
   const hipRest = pelvis.position.clone();
+  // This body's own leg: hip to knee to ankle, and the ankle's height, measured in the bind pose (each look differs).
+  model.updateMatrixWorld(true);
+  const where = (name: string) => bone(name).getWorldPosition(new T.Vector3()).sub(model.position);
+  const leg = where('thigh_l').distanceTo(where('calf_l')) + where('calf_l').distanceTo(where('foot_l')) || .856;
+  const ankle = where('foot_l').y || .099;
   model.rotation.order = 'YXZ'; // a pitch (the plank) tips the body along its own facing
   const head = bone('head');
   const direction = new T.Vector3();
@@ -134,7 +139,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     if (walk) model.position.x += (1.5-Math.floor(cycles))*stride-stepAt('distance');
     model.rotation.y = lerp(yaw,1.5*PI,walk);
     pelvis.position.x = walk*stepAt('sway');
-    const footDrop = (side:string) => Math.sqrt(.856**2-stepAt('reach_'+side)**2)+stepAt('lift_'+side);
+    const footDrop = (side:string) => Math.sqrt(leg**2-stepAt('reach_'+side)**2)+stepAt('lift_'+side);
     pelvis.position.y = lerp(lerp(.554,hip+.023,rise),Math.min(footDrop('l'),footDrop('r')),walk);
     const pitch = .18*typing - .12*lean + .64*bend + .4*breath + .006*sin(t*2.1);
     bone('spine_01').rotation.x = pitch;
@@ -164,8 +169,8 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       const joint = (name: string) => bone(name+suffix);
       // Solve knee flexion from the clip ankle targets and this rig's leg lengths.
       const reachZ = lerp(.40*(1-rise)-.10*bend,stepAt('reach'+suffix),walk);
-      const drop = pelvis.position.y-lerp(.099,stepAt('lift'+suffix),walk);
-      const flex = Math.acos(clamp(Math.hypot(drop,reachZ)/.856,0,1));
+      const drop = pelvis.position.y-lerp(ankle,stepAt('lift'+suffix),walk);
+      const flex = Math.acos(clamp(Math.hypot(drop,reachZ)/leg,0,1));
       const thigh = -Math.atan2(reachZ,drop)-flex;
       joint('thigh').rotation.x = thigh+.08*walk;
       joint('calf').rotation.x = 2*flex-.11*walk;
@@ -255,7 +260,7 @@ export function dress(model: T.Object3D) {
     if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4') });
     else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
     else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5'),
-      color: base ? tint(SAGE, base) : old.color });
+      color: base ? tint(model.userData.topColor ?? SAGE, base) : old.color });
     else if (/pants|trousers|jeans|skirt/.test(name)) Object.assign(material, { roughness: .86, sheen: .4, sheenRoughness: .7, sheenColor: new T.Color('#8a8780') });
     else if (/shoes|boots/.test(name)) material.roughness = .6;
     else if (card && !/eyelash|eyebrow/.test(name)) Object.assign(material, { roughness: .5, sheen: .5, sheenRoughness: .35, sheenColor: new T.Color('#8a6a55') });
@@ -268,16 +273,24 @@ export function dress(model: T.Object3D) {
 // Wait for the actual room props before moving anything. A failed model load
 // leaves the ordinary morning scene intact.
 // One download and decode per page; every person after the first is a skeleton clone sharing its meshes and textures.
-let source: Promise<{ model: T.Group; animations: T.AnimationClip[] }> | undefined;
-function loadSource(renderer: T.WebGLRenderer) {
-  source ??= (async () => {
-    const ktx = new KTX2Loader().detectSupport(renderer);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
-    const { scene: model, animations } = await loader.loadAsync('person.glb').finally(() => ktx.dispose());
-    dress(model);
-    return { model, animations };
-  })();
-  source.catch(() => { source = undefined; });
+/** The people's looks (scripts/person.mjs LOOKS): the owner at the desk, then the others, each its own GLB. */
+export const looks = ['owner', 'ana', 'ben', 'kim', 'elder', 'young'] as const;
+export type Look = typeof looks[number];
+const sources = new Map<Look, Promise<{ model: T.Group; animations: T.AnimationClip[] }>>();
+function loadSource(renderer: T.WebGLRenderer, look: Look = 'owner') {
+  let source = sources.get(look);
+  if (!source) {
+    source = (async () => {
+      const ktx = new KTX2Loader().detectSupport(renderer);
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
+      const url = look === 'owner' ? 'person.glb' : `people/${look}.glb`;
+      const { scene: model, animations } = await loader.loadAsync(url).finally(() => ktx.dispose());
+      dress(model);
+      return { model, animations };
+    })();
+    sources.set(look, source);
+    source.catch(() => sources.delete(look));
+  }
   return source;
 }
 
@@ -292,12 +305,14 @@ export type PersonOptions = {
   action?: Action;
   /** Another top colour for a second or third person: the knit stays, the dye changes. */
   top?: T.ColorRepresentation;
+  /** Who they look like: 'owner' (the default), 'ana', 'ben', 'kim', 'elder' or 'young'. */
+  look?: Look;
 };
 
 /** A person anywhere in any room: `play(action)`, `lookAt(point)`, and call `update(seconds)` each frame (or let
     Office.addPerson do it). Seated actions sit at `at` as on a chair of ordinary height. */
 export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, options: PersonOptions) {
-  const { model: original, animations } = await loadSource(renderer);
+  const { model: original, animations } = await loadSource(renderer, looks.includes(options.look!) ? options.look : 'owner');
   const model = clone(original) as T.Group;
   model.userData = { ...original.userData };
   if (options.top !== undefined) {
@@ -314,7 +329,10 @@ export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, optio
   const ahead = new T.Vector3(Math.sin(spot.rotation.y), 1.2, Math.cos(spot.rotation.y)).add(options.at);
   scene.add(model);
   const person = place(model, spot, options.robot ?? ahead, animations);
-  person.play(options.action ?? 'stand');
+  // Wave, talk and look keep the posture they find: someone added with one of them stands for it.
+  const first = options.action ?? 'stand';
+  if (['wave', 'talk', 'look'].includes(first)) person.play('stand');
+  person.play(first);
   person.update(0);
   return Object.assign(person, { model, dispose: (): void => { model.removeFromParent(); } });
 }

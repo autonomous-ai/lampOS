@@ -109,7 +109,17 @@ nearest chair, stool or seat within a metre is pulled under them. An optional
 fourth spot number gives the seat height above the floor. Without it, a
 stool or bar seat counts as 0.78 m and anything else as 0.45 m.
 
-For any room, `await office.addPerson({ at, facing, action, robot, top })` adds
+There are six looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
+`elder` (about 70, grey hair and glasses) and `young` (about 19), each in
+`public/people/<look>.glb` (0.7 to 0.9 MB). Each look loads only when someone wears it.
+They differ in age, ancestry, skin, hair, face and clothes, all CC0 pieces.
+`scripts/person.mjs` builds them from the LOOKS table, with clips
+retargeted to each body. The leg IK measures each body's own legs. A scene
+person may name a look with `"appearance"`. Otherwise `you` is the owner and
+everyone else keeps a look chosen by their id. Open `/?people=lineup`
+to see all six.
+
+For any room, `await office.addPerson({ at, facing, action, robot, top, look })` adds
 another person on the floor at `at` (metres), facing `facing` radians about +Y.
 The office advances that person each frame. `top` dyes the sweater for a second
 or third person. Every person shares one download and decode, and each

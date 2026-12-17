@@ -89,3 +89,35 @@ test('the offline decoder ships with its license', () => {
   assert.match(license, /END OF TERMS AND CONDITIONS/);
   assert.match(license, /Binomial LLC/);
 });
+
+test('every look types, stands, squats and sits on its own legs', () => {
+  for (const look of ['ana', 'ben', 'kim', 'elder', 'young']) {
+    const glb = readFileSync(`public/people/${look}.glb`);
+    assert.ok(glb.length < 1_000_000, look + ' is small');
+    const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+    const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+    const bones = nodes.map(n => {
+      const bone = new Bone();
+      bone.name = n.name;
+      if (n.translation) bone.position.fromArray(n.translation);
+      return bone;
+    });
+    nodes.forEach((n, i) => n.children?.forEach(c => bones[i].add(bones[c])));
+    const model = new Group().add(bones[0]);
+    model.userData = json.scenes[0].extras;
+    assert.equal(model.userData.look, look);
+    const chair = new Group();
+    chair.position.set(.19, -.73, .69);
+    chair.rotation.y = Math.PI + .41;
+    const person = place(model, chair, new Vector3(-.42, .24, -.1));
+    const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
+    for (const [action, frames] of [['type', 100], ['stand', 100], ['squat', 72], ['sit', 100]] as const) {
+      person.play(action);
+      for (let i = 0; i < frames; i++) person.update(1 / 60);
+      assert.ok(bones.every(b => b.quaternion.toArray().every(Number.isFinite)), `${look} ${action} is finite`);
+      for (const side of ['l', 'r']) assert.ok(at('foot_' + side).y - chair.position.y < .2, `${look} ${action}: feet down`);
+      if (action === 'type') assert.ok(Math.abs(at('index_03_r').y) < .12, `${look} reaches the keys`);
+      if (action === 'stand') assert.ok(at('head').y - chair.position.y > 1.3, `${look} stands up`);
+    }
+  }
+});

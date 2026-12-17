@@ -7,7 +7,9 @@ import * as T from 'three';
 import type { Action } from './person.ts';
 
 export type StagePerson = {
-  id: string; name?: string; colour?: string; pose?: string; speaking?: boolean; look?: string; away?: boolean;
+  id: string; name?: string; colour?: string; pose?: string; speaking?: boolean; away?: boolean;
+  /** Where they look ('lamp', 'screen'), and who they look like (a person.ts look; chosen by id when absent). */
+  look?: string; appearance?: string;
   /** x, z and facing in degrees; an optional fourth number is the seat's height above the floor in metres. */
   at: [number, number, number, number?]; move?: { from: number[]; to: number[]; t0: number; takes: number };
 };
@@ -35,6 +37,20 @@ export function actionOf(person: StagePerson, wasSeated: boolean): Action {
   const action = map[pose] ?? 'stand';
   // look and wave keep the posture they start in; a seated look stays seated.
   return action === 'look' && !wasSeated ? 'look' : action;
+}
+
+const OTHERS = ['ana', 'ben', 'kim', 'elder', 'young'] as const;
+/** Who a scene person looks like: their own `appearance` if the scene names one, the owner for 'you', otherwise a look
+    chosen by their id, the same on every run. */
+export function lookOf(person: StagePerson): import('./person.ts').Look {
+  const own = person.appearance;
+  if (own && (own === 'owner' || (OTHERS as readonly string[]).includes(own))) return own as never;
+  if (person.id === 'you') return 'owner';
+  const named = OTHERS.find(look => look === person.id.toLowerCase());
+  if (named) return named;
+  let hash = 0;
+  for (const c of person.id) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  return OTHERS[hash % OTHERS.length];
 }
 
 /** A person's heading while walking: along the move; otherwise the spot's facing. */
@@ -76,7 +92,7 @@ export class StagePeople {
       if (one.person) this.apply(one);
       else one.loading ??= this.host.addPerson({
         at: { x: data.at[0], y: this.floor, z: data.at[1] }, facing: headingOf(data), robot: ROBOT,
-        top: data.colour, action: 'stand',
+        top: data.colour, action: 'stand', look: lookOf(data),
       }).then(person => {
         if (!this.people.has(data.id)) { person.dispose(); return; }
         one.person = person;
