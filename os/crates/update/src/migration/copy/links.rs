@@ -92,6 +92,40 @@ impl Links {
     }
 }
 
+// apps::install::switch publishes <app>/current from .current.new.
+// Check the raw target against the package version grammar before statat:
+// never pass a path with a separator or follow a second link.
+fn app_version(parent: &File, link: &Path, target: &Path) -> io::Result<()> {
+    let mut parts = link.iter();
+    let app = parts.next().ok_or_else(invalid)?;
+    if !crate::private_stores::app_name(app.as_bytes())
+        || !matches!(
+            parts.next().and_then(OsStr::to_str),
+            Some("current" | ".current.new")
+        )
+        || parts.next().is_some()
+    {
+        return Err(invalid());
+    }
+    let mut version = target.as_os_str().as_bytes().split(|&b| b == b'.');
+    for _ in 0..3 {
+        let part = version.next().ok_or_else(invalid)?;
+        if !(1..=9).contains(&part.len())
+            || !part.iter().all(u8::is_ascii_digit)
+            || (part.len() > 1 && part[0] == b'0')
+        {
+            return Err(invalid());
+        }
+    }
+    if version.next().is_some()
+        || FileType::from_raw_mode(fs::statat(parent, target, AtFlags::SYMLINK_NOFOLLOW)?.st_mode)
+            != FileType::Directory
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 impl Walk {
     pub(super) fn link(
         &mut self,
@@ -110,6 +144,9 @@ impl Walk {
         let label = link_label(parent, name)?;
         let text = fs::readlinkat(parent, name, Vec::new())?;
         let path = links.confined(Path::new(OsStr::from_bytes(text.to_bytes())))?;
+        if self.apps {
+            app_version(parent, &links.path, &path)?;
+        }
         let text = path.as_os_str().as_bytes();
         let after = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
         if path.is_absolute()
@@ -306,6 +343,42 @@ mod tests {
         assert!(!root.join("copy").exists());
         assert!(Store::Withdrawn.capacity(&stage).is_err());
         assert!(Store::Engine.capacity(&stage).is_err());
+    }
+
+    #[test]
+    fn app_links_are_only_installer_pointers_to_real_sibling_versions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let code = root.join("apps");
+        let app = code.join("demo");
+        disk::create_dir_all(app.join("1.0.0")).unwrap();
+        disk::create_dir_all(app.join("01.0.0")).unwrap();
+        disk::write(app.join("2.0.0"), b"file").unwrap();
+        let policy = store("opt/lampOS/apps");
+        for (name, target) in [
+            ("current", "../demo/1.0.0"),
+            ("current", "1.0.0/"),
+            ("current", "/1.0.0"),
+            ("current", "01.0.0"),
+            ("current", "2.0.0"),
+            ("current", "3.0.0"),
+            ("other", "1.0.0"),
+            ("1.0.0/current", "1.0.0"),
+        ] {
+            symlink(target, app.join(name)).unwrap();
+            assert!(policy.capacity(&code).is_err(), "{name} -> {target}");
+            disk::remove_file(app.join(name)).unwrap();
+        }
+        for name in ["current", ".current.new"] {
+            symlink("1.0.0", app.join(name)).unwrap();
+        }
+        assert!(Store::Strict.capacity(&code).is_err());
+        let dest = root.join("copy");
+        policy.duplicate(&code, &dest).unwrap();
+        assert_eq!(
+            disk::read_link(dest.join("demo/current")).unwrap(),
+            Path::new("1.0.0")
+        );
     }
 
     #[test]

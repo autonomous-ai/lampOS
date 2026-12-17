@@ -4,6 +4,7 @@
 //!
 //! Engine and tasks links must stay inside one store. Only Hermes may
 //! share regular files, and every alias must belong to the same store.
+//! App code permits only the installer’s links to sibling version directories.
 //! Ordinary stores still require directories and singly linked regular files.
 //! Neither the paths nor the transient tree hash leave this module.
 
@@ -26,6 +27,7 @@ use links::Links;
 #[derive(Clone, Copy)]
 pub(crate) enum Store {
     Strict,
+    Apps,
     Engine,
     Hermes,
     // Only for erasure. An archived stage can predate the current journal's
@@ -35,6 +37,7 @@ pub(crate) enum Store {
 
 pub(crate) fn store(old: &str) -> Store {
     match old {
+        "opt/lampOS/apps" => Store::Apps,
         "var/lib/lampos-hermes" => Store::Hermes,
         "var/lib/lampos-tasks"
         | "var/lib/lampos-codex"
@@ -135,6 +138,7 @@ struct Tree {
 }
 
 struct Walk {
+    apps: bool,
     links: Option<Links>,
     hard: Option<links::Groups>,
     space: u64,
@@ -172,6 +176,7 @@ impl Store {
         let (parent, name) = location(path)?;
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
+            apps: matches!(self, Self::Apps),
             links: (!matches!(self, Self::Strict)).then(|| {
                 Links::new(matches!(self, Self::Hermes) && path.ends_with("var/lib/lampos-hermes"))
             }),

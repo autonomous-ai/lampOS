@@ -3844,6 +3844,7 @@ dependencies = [
  "httparse",
  "libc",
  "pai-actions",
+ "pai-apps",
  "pai-bus",
  "pai-checked-replace",
  "pai-controls",
