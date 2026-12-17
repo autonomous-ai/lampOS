@@ -74,7 +74,10 @@ Keep the earlier observer at `98680b0af6` for earlier builds such as 21702.
 Parking precedes boot-rule changes. Stopping precedes the writer fence
 and store moves. Graph follows the graph seal and precedes the account
 seal. From Moving onward, retry requires this release's retired journal
-even if the job still reports Stopping.
+even if the job still reports Stopping. A missing or older retired journal
+is allowed only for a scheduled cut on the same baseline. Forward Programs,
+Parking and Stopping must match the recorded phase. The early undo outcome
+requires Stopping.
 Each baseline has 14 forward
 and 24 undo publications crossed with five faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 48 excluded cells with no remaining

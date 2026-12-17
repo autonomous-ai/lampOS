@@ -4707,7 +4707,8 @@ not pass a leg. Preserve independent before and after checks.
 
 For each fault case, the host must verify the cut, clone identity and full
 restored inventory before rebooting the same guest for retry. Include
-`guest_retry.py` beside `guest_migration.py` on the seed. Recreate the
+`guest_retry.py`, `guest_migration.py` and `guest_cuts.py` from the same
+observer revision on the seed. Recreate the
 synthetic marker and mount the same signed build. Run
 `python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
 Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.

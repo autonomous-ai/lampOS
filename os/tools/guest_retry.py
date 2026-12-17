@@ -7,7 +7,23 @@ import re
 import subprocess
 import sys
 
+import guest_cuts as cuts
 import guest_migration as guest
+
+
+def before_moving(baseline, case, phase):
+    # A stale reversal can carry the same release and original state.
+    # Match the actual scheduled cut before allowing a missing or older journal.
+    cut = dict(cuts.cases()).get(case)
+    if cut is None or cut[0] != baseline:
+        return False
+    _, route, step, _ = cut
+    return (route, step, phase) in {
+        ("forward", "programs", "Programs"),
+        ("forward", "parking", "Parking"),
+        ("forward", "stopping", "Stopping"),
+        ("early", "outcome", "Stopping"),
+    }
 
 
 def retry(baseline, pin, case):
@@ -34,9 +50,7 @@ def retry(baseline, pin, case):
     # Stopping spans the first store moves. Only a cut before Moving can
     # legitimately lack a retired data journal from this release.
     journal = records / "rename-data.json"
-    early = reversed_job["phase"] in ("Programs", "Parking") or (
-        reversed_job["phase"] == "Stopping" and case.startswith(
-            (f"{baseline}-forward-stopping-", f"{baseline}-early-outcome-")))
+    early = before_moving(baseline, case, reversed_job["phase"])
     if os.path.lexists(journal):
         data = guest.read(journal)
         # transaction::withdraw and retire::withdrawn both save Reversed.

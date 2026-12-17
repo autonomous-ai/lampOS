@@ -191,10 +191,12 @@ class Bench(unittest.TestCase):
             if phase == "Switch":
                 self.write("rename-data.json", self.retired())
             self.run_command.reset_mock()
+            suffix = "forward-programs-power" if phase == "Programs" else "back-reacquired-full"
+            case = f"{seq}-{suffix}"
             with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"
                               and phase == "Switch"):
-                result = guest_retry.retry(seq, self.pin, "cut-1")
-            self.assertEqual(result, dict(case="cut-1", baseline=seq, envelope_sha256=self.pin,
+                result = guest_retry.retry(seq, self.pin, case)
+            self.assertEqual(result, dict(case=case, baseline=seq, envelope_sha256=self.pin,
                                           sequence=21600, ok=True))
             calls = self.run_command.call_args_list
             self.assertEqual([c.args[0][1] for c in calls], ["migration-check", "migrate"])
@@ -215,10 +217,45 @@ class Bench(unittest.TestCase):
                 result = guest_retry.retry(21233, self.pin, f"21233-forward-{phase.lower()}-full")
             self.assertTrue(result["ok"])
 
+    def test_early_receipt_requires_matching_baseline_route_step_and_phase(self):
+        valid = {"forward-programs-power": "Programs", "forward-parking-full": "Parking",
+                 "forward-stopping-inodes": "Stopping", "early-outcome-power": "Stopping"}
+        late = ["forward-moving-full", "forward-pinned-inodes", "forward-graph-power",
+                "move-reversed-full", "forward-parking-unknown", "early-outcome-full"]
+        for seq in (21233, 21434):
+            self.old["sequence"] = seq
+            for older in (False, True):
+                for phase in ("Programs", "Parking", "Stopping"):
+                    for suffix in [*valid, *late]:
+                        case = f"{seq}-{suffix}"
+                        with self.subTest(case=case, phase=phase, older=older):
+                            self.write("state.json", dict(installed=self.old))
+                            self.reversal(phase)
+                            if older:
+                                self.write("rename-data.json", dict(self.retired(), sequence=21599))
+                            self.run_command.reset_mock()
+                            with patch.object(m.os.path, "lexists", side_effect=lambda p:
+                                              older and Path(p).name == "rename-data.json"):
+                                if phase == valid.get(suffix):
+                                    self.assertTrue(guest_retry.retry(seq, self.pin, case)["ok"])
+                                    self.assertEqual(self.run_command.call_count, 2)
+                                else:
+                                    with self.assertRaisesRegex(ValueError, "data reversal"):
+                                        guest_retry.retry(seq, self.pin, case)
+                                    self.run_command.assert_not_called()
+                    self.write("state.json", dict(installed=self.old))
+                    self.reversal(phase)
+                    self.run_command.reset_mock()
+                    other = 21434 if seq == 21233 else 21233
+                    with patch.object(m.os.path, "lexists", return_value=False), \
+                            self.assertRaisesRegex(ValueError, "missing data reversal"):
+                        guest_retry.retry(seq, self.pin, f"{other}-forward-{phase.lower()}-power")
+                    self.run_command.assert_not_called()
+
     def test_retry_cli_one_receipt_or_no_success_output(self):
         self.reversal()
         out = io.StringIO()
-        argv = [guest_retry.__file__, "21233", self.pin, "cut-2"]
+        argv = [guest_retry.__file__, "21233", self.pin, "21233-forward-programs-power"]
         with patch.object(m.sys, "argv", argv), contextlib.redirect_stdout(out):
             self.run_command.side_effect = subprocess.CalledProcessError(7, "migration-check")
             with self.assertRaises(SystemExit) as failure:
@@ -228,7 +265,7 @@ class Bench(unittest.TestCase):
             self.run_command.side_effect = self.execute
             runpy.run_path(argv[0], run_name="__main__")
         self.assertEqual(len(out.getvalue().splitlines()), 1)
-        self.assertEqual(json.loads(out.getvalue()), dict(case="cut-2", baseline=21233,
+        self.assertEqual(json.loads(out.getvalue()), dict(case="21233-forward-programs-power", baseline=21233,
                                                           envelope_sha256=self.pin, sequence=21600, ok=True))
 
     def test_retry_rejects_another_releases_reversal(self):
@@ -272,7 +309,7 @@ class Bench(unittest.TestCase):
                 (self.root / "migration-reversed.json").replace(self.root / "migration-kept.json")
         self.run_command.side_effect = wrong_phase
         with self.assertRaisesRegex(ValueError, "different baseline"):
-            guest_retry.retry(21233, self.pin, "a")
+            guest_retry.retry(21233, self.pin, "21233-forward-programs-power")
 
     def test_second_round_follows_pinned_release(self):
         self.assertEqual(s3.successor(self.new), dict(sequence=21601, commit=self.new["commit"]))

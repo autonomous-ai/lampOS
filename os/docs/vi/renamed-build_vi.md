@@ -77,6 +77,10 @@ thay đổi quy tắc khởi động. Stopping đứng trước khi chặn các 
 ghi và di chuyển kho. Graph đứng sau khi niêm phong đồ thị và trước khi
 niêm phong tài khoản. Từ Moving trở đi, chỉ thử lại sau khi nhật ký dữ
 liệu của đúng bản này đã kết thúc, kể cả khi công việc vẫn ở Stopping.
+Chỉ chấp nhận thiếu nhật ký hoặc nhật ký đã kết thúc của bản cũ nếu mốc
+ngắt thuộc kế hoạch của đúng bản gốc. Khi chuyển, Programs, Parking và
+Stopping phải khớp với giai đoạn đã ghi. Kết quả hoàn tác sớm đòi hỏi
+giai đoạn Stopping.
 Mỗi bản gốc có
 14 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét năm loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 48 trường hợp không còn
