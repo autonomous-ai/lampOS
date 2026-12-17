@@ -148,6 +148,14 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
+  // Clip waits for replay to finish capturing the run, and its arrival leaves an open code box alone.
+  await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Starter code' }).click();
+  await page.evaluate(() => {
+    document.body.dataset.runClip = 'ready';
+    window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true } }));
+  });
+  await expect(card.locator('pre')).toBeVisible();
   await card.getByRole('button', { name: '🎬 Clip' }).click();
   expect(await page.evaluate(() => window.fake.clips)).toMatchObject([{ moment: 'build-light', title: 'Build light', score: '1/2' }]);
   // With no captured run to claim it, the card says so instead of keeping a dead button.

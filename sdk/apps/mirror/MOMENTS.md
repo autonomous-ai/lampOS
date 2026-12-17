@@ -57,7 +57,9 @@ repository (or `PAI_STARTERS=<room or moment>` for one). JavaScript runs need No
 
 ## Clip
 
-**🎬 Clip** dispatches a cancelable `mirror:clip` event on `window` with
+**🎬 Clip** appears once replay has finished capturing the run: it sets
+`document.body.dataset.runClip = 'ready'` and dispatches `mirror:clip-ready` on `window`
+(after the recorder's short tail). Clicking it dispatches a cancelable `mirror:clip` event on `window` with
 `{ moment, title, score, since, until }` (`performance.now()` times of the
 run). The replay module claims it when it captured that run and opens its
 clip panel with the score. If nothing claims it, the card says the run was

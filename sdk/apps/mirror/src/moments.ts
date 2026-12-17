@@ -106,6 +106,7 @@ export function mountMoments(link: Link) {
   let lingering = 0;
   const requests = new Map<string, number>();
   let lastCard = '';
+  let lastView = '';
   let lastLive = '';
   const modes = new Map<number, Mode>();
   let lastMode: Mode = 'program';
@@ -212,6 +213,7 @@ export function mountMoments(link: Link) {
     }
   }
 
+  window.addEventListener('mirror:clip-ready', () => render());
   function renderCard() {
     const m = moment();
     const now = phase();
@@ -219,11 +221,16 @@ export function mountMoments(link: Link) {
     const { met, total, all } = score(list);
     const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
     const missing = mine() && uncaptured.has(stage!.run);
-    const key = JSON.stringify([chosen, now, list, mode, missing, scene?.name]);
+    // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
+    const ready = document.body.dataset.runClip === 'ready' && !missing;
+    const key = JSON.stringify([chosen, now, list, mode, missing, ready, scene?.name]);
     card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
-    starter.hidden = true;
+    // A new card closes the code box; Clip becoming ready does not.
+    const view = JSON.stringify([chosen, now, stage?.run]);
+    if (view !== lastView) starter.hidden = true;
+    lastView = view;
     if (!m) return renderChooser();
     card.dataset.phase = now;
     const title = card.querySelector('h2')!;
@@ -251,7 +258,7 @@ export function mountMoments(link: Link) {
         ? [button('▶ Try my program', () => start('program'), 'primary'), button('↺ Watch again', () => start('example'))]
         : [button('↺ Try again', () => start('program'), all ? '' : 'primary'),
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
-      if (!missing) buttons.push(button('🎬 Clip', clip));
+      if (ready) buttons.push(button('🎬 Clip', clip));
       // After a perfect run of their own program, point to the next moment, easiest first.
       const order = byLevel(scene?.moments ?? []);
       const next = order[order.findIndex(item => item.name === m.name) + 1];
