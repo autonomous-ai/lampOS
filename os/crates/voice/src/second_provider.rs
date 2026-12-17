@@ -13771,18 +13771,21 @@ async fn spoken(
             note.len()
         );
     }
-    // The turn's one clock from the words (#10529, the Lead's ruling (b)):
-    // its memory searches and its first round end at the same instant, the
-    // first round's own bound (with the wait sound, `CUE_AFTER` and the
-    // bound after it, else `shared.begin.0`). The searches read it as the
-    // turn's memory wait (`tools::recall_wait`), the round as `Times::clock`,
-    // and a wait sound due while they run plays then.
+    // The turn's one clock from the words (#10529, the Lead's ruling (b) as
+    // corrected): its memory searches end at `CUE_AFTER` on it (within the
+    // round's own end, `shared.begin.0`, with no wait sound), and its first
+    // round keeps the rest, to its own end (with the wait sound `CUE_AFTER`
+    // and the bound after it, else `shared.begin.0`). The searches read
+    // their end as the turn's memory wait (`tools::recall_wait`), the round
+    // its clock as `Times::clock`; a search still running at its end is let
+    // go and the model told memory was slow, so it calls `recall` in the
+    // time the round has left.
     let clock = tokio::time::Instant::now();
     let bound = match shared.cues {
         Some(_) => CUE_AFTER + shared.begin.1,
         None => shared.begin.0,
     };
-    crate::tools::recall_waits_until(request, Some(Instant::now() + bound));
+    crate::tools::recall_waits_until(request, Some(Instant::now() + CUE_AFTER.min(bound)));
     if let Ok(mut times) = times.lock() {
         times.clock = Some(clock);
     }
@@ -13814,6 +13817,9 @@ async fn spoken(
                                     "pai-voice second: request {request} made a sound while its memory searches ran"
                                 );
                                 reached(&times, |times| &mut times.cue);
+                                // A stop during the sound (a newer line, a
+                                // stop word) is the round's to act on: it
+                                // finds the turn gone as it asks.
                                 let _ = cue(&shared, request, clip).await;
                                 if shared.every_tool_cued {
                                     shared.mark_tool_cued(request);
@@ -13829,6 +13835,14 @@ async fn spoken(
             None => None,
         },
     };
+    // The rest of the clock is round 1's: a don't-know in it holds its
+    // first sentence at most to the round's own end (`dont_know_note`).
+    crate::tools::recall_waits_until(
+        request,
+        Some(
+            Instant::now() + (clock + bound).saturating_duration_since(tokio::time::Instant::now()),
+        ),
+    );
     // Its name heard as it began: told as the Live route tells it (#1712:
     // without it this route missed two calls this morning).
     let named = shared

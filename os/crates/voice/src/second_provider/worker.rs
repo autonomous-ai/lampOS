@@ -4022,12 +4022,13 @@ pub fn serve(
     let in_china =
         crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
     // A turn's memory searches and a don't-know's end on the memory's answer
-    // or at the turn's one clock from the words, whichever comes first
-    // (#10529, the Lead's ruling (b)): the instant its first round ends too,
-    // set before the searches (`tools::recall_wait`). One let go there is
-    // told as memory slow, so the model calls `recall`. A search with no
-    // such instant (on a chat's early words, a look's turn, or a don't-know
-    // after a tool's round) ends by the first-round bound from its start.
+    // or at the instant the turn set on its one clock from the words,
+    // whichever comes first (#10529, the Lead's ruling (b) as corrected,
+    // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
+    // for a don't-know in it. One let go there is told as memory slow, so the
+    // model calls `recall`. A search with no such instant (a chat's early
+    // words, a look's turn, a don't-know after a tool's round, whose round
+    // has no begin bound) ends by the first-round bound from its start.
     let first_round = crate::second_provider::begin_limits(in_china).0;
     let until = move |request: u64, started: Instant| {
         crate::tools::recall_wait(request).unwrap_or(started + first_round)

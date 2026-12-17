@@ -484,8 +484,8 @@ Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ ké
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
 nào. Từ #10529 các lần tìm của lượt kết thúc khi trí nhớ trả lời hoặc khi hết
-thời điểm vòng đầu của lượt hết hạn, theo một đồng hồ chung của lượt tính
-từ lời nói (8,5 s khi có tiếng chờ, 3 s khi không; phán quyết (b) của Lead),
+`CUE_AFTER` (1,5 s) theo đồng hồ chung của lượt tính từ lời nói, vẫn trong
+3 s của vòng đầu khi không có tiếng chờ (phán quyết (b) của Lead, đã sửa),
 tùy cái nào đến trước, không có đồng hồ riêng (trước đó lần tìm bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
 `PAI_MEMORY_HITS_WITHIN_MS`, và phần tìm theo nghĩa bị cắt ở 250 ms,
 `PAI_MEMORY_HITS_MEANING_MS`), nên thời gian kéo cộng vào thời gian chờ của
@@ -493,14 +493,14 @@ lượt, trong hạn đó. Lần tìm chưa trả lời khi hết hạn thì b�
 điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể
 chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006);
 chỉ danh sách đã nhớ bị bỏ thì cũng báo như vậy. Hai lần chờ, tách riêng: các
-lần tìm của lượt giữ vòng tối đa tới thời điểm đó, và các hạn của vòng chạy
-trên cùng đồng hồ, nên cả hai kết thúc cùng lúc; với câu trả lời mở đầu bằng
-một lời không biết về chính người đó, các lần tìm của lưới không-biết lại giữ
-câu đầu tối đa tới cùng thời điểm đó (memory.md, "The deadline"). Trường hợp
-xấu nhất, trí nhớ không trả lời: không lượt nào chờ quá hạn sẵn có của nó
-(khi có tiếng chờ, tiếng chờ ở 1,5 s và bỏ lượt ở 8,5 s kể từ lời nói; khi
-không, bỏ lượt ở 3 s); trí nhớ chỉ trả lời đúng lúc đó thì vòng không còn thời
-gian và lượt kết thúc không có câu trả lời. Các từ đầu của một cuộc chat chuẩn
+lần tìm của lượt giữ vòng tối đa 1,5 s kể từ lời nói, và vòng đầu giữ phần còn
+lại của cùng đồng hồ (tới 8,5 s khi có tiếng chờ, tiếng chờ chỉ một lần ở
+1,5 s; tới 3 s khi không); với câu trả lời mở đầu bằng một lời không biết về
+chính người đó, các lần tìm của lưới không-biết lại giữ câu đầu tối đa tới hết
+vòng đầu (sau một vòng có công cụ, `BEGIN_WITHIN` tính từ lúc chúng bắt đầu;
+memory.md, "The deadline"). Trường hợp xấu nhất, trí nhớ không trả lời: mất
+1,5 s, và mô hình được báo hãy gọi recall trong thời gian còn lại của đồng
+hồ. Các từ đầu của một cuộc chat chuẩn
 bị sẵn (`PAI_SECOND_PREPARED`, tắt trong unit sản phẩm) hỏi lại mỗi lần có từ
 đầu mới, mỗi lần với hạn vòng đầu tính từ lúc bắt đầu, nằm ngoài con số đó.
 Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
@@ -1663,7 +1663,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa tới thời điểm vòng đầu của lượt hết hạn, theo một đồng hồ chung của lượt tính từ lời nói (8,5 s khi có tiếng chờ, 3 s khi không), `tools::recall_wait`, #10529: lần giữ thứ hai; đã quá thời điểm đó thì không tìm, vòng được hỏi lại với `HITS_SLOW_NOTE`); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa tới hết vòng đầu theo đồng hồ chung của lượt tính từ lời nói, `tools::recall_wait`, hoặc `BEGIN_WITHIN` tính từ lúc tìm sau một vòng có công cụ, #10529: lần giữ thứ hai; đã quá thời điểm đó thì không tìm, vòng được hỏi lại với `HITS_SLOW_NOTE`); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".

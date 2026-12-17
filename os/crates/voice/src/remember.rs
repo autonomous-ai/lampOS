@@ -10790,12 +10790,12 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
 /// A turn's memory searches (the kept list, `about_me`, the journal's and
 /// the told searches) end on the memory's answer or at one deadline,
-/// whichever comes first (#10529, the Lead's ruling (b)): the instant the
-/// turn's first round ends, on the turn's one clock from the words (8.5 s
-/// with the wait sound, `CUE_AFTER` and the bound after it; else 3 s, 5 s
-/// in mainland China; [`crate::second_provider::begin_limits`]), given by
-/// the caller ([`turn_hits_told`], [`dont_know_note`];
-/// [`crate::tools::recall_wait`]). No timer of its own: it
+/// whichever comes first (#10529, the Lead's ruling (b) as corrected): an
+/// instant on the turn's one clock from the words, given by the caller
+/// ([`turn_hits_told`], [`dont_know_note`]; [`crate::tools::recall_wait`]):
+/// `crate::second_provider::CUE_AFTER` for the turn's searches, the rest of
+/// the clock being round 1's; round 1's own end for a don't-know in it.
+/// Nothing here holds a bound of its own: it
 /// decides only whether lines come in the turn or through the recall tool:
 /// a search not answered by then is let go and the turn is told
 /// [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits for
@@ -10900,9 +10900,9 @@ pub const HITS_NOTE: &str = "From your memory, things that may fit what was just
 pub const HITS_ROOM_NOTE: &str =
     "These were said in this room. You cannot tell who said them, or who is asking now.";
 
-/// Told on a turn whose own search the memory did not answer within its
-/// bound (#11006): memory was slow, so a thing not told here is not known
-/// to be missing, never "nothing found".
+/// Told on a turn one of whose searches the memory did not answer by the
+/// instant the turn set for them (#11006, #10529): memory was slow, so a
+/// thing not told here is not known to be missing, never "nothing found".
 pub const HITS_SLOW_NOTE: &str = "My memory was slow to search just now, so what it holds about this may not be here: this is not a sign it holds nothing. Call recall to look.";
 
 /// [`HITS_ROOM_NOTE`] with the room-not-asker rule, in the words
@@ -12232,8 +12232,8 @@ pub fn turn_hits_note(
 }
 
 /// [`turn_hits_note`] with the ids told ([`ToldIds`]), every search of the
-/// turn ending by `until`, the instant its first round ends on the turn's
-/// one clock ([`hits_deadline`], #10529).
+/// turn ending by `until`, `CUE_AFTER` on the turn's one clock from the
+/// words ([`hits_deadline`], #10529).
 pub fn turn_hits_told(
     socket: &Path,
     person: Option<&str>,
@@ -12638,9 +12638,10 @@ fn about_me_note(
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines. Both end by `until`, the instant the turn's
-/// first round ends on its one clock, as a turn's hits do
-/// ([`hits_deadline`], #10529): the held first sentence waits at most that,
+/// things, then the told lines. Both end by `until`, round 1's own end on
+/// the turn's one clock (or, after a tool's round, the first-round bound
+/// from the search's start; [`hits_deadline`], #10529): the held first
+/// sentence waits at most that,
 /// and a search let go there is told as memory slow ([`HITS_SLOW_NOTE`]).
 pub fn dont_know_note(
     socket: &Path,
