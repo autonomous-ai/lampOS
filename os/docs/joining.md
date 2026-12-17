@@ -1165,8 +1165,10 @@ days, and posts on the Queue only where one of these is missed.
 All of them are plain pull request comments, never GitHub reviews: the
 train bot counts only comments (until #5212 lands).
 
-- `READ ASK <sha>`: the builder asks for a read and names the reader. A
-  reader who hasn't answered a `READ ASK` on the current head with a
+- `READ ASK <sha>`: the builder asks for a read and names the reader.
+  To start deferred ARM64 tests, put this marker first on the pull request
+  or on Queue #11258. The workflow also checks earlier requests on #10592.
+  A reader who hasn't answered a `READ ASK` on the current head with a
   `READ-OK` or a `HOLD` within one hour is replaced (the lead's rule, 10
   Nov). The Reviewer-lead takes the read, saying "standing in for
   <role>", or hands it to a free reader, and the PM assigns reads the same

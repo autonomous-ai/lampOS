@@ -175,7 +175,7 @@ jobs:
     if: >-
       github.event_name == 'issue_comment' && github.event.action != 'deleted' &&
       github.event.issue.state == 'open' &&
-      (github.event.issue.pull_request || github.event.issue.number == 10592) &&
+      (github.event.issue.pull_request || github.event.issue.number == 11258 || github.event.issue.number == 10592) &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       startsWith(github.event.comment.body, 'READ ASK ')
     runs-on: ubuntu-latest
