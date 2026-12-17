@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FrameBudget, type Quality } from '../../src/quality.ts';
+import { FrameBudget, idlePause, type Quality } from '../../src/quality.ts';
 
 test('sustained pressure steps down twice and sustained fast drawing steps back up', () => {
   const budget = new FrameBudget();
@@ -18,4 +18,12 @@ test('sustained pressure steps down twice and sustained fast drawing steps back 
   assert.equal(frames(79,25,25),'high');
   assert.equal(frames(1,60_000,3),'high');
   assert.equal(frames(1,25,25),'high');
+});
+
+test('the stage pausing at rest is not a slow frame, but a long gap or a slow draw is', () => {
+  assert.equal(idlePause(33, 2), true);
+  assert.equal(idlePause(40, 8), true);
+  assert.equal(idlePause(16, 2), false);
+  assert.equal(idlePause(60, 2), false);
+  assert.equal(idlePause(33, 20), false);
 });

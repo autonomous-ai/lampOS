@@ -3,7 +3,7 @@
 // built here in code (no CC0 cat model was light enough). Metres, the desk's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const BACK = -0.6;
@@ -177,6 +177,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // quickly when chasing.
   let mood = 'sitting';
   let settle = 0;
+  merge(root, [biscuit.group]);
   return {
     root,
     sky: '#dfe8ee',

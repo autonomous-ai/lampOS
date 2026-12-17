@@ -4,6 +4,7 @@
   "title": "Photo booth",
   "place": {
     "desk": "round",
+    "floor": -0.75,
     "time": "22:15",
     "room": {
       "size": [
@@ -112,7 +113,8 @@
         "known": "new",
         "colour": "#d9694f",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "leo",
@@ -120,7 +122,8 @@
         "known": "new",
         "colour": "#355c7d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ben"
       },
       {
         "id": "sam",
@@ -128,7 +131,8 @@
         "known": "new",
         "colour": "#f2b134",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "young"
       }
     ],
     "extras": [],
@@ -155,6 +159,7 @@
     {
       "name": "group-photo",
       "title": "Group photo",
+      "level": "easy",
       "lasts": 24,
       "story": "Three friends want a picture. Count them in with your ring, flash, and take it.",
       "promise": "Counts down three, two, one, flashes white and takes the photo.",
@@ -292,11 +297,32 @@
           "group": "Take the photo",
           "hint": "No photo was taken: pai.publish(\"photo/take\", {}) after the count."
         }
+      ],
+      "starter_js": [
+        "// Group photo: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "console.log(\"Ready for Group photo\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.includes(\"picture\")) {",
+        "    for (const n of [\"Three\", \"Two\", \"One\"]) {",
+        "      await robot.light(\"warm\", 2);",
+        "      await say(n);",
+        "    }",
+        "    await robot.light(\"white\", 5, 0.5);   // the flash",
+        "    robot.publish(\"photo/take\", { people: 3 });",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "share-photo",
       "title": "Share it",
+      "level": "normal",
       "lasts": 22,
       "story": "Sam wants the photo sent to Mia and Leo. Send it to those two, nobody else, and say it's sent.",
       "promise": "Sends the photo to exactly the two people asked for and confirms.",
@@ -401,10 +427,11 @@
             "to": [
               "Mia",
               "mia"
-            ]
+            ],
+            "photo": "booth-0421.jpg"
           },
           "group": "Send it to Mia and Leo",
-          "hint": "Mia didn't get it: pai.publish(\"messages/send\", {\"to\": \"Mia\", \"photo\": ...})."
+          "hint": "Mia didn't get the photo: pai.publish(\"messages/send\", {\"to\": \"Mia\", \"photo\": \"booth-0421.jpg\"})."
         },
         {
           "say": "Send to Leo",
@@ -415,10 +442,11 @@
             "to": [
               "Leo",
               "leo"
-            ]
+            ],
+            "photo": "booth-0421.jpg"
           },
           "group": "Send it to Mia and Leo",
-          "hint": "Leo didn't get it: send one message to each name asked for."
+          "hint": "Leo didn't get the photo: pai.publish(\"messages/send\", {\"to\": \"Leo\", \"photo\": \"booth-0421.jpg\"})."
         },
         {
           "say": "Only those two",
@@ -445,11 +473,30 @@
           "group": "Say it's sent",
           "hint": "They don't know it worked: say it's sent with pai.say."
         }
+      ],
+      "starter_js": [
+        "// Share it: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const FRIENDS = [\"Mia\", \"Leo\", \"Sam\"];",
+        "console.log(\"Ready for Share it\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.toLowerCase().includes(\"send\")) {",
+        "    const asked = FRIENDS.filter((f) => line.text.includes(f));",
+        "    for (const name of asked) robot.publish(\"messages/send\", { to: name, photo: \"booth-0421.jpg\" });",
+        "    await say(`Sent to ${asked.join(\" and \")}!`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "everyone-smiles",
       "title": "Wait for every smile",
+      "level": "normal",
       "lasts": 26,
       "story": "Someone always blinks. Ask for a smile and only take the photo when all three are smiling.",
       "promise": "Asks the group to smile, waits until the camera sees three smiles, then takes the photo.",
@@ -590,6 +637,8 @@
           "topic": "voice/said",
           "words": [
             "smile",
+            "smiles",
+            "smiling",
             "cheese"
           ],
           "group": "Ask for a smile",
@@ -614,6 +663,27 @@
           "group": "Take it when all three smile",
           "hint": "It missed the moment: publish photo/take when photo/faces has smiling == people."
         }
+      ],
+      "starter_js": [
+        "// Wait for every smile: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "console.log(\"Ready for Wait for every smile\");",
+        "let asked = false;",
+        "for await (const seen of robot.listen(\"photo/faces\")) {   // {people, smiling}",
+        "  if (seen.people && seen.smiling === seen.people) {",
+        "    await robot.light(\"white\", 5, 0.5);",
+        "    robot.publish(\"photo/take\", { people: seen.people });",
+        "    break;",
+        "  }",
+        "  if (seen.people && !asked) {",
+        "    await say(\"Big smiles, everyone! Say cheese!\");",
+        "    asked = true;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]

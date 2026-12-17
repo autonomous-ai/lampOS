@@ -4,6 +4,7 @@
   "title": "Hotel front desk",
   "place": {
     "desk": "counter",
+    "floor": -1.0,
     "time": "23:35",
     "room": {
       "size": [
@@ -80,9 +81,9 @@
     ],
     "spots": {
       "desk": [
-        -0.3,
-        0.75,
-        188
+        0.35,
+        0.7,
+        224
       ],
       "door": [
         2.6,
@@ -113,7 +114,8 @@
         "known": "new",
         "colour": "#2f4858",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ben"
       },
       {
         "id": "maya",
@@ -122,7 +124,8 @@
         "known": "new",
         "colour": "#b5485d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "kim"
       }
     ],
     "extras": [],
@@ -149,6 +152,7 @@
     {
       "name": "late-check-in",
       "title": "Late check-in",
+      "level": "normal",
       "lasts": 36,
       "story": "A tired guest arrives near midnight and speaks Japanese. Check them in, in their language.",
       "promise": "Greets a late guest in Japanese, gives the room number and the Wi-Fi.",
@@ -196,7 +200,7 @@
           "from": "door",
           "to": "desk",
           "takes": 4,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest with a suitcase walks up to the desk."
         },
         {
@@ -312,11 +316,35 @@
           "group": "Give the Wi-Fi password",
           "hint": "It never gave the Wi-Fi: when voice/heard mentions Wi-Fi, say the password, moonlight24."
         }
+      ],
+      "starter_js": [
+        "// Late check-in: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "const BOOKINGS = { \"タナカ\": \"1204\", Tanaka: \"1204\" };   // guest name: room",
+        "const WIFI = [\"TSUKI-GUEST\", \"moonlight24\"];",
+        "console.log(\"Ready for Late check-in\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const japanese = (line.locale ?? \"\").startsWith(\"ja\");",
+        "  const name = Object.keys(BOOKINGS).find((n) => line.text.includes(n));",
+        "  if (name) {",
+        "    gesture(\"greeting\");",
+        "    await say(japanese ? `こんばんは。お部屋は${BOOKINGS[name]}号室です。` : `Welcome! Room ${BOOKINGS[name]}.`);",
+        "  } else if (line.text.includes(\"Wi-Fi\")) {",
+        "    await say(`Wi-Fiは ${WIFI[0]}、パスワードは ${WIFI[1]} です。`);",
+        "  } else if (line.text.includes(\"おやすみ\")) break;",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "ramen-nearby",
       "title": "Ramen nearby",
+      "level": "easy",
       "lasts": 34,
       "story": "A guest wants the best ramen that's still open. Let them ask, then send them the right way.",
       "promise": "Waits for the whole question, names a ramen shop that is open and gives walking directions.",
@@ -354,7 +382,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "Late evening. A guest comes down from the lift, hungry."
         },
         {
@@ -446,16 +474,39 @@
             "right",
             "straight",
             "minute",
-            "block"
+            "minutes",
+            "block",
+            "blocks"
           ],
           "group": "Tell her the way",
           "hint": "It gave no directions: say which way to turn and how far, from the RAMEN list."
         }
+      ],
+      "starter_js": [
+        "// Ramen nearby: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const RAMEN = [   // name, open until, how to get there",
+        "  [\"Ichiran Shinjuku\", \"23:00\", \"right out of the door, then ten minutes straight on\"],",
+        "  [\"Menya Kaze\", \"02:00\", \"left out of the door, three minutes, under the red lantern\"],",
+        "];",
+        "console.log(\"Ready for Ramen nearby\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.includes(\"open\")) {   // wait for the whole question",
+        "    const [name, until, way] = RAMEN[1];                // the one still open",
+        "    await say(`${name} is open until ${until}. Turn ${way}.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "wake-up-call",
       "title": "Wake-up call",
+      "level": "normal",
       "lasts": 30,
       "story": "A guest has an early train. Book the wake-up call, confirm the time and tell her when breakfast starts.",
       "promise": "Books a wake-up call for the right room and time, confirms it and answers about breakfast.",
@@ -495,7 +546,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest comes down from the lift in her slippers."
         },
         {
@@ -584,6 +635,26 @@
           "group": "Tell her about breakfast",
           "hint": "It didn't answer: breakfast starts at 6:30 (BREAKFAST in the starter)."
         }
+      ],
+      "starter_js": [
+        "// Wake-up call: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const BREAKFAST = \"from 6:30 to 10:00 on the second floor\";",
+        "console.log(\"Ready for Wake-up call\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  if (line.text.includes(\"wake\")) {",
+        "    robot.publish(\"hotel/wake_up\", { room: \"815\", at: \"05:45\" });",
+        "    await say(\"Done. A wake-up call for room 815 at 5:45.\");",
+        "  } else if (line.text.includes(\"breakfast\")) {",
+        "    await say(`Breakfast is ${BREAKFAST}.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]

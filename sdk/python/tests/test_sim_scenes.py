@@ -434,3 +434,79 @@ def test_a_place_sets_its_own_time_of_day(room):
     assert b.kept["sim/clock"]["time"].startswith("09:")
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "like": "office-reception", "name": "late", "title": "Late", "place": {"time": "25:00"}})
+
+
+def _play(p, b, scene, moment, actions):
+    """Play `moment` and do each (seconds, what) in order: a str is said, (topic, message) is sent as a program
+    would. Returns each goal's status by its name."""
+    p.scene({"scene": scene})
+    lasts = next(m["lasts"] for m in p.play({})["moments"] if m["name"] == moment)
+    p.play({"moment": moment})
+    for at, what in actions:
+        p.advance(at)
+        if isinstance(what, str):
+            testing._say(b, {"text": what}, wait=False)
+        else:
+            b.emit(*what)
+    p.advance(lasts)
+    return {g["say"]: g["status"] for g in p.stage()["goals"]}
+
+
+def test_rooms_b_goals_refuse_wrong_answers(room):
+    """Each wrong answer the reviewers found on #11369 must miss its goal."""
+    b, p = room
+    nod = ("body/gesture", {"state": "began", "name": "nod"})
+    goals = _play(p, b, "music-corner", "wrong-chord", [(12, "Bar 3 should be E minor."), (12.5, ("music/play", {"bar": 3, "chord": "Em"}))])
+    assert goals["Name the chord"] == goals["Play the bar"] == "missed"
+    goals = _play(p, b, "music-corner", "keep-time", [(7, nod), (7.1, nod), (7.2, nod), (20, "You are rushing.")])
+    assert goals["Nod on the bars"] == "missed" and goals["Say you're rushing"] == "met"
+    for nods in ((8.67, 9, 12), (8.67, 8.8, 11.33)):
+        goals = _play(p, b, "music-corner", "keep-time", [(t, nod) for t in nods] + [(20, "You're rushing.")])
+        assert goals["Nod on the bars"] == "missed", nods
+    goals = _play(p, b, "music-corner", "keep-time", [(t, nod) for t in (7, 9, 12, 15)] + [(20, "You're rushing.")])
+    assert goals["Nod on the bars"] == "met"
+    for sends in ([{"to": "Mia"}, {"to": "Leo"}], [{"to": "Mia", "photo": "old.jpg"}, {"to": "Leo", "photo": "old.jpg"}]):
+        goals = _play(p, b, "photo-booth", "share-photo", [(7, ("messages/send", sends[0])), (7.2, ("messages/send", sends[1])), (8, "Sent!")])
+        assert goals["Send to Mia"] == goals["Send to Leo"] == "missed"
+    goals = _play(p, b, "cat-desk", "cat-photo", [(11, ("messages/send", {"to": "Jo", "text": "No photo here"})), (16, ("photo/take", {}))])
+    assert goals["Send it to Jo"] == "missed"
+    goals = _play(p, b, "cat-desk", "cat-photo", [(11, ("messages/send", {"to": "Jo", "photo": "biscuit.jpg"})), (12, ("photo/take", {}))])
+    assert goals["Send it to Jo"] == "missed"
+    goals = _play(p, b, "cat-desk", "cat-photo", [(11, ("photo/take", {})), (12, ("messages/send", {"to": "Jo", "photo": "biscuit.jpg"}))])
+    assert goals["Send it to Jo"] == "met"
+    goals = _play(p, b, "shop-counter", "phone-drop-off", [
+        (12, "A screen costs 179 dollars, ready tomorrow."), (12.5, ("shop/ticket", {"item": "tablet", "repair": "screen", "price": 179}))])
+    assert goals["Quote the price"] == goals["How long"] == goals["Open a ticket"] == "missed"
+    ticket = (12.5, ("shop/ticket", {"item": "phone", "repair": "screen", "price": 79}))
+    for wrong in ("A screen costs $0.79, ready in half an hour.", "A screen costs $79,000, ready in 60 minutes.",
+                  "A screen costs $179.79. It will be ready in an hour.", "A screen costs $79.99, ready in about an hour."):
+        goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, wrong), ticket])
+        assert goals["Quote the price"] == "missed", wrong
+    goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, "A new screen is $79, ready in half an hour."), ticket])
+    assert goals["Quote the price"] == "met" and goals["How long"] == "missed"
+    for right in ("A new screen is $79.00, ready in about an hour.", "Ready in about an hour. It's $79.", "A screen costs $79 and takes an hour."):
+        goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, right), ticket])
+        assert set(goals.values()) == {"met"}, right
+    goals = _play(p, b, "shop-counter", "precio-y-reparacion", [(12, "La cámara cuesta 1299 dólares. Sí, la reparamos.")])
+    assert goals["The price"] == "missed" and goals["In Spanish"] == "met"
+    goals = _play(p, b, "museum-exhibit", "closing-time", [(6, "It was painted in 1889."), (7, ("light/drawn", {"level": 1, "colour": "warm", "on": True}))])
+    assert goals["Announce it"] == "missed"
+    goals = _play(p, b, "museum-exhibit", "painting-story", [(16, "Clara Vos, 1889. Look at the blue sail.")])
+    assert goals["The detail"] == "missed" and goals["Who painted it"] == goals["When"] == "met"
+
+
+def test_words_match_whole_numbers_but_any_part_of_japanese():
+    from pai.sim_goals import said
+    assert said("79", "It's $79.") and not said("79", "It's 179.")
+    assert said("79", "It's $79.00.") and not any(said("79", t) for t in ("$0.79", "$179.79", "$79.99", "$79,000"))
+    assert not said("18", "Painted in 1889.") and said("1889", "Painted in 1889.")
+    assert said("です", "お部屋は1204号室です。") and said("1204", "お部屋は1204号室です。")
+    assert said("red sail", "Look for the Red Sail!") and not said("rush", "rushing")
+
+
+def test_list_topics_are_checked_member_by_member(room):
+    _b, p = room
+    for goal in ({"say": "G", "topic": ["hotel/wake-up"]}, {"say": "G", "topic": "messages/send", "after": "photo/take-1"}):
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})

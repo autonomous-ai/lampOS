@@ -4,6 +4,7 @@
   "title": "Cat on the desk",
   "place": {
     "desk": "wall",
+    "floor": -0.75,
     "time": "15:20",
     "room": {
       "size": [
@@ -131,6 +132,7 @@
     {
       "name": "light-chase",
       "title": "Light-spot chase",
+      "level": "easy",
       "lasts": 28,
       "story": "Biscuit is bored. Shine a spot for her to chase, keep it moving, and let her rest when she's tired.",
       "promise": "Lights a red spot, sweeps it around while the cat plays and stops when she's tired.",
@@ -250,11 +252,28 @@
           "group": "Let her rest when she's tired",
           "hint": "It kept playing: stop moving when pet/cat says tired."
         }
+      ],
+      "starter_js": [
+        "// Light-spot chase: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "console.log(\"Ready for Light-spot chase\");",
+        "for await (const news of robot.listen(\"pet/cat\")) {   // {state, where}",
+        "  if (news.state === \"bored\") {",
+        "    const spot = await robot.light(\"red\", 5);         // the spot to chase",
+        "    for (let i = 0; i < 2; i++) await gesture(\"headshake\");   // sweep it left and right",
+        "    await spot.release();",
+        "  } else if (news.state === \"tired\") break;           // let her rest",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "cat-photo",
       "title": "A photo for Jo",
+      "level": "easy",
       "lasts": 24,
       "story": "Biscuit curls up in her basket. Quietly take a photo and send it to Jo, who's at work.",
       "promise": "Stays silent, takes a photo once the cat is asleep and sends it to her owner.",
@@ -352,16 +371,34 @@
             "to": [
               "Jo",
               "jo"
-            ]
+            ],
+            "photo": "biscuit.jpg"
           },
           "group": "Send it to Jo",
-          "hint": "Jo didn't get it: pai.publish(\"messages/send\", {\"to\": \"Jo\", ...})."
+          "hint": "Jo didn't get the photo: after photo/take, pai.publish(\"messages/send\", {\"to\": \"Jo\", \"photo\": \"biscuit.jpg\"}).",
+          "after": "photo/take"
         }
+      ],
+      "starter_js": [
+        "// A photo for Jo: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "console.log(\"Ready for A photo for Jo\");",
+        "for await (const news of robot.listen(\"pet/cat\")) {",
+        "  if (news.state === \"asleep\") {                     // no talking: she would wake up",
+        "    robot.publish(\"photo/take\", { of: \"Biscuit\" });",
+        "    robot.publish(\"messages/send\", { to: \"Jo\", text: \"Biscuit is napping in her basket.\", photo: \"biscuit.jpg\" });",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "off-the-keyboard",
       "title": "Off the keyboard",
+      "level": "normal",
       "lasts": 24,
       "story": "Biscuit walks across Jo's laptop and starts typing. Notice fast, ask her off once, and lock the laptop.",
       "promise": "Reacts within three seconds, asks the cat off once and locks the laptop.",
@@ -474,6 +511,24 @@
           "group": "Lock the laptop",
           "hint": "Jo's work is open: pai.publish(\"laptop/lock\", {}) when the cat is on the keyboard."
         }
+      ],
+      "starter_js": [
+        "// Off the keyboard: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "console.log(\"Ready for Off the keyboard\");",
+        "for await (const news of robot.listen(\"pet/cat\")) {",
+        "  if (news.where === \"keyboard\") {",
+        "    gesture(\"headshake\");                             // a quick no-no",
+        "    robot.publish(\"laptop/lock\", { why: \"cat\" });",
+        "    await say(\"Biscuit, off you get.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]

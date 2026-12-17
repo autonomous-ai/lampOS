@@ -174,7 +174,9 @@ def validate(file):
             if "same" in g:
                 check(len(g["same"]) == 2 and all(isinstance(x, str) for x in g["same"]))
             check(any(k in g for k in ("topic", "same", "never")))
-            check(all(topic(t) for t in [g.get("topic", "voice/said")] + g.get("never", []) if not isinstance(t, list)))
+            named = g.get("topic", "voice/said")
+            named = named if isinstance(named, list) else [named]
+            check(all(topic(t) for t in named + g.get("never", []) + ([g["after"]] if "after" in g else [])))
             check(isinstance(g.get("never", []), list))
             check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
             check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))

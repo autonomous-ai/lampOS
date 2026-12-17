@@ -2,7 +2,7 @@
 // sides, a ring light, a basket of props and the last photo strip on the table. Metres, the table's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const BACK = -0.9;
@@ -152,6 +152,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   root.add(stand);
 
   let flash = 0;
+  merge(root, balloons);
   return {
     root,
     sky: '#1b1620',

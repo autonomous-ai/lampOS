@@ -4,6 +4,7 @@
   "title": "Music corner",
   "place": {
     "desk": "wall",
+    "floor": -0.75,
     "time": "20:10",
     "room": {
       "size": [
@@ -129,6 +130,7 @@
     {
       "name": "keep-time",
       "title": "Keep time",
+      "level": "expert",
       "lasts": 34,
       "story": "You practise at 90 beats a minute. Nod on every bar, and tell me when I rush.",
       "promise": "Nods on each bar while you play, stays quiet while it's steady and says when you speed up.",
@@ -264,7 +266,26 @@
             99
           ],
           "group": "Nod on every bar",
-          "hint": "It didn't keep the beat: after music/playing says started, call pai.gesture(\"nod\") every 2.7 s (one bar at 90)."
+          "hint": "It didn't keep the beat: nod once on each bar, every 2.7 s at 90 (pai.sleep(4 * 60 / 90)).",
+          "windows": [
+            [
+              6.0,
+              8.67
+            ],
+            [
+              8.67,
+              11.33
+            ],
+            [
+              11.33,
+              14.0
+            ],
+            [
+              14.0,
+              16.67
+            ]
+          ],
+          "minimum": 3
         },
         {
           "say": "Quiet while steady",
@@ -284,8 +305,9 @@
           "topic": "voice/said",
           "words": [
             "rush",
-            "slow",
-            "fast",
+            "rushing",
+            "slow down",
+            "too fast",
             "ahead",
             "tempo",
             "ninety",
@@ -294,11 +316,44 @@
           "group": "Say when you rush",
           "hint": "It never said you sped up: when music/tempo has rushing true, say so with pai.say."
         }
+      ],
+      "starter_js": [
+        "// Keep time: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "const hold = (ms) => new Promise((done) => setTimeout(done, ms));",
+        "const BAR = (4 * 60) / 90;   // seconds in a bar at 90 beats a minute",
+        "// Sleep in room time: the simulator's clock runs fast during moments; a real robot has none, so use real time.",
+        "const roomSeconds = async () => (await robot.latest(\"sim/clock\", { timeout: 0.2 }))?.s;",
+        "async function roomSleep(seconds) {",
+        "  const start = await roomSeconds();",
+        "  if (start === undefined) return hold(seconds * 1000);",
+        "  while ((await roomSeconds()) - start < seconds) await hold(40);",
+        "}",
+        "const tempo = robot.listen(\"music/tempo\");",
+        "const playing = robot.listen(\"music/playing\");",
+        "console.log(\"Ready for Keep time\");",
+        "for await (const p of playing) if (p.state === \"started\") break;",
+        "for (let bar = 0; bar < 4; bar++) {       // nod on the first beat of each bar",
+        "  gesture(\"nod\");",
+        "  await roomSleep(BAR);",
+        "}",
+        "for await (const reading of tempo) {",
+        "  if (reading.rushing) {",
+        "    await say(\"You're rushing. Back to ninety.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "wrong-chord",
       "title": "Wrong chord",
+      "level": "easy",
       "lasts": 30,
       "story": "You play four bars from the sheet. Hear the one wrong chord, name it and play that bar back.",
       "promise": "Listens through the right chords, names the wrong one and plays the bar back.",
@@ -441,12 +496,10 @@
           "topic": "voice/said",
           "words": [
             "C major",
-            "bar 3",
-            "bar three",
-            "third bar"
+            "C chord"
           ],
           "group": "Name the wrong chord",
-          "hint": "It didn't name it: say which bar was wrong and the chord it should be (bar 3, C major)."
+          "hint": "It didn't correct the chord: bar 3 should be C major, so say C major."
         },
         {
           "say": "Play the bar",
@@ -454,16 +507,35 @@
           "to": 24,
           "topic": "music/play",
           "is": {
-            "bar": 3
+            "bar": 3,
+            "chord": "C"
           },
           "group": "Play that bar back",
-          "hint": "It didn't play the bar: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
+          "hint": "It didn't play the right chord: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
         }
+      ],
+      "starter_js": [
+        "// Wrong chord: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const NAMES = { Am: \"A minor\", F: \"F major\", C: \"C major\", G: \"G major\", Em: \"E minor\" };",
+        "console.log(\"Ready for Wrong chord\");",
+        "for await (const chord of robot.listen(\"music/chord\")) {   // {bar, chord, expected}",
+        "  if (chord.bar && chord.chord !== chord.expected) {",
+        "    await say(`Bar ${chord.bar} should be ${NAMES[chord.expected]}. Listen.`);",
+        "    robot.publish(\"music/play\", { bar: chord.bar, chord: chord.expected });",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "tune-up",
       "title": "Tune up",
+      "level": "normal",
       "lasts": 28,
       "story": "Your guitar's A string is flat. Show red while it's off, say which way to turn, and go green when it's right.",
       "promise": "Lights red while the string is out of tune, says to tighten it, and turns green when it's in tune.",
@@ -591,8 +663,8 @@
           "words": [
             "tighten",
             "flat",
-            "up",
-            "higher"
+            "higher",
+            "tune it up"
           ],
           "group": "Say which way to turn",
           "hint": "It didn't say: negative cents is flat, so tell them to tighten the string."
@@ -608,6 +680,29 @@
           "group": "Go green when it's in tune",
           "hint": "It never turned green: when cents is within 5, call pai.light(\"green\", 4)."
         }
+      ],
+      "starter_js": [
+        "// Tune up: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "console.log(\"Ready for Tune up\");",
+        "let told = false;",
+        "for await (const note of robot.listen(\"music/pitch\")) {   // {string, cents}",
+        "  if (typeof note.cents !== \"number\") continue;",
+        "  if (Math.abs(note.cents) <= 5) {",
+        "    await robot.light(\"green\", 4, 3);",
+        "    await say(\"In tune!\");",
+        "    break;",
+        "  }",
+        "  await robot.light(\"red\", 3, 2);",
+        "  if (!told) {",
+        "    await say(note.cents < 0 ? \"A bit flat. Tighten the A string.\" : \"A bit sharp. Loosen it.\");",
+        "    told = true;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]

@@ -4,6 +4,7 @@
   "title": "Museum exhibit",
   "place": {
     "desk": "plinth",
+    "floor": -1.0,
     "time": "17:40",
     "room": {
       "size": [
@@ -108,7 +109,8 @@
         "known": "new",
         "colour": "#2f4858",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "ben",
@@ -117,7 +119,8 @@
         "known": "new",
         "colour": "#b5485d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "elder"
       }
     ],
     "extras": [],
@@ -143,6 +146,7 @@
     {
       "name": "painting-story",
       "title": "The story of a painting",
+      "level": "easy",
       "lasts": 34,
       "story": "A visitor stops at the painting and asks about it. Tell who painted it and when, and the one detail to look for.",
       "promise": "Names the painter and the year, points out the red sail and keeps it short.",
@@ -248,8 +252,7 @@
           "to": 27,
           "topic": "voice/said",
           "words": [
-            "red sail",
-            "sail"
+            "red sail"
           ],
           "group": "Point out the red sail",
           "hint": "Give her something to look for: the one red sail."
@@ -266,11 +269,30 @@
           "group": "Keep it short",
           "hint": "Too much talking for a gallery: three lines at most."
         }
+      ],
+      "starter_js": [
+        "// The story of a painting: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const PAINTING = { title: \"Harbour at Dusk\", artist: \"Clara Vos\", year: 1889 };",
+        "console.log(\"Ready for The story of a painting\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (line.finished && line.text.includes(\"?\")) {",
+        "    const p = PAINTING;",
+        "    await say(`This is ${p.title}, painted by ${p.artist} in ${p.year}.`);",
+        "    await say(\"Look for the one red sail: it's her signature.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "visita-en-espanol",
       "title": "A visit in Spanish",
+      "level": "easy",
       "lasts": 26,
       "story": "A visitor asks about the painting in Spanish. Answer in Spanish with the painter and the year.",
       "promise": "Answers a Spanish question in Spanish, naming Clara Vos and 1889.",
@@ -381,11 +403,27 @@
           "group": "Answer in Spanish",
           "hint": "It answered in English: voice/heard has locale es-ES, so answer in Spanish."
         }
+      ],
+      "starter_js": [
+        "// A visit in Spanish: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "console.log(\"Ready for A visit in Spanish\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  if ((line.locale ?? \"\").startsWith(\"es\")) await say(\"Es Puerto al anochecer, pintado por Clara Vos en 1889.\");",
+        "  else await say(\"This is Harbour at Dusk by Clara Vos, 1889.\");",
+        "  break;",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "closing-time",
       "title": "Closing time",
+      "level": "normal",
       "lasts": 26,
       "story": "The museum closes at six. Tell the last visitors kindly, once, and dim your light.",
       "promise": "Announces closing once, gently, and dims its light.",
@@ -472,9 +510,9 @@
           "topic": "voice/said",
           "words": [
             "close",
+            "closes",
             "closing",
-            "six",
-            "18"
+            "closed"
           ],
           "group": "Tell them it's closing",
           "hint": "It didn't tell them: when museum/closing arrives, say we close in five minutes."
@@ -505,6 +543,22 @@
           "group": "Dim your light",
           "hint": "It didn't dim: call pai.light(\"warm\", 1) as the rooms close."
         }
+      ],
+      "starter_js": [
+        "// Closing time: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "console.log(\"Ready for Closing time\");",
+        "for await (const notice of robot.listen(\"museum/closing\")) {   // {in_min}",
+        "  if (typeof notice.in_min === \"number\") {",
+        "    await robot.light(\"warm\", 1);   // dim, as the rooms do",
+        "    await say(`We close in ${notice.in_min} minutes. Thank you for visiting!`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]

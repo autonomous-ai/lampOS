@@ -3,7 +3,7 @@
 // Metres, the counter's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -1.02;
 const BACK = -1.0;
@@ -195,6 +195,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   wash.target.position.set(-0.2, 1.4, BACK);
   root.add(wash, wash.target);
 
+  merge(root, shades);
   return {
     root,
     sky: '#e6edf0',

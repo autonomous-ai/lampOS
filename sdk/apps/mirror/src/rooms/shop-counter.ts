@@ -3,7 +3,7 @@
 // window on the left and two warm pendants hang over the counter. Metres, the counter's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, copy, footprint, pack, panel, part, pendant, place, release, sign, surface } from './kit.ts';
+import { box, copy, footprint, merge, pack, panel, part, pendant, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.95;
 /** The repair prices on the counter's chalkboard, as the moments' starter code knows them. */
@@ -216,6 +216,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   fill.position.set(-3, 1.5, 0.5);
   root.add(fill, fill.target);
 
+  merge(root, shades);
   return {
     root,
     sky: '#cfe0ea',

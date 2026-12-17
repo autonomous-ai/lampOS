@@ -3,7 +3,7 @@
 // built here in code, so the pack stays light. Metres, the desk's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const BACK = -0.95;
@@ -229,11 +229,23 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   place(props, root, 'portable_cassette_player', -0.55, 0, 0.18, 1, 0.5);
   place(props, root, 'potted_plant_02', -0.88, 0, -0.18, 0.36, 0.3);
 
+  // The player's stool at the keyboard (the scene's chair spot), its seat at a chair's height.
+  const stool = new T.Group();
+  stool.position.set(0.45, FLOOR, 0.72);
+  part(stool, new T.CylinderGeometry(0.17, 0.16, 0.05, 32), walnut, 0, 0.425, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const leg = part(stool, new T.CylinderGeometry(0.014, 0.012, 0.42, 10), frame, Math.cos(a) * 0.1, 0.2, Math.sin(a) * 0.1);
+    leg.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12);
+  }
+  root.add(stool);
+
   // A warm lamp in the corner of the room stands in for the sun; the string lights fill the shadows.
   const fill = new T.PointLight('#ffc98a', ctx.hdr ? 0.9 : 0.5, 3, 2);
   fill.position.set(-0.2, 0.75, BACK + 0.35);
   root.add(fill);
 
+  merge(root, [beat.arm, ...bulbs]);
   return {
     root,
     sky: '#141824',

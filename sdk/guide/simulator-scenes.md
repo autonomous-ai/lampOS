@@ -102,7 +102,11 @@ pai sim play knock-at-the-desk --check
 ```
 
 A goal can also require `words`: any one of them in what the robot said or
-sent (case ignored), such as `"words": ["1204"]` for a room number. Give a
+sent (case ignored), such as `"words": ["1204"]` for a room number. A word or
+number in the Latin alphabet must stand on its own (`"79"` does not match `179`);
+in a script without spaces, such as Japanese, any part of the text matches.
+`"after": "photo/take"` counts only what comes once that topic has been sent,
+such as a message with the photo after the photo. Give a
 `say` step a `locale`, such as `"ja-JP"`, and `voice/heard` carries it, so a
 program can answer in the speaker's language.
 

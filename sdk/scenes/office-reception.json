@@ -4,6 +4,7 @@
   "title": "Office reception",
   "place": {
     "desk": "counter",
+    "floor": -1.02,
     "room": {
       "size": [
         6,
@@ -83,9 +84,9 @@
     ],
     "spots": {
       "desk": [
-        -0.3,
-        0.75,
-        188
+        0.35,
+        0.7,
+        224
       ],
       "door": [
         2.6,
@@ -116,7 +117,8 @@
         "known": "new",
         "colour": "#355c7d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "priya",
@@ -125,7 +127,8 @@
         "known": "regular",
         "colour": "#d9694f",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "kim"
       },
       {
         "id": "alex",
@@ -134,7 +137,8 @@
         "known": "new",
         "colour": "#f2b134",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "young"
       }
     ],
     "extras": [],
@@ -161,6 +165,7 @@
     {
       "name": "visitor-host",
       "title": "Visitor for a meeting",
+      "level": "normal",
       "lasts": 40,
       "story": "A visitor arrives for a meeting. Find it on the calendar, call the host and tell the visitor where to wait.",
       "promise": "Greets the visitor, calls the meeting's host and sends the visitor to the sofa.",
@@ -217,7 +222,7 @@
           "from": "door",
           "to": "desk",
           "takes": 4,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A visitor walks up to reception."
         },
         {
@@ -336,11 +341,33 @@
           "group": "Tell Dana where to wait",
           "hint": "It didn't say where to wait: offer the sofa or a seat (pai.say)."
         }
+      ],
+      "starter_js": [
+        "// Visitor for a meeting: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "console.log(\"Ready for Visitor for a meeting\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const meeting = (await robot.latest(\"work/calendar\")) ?? {};   // host, guest, where, starts_at",
+        "  const host = meeting.host ?? \"\";",
+        "  if (host && line.text.includes(host.split(\" \")[0])) {",
+        "    gesture(\"greeting\");",
+        "    robot.publish(\"phone/call\", { to: host });   // ring the host",
+        "    await say(`Welcome! ${host} is on the way. Please take a seat.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "delivery",
       "title": "A delivery",
+      "level": "normal",
       "lasts": 34,
       "story": "A courier brings a parcel for someone in the office. Thank them and message the right person, only them.",
       "promise": "Thanks the courier, messages the person the parcel is for and says where to leave it.",
@@ -390,7 +417,7 @@
           "from": "door",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit"
+          "shot": "two"
         },
         {
           "at": 4.5,
@@ -494,11 +521,33 @@
           "group": "Say where to leave it",
           "hint": "It didn't answer the courier's question: say where to leave the parcel (pai.say)."
         }
+      ],
+      "starter_js": [
+        "// A delivery: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const TEAM = { Marco: \"Marco Rossi\", Priya: \"Priya Shah\", Lena: \"Lena Ito\" };",
+        "console.log(\"Ready for A delivery\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const first = Object.keys(TEAM).find((name) => line.text.includes(name));",
+        "  if (first) {",
+        "    await say(`Thank you! I'll let ${first} know.`);",
+        "    robot.publish(\"messages/send\", { to: TEAM[first], text: \"A parcel is at reception.\" });",
+        "  } else if (line.text.includes(\"leave\")) {",
+        "    await say(\"Yes, please leave it here on the desk.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "find-the-way",
       "title": "Find the way",
+      "level": "easy",
       "lasts": 26,
       "story": "Someone new is lost in the lobby. Greet them and send them to the right floor.",
       "promise": "Greets a lost visitor, reads the directory and sends them to the right floor and the lift.",
@@ -546,7 +595,7 @@
           "from": "door",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit"
+          "shot": "two"
         },
         {
           "at": 4.5,
@@ -623,6 +672,26 @@
           "group": "Say how to get there",
           "hint": "It didn't say how to get up: mention the lift on the left."
         }
+      ],
+      "starter_js": [
+        "// Find the way: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "const DIRECTORY = { design: \"the 2nd floor\", engineering: \"the 3rd floor\", \"café\": \"the ground floor, on the right\" };",
+        "console.log(\"Ready for Find the way\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const team = Object.keys(DIRECTORY).find((t) => line.text.toLowerCase().includes(t));",
+        "  if (team) {",
+        "    gesture(\"greeting\");",
+        "    await say(`Hi! ${team} is on ${DIRECTORY[team]}. Take the lift on your left.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]
