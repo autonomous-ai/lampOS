@@ -147,18 +147,6 @@ pub fn originals(root: &Path) -> Result<BTreeMap<String, String>, String> {
     Ok(approved)
 }
 
-// Setup data has already moved by the time the graph stages its files.
-// Check the entire static inventory, including slices with no Save action.
-pub(super) fn recheck(root: &Path, approved: &BTreeMap<String, String>) -> Result<(), String> {
-    let actual = originals(root)?;
-    for (from, _, _) in rows()? {
-        if actual.get(from) != approved.get(from) {
-            return Err(format!("installed unit changed: {from}"));
-        }
-    }
-    Ok(())
-}
-
 /// Capture only actual activation links, never infer enablement from the
 /// packaged `[Install]` sections. Pass the recorded selection back on replay.
 pub fn enabled(root: &Path) -> Result<Vec<String>, String> {

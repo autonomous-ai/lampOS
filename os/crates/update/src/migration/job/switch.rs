@@ -25,9 +25,19 @@ pub(super) const MAX: u64 = 32 * 1024 * 1024;
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 enum Phase {
     Programs,
+    // Boot rules may be parked, but not even the first fence write is allowed.
+    Parking,
+    // Services and stores may have moved. No unit may be published yet.
+    Stopping,
     Graph,
     Settings,
     Switch,
+}
+
+impl Phase {
+    fn before_fence(self) -> bool {
+        matches!(self, Self::Programs | Self::Parking)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -183,15 +193,18 @@ impl Job {
         self.before = Some(before);
         super::reserve::prepare(root, records.folder())?;
         self.parents.create(root)?;
-        self.save(records, Phase::Graph)?;
+        self.save(records, Phase::Parking)?;
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts and moves the stores.
         self.baseline.legacy_boot(root, true)?;
+        graph.preflight(&approved_units)?;
+        self.save(records, Phase::Stopping)?;
         graph.prepare_with(
             &approved_units,
             config.keep_free,
             manager,
             Some(&mut boundary),
+            || self.save(records, Phase::Graph),
         )?;
         drop(boundary);
         drop(ears);
@@ -329,10 +342,10 @@ impl Job {
         {
             return Err("legacy state not restored".into());
         }
-        if self.phase != Phase::Programs {
+        if !self.phase.before_fence() {
             if !self.isolating {
                 let graph = self.baseline.graph(root, build.sequence)?;
-                if self.phase == Phase::Graph
+                if matches!(self.phase, Phase::Stopping | Phase::Graph)
                     && transaction::before_copy(root, build.sequence).is_ok()
                 {
                     graph.cancel_partial_fence(manager)?;
@@ -383,7 +396,7 @@ impl Job {
                 }
             }
         }
-        if self.phase == Phase::Programs {
+        if self.phase.before_fence() {
             for name in essentials::UNITS {
                 manager.start_unit(name)?;
             }
@@ -393,6 +406,49 @@ impl Job {
     }
 
     fn reverse(
+        &mut self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        self.reverse_files(root, build, records, manager)?;
+        if !self.phase.before_fence() {
+            super::mounts::verify(false)?;
+            self.restart_originals(root, manager)?;
+            let before = self
+                .before
+                .as_ref()
+                .ok_or("missing legacy health baseline")?;
+            let originals = self.baseline.originals(root)?;
+            let mut check = host::health::ReturnCheck::default();
+            health(
+                || {
+                    starts::legacy_only(manager)?;
+                    check.verify(before, &originals)
+                },
+                Duration::from_secs(120),
+            )?;
+        }
+        finish(records, "migration-reversed.json")
+    }
+
+    fn restart_originals(
+        &self,
+        root: &std::path::Path,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        starts::replay(
+            root,
+            &self.baseline.independent(),
+            &self.running,
+            self.before.as_ref().map(|b| &b.live),
+            false,
+            manager,
+        )
+    }
+
+    fn reverse_files(
         &mut self,
         root: &std::path::Path,
         build: &Manifest,
@@ -428,12 +484,19 @@ impl Job {
                 baseline.restore(root, build)?;
                 super::runtime::apply(root, false, &baseline.rules)
             })?;
-        } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
+        } else if self.phase == Phase::Parking {
+            baseline.legacy_boot(root, false)?;
+        } else if matches!(self.phase, Phase::Stopping | Phase::Graph)
+            && transaction::before_copy(root, sequence).is_ok()
+        {
+            if self.phase == Phase::Stopping {
+                self.baseline.refresh_unpublished(root)?;
+            }
             self.baseline.originals(root)?;
             baseline.legacy_boot(root, false)?;
             super::runtime::apply(root, false, &baseline.rules)?;
             graph.cancel_partial_fence(manager)?;
-        } else if self.phase != Phase::Programs {
+        } else if !self.phase.before_fence() {
             if matches!(self.phase, Phase::Settings | Phase::Switch) {
                 transaction::check_direction(root, sequence, false)?;
                 baseline.withdraw_boot(root)?;
@@ -451,10 +514,13 @@ impl Job {
                 super::runtime::apply(root, false, &baseline.rules)
             })?;
         }
+        if self.phase == Phase::Stopping {
+            self.baseline.refresh_unpublished(root)?;
+        }
         host::programs::restore(root, build)?;
         self.parents.undo_units(root, &graph)?;
         self.parents.undo(root)?;
-        if self.phase == Phase::Programs {
+        if self.phase.before_fence() {
             // No unit was touched. A concurrent edit that cancelled this
             // attempt belongs to the next admission, not held recovery.
             self.baseline.verify_settings(root)?;
@@ -464,31 +530,7 @@ impl Job {
         if records.legacy_state()? != self.old {
             return Err("restored product receipt differs".into());
         }
-        if self.phase != Phase::Programs {
-            super::mounts::verify(false)?;
-            starts::replay(
-                root,
-                &self.baseline.independent(),
-                &self.running,
-                self.before.as_ref().map(|b| &b.live),
-                false,
-                manager,
-            )?;
-            let before = self
-                .before
-                .as_ref()
-                .ok_or("missing legacy health baseline")?;
-            let originals = self.baseline.originals(root)?;
-            let mut check = host::health::ReturnCheck::default();
-            health(
-                || {
-                    starts::legacy_only(manager)?;
-                    check.verify(before, &originals)
-                },
-                Duration::from_secs(120),
-            )?;
-        }
-        finish(records, "migration-reversed.json")
+        Ok(())
     }
 }
 
@@ -830,17 +872,34 @@ mod tests {
 
     #[test]
     fn interrupted_program_staging_reopens_the_private_record_and_reverses() {
-        program_staging(false);
+        program_staging(None, true);
     }
 
     #[test]
     fn an_edit_during_quiet_wait_cancels_only_the_staged_programs() {
-        program_staging(true);
+        program_staging(Some(Phase::Programs), true);
     }
 
-    fn program_staging(edit: bool) {
+    #[test]
+    fn edits_after_parking_recover_before_the_first_fence_write() {
+        for reopen in [false, true] {
+            program_staging(Some(Phase::Parking), reopen);
+        }
+    }
+
+    #[test]
+    fn edit_after_stopping_returns_stores_and_replays_original_intent() {
+        program_staging(Some(Phase::Stopping), true);
+    }
+
+    fn program_staging(cut: Option<Phase>, reopen: bool) {
         use crate::migration::{admission, fence::tests::Manager};
-        let (tmp, old, mut build) = host::tests::fixture();
+        let stopped = cut == Some(Phase::Stopping);
+        let (tmp, old, mut build) = if stopped {
+            host::tests::stock()
+        } else {
+            host::tests::fixture()
+        };
         let root = tmp.path().canonicalize().unwrap();
         let (_inputs, _, files, programs) = host::programs::tests::fixture();
         build.files = programs.files;
@@ -864,28 +923,102 @@ mod tests {
             old: old.clone(),
             baseline,
         };
+        let graph = job.baseline.graph(&root, build.sequence).unwrap();
+        job.parents.record_units(&root, &graph).unwrap();
         job.save(&records, Phase::Programs).unwrap();
         host::programs::stage(&root, &build, &files).unwrap();
         host::programs::verify(&root, &build).unwrap();
         assert!(admission::settled(&root).is_err());
         job.parents.create(&root).unwrap();
-        drop(job);
-        let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
-        let mut prior: Job = serde_json::from_slice(&saved).unwrap();
-        let file = root.join("etc/systemd/system/lamp-body-port.service");
-        if edit {
-            fs::write(&file, "# concurrent edit\n").unwrap();
-            assert!(prior.baseline.originals(&root).is_err());
+        let units = job.baseline.originals(&root).unwrap();
+        if matches!(cut, Some(Phase::Parking | Phase::Stopping)) {
+            job.save(&records, Phase::Parking).unwrap();
+            job.baseline.legacy_boot(&root, true).unwrap();
         }
-        prior
-            .undo(&root, &build, &records, &mut Manager::default())
-            .unwrap();
+        let mut manager = Manager::default();
+        let file = root.join("etc/systemd/system/lamp-body-port.service");
+        let memory = root.join("var/lib/lampos-memory");
+        if stopped {
+            fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+            fs::create_dir_all(&memory).unwrap();
+            fs::write(memory.join("kept"), "original").unwrap();
+            manager.start_unit("lamp-voice.service").unwrap();
+            job.running.insert("lamp-voice.service".into());
+            graph.preflight(&units).unwrap();
+            job.save(&records, Phase::Stopping).unwrap();
+        }
+        let extra = root.join("etc/systemd/system/lampos.target.wants/lamp-unlisted.service");
+        let unknown = cut == Some(Phase::Parking) && !reopen;
+        if unknown {
+            fs::create_dir_all(extra.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("../lamp-unlisted.service", &extra).unwrap();
+            assert!(
+                graph
+                    .preflight(&units)
+                    .unwrap_err()
+                    .contains("unknown product activation")
+            );
+        } else if cut.is_some() {
+            fs::write(&file, "# concurrent edit\n").unwrap();
+            assert!(job.baseline.originals(&root).is_err());
+            if stopped {
+                let why = graph
+                    .prepare_with(&units, 0, &mut manager, None, || {
+                        panic!("publication reached")
+                    })
+                    .unwrap_err();
+                assert!(why.contains("installed unit changed"), "{why}");
+                assert!(root.join("var/lib/pai-memory/kept").exists());
+                assert!(
+                    starts::capture(&job.running, &mut manager)
+                        .unwrap()
+                        .is_empty()
+                );
+            } else if cut == Some(Phase::Parking) {
+                let why = graph.preflight(&units).unwrap_err();
+                assert!(why.contains("installed unit changed"), "{why}");
+            }
+        }
+        let mut prior: Job = if reopen {
+            drop(job);
+            let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
+            serde_json::from_slice(&saved).unwrap()
+        } else {
+            job
+        };
+        if stopped {
+            prior
+                .reverse_files(&root, &build, &records, &mut manager)
+                .unwrap();
+            assert_eq!(fs::read_to_string(memory.join("kept")).unwrap(), "original");
+            // The native guest owns the mount and health checks.
+            prior.restart_originals(&root, &mut manager).unwrap();
+            assert_eq!(
+                starts::capture(&prior.running, &mut manager).unwrap(),
+                prior.running
+            );
+            finish(&records, "migration-reversed.json").unwrap();
+        } else {
+            prior.undo(&root, &build, &records, &mut manager).unwrap();
+        }
         assert!(admission::settled(&root).is_ok());
         assert_eq!(records.legacy_state().unwrap(), old);
         assert!(host::programs::verify(&root, &build).is_err());
         assert!(!root.join("var/lib/pai-setup").exists());
-        assert!(!root.join("opt/pai").exists());
-        if edit {
+        assert_eq!(root.join("opt/pai").exists(), stopped);
+        assert_eq!(
+            fs::read(root.join("etc/tmpfiles.d/lampos.conf")).unwrap(),
+            prior.baseline.rules
+        );
+        if unknown {
+            assert_eq!(
+                fs::read_link(&extra).unwrap(),
+                PathBuf::from("../lamp-unlisted.service")
+            );
+            assert!(host::capture(&root, &old).is_err());
+            fs::remove_file(extra).unwrap();
+            host::capture(&root, &old).unwrap();
+        } else if cut.is_some() {
             assert_eq!(fs::read_to_string(file).unwrap(), "# concurrent edit\n");
             host::capture(&root, &old).unwrap();
         } else {

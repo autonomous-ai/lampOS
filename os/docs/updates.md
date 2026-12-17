@@ -4960,6 +4960,14 @@ alias. The live check accepts it only for `pai-voice.service` at
 exact bytes shipped on 21233 and 21434. A changed file or symlink fails
 verification. The switch leaves this image file in place.
 
+If a regular file changes before the first service stop, cancellation
+restores any parked boot rules and leaves the edit in place. A separate
+receipt marks the interval when services can stop and stores can move
+but the graph cannot publish a unit yet. On cancellation the job returns
+the stores, checks ownership, permissions, names and activation again,
+then resumes the old services. Once publication is authorized the original
+digests remain mandatory through return.
+
 Some factory images lack `lampos.slice`, `lamp-region.path` or both.
 The switch installs the complete new table, including `pai.slice`. If
 the old watch was absent, the job enables and starts `pai-region.path`

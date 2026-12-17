@@ -574,6 +574,14 @@ Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra h�
 khớp từng byte với bản 21233 và 21434. Tệp bị sửa hoặc liên kết tượng trưng
 đều bị từ chối. Khi chuyển đổi, tác vụ giữ nguyên tệp này trên máy.
 
+Nếu một tệp thường thay đổi trước khi dừng dịch vụ, tác vụ hủy chuyển đổi,
+khôi phục quy tắc khởi động đã cất và giữ nguyên thay đổi. Biên nhận ghi
+riêng giai đoạn có thể dừng dịch vụ và di chuyển kho nhưng chưa được phép
+đưa unit mới vào sử dụng. Khi hủy, tác vụ trả kho về chỗ cũ, kiểm tra lại
+chủ sở hữu, quyền, tên và liên kết kích hoạt rồi khởi động lại dịch vụ cũ.
+Kể từ lúc được phép đưa unit mới vào sử dụng, khi hoàn tác phải kiểm tra
+đúng mã băm ban đầu.
+
 Một số ảnh xuất xưởng thiếu `lampos.slice`, `lamp-region.path` hoặc cả hai.
 Khi chuyển đổi, tác vụ cài đủ các unit mới, kể cả `pai.slice`. Nếu trước đó
 chưa có unit theo dõi vùng, tác vụ bật và khởi chạy `pai-region.path` rồi

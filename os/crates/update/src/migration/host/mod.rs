@@ -67,6 +67,15 @@ fn sysstat(root: &Path) -> Result<[bool; 2], String> {
 
 type Units = BTreeMap<String, String>;
 fn inspect(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
+    if !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file()) {
+        return Err("expected a set-up legacy product".into());
+    }
+    unit_inventory(root)
+}
+
+// At graph staging the setup marker has already moved. Recheck the files
+// and links independently of the location of the private stores.
+fn unit_inventory(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
     let mut units = catalog::originals(root)?;
     let mut enabled = catalog::enabled(root)?;
     for link in &enabled {
@@ -80,11 +89,21 @@ fn inspect(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>),
     if !enabled
         .iter()
         .any(|p| p == "multi-user.target.wants/lampos.target")
-        || !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file())
     {
         return Err("expected an enabled, set-up legacy product".into());
     }
     Ok((units, enabled, variants))
+}
+
+pub(super) fn recheck(root: &Path, approved: &Units, links: &[String]) -> Result<(), String> {
+    let (units, enabled, _) = unit_inventory(root)?;
+    if units != *approved {
+        return Err("installed unit changed".into());
+    }
+    if enabled != links {
+        return Err("installed activation changed".into());
+    }
+    Ok(())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -198,6 +217,21 @@ impl Baseline {
             .collect()
     }
 
+    // Only for cancelling a fenced job before it could publish a unit.
+    // No original was retired. Revalidate live files with the same names,
+    // activation and generated profiles before restarting the old product.
+    pub(super) fn refresh_unpublished(&mut self, root: &Path) -> Result<(), String> {
+        let (units, enabled, variants) = inspect(root)?;
+        let Inventory::Files(saved) = &self.inventory else {
+            return Err("missing pre-publication inventory".into());
+        };
+        if !saved.keys().eq(units.keys()) || self.enabled != enabled || self.variants != variants {
+            return Err("installed unit layout changed".into());
+        }
+        self.inventory = Inventory::Files(hashes(&units));
+        Ok(())
+    }
+
     pub fn originals(&self, root: &Path) -> Result<Units, String> {
         let (units, enabled, variants) = inspect(root)?;
         if let Some(present) = self.sysstat
@@ -221,7 +255,7 @@ impl Baseline {
         if self.add_region_watch {
             graph = graph.adding_unit("lamp-region.path")?;
         }
-        graph.check_static = true;
+        graph.original_links = Some(self.enabled.clone());
         graph.sdk = self.sdk;
         if let Some(present) = self.sysstat {
             graph.track_sysstat(present);

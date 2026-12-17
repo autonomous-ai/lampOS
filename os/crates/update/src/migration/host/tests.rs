@@ -378,6 +378,15 @@ fn sealed_unit_changes_refuse_before_stopping_the_product() {
     let units = baseline.originals(&root).unwrap();
     let graph = baseline.graph(&root, build.sequence).unwrap();
     let mut manager = Manager::default();
+    let link = dir.join("multi-user.target.wants/lamp-region.path");
+    symlink("../lamp-region.path", &link).unwrap();
+    assert!(
+        graph
+            .preflight(&units)
+            .unwrap_err()
+            .contains("activation changed")
+    );
+    fs::remove_file(link).unwrap();
     let file = dir.join("lamp-body-port.service");
     let changed = format!("{}# different\n", units["lamp-body-port.service"]);
     fs::write(&file, &changed).unwrap();
