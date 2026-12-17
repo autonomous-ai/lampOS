@@ -222,8 +222,9 @@ export class Moves {
       case 'cards': {
         // A fan of cards held low over the table, the other hand picking now and then.
         const pick = smoothstep((t % 7) / 7, .7, .8) * (1 - smoothstep((t % 7) / 7, .85, .95));
-        arms(s => forward.clone().multiplyScalar(.75).addScaledVector(up, -.75).addScaledVector(right, -s * .18),
-          s => forward.clone().addScaledVector(up, .55).addScaledVector(right, s * (.55 + (s < 0 ? .2 * pick : 0))));
+        // Elbows in, forearms raised: both hands meet in front of the chest, the fan between them.
+        arms(s => forward.clone().multiplyScalar(.45).addScaledVector(up, -.9).addScaledVector(right, -s * .08),
+          s => forward.clone().multiplyScalar(.6).addScaledVector(up, .85).addScaledVector(right, s * (.6 + (s < 0 ? .15 * pick : 0))));
         bone('head').rotateX(.25);
         break;
       }
