@@ -1,7 +1,9 @@
 //! Privileged first switch, independent of the updater service's mount namespace.
 //! The preflight and the switch must make the same checks under the same lock.
+mod automatic;
 mod essentials;
 pub mod guard;
+pub use automatic::{advance, continue_stable};
 mod held;
 mod mounts;
 mod payload;
@@ -129,8 +131,29 @@ pub fn check(
 ) -> Result<u64, String> {
     let records = Records::new(config.on(&config.records));
     let _lock = forward_lock(&records, &Statvfs)?;
-    let (_, build, _) = review(config, pin, channel, manager, &records)?;
+    let (_, build, _) = review(config, pin, channel, manager, &records, Route::Gate)?;
     Ok(build.sequence)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    Gate,
+    Stable,
+}
+
+impl Route {
+    fn check(self) -> rollout::Purpose {
+        match self {
+            Self::Gate => rollout::Purpose::GateCheck,
+            Self::Stable => rollout::Purpose::StableCheck,
+        }
+    }
+    fn switch(self) -> rollout::Purpose {
+        match self {
+            Self::Gate => rollout::Purpose::GateSwitch,
+            Self::Stable => rollout::Purpose::StableSwitch,
+        }
+    }
 }
 
 fn review(
@@ -139,6 +162,7 @@ fn review(
     channel: &mut dyn Channel,
     manager: &mut dyn Systemd,
     records: &Records,
+    route: Route,
 ) -> Result<(State, manifest::Manifest, Vec<u8>), String> {
     let state = ready(&config.root, records)?;
     own::recovery_ready(&config.root, manager)?;
@@ -147,13 +171,7 @@ fn review(
         manifest::open(&bytes, &config.key).map_err(|_| "invalid release signature or manifest")?;
     confirmed_bridge(records, &state, build.sequence)?;
     verify_running(config, &build)?;
-    rollout::authorize_for(
-        config,
-        records.folder(),
-        channel,
-        &bytes,
-        rollout::Purpose::GateCheck,
-    )?;
+    rollout::authorize_for(config, records.folder(), channel, &bytes, route.check())?;
     runtime::admit(&config.root, manager)?;
     Ok((state, build, bytes))
 }

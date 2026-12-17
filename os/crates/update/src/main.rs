@@ -247,7 +247,9 @@ fn main() -> ExitCode {
                 Err(why) => Err(why),
             }
         }
-        "migration-check" | "migrate" | "migrate-back" => migration(command, &options),
+        "migration-check" | "migrate" | "migrate-back" | "stable-migration-job" => {
+            migration(command, &options)
+        }
         "install" => install(&options),
         "region" => region(&options),
         "body-port" => body_port(&options),
@@ -1172,6 +1174,9 @@ fn migration(command: &str, options: &BTreeMap<String, String>) -> Result<(), St
         return job::restore(&config, pin, &mut manager);
     }
     let mut channel = Web::new().map_err(|_| "cannot set up TLS")?;
+    if command == "stable-migration-job" {
+        return job::continue_stable(&config, pin, &mut channel, &mut manager);
+    }
     if command == "migrate" {
         return job::migrate(&config, pin, &mut channel, &mut manager);
     }
@@ -1336,6 +1341,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         if command != "serve" {
             println!("{outcome}");
             return ExitCode::from(status(&outcome));
+        }
+        if lease.is_none()
+            && config.self_switch
+            && matches!(outcome, round::Outcome::Refused(_))
+            && let Err(why) =
+                pai_update::migration::job::advance(&config, &mut channel, &mut systemd)
+        {
+            eprintln!("lamp-update: automatic migration deferred: {why}");
         }
         eprintln!("lamp-update: {outcome}");
         // A namespace restart midway through the job must observe the

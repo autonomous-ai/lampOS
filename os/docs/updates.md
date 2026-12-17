@@ -4571,6 +4571,25 @@ before starting the product. A condition does not stop a running service.
 
 ## The signed 21233 product transaction
 
+When the confirmed updater sees a signed rename on stable, applying
+`serve` selects by the installed product receipt. Products below 21233
+take the signed 21233 product first. Exact 21233 and 21434 baselines skip
+that install. An unknown newer baseline stops. The updater keeps its own
+confirmed sequence throughout.
+
+The updater saves the verified installer and envelope under the records
+lock, then writes `legacy-21233-intent.json` with the source build. After
+a restart it can recover a matching journal from those files offline,
+even when the product receipt already reads 21233. Recovery ends the
+round. A subsequent attempt requires fresh authorization.
+
+After the switch the updater checks the feed, grant, installed baseline
+and service health again before scheduling a separate systemd migration
+job. Stable requires a live stable allocation. A pinned GitHub gate feed
+requires the exact confirmed sequence and a live grant naming the lamp.
+A clean gate baseline without step-up intent still needs the manual
+gate procedure. The manual commands never accept a stable grant.
+
 The intermediate installer accepts the pinned GitHub 21233 envelope and
 its 9,602,800-byte lamp-update after verification against the lamp's key.
 The caller supplies both inputs again for offline recovery. The installer
