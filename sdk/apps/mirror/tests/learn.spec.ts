@@ -239,3 +239,32 @@ test('on a phone, a part marker takes a tap near it, not only on its 18 px dot',
   await expect(page.locator('#learn-body h3')).toHaveText(name!);
   await context.close();
 });
+
+test('the tour keeps keyboard focus across steps and at both ends', async ({ page }) => {
+  await page.goto('/?quality=low');
+  const tour = page.locator('#learn-tour');
+  const next = tour.getByRole('button', { name: 'Next', exact: true });
+  const back = tour.getByRole('button', { name: 'Back', exact: true });
+  await expect(tour).toBeVisible();
+  await expect(tour.locator(':focus')).toHaveCount(0);
+  await next.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tour.locator('h4')).toHaveText('It runs programs');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(tour.getByRole('button', { name: /^Start / })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(next).toBeFocused();
+  await back.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+  await expect(next).toBeFocused();
+  await tour.getByRole('button', { name: /^Step 2 of/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await expect(tour.locator('[aria-current=step]')).toBeFocused();
+  await expect(tour.locator('h4')).toHaveText('It runs programs');
+  await page.keyboard.press('Escape');
+  await expect(tour).toBeHidden();
+});
