@@ -2,12 +2,7 @@
 // its ring and its room, posed live from the lamp's bus. There is one lamp model: Mirror imports the stage, the body
 // (body.ts) and the ring (led.ts) by path and copies none of them.
 //
-// The stage plays moves and has no call that holds a pose given from outside. So Mirror replaces the stage's own
-// step (what the joints are asked for and what the ring shows, once a frame) on its one instance: the joints are asked
-// for where the lamp says they are, and the ring shows what the lamp says it shows. The rest is the stage's own: the
-// joints following as servos do (`move`), the ring's light on the desk (`shine`), the view. stage-test.ts reaches inside
-// the stage the same way; if lamp-school renames what this uses, Mirror says so at once rather than drawing a still lamp.
-//
+// The public hold method updates the live target without changing the servo model.
 // What it reads (crates/msgs/src/lib.rs):
 //   body/joint_states   lamp_msgs/JointState: `name` [base_yaw, shoulder, elbow, head_roll, head_pitch] and `position`,
 //                       each in radians from its servo's middle (count 2048), growing with its counts
@@ -15,7 +10,8 @@
 //   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
-import { LampStage } from '../../lamp-school/src/lamp/stage.ts';
+import { Office } from './office.ts';
+import { LampStage, type StageEvents } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
 
@@ -54,47 +50,37 @@ export function poseOf(message: JointStateMessage, stand: readonly number[] = ST
     light/state message. The ring drives its LEDs in shares of their brightest, which is light, and the stage turns a
     seen colour into light by a power of 2.2: so a channel is seen at its share to the power of 1 / 2.2. A level of 1
     is a quarter of the brightest; off is dark. */
-export function ringOf(message: LightMessage, out: Float32Array): void {
-  const tint = TINTS[String(message.colour)] ?? TINTS.warm;
+export function ringOf(message: LightMessage, out: Float32Array, accent?: number[]): void {
+  const tint = accent ?? TINTS[String(message.colour)] ?? TINTS.warm;
   const level = Math.min(BRIGHTEST, Math.max(1, Number(message.level) || BRIGHTEST));
   const share = message.on === false ? 0 : 0.25 + (0.75 * (level - 1)) / (BRIGHTEST - 1);
   const seen = tint.map((channel) => (channel * share) ** (1 / 2.2));
   for (let i = 0; i < LEDS; i += 1) out.set(seen, i * 3);
 }
 
-/** What Mirror uses inside lamp-school's stage. */
-type Inside = { step: (dt: number) => void; goal: Pose; pose: Pose; ring: Float32Array; sounds?: { dispose?: () => void } };
-
 export class LiveLamp {
   readonly stage: LampStage;
+  readonly office: Office;
   /** Whether the joints said where they are within the last second (a body that stopped is not read as the lamp). */
   joined = false;
-  private inside: Inside;
   private asked: Pose = [...HOME];
   private ring = new Float32Array(LEDS * 3);
+  private currentLight: LightMessage = { on: true, colour: 'warm', level: 3 };
+  private accent?: number[];
   private stand: number[] = [...STAND];
   private heard = 0;
 
-  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void) {
-    this.stage = new LampStage(canvas, { onError });
-    const inside = this.stage as unknown as Partial<Inside>;
-    if (typeof inside.step !== 'function' || !Array.isArray(inside.goal) || !Array.isArray(inside.pose) || !(inside.ring instanceof Float32Array)) {
-      throw new Error("lamp-school's stage has changed: Mirror poses it through its step, goal, pose and ring");
-    }
-    this.inside = inside as Inside;
-    // (Mirror plays no move, so the stage's small sounds are let go: it keeps no sound device open)
-    this.inside.sounds?.dispose?.();
+  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void, onModel?: StageEvents['onModel']) {
+    this.office = new Office(canvas);
+    this.stage = new LampStage(canvas, { onError, view: this.office, onModel });
     this.stage.setSound(false);
-    ringOf({ on: true, colour: 'warm', level: 3 }, this.ring);
-    this.inside.step = () => {
-      this.inside.goal = [...this.asked];
-      this.inside.ring.set(this.ring);
-    };
+    ringOf(this.currentLight, this.ring);
+    this.stage.hold(this.asked, this.ring);
   }
 
   /** The lamp's model, brought in: over when it is drawn. */
   load(url: string): Promise<void> {
-    return this.stage.load(url);
+    return this.stage.load(url, this.office.loader);
   }
 
   joints(message: JointStateMessage): void {
@@ -102,6 +88,7 @@ export class LiveLamp {
     this.asked = this.asked.map((was, i) => pose[i] ?? was);
     this.heard = performance.now();
     this.joined = true;
+    this.stage.hold(this.asked, this.ring);
   }
 
   /** The lamp's own stood arm, from body/limits: the shoulder and the elbow are measured from it, where it says it. */
@@ -113,7 +100,15 @@ export class LiveLamp {
   }
 
   light(message: LightMessage): void {
-    ringOf(message, this.ring);
+    this.currentLight = message;
+    ringOf(message, this.ring, this.accent);
+    this.stage.hold(this.asked, this.ring);
+  }
+
+  /** Override only the rendered hue. Keep following live brightness and power. */
+  matchRing(hex?: string) {
+    this.accent = hex ? [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) : undefined;
+    this.light(this.currentLight);
   }
 
   /** Seconds since the joints last said where they are; Infinity before they ever did. */
@@ -126,7 +121,7 @@ export class LiveLamp {
   /** The pose the joints were last said to be in. */
   said(): Pose { return [...this.asked]; }
   /** The ring's first light as the stage draws it now: red, green and blue, 0 to 1, as seen. */
-  ringNow(): number[] { return Array.from(this.inside.ring.slice(0, 3)); }
+  ringNow(): number[] { return Array.from(this.ring.slice(0, 3)); }
   /** The pose the drawn lamp is in now (the stage's joints follow what was said as servos do). */
-  drawn(): Pose { return [...this.inside.pose]; }
+  drawn(): Pose { return this.stage.drawn(); }
 }

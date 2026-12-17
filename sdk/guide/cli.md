@@ -353,6 +353,10 @@ pai doctor
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
+**[Play a moment](simulator-scenes.md)** in the simulator checkout. List places with
+`pai sim scene` and moments with `pai sim play`. Try `pai sim play desk-greeter --speed 4`
+to watch a visitor arrive and leave in ten seconds.
+
 **Change the room (rc5 checkout, macOS and Linux).** Open `pai mirror` and run these
 in another terminal. Only the local simulator changes. If several are running, use
 `pai sim status` and add the port, for example `pai sim air stuffy --port 51234`.
@@ -402,6 +406,20 @@ second (kit 0.1.73), until you publish your own, which then stays; `light/state`
 second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
+
+Think fast and slow give stand-in answers. For real ones (kit 0.1.113rc5), put
+`PAI_RELAY_KEY=...` in a `.env` in the folder you start `pai sim` from, or in `~/.lampos/.env`,
+or export it. What the simulated robot says is then spoken on your computer, through the relay
+(`PAI_SIM_SPEAKER=silent` turns that off), and you can talk to it in its terminal: type a question,
+or press Enter, speak and press Enter again (the microphone needs `pip install sounddevice`). `pai sim` says whether the relay accepts the key and never prints it. `--fast`
+never uses it, and a program you `pai deploy` to the simulated robot is not given it.
+
+In `pai mirror`, simulated rooms leave your computer's camera and microphone alone.
+Open the room gallery on your local simulator and choose **LIVE** to use them.
+The top-right icons control the camera, microphone and speaker. Your programs
+can read the webcam on `camera/jpeg` without a key. With a relay key, choose
+**Send recent speech** in the menu to submit up to a minute of microphone audio.
+Switching rooms releases the devices and clears the replay.
 
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 

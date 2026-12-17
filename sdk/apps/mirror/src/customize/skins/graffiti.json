@@ -1,0 +1,5 @@
+{
+  "id": "graffiti", "name": "Graffiti", "pattern": "spray",
+  "colors": ["#352164", "#06c6b2", "#f44c92", "#f9ed58", "#fff7ec"],
+  "metalness": 0.06, "roughness": 0.43, "seed": 8
+}

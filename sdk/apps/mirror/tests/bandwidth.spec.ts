@@ -6,8 +6,15 @@
 import { expect, test, type Page, type WebSocket as Socket } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 
+// Isolate pane traffic from the rolling encoder. Its independent media
+// subscriptions get their own on/off and persistence checks in replay.spec.
+test.beforeEach(async ({page}) => {
+  await page.addInitScript(() => Object.defineProperty(window,'VideoEncoder',{value:undefined}));
+});
 async function connected(page: Page, path: string) {
   await page.goto(path);
+  await page.locator('#fold-topics:not([open]) summary').click();
+  await page.locator('#fold-publish:not([open]) summary').click();
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
   await expect(page.locator('#audio-topic option')).not.toHaveCount(0);
 }
@@ -106,7 +113,13 @@ test('16. Only what the page shows is read: a row is read while open, the camera
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
     await expect.poll(() => wire.reading().join(', ')).toBe(
-      'body/joint_states, body/limits, camera/jpeg, light/drawn, light/state, voice/heard, voice/said, voice/state');
+      'body/joint_states, body/limits, camera/jpeg, ears/level, light/drawn, light/state, voice/heard, voice/said, voice/state');
+    await page.click('#fold-sound summary');
+    await expect.poll(() => wire.reading()).not.toContain('voice/heard');
+    expect(wire.reading()).toContain('voice/said');
+    await page.click('#fold-say summary');
+    await expect.poll(() => wire.reading()).not.toContain('voice/said');
+    await expect.poll(() => wire.reading()).not.toContain('ears/level');
     // (a closed row of a topic nothing else reads says how to read it; one read anyway shows what came)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toHaveText('open to read');
     await expect(page.locator('.topic[data-topic="body/joint_states"] .rate')).toContainText('Hz');
@@ -173,4 +186,42 @@ test('17. A shown topic is drawn at most 5 times a second, the newest each time'
   } finally {
     bridge.kill('SIGTERM');
   }
+});
+
+test('Tools starts open and releases camera, audio and expanded topics on Escape', async ({ page }) => {
+  const wire = watchWire(page);
+  await page.goto('/');
+  const button = page.locator('#inspect');
+  await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => wire.reading()).toContain('camera/jpeg');
+  await page.keyboard.press('t');
+  await expect(page.locator('#panels')).toBeHidden();
+  await expect.poll(() => wire.reading()).toEqual(['body/joint_states', 'body/limits', 'light/drawn', 'light/state']);
+  await page.keyboard.press('t');
+  await page.click('#fold-topics summary');
+  await page.click('#fold-camera summary');
+  await expect.poll(() => wire.reading()).not.toContain('camera/jpeg');
+  await page.click('#fold-camera summary');
+  await page.click('#fold-sound summary');
+  await expect.poll(() => wire.reading()).not.toContain('voice/said');
+  await page.click('#fold-sound summary');
+  await page.locator('.topic[data-topic="ears/level"] .topic-head').click();
+  await page.click('#menu');
+  await page.selectOption('#audio-topic', 'mic1/audio');
+  await page.click('#menu');
+  await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level', 'mic1/audio']));
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#menu')).toBeFocused();
+  await expect.poll(() => wire.reading().filter(name => ['camera/jpeg', 'ears/level', 'mic1/audio'].includes(name))).toEqual([]);
+  await page.keyboard.press('t');
+  await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level']));
+  await expect(page.locator('#audio-topic')).toHaveValue('');
+  await page.click('#camera-toggle');
+  await page.keyboard.press('t');
+  await page.keyboard.press('t');
+  await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await expect(page.locator('#panels')).toBeVisible();
+  await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed', 'false');
 });

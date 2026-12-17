@@ -1,34 +1,21 @@
 import type { Link } from './link.ts';
 
-/** Only the kit simulator advertises this panel. A real robot gets no extra subscriptions. */
-export function simulatedRoom(link: Link, panel: HTMLElement) {
-  const stops: (() => void)[] = [];
-  const show = (name: string, value: string) => {
-    panel.querySelector<HTMLElement>(`[data-sense="${name}"]`)!.textContent = value;
-  };
-  return (active: boolean) => {
-    if (active === !panel.hidden) return;
-    panel.hidden = !active;
-    if (!active) {
-      for (const stop of stops.splice(0)) stop();
-      return;
-    }
-    show('people', 'Waiting for presence');
-    show('air', 'Waiting for air');
-    show('touch', 'No touch yet');
-    show('level', 'Waiting for sound');
-    show('sound', 'No sudden sound yet');
-    const watch = (topic: string, read: (fields: Record<string, unknown>) => void) => {
-      stops.push(link.subscribe(topic, message => {
-        if (message && typeof message === 'object') read(message as Record<string, unknown>);
-      }));
-    };
-    watch('room/presence', m => show('people', m.someone ? 'Someone is here' : 'Nobody here'));
-    watch('air/state', m => show('air',
-      `${m.feel} · CO₂ ${m.co2_ppm} ppm · ${m.temperature} °C · ${m.humidity}% RH · PM2.5 ${m.pm2_5} µg/m³`));
-    watch('ears/level', m => show('level', `${m.level_db} dBFS`));
-    watch('ears/sudden', m => show('sound', `Last sudden sound: ${m.peak_db} dBFS`));
-    watch('controls/touch', m => show('touch', `Last touch: ${m.source}`));
-    watch('controls/pet', () => show('touch', 'Last touch: pet on the head'));
-  };
+/** Only an unmoved primary click on the model is a pat. Orbit drags are never pats. */
+export function headPat(canvas: HTMLCanvasElement, link: Link, hit: (x: number, y: number) => boolean) {
+  let down: PointerEvent | undefined;
+  canvas.addEventListener('pointerdown', e => { down = e.isPrimary && e.button === 0 ? e : undefined; });
+  canvas.addEventListener('pointercancel', () => { down = undefined; });
+  canvas.addEventListener('pointermove', e => {
+    if (down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 5) down = undefined;
+  });
+  canvas.addEventListener('click', e => {
+    const start = down;
+    down = undefined;
+    if (!start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 5) return;
+    if (link.state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge' ||
+        ![...link.services.values()].some(s => s.name === 'sim/sense')) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!hit(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height)) return;
+    void link.call('sim/sense', { sense: 'touch', value: 'pet' }).catch(error => link.onStatus?.(2, String(error)));
+  });
 }

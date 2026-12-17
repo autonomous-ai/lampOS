@@ -270,9 +270,12 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "run a virtual lamp on this computer until Ctrl-C")
-    sim.add_argument("what", nargs="?", choices=["status", "stop", "people", "touch", "hear", "air"],
-                     help="status or stop a simulator, or change its room: people 0|1, touch pet, hear clap, air fresh|stuffy")
-    sim.add_argument("value", nargs="?", help="value for the simulated sense")
+    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air"],
+                     help="check or stop the simulator, choose a scene, play a moment or change a sense")
+    sim.add_argument("value", nargs="?", help="scene or moment name, or a value for the simulated sense")
+    sim.add_argument("--example", action="store_true", help="run the bundled example for a moment")
+    sim.add_argument("--check", action="store_true", help="wait for the moment and require every goal")
+    sim.add_argument("--speed", type=float, help="play a moment at this multiple of real time (0.1 to 100)")
     sim.add_argument("--port", type=_port, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
@@ -1128,13 +1131,17 @@ def _sim(args: argparse.Namespace) -> int:
     a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
+    if (args.check or args.example) and (args.what != "play" or not args.value or args.value=="stop"):
+        raise _Usage("use --example and --check with pai sim play NAME")
+    if args.speed is not None and (args.what != "play" or not args.value or not 0.1 <= args.speed <= 100):
+        raise _Usage("use pai sim play NAME --speed with a number from 0.1 to 100")
     if args.what not in (None, "status", "stop"):
         return _change_room(args)
     if args.value is not None:
-        raise _Usage("only people, touch, hear and air take a value")
+        raise _Usage("only scene, play, people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1154,14 +1161,24 @@ def _sim(args: argparse.Namespace) -> int:
     else:
         testing.FakeBody(bridge)
     testing.FakeRing(bridge)
-    testing.FakeAgent(bridge)
+    # --fast is for tests and CI: it never spends a key's allowance.
+    relay, relay_notes = (None, []) if args.fast else sim_relay.find()
+    if args.fast:
+        pass
+    elif relay is None:
+        relay_notes.append(sim_relay.NO_KEY)
+    else:
+        bridge.remove_service("think/fast")
+        bridge.add_service("think/fast", relay.think_fast)
+    testing.FakeAgent(bridge, ask=relay.think_slow if relay else None)
     bridge.metadata["robot_kind"] = "lamp"
     testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     sim_senses.room(bridge)
+    browser = sim_browser.install(bridge, relay)
+    sim_senses.camera(bridge, card=not args.fast)
     if not args.fast:
-        sim_senses.camera(bridge)
         sim_senses.ears_and_light(bridge)
     # seed_catalog already declares ears/sudden. A second channel would send two claps.
     bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
@@ -1181,7 +1198,21 @@ def _sim(args: argparse.Namespace) -> int:
                 _print_json(ready)
             else:
                 _sim_ready(at, background=False, drop=args.drop)
+            for note in relay_notes:
+                print(note, file=sys.stderr, flush=True)
+            if relay is not None:  # off to the side: a slow relay holds nothing up
+                threading.Thread(target=lambda: print(relay.check(), file=sys.stderr, flush=True),
+                                 name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
+            if not args.fast:
+                from . import sim_voice
+
+                sim_voice.speak(bridge, relay, sys.stderr, browser.has_speaker)
+            if relay is not None:
+                if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
+                    threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
+                                     args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
+                                           sim_voice.microphone())).start()
             # Wake the main thread regularly for Ctrl-C and Windows stop requests.
             while stop is None or not stop.exists():
                 time.sleep(0.25)
@@ -1195,9 +1226,32 @@ def _sim(args: argparse.Namespace) -> int:
 def _change_room(args: argparse.Namespace) -> int:
     from . import sim_background, sim_senses
 
-    values = sim_senses.CHANGES[args.what]
-    if args.value not in values:
-        raise _Usage(f"try pai sim {args.what} {' or '.join(values)}")
+    scenes = args.what in ("scene", "play")
+    if scenes:
+        service = f"sim/{args.what}"
+        request = {}
+        if args.what == "scene" and args.value:
+            if args.value.endswith(".json"):
+                from .sim_files import read
+
+                try:
+                    request = read(Path(args.value))
+                    if not isinstance(request, dict) or request.get("scene") != 1:
+                        raise ValueError("Expected a scene file.")
+                except (OSError, ValueError, RecursionError) as error:
+                    return _fail(FAILED, str(error), args.json)
+            else:
+                request = {"scene": args.value}
+        elif args.value:
+            request = {"stop": True} if args.value == "stop" else {"moment": args.value, "example": args.example}
+        if args.speed is not None:
+            request["speed"] = args.speed
+    else:
+        values = sim_senses.CHANGES[args.what]
+        if args.value not in values and not (args.what == "hear" and args.value):
+            raise _Usage(f"try pai sim {args.what} {' or '.join(values)}")
+        service = "sim/sense"
+        request = {"sense": args.what, "value": args.value}
     if args.background or args.fast or args.drop or args.mirror or args.target:
         raise _Usage("use --port to select a running simulator")
     # Never use the configured robot for a simulator command.
@@ -1206,6 +1260,10 @@ def _change_room(args: argparse.Namespace) -> int:
     except (sim_background.SimFailed, OSError) as error:
         return _fail(FAILED, str(error), args.json)
     if not addresses:
+        if scenes and not args.json:
+            return terminal.problem(
+                FAILED, "Finding your virtual lamp", "No matching simulator is running.", "pai sim --background"
+            )
         return _fail(FAILED, "no matching pai sim running; start one with pai sim --background", args.json)
     if len(addresses) != 1:
         raise _Usage("several simulators are running; choose one with --port from pai sim status")
@@ -1214,13 +1272,63 @@ def _change_room(args: argparse.Namespace) -> int:
     if not match or not 0 < int(match[1]) <= 65535:
         raise _Usage("invalid local simulator address")
     with client.connect(address) as here:
-        if here.server_info.get("name") != client.SIMULATED_BRIDGE or "sim/sense" not in here.services():
-            raise _Usage("this bridge does not support simulator senses; restart pai sim with the updated kit")
-        result = here.call("sim/sense", {"sense": args.what, "value": args.value})
+        if here.server_info.get("name") != client.SIMULATED_BRIDGE or service not in here.services():
+            raise _Usage(
+                "this bridge does not support the requested simulator control; restart pai sim with the updated kit"
+            )
+        try:
+            result = here.call(service, request)
+        except ServiceError as error:
+            if not scenes or args.json:
+                raise
+            return terminal.problem(
+                FAILED,
+                "Changing your virtual room",
+                str(error).partition(". Choose from")[0],
+                f"pai sim {args.what}",
+            )
+        if args.what == "play" and args.value and args.value != "stop" and (args.check or not args.json):
+            run = result["run"]
+            seen = 0
+            while True:
+                if not result or result["run"] != run:
+                    return _fail(FAILED, "Playback stopped.", args.json)
+                if not args.json:
+                    for line in result["lines"][seen:]:
+                        print("room:", line, flush=True)
+                    seen = len(result["lines"])
+                if not result["playing"]:
+                    break
+                time.sleep(0.1)
+                result = here.latest("sim/stage")
+            if args.json:
+                _print_json(result)
+            else:
+                for goal in result["goals"]:
+                    print(f"goal {goal['status']}: {goal['say']}")
+            if args.check and any(g["status"] != "met" for g in result["goals"]):
+                return FAILED
+            return OK
     if args.json:
         _print_json(result)
-    else:
+    elif not scenes:
         print(f"{args.what} {args.value}")
+    elif not args.value:
+        key = "scenes" if args.what == "scene" else "moments"
+        print(f"Available {key}:\n")
+        for item in result[key]:
+            command = terminal.bold(f"pai sim {args.what} {item['name']}", sys.stdout)
+            marker = (
+                " (current)" if item["name"] == result.get("scene" if args.what == "scene" else "moment") else ""
+            )
+            print(f"  {command}  {item['title']}{marker}")
+    else:
+        if args.what == "play":
+            print("Stopping playback... done")
+            return OK
+        action = "Switching to"
+        print(f"{action} {terminal.bold(args.value, sys.stdout)}... done")
+        terminal.step("Watch it in your browser", _sim_mirror(address), sys.stdout)
     return OK
 
 
@@ -1253,6 +1361,14 @@ def _sim_background(args: argparse.Namespace) -> int:
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
+        if started and not args.fast:  # its own lines go to its log
+            from . import sim_relay
+
+            found = sim_relay.find()
+            for note in found.notes:
+                print(note, file=sys.stderr)
+            if found.relay:  # without a key, a background start says nothing more; its log does
+                print(f"pai: relay key set (from {found.relay.where}): think fast and slow ask the relay", file=sys.stderr)
     except sim_background.SimFailed as error:
         if not args.json:
             if args.what:
@@ -1277,16 +1393,17 @@ def _sim_ready(address: str, *, background: bool, started: bool = True, drop: bo
     print("Starting your virtual lamp... done" if started else "Your virtual lamp is already running.", file=stream)
     if drop:
         terminal.detail("Gestures and moves are disabled.", stream)
-    watch = "pai mirror"
+    terminal.step("Watch it in your browser", _sim_mirror(address), stream)
+    terminal.step("Stop it", "pai sim stop" if background else "Ctrl-C", stream)
+
+
+def _sim_mirror(address: str) -> str:
     # A saved or explicit robot takes precedence over the local simulator.
     try:
         selected, _ = robots.default()
     except ValueError:  # An unreadable saved choice must not break simulator startup.
         selected = ""
-    if selected != address:
-        watch += " " + address
-    terminal.step("Watch it in your browser", watch, stream)
-    terminal.step("Stop it", "pai sim stop" if background else "Ctrl-C", stream)
+    return "pai mirror" if selected == address else f"pai mirror {address}"
 
 
 def _robot_line(address: str) -> str:

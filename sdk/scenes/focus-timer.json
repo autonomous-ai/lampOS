@@ -1,0 +1,194 @@
+{
+  "scene": 1,
+  "name": "focus-timer",
+  "in": "home-office-morning",
+  "moments": [
+    {
+      "name": "focus-timer",
+      "title": "Focus timer",
+      "lasts": 46,
+      "story": "You start a 25-minute focus round. Your robot keeps the light steady, then calls a break.",
+      "promise": "Twenty-five minutes of steady light, then a stretch on the break.",
+      "example": "focus-timer",
+      "starter": [
+        "# Focus timer: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect():",
+        "    print(\"Ready for Focus timer\", flush=True)",
+        "    with pai.listen(\"voice/heard\") as speech:",
+        "        for line in speech:",
+        "            if line[\"finished\"] and \"focus round\" in line[\"text\"]:",
+        "                break",
+        "    with pai.light(\"white\", 3):          # a steady light while they work",
+        "        pai.sleep(25 * 60)                # room seconds: the room speeds up",
+        "    pai.say(\"Time for a break.\")         # or a gesture",
+        "    with pai.listen(\"room/activity\") as activity:",
+        "        for change in activity:",
+        "            if change[\"state\"] == \"away\":",
+        "                break",
+        "        for change in activity:",
+        "            if change[\"state\"] == \"at_desk\":",
+        "                pai.gesture(\"nod\")         # welcome them back",
+        "                break"
+      ],
+      "start": {
+        "you": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "room/presence": {
+          "someone": false,
+          "nobody_s": 600
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "walk",
+          "who": "you",
+          "to": "chair",
+          "takes": 4,
+          "caption": "You walk in and head to your desk."
+        },
+        {
+          "at": 4,
+          "do": "sit",
+          "who": "you"
+        },
+        {
+          "at": 5,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, start a focus round.",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 11,
+          "do": "type",
+          "who": "you"
+        },
+        {
+          "at": 13,
+          "do": "clock",
+          "rate": 180
+        },
+        {
+          "at": 13,
+          "do": "lean",
+          "who": "you",
+          "caption": "You get to work. The focus round begins."
+        },
+        {
+          "at": 21,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 21.25,
+          "do": "clock",
+          "rate": 1,
+          "advance": 55,
+          "caption": "25 minutes later…"
+        },
+        {
+          "at": 25,
+          "do": "look",
+          "who": "you",
+          "to": "lamp"
+        },
+        {
+          "at": 25.5,
+          "do": "stand",
+          "who": "you"
+        },
+        {
+          "at": 26,
+          "do": "stretch",
+          "who": "you"
+        },
+        {
+          "at": 29,
+          "do": "walk",
+          "who": "you",
+          "to": "away",
+          "takes": 1.5,
+          "caption": "You step away for a break."
+        },
+        {
+          "at": 33,
+          "do": "clock",
+          "rate": 60,
+          "caption": "A few minutes pass."
+        },
+        {
+          "at": 38,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 38,
+          "do": "walk",
+          "who": "you",
+          "to": "chair",
+          "takes": 2,
+          "caption": "You come back to your desk."
+        },
+        {
+          "at": 40,
+          "do": "sit",
+          "who": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Show white",
+          "from": 5,
+          "to": 11,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "white",
+            "level": 3
+          },
+          "hold": 21,
+          "group": "Keep a steady white light while they focus",
+          "hint": "The light was not white at level 3 for the whole round: call pai.light(\"white\", 3) after voice/heard brings \"focus round\", and keep it until the break."
+        },
+        {
+          "say": "Stay quiet",
+          "from": 11,
+          "to": 21,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Keep a steady white light while they focus",
+          "hint": "It spoke during the focus round: stay quiet (voice/said) until the break."
+        },
+        {
+          "say": "Signal a break",
+          "from": 21,
+          "to": 29,
+          "topic": [
+            "body/gesture",
+            "voice/said"
+          ],
+          "group": "Tell them when it's time for a break",
+          "hint": "No break signal: after 25 room minutes (pai.sleep follows the room clock), call pai.say or pai.gesture."
+        },
+        {
+          "say": "Move",
+          "from": 38,
+          "to": 46,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "group": "Welcome them back",
+          "hint": "No greeting when they came back: call pai.gesture(\"nod\") when room/activity says \"at_desk\"."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "lamp": {
+    "parts": [
+      {"title":"Light ring","about":"The LEDs set the colour and brightness around the face.","programs":["light"],"node":"5_wrist_pitch","materials":["Level 6","Level 47","Level 28"],"try":"light_colour"},
+      {"device":"camera","title":"Camera","about":"The lens sends pictures to programs that see the room.","programs":["camera","eyes"],"node":"5_wrist_pitch","materials":["Level 13","Level 80","Level 3"],"try":"camera/jpeg","readings":["room/presence"],"simulation":{"Someone arrives":{"sense":"people","value":"1"},"Someone leaves":{"sense":"people","value":"0"}}},
+      {"title":"Touch pads","about":"A touch on the head becomes a control event.","programs":["controls"],"node":"5_wrist_pitch","materials":["Level 1"],"try":"controls/touch","readings":["controls/touch","controls/pet"]},
+      {"title":"Pitch","about":"Tilts the head up and down.","programs":["body"],"node":"5_wrist_pitch","try":"body/mood"},
+      {"title":"Roll","about":"Leans the head from side to side.","programs":["body"],"node":"4_wrist_roll","try":"body/mood"},
+      {"title":"Elbow","about":"Bends the arm in the middle.","programs":["body"],"node":"3_elbow_pitch","try":"body/mood"},
+      {"title":"Shoulder","about":"Raises and lowers the arm from the base.","programs":["body"],"node":"2_base_pitch","try":"body/mood"},
+      {"title":"Yaw","about":"Turns the robot left and right at the base.","programs":["body"],"node":"1_base_yaw","try":"body/mood"},
+      {"device":"mic","title":"Microphones","about":"Pick up speech and sudden sounds. Try a clap.","programs":["mic1","mic2","ears"],"node":"wrist_roll","offset":[0,-18],"try":"ears/level","readings":["ears/level","ears/sudden"],"simulation":{"Clap":{"sense":"hear","value":"clap"}}},
+      {"device":"speaker","title":"Speaker","about":"Plays speech and other sounds.","programs":["voice","speaker","speaker1","volume"],"node":"0_base","offset":[-28,-12],"try":"voice/say"},
+      {"title":"Air sensors","about":"Measure the temperature and humidity around the robot.","programs":["air"],"node":"0_base","offset":[28,-12],"try":"air/state","readings":["air/state"],"simulation":{"Stuffy air":{"sense":"air","value":"stuffy"},"Fresh air":{"sense":"air","value":"fresh"}}}
+    ],
+    "fields": {
+      "room/presence":{"someone":{"true":"Someone is here","false":"Nobody here"}},
+      "ears/level":{"level_db":"Room {value} dBFS"},
+      "ears/sudden":{"peak_db":"Last sudden sound {value} dBFS"},
+      "controls/touch":{"source":"Last touch from {value}"},
+      "controls/pet":{"contact_id":"Head pat #{value}"},
+      "air/state":{"feel":"{value}","co2_ppm":"CO₂ {value} ppm","temperature":"{value} °C","temperature_c":"{value} °C","humidity":"{value}% RH","humidity_pct":"{value}% RH","pm2_5":"PM2.5 {value} µg/m³"}
+    },
+    "calls": {
+      "voice/say":{"label":"Say hi","request":{"text":"Hi!"}},
+      "body/mood":{"label":"Nod","request":{"gesture":"nod"}},
+      "light_colour":{"label":"Light blue","request":{"colour":"blue"}}
+    },
+    "readers":{"mic1/audio":"ears","mic2/audio":"eyes","camera/image":"seen","ears/sudden":"expression","speaker1/play":"speaker"},
+    "watch":{"ears/sudden":"mic","ears/level":"mic","room/presence":"camera","controls/touch":"","air/state":""},
+    "topics": {
+      "camera/jpeg":"A compressed picture from the camera",
+      "camera/image":"A frame for vision programs",
+      "body/joint_states":"The angle of each joint in radians",
+      "body/limits":"How far each joint can turn",
+      "body/gesture":"Which gesture began or ended",
+      "controls/state":"Touch, button and privacy switch positions",
+      "controls/touch":"A tap on the head",
+      "air/state":"Temperature, humidity and air readings",
+      "light/state":"The chosen colour and brightness",
+      "light/drawn":"The light showing right now",
+      "ears/level":"How loud the room sounds",
+      "ears/sudden":"A sharp sound such as a clap",
+      "mic1/audio":"Microphone samples for room sounds",
+      "mic2/audio":"Microphone samples for speech",
+      "mic2/sleep_audio":"Room sounds during sleep",
+      "speaker1/play":"Audio queued for playback",
+      "voice/heard":"Words the robot heard",
+      "voice/said":"Words the robot spoke",
+      "voice/state":"What the voice program is doing",
+      "voice/privacy":"Which voice inputs are private",
+      "room/presence":"Whether someone is nearby",
+      "humans/faces/tracked":"Faces the robot can follow",
+      "health/state":"How the robot is running",
+      "world/state":"What the robot knows about its surroundings",
+      "diagnostics":"Status reports from robot programs",
+      "schedule/next":"The next scheduled task",
+      "ears/classes":"Kinds of sound detected in the room",
+      "lamp/did":"The last thing the robot did",
+      "tasks/status":"Progress of current tasks"
+    }
+  }
+}

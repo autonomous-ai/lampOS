@@ -2,7 +2,7 @@
 // in any browser on the lamp's network, with nothing to install, and the lamp is there live:
 //   the lamp       lamp-school's 3D lamp, posed from body/joint_states, its ring from light/state (lamp.ts)
 //   the camera     the bridge's camera/jpeg channel (foxglove.CompressedImage, a base64 JPEG)
-//   sound          Listen plays a microphone (mic1/audio, mic2/audio: json+pcm) through WebAudio (listen.ts); captions
+//   sound          the menu monitors a microphone (mic1/audio, mic2/audio: json+pcm) through WebAudio (listen.ts); captions
 //                  of what the lamp heard and said (voice/heard, voice/said: lamp_msgs/Speech) and what its voice is
 //                  doing (voice/state)
 //   topics         every topic with its rate and latest value; a filter; a click opens one
@@ -10,13 +10,24 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
-import { simulatedRoom } from './senses.ts';
+import { airReadings, touchReading } from './readings.ts';
+import { mountMoments } from './moments.ts';
+import { mountGallery } from './rooms/gallery.ts';
+import { HOME, roomOf } from './rooms/index.ts';
+import { makeReplay } from './replay.ts';
+import { customize } from './customize/index.ts';
+import { mountPanels, openPanel } from './panels.ts';
+import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
-import { LiveLamp } from './lamp.ts';
+import { cameraSource } from './cameraSource.ts';
+import { browserSenses } from './browser.ts';
+import { bindRelay, devices, mountDevices, selectInputs } from './devices.ts';
+import { profile } from './profile.ts';
+import { mountLearn } from './learn/index.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
-import { foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
+import { isLoopback, foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -41,14 +52,18 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
-const showRoom = simulatedRoom(link, $('#sim-room'));
+$('#lamp-name').textContent = profile.name;
+const panels = $('#panels');
+const inspect = $('#inspect');
+const gallery = $<HTMLDialogElement>('#gallery');
+$('#room').onclick = () => gallery.showModal();
 
 const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
 addressBox.size = Math.max(12, address.length);
 addressBox.title = servingLamp(window.location)
-  ? "Another lamp's address, then Enter: that lamp's own Mirror opens"
-  : "A lamp's address (host:port), then Enter: this page reads it";
+  ? "Enter another robot's address to open its own Mirror"
+  : "Enter the robot's address (host:port) to connect";
 addressBox.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   const to = switchTo(window.location, address, addressBox.value);
@@ -68,49 +83,112 @@ if (foreign && wanted) {
   ownMirror.textContent = `open ${wanted}'s own Mirror`;
   ownMirror.hidden = false;
 }
-document.title = `Mirror · ${address}`;
+document.title = `Mirror · ${profile.name}`;
 
 const pill = $('#link-state');
 const server = $('#server');
 const counts = $('#counts');
 const showState = (state: LinkState) => {
   pill.dataset.phase = state.phase;
-  const retry = `${Math.max(1, Math.round((state.retryInMs ?? 0) / 1000))} s`;
-  pill.querySelector('b')!.textContent = state.phase === 'open' ? 'connected' : state.phase === 'connecting' ? 'connecting'
-    : state.phase === 'refused' ? (state.retryInMs ? `refused, trying again in ${retry}` : 'refused') : `disconnected, retrying in ${retry}`;
-  pill.title = state.why ? `last: ${state.why}` : '';
+  pill.querySelector('b')!.textContent = state.phase === 'open' ? '' : state.phase === 'connecting' ? 'connecting…'
+    : state.phase === 'refused' ? 'refused' : 'reconnecting…';
+  pill.title = state.why ? address + ' · ' + state.why : address;
+  pill.querySelector('i')!.setAttribute('aria-label', state.phase === 'open' ? 'Connected' : state.phase);
   // (a lamp that turned this page down says why in the header, not a silent retry)
   server.textContent = state.phase === 'refused' ? (state.why ?? '') : (link.info?.name ?? '');
   server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
 const simSpeech = $('#sim-speech');
-const simWords = $('#sim-speech p');
-const readAloud = $<HTMLButtonElement>('#read-aloud');
 const synth = window.speechSynthesis;
-readAloud.hidden = !synth || !window.SpeechSynthesisUtterance;
 let lastLine = '';
 const speak = () => {
-  if (!lastLine || readAloud.getAttribute('aria-pressed') !== 'true') return;
+  if (!devices.speaker || !lastLine || !synth || !window.SpeechSynthesisUtterance) return;
+  if (mediaServices.includes('sim/speech') || mediaServices.includes('sim/host_speaker')) return;
   synth.cancel();
   synth.speak(new SpeechSynthesisUtterance(lastLine));
 };
-readAloud.onclick = () => {
-  const on = readAloud.getAttribute('aria-pressed') !== 'true';
-  readAloud.setAttribute('aria-pressed', String(on));
-  readAloud.textContent = on ? 'Read aloud on' : 'Read aloud';
-  if (on) speak();
-  else synth.cancel();
-};
+
+// Never lend local devices to a remote or redirected bridge. Only the kit
+// simulator served by this same loopback endpoint can advertise the relay.
+const note = $('#media-note');
+let mediaServices = '';
+let live = false;
+let place = HOME;
+const liveRoom = $<HTMLButtonElement>('#live-room');
+document.body.dataset.place = HOME;
+/** Go to a room by its place id: one from src/rooms/index.ts, or 'live'. */
+function chooseRoom(id: string) {
+  const room = roomOf(id);
+  if (id === place || (id === 'live' ? liveRoom.hidden : !room)) return;
+  place = id;
+  live = id === 'live';
+  document.body.dataset.place = id;
+  const label = room?.label ?? 'This computer';
+  $('#room span').textContent = label;
+  $('#devices .live-badge').hidden = !live;
+  $('#room').setAttribute('aria-label', 'Change room · ' + (live ? 'LIVE · ' : '') + label);
+  note.hidden = true;
+  // Release the previous camera owner before the other source starts.
+  if (!live) selectInputs('simulated');
+  clearPicture('');
+  roomLevel = 0;
+  listening.stop();
+  lamp?.stage.setPlace(id);
+  lamp?.stage.shot(live || !asked.has('person') ? 'hero' : 'two');
+  syncMoments(live);
+  replay.restart();
+  window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id}}));
+  if (live) selectInputs('live');
+  updateLearn('camera');
+  updateLearn('mic');
+  syncPanels();
+}
+liveRoom.onclick = () => { gallery.close(); chooseRoom('live'); };
+window.addEventListener('pagehide', () => { if (live) chooseRoom(HOME); });
+function hostSpeaker() {
+  if (mediaServices.includes('sim/host_speaker')) {
+    void link.call('sim/host_speaker', {on: devices.speaker}).catch(() => {});
+  }
+}
+window.setInterval(() => { if (!devices.speaker) hostSpeaker(); }, 2000);
+function syncRelay() {
+  const local = isLoopback(location.hostname) && address === location.host && window.top === window;
+  const names = local && !simSpeech.hidden ? [...link.services.values()].map(s => s.name)
+    .filter(name => ['sim/sense', 'sim/host_speaker', 'sim/listen', 'sim/speech', 'sim/speaker'].includes(name)).sort().join(',') : '';
+  if (names === mediaServices) return;
+  mediaServices = names;
+  liveRoom.hidden = !names.split(',').includes('sim/sense');
+  hostSpeaker();
+  if (live && liveRoom.hidden) chooseRoom(HOME);
+  connectMedia();
+}
+function connectMedia() {
+  bindRelay();
+  note.hidden = true;
+  if (mediaServices) {
+    synth?.cancel();
+    bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
+      note.textContent = message;
+      note.hidden = !message;
+    }, source, rms => { roomLevel = rms; }, clearPicture));
+  }
+}
 
 link.onState = (state) => {
+  if (state.phase !== 'open') source.disconnected();
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
+  syncRelay();
+  const robot = state.phase === 'open' && simSpeech.hidden;
+  document.body.classList.toggle('robot-link', robot);
+  if (!live) selectInputs(robot ? 'robot' : 'simulated');
+  if (lamp) lamp.stage.simulated = !simSpeech.hidden;
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
-    simWords.textContent = 'Waiting for the simulator to speak…';
-    if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
+    synth?.cancel();
   }
   showState(state);
-  showRoom(state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
+  replay.restart();
+  syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -132,7 +210,7 @@ const lampPane = $('#lamp-pane');
 const lampNote = $('#lamp-note');
 const jointsList = $('#joints');
 const lightChip = $('#light-chip');
-let lamp: LiveLamp | null = null;
+let lamp: ReturnType<typeof profile.create> | null = null;
 let modelReady: Promise<boolean>;
 /** Why the lamp cannot be drawn, once that is known: said in its note for good, over whatever the joints do. */
 let modelFailed = '';
@@ -142,17 +220,25 @@ const showModelFailed = (why: string) => {
   lampNote.dataset.error = 'true';
 };
 try {
-  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed);
+  const canvas = $<HTMLCanvasElement>('#stage');
+  const attach = customize(canvas, () => openPanel('customize'), color => lamp && profile.matchRing(lamp, color));
+  lamp = profile.create(canvas, showModelFailed, attach);
+  if (asked.has('person')) {
+    void lamp.office.placePerson(asked.get('person') || 'type').catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot('two');
+  }
+  lamp.office.headBone = profile.head;
+  headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
-  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, (error: unknown) => {
-    showModelFailed(`The lamp could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
+    showModelFailed(`The robot could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   });
 } catch (error) {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
-const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
+const NAMES = profile.joints;
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
   jointsList.append(term, value);
@@ -224,9 +310,20 @@ let captured: unknown = null;
 let newestPicture = '';
 /** Whether the newest picture is the simulated lamp's test card: it carries the JPEG comment "simulated camera" right after its header. */
 let simulated = false;
+function clearPicture(label: string) {
+  newestPicture = '';
+  camera.removeAttribute('src');
+  cameraEmpty.textContent = label || 'No picture yet';
+  cameraEmpty.hidden = false;
+  simulated = false;
+  arrived = frames = 0;
+  captured = null;
+}
+const source = cameraSource(link, label => clearPicture(live && !label.startsWith('Webcam') ? 'Waiting for webcam' : label));
 const takePicture = (message: unknown) => {
-  const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
+  const image = message as { frame_id?: unknown; data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
+  if (!simSpeech.hidden && (image.frame_id === 'webcam') !== live) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
   newestPicture = `data:image/${format};base64,${image.data}`;
   simulated = isTestPicture(image.data);
@@ -239,27 +336,24 @@ window.setInterval(() => {
   camera.src = newestPicture;
   newestPicture = '';
 }, 200);
-// The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
-// bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
-const cameraToggle = $<HTMLButtonElement>('#camera-toggle');
+// Replay and the pane share one subscription, both gated by the camera control.
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
-const remembered = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
 const setCamera = (open: boolean) => {
-  try { window.localStorage.setItem('mirror.camera', open ? 'open' : 'closed'); } catch { /* (not kept: open next time) */ }
-  cameraToggle.setAttribute('aria-pressed', String(open));
-  cameraToggle.textContent = open ? 'Close' : 'Open';
   cameraFrame.hidden = !open;
   if (open && !stopCamera) stopCamera = link.subscribe('camera/jpeg', takePicture);
   else if (!open && stopCamera) {
     stopCamera();
     stopCamera = null;
     newestPicture = '';
+    camera.removeAttribute('src');
+    cameraEmpty.hidden = false;
+    arrived = 0;
   }
   showCamera();
 };
-cameraToggle.addEventListener('click', () => setCamera(!stopCamera));
 camera.addEventListener('load', () => {
+  if (!camera.hasAttribute('src')) return;
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
 });
@@ -275,44 +369,40 @@ const showCamera = () => {
   camera.dataset.stale = String(Boolean(arrived) && stale);
   const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
   const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
-  // (said under the picture, in the words of where to go: in the lamp's own page Mirror is framed, and its Camera button is there)
   cameraSimulated.hidden = !(stopCamera && simulated);
-  cameraSimulated.textContent = window.parent !== window
-    ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
-    : "Simulated camera (test card). For your webcam, start the lamp with its page (pai-sim --page) and press Camera there";
+  $('#camera-toggle').title = !devices.camera ? 'Camera off in Mirror' : simulated
+    ? 'Showing a test card, no live webcam picture' : 'Show camera feed in Mirror';
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
+  cameraFrame.title = cameraNote.textContent;
 };
 window.setInterval(showCamera, 250);
-setCamera(remembered('mirror.camera') !== 'closed');
+setCamera(false);
 
 // ------------------------------------------------------------------ sound and captions
 
 const player = new Player();
-const listen = $<HTMLButtonElement>('#listen');
 const audioTopic = $<HTMLSelectElement>('#audio-topic');
 const audioNote = $('#audio-note');
 const meter = $('#meter').querySelector('i')!;
 const isSound = (channel: Channel) => /^(pai|lamp)_msgs\/Audio$/.test(channel.schemaName) || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
-const showListening = () => {
-  listen.textContent = listening.phase === 'off' ? 'Listen' : 'Stop';
-  listen.setAttribute('aria-pressed', String(listening.phase !== 'off'));
-  listen.setAttribute('aria-busy', String(listening.phase === 'starting'));
-};
-const listening = new Listening(player, (topic, listener) => link.subscribe(topic, listener), showListening);
-listen.addEventListener('click', () => { void listening.toggle(); });
-/** The sound topic the person listens to, or will on Listen: the first offered (mic1/audio if there is one) until
-    they choose another. It is kept through a lost link and through an inventory that comes back without it, shown
-    as not advertised, and listened to again when it is advertised again: never silently swapped for another. */
+// A developer may opt into monitoring a bus stream. Never loop a live mic to
+// the speakers by default. Both the source and the output respect mute.
 let chosenSound = '';
+let roomLevel = 0;
+let stopLevel: (() => void) | undefined;
+const listening = new Listening(player, (topic, listener) => link.subscribe(topic, listener), () => {
+  audioTopic.setAttribute('aria-busy', String(listening.phase === 'starting'));
+  if (listening.phase === 'off') audioTopic.value = chosenSound = '';
+});
 audioTopic.addEventListener('change', () => {
   chosenSound = audioTopic.value;
+  if (!chosenSound) { listening.stop(); return; }
   listening.choose(chosenSound);
-  syncSoundTopics();
+  void listening.start();
 });
-$<HTMLInputElement>('#volume').addEventListener('input', (event) => player.setVolume(Number((event.target as HTMLInputElement).value)));
 window.setInterval(() => {
-  const now = performance.now(), level = listening.phase === 'on' ? player.levelAt(now) : 0;
+  const now = performance.now(), level = listening.phase === 'on' ? player.levelAt(now) : roomLevel;
   const loud = level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(level) + 60) / 60)) : 0;
   meter.style.transform = `scaleX(${loud.toFixed(3)})`;
   const header = player.header, quiet = player.quietFor(now);
@@ -326,19 +416,24 @@ window.setInterval(() => {
       : !header ? 'waiting for sound'
         : `${(header.sample_rate / 1000).toFixed(header.sample_rate % 1000 ? 1 : 0)} kHz · ${header.channels === 1 ? 'mono' : `${header.channels} ch`}${counted}${quiet > 1 ? ` · no sound for ${ago(quiet)}` : ''}`;
 }, 100);
+function syncMonitor() {
+  audioTopic.disabled = live || !devices.speaker || panels.hidden || folded('sound');
+  for (const opt of audioTopic.options) opt.disabled = !!opt.value && !devices.mic && !opt.value.endsWith('/play');
+  if ((audioTopic.disabled || audioTopic.selectedOptions[0]?.disabled) && listening.phase !== 'off') listening.stop();
+}
 function syncSoundTopics() {
   const offered = [...new Set([...link.channels.values()].filter(isSound).map((channel) => channel.topic))].sort();
-  if (!chosenSound && offered.length) chosenSound = offered.includes('mic1/audio') ? 'mic1/audio' : offered[0];
   const shown = chosenSound && !offered.includes(chosenSound) ? [...offered, chosenSound].sort() : offered;
   const label = (topic: string) => (offered.includes(topic) ? topic : `${topic} (not advertised)`);
-  if (shown.map(label).join('\n') !== [...audioTopic.options].map((option) => option.text).join('\n')) {
-    audioTopic.replaceChildren(...shown.map((topic) => new Option(label(topic), topic)));
+  if (!audioTopic.options.length || shown.map(label).join('\n') !== [...audioTopic.options].slice(1).map((option) => option.text).join('\n')) {
+    audioTopic.replaceChildren(new Option("Off", ""), ...shown.map((topic) => new Option(label(topic), topic)));
   }
   audioTopic.value = chosenSound;
+  syncMonitor();
   if (chosenSound) listening.choose(chosenSound);
 }
 
-const captions = $<HTMLOListElement>('#captions');
+const transcripts = { heard: $('#captions'), said: $('#said-lines') };
 const voiceState = $('#voice-state');
 type Caption = { kind: 'heard' | 'said'; request?: number; finished: boolean; element: HTMLLIElement };
 const lines: Caption[] = [];
@@ -347,20 +442,17 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
-  if (kind === 'said' && !simSpeech.hidden) {
-    simWords.textContent = speech.text;
-    simSpeech.scrollTop = 0;
-    if (finished) {
-      lastLine = speech.text;
-      speak();
-    }
+  if (kind === 'said' && !simSpeech.hidden && finished) {
+    lastLine = speech.text;
+    speak();
   }
   // (words still coming replace the line they continue: the same request, or the last unfinished line of that kind)
   let line = [...lines].reverse().find((one) => one.kind === kind && !one.finished && one.request === request);
+  const captions = transcripts[kind];
   const stick = captions.scrollHeight - captions.scrollTop - captions.clientHeight < 24;
   if (!line) {
     const element = make('li', kind);
-    element.append(make('b', '', kind), make('span'), make('time', '', clock()));
+    element.append(make('b', '', kind === 'heard' ? 'Heard: ' : 'Said: '), make('span'));
     line = { kind, request, finished, element };
     lines.push(line);
     captions.append(element);
@@ -371,9 +463,7 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   line.element.querySelector('span')!.textContent = speech.text;
   if (stick) captions.scrollTop = captions.scrollHeight;
 };
-link.subscribe('voice/heard', (message) => caption('heard', message));
-link.subscribe('voice/said', (message) => caption('said', message));
-link.subscribe('voice/state', (message) => {
+const watchVoice = () => link.subscribe('voice/state', (message) => {
   const state = String((message as { state?: unknown })?.state ?? '');
   voiceState.textContent = state ? `voice: ${state}` : 'voice';
   voiceState.dataset.state = state;
@@ -478,6 +568,128 @@ function watch(row: Row, on: boolean) {
   }
 }
 
+// Both columns float over the canvas. Reserve the middle for orbiting.
+const folded = (name: string) => {
+  const section = document.querySelector<HTMLDetailsElement>('#fold-' + name);
+  return !section || section.hidden || !section.open;
+};
+const narrow = matchMedia('(max-width: 759px)');
+function fitPanels() {
+  const sides = !panels.hidden && !narrow.matches;
+  const top = Math.ceil($('#bar').getBoundingClientRect().bottom) + 12;
+  document.body.style.setProperty('--top', top + 'px');
+  lamp?.stage.setRoom({
+    left: sides ? $('#side').offsetWidth + 18 : 0,
+    right: sides ? $('#messages').offsetWidth + 18 : 0,
+    top, bottom: !panels.hidden && narrow.matches ? panels.offsetHeight : 0,
+  });
+}
+let stopVoice: (() => void) | undefined;
+const air = $('#air-readings'), touch = $('#last-touch');
+let pad = '';
+const feeds = [
+  { pane: 'sound', topic: 'voice/heard', read: (m: unknown) => caption('heard', m) },
+  { pane: 'say', topic: 'voice/said', read: (m: unknown) => caption('said', m) },
+  { pane: 'touch', topic: 'controls/touch', read: (m: unknown) => {
+    touch.textContent = pad = touchReading(m);
+  } },
+  { pane: 'touch', topic: 'controls/pet', read: () => {
+    touch.textContent = pad ? pad + ' · Pet' : 'Pet detected';
+    pad = '';
+  } },
+  { pane: 'feel', topic: 'air/state', read: (m: unknown) => {
+    const rows = airReadings(m);
+    air.replaceChildren(...rows.flatMap(([name, value]) => [make('dt', '', name), make('dd', '', value)]));
+    if (!rows.length) air.append(make('dt', '', 'No air readings'));
+  } },
+];
+const subscriptions = new Map<string, () => void>();
+function syncPanels() {
+  const open = !panels.hidden;
+  setCamera(devices.camera && (replay.active() || (open && !folded('camera'))));
+  const sound = open && !folded('sound');
+  syncMonitor();
+  if (sound && devices.mic && !live) {
+    stopLevel ??= link.subscribe('ears/level', message => {
+      const db = (message as {level_db?: number})?.level_db;
+      if (typeof db === 'number') roomLevel = 10 ** (db / 20);
+    });
+  } else {
+    stopLevel?.();
+    stopLevel = undefined;
+    if (!live || !devices.mic) roomLevel = 0;
+  }
+  if (!sound) {
+    stopVoice?.();
+    stopVoice = undefined;
+  } else stopVoice ??= watchVoice();
+  for (const {pane, topic, read} of feeds) {
+    const stop = subscriptions.get(topic);
+    if (open && !folded(pane)) {
+      if (!stop) subscriptions.set(topic, link.subscribe(topic, read));
+    } else if (stop) {
+      stop();
+      subscriptions.delete(topic);
+    }
+  }
+  for (const row of rows.values()) if (row.open) watch(row, open && !folded('topics'));
+  fitPanels();
+}
+function setPanels(open: boolean) {
+  panels.hidden = !open;
+  inspect.setAttribute('aria-expanded', String(open));
+  inspect.querySelector('span')!.textContent = open ? 'Hide all panes' : 'Show all panes';
+  syncPanels();
+  $('#panel-menu').hidePopover();
+  $('#menu').focus({ preventScroll: true });
+}
+const replay = makeReplay(link, devices, camera, syncPanels);
+if (lamp) lamp.office.afterDraw = replay.frame;
+mountDevices(key => {
+  replay.restart();
+  updateLearn(key);
+  if (key === 'speaker') hostSpeaker();
+  if (key === 'speaker' && !devices.speaker) synth?.cancel();
+  if (key === 'mic' && !devices.mic) note.hidden = true;
+  syncPanels();
+});
+mountPanels(syncPanels, profile.senses);
+
+inspect.onclick = () => setPanels(panels.hidden);
+window.addEventListener('resize', fitPanels);
+new ResizeObserver(fitPanels).observe($('#bar'));
+const fullscreen = $<HTMLButtonElement>('#fullscreen');
+fullscreen.disabled = !document.fullscreenEnabled;
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { fullscreen.title = 'Full screen is unavailable in this window'; }
+};
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+  fullscreen.title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)';
+});
+document.addEventListener('keydown', event => {
+  if (gallery.open) return;
+  if (event.key === 'Escape' && document.fullscreenElement) { void document.exitFullscreen(); return; }
+  if (event.key === 'Escape' && $('#panel-menu').matches(':popover-open')) return;
+  if (event.key === 'Escape' && document.body.classList.contains('clean')) {
+    document.body.classList.remove('clean');
+    setPanels(true);
+    return;
+  }
+  if (event.key === 'Escape' && !panels.hidden) { setPanels(false); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
+      (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
+  if (event.key.toLowerCase() === 'f') fullscreen.click();
+  if (event.key.toLowerCase() === 't') {
+    document.body.classList.toggle('clean', !panels.hidden);
+    setPanels(panels.hidden);
+  }
+});
+syncPanels();
+
 function draw(row: Row) {
   const read = link.reading(row.topic);
   // (a subscription the bridge refused is said, with when it is asked for again, until it is taken)
@@ -527,6 +739,7 @@ function applyFilter() {
 }
 
 function syncTopics() {
+  replay.channels();
   const now = new Map<string, Channel>();
   for (const channel of link.channels.values()) if (!now.has(channel.topic)) now.set(channel.topic, channel);
   for (const [topic, channel] of now) {
@@ -553,7 +766,9 @@ function syncTopics() {
 link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
 // (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
-window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, DRAW_EVERY_MS);
+window.setInterval(() => {
+  if (!panels.hidden && !folded('topics')) for (const row of rows.values()) if (!row.element.hidden) draw(row);
+}, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
 
@@ -621,7 +836,9 @@ callService.addEventListener('change', () => {
   if (!edited) callBody.value = example(chosenService);
   syncServices();
 });
+const syncMoments = mountMoments(link);
 function syncServices() {
+  syncMoments(live);
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
   if (!chosenService && names.length) {
     chosenService = names[0];
@@ -633,7 +850,8 @@ function syncServices() {
   callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
-link.onServices = syncServices;
+link.onServices = () => { syncServices(); syncRelay(); };
+const updateLearn = mountLearn(link, profile.id);
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
@@ -685,3 +903,5 @@ window.mirror = {
   Player,
   ring: () => lamp?.ringNow() ?? [],
 };
+// Last: a room asked for in the address is chosen at once, which needs everything above.
+mountGallery(link, chooseRoom, gallery);

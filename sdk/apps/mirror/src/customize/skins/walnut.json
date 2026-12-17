@@ -1,0 +1,5 @@
+{
+  "id": "walnut", "name": "Walnut", "pattern": "grain",
+  "colors": ["#7b452f", "#3e2118", "#ac6b48", "#502517", "#de9a61"],
+  "metalness": 0, "roughness": 0.49, "seed": 4
+}

@@ -44,12 +44,15 @@ test("18. Served by a lamp, another lamp's address opens that lamp's own Mirror"
     await up(b);
     await page.goto(`http://lamp-a.localhost:${a}/`);
     await connected(page);
+    await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `lamp-b.localhost:${b}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`http://lamp-b.localhost:${b}/`);
     await expect(page.locator('#address')).toHaveValue(`lamp-b.localhost:${b}`);
     await connected(page);
-    await expect(page).toHaveTitle(`Mirror · lamp-b.localhost:${b}`);
+    await expect(page).toHaveTitle('Mirror · Lamp');
+    await expect(page.locator('#link-state')).toHaveAttribute('title', `lamp-b.localhost:${b}`);
   } finally {
     for (const bridge of bridges) bridge.kill('SIGTERM');
   }
@@ -66,14 +69,14 @@ test("19. A lamp's page asked for another lamp says why it cannot, links that la
     await page.goto(`http://lamp-a.localhost:${a}/?lamp=lamp-b.localhost:${b}`);
     const pill = page.locator('#link-state');
     await expect(pill).toHaveAttribute('data-phase', 'refused');
-    await expect(pill).toHaveText('refused');
+    await expect(pill.locator('b')).toHaveText('refused');
     await expect(page.locator('#server')).toHaveText(`lamp-b.localhost:${b} takes only its own page and pages on this computer, not lamp-a.localhost:${a}'s`);
     const own = page.locator('#lamp-mirror');
     await expect(own).toBeVisible();
     await expect(own).toHaveAttribute('href', `http://lamp-b.localhost:${b}/`);
     await page.waitForTimeout(2000);
     expect(sockets, 'no connection tried').toEqual([]);
-    await expect(pill).toHaveText('refused');
+    await expect(pill.locator('b')).toHaveText('refused');
     await expect(page.locator('#address')).toHaveValue(`lamp-b.localhost:${b}`);
     await own.click();
     await page.waitForURL(`http://lamp-b.localhost:${b}/`);
@@ -91,18 +94,22 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await up(c);
     await page.goto('/');
     await connected(page);
+    await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${b}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`**/?lamp=127.0.0.1%3A${b}`);
     await connected(page);
     await expect(page.locator('#address')).toHaveValue(`127.0.0.1:${b}`);
 
+    await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${c}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`**/?lamp=127.0.0.1%3A${c}`);
     const pill = page.locator('#link-state');
     await expect(pill).toHaveAttribute('data-phase', 'refused', { timeout: 15_000 });
-    await expect(pill).toContainText('refused, trying again in');
+    await expect(pill).toContainText('refused');
     await expect(page.locator('#server')).toHaveText(
       'the lamp turned this page down: it takes only its own page, opened at its own address or name and port, and pages on this computer');
     await expect(page.locator('#lamp-mirror')).toBeHidden();

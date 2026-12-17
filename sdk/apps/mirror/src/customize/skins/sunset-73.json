@@ -1,0 +1,5 @@
+{
+  "id": "sunset-73", "name": "Sunset 73", "pattern": "stripes",
+  "colors": ["#ed5718", "#992e1a", "#ff8526", "#ffc550", "#fff0bb"],
+  "metalness": 0.09, "roughness": 0.32, "seed": 6
+}
