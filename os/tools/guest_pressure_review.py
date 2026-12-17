@@ -79,6 +79,7 @@ def check(folder, baseline, pin, sequence, route, fault, disks, nonces):
                             "hold changed across reboot")
         elif stage == "cut":
             matrix.check_pressure(row, fault)
+            matrix.check_reversal_trace(row)
             matrix.check_product(row["product"], "legacy")
             if route == "incomplete":
                 require(row["product"]["pending"] is True, "missed incomplete undo")

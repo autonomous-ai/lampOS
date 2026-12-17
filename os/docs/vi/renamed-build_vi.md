@@ -145,8 +145,12 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
    `["release", "held"]` cho biết đã công bố biên nhận tạm giữ sau khi xóa
    phần dự trữ. Tạm giữ không đạt yêu cầu của lượt hoàn tác thông thường. Xóa trước
    khi công bố cho thấy tác vụ dùng phần dự trữ để khôi phục. Thứ tự
-   ngược lại là dọn dẹp bình thường. Đây chỉ là dữ liệu chẩn đoán.
-   Mã thoát 0 vẫn không được tính là đã kiểm thử lỗi.
+   ngược lại là dọn dẹp bình thường. Thứ tự này không đủ để xác nhận đạt.
+   Nếu có dấu hiệu tạm giữ hoặc thứ tự sai, lượt hoàn tác thông thường
+   không đạt dù lần khởi động sau báo thành công. Giữ cả hai kết quả và
+   dừng trước khi đối chiếu hoặc thử lại. Mã thoát 0 vẫn không được tính
+   là đã kiểm thử lỗi. Biên nhận tạm giữ cũng chặn việc chủ động hoàn tác
+   và thử lại.
 2. `recover` khởi động lại chính đĩa đó, đợi tự khôi phục rồi tắt máy. Chỉ
    yêu cầu quay lại thủ công nếu đã hoàn tất chuyển và có biên nhận kept.
 3. `audit` dùng máy quan sát Linux riêng. Gắn đĩa gốc và đĩa đã khôi phục

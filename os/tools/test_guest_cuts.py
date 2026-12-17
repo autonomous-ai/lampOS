@@ -302,6 +302,19 @@ class Cuts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.product()
 
+    def test_hold_blocks_explicit_return_and_conflicting_reversal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(c.entry, "restore") as restore, patch.object(c, "product", return_value={}):
+            root = Path(tmp)
+            (root / c.HELD).symlink_to("missing")
+            (root / c.KEPT).touch()
+            self.assertFalse(matrix.recovered(PIN, 21233, "kept")["ok"])
+            restore.assert_not_called()
+            (root / c.KEPT).unlink()
+            (root / c.UNDONE).touch()
+            with patch.object(matrix.os.path, "lexists", side_effect=[False, True]):
+                self.assertFalse(matrix.recovered(PIN, 21233, "reacquired")["ok"])
+
     def test_unfinished_recovery_records_dark_guest(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
                 patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={

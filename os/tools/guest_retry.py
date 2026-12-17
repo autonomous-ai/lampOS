@@ -28,7 +28,8 @@ def retry(baseline, pin, case):
     guest.require((units / "lampos.target").is_file()
                   and not any(os.path.lexists(path) for path in (
                       units / "pai.target", units / ".lampos-rename-fence",
-                      records / "migration-active.json", records / "migration-kept.json")),
+                      records / "migration-active.json", records / "migration-kept.json",
+                      records / "migration-held.json")),
                   "unfinished reversal")
     # Programs and early Graph failures can precede the first data journal.
     journal = records / "rename-data.json"

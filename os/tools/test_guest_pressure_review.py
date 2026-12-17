@@ -53,7 +53,6 @@ def driver(args, **kwargs):
 
 class Review(unittest.TestCase):
     def test_published_hold_cannot_complete_a_normal_back_row(self):
-        case = "21233-back-reacquired-full"
         order = ["release", "held"]
         stages = []
 
@@ -65,18 +64,31 @@ class Review(unittest.TestCase):
             if stage == "cut":
                 rows[1]["outcome_order"] = order
             elif stage == "recover":
-                rows[0]["ok"] = False
+                rows[0]["ok"] = success
             else:
                 self.fail("held disk advanced past recovery")
             result.stdout = "".join("PAI-CUT " + json.dumps(row) + "\n" for row in rows).encode()
             return result
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", isolated):
-            folder = Path(tmp) / case
-            with self.assertRaisesRegex(ValueError, "unfinished recovery"):
-                matrix.run_row(case, PIN, folder, "driver", set())
-            self.assertEqual(stages, ["cut", "recover"])
-            self.assertEqual(cuts.entry.read(folder / "cut.json")[1]["outcome_order"], order)
+            for case in ("21233-back-reacquired-full", "21434-back-reacquired-inodes"):
+                for success in (False, True):
+                    stages.clear()
+                    folder = Path(tmp) / str(success) / case
+                    folder.parent.mkdir(exist_ok=True)
+                    reason = "inconsistent reversal trace" if success else "unfinished recovery"
+                    with self.assertRaisesRegex(ValueError, reason):
+                        matrix.run_row(case, PIN, folder, "driver", set())
+                    self.assertEqual(stages, ["cut", "recover"])
+                    self.assertEqual(cuts.entry.read(folder / "cut.json")[1]["outcome_order"], order)
+                    self.assertIs(cuts.entry.read(folder / "recover.json")[0]["ok"], success)
+
+    def test_trace_can_disprove_reversal_but_cannot_prove_it(self):
+        for order in ([], ["release"], ["reversed"], ["release", "reversed"], ["reversed", "release"]):
+            matrix.check_reversal_trace(dict(outcome_order=order))
+        for order in (None, "held", ["held"], ["held", "release"], ["release", "release"], ["other"]):
+            with self.assertRaises(ValueError):
+                matrix.check_reversal_trace(dict(outcome_order=order))
 
     def test_independent_batches_and_rejections(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", driver), \
@@ -108,6 +120,7 @@ class Review(unittest.TestCase):
                 first = cuts.entry.read(full / "cut.json")[-1]
                 for parent, stage, index, key, value in [
                     (folder("incomplete-old-state-full"), "cut", 1, "outcome_blocked", False),
+                    (folder("back-reacquired-inodes"), "cut", 1, "outcome_order", ["release", "held"]),
                     (case, "cut", -1, "disk", first["disk"]),
                     (case, "cut", -1, "nonce", first["nonce"]),
                     (case, "cut", 1, "pressure", dict(enospc="full", blocks=0, inodes=0)),

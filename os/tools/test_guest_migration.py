@@ -163,6 +163,14 @@ class Bench(unittest.TestCase):
         return dict(version=2, moves=dict(absent=[], aliases={}, parents={}, links=dict(entries=[])), sequence=21600, phase="Reversed", items=[], secret=[0]*32,
                     people=dict(scopes={}, days=None, mirror=None, faces=None))
 
+    def test_retry_refuses_held_alongside_valid_reversal(self):
+        self.reversal()
+        self.write("migration-held.json", {})
+        with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).exists()), \
+                self.assertRaisesRegex(ValueError, "unfinished reversal"):
+            guest_retry.retry(21233, self.pin, "cut-1")
+        self.run_command.assert_not_called()
+
     def test_retry_requires_second_reversed_write(self):
         self.reversal("Switch")
         for change in (dict(items=[{}]), dict(secret=[1]*32), dict(accounts="seal"),

@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -41,6 +42,9 @@ def recovered(pin, prior, step):
     # A completed forward switch has no pending job. Exercise explicit undo
     # there only. Never manually fix an abandoned transaction.
     kept = None
+    held = guest.RECORDS / cuts.HELD
+    if os.path.lexists(held):
+        return dict(ok=False, product=cuts.product(), kept=kept)
     if (guest.RECORDS / cuts.KEPT).exists():
         require(step == "kept", "unexpected commit")
         kept = cuts.product()
@@ -52,6 +56,8 @@ def recovered(pin, prior, step):
             break
         time.sleep(1)
     else:
+        return dict(ok=False, product=cuts.product(), kept=kept)
+    if os.path.lexists(held):
         return dict(ok=False, product=cuts.product(), kept=kept)
     old = guest.outcome(cuts.UNDONE, pin)
     require(old["sequence"] == prior and guest.read(guest.RECORDS / cuts.STATE)["installed"] == old,
@@ -146,6 +152,14 @@ def check_pressure(row, fault):
             or (fault == "inodes" and blocks > 0 and inodes == 0), "wrong disk pressure")
 
 
+def check_reversal_trace(row):
+    # Older observers supply no order. A reported hold can never be
+    # reconciled with an ordinary reversal on this same fresh disk.
+    order = row.get("outcome_order", [])
+    require(order in ([], ["release"], ["reversed"], ["release", "reversed"],
+                      ["reversed", "release"]), "held or inconsistent reversal trace")
+
+
 def run_row(case, pin, folder, driver, seen):
     baseline, route, step, fault = dict(cuts.cases())[case]
     nonce = secrets.token_hex(16)
@@ -175,6 +189,7 @@ def run_row(case, pin, folder, driver, seen):
         # Preserve failed target observations even when the row must stop.
         inventory.save(folder / (stage + ".json"), rows + [host])
         if stage == "cut":
+            cut_row = rows[-1]
             disk = host["disk"]
             require(host["fresh"] is True and re.fullmatch("[0-9a-f]{64}", disk)
                     and host["power_cut"] is (fault == "power"), "bad cut evidence")
@@ -239,6 +254,8 @@ def run_row(case, pin, folder, driver, seen):
             check_product(rows[0]["product"], "legacy")
             require(rows[0]["ok"] is True and rows[0]["product"]["pending"] is False,
                     "unfinished recovery")
+            # Keep both observations before refusing conflicting evidence.
+            check_reversal_trace(cut_row)
             if step == "kept":
                 check_product(rows[0]["kept"], "candidate")
         if stage == "audit":

@@ -146,7 +146,10 @@ For manual ISO preparation, use
    `["release", "held"]` distinguishes a published hold from reserve
    deletion alone. A hold cannot satisfy an ordinary reversal row. A release before
    publication indicates recovery used the reserve. The opposite order means
-   normal cleanup. This is diagnostic only. A zero exit remains uncovered.
+   normal cleanup. The trace never grants credit. A held or malformed trace
+   rules out ordinary reversal even if the next boot reports success. Keep
+   both observations and stop before audit or retry. A zero exit remains
+   uncovered. A held receipt also blocks explicit return and retry.
 2. `recover` boots the same disk. Wait for automatic rollback. Only a
    completed kept switch uses explicit offline reversal. Power down.
 3. `audit` boots a separate Linux observer. Mount the original and recovered
