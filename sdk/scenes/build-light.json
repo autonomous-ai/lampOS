@@ -1,0 +1,212 @@
+{
+  "scene": 1,
+  "name": "build-light",
+  "in": "home-office-night",
+  "moments": [
+    {
+      "name": "build-light",
+      "title": "Build light",
+      "lasts": 45,
+      "promise": "Tests pass: a happy wiggle. Build breaks: a slow, sad droop.",
+      "example": "build-light",
+      "start": {
+        "you": {
+          "pose": "type"
+        },
+        "work/build": {
+          "state": "idle",
+          "repo": "lamp-app",
+          "branch": "fix-login"
+        }
+      },
+      "steps": [
+        {
+          "at": 3,
+          "do": "event",
+          "topic": "work/build",
+          "message": {
+            "state": "running",
+            "run": 481,
+            "repo": "lamp-app",
+            "branch": "fix-login"
+          }
+        },
+        {
+          "at": 3,
+          "do": "lean",
+          "who": "you"
+        },
+        {
+          "at": 6,
+          "do": "clock",
+          "rate": 30
+        },
+        {
+          "at": 10,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 10,
+          "do": "event",
+          "topic": "work/build",
+          "message": {
+            "state": "failed",
+            "run": 481,
+            "repo": "lamp-app",
+            "branch": "fix-login",
+            "failed_tests": 3,
+            "first_failure": "test_login_redirect",
+            "took_s": 118
+          }
+        },
+        {
+          "at": 10,
+          "do": "screen",
+          "value": "red"
+        },
+        {
+          "at": 16,
+          "do": "sound",
+          "kind": "sigh",
+          "db": -40
+        },
+        {
+          "at": 16,
+          "do": "type",
+          "who": "you"
+        },
+        {
+          "at": 23,
+          "do": "event",
+          "topic": "work/build",
+          "message": {
+            "state": "running",
+            "run": 482,
+            "repo": "lamp-app",
+            "branch": "fix-login"
+          }
+        },
+        {
+          "at": 25,
+          "do": "clock",
+          "rate": 30
+        },
+        {
+          "at": 29,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 29,
+          "do": "event",
+          "topic": "work/build",
+          "message": {
+            "state": "passed",
+            "run": 482,
+            "repo": "lamp-app",
+            "branch": "fix-login",
+            "failed_tests": 0,
+            "took_s": 121
+          }
+        },
+        {
+          "at": 29,
+          "do": "screen",
+          "value": "green"
+        },
+        {
+          "at": 33.5,
+          "do": "clap",
+          "who": "you"
+        },
+        {
+          "at": 33.5,
+          "do": "say",
+          "who": "you",
+          "text": "Yes!",
+          "takes": 0.6,
+          "to": "lamp"
+        },
+        {
+          "at": 38,
+          "do": "event",
+          "topic": "work/review",
+          "message": {
+            "state": "requested",
+            "title": "Fix login redirect",
+            "by": "Sam",
+            "number": 218,
+            "waiting_min": 0
+          }
+        }
+      ],
+      "goals": [
+        {
+          "say": "Show red",
+          "from": 10,
+          "to": 13,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "red"
+          }
+        },
+        {
+          "say": "Move",
+          "from": 10,
+          "to": 13,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          }
+        },
+        {
+          "say": "Show green",
+          "from": 29,
+          "to": 32,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "green"
+          }
+        },
+        {
+          "say": "Move",
+          "from": 29,
+          "to": 32,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          }
+        },
+        {
+          "say": "One line per failure",
+          "from": 10,
+          "to": 23,
+          "topic": "voice/said",
+          "count": [
+            0,
+            1
+          ]
+        },
+        {
+          "say": "One line per pass",
+          "from": 29,
+          "to": 45,
+          "topic": "voice/said",
+          "count": [
+            0,
+            1
+          ]
+        },
+        {
+          "say": "Give the ring back",
+          "at": 45,
+          "same": [
+            "light/drawn",
+            "light/state"
+          ]
+        }
+      ]
+    }
+  ]
+}

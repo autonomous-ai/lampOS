@@ -143,7 +143,37 @@ class CliTests(unittest.TestCase):
         pinned = json.loads((SOURCE / "os/deploy/product/models.json").read_text())["models"]
         self.assertTrue(pinned)
         self.assertEqual(manifest["models"], pinned)
+        # Migrated lamps still clean up logs under /var/lib/lamp-journal.
+        self.assertFalse(manifest.get("image"))
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
+
+    def test_explicit_journal_image_in_offline_manifest(self):
+        # Exercise the CLI option only in this disposable rehearsal.
+        run = self.fake.updater
+
+        def with_journal(words):
+            if words[1] == "manifest":
+                words = [*words, "--journal-image", SOURCE / "robots/lamp"]
+            return run(words)
+
+        with mock.patch.object(self.fake, "updater", side_effect=with_journal):
+            receipt = self.publish()
+        release = self.fake.release_map[receipt["published"]]
+        manifest = json.loads(release["assets"]["manifest.json"]["data"])
+        variants = json.loads((SOURCE / "os/deploy/image/shipped.json").read_bytes())["variants"]
+        journal = {
+            "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
+            "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+            "/etc/systemd/system/pai-journal-setup.service",
+            "/etc/systemd/system/pai-journal-setup.timer",
+            "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
+            "/usr/local/libexec/pai-journal-keep",
+        }
+        self.assertEqual({(f["variant"], f["path"]) for f in manifest["image"]},
+                         {(v, path) for v in variants for path in journal})
+        for entry in manifest["image"]:
+            if entry["path"].endswith("zz-lamp-journal.conf"):
+                self.assertIn("ForwardToSyslog=no", entry["text"].splitlines())
 
     def test_real_excluded_artifact_tampering_refuses_before_execution(self):
         for name in sorted(self.excluded):

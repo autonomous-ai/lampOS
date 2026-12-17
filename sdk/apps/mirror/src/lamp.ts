@@ -11,7 +11,7 @@
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
 import { Office } from './office.ts';
-import { LampStage } from '../../lamp-school/src/lamp/stage.ts';
+import { LampStage, type StageEvents } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
 
@@ -50,8 +50,8 @@ export function poseOf(message: JointStateMessage, stand: readonly number[] = ST
     light/state message. The ring drives its LEDs in shares of their brightest, which is light, and the stage turns a
     seen colour into light by a power of 2.2: so a channel is seen at its share to the power of 1 / 2.2. A level of 1
     is a quarter of the brightest; off is dark. */
-export function ringOf(message: LightMessage, out: Float32Array): void {
-  const tint = TINTS[String(message.colour)] ?? TINTS.warm;
+export function ringOf(message: LightMessage, out: Float32Array, accent?: number[]): void {
+  const tint = accent ?? TINTS[String(message.colour)] ?? TINTS.warm;
   const level = Math.min(BRIGHTEST, Math.max(1, Number(message.level) || BRIGHTEST));
   const share = message.on === false ? 0 : 0.25 + (0.75 * (level - 1)) / (BRIGHTEST - 1);
   const seen = tint.map((channel) => (channel * share) ** (1 / 2.2));
@@ -65,14 +65,16 @@ export class LiveLamp {
   joined = false;
   private asked: Pose = [...HOME];
   private ring = new Float32Array(LEDS * 3);
+  private currentLight: LightMessage = { on: true, colour: 'warm', level: 3 };
+  private accent?: number[];
   private stand: number[] = [...STAND];
   private heard = 0;
 
-  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void) {
+  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void, onModel?: StageEvents['onModel']) {
     this.office = new Office(canvas);
-    this.stage = new LampStage(canvas, { onError, view: this.office });
+    this.stage = new LampStage(canvas, { onError, view: this.office, onModel });
     this.stage.setSound(false);
-    ringOf({ on: true, colour: 'warm', level: 3 }, this.ring);
+    ringOf(this.currentLight, this.ring);
     this.stage.hold(this.asked, this.ring);
   }
 
@@ -98,8 +100,15 @@ export class LiveLamp {
   }
 
   light(message: LightMessage): void {
-    ringOf(message, this.ring);
+    this.currentLight = message;
+    ringOf(message, this.ring, this.accent);
     this.stage.hold(this.asked, this.ring);
+  }
+
+  /** Override only the rendered hue. Keep following live brightness and power. */
+  matchRing(hex?: string) {
+    this.accent = hex ? [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) : undefined;
+    this.light(this.currentLight);
   }
 
   /** Seconds since the joints last said where they are; Infinity before they ever did. */

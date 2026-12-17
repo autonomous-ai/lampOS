@@ -31,6 +31,14 @@ class SimFailed(Exception):
     """Why the background lamp did not start or stop, in words."""
 
 
+class StartFailed(SimFailed):
+    """Keep the original message for JSON and the log path for the terminal."""
+
+    def __init__(self, reason: str, log: Path):
+        super().__init__(f"it did not start: {reason} ({log})")
+        self.log = log
+
+
 def folder() -> Path:
     """Where its lock, address and log are: yours alone."""
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
@@ -93,6 +101,8 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
         if said is None:
             raise SimFailed("a background pai sim is starting: try again in a moment")
         return said, False
+    from . import sim_voice  # websockets' server: only here
+
     log = folder() / "sim.log"
     try:
         (folder() / "sim.json").unlink(missing_ok=True)
@@ -107,7 +117,8 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
             child = subprocess.Popen(
                 [sys.executable, "-m", "pai", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
+                env={**sim_voice.child_environ(os.environ, sim_voice.at_a_terminal()),
+                     "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
                 **detached,
             )
         until = time.monotonic() + START_SECONDS
@@ -123,7 +134,7 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
                     child.kill()
                     child.wait()
                 last = log.read_text(errors="replace").strip().splitlines()[-1:]
-                raise SimFailed(f"it did not start: {last[0] if last else 'it said nothing'} ({log})")
+                raise StartFailed(last[0] if last else "it said nothing", log)
             time.sleep(0.05)
     finally:
         if held is not None:

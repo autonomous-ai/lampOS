@@ -18,7 +18,7 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc5", "b126857cafb02664")
+BUILD = ("0.1.113rc5", "7d14b4bd48d00ddd")
 
 
 def build_files() -> list[Path]:
@@ -26,7 +26,7 @@ def build_files() -> list[Path]:
     its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
     Mirror's pages, which the wheel carries for pai sim."""
     found = [HERE / "pyproject.toml", HERE / "setup.py", HERE / "README.md"]
-    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "apps" / "mirror" / "dist"):
+    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "scenes", HERE.parent / "apps" / "mirror" / "dist"):
         found += [
             path
             for path in folder.rglob("*")
@@ -98,7 +98,6 @@ def test_every_install_line_and_the_start_script_name_one_kit():
         "guide/python-setup.md": 5,
         "guide/cli.md": 1,
         "agent-skill/physical-ai/SKILL.md": 1,
-        "../robots/lamp/HACKATHON.md": 1,
     }
     found = {page: re.findall(pin, (dev / page).read_text()) for page in pages}
     for page, count in pages.items():

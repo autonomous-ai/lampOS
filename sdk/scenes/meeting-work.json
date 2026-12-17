@@ -1,0 +1,106 @@
+{
+  "scene": 1,
+  "name": "meeting-work",
+  "in": "meeting-room",
+  "moments": [
+    {
+      "name": "fresh-air-break",
+      "title": "Fresh air break",
+      "lasts": 42,
+      "promise": "Notices the air going stale in a long meeting and suggests a break with fresh air.",
+      "story": "A long planning meeting with the door shut. Four people breathe the same air for an hour.",
+      "example": "fresh-air-break",
+      "start": {
+        "you": {"at": "chair", "pose": "sit"},
+        "ana": {"at": "left", "pose": "sit"},
+        "ben": {"at": "right", "pose": "sit"},
+        "kim": {"at": "across", "pose": "sit"}
+      },
+      "steps": [
+        {"at": 0, "do": "air", "co2_ppm": 820, "caption": "The planning meeting starts. The door is shut."},
+        {"at": 1, "do": "say", "who": "ana", "text": "Okay, next item: the roadmap for spring.", "takes": 2.2, "to": "you"},
+        {"at": 4, "do": "clock", "rate": 60, "caption": "The meeting runs on. CO2 is rising."},
+        {"at": 8, "do": "air", "co2_ppm": 990},
+        {"at": 12, "do": "air", "co2_ppm": 1140},
+        {"at": 13.5, "do": "air", "co2_ppm": 1290, "caption": "The air is stale: CO2 is over 1,200 ppm."},
+        {"at": 13.5, "do": "clock", "rate": 1},
+        {"at": 14.5, "do": "yawn", "who": "kim"},
+        {"at": 15.5, "do": "say", "who": "ben", "text": "Sorry, where were we?", "takes": 1.4, "to": "ana"},
+        {"at": 23, "do": "say", "who": "you", "text": "Good idea. Five minutes, everyone.", "takes": 1.8, "to": "lamp"},
+        {"at": 25, "do": "door", "value": "open", "caption": "The door opens and fresh air comes in."},
+        {"at": 25, "do": "walk", "who": "ana", "to": "away", "takes": 2},
+        {"at": 25, "do": "walk", "who": "ben", "to": "away", "takes": 2},
+        {"at": 25.5, "do": "stretch", "who": "you"},
+        {"at": 27, "do": "clock", "rate": 60, "caption": "Five minutes later."},
+        {"at": 32, "do": "clock", "rate": 1},
+        {"at": 32, "do": "air", "co2_ppm": 690, "caption": "Fresh air: CO2 is back under 800 ppm."},
+        {"at": 32, "do": "walk", "who": "ana", "to": "left", "takes": 2},
+        {"at": 32, "do": "walk", "who": "ben", "to": "right", "takes": 2},
+        {"at": 34, "do": "sit", "who": "ana"},
+        {"at": 34, "do": "sit", "who": "ben"},
+        {"at": 34.5, "do": "door", "value": "closed"}
+      ],
+      "goals": [
+        {"say": "Stay quiet while the air is fine", "from": 0, "to": 12, "topic": "voice/said", "never": ["voice/said"], "hint": "Speak only when air/state says feel is \"stuffy\" (CO2 over 1,200 ppm)."},
+        {"say": "Suggest a break with fresh air", "from": 12.5, "to": 23, "topic": "voice/said", "mentions": ["break", "fresh air", "window", "door"], "hint": "When air/state turns \"stuffy\", say something like \"Time for a break and some fresh air?\""},
+        {"say": "Say when the air is fresh again", "from": 32, "to": 41, "topic": "voice/said", "mentions": ["fresh", "better", "clean"], "hint": "After suggesting the break, wait for air/state feel \"fresh\" and say so once."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    for air in pai.listen(\"air/state\"):",
+        "        print(air[\"co2_ppm\"], air[\"feel\"])",
+        "        if air[\"feel\"] == \"stuffy\":",
+        "            pai.say(\"TODO: suggest a break\")",
+        "            break",
+        "",
+        "# Then: keep listening, and say once when feel is \"fresh\" again."
+      ]
+    },
+    {
+      "name": "pitch-practice",
+      "title": "Pitch practice",
+      "lasts": 40,
+      "promise": "Plays a customer while you rehearse a pitch: listens to the end, then asks a hard question.",
+      "story": "You have a sales call tomorrow. The meeting room is free, so you rehearse with your robot.",
+      "example": "pitch-practice",
+      "start": {
+        "you": {"at": "chair", "pose": "sit"}
+      },
+      "steps": [
+        {"at": 0, "do": "look", "who": "you", "caption": "An empty meeting room. You rehearse tomorrow's pitch."},
+        {"at": 2, "do": "say", "who": "you", "text": "Hey Lamp, play a customer. I'll pitch you.", "takes": 2.4, "to": "lamp"},
+        {"at": 10, "do": "say", "who": "you", "text": "Our robot lamp watches your build and lights up when tests fail.", "takes": 3.6, "to": "lamp"},
+        {"at": 14.5, "do": "say", "who": "you", "text": "Teams fix broken builds twice as fast.", "takes": 2.4, "to": "lamp"},
+        {"at": 17.8, "do": "say", "who": "you", "text": "It costs 199 dollars and sets up in five minutes.", "takes": 3, "to": "lamp"},
+        {"at": 31, "do": "say", "who": "you", "text": "Good question. It works with any build server that sends a webhook.", "takes": 3.4, "to": "lamp"},
+        {"at": 36, "do": "laugh", "who": "you", "caption": "You've got your answer ready for tomorrow."}
+      ],
+      "goals": [
+        {"say": "Agree to play the customer", "from": 4.4, "to": 9.5, "topic": "voice/said", "hint": "When voice/heard asks you to play a customer, say yes in character."},
+        {"say": "Listen to the whole pitch", "from": 10, "to": 21, "topic": "voice/said", "never": ["voice/said"], "hint": "Stay quiet while the pitch goes on. Wait for a pause of about two seconds."},
+        {"say": "Ask a hard customer question", "from": 21, "to": 30, "topic": "voice/said", "question": true, "hint": "After the pause, say one tough question that ends with a question mark."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if heard.get(\"finished\") and \"customer\" in heard[\"text\"].lower():",
+        "            pai.say(\"TODO: agree to play the customer\")",
+        "            break",
+        "    pitch = [next(h for h in pai.listen(\"voice/heard\") if h.get(\"finished\"))[\"text\"]]",
+        "    try:",
+        "        for heard in pai.listen(\"voice/heard\", timeout=2.5):",
+        "            if heard.get(\"finished\"):",
+        "                pitch.append(heard[\"text\"])",
+        "    except pai.Timeout:",
+        "        pass",
+        "    pai.say(\"TODO: ask one hard question about the pitch?\")"
+      ]
+    }
+  ]
+}

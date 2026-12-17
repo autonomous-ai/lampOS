@@ -1,16 +1,23 @@
 // Store only the layout, never topic data or media.
-const key = 'mirror.layout.1';
+const key = 'mirror.layout.3';
 const pane = (id: string) => document.getElementById('fold-' + id) as HTMLDetailsElement;
 const columns = () => ['side','messages'].map(id => document.getElementById(id)!);
 const panes = (column: Element) => Array.from(column.querySelectorAll<HTMLDetailsElement>(':scope > details'));
 type Entry = { id: string; side: number; closed: boolean; folded: boolean };
 let change = () => {};
 
-function save() {
-  const layout = columns().flatMap((column, side) => panes(column).map(section => ({
+function snapshot(): Entry[] {
+  return columns().flatMap((column, side) => panes(column).map(section => ({
     id: section.id.slice(5), side, closed: section.hidden, folded: !section.open,
   })));
-  try { localStorage.setItem(key, JSON.stringify(layout)); } catch { /* session only */ }
+}
+
+function persist() {
+  try { localStorage.setItem(key, JSON.stringify(snapshot())); } catch { /* session only */ }
+}
+
+function save() {
+  persist();
   change();
 }
 
@@ -26,21 +33,57 @@ export function openPanel(name: string) {
   section.scrollIntoView({block:'nearest'});
 }
 
-export function mountPanels(sync: () => void) {
+export function mountPanels(sync: () => void, senses: readonly string[]) {
+  // Detach unsupported panes before restoring layout or building the menu.
+  for (const id of ['camera', 'sound', 'say', 'lamp', 'touch', 'feel']) {
+    if (!senses.includes(id)) pane(id)?.remove();
+  }
   const [left,right] = columns();
   const all = [...panes(left), ...panes(right)];
   const menu = document.getElementById('panel-menu')!;
   const items = new Map<HTMLDetailsElement, HTMLInputElement>();
-  try {
-    const saved: Entry[] = JSON.parse(localStorage.getItem(key) || '[]');
-    for (const entry of saved) {
+  const defaults = snapshot();
+  function restore(layout: Entry[]) {
+    const entries = layout.filter(entry => all.includes(pane(entry.id)));
+    // Place new panes next to their default neighbour without reordering saved ones.
+    for (const [index, entry] of defaults.entries()) {
+      if (entries.some(item => item.id === entry.id)) continue;
+      const previous = defaults.slice(0,index).reverse().find(other => other.side === entry.side &&
+        entries.some(item => item.id === other.id && item.side === entry.side));
+      const after = previous ? entries.findIndex(item => item.id === previous.id) + 1 : 0;
+      entries.splice(after, 0, entry);
+    }
+    for (const entry of entries) {
       const section = pane(entry.id);
-      if (!all.includes(section)) continue;
       (entry.side === 1 ? right : left).append(section);
       section.open = !entry.folded;
       section.hidden = !!entry.closed;
     }
+  }
+  try {
+    const current = localStorage.getItem(key);
+    const previous = localStorage.getItem('mirror.layout.2');
+    const saved: Entry[] = JSON.parse(current ?? previous ?? localStorage.getItem('mirror.layout.1') ?? '[]');
+    // Replace the previous default arrangement once. Preserve deliberate moves and hides.
+    const old = ['learn', 'camera', 'sound', 'lamp', 'customize', 'topics', 'publish'];
+    const unchanged = saved.length === old.length && saved.every((e, i) =>
+      e.id === old[i] && e.side === Number(i >= 3) && !e.closed && e.folded === (i >= 5));
+    if (!current && unchanged) restore([]);
+    else restore(current || previous ? saved : saved.filter(e => e.id !== 'learn' && e.id !== 'customize'));
   } catch { /* use defaults */ }
+  // A reload can cancel the queued details toggle before it saves.
+  window.addEventListener('pagehide', persist);
+  const resetLayout = document.createElement('button');
+  resetLayout.textContent = 'Reset layout';
+  resetLayout.onclick = () => {
+    restore(defaults.slice());
+    document.body.classList.remove('clean');
+    document.getElementById('panels')!.hidden = false;
+    left.scrollTop = right.scrollTop = 0;
+    save();
+    menu.hidePopover();
+  };
+  menu.append(resetLayout);
   change = () => {
     for (const [section,input] of items) input.checked = !section.hidden;
     const visible = !document.getElementById('panels')!.hidden;
@@ -56,19 +99,14 @@ export function mountPanels(sync: () => void) {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
-    label.append(input, name);
+    label.className = 'pane-switch';
+    label.append(name, input);
     menu.append(label);
     items.set(section,input);
     input.onchange = () => {
       if (input.checked) openPanel(section.id.slice(5));
       else { section.hidden = true; save(); }
     };
-    const close = document.createElement('button');
-    close.className = 'dismiss';
-    close.textContent = '×';
-    close.setAttribute('aria-label','Close ' + name);
-    close.onclick = event => { event.preventDefault(); section.hidden = true; save(); };
-    title.append(close);
     section.ontoggle = save;
     title.title = 'Drag to rearrange · Alt + arrow keys to move';
     title.onkeydown = event => {
@@ -83,7 +121,7 @@ export function mountPanels(sync: () => void) {
       save();
     };
     title.onpointerdown = down => {
-      if (down.button || !down.isPrimary || close.contains(down.target as Node)) return;
+      if (down.button || !down.isPrimary) return;
       const bounds = title.getBoundingClientRect();
       const ghost = document.createElement('div');
       ghost.className = 'drag-label';

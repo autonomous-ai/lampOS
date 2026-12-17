@@ -29,6 +29,7 @@ test('a Python program earns all three Build light goals in Mirror', async ({ pa
     if (first.done) throw new Error('No simulator address');
     const { robot } = JSON.parse(first.value);
     await page.goto(`http://${robot}/`);
+    await page.locator('#learn-tour .tour-skip').click();
     const player = page.locator('#moments');
     await player.locator('.pill').click();
     const choice = player.getByLabel('Moment', { exact: true });

@@ -108,7 +108,7 @@ def test_lm_sim_says_what_to_export_and_ends_on_ctrl_c(tmp_path):
         fake.send_signal(signal.SIGINT)
         assert fake.wait(10) == 0
         err = fake.stderr.read()  # type: ignore[union-attr]
-        assert err.startswith(f"pai: the simulated robot at {at}:") and "Traceback" not in err and "handshake" not in err, err
+        assert err.startswith("Starting your virtual lamp... done") and at not in err and "Traceback" not in err and "handshake" not in err, err
     finally:
         if fake.poll() is None:
             fake.kill()
@@ -169,7 +169,7 @@ def test_lm_sim_says_its_address_as_json_and_a_port_in_use_plainly(capsys, monke
         port = taken.getsockname()[1]
         assert cli.main(["sim", "--port", str(port)]) == 1
     out, err = capsys.readouterr()
-    assert out == "" and err.startswith(f"pai: no simulated robot on port {port}: "), err
+    assert out == "" and err.startswith(f"Starting your virtual lamp... failed\n\n  Port {port}: "), err
 
 
 def test_a_plain_publish_on_a_topic_declared_latest_is_kept(bridge, conn):

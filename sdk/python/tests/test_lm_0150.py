@@ -122,7 +122,8 @@ def test_lm_sim_drop_makes_its_body_drop_every_gesture_and_move():
     )
     try:
         at = sim.stdout.readline().strip().split("=", 1)[1]
-        assert "its body drops every gesture and move" in sim.stderr.readline()
+        assert sim.stderr.readline() == "Starting your virtual lamp... done\n"
+        assert sim.stderr.readline() == "  Gestures and moves are disabled.\n"
         with pai.connect(at) as conn:
             with pytest.raises(pai.ServiceError, match="the body dropped wave: a hand holds it"):
                 conn.move([[0] * 5, [0, 0, 10, 0, 0], [0] * 5], step_ms=1000, name="wave")

@@ -15,12 +15,12 @@ draws no real ring.
 
 For a published kit without a source checkout, use [the native installer](#without-a-build-or-docker).
 For a source build, start in the repository root. The Cargo package
-`pai-bridge` produces the executable `pai-bridge`.
+`lamp-bridge` produces the executable `pai-bridge`.
 
 ```sh
 cd os
 cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills \
-  -p pai-actions -p pai-expression -p pai-bridge
+  -p pai-actions -p pai-expression -p lamp-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/b --kit
 ```
@@ -63,16 +63,16 @@ port 8765. Use your normal private home directory. The body refuses to start if
 your home is under a shared writable folder such as `/tmp`.
 
 Run this in one terminal and leave it running. Both the release candidate and the
-0.1.113 Python kit use the [published 0.1.106 simulator bundle](https://github.com/autonomous-ai/physical-ai/releases/tag/lampos-kit-0.1.106).
+0.1.113 Python kit use the [published 0.1.113rc4 simulator bundle](https://github.com/autonomous-ai/physical-ai/releases/tag/physical-ai-sdk-0.1.113rc4).
 The tag below selects the simulator independently of the installed Python version.
 It skips the GitHub tag search and verifies the platform archive against its SHA-256.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=lampos-kit-0.1.106
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc4
 ```
 
-Wait for the simulator to print the address. It labels the variable `LAMP`. In a second
-terminal with the [Python kit installed](../../../sdk/README.md#1-set-up), use `ROBOT` instead.
+Wait for the simulator to print the address. In a second terminal with the
+[Python kit installed](../../../sdk/README.md#1-set-up), run the `export ROBOT=` line it prints.
 
 ```sh
 export ROBOT=127.0.0.1:8765

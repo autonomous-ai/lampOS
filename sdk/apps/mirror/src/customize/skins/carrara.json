@@ -1,0 +1,5 @@
+{
+  "id": "carrara", "name": "Carrara", "pattern": "veins",
+  "colors": ["#f3f1eb", "#879394", "#b6b6b3", "#bf9959"],
+  "metalness": 0.05, "roughness": 0.25, "seed": 5
+}

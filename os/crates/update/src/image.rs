@@ -276,6 +276,52 @@ mod tests {
         assert!(!files.iter().any(|file| file.path.starts_with("/opt/hal")));
     }
 
+    /// #7254: a lamp with the switch off gets `JOURNAL_FILES` and nothing
+    /// else of the image, so every unit and helper those files name must be
+    /// one of them. Without the setup's timer, its kept journal is never
+    /// deleted after 72 hours.
+    #[test]
+    fn the_journal_files_carry_every_unit_and_helper_they_name() {
+        let Some(tree) = tree() else { return };
+        let mut files = from_tree(&tree, &shipped()).unwrap();
+        files.retain(|file| manifest::journal_file(&file.path));
+        let has = |variant: &str, path: &str| {
+            files
+                .iter()
+                .any(|file| file.variant == variant && file.path == path)
+        };
+        let mut named = 0;
+        for file in &files {
+            for line in file.text.lines().filter(|line| !line.starts_with('#')) {
+                let mut needs: Vec<String> = Vec::new();
+                if let Some(units) = line.strip_prefix("Wants=") {
+                    needs.extend(units.split_whitespace().map(|u| format!("{UNITS}{u}")));
+                }
+                if line.starts_with("Exec") {
+                    needs.extend(
+                        line.split_whitespace()
+                            .filter(|word| word.starts_with("/usr/local/libexec/"))
+                            .map(str::to_owned),
+                    );
+                }
+                for path in needs {
+                    named += 1;
+                    assert!(
+                        has(&file.variant, &path),
+                        "{} of {} names {path}, which is not carried",
+                        file.path,
+                        file.variant
+                    );
+                }
+            }
+            // A timer with no Unit= runs the service of its own name.
+            if let Some(stem) = file.path.strip_suffix(".timer") {
+                assert!(has(&file.variant, &format!("{stem}.service")), "{stem}");
+            }
+        }
+        assert!(named > 0);
+    }
+
     #[test]
     fn a_file_not_listed_as_shipped_is_refused() {
         let mut shipped = shipped();
