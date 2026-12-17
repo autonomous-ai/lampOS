@@ -209,6 +209,10 @@ export class Office implements StageView {
   private plume = steam();
   private drift = true;
   afterDraw?: (canvas: HTMLCanvasElement) => void;
+  /** Skip drawing: the last picture stays on screen (the clip panel covers it). */
+  resting = false;
+  /** Draw every refresh while a recording follows the room. */
+  busy = false;
   private lightStarted = performance.now();
   private head?: T.Object3D;
   headBone = "";
@@ -350,6 +354,7 @@ export class Office implements StageView {
   }
 
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
+    if (this.resting) return;
     const start = performance.now();
     if (!this.live) this.person?.update((start - this.personTime) / 1000);
     this.personTime = start;

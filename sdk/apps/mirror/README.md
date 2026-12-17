@@ -42,27 +42,39 @@ Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).
 
 
-## Instant replay
+## Record a clip
 
-Use localhost or HTTPS in a browser that supports WebCodecs H.264. Mirror
-keeps up to 30 seconds of the current room in memory, starting on a keyframe.
-Video targets 720p at 30 fps. When drawing or encoding falls behind, Mirror
-steps down to 24, 20, 15 or 10 fps and recovers when the room runs smoothly.
-The previous picture stays on screen during a stall so time stays in sync
-with the audio. At 16 MB of encoded data, older keyframe groups expire early.
-Download makes a 16:9 MP4 on this computer. Share downloads the same file
-and opens an X draft. Attach the file yourself. Mirror never uploads it.
-Download shows how many seconds are ready. The menu explains when replay is unavailable.
+[Record and share a clip](../../guide/share-a-clip.md) is the beginner guide.
+Nothing is recorded until the person presses ● Record or a moment's run
+plays. Record stops by itself at 60 seconds. A moment's run is captured from
+its first playing `sim/stage` update until 1.5 s after its last, then
+offered as "🎬 Clip this run?". With the moment player on screen, its result
+card offers the clip instead, by a cancelable `mirror:clip` window event.
 
-Changing a device setting clears the current replay. Changing tabs, leaving
-the page or losing the robot connection also clears it. Hiding a pane keeps
-replay running. Use the top-right icons to exclude a device from your clip.
+Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
+720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on
+Apple silicon, and at 30 fps otherwise, as on an Intel Mac. While recording,
+the room draws every refresh. When drawing or encoding falls behind, Mirror
+steps down to 30, 24, 20, 15 or 10 fps and recovers when the room runs
+smoothly. One long stall does not lower the rate, and the previous picture
+stays during it so the sound stays in sync. The H.264 encoder is started once
+on a blank picture at the page's first quiet moment, because a cold hardware
+encoder took about four seconds to deliver its first picture. Memory
+holds at most 65 seconds or 24 MB of encoded samples.
+
+After Stop, the clip panel loops the clip with trim handles. The title card,
+captions and mark are drawn by one function for both the preview and the
+saved file (src/clip-card.ts). Save and Share… decode the trimmed range once,
+draw the overlay on each picture and encode it again, preferring the hardware
+encoder. Share… uses the Web Share API with the file, or saves it and opens a
+ready X post. Discard forgets the clip. Leaving the page, hiding the tab or
+losing the connection ends a Record and opens what was captured.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
 microphone and voice through the replay audio tap. Without the relay, the
 simulator supplies its test picture and no live sound. If AAC encoding is
-unavailable, the replay is silent. The room and controls still work when
+unavailable, the clip is silent. The room and controls still work when
 the browser has no video encoder.
 
 ## The morning room

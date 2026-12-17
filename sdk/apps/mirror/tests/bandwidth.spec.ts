@@ -6,11 +6,6 @@
 import { expect, test, type Page, type WebSocket as Socket } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 
-// Isolate pane traffic from the rolling encoder. Its independent media
-// subscriptions get their own on/off and persistence checks in replay.spec.
-test.beforeEach(async ({page}) => {
-  await page.addInitScript(() => Object.defineProperty(window,'VideoEncoder',{value:undefined}));
-});
 async function connected(page: Page, path: string) {
   await page.goto(path);
   await page.locator('#fold-topics:not([open]) summary').click();

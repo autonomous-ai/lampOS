@@ -19,16 +19,14 @@
     </button>
     <div id="devices">
       <b class="live-badge" hidden>LIVE</b>
+      <button id="record" type="button" disabled>● Record</button>
       <button id="camera-toggle" data-device="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
       <button data-device="mic" aria-label="Microphone"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
       <button data-device="speaker" aria-label="Speaker"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
     </div>
-    <div id="replay-actions"><button id="download" disabled>↓ Download<span id="replay-seconds"></span></button>
-      <button id="share" disabled>↗ Share</button></div>
     <button id="fullscreen" title="Full screen (F)" aria-label="Full screen" aria-pressed="false">⛶</button>
     <button id="menu" popovertarget="panel-menu" aria-label="Pane menu">☰</button>
     <div id="panel-menu" popover>
-    <small id="buffer" role="status">Replay waiting</small>
     <details id="switch-robot"><summary>Switch robot</summary><label>Address <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label></details>
     <label>Listen to the robot's microphone <select id="audio-topic" aria-label="Listen to the robot's microphone" ></select></label>
     <span id="audio-note" class="muted"></span>
