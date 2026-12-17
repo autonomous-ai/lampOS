@@ -63,6 +63,13 @@ application to return them first. Do not force acquisition. Keep other
 clients closed throughout the handover because the status check and
 release are separate requests.
 
+Check motor status again after the previous controller stops. HAL can
+return the camera and sound while leaving the motors disabled. A running
+body service alone does not prove movement. If the mode is not `enabled`,
+pause the motion test until the operator has cleared the desk and enabled
+the motors through Pollen. Record and restore the prior mode before
+restarting the previous controller.
+
 Voice and ears use private ALSA aliases on card Audio. The camera and both
 audio streams wait for Pollen to confirm release. The body runs separately
 using the local daemon. To return the devices, run
