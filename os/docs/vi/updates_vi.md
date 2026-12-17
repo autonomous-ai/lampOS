@@ -648,7 +648,12 @@ không còn tiến trình chính. Trạng thái lỗi của các unit cũ vẫn 
 đã bật, các phụ thuộc trực tiếp và gián tiếp qua `Wants=` và các unit đang
 chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
 với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
-và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
+và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực. Chỉ cổng đã bật
+mới cần các điểm vào đang dùng (trình bọc của agent, namespace của nó và
+harness hook). Các image cũ được nâng lên 21233 để lại một
+`lamp-hermes-gateway.service` đã tắt mà không có điểm vào nào. Unit này được
+mang theo nguyên vẹn, không bao giờ được khởi động, và khi chuyển về thì giữ
+đúng từng byte.
 
 Trên máy đã cài, bộ hẹn giờ, trình lưu nhật ký khi tắt máy và móc ghi lỗi
 giữ tên cũ. Nhật ký vẫn ở `/var/lib/lamp-journal` khi chuyển và hoàn tác.

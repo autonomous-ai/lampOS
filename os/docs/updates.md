@@ -5091,7 +5091,11 @@ The job preserves enablement links and starts the enabled product units,
 their transitive `Wants=` dependencies and independently running units in
 both directions. Failed or restarting units still get a start request with
 `--no-block`. A disabled, idle gateway stays off. The original systemd
-conditions and the owner's bridge setting still apply.
+conditions and the owner's bridge setting still apply. Only an enabled
+gateway must have its live entry points (the agent's wrapper, its namespace
+and the harness hook). Older images stepped up to 21233 leave a disabled
+`lamp-hermes-gateway.service` with none of them. It is carried as is, never
+started, and returns byte for byte.
 
 Installed images keep the journal timer, shutdown helper and fault hook
 on their original names. Their journal stays at `/var/lib/lamp-journal`

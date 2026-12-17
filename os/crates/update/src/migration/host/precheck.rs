@@ -76,7 +76,9 @@ pub(in crate::migration) fn check_files(
     let helpers = helpers::Helpers::inspect(root, errors);
     if let (Ok(variants), Ok(helpers)) = (&generated, &helpers) {
         for variant in variants {
-            if *variant != generated::Variant::Start && !helpers.gateway_ready(variant.unit().0) {
+            if generated::needs_entry_points(*variant, &links)
+                && !helpers.gateway_ready(variant.unit().0)
+            {
                 errors.push("gateway lacks approved entry points".into());
             }
         }
