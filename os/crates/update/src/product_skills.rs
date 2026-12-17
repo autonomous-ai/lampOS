@@ -75,7 +75,7 @@ fn is_skill_name(name: &str) -> bool {
 }
 
 /// A file's path in a skill: plain parts, none hidden, none a test's.
-fn is_skill_path(path: &str) -> bool {
+pub(crate) fn is_skill_path(path: &str) -> bool {
     let mut parts = path.split('/');
     let Some(skill) = parts.next() else {
         return false;

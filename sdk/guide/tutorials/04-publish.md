@@ -3,7 +3,8 @@
 ## Background
 
 Your program can publish its own topics, for other programs and Mirror to read.
-Use your own prefix, never a robot's sensor topics.
+Use your own prefix, never a robot's sensor topics. (On `pai sim` only, [A reflex](05-reflex.md) publishes
+`room/presence` to stand in for the missing sensor.)
 
 ## Before you start
 

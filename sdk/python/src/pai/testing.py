@@ -1645,9 +1645,10 @@ class SimApps:
     again. Some of a group outliving SIGKILL keeps it stopping, and a stop, start, redeploy or
     removal fails, saying so, until that has ended."""
 
-    def __init__(self, bridge: FakeBridge) -> None:
+    def __init__(self, bridge: FakeBridge, library: Path | None = None) -> None:
         self.bridge = bridge
         self.root = Path(tempfile.mkdtemp(prefix="lamp-sim-apps-"))
+        self.library = library  # the robot library, when not this one: a folder, as a stable lamp's (lamp, no pai)
         self._lock = threading.RLock()  # the apps and their state, held a moment at a time
         self._changing = threading.RLock()  # one deploy, start, stop or removal at a time, as the bridge's
         self._closing = False
@@ -1801,6 +1802,8 @@ class SimApps:
         """The robot library alone, in a folder beside the apps, as the bridge unpacks it there
         (<apps>/.python, which no app's name can be): lamp and the websockets it runs on, linked
         from where this robot runs; installed into site-packages, that folder held every package."""
+        if self.library is not None:
+            return self.library
         folder = self.root / ".python"
         if not folder.is_dir():
             import websockets

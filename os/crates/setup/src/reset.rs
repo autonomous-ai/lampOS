@@ -2376,7 +2376,20 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
         }
         steps.push(Step::Wiped(path.clone()));
         if path.file_name() == Some(KEPT_JOURNAL.as_ref()) {
-            forget_this_boot(path);
+            // The signed plan names the fresh-image path. Installed lamps
+            // retain the original writer, including on the first shutdown.
+            let keeper = path
+                .ancestors()
+                .nth(3)
+                .filter(|_| path.ends_with("var/lib/pai-journal"))
+                .map(pai_env::kept_journal)
+                .unwrap_or_else(|| path.clone());
+            if keeper != *path {
+                wipe(&keeper.with_extension(STAGED))?;
+                wipe(&keeper)?;
+                steps.push(Step::Wiped(keeper.clone()));
+            }
+            forget_this_boot(&keeper);
         }
     }
     let removed = effects.remove_installed_skills()?;

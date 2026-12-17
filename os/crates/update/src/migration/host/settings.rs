@@ -1,0 +1,645 @@
+//! Closed list of public settings and systemd overrides. Preserve old inodes
+//! outside the *.conf glob, even when a cut interrupts publication. Private
+//! data and the updater's own environment never enter this writer.
+use super::helpers::{clear_partial, path, read, scratch};
+use crate::{
+    apply, install,
+    manifest::{self, Manifest},
+    migration::transaction::publish,
+    records::{self, State},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+const OLD: &str = "/etc/tmpfiles.d/lampos.conf";
+const BAD: &str = "unverified migration setting";
+const CONTROL: &str = "/etc/systemd/system/lamp-control.service.d/";
+const EXIT: &str = "bd4bd677a345a5d742666c8214d1b3d0e70e7c146ba0b671abf963e2a101f46c";
+const STORE: &str = "4fb0b8e2d396c1498a411fe2e3056e520b96ac44f33046ea4ae0253d86595cca";
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Settings {
+    // Only names and digests of known public defaults, never private contents.
+    retired: BTreeMap<String, String>,
+    parts: BTreeSet<String>,
+    // Older receipts have no proof these parents were absent. Keep them.
+    #[serde(default)]
+    missing: BTreeSet<String>,
+    // Only a new capture authorizes creating or withdrawing an explicit
+    // Off. Older receipts never owned a flag for an absent legacy file.
+    #[serde(default)]
+    kit_off: bool,
+}
+
+fn bytes(root: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
+    read(
+        root,
+        &path(root, name, false)?,
+        0o644,
+        manifest::MOST_SETTINGS_BYTES as u64,
+    )
+}
+fn backup(name: &str) -> String {
+    format!("{name}.before-pai")
+}
+fn digest(root: &Path, name: &str) -> Result<Option<String>, String> {
+    Ok(bytes(root, name)?.map(|b| manifest::sha256_hex(&b)))
+}
+fn controls() -> [(String, &'static str, &'static str); 2] {
+    [
+        (
+            format!("{CONTROL}developer.conf"),
+            pai_msgs::kit::FLAG,
+            pai_msgs::kit::ON,
+        ),
+        (
+            format!("{CONTROL}agent.conf"),
+            "/etc/systemd/system/pai-control.service.d/agent.conf",
+            pai_msgs::local_agent::DROPIN_TEXT,
+        ),
+    ]
+}
+
+fn overrides() -> BTreeMap<String, String> {
+    let mut pins = BTreeMap::new();
+    for name in install::EXIT_NOTE_UNITS
+        .iter()
+        .filter_map(|n| n.strip_prefix("pai-"))
+    {
+        pins.insert(
+            format!("{}lamp-{name}.d/exit-note.conf", install::UNITS),
+            EXIT.into(),
+        );
+    }
+    pins.insert(
+        "/etc/systemd/system/lamp-skills-manage@.service.d/store.conf".into(),
+        STORE.into(),
+    );
+    // Exact kit::ON and local_agent::DROPIN_TEXT from 21233 and 21434.
+    // The legacy bytes must remain pinned even if the new settings change.
+    pins.insert(
+        format!("{CONTROL}developer.conf"),
+        "9bf95ecedf81d683a6276fd91fbe277c6ed3d5440539546f9a9524d16a08d972".into(),
+    );
+    pins.insert(
+        format!("{CONTROL}agent.conf"),
+        "3a3ec8b3b8ee0592940021c077876e7c9e73100f31a3ec3cc8f5f734627c9c73".into(),
+    );
+    pins
+}
+
+fn parts(root: &Path, folder: &str) -> Result<BTreeSet<String>, String> {
+    let robot =
+        pai_robot_file::RobotFile::read(&path(root, &format!("/etc/{folder}/robot.toml"), false)?)
+            .map_err(|_| "missing robot profile")?;
+    if robot.id != "lamp" {
+        return Err("unsupported robot profile".into());
+    }
+    Ok(robot.parts().map(|p| p.as_str().to_owned()).collect())
+}
+
+// Limit directory cleanup to destinations compiled into this updater. The
+// fence and private transaction own their own parent folders.
+fn parents(files: BTreeMap<String, String>) -> BTreeSet<String> {
+    let mut dirs = BTreeSet::new();
+    for name in files.keys() {
+        if let Some((dir, _)) = name.rsplit_once('/')
+            && (dir.starts_with("/etc/pai/")
+                || dir.starts_with("/etc/systemd/system/pai-") && dir.ends_with(".d")
+                || dir.starts_with("/usr/local/lib/pai/"))
+        {
+            dirs.insert(dir.to_owned());
+        }
+    }
+    // The hook is withdrawn before settings. Remove its empty directory
+    // before trying the shared SDK parent, including on interrupted installs.
+    dirs.insert(crate::agent_ns::BIN.into());
+    dirs.insert("/usr/local/lib/pai".into());
+    dirs
+}
+
+fn absent(root: &Path, dir: &str) -> Result<bool, String> {
+    let child = path(root, &format!("{dir}/check"), false)?;
+    match std::fs::symlink_metadata(child.parent().ok_or(BAD)?) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Ok(m) if m.is_dir() => Ok(false),
+        _ => Err(BAD.into()),
+    }
+}
+impl Settings {
+    pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
+        let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
+        let sha = manifest::sha256_hex(&rules);
+        if !apply::TMPFILES_SHIPPED.contains(&sha.as_str())
+            || bytes(root, &backup(OLD))?.is_some()
+            || bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
+        {
+            return Err(BAD.into());
+        }
+        let mut retired = BTreeMap::from([(OLD.into(), sha)]);
+        for (name, pin) in overrides() {
+            if bytes(root, &backup(&name))?.is_some() {
+                return Err(BAD.into());
+            }
+            if let Some(actual) = digest(root, &name)? {
+                if actual != pin {
+                    return Err(format!("unknown drop-in {name}"));
+                }
+                retired.insert(name, pin);
+            }
+        }
+        let mut this = Self {
+            missing: BTreeSet::new(),
+            kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
+            retired,
+            parts: parts(root, "lampOS")?,
+        };
+        for dir in parents(this.files()?) {
+            if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
+                this.missing.insert(dir);
+            }
+        }
+        this.verify(root, &rules)?;
+        Ok((this, rules))
+    }
+
+    // Reconstruct destinations from the running signed updater, not paths
+    // supplied by a receipt. No guessed optional parts or old service flags.
+    fn files(&self) -> Result<BTreeMap<String, String>, String> {
+        let mut files = BTreeMap::new();
+        for item in install::product_settings()
+            .into_iter()
+            .chain([install::reset_plan_setting()])
+        {
+            if !matches!(
+                item.path.as_str(),
+                manifest::STORE_ENV | manifest::UPDATE_ENV | manifest::MODELS_ENV
+            ) {
+                files.insert(item.path, item.text.ok_or(BAD)?);
+            }
+        }
+        for &(name, text) in install::SETUP_SETTINGS
+            .iter()
+            .chain(install::STORE_SETTINGS)
+        {
+            if name != manifest::STORE_ENV {
+                files.insert(name.into(), text.into());
+            }
+        }
+        for (old, new, text) in controls() {
+            if self.retired.contains_key(&old) {
+                files.insert(new.into(), text.into());
+            }
+        }
+        if self.kit_off {
+            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
+        }
+        for name in install::EXIT_NOTE_UNITS
+            .iter()
+            .filter(|n| n.starts_with("pai-"))
+        {
+            files.insert(
+                format!("{}{name}.d/exit-note.conf", install::UNITS),
+                install::EXIT_NOTE.into(),
+            );
+        }
+        for part in &self.parts {
+            if part.is_empty()
+                || !part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Err(BAD.into());
+            }
+            files.insert(format!("/etc/pai/parts/{part}"), String::new());
+        }
+        Ok(files)
+    }
+
+    pub(super) fn controls_match(&self, root: &Path, installed: bool) -> Result<(), String> {
+        for (old, new, text) in controls() {
+            let expected = if new == pai_msgs::kit::FLAG && self.kit_off {
+                if self.retired.contains_key(&old) {
+                    return Err(BAD.into());
+                }
+                Some(pai_msgs::kit::OFF)
+            } else {
+                self.retired.contains_key(&old).then_some(text)
+            };
+            let actual = bytes(root, new)?;
+            // An interrupted install or withdrawal may have no file yet.
+            // A serving candidate must still match even when a file vanished.
+            if (installed || actual.is_some()) && actual.as_deref() != expected.map(str::as_bytes) {
+                return Err("unexpected control setting".into());
+            }
+        }
+        Self::controls_settled(root)
+    }
+
+    fn controls_settled(root: &Path) -> Result<(), String> {
+        if bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
+            || bytes(
+                root,
+                "/etc/systemd/system/pai-control.service.d/developer.pending",
+            )?
+            .is_some()
+        {
+            return Err("control change in progress".into());
+        }
+        Ok(())
+    }
+
+    fn validate(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+        self.controls_match(root, false)?;
+        let mut pins = overrides();
+        pins.insert(OLD.into(), manifest::sha256_hex(rules));
+        if self.retired.get(OLD) != pins.get(OLD)
+            || self
+                .retired
+                .iter()
+                .any(|(key, pin)| pins.get(key) != Some(pin))
+            || self.parts
+                != parts(
+                    root,
+                    if std::fs::symlink_metadata(root.join("etc/lampOS/robot.toml"))
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    {
+                        "pai"
+                    } else {
+                        "lampOS"
+                    },
+                )?
+        {
+            return Err(BAD.into());
+        }
+        for name in pins.keys().filter(|n| !self.retired.contains_key(*n)) {
+            if bytes(root, name)?.is_some() || bytes(root, &backup(name))?.is_some() {
+                return Err(BAD.into());
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn verify(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+        self.validate(root, rules)?;
+        for (name, sha) in &self.retired {
+            if digest(root, name)?.as_ref() != Some(sha) || bytes(root, &backup(name))?.is_some() {
+                return Err(BAD.into());
+            }
+        }
+        let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
+        // Even when absent on the old system, a stray drop-in would enable
+        // access after activation. Scratch names also belong to this job.
+        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
+        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
+        for name in names {
+            let stage = format!("{name}.pai-stage");
+            let temp = scratch(&path(root, &stage, false)?);
+            if bytes(root, &name)?.is_some()
+                || bytes(root, &stage)?.is_some()
+                || !std::fs::symlink_metadata(&temp)
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                return Err(format!("occupied setting {name}"));
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn verify_kit(&self, root: &Path) -> Result<bool, String> {
+        Self::controls_settled(root)?;
+        let on = self
+            .retired
+            .contains_key(&format!("{CONTROL}developer.conf"));
+        let expected = if on {
+            pai_msgs::kit::ON
+        } else {
+            pai_msgs::kit::OFF
+        };
+        if on == self.kit_off
+            || bytes(root, pai_msgs::kit::FLAG)?.as_deref() != Some(expected.as_bytes())
+            || crate::developer::Paths::under(root)
+                .enabled()
+                .map_err(|_| BAD)?
+                != on
+        {
+            return Err("developer access differs from the captured choice".into());
+        }
+        Ok(on)
+    }
+
+    pub(super) fn install(
+        &self,
+        root: &Path,
+        build: &Manifest,
+        next: &mut State,
+        rules: &[u8],
+    ) -> Result<(), String> {
+        self.validate(root, rules)?;
+        if !self.kit_off
+            && !self
+                .retired
+                .contains_key(&format!("{CONTROL}developer.conf"))
+        {
+            return Err("missing developer access receipt".into());
+        }
+        if parts(root, "pai")? != self.parts
+            || build.reset_plan.as_deref() != Some(&install::reset_plan_setting())
+        {
+            return Err("incomplete product settings".into());
+        }
+        manifest::check_settings(&build.settings).map_err(|_| BAD)?;
+        let expected = install::product_settings();
+        if !expected.iter().all(|s| build.settings.contains(s))
+            || build
+                .settings
+                .iter()
+                .any(|s| s.path != install::STORE_KEY_SETTING && !expected.contains(s))
+        {
+            return Err("candidate settings differ from signed updater".into());
+        }
+        for (name, sha) in &self.retired {
+            flip(root, name, sha, true)?
+        }
+        for (name, text) in self.files()? {
+            // Until Committed, a reboot must not populate a planned
+            // absence or change permissions in the sealed inventory.
+            if name != install::TMPFILES_PATH {
+                put(root, &name, text.as_bytes())?;
+            }
+        }
+        self.verify_kit(root)?;
+        for setting in expected.iter().chain(build.reset_plan.as_deref()) {
+            if !matches!(
+                setting.path.as_str(),
+                manifest::STORE_ENV | manifest::MODELS_ENV | manifest::UPDATE_ENV
+            ) {
+                next.settings
+                    .insert(setting.path.clone(), setting.sha256.clone().ok_or(BAD)?);
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn restore(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
+        self.validate(root, rules)?;
+        for (name, text) in self.files()? {
+            withdraw(root, &name, text.as_bytes())?
+        }
+        for (name, sha) in &self.retired {
+            flip(root, name, sha, false)?
+        }
+        // rmdir only. A private copy, the SDK or another owner can still
+        // need the parent. Never descend into a directory to make it empty.
+        for dir in parents(self.files()?).iter().rev() {
+            if self.missing.contains(dir) && !absent(root, dir)? {
+                let folder = path(root, dir, false)?;
+                match std::fs::remove_dir(&folder) {
+                    Ok(()) => records::sync_parent(&folder).map_err(|_| BAD)?,
+                    Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => (),
+                    Err(_) => return Err(BAD.into()),
+                }
+            }
+        }
+        self.verify(root, rules)
+    }
+}
+
+// tmpfiles runs at boot before either product target. A condition on
+// the services cannot prevent it from recreating a withdrawn directory.
+pub(super) fn legacy_boot(root: &Path, rules: &[u8], park: bool) -> Result<(), String> {
+    let pin = manifest::sha256_hex(rules);
+    if !apply::TMPFILES_SHIPPED.contains(&pin.as_str()) {
+        return Err(BAD.into());
+    }
+    flip(root, OLD, &pin, park)
+}
+
+pub(super) fn publish_boot(root: &Path) -> Result<(), String> {
+    put(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
+}
+
+pub(super) fn withdraw_boot(root: &Path) -> Result<(), String> {
+    withdraw(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
+}
+
+fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String> {
+    let saved = backup(name);
+    let (from, to) = if forward {
+        (name, saved.as_str())
+    } else {
+        (saved.as_str(), name)
+    };
+    match (digest(root, from)?, digest(root, to)?) {
+        (Some(h), None) if h == sha => publish(&path(root, from, false)?, &path(root, to, false)?),
+        (None, Some(h)) if h == sha => Ok(()),
+        _ => Err(BAD.into()),
+    }
+}
+fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+    let live = path(root, name, true)?;
+    if let Some(now) = bytes(root, name)? {
+        return if now == data { Ok(()) } else { Err(BAD.into()) };
+    }
+    let tmp = format!("{name}.pai-stage");
+    let stage = path(root, &tmp, false)?;
+    clear_partial(root, &stage, data, 0o644)?;
+    match bytes(root, &tmp)? {
+        None => records::write_whole(&stage, data, 0o644).map_err(|_| BAD)?,
+        Some(b) if b == data => (),
+        _ => return Err(BAD.into()),
+    }
+    publish(&stage, &live)
+}
+fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+    let tmp = format!("{name}.pai-stage");
+    clear_partial(root, &path(root, &tmp, false)?, data, 0o644)?;
+    for item in [name.to_string(), tmp] {
+        if let Some(actual) = bytes(root, &item)? {
+            if actual != data {
+                return Err(format!("changed setting {name}"));
+            }
+            let file = path(root, &item, false)?;
+            std::fs::remove_file(&file)
+                .and_then(|()| records::sync_parent(&file))
+                .map_err(|_| BAD)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
+
+    #[test]
+    fn legacy_kit_off_survives_interrupted_install_reboot_return_and_retry() {
+        let (tmp, mut state, build) = super::super::tests::fixture();
+        let root = tmp.path();
+        let original = path(root, &format!("{CONTROL}developer.conf"), false).unwrap();
+        // Both shipped setup writers remove their On drop-in and sync its
+        // parent for Off. An untouched installation can lack the parent too.
+        fs::remove_file(&original).unwrap();
+        records::sync_parent(&original).unwrap();
+        let kit = crate::developer::Paths::under(root);
+        assert!(kit.enabled().unwrap());
+        let stage = kit.flag.with_extension("conf.pai-stage");
+        for empty_parent in [true, false] {
+            if !empty_parent {
+                fs::remove_dir(original.parent().unwrap()).unwrap();
+            }
+            let captured = super::super::capture(root, &state).unwrap();
+            let receipt = serde_json::to_vec(&captured).unwrap();
+            let reopen = || serde_json::from_slice::<super::super::Baseline>(&receipt).unwrap();
+            assert!(captured.settings.kit_off);
+            path(root, pai_msgs::kit::FLAG, true).unwrap();
+            // Before and after the atomic stage rename, including ENOSPC.
+            records::write_whole(&scratch(&stage), &pai_msgs::kit::OFF.as_bytes()[..6], 0o644)
+                .unwrap();
+            reopen().restore(root, &build).unwrap();
+            assert!(!scratch(&stage).exists());
+            path(root, pai_msgs::kit::FLAG, true).unwrap();
+            records::write_whole(&stage, pai_msgs::kit::OFF.as_bytes(), 0o644).unwrap();
+            reopen().install(root, &build, &mut state).unwrap();
+            let inode = fs::metadata(&kit.flag).unwrap().ino();
+            reopen().install(root, &build, &mut state).unwrap();
+            assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
+            assert!(!reopen().settings.verify_kit(root).unwrap());
+            let pending = kit.flag.with_file_name("developer.pending");
+            records::write_whole(&pending, b"pending", 0o644).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            fs::remove_file(&pending).unwrap();
+            std::os::unix::fs::symlink("missing", &pending).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            fs::remove_file(&pending).unwrap();
+            assert!(!crate::developer::Paths::under(root).enabled().unwrap());
+            assert!(!original.exists());
+            assert!(!stage.exists());
+
+            // A receipt from before Off was recorded cannot claim this file.
+            let mut older: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
+            older["settings"].as_object_mut().unwrap().remove("kit_off");
+            let older: super::super::Baseline = serde_json::from_value(older).unwrap();
+            assert!(older.settings.verify_kit(root).is_err());
+            assert!(older.restore(root, &build).is_err());
+            assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
+            fs::write(&kit.flag, pai_msgs::kit::ON).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            assert!(reopen().restore(root, &build).is_err());
+            assert_eq!(fs::read(&kit.flag).unwrap(), pai_msgs::kit::ON.as_bytes());
+            fs::write(&kit.flag, pai_msgs::kit::OFF).unwrap();
+            for _ in 0..2 {
+                reopen().restore(root, &build).unwrap();
+                reopen().verify_restored(root).unwrap();
+                assert!(!original.exists() && !kit.flag.exists());
+            }
+            assert!(older.install(root, &build, &mut state).is_err());
+            let retry = super::super::capture(root, &state).unwrap();
+            retry.install(root, &build, &mut state).unwrap();
+            assert!(!kit.enabled().unwrap());
+            retry.restore(root, &build).unwrap();
+            retry.verify_restored(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn legacy_kit_on_is_not_an_off_receipt_and_foreign_off_is_not_owned() {
+        let (tmp, mut state, build) = super::super::tests::fixture();
+        let root = tmp.path();
+        let original = path(root, &format!("{CONTROL}developer.conf"), false).unwrap();
+        let inode = fs::metadata(&original).unwrap().ino();
+        let kit = crate::developer::Paths::under(root);
+        let mut captured = super::super::capture(root, &state).unwrap();
+        captured.settings.kit_off = true;
+        assert!(captured.install(root, &build, &mut state).is_err());
+        captured.settings.kit_off = false;
+        captured.install(root, &build, &mut state).unwrap();
+        assert!(kit.enabled().unwrap());
+        fs::remove_file(&kit.flag).unwrap();
+        assert!(captured.settings.verify_kit(root).is_err());
+        captured.restore(root, &build).unwrap();
+        assert_eq!(fs::metadata(&original).unwrap().ino(), inode);
+        fs::remove_file(original).unwrap();
+        path(root, pai_msgs::kit::FLAG, true).unwrap();
+        records::write_whole(&kit.flag, pai_msgs::kit::OFF.as_bytes(), 0o644).unwrap();
+        assert!(super::super::capture(root, &state).is_err());
+        assert!(!kit.enabled().unwrap());
+    }
+
+    #[test]
+    fn settings_recover_each_publication_boundary_and_retry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old = path(root, OLD, true).unwrap();
+        let name = install::TMPFILES_PATH;
+        let expected = install::TMPFILES.as_bytes();
+        let live = path(root, name, true).unwrap();
+        let staged = path(root, &format!("{name}.pai-stage"), true).unwrap();
+        let partial = scratch(&staged);
+        let original = include_bytes!("../../../tests/fixtures/21233/lampos.conf.fixture");
+        records::write_whole(&old, original, 0o644).unwrap();
+        let ino = fs::metadata(&old).unwrap().ino();
+        let hash = manifest::sha256_hex(original);
+        // Before and after backup, create, short write (ENOSPC), sync,
+        // stage rename, publish, candidate unlink and old-file restore.
+        for cut in 0..=8 {
+            if cut >= 1 {
+                flip(root, OLD, &hash, true).unwrap()
+            }
+            if (2..=4).contains(&cut) {
+                let len = [0, expected.len() / 2, expected.len()][cut - 2];
+                records::write_whole(&partial, &expected[..len], 0o644).unwrap();
+            }
+            if cut == 5 {
+                records::write_whole(&staged, expected, 0o644).unwrap()
+            }
+            if cut >= 6 {
+                put(root, name, expected).unwrap()
+            }
+            if cut >= 7 {
+                withdraw(root, name, expected).unwrap()
+            }
+            if cut == 8 {
+                flip(root, OLD, &hash, false).unwrap()
+            }
+            for _ in 0..2 {
+                withdraw(root, name, expected).unwrap();
+                flip(root, OLD, &hash, false).unwrap();
+                assert_eq!(fs::metadata(&old).unwrap().ino(), ino);
+                assert_eq!(fs::read(&old).unwrap(), original);
+                for f in [&live, &partial, &staged] {
+                    assert!(!f.try_exists().unwrap())
+                }
+            }
+            flip(root, OLD, &hash, true).unwrap();
+            put(root, name, expected).unwrap();
+            assert_eq!(fs::read(&live).unwrap(), expected);
+            withdraw(root, name, expected).unwrap();
+            flip(root, OLD, &hash, false).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_foreign_or_linked_scratch_file_survives_both_directions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let name = "/etc/pai/records.json";
+        let stage = path(root, &format!("{name}.pai-stage"), true).unwrap();
+        let partial = scratch(&stage);
+        records::write_whole(&partial, b"other", 0o644).unwrap();
+        for action in [put, withdraw] {
+            assert!(action(root, name, b"signed").is_err());
+            assert_eq!(fs::read(&partial).unwrap(), b"other");
+        }
+        fs::remove_file(&partial).unwrap();
+        symlink("absent", &partial).unwrap();
+        for action in [put, withdraw] {
+            assert!(action(root, name, b"signed").is_err());
+            assert!(partial.is_symlink());
+        }
+    }
+}

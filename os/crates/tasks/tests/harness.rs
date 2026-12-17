@@ -3611,6 +3611,72 @@ fn changed_executable_after_preflight_proves_new_was_not_spawned() {
     assert_eq!(rig.calls().len(), 1);
 }
 
+/// #11288 (Nova, 17 Dec: lamp-update rewrote the wrapper two seconds
+/// after lamp-tasks started, and every call was `executable_changed` until
+/// a restart): a program replaced after the CLI was made, by an install of
+/// the same owner and mode, is followed with one line, and `auth status`,
+/// `ps`, a launch and a sign-in go on. A replacement of another mode is
+/// still refused.
+#[test]
+fn a_program_replaced_after_start_is_followed_with_its_line() {
+    let mut rig = Rig::new();
+    rig.copied_binary();
+    let (cli, calls) = calls_of(&mut rig);
+    // A new file beside the old, a later mtime, then rename(2) onto the
+    // path, as an atomic installer does: its inode cannot be the old one's
+    // (both exist at once), so the identity always differs, even where a
+    // freed inode is reused within one mtime tick (ext4, overlay).
+    let later = std::cell::Cell::new(0u64);
+    let reinstall = |mode: &str| {
+        let next = rig.root.path().join("fixture.next");
+        let installed = std::process::Command::new("install")
+            .args(["-m", mode])
+            .arg(fixture())
+            .arg(&next)
+            .status()
+            .unwrap();
+        assert!(installed.success(), "install fixture: {installed}");
+        later.set(later.get() + 60);
+        // Read-only: no write descriptor to leak into another test's fork.
+        fs::File::open(&next)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + Duration::from_secs(later.get()))
+            .unwrap();
+        fs::rename(&next, &rig.config.executable).unwrap();
+    };
+    let followed = || {
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.starts_with("tasks: harness: the executable changed ("))
+            .count()
+    };
+    reinstall("0700");
+    rig.plan(json!({
+        "auth":step(json!({"loggedIn":true,"machineId":MACHINE})),
+        "ps":step(json!({"you":null,"machine":"desk-pc","harnesses":[],"next":[]})),
+        "machines":{"default":true},"new":{"default":true}
+    }));
+    assert_eq!(cli.signed_in(), Ok(SignIn::In));
+    assert_eq!(followed(), 1);
+    assert!(calls.lock().unwrap()[0].ends_with("; following it"));
+    assert_eq!(cli.named(MACHINE), Ok(Vec::new()));
+    assert!(matches!(
+        cli.launch(&launch()),
+        LaunchOutcome::Created { .. }
+    ));
+    assert_eq!(followed(), 1);
+    reinstall("0755");
+    assert_eq!(cli.signed_in(), Err("executable_changed".into()));
+    assert_eq!(followed(), 1);
+    // The sign-in's own spawn follows a stable replacement the same way.
+    reinstall("0700");
+    rig.plan(json!({"login":{"code_flow":true}}));
+    assert!(cli.sign_in_by_code().is_ok());
+    assert_eq!(followed(), 2);
+}
+
 #[test]
 fn cancellation_before_spawn_does_not_run_preflight() {
     let mut rig = Rig::new();

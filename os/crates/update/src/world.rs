@@ -16,6 +16,15 @@ use std::{
 pub(crate) mod query;
 
 pub trait Systemd {
+    /// Full, untruncated service inventory. Refuse migration if unavailable.
+    fn service_inventory(&mut self) -> Result<String, String> {
+        Err("service inventory unavailable".into())
+    }
+    /// Strict per-instance proof. Ordinary watch samples default absent PIDs
+    /// to zero, which cannot prove that a writer stopped.
+    fn instance_stopped(&mut self, _unit: &str) -> bool {
+        false
+    }
     /// Each unit's state, as `systemctl show` gives it.
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String>;
     /// Fresh effective product Setup identity after reload, including loaded
@@ -182,7 +191,60 @@ impl Default for Systemctl {
     }
 }
 
+fn stopped_instance(text: &str, unit: &str) -> bool {
+    let mut fields = BTreeMap::new();
+    for line in text.lines() {
+        let Some((name, value)) = line.split_once('=') else {
+            return false;
+        };
+        if fields.insert(name, value).is_some() {
+            return false;
+        }
+    }
+    fields.get("Id") == Some(&unit)
+        && matches!(
+            fields.get("ActiveState").copied(),
+            Some("inactive" | "failed")
+        )
+        && matches!(fields.get("SubState").copied(), Some("dead" | "failed"))
+        && fields.get("MainPID") == Some(&"0")
+        && fields.get("ControlPID") == Some(&"0")
+}
+
 impl Systemd for Systemctl {
+    fn service_inventory(&mut self) -> Result<String, String> {
+        output_within(
+            Command::new("systemctl")
+                .env("LC_ALL", "C")
+                .env("SYSTEMD_COLORS", "0")
+                .args([
+                    "list-units",
+                    "--type=service",
+                    "--all",
+                    "--plain",
+                    "--full",
+                    "--no-legend",
+                    "--no-pager",
+                ]),
+            JOURNAL_WITHIN,
+        )
+        .ok_or_else(|| "cannot list service instances".into())
+    }
+
+    fn instance_stopped(&mut self, unit: &str) -> bool {
+        output_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                "--property=Id,ActiveState,SubState,MainPID,ControlPID",
+                "--",
+                unit,
+            ]),
+            JOURNAL_WITHIN,
+        )
+        .is_some_and(|text| stopped_instance(&text, unit))
+    }
+
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String> {
         let stdout = show_within(
             Command::new("systemctl")
@@ -1396,5 +1458,28 @@ mod tests {
         mute.publish_json(2, &asleep).unwrap();
         let heard = ears.listen(Duration::from_millis(500));
         assert!(heard.contains(&Heard::Mute(asleep)), "{heard:?}");
+    }
+}
+
+#[cfg(test)]
+mod instance_tests {
+    use super::stopped_instance;
+    #[test]
+    fn instance_proof_needs_both_pids_and_exact_identity() {
+        let unit = "pai-app@private.service";
+        let proof =
+            format!("Id={unit}\nActiveState=inactive\nSubState=dead\nMainPID=0\nControlPID=0\n");
+        assert!(stopped_instance(&proof, unit));
+        for bad in [
+            proof.replace("private", "other"),
+            proof.replace("MainPID=0", "MainPID=unknown"),
+            proof.replace("ControlPID=0", "ControlPID=2"),
+            proof.replace("ControlPID=0", ""),
+            proof.replace("dead", "auto-restart"),
+            proof.replace("inactive", "activating"),
+            format!("{proof}MainPID=0"),
+        ] {
+            assert!(!stopped_instance(&bad, unit));
+        }
     }
 }
