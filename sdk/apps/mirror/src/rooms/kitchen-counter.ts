@@ -6,7 +6,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoomBuild, RoomContext } from './index.ts';
 import { box, footprint, pack, part, pendant, place, release, surface } from './kit.ts';
-import { canvasTexture, mug, tiled } from './office-kit.ts';
+import { FONT, canvasTexture, mug, tiled } from './office-kit.ts';
 
 const FLOOR = -0.9;
 const CEILING = 1.75;
@@ -200,6 +200,56 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(plate);
   }
   let lastRun: unknown;
+
+  // A recipe tablet on a stand: it shows the recipe the moment gives (kitchen/recipe), dark otherwise.
+  const recipeScreen = canvasTexture(600, 800, () => {});
+  const drawRecipe = (recipe?: { title?: string; steps?: { text?: string; timer_s?: number }[] }) => {
+    const c = (recipeScreen.image as HTMLCanvasElement).getContext('2d')!;
+    c.fillStyle = recipe ? '#fbf8f2' : '#0d0e10';
+    c.fillRect(0, 0, 600, 800);
+    if (recipe) {
+      c.fillStyle = '#7d9682';
+      c.fillRect(0, 0, 600, 96);
+      c.font = `700 40px ${FONT}`;
+      c.fillStyle = '#ffffff';
+      c.fillText(recipe.title ?? 'Recipe', 36, 64);
+      let y = 160;
+      (recipe.steps ?? []).forEach((step, i) => {
+        c.fillStyle = '#e9c46a';
+        c.beginPath();
+        c.arc(54, y - 12, 22, 0, Math.PI * 2);
+        c.fill();
+        c.font = `700 26px ${FONT}`;
+        c.fillStyle = '#3b2f22';
+        c.fillText(String(i + 1), 46, y - 3);
+        c.font = `400 26px ${FONT}`;
+        const words = (step.text ?? '').split(' ');
+        let line = '';
+        for (const word of words) {
+          if (c.measureText(line + word).width > 470) { c.fillText(line, 96, y); y += 34; line = ''; }
+          line += word + ' ';
+        }
+        c.fillText(line, 96, y);
+        if (step.timer_s) { y += 34; c.fillStyle = '#c0613d'; c.fillText(`⏱ ${Math.round(step.timer_s / 60)} min`, 96, y); }
+        y += 56;
+      });
+    }
+    recipeScreen.needsUpdate = true;
+  };
+  drawRecipe();
+  const tablet = new T.Group();
+  tablet.position.set(-1.0, 0, -0.18);
+  tablet.rotation.y = 0.35;
+  box(tablet, surface('#2b2c30', 0.4, 0.4), 0.16, 0.012, 0.1, 0, 0.006, 0, 0.004);
+  const slab = new T.Group();
+  slab.position.set(0, 0.012, -0.02);
+  slab.rotation.x = -0.32;
+  box(slab, surface('#1a1b1e', 0.35), 0.17, 0.225, 0.009, 0, 0.115, 0, 0.008);
+  const glassFace = new T.MeshPhysicalMaterial({ color: '#05070a', roughness: 0.15, clearcoat: 1, emissive: 0xffffff, emissiveMap: recipeScreen, emissiveIntensity: ctx.hdr ? 1.1 : 0.75 });
+  part(slab, new T.PlaneGeometry(0.155, 0.207), glassFace, 0, 0.115, 0.0047).castShadow = false;
+  tablet.add(slab);
+  footprint(tablet, 0.16, 0.1, false, 0.3);
+  root.add(tablet);
   place(props, root, 'strawberry_chocolate_cake', 1.12, 0, -0.18, 0.9, 0.4);
 
   // Stools at the island's front, where a person sits down with a plate.
@@ -269,14 +319,20 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // Morning sun through the garden window, low from the back left, across the island.
     sun: { color: '#ffe6c4', intensity: 7, position: [-2.6, 2.3, -3.6], target: [-0.2, 0, 0], angle: 0.36, penumbra: 0.6 },
     // The onion in the pan turns golden when the moment's camera says so (camera/caption).
-    topics: ['camera/caption', 'sim/stage'],
+    topics: ['camera/caption', 'sim/stage', 'kitchen/recipe'],
     onTopic(topic, message) {
       if (topic === 'sim/stage') {
-        const run = (message as { run?: unknown })?.run;
-        if (run !== lastRun) {
-          lastRun = run;
+        const stage = message as { run?: unknown; moment?: string | null };
+        if (stage?.run !== lastRun) {
+          lastRun = stage?.run;
           dinnerPlate.visible = dessert.visible = false;
+          // Another moment has no recipe: the tablet sleeps.
+          if (stage?.moment && stage.moment !== 'recipe-steps') drawRecipe();
         }
+        return;
+      }
+      if (topic === 'kitchen/recipe') {
+        drawRecipe(message as Parameters<typeof drawRecipe>[0]);
         return;
       }
       const text = String((message as { text?: unknown })?.text ?? '').toLowerCase();
