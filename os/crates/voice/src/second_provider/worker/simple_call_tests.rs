@@ -122,8 +122,8 @@ fn admitted_lines_keep_the_simple_note_without_holding_round_one() {
 
     let mut follow = heeding(true, Some(5));
     assert_eq!(judged(&mut follow, 8, now, "And tomorrow?", quiet()), None);
-    // No lamp words that asked anything in the thread: an unasked follow-up,
-    // told it may not be for the lamp (#10684), still with no round 1 held.
+    // Let out only by the window: told it may not be for the lamp (#10684),
+    // still with no round 1 held.
     assert_eq!(follow.conversation_note_for(8), None);
     assert_eq!(follow.call_note_for(8), DECLINE_NOTE);
     assert!(!follow.holds_round_one(8));
@@ -1023,15 +1023,18 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }
 
-/// #10684 (the user's ruling, 17 Dec): in the 20 s window, a line with no
-/// "Hey Lamp" after lamp words that asked nothing (a phone call beside the
-/// lamp after its reminder) is told [`DECLINE_NOTE`] and offered
-/// `not_for_me`, so the model decides; the answer to the lamp's own question
-/// and a "Hey Lamp" line keep [`SIMPLE_NOTE`] and no decline.
+/// #10684 (the user's ruling, 17 Dec): a line let out only by the 20 s
+/// window (no "Hey Lamp", not in a call's carry) is told [`DECLINE_NOTE`],
+/// whatever the lamp's words were: no word of them is read, and the model
+/// sees in the history whether the lamp asked. A "Hey Lamp" line, a line in
+/// a call's carry and the lamp's own turn keep [`SIMPLE_NOTE`]. The note is
+/// keyed by request: no other request is ever told it, and the newest line
+/// judged replaces it, as the rule's other marks are.
 #[test]
-fn simple_call_an_unasked_follow_up_is_offered_the_decline() {
+fn simple_call_a_line_let_out_only_by_the_window_is_told_the_decline_note() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
+    let quiet = || signs(None, Room::Unknown, vec![]);
     let told = |lamp_said: &str, called: bool| {
         let mut thread = crate::thread::Thread::new();
         let at = Instant::now() - Duration::from_secs(8);
@@ -1039,17 +1042,8 @@ fn simple_call_an_unasked_follow_up_is_offered_the_decline() {
         thread.lamp(8, lamp_said, at);
         *crate::thread::THREAD.lock().unwrap() = thread;
         let mut heeding = heeding(true, Some(5));
-        let now_flag = Arc::new(std::sync::atomic::AtomicBool::new(
-            // The opposite of what the line should set.
-            called || lamp_said.ends_with('?'),
-        ));
-        heeding.telling_unasked_now(now_flag.clone());
         let now = monotonic_us();
-        let signs = if called {
-            call_at(now)
-        } else {
-            signs(None, Room::Unknown, vec![])
-        };
+        let signs = if called { call_at(now) } else { quiet() };
         let verdict = judged(
             &mut heeding,
             9,
@@ -1059,32 +1053,74 @@ fn simple_call_an_unasked_follow_up_is_offered_the_decline() {
         );
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         assert_eq!(verdict, None, "{lamp_said}: answered in the window");
-        let offered = decline_when_unasked(
-            Vec::new(),
-            now_flag.load(std::sync::atomic::Ordering::Acquire),
-        )
-        .iter()
-        .any(|tool| tool.name == crate::tools::NOT_FOR_ME);
-        (heeding.call_note_for(9), offered)
+        heeding.call_note_for(9)
     };
     assert_eq!(
         told("It's five o'clock: call the bank.", false),
-        (DECLINE_NOTE, true),
-        "the lamp asked nothing"
+        DECLINE_NOTE
     );
     assert_eq!(
         told("Which day should I move it to?", false),
-        (SIMPLE_NOTE, false),
-        "the lamp asked"
+        DECLINE_NOTE,
+        "the model reads whether the lamp asked"
     );
     assert_eq!(
         told("It's five o'clock: call the bank.", true),
-        (SIMPLE_NOTE, false),
+        SIMPLE_NOTE,
         "\"Hey Lamp\" is a call"
     );
-    // Declared once, first, whatever came before.
-    let twice = decline_when_unasked(vec![crate::tools::not_for_me()], true);
-    assert_eq!(twice.len(), 1);
+
+    // Keyed by request: a call after a window line, then a line in the
+    // call's carry.
+    let mut h = heeding(true, Some(5));
+    let now = monotonic_us();
+    assert_eq!(
+        judged(&mut h, 20, now, "No, I left already.", quiet()),
+        None
+    );
+    assert_eq!(h.call_note_for(20), DECLINE_NOTE, "the window line");
+    assert_eq!(h.call_note_for(21), SIMPLE_NOTE, "not yet judged");
+    assert_eq!(
+        judged(
+            &mut h,
+            21,
+            now + S,
+            "Hey Lamp, what time is it?",
+            call_at(now + S)
+        ),
+        None
+    );
+    assert_eq!(judged(&mut h, 22, now + 4 * S, "In Hanoi.", quiet()), None);
+    assert_eq!(h.call_note_for(20), SIMPLE_NOTE, "replaced by newer lines");
+    assert_eq!(h.call_note_for(21), SIMPLE_NOTE, "the call");
+    assert_eq!(h.call_note_for(22), SIMPLE_NOTE, "in the call's carry");
+    assert_eq!(h.call_note_for(23), SIMPLE_NOTE, "a turn never judged");
+
+    // The lamp's own turn.
+    let mut own = heeding(true, Some(5));
+    let owner = crate::attention::own_request();
+    let previous = owner.swap(30, std::sync::atomic::Ordering::AcqRel);
+    let verdict = judged(&mut own, 30, now, "Time for water.", quiet());
+    owner.store(previous, std::sync::atomic::Ordering::Release);
+    assert_eq!(verdict, None);
+    assert_eq!(own.call_note_for(30), SIMPLE_NOTE);
+}
+
+/// `not_for_me` is declared once, first, under `PAI_SIMPLE_CALL`; the
+/// engine withholds it per request (`second_provider::withheld`).
+#[test]
+fn simple_call_declares_the_decline_once() {
+    let names = |tools: Vec<pai_gemini::Tool>| -> Vec<String> {
+        tools.into_iter().map(|tool| tool.name).collect()
+    };
+    assert_eq!(
+        names(decline_declared(Vec::new())),
+        [crate::tools::NOT_FOR_ME]
+    );
+    assert_eq!(
+        names(decline_declared(vec![crate::tools::not_for_me()])),
+        [crate::tools::NOT_FOR_ME]
+    );
 }
 
 /// `PAI_NAME_WORDS_SHADOW` (#9697): a line with pai-name's hearing at its
@@ -1863,4 +1899,23 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
         );
         assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
     }
+}
+
+/// The start's wiring (#10684): with `PAI_SIMPLE_CALL` the spoken turns'
+/// functions declare `not_for_me` (texts' never do), and the engine's call
+/// note is the rule's, which `a_declined_window_line_says_nothing_and_renews_nothing`
+/// (`second_provider::tests::window_decline`) runs end to end.
+#[test]
+fn simple_call_the_start_declares_the_decline_for_spoken_turns() {
+    const SOURCE: &str = include_str!("../worker.rs");
+    let at = SOURCE
+        .find("let spoken_declare = if crate::second_provider::simple_call_on() {")
+        .expect("spoken turns declare the decline under the simple call");
+    assert!(
+        SOURCE[at..]
+            .trim_start_matches(|c| c != '\n')
+            .trim_start()
+            .starts_with("with_decline_declared(spoken_declare)")
+    );
+    assert!(SOURCE.contains(".map(|heeding| heeding.call_note_for(request))"));
 }

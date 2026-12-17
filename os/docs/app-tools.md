@@ -309,10 +309,7 @@ Eighth's part, beside app views piece 2.
   workout be?" and may set the plan, but said after "Your plan is set." it
   changes nothing (the First builder on #7570, 7 Dec). The journal says
   `request N: no app's tools offered: begun within 20 s of the lamp's
-  words, which asked nothing, with no "Hey Lamp"; told it may not be for
-  the lamp and offered not_for_me (#10684)`: the same line is also told
-  `DECLINE_NOTE` and offered `not_for_me` ([switches.md](switches.md),
-  `PAI_SIMPLE_CALL`).
+  words, which asked nothing, with no "Hey Lamp"`.
 - **Grants bound what a tool may do.** A call carries only the tool's name
   and its checked arguments: no audio, no transcript, no person's name or
   memory. Whatever the app does for it, it does with its own ops on its own
