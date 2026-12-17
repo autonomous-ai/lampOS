@@ -665,6 +665,15 @@ dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên k�
 tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
 và mã kiểm tra phải khớp.
 
+Kho lưu cấu hình systemd theo dõi riêng hai quy tắc sysstat. Trước khi
+Region chạy, tác vụ chuyển lưu từng tệp `lampos.conf` gốc của
+`sysstat-collect.service` và `sysstat-summary.service`, sau đó cài điều kiện
+dùng `/etc/pai/sysstat-on`. Khi hoàn tác, tác vụ khôi phục các tệp gốc với
+điều kiện `/etc/lampOS/sysstat-on` trước khi systemd nạp lại cấu hình.
+Quy tắc vốn không có sẽ được gỡ. Khi khởi động lại bản cũ, Region bị
+chặn nên không ghi đè các điều kiện đã khôi phục. Tệp cho phép thu thập
+được chuyển cùng cấu hình hiện tại, kể cả thay đổi sau khi chuyển.
+
 Biên nhận mới cũng ghi lại các dịch vụ bảo trì chưa có trước khi chuyển.
 Khi cả hai nhóm đã dừng, tác vụ hoàn tác gỡ các dịch vụ OpenClaw, Hermes
 và khởi động kỹ năng được tạo thêm cùng các liên kết kích hoạt khớp chính

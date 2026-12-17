@@ -567,6 +567,15 @@ fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes
         units.join("lamp-skill-start-dir.service"),
     )
     .unwrap();
+    use std::os::unix::fs::MetadataExt;
+    let legacy = include_bytes!("../../../tests/fixtures/21233/sysstat.conf.fixture");
+    let paths = install::SYSSTAT_DROPINS.map(|name| helpers::path(&root, name, true).unwrap());
+    let marker = root.join("etc/lampOS/sysstat-on");
+    fs::write(&marker, b"enabled").unwrap();
+    let inodes = paths.each_ref().map(|p| {
+        records::write_whole(p, legacy, 0o644).unwrap();
+        fs::metadata(p).unwrap().ino()
+    });
     let old = inventory(&root);
     let baseline = capture(&root, &state).unwrap();
     let mut parents = Parents::capture(&root).unwrap();
@@ -580,6 +589,16 @@ fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes
         .unwrap();
     baseline.install(&root, &build, &mut state).unwrap();
     graph.finish(true, &mut manager).unwrap();
+    assert_eq!(
+        fs::read(root.join("etc/pai/sysstat-on")).unwrap(),
+        b"enabled"
+    );
+    // Model a Kept boot. Region writes only when the bytes differ.
+    for p in &paths {
+        if fs::read(p).unwrap() != install::SYSSTAT_DROPIN.as_bytes() {
+            records::write_whole(p, install::SYSSTAT_DROPIN.as_bytes(), 0o644).unwrap();
+        }
+    }
     for variant in [
         generated::Variant::OpenClaw,
         generated::Variant::Hermes(true),
@@ -631,9 +650,38 @@ fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes
         root.join("var/lib/lampos-update/rename-data.json")
             .is_file()
     );
+    assert_eq!(fs::read(&marker).unwrap(), b"enabled");
+    assert!(!root.join("etc/pai/sysstat-on").exists());
+    assert!(crate::migration::updater_only(&root));
+    for (p, ino) in paths.iter().zip(inodes) {
+        assert_eq!(
+            fs::read_to_string(p).unwrap(),
+            std::str::from_utf8(legacy).unwrap()
+        );
+        assert_eq!(fs::metadata(p).unwrap().ino(), ino);
+    }
     let after = inventory(&root);
     let extra: Vec<_> = after.keys().filter(|p| !old.contains_key(*p)).collect();
     assert!(extra.is_empty(), "candidate leftovers: {extra:?}");
     assert_eq!(old, after);
     baseline.verify_restored(&root).unwrap();
+}
+
+#[test]
+fn sysstat_conditions_are_independent_and_reject_foreign_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let paths = install::SYSSTAT_DROPINS.map(|name| helpers::path(root, name, true).unwrap());
+    let legacy = include_bytes!("../../../tests/fixtures/21233/sysstat.conf.fixture");
+    assert_eq!(sysstat(root).unwrap(), [false, false]);
+    for (index, p) in paths.iter().enumerate() {
+        records::write_whole(p, legacy, 0o644).unwrap();
+        assert_eq!(sysstat(root).unwrap(), [index == 0, index == 1]);
+        records::write_whole(p, b"[Unit]\nConditionPathExists=/foreign\n", 0o644).unwrap();
+        assert!(sysstat(root).is_err());
+        fs::remove_file(p).unwrap();
+        symlink("/foreign", p).unwrap();
+        assert!(sysstat(root).is_err());
+        fs::remove_file(p).unwrap();
+    }
 }

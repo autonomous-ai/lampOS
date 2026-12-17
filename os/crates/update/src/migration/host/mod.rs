@@ -35,6 +35,30 @@ pub struct Baseline {
     // Older receipts have no proof that these paths were vacant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     late: Option<late::Late>,
+    // Preserve the graph shape of receipts that predate these shared names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sysstat: Option<[bool; 2]>,
+}
+
+// Both supported releases ship the same rule. The file names stay fixed,
+// but both the comment and the condition name the layout's opt-in marker.
+pub(super) fn legacy_sysstat() -> String {
+    crate::install::SYSSTAT_DROPIN
+        .replace(crate::install::SYSSTAT_ON_PATH, "/etc/lampOS/sysstat-on")
+}
+
+fn sysstat(root: &Path) -> Result<[bool; 2], String> {
+    let mut present = [false; 2];
+    for (slot, path) in present.iter_mut().zip(crate::install::SYSSTAT_DROPINS) {
+        let file = helpers::path(root, path, false)?;
+        if let Some(bytes) = helpers::read(root, &file, 0o644, manifest::MOST_UNIT_BYTES)? {
+            if bytes != legacy_sysstat().as_bytes() {
+                return Err("unexpected legacy sysstat condition".into());
+            }
+            *slot = true;
+        }
+    }
+    Ok(present)
 }
 
 type Units = BTreeMap<String, String>;
@@ -86,6 +110,7 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         sdk: Some(sdk::Plan::capture(root)?),
         original_launcher: None,
         late: Some(late::Late::capture(root)?),
+        sysstat: Some(sysstat(root)?),
     })
 }
 
@@ -139,6 +164,11 @@ impl Baseline {
 
     pub fn originals(&self, root: &Path) -> Result<Units, String> {
         let (units, enabled, variants) = inspect(root)?;
+        if let Some(present) = self.sysstat
+            && sysstat(root)? != present
+        {
+            return Err("legacy sysstat conditions changed".into());
+        }
         if self.inventory != digest(&units)? || self.enabled != enabled || self.variants != variants
         {
             return Err("installed unit inventory changed".into());
@@ -150,6 +180,9 @@ impl Baseline {
         let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
         let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
         graph.sdk = self.sdk;
+        if let Some(present) = self.sysstat {
+            graph.track_sysstat(present);
+        }
         if let Some(plan) = self.late {
             graph.track_late(plan);
         }
