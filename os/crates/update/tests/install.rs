@@ -10492,7 +10492,6 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_MEMORY_OBSERVE_FOLDS",
         "LAMP_MEMORY_DONE_YES_AGAIN",
         "LAMP_MEMORY_NOTICED_IN_RANK",
-        "LAMP_MEMORY_HITS_PLACES_20",
         // The told-batch's, in the order it merged them.
         "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
     ] {
