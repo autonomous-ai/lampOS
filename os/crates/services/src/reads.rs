@@ -342,7 +342,87 @@ pub const WHATS: &[(&str, &str)] = &[
     ),
     ("ahrefs", "get {path, params}"),
     ("facebook", "page, posts {count}"),
+    ("grokbot", "ask {query}"),
 ];
+
+/// `service_read`'s `query` field for GrokBot, told there as the read's
+/// own description has no room for it.
+pub const GROK_QUERY: &str = "For grokbot ask (Ask Grok: the news, what people say on X, what an account just posted, what is happening), the person's whole question in their own words.";
+
+/// The model GrokBot asks (xAI's docs' own, 17 Dec 2026:
+/// https://docs.x.ai/docs/guides/tools/search-tools).
+pub const GROK_MODEL: &str = "grok-4.7";
+/// How many rounds of searching Grok may take for one question: few, so
+/// the answer comes within the read's 15 s ([`crate::net::WITHIN`]).
+pub const GROK_TURNS: u64 = 2;
+/// What Grok is told of how to answer: for a person listening, not reading.
+pub const GROK_INSTRUCTIONS: &str = "You answer for a desk lamp that speaks to a person. Search the web and X for the newest information. Answer in at most three short, plain sentences, newest facts first, naming where each fact comes from in words (Reuters says, people on X say). No links, lists, markdown or citation marks in the text. Say so when something is unconfirmed.";
+/// The most characters of Grok's answer passed on.
+pub const GROK_ANSWER_MOST: usize = 1_200;
+/// The most sources named with it.
+pub const GROK_SOURCES_MOST: usize = 5;
+
+/// GrokBot's `ask`: one question to xAI's Responses API with its web and X
+/// searches on, inline citation marks off and nothing stored at xAI.
+fn grok_ask(base: &str, question: &str) -> Result<Plan, String> {
+    Ok(Plan::Http {
+        method: Method::Post,
+        url: url(base, &["v1", "responses"], &[])?,
+        body: Some(json!({
+            "model": GROK_MODEL,
+            "instructions": GROK_INSTRUCTIONS,
+            "input": [{"role": "user", "content": question}],
+            "tools": [{"type": "web_search"}, {"type": "x_search"}],
+            "include": ["no_inline_citations"],
+            "max_turns": GROK_TURNS,
+            "store": false,
+        })),
+    })
+}
+
+/// Grok's answer as one item: its text as `summary` (what the voice keeps
+/// when others may hear, as it is no one's private data) and up to
+/// [`GROK_SOURCES_MOST`] sources by their site's name (`reuters.com`,
+/// never a link to read out), from the answer's `citations` or its text's
+/// `url_citation` annotations. No item when it gave no text.
+pub fn grok_items(body: &str) -> Vec<Value> {
+    let Ok(answer) = serde_json::from_str::<Value>(body) else {
+        return Vec::new();
+    };
+    let parts: Vec<&Value> = answer["output"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["type"] == "message")
+        .flat_map(|item| item["content"].as_array().into_iter().flatten())
+        .filter(|part| part["type"] == "output_text")
+        .collect();
+    let text: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    let text = mail::tidy(&text.join(" "), GROK_ANSWER_MOST);
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let cited = answer["citations"].as_array().into_iter().flatten();
+    let annotated = parts
+        .iter()
+        .flat_map(|part| part["annotations"].as_array().into_iter().flatten())
+        .map(|note| &note["url"]);
+    let mut sources: Vec<String> = Vec::new();
+    for url in cited.chain(annotated).filter_map(Value::as_str) {
+        let site = reqwest::Url::parse(url).ok().and_then(|url| {
+            url.host_str()
+                .map(|host| host.trim_start_matches("www.").to_owned())
+        });
+        if let Some(site) = site.filter(|site| !sources.contains(site)) {
+            sources.push(site);
+        }
+    }
+    sources.truncate(GROK_SOURCES_MOST);
+    vec![json!({"summary": text, "sources": sources})]
+}
 
 /// `service_read`'s `query` field with a calendar search by words: the read's own description has no room
 /// for it within its 1,024 bytes, so Calendar's [`WHATS`] line stays.
@@ -694,6 +774,7 @@ pub fn plan(code: &str, args: &Value, entry: &Entry, now: i64) -> Result<Plan, S
             &[FACEBOOK_VERSION, page_id(entry)],
             &[("fields", "name,about,fan_count,link".into())],
         ),
+        ("grokbot", "ask") => grok_ask(base, words(args, "query", what)?),
         ("facebook", "posts") => get(
             &[FACEBOOK_VERSION, page_id(entry), "posts"],
             &[("fields", "message,created_time".into()), ("limit", n)],
