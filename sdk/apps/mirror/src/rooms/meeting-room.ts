@@ -51,11 +51,12 @@ function drawAgenda(ctx: CanvasRenderingContext2D, left?: number) {
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.roundRect(980, 40, 260, 96, 20);
+  // Bottom right: the part of the screen the default view always shows.
+  ctx.roundRect(900, 584, 340, 96, 20);
   ctx.fill();
   ctx.font = `700 54px ${FONT}`;
   ctx.fillStyle = colour;
-  ctx.fillText(left <= 0 ? 'Time' : `${minutes} min`, 1210, 108);
+  ctx.fillText(left <= 0 ? 'Time' : `${minutes} min left`, 1210, 652);
   ctx.textAlign = 'left';
 }
 
@@ -186,6 +187,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   place(props, root, 'modern_wooden_cabinet', 0.25, FLOOR, back + 0.3, 0.8, 0);
   const slide = agenda();
   let shownMinutes = -1;
+  let lastRun: unknown;
   const display = new T.MeshPhysicalMaterial({
     color: '#05070a', roughness: 0.15, clearcoat: 1, emissive: 0xffffff, emissiveMap: slide, emissiveIntensity: ctx.hdr ? 1.4 : 0.85,
   });
@@ -201,9 +203,12 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // An air monitor that shows the room's CO2 (air/state) as it climbs.
   const sensor = canvasTexture(320, 200, () => {});
   let shownPpm = -1;
-  const drawSensor = (ppm: number) => {
+  // The table display: CO2 on its own, or CO2 small above the meeting's time left while a meeting runs.
+  let airPpm = 640, meetingLeft: number | undefined;
+  const drawSensor = () => {
     const c = (sensor.image as HTMLCanvasElement).getContext('2d')!;
-    const colour = ppm < 800 ? '#7ee2a8' : ppm < 1200 ? '#ffd166' : '#ff6b6b';
+    const colour = airPpm < 800 ? '#7ee2a8' : airPpm < 1200 ? '#ffd166' : '#ff6b6b';
+    c.textAlign = 'left';
     c.fillStyle = '#101418';
     c.fillRect(0, 0, 320, 200);
     c.fillStyle = colour;
@@ -212,16 +217,27 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     c.fill();
     c.font = `600 26px ${FONT}`;
     c.fillStyle = '#c4cfdc';
-    c.fillText('CO2', 56, 50);
-    c.font = `700 64px ${FONT}`;
-    c.fillStyle = colour;
-    c.fillText(ppm > 0 ? String(Math.round(ppm)) : '—', 26, 130);
-    c.font = `500 24px ${FONT}`;
-    c.fillStyle = '#9aa3ad';
-    c.fillText('ppm', 26, 170);
+    if (meetingLeft === undefined) {
+      c.fillText('CO2', 56, 50);
+      c.font = `700 64px ${FONT}`;
+      c.fillStyle = colour;
+      c.fillText(String(Math.round(airPpm)), 26, 130);
+      c.font = `500 24px ${FONT}`;
+      c.fillStyle = '#9aa3ad';
+      c.fillText('ppm', 26, 170);
+    } else {
+      c.fillText(`CO2 ${Math.round(airPpm)}`, 56, 50);
+      const minutes = Math.max(0, Math.ceil(meetingLeft / 60));
+      c.font = `700 60px ${FONT}`;
+      c.fillStyle = meetingLeft <= 0 ? '#ff6b6b' : meetingLeft <= 300 ? '#ffd166' : '#f4efe6';
+      c.fillText(meetingLeft <= 0 ? 'Time' : `${minutes} min`, 26, 132);
+      c.font = `500 24px ${FONT}`;
+      c.fillStyle = '#9aa3ad';
+      c.fillText(meetingLeft <= 0 ? 'meeting over' : 'left in meeting', 26, 172);
+    }
     sensor.needsUpdate = true;
   };
-  drawSensor(640);
+  drawSensor();
   // A small air monitor on the table, its screen turned toward the room.
   const monitor = new T.Group();
   monitor.position.set(0.02, 0, -0.66);
@@ -264,13 +280,30 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // The pendant's downlight: soft, warm-neutral, straight over the robot and the table.
     // It sits above the ceiling (which casts no shadow) because the stage's shadow camera starts at 2 m.
     sun: { color: '#fff0dc', intensity: 7, position: [-0.1, 3.2, -0.25], target: [-0.3, 0, -0.1], angle: 0.42, penumbra: 0.9 },
-    topics: ['air/state', 'work/calendar'],
+    // sim/stage only says when a new simulator run starts, so a finished meeting's countdown is cleared.
+    topics: ['air/state', 'work/calendar', 'sim/stage'],
     onTopic(topic, message) {
+      if (topic === 'sim/stage') {
+        const run = (message as { run?: unknown })?.run;
+        if (run !== lastRun) {
+          lastRun = run;
+          if (meetingLeft !== undefined || shownMinutes !== -1) {
+            meetingLeft = undefined;
+            shownMinutes = -1;
+            drawAgenda((slide.image as HTMLCanvasElement).getContext('2d')!);
+            slide.needsUpdate = true;
+            drawSensor();
+          }
+        }
+        return;
+      }
       if (topic === 'work/calendar') {
         const left = Number((message as { ends_in_s?: unknown })?.ends_in_s);
         const minutes = Number.isFinite(left) ? Math.max(0, Math.ceil(left / 60)) : -1;
         if (minutes !== shownMinutes) {
           shownMinutes = minutes;
+          meetingLeft = minutes < 0 ? undefined : left;
+          drawSensor();
           drawAgenda((slide.image as HTMLCanvasElement).getContext('2d')!, minutes < 0 ? undefined : left);
           slide.needsUpdate = true;
         }
@@ -278,8 +311,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       }
       const ppm = Number((message as { co2_ppm?: unknown })?.co2_ppm);
       if (Number.isFinite(ppm) && Math.abs(ppm - shownPpm) >= 10) {
-        shownPpm = ppm;
-        drawSensor(ppm);
+        shownPpm = airPpm = ppm;
+        drawSensor();
       }
     },
     quality(level) {
