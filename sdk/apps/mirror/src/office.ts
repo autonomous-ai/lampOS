@@ -197,7 +197,7 @@ export class Office implements StageView {
   private loadingPerson?: ReturnType<typeof morningPerson>;
   private person?: Awaited<ReturnType<typeof morningPerson>>;
   private personTime = 0;
-  private people: { update(seconds: number): void }[] = [];
+  private people: { update(seconds: number): void; fade(camera: T.Camera | null): void }[] = [];
   /** Everyone added with addPerson: their own group, so they stay in whichever room is shown (hidden only in Live). */
   private crowd = new T.Group();
   /** The room's scene, for things placed in it from outside (stagepeople.ts pulls chairs to seated people). */
@@ -537,7 +537,11 @@ export class Office implements StageView {
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
     this.eye.copy(camera.position);
     if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
+    for (const one of this.people) one.fade(camera);
+    this.person?.fade(camera);
     renderer.render(scene, camera);
+    for (const one of this.people) one.fade(null);
+    this.person?.fade(null);
     this.afterRoomDraw?.();
     this.afterRoomDraw = undefined;
     this.afterDraw?.(renderer.domElement);

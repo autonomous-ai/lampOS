@@ -264,7 +264,33 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   function say(text: string | null, seconds?: number) {
     speech = text ? { track: track(text, seconds), start: clock } : null;
   }
-  return { play, update, setSpot, say, walkSpeed, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
+  // Someone right in front of the viewer's camera fades away instead of filling the frame with a blurred shoulder:
+  // see-through only while fading (a narrow band), solid again beyond it; the robot's own camera always sees them
+  // whole (fade(null)).
+  const near = ['head', 'pelvis', 'hand_l', 'hand_r', 'spine_03'].map(bone);
+  const solid = new Set<T.MeshPhysicalMaterial>(), cards = new Set<T.MeshPhysicalMaterial>();
+  model.traverse(node => {
+    if (!(node instanceof T.Mesh) || !(node.material as T.MeshPhysicalMaterial).isMeshPhysicalMaterial) return;
+    const material = node.material as T.MeshPhysicalMaterial;
+    if (material.alphaTest > 0) cards.add(material);
+    else solid.add(material);
+  });
+  let shown = 1;
+  const at = new T.Vector3();
+  function fade(camera: T.Camera | null) {
+    let k = 1;
+    if (camera) {
+      let d = Infinity;
+      for (const b of near) d = Math.min(d, b.getWorldPosition(at).distanceTo(camera.position));
+      k = smoothstep(d, .7, 1.0);
+    }
+    if (k === shown) return;
+    shown = k;
+    for (const m of solid) { m.opacity = k; m.transparent = k < 1; }
+    for (const m of cards) m.opacity = k;
+    model.visible = k > .02;
+  }
+  return { play, update, setSpot, say, walkSpeed, fade, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // The art direction's shading for three.js 0.187: physical skin with a soft
@@ -338,7 +364,7 @@ export function dress(model: T.Object3D) {
     if (card && /eyebrow|eyelash/.test(name)) Object.assign(material, { alphaToCoverage: false, alphaTest: .3 });
     else if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
     if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4'),
-      normalMap: material.normalMap ?? skinGrain(), normalScale: new T.Vector2(.22, .22) });
+      normalMap: material.normalMap ?? skinGrain(), normalScale: new T.Vector2(.07, .07) });
     else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
     else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5'),
       color: base ? tint(model.userData.topColor ?? SAGE, base) : old.color });
@@ -408,6 +434,8 @@ export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, op
   const { model: original, animations } = await loadSource(renderer, looks.includes(options.look!) ? options.look : 'owner');
   const model = clone(original) as T.Group;
   model.userData = { ...original.userData };
+  // Each person owns their materials (the textures stay shared), so one can fade without the others.
+  model.traverse(node => { if (node instanceof T.Mesh) node.material = (node.material as T.Material).clone(); });
   if (options.top !== undefined) {
     model.traverse(node => {
       if (node instanceof T.Mesh && /sweater|shirt|top|tunic/.test(node.material.name)) {
@@ -437,6 +465,8 @@ export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, 
   if (disposed()) throw Error('Morning room closed');
   const model = clone(original) as T.Group;
   model.userData = { ...original.userData };
+  // Each person owns their materials (the textures stay shared), so one can fade without the others.
+  model.traverse(node => { if (node instanceof T.Mesh) node.material = (node.material as T.Material).clone(); });
   const prop = (name:string) => scene.getObjectByName(name+'_prop')!;
   const chair = prop('dining_chair_02');
   chair.position.set(.19,-.73,.69);

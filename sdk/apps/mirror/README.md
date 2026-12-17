@@ -171,6 +171,8 @@ talk with their hands, standing ones gesture) and looks at the person their
 sent when the utterance starts, with `text: null` when it ends.
 Add `&say=Hello` to a standing preview to watch it.
 
+Someone right in front of the viewer's camera fades out smoothly (fully hidden within 0.7 m, solid again from 1 m), so a blurred shoulder never fills the frame. The robot's own head camera always sees them whole.
+
 Groups behave like people. Each person keeps their own rhythm (`phase`,
 random by default), so breathing, blinks and dance loops never move in
 unison. Anyone with nowhere of their own to look turns to the nearest speaker within
