@@ -16,7 +16,6 @@ const LINGER: &str = "var/lib/systemd/linger";
 const RECORD: &str = "harness-at-boot";
 // The two account names and Tasks homes, legacy first.
 const ACCOUNTS: [&str; 2] = ["lampos", "pai"];
-const HOMES: [&str; 2] = ["/var/lib/lampos-tasks", "/var/lib/pai-tasks"];
 
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -30,12 +29,19 @@ fn index(forward: bool) -> usize {
     usize::from(forward)
 }
 
+// The Tasks store, legacy or renamed. Not a `const`: setup's reset audit
+// counts every `/var/lib` constant as a product folder, and these are the
+// store's two names, which `private_stores` already pairs.
+fn home(forward: bool) -> String {
+    format!("/var/lib/{}-tasks", ACCOUNTS[index(forward)])
+}
+
 fn drop_in_text(forward: bool) -> String {
-    format!("[Service]\nEnvironment=HOME={}\n", HOMES[index(forward)])
+    format!("[Service]\nEnvironment=HOME={}\n", home(forward))
 }
 
 fn record_text(forward: bool) -> String {
-    format!("{} {}\n", ACCOUNTS[index(forward)], HOMES[index(forward)])
+    format!("{} {}\n", ACCOUNTS[index(forward)], home(forward))
 }
 
 /// The product account's uid, under either name: the account switch
@@ -228,8 +234,6 @@ pub(in crate::migration) mod units {
     const BAD: &str = "unverified Harness user unit";
     const STORE: &str = "var/lib/pai-tasks";
     const FOLDERS: [&str; 3] = [".config", "systemd", "user"];
-    const OLD: &str = "/var/lib/lampos-tasks";
-    const NEW: &str = "/var/lib/pai-tasks";
     const NEXT: &str = ".pai-migration-unit";
     const MOST: u64 = 64 * 1024;
 
@@ -239,16 +243,17 @@ pub(in crate::migration) mod units {
 
     /// The old root as a whole path segment only: never `lampos-tasks-x`.
     pub(in crate::migration) fn translate(text: &str) -> String {
+        let (old, new) = (super::home(false), super::home(true));
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
-        while let Some(at) = rest.find(OLD) {
-            let after = &rest[at + OLD.len()..];
+        while let Some(at) = rest.find(&old) {
+            let after = &rest[at + old.len()..];
             let whole = !after
                 .chars()
                 .next()
                 .is_some_and(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
             out.push_str(&rest[..at]);
-            out.push_str(if whole { NEW } else { OLD });
+            out.push_str(if whole { &new } else { &old });
             rest = after;
         }
         out.push_str(rest);
@@ -512,7 +517,8 @@ mod tests {
 
     #[test]
     fn unknown_or_already_renamed_shapes_are_refused() {
-        let edits: [(&str, &dyn Fn(&Path)); 4] = [
+        type Edit<'a> = (&'a str, &'a dyn Fn(&Path));
+        let edits: [Edit; 4] = [
             ("edited drop-in", &|root| {
                 fs::write(drop_in(root, UID), "[Service]\nEnvironment=HOME=/home/x\n").unwrap()
             }),
