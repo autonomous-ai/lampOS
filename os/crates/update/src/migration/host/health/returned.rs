@@ -79,7 +79,7 @@ fn restored(
         // A completed one-shot may have consumed its own condition (for
         // example, Wi-Fi restore). A failed start or held worker is not a skip.
         if before.completed.contains(name)
-            && bridge_off(row)
+            && clean_skip(row, false)
             && field(row, "StatusText").is_some_and(|s| !s.starts_with(judge::HELD))
             && text.lines().any(|line| {
                 if field(row, "ConditionResult") == Some("no") {
@@ -146,6 +146,7 @@ mod tests {
         assert!(check(RUN, &failed, "").is_err());
         let skip = DONE.replace("ConditionResult=yes", "ConditionResult=no");
         assert!(check(RUN, &skip, "").is_ok());
+        assert!(check(RUN, &skip.replace("success", "exec-condition"), "").is_err());
         assert!(check(RUN, &skip.replace("success", "exit-code"), "").is_err());
         assert!(check(RUN, DONE, "16 unrelated.service start waiting").is_ok());
     }

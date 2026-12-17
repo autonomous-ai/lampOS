@@ -236,6 +236,10 @@ impl Settings {
                 return Err("unexpected control setting".into());
             }
         }
+        Self::controls_settled(root)
+    }
+
+    fn controls_settled(root: &Path) -> Result<(), String> {
         if bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
             || bytes(
                 root,
@@ -303,7 +307,8 @@ impl Settings {
         }
         Ok(())
     }
-    pub(super) fn verify_kit(&self, root: &Path) -> Result<(), String> {
+    pub(super) fn verify_kit(&self, root: &Path) -> Result<bool, String> {
+        Self::controls_settled(root)?;
         let on = self
             .retired
             .contains_key(&format!("{CONTROL}developer.conf"));
@@ -321,7 +326,7 @@ impl Settings {
         {
             return Err("developer access differs from the captured choice".into());
         }
-        Ok(())
+        Ok(on)
     }
 
     pub(super) fn install(
@@ -503,7 +508,14 @@ mod tests {
             let inode = fs::metadata(&kit.flag).unwrap().ino();
             reopen().install(root, &build, &mut state).unwrap();
             assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
-            reopen().settings.verify_kit(root).unwrap();
+            assert!(!reopen().settings.verify_kit(root).unwrap());
+            let pending = kit.flag.with_file_name("developer.pending");
+            records::write_whole(&pending, b"pending", 0o644).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            fs::remove_file(&pending).unwrap();
+            std::os::unix::fs::symlink("missing", &pending).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            fs::remove_file(&pending).unwrap();
             assert!(!crate::developer::Paths::under(root).enabled().unwrap());
             assert!(!original.exists());
             assert!(!stage.exists());
@@ -512,6 +524,7 @@ mod tests {
             let mut older: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
             older["settings"].as_object_mut().unwrap().remove("kit_off");
             let older: super::super::Baseline = serde_json::from_value(older).unwrap();
+            assert!(older.settings.verify_kit(root).is_err());
             assert!(older.restore(root, &build).is_err());
             assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
             fs::write(&kit.flag, pai_msgs::kit::ON).unwrap();

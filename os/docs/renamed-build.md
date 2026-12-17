@@ -191,7 +191,10 @@ preserves the old boot rules and wrappers, and translates the two Control
 drop-ins to the new variable and socket names. The updater's own unit, release
 selection and recovery files stay in place. Device health requires the real
 product units and a fresh health report. An explicit SDK Off can leave the
-bridge inactive. For each gateway enabled before the switch, the job
+bridge inactive. On systemd 252, a skipped Bridge can report
+`ConditionResult=no` with `Result=exec-condition`. The job accepts this
+pair only for a verified Off setting with no pending change, a dead,
+inactive Bridge, no main process and zero restarts. For each gateway enabled before the switch, the job
 checks the new activation link, exact unit, running process and local endpoint.
 Hermes must return HTTP 200 on its health endpoint and OpenClaw must accept
 a loopback connection on port 18789. Disabled gateways need not run.
