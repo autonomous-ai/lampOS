@@ -24,6 +24,8 @@ mod moves;
 #[cfg(test)]
 #[path = "personal_apps.rs"]
 mod personal_apps;
+#[path = "scratch.rs"]
+mod scratch;
 pub(super) use moves::mounts;
 
 pub(super) fn preflight_reverse(root: &Path, sequence: u64) -> Result<(), String> {
@@ -1215,6 +1217,42 @@ mod tests {
                 .len()
                 > 0
         );
+    }
+
+    /// A lamp the fence caught mid-make: the make's home links into the
+    /// Hermes store and refuses the seal. The switch removes the folder
+    /// first, as lamp-tasks' own sweep would, and commits.
+    #[test]
+    fn a_cut_skill_make_is_settled_before_the_seal() {
+        let (_dir, root) = image();
+        let work = root.join("var/lib/lampos-tasks/harnesses/lamp-tasks/lamp");
+        let make = work.join("make-r1/home/.hermes");
+        fs::create_dir_all(&make).unwrap();
+        std::os::unix::fs::symlink("/var/lib/lampos-hermes/tools", make.join("tools")).unwrap();
+        fs::write(work.join("notes"), b"kept").unwrap();
+        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        // The switch's own version-2 prepare, not this module's v1 writer.
+        super::prepare(&root, 17, 0).unwrap();
+        commit(&root, 17).unwrap();
+        let moved = root.join("var/lib/pai-tasks/harnesses/lamp-tasks/lamp");
+        assert!(!moved.join("make-r1").exists());
+        assert_eq!(fs::read(moved.join("notes")).unwrap(), b"kept");
+    }
+
+    /// A first stand cut between its link and its removal leaves
+    /// `lamp.env` with a second name, which the seal refuses. Settled, the
+    /// seal passes and `lamp.env` keeps its bytes.
+    #[test]
+    fn a_cut_first_stand_is_settled_before_the_seal() {
+        let (_dir, root) = image();
+        let body = root.join("etc/lampOS/body");
+        fs::create_dir_all(&body).unwrap();
+        fs::write(body.join("lamp.env.new"), b"LAMP_STAND=1\n").unwrap();
+        fs::hard_link(body.join("lamp.env.new"), body.join("lamp.env")).unwrap();
+        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        scratch::settle(&root, false).unwrap();
+        inventory::preflight(&root, &[1; 32]).unwrap();
+        assert_eq!(fs::read(body.join("lamp.env")).unwrap(), b"LAMP_STAND=1\n");
     }
 
     #[test]
