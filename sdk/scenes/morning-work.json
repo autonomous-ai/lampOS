@@ -19,7 +19,7 @@
         "        if build[\"state\"] == \"failed\":",
         "            with pai.light(\"red\", 3, wait=False):   # change the colour",
         "                pai.gesture(\"shy\", wait=False)      # or another gesture",
-        "                pai.sleep(3)                          # room seconds",
+        "                pai.sleep(3)                        # wait in room seconds",
         "        elif build[\"state\"] == \"passed\":",
         "            with pai.light(\"green\", 3, wait=False):",
         "                pai.gesture(\"laugh\", wait=False)",

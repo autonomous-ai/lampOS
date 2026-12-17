@@ -245,7 +245,8 @@ export function mountMoments(link: Link) {
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
       if (!missing) buttons.push(button('🎬 Clip', clip));
       if (m.starter && (mode === 'example' || !all)) buttons.push(button('</> Starter code', () => void copyStarter()));
-      if (mode !== 'example' && !all && tries() >= 3 && answer(m, false)) {
+      // Only a starter that leaves something to fill in has a separate answer to show.
+      if (mode !== 'example' && !all && tries() >= 3 && m.answer?.length) {
         buttons.push(button('💡 Show me the answer', () => void copyStarter('answer')));
       }
       actions.replaceChildren(...buttons);
