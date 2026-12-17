@@ -6543,7 +6543,7 @@ model is told changes: no words of the line are read. Then, in code
   name; to use or run it, call it as for any skill, by its own function, by
   use_skill with that name, or by make_skill with run and that name, never
   a second make of it. A line that is a skill's own start words, even
-  short ones that sound said to you ("calm down") or a word misheard, asks
+  short ones that sound said to you ("calm down") or a heard word close to them, asks
   to run it: run it, never answer them in words alone. Never list their
   skills for it. If more than one
   fits and their line doesn't say which, ask once, short, naming only those
@@ -7795,8 +7795,8 @@ the same code for both writers.
   set a 07:00 reminder and the light warm now for "Every morning at seven,
   turn the light on warm.", no make; `repeat_reminder` told stays within
   Live's 1,024 bytes, 1,023). The make's rules also say the hum's
-  permission is `speak`, never `sound`, and `asks` is always a list of
-  strings, never a table (#10680: on 21434 Codex's lamp DeepSeek drafted
+  permission is `speak`, never `sound`, and `asks` is a list of
+  strings, its line never under a table (#10680: on 21434 Codex's lamp DeepSeek drafted
   "When I say calm down, hum a soft tune." with `sound = true`, then its
   asks as a table, and the make went to the agent); an ask
   a built-in skill does is a make too (the greeter, Welcome back, named

@@ -363,7 +363,10 @@ mod tests {
         // set a reminder and the light now on Hermes, no make): the light
         // at a time is shown as a make on both sides of the choice.
         for told in [STANDING_TOLD, REMINDER_TOLD] {
-            assert!(told.contains("every morning at seven, turn the light warm"), "{told}");
+            assert!(
+                told.contains("every morning at seven, turn the light warm"),
+                "{told}"
+            );
         }
     }
 
