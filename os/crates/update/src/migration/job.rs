@@ -27,6 +27,14 @@ fn absent(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
 
+/// A Kept receipt means the switch already carried the boot links. A
+/// lookup error must not grant permission to invent a missing link.
+/// No need to read the private job on every gateway keeper tick.
+pub(crate) fn preserve_boot_links(root: &Path) -> bool {
+    let folder = root.join(crate::install::RECORDS.trim_start_matches('/'));
+    !absent(&folder.join(switch::KEPT))
+}
+
 fn ready(root: &Path, records: &Records) -> Result<State, String> {
     admission::settled(root)?;
     let kept = root.join("var/lib/lamp-journal");

@@ -9,7 +9,8 @@
 //! that every Harness pane talks to; Harness never starts it. So this
 //! install also leaves [`UNIT`], which runs `openclaw gateway run` through
 //! the same wrapper as `lampos`. The gateway is always on while the switch
-//! is (the owner on #6226: every lamp has 6 GB): the round enables and
+//! is (the owner on #6226: every lamp has 6 GB): the round enables it
+//! on fresh installations, preserves migrated boot links (#11429), and
 //! starts it once OpenClaw is there, an install restarts it, and the
 //! switch off disables and stops it. The install leaves the gateway's token ([`GATEWAY_TOKEN`])
 //! in OpenClaw's first config ([`CONFIG`], its `gateway` block only:
@@ -159,7 +160,7 @@ pub const WRAPPER: &str = "/usr/local/bin/openclaw";
 /// root's, 0755.
 pub const NS: &str = "/usr/local/lib/pai/openclaw-ns";
 /// The gateway's unit: written by the round ([`UNIT_TEXT`]), enabled
-/// ([`WANTS`]) and started by it once OpenClaw is there, restarted by an
+/// ([`WANTS`]) on fresh installs and started when selected, restarted by an
 /// install; disabled and stopped by the round with the switch off.
 pub const UNIT: &str = "pai-openclaw-gateway.service";
 /// pai-cloud's forwarder token, the one Hermes is given.
@@ -601,7 +602,7 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// `/etc/systemd/system`; Harness's one-shot's cannot). The gateway runs
 /// through [`WRAPPER`] as `lampos`, so in OpenClaw's namespace, with
 /// `HOME` [`PLACE`] and [`STATE_ENV`] [`STATE`]. Always on (the owner on #6226: every lamp has 6 GB): enabled at
-/// boot ([`WANTS`], what `systemctl enable` makes) once OpenClaw is there,
+/// boot ([`WANTS`]) on fresh installs, with migrated boot intent preserved,
 /// started by the round and restarted by an install; disabled and stopped
 /// with OpenClaw off. Its memory (#6226: RAM floor): no `MemoryHigh`
 /// (at 700M on lamp-c0a4 it throttled the gateway into 18 s stalls and no
@@ -1362,7 +1363,7 @@ const MOST_TASKS_REPLY: u64 = 4096;
 /// Whether OpenClaw's gateway is wanted now (#8105).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gateway {
-    /// Enabled at boot and running: the switch off (always on, as before),
+    /// Running, with migrated boot intent preserved: the switch off,
     /// or OpenClaw the lamp's default agent.
     Wanted,
     /// Stopped and not started at boot: another agent is the lamp's
@@ -1490,7 +1491,11 @@ pub fn keep_between_rounds(
     // that ends a crash loop.
     let failed = active.as_deref() == Some("failed");
     let settled = match gateway {
-        Gateway::Wanted => enabled && (up || failed),
+        // A kept, boot-disabled gateway is settled while running. A
+        // failed one waits for the next round even without a wants link.
+        Gateway::Wanted => {
+            (up || failed) && (enabled || crate::migration::job::preserve_boot_links(root))
+        }
         Gateway::NotWanted => !enabled && down,
         Gateway::Unknown => true,
     };
@@ -1558,9 +1563,9 @@ fn gateway_idle(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str
     }
 }
 
-/// The gateway always on with OpenClaw there (the owner on #6226): enabled
-/// at boot by [`WANTS`] (made when missing, as `systemctl enable` does,
-/// systemd then reloaded) and started when it is down (#8238): `inactive`
+/// A fresh installation gets [`WANTS`] at boot. After migration, choosing
+/// OpenClaw starts the gateway without changing its carried boot link.
+/// In either case start it when it is down (#8238): `inactive`
 /// (an exit the unit took as done) or, on a round's look (`round`),
 /// `failed` (past its start limit), whose `reset-failed` comes first and is
 /// said. Only a round resets it, so `StartLimitBurst` still ends a crash
@@ -1570,7 +1575,9 @@ fn gateway_idle(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str
 fn gateway_on(root: &Path, systemd: &mut dyn Systemd, round: bool, say: &mut dyn FnMut(&str)) {
     let wants = on(root, WANTS);
     let target = format!("/{}/{UNIT}", crate::writer_unit::FOLDER);
-    if fs::read_link(&wants).ok().as_deref() != Some(Path::new(&target)) {
+    if !crate::migration::job::preserve_boot_links(root)
+        && fs::read_link(&wants).ok().as_deref() != Some(Path::new(&target))
+    {
         let made = wants
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
