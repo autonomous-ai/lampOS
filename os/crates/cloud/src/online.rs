@@ -1925,13 +1925,46 @@ mod tests {
     /// and answered once, on `fd/d-42`.
     #[tokio::test]
     async fn only_a_command_on_the_lamps_own_account_channel_is_done_and_answered() {
+        check_app_control(account).await;
+    }
+
+    #[tokio::test]
+    async fn migrated_account_announces_the_same_lamp_and_answers_the_app() {
+        check_app_control(|port| {
+            let prior = account(port);
+            // Use the account the lamp already had before its first renamed update.
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            // The host creates destination parents before the store transaction.
+            for path in ["etc/lampOS/setup", "etc/pai/setup", "var/lib/lampos-update"] {
+                std::fs::create_dir_all(root.join(path)).unwrap();
+            }
+            let old = root.join("etc/lampOS/setup/backend.json");
+            let new = root.join("etc/pai/setup/backend.json");
+            crate::account::keep(&old, &prior).unwrap();
+            pai_update::migration::transaction::prepare(&root, 17, 0).unwrap();
+            pai_update::migration::transaction::commit(&root, 17).unwrap();
+            assert!(!old.try_exists().unwrap());
+            let moved = crate::account::kept(&new).unwrap();
+            assert_eq!(moved, prior);
+            moved
+        })
+        .await;
+    }
+
+    async fn check_app_control(load: impl FnOnce(u16) -> Account) {
         let (port, seen) = broker(
             Broker::OtherTopicsFirst,
             vec![r#"{"cmd":"data","kind":"volume.set","data":{"volume":44}}"#],
         )
         .await;
-        let (accounts_tx, accounts) = watch::channel(Some(account(port)));
-        let (_identity_tx, me) = watch::channel(identity());
+        let prior = account(port);
+        let loaded = load(port);
+        let (accounts_tx, accounts) = watch::channel(Some(loaded.clone()));
+        let (_identity_tx, me) = watch::channel(Identity {
+            id: loaded.device_id,
+            ..identity()
+        });
         let lamp = tokio::spawn(async move {
             let mut lamp = Fake {
                 ceiling: 80,
@@ -1964,7 +1997,18 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(300)).await;
         drop(accounts_tx);
         let lamp = lamp.await.unwrap();
-        let replies = sets(&seen.lock().unwrap());
+        let seen = seen.lock().unwrap();
+        assert!(
+            matches!(&seen[0], Seen::Connect { client_id, .. } if client_id == &prior.client_id())
+        );
+        assert!(seen.contains(&Seen::Subscribe(prior.fa_channel.clone())));
+        assert!(publishes(&seen).iter().any(|(topic, reply)| {
+            topic == &prior.fd_channel
+                && reply["type"] == "info"
+                && reply["id"] == prior.device_id
+                && reply["device"] == "lamp"
+        }));
+        let replies = sets(&seen);
         assert_eq!(replies.len(), 1, "{replies:?}");
         assert_eq!(replies[0].0, "fd/d-42");
         assert_eq!(replies[0].1["status"], "success");
