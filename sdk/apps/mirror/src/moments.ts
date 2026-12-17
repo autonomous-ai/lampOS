@@ -464,6 +464,21 @@ export function mountMoments(link: Link) {
 
   let audio: AudioContext | undefined;
   const voices = new Set<AudioBufferSourceNode>();
+  // A page may play sound only after a gesture. Any first click or key unlocks it, so a run started
+  // from a terminal, or a reload mid-run, still speaks; only when the simulator renders voices.
+  function unlock() {
+    if (!audio && ![...link.services.values()].some(service => service.name === 'sim/speech')) return;
+    try {
+      audio ??= new AudioContext();
+      void audio.resume();
+    } catch { /* no Web Audio: browser speech still speaks */ }
+    if (audio?.state === 'running') {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    }
+  }
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
   async function speakFromSimulator(line: Say, who: string, index: number) {
     if (![...link.services.values()].some(service => service.name === 'sim/speech')) return false;
     const name = simVoiceName(index, window.speechSynthesis?.getVoices() ?? [], line.locale ?? navigator.language);
@@ -610,10 +625,7 @@ export function mountMoments(link: Link) {
 
   function start(mode: Mode = lastMode) {
     // The learner's click is the gesture a page needs before it may play sound later.
-    try {
-      audio ??= new AudioContext();
-      void audio.resume();
-    } catch { /* no Web Audio: browser speech still speaks */ }
+    unlock();
     const name = chosen || scene?.moments[0]?.name;
     if (!name) return;
     chosen = name;
