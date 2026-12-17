@@ -265,7 +265,7 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
   await expect(page.locator('#fold-camera')).toBeHidden();
   await expect(page.locator('#topics')).toBeVisible();
   await page.click('#menu');
-  await page.getByLabel('Camera',{exact:true}).check();
+  await page.getByRole('checkbox',{name:'Camera',exact:true}).check();
   await expect(page.locator('#camera')).toBeVisible({timeout:20000});
 });
 

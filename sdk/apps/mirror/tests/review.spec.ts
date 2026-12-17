@@ -22,8 +22,11 @@ mkdirSync(SHOTS, { recursive: true });
 
 async function connected(page: Page, path = '/') {
   await page.goto(path);
-  await page.locator('#fold-topics:not([open]) summary').click();
-  await page.locator('#fold-publish:not([open]) summary').click();
+  // A second page in this context inherits the first page's open panes.
+  for (const id of ['topics', 'publish']) {
+    const pane = page.locator('#fold-' + id);
+    if (await pane.getAttribute('open') === null) await pane.locator('summary').click();
+  }
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
   await expect(page.locator('#audio-topic option')).not.toHaveCount(0);
 }
