@@ -51,7 +51,8 @@
 .clean #learn-tour { display: none; }
 button.learn-pin { position: fixed; left: -9px; top: -9px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--accent); background: #14191fb0; box-shadow: 0 2px 9px #0007; }
 button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
-@media (max-width: 759px) { #learn-tour { bottom: auto; top: 13vh; } }
+/* On a phone the robot fills the top of the screen: the card sits at the bottom, over the lower panels. */
+@media (max-width: 759px) { #learn-tour { bottom: max(10px, env(safe-area-inset-bottom)); padding: 13px 15px 11px; } #learn-tour p { margin-bottom: 10px; } }
 .learn-reading { color: #f8e0b1; margin: 4px 0; font-variant-numeric: tabular-nums; }
 .learn-reading::before { content: '●'; font-size: 9px; color: #a9dfbd; margin-right: 5px; }
 #learn-body input[type=search] { width: 100%; min-width: 0; font-size: 12px; }

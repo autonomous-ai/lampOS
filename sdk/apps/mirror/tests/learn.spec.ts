@@ -172,3 +172,18 @@ test('on a phone, opening a program keeps the Learn header and tabs in view', as
   await expect(box.getByRole('button', { name: 'Parts', exact: true })).toBeInViewport({ ratio: 1 });
   await context.close();
 });
+
+test('on a phone, the tour card sits below the robot and Learn\'s tabs', async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, baseURL: info.project.use.baseURL });
+  const page = await context.newPage();
+  await page.goto('/?quality=low');
+  const card = page.locator('#learn-tour');
+  await expect(card).toContainText('This is your robot');
+  const [top, tabs] = await page.evaluate(() => [
+    document.getElementById('learn-tour')!.getBoundingClientRect().top,
+    document.querySelector('#learn-body .learn-nav')!.getBoundingClientRect().bottom,
+  ]);
+  expect(top).toBeGreaterThan(tabs);
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await context.close();
+});
