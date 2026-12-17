@@ -14,6 +14,7 @@ import threading
 import time
 from typing import Any, Callable
 
+from . import sim_lamp
 from .sim_relay import MIC_RATE, Relay
 from .sim_voice import MOST_MIC_SECONDS, can_render
 from .testing import FakeBridge
@@ -181,6 +182,7 @@ def install(bridge: FakeBridge, relay: Relay | None) -> Browser:
     browser._caller = lambda: getattr(bridge.calling, "client", None)
     bridge.on_leave.append(browser.left)
     bridge.add_service("sim/host_speaker", browser._host_speaker)
+    bridge.add_service("sim/lamp", lambda request: sim_lamp.serve(bridge, request))
     if relay is not None:
         bridge.add_service("sim/listen", lambda request: _listen(bridge, relay, browser, request))
     if relay is not None or can_render():

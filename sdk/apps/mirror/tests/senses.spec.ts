@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { savedLamp } from './saved-lamp.ts';
 
 test('a head click pats the kit simulator and only Live uses local inputs', async ({ page }) => {
   test.setTimeout(240000);
@@ -36,6 +37,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
   expect(await page.locator('body').getAttribute('data-asked')).toBeNull();
 
   const home = mkdtempSync(join(tmpdir(), 'mirror-room-'));
+  savedLamp(home);
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: resolve('../../python/src') };
   const python = '.venv/bin/python';
   const sim = spawn(python, ['-m', 'pai', 'sim', '--json', '--port', '0', '--mirror', 'dist'],
@@ -144,6 +146,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
 
 test('leaving Live cancels capture before a delayed scene reply, even with a late mic grant', async ({page}) => {
   const home = mkdtempSync(join(tmpdir(), 'mirror-late-'));
+  savedLamp(home);
   const env = {...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: resolve('../../python/src')};
   const sim = spawn('.venv/bin/python', ['-m','pai','sim','--json','--port','0','--mirror','dist'],
     {env, stdio: ['ignore','pipe','inherit']});

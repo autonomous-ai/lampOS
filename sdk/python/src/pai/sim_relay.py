@@ -154,19 +154,37 @@ class Relay:
             **auth, "Content-Type": "application/json", "User-Agent": "pai-sim",
         })
 
-    def check(self) -> str:
-        """The one line the start says about the key: accepted, refused, or not checked now."""
+    def _key_status(self) -> int | None:
+        """What the relay answers a look at the key: its HTTP status, or None for no answer."""
         try:
             with self._open(self._request(self.check_url, None), timeout=CHECK_SECONDS):
-                return "pai: relay key: accepted by the relay (its allowance is not checked)"
+                return 200
         except urllib.error.HTTPError as error:
             error.close()
-            if error.code in (401, 403):
-                return f"pai: relay key: refused ({error.code}): think will not answer; check PAI_RELAY_KEY"
-            why = f"it answered {error.code}"
+            return error.code
         except (OSError, http.client.HTTPException):
-            why = "it could not be reached"
+            return None
+
+    def check(self) -> str:
+        """The one line the start says about the key: accepted, refused, or not checked now."""
+        status = self._key_status()
+        if status == 200:
+            return "pai: relay key: accepted by the relay (its allowance is not checked)"
+        if status in (401, 403):
+            return f"pai: relay key: refused ({status}): think will not answer; check PAI_RELAY_KEY"
+        why = "it could not be reached" if status is None else f"it answered {status}"
         return f"pai: relay key: set, the relay could not check it now ({why})"
+
+    def trouble(self) -> str | None:
+        """For a background start, which says nothing about a good key: the one line for a key the
+        relay refuses or a relay that gives no good answer, or None."""
+        status = self._key_status()
+        if status == 200:
+            return None
+        if status in (401, 403):
+            return f"pai: the relay refused your key ({status}). Check PAI_RELAY_KEY, then pai sim stop and start it again"
+        why = "did not answer" if status is None else f"answered {status}"
+        return f"pai: the relay {why}, so thinking and the relay's voice may not work now"
 
     def ask(self, prompt: str, system: str | None, timeout: float) -> str:
         """The model's answer as text. RuntimeError says why there is none, never with the key or

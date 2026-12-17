@@ -1,5 +1,6 @@
 import type { Camera, Group } from 'three';
 import { profile } from '../profile.ts';
+import { look } from './look.ts';
 import { painter } from './paint.ts';
 import { pickRobot } from './pick.ts';
 import { maxName, nameOf, preferences } from './preferences.ts';
@@ -47,6 +48,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   input.oninput = () => {
     badge.textContent = choice.name = nameOf(input.value, profile.name);
     save();
+    look.changed(choice);
   };
   input.onblur = () => { input.value = choice.name; };
   input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) input.blur(); };
@@ -105,12 +107,12 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
     button.title = label;
     if (named) button.append(swatch, label);
     else { button.append(swatch); button.setAttribute('aria-label', label); }
-    button.onclick = () => { pick(); apply(); save(); };
+    button.onclick = () => { pick(); apply(); save(); look.changed(choice); };
     group.append(button);
     pressed.set(key, button);
   }
   const reset = panel.querySelector<HTMLButtonElement>('.finish-label button')!;
-  reset.onclick = () => { choice.skin = 'original'; choice.color = choice.finish = null; apply(); save(); };
+  reset.onclick = () => { choice.skin = 'original'; choice.color = choice.finish = null; apply(); save(); look.changed(choice); };
   pressed.set('original', reset);
   for (const colour of colours) {
     const swatch = drawChip(colour.hex, finishes[1], 64);
@@ -130,6 +132,17 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
     add(panel.querySelector('.finishes')!, skin.id, skin.name, swatch, () => { choice.skin = skin.id; choice.color = null; });
   }
   apply();
+  look.attach({
+    set(kept) {
+      badge.textContent = choice.name = nameOf(kept.name, profile.name);
+      if (document.activeElement !== input) input.value = choice.name;
+      choice.skin = catalog.some(s => s.id === kept.skin) ? kept.skin : 'original';
+      if (choice.skin !== 'original') { choice.color = null; showPatterns(true); }
+      apply();
+      save();
+    },
+    skins: () => catalog.map(s => ({ id: s.id, name: s.name, swatch: () => drawTile(s, 96) })),
+  });
   return (model: Group, camera: Camera) => {
     paint = painter(model, profile.skinSlots.shell);
     apply();

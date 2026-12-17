@@ -1,6 +1,7 @@
 /** Simulator browser relay from #11328 ecbe132b9a. Only the top bar controls
  * capture. Sending the buffered speech is a separate, deliberate action. */
 import { cameraGate } from './capture.ts';
+import { firstRun } from './hello.ts';
 import { replayAudio } from './replay-audio.ts';
 import type { Link } from './link.ts';
 
@@ -171,6 +172,20 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
     speaker = { context, renew: window.setInterval(lend, 2000), stopLines, unsubscribe };
   };
 
+  // Inside a click: a new audio context made there is one the browser lets play.
+  const hello = firstRun(link, async () => {
+    if (speaker?.context.state !== 'running') { // one that already plays goes on: it may be mid-line
+      speakerOff();
+      speakerOn();
+    }
+    const mine = speaker;
+    if (!mine) return false;
+    await mine.context.resume();
+    if (speaker !== mine || mine.context.state !== 'running' || link.state.phase !== 'open') return false;
+    await link.call('sim/speaker', { on: true });
+    return speaker === mine;
+  });
+
   // Only Send snapshots and clears the rolling buffer for transcription.
   let take: (() => {parts: Float32Array[]; rate: number}) | undefined;
   let releaseMic: (() => void) | undefined;
@@ -251,6 +266,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
         return { parts: captured, rate };
       };
       send.hidden = send.disabled = !has('sim/listen');
+      hello.heard();
     } catch (error) {
       if (mine !== turn.mic) return;
       micDrop();
@@ -265,6 +281,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
     setSpeaker(on: boolean) {
       if (!on) speakerOff();
       else if (has('sim/speech')) speakerOn();
+      hello.show(on);
     },
   };
 }

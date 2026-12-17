@@ -52,6 +52,10 @@ The catalogs also include `brain/events` and `tasks/engines`.
 
 - A line is heard once: Mirror's page plays it when it can play sound, otherwise your computer does, and it is the same sound. Muting the speaker in Mirror mutes both, and `PAI_SIM_SPEAKER=silent` is silent with Mirror open too.
 
+- `pai sim --background` says so in your terminal when the relay refuses your key or does not answer.
+
+- Mirror asks you once to name your lamp and pick a skin, and the lamp says its name. The camera and microphone stay behind Live. `pai sim` keeps both in `~/.config/pai/sim-lamp.json`, and a program reads them from `sim/lamp`.
+
 ## 0.1.113rc4 · release candidate 4
 
 The bridge starts after setup by default. Discovery, setup and connection diagnostics
