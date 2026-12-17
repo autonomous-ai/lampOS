@@ -70,3 +70,10 @@ After building Mirror and setting up the test bridge, run
 `npm run test:e2e -- tests/moments`. When testing before #11335 lands,
 point `MIRROR_SIM_SRC` at its `sdk/python/src` with the morning scripts
 installed in its `sdk/scenes`.
+
+## Events for other modules
+
+- `mirror:clip` (above), dispatched by the result card.
+- `mirror:say` on `window`, while a person's line is spoken: `{ who, text, seconds }` when the
+  voice starts (`seconds` is an estimate) and `{ who, text: null }` when it ends, so the person's
+  mouth can follow the voice.

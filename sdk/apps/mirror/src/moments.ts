@@ -282,14 +282,21 @@ export function mountMoments(link: Link) {
   }
 
   // Each person speaks in their own local voice, in their line's language, while the robot hears the same words.
-  function speak(line: Say, index: number, speed: number) {
+  function speak(line: Say, who: string, index: number, speed: number) {
     if (!devices.speaker || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const voice = new SpeechSynthesisUtterance(line.text);
     const chosenVoice = voiceFor(index, window.speechSynthesis.getVoices(), line.locale ?? navigator.language);
     voice.lang = line.locale ?? chosenVoice?.lang ?? navigator.language;
     if (chosenVoice) voice.voice = chosenVoice;
     voice.rate = Math.min(2, speed);
-    voice.onend = voice.onerror = () => { if (speaking === voice) speaking = undefined; };
+    // The person's mouth (Mirror human) follows this voice: start with an estimate, end with null.
+    const mouth = (text: string | null) => window.dispatchEvent(new CustomEvent('mirror:say',
+      { detail: { who, text, seconds: text ? (line.takes ?? 1) / voice.rate : 0 } }));
+    voice.onstart = () => mouth(line.text);
+    voice.onend = voice.onerror = () => {
+      mouth(null);
+      if (speaking === voice) speaking = undefined;
+    };
     speaking = voice;
     // Queue rather than cancel: the robot's own reply may still be playing.
     window.speechSynthesis.speak(voice);
@@ -339,7 +346,7 @@ export function mountMoments(link: Link) {
       const who = person.name ?? id;
       dialogue.push({ text: line.caption ?? `${who}: ${line.text}`, kind: 'heard',
         until: performance.now() + (line.takes ?? 1) / (next.speed || 1) * 1000 + LINGER_MS });
-      if (!next.paused) speak(line, Math.max(0, people.findIndex(p => p.id === id)), next.speed);
+      if (!next.paused) speak(line, id, Math.max(0, people.findIndex(p => p.id === id)), next.speed);
     }
     if (step && next.caption && !spoke) story = momentCaption(next.caption) || story;
     if (next.moment && speed.value !== String(next.speed)) {
