@@ -102,6 +102,26 @@ test("a sole simulator, saved robot, ROBOT and explicit host in increasing prior
   (await pai.connect(sim.at)).close();
 });
 
+test("a program deployed to a lamp that has not migrated connects with a plain connect()", async (t) => {
+  // Such a lamp's bridge (build 21233) gives a program LAMP and LAMP_APP, and no ROBOT.
+  const before = { ROBOT: process.env.ROBOT, LAMP: process.env.LAMP, LAMP_APP: process.env.LAMP_APP, XDG_STATE_HOME: process.env.XDG_STATE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.ROBOT;
+  process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = join(home, "nothing-saved");  // no saved robot, no local sim to fall back on
+  process.env.LAMP = sim.at;
+  delete process.env.LAMP_APP;
+  await assert.rejects(pai.connect(), pai.RobotError);  // LAMP alone is not an address
+  process.env.LAMP_APP = "hello";
+  const robot = await pai.connect();
+  assert.equal(robot.url, `ws://${sim.at}`);
+  robot.close();
+});
+
 test("the public API exports only the robot names for connections and errors", () => {
   for (const old of ["Lamp", "theLamp", "LampError"]) assert.ok(!(old in pai));
   assert.equal(new pai.RobotError("example").name, "RobotError");

@@ -106,6 +106,7 @@ async function localRobot() {
 
 /**
  * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT, the saved robot, then a single local pai sim.
+ * A program deployed to a lamp that has not migrated is given its address as LAMP (beside LAMP_APP), read when ROBOT is unset.
  * `host` may carry its own port, as `pai sim` prints it ("127.0.0.1:53817").
  * Resolves once the bridge has said what it serves.
  */
@@ -114,7 +115,8 @@ export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus
     throw new RobotError(`pai.connect() takes the robot's address first, such as pai.connect("127.0.0.1:8765", { timeout: 5 }), not ${typeName(host)}`);
   }
   checkSeconds(timeout, "timeout", false);
-  const where = host ?? (globalThis.process?.env?.ROBOT?.trim() || await localRobot());
+  const env = globalThis.process?.env;
+  const where = host ?? (env?.ROBOT?.trim() || (env?.LAMP_APP && env.LAMP?.trim()) || await localRobot());
   if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai sim");
   const url = robotUrl(where, port);
   const robot = new Robot(url, onStatus);
