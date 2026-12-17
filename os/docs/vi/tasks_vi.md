@@ -5076,11 +5076,43 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (online: Claude Code, Hermes)." Phiên được nêu tên và máy được nêu tên vẫn
   được xét trước, như cũ. Nêu máy tính kèm một agent trên đó (`where`
   `"computer"`, `who` là agent trong `agents` của máy tính đó mà không phải
-  staff): chạy ở đó với `engine` đó, như (a). Nêu engine mặc định, hoặc
-  không nêu gì: chạy trên đèn, không có `engine`, không nêu tên agent nào.
+  staff, hoặc target staff của nó được biết là offline, #11387): chạy ở đó
+  với `engine` đó, như (a). Nêu engine mặc định, hoặc không nêu gì: chạy
+  trên đèn, không có `engine`, không nêu tên agent nào.
+  Mỗi lần chọn target cho một agent (staff, `computer_with`,
+  `default_computer` và quy tắc nêu máy tính kèm agent ở trên) đều ưu tiên
+  target không được biết là offline (`reachable`); không có target nào như
+  vậy thì mỗi chỗ quay về cách chọn cũ. Nên việc giao cho một agent được
+  nêu tên bỏ qua máy Mac cũ còn trong tài khoản khi một target hay máy tính
+  không được biết là offline có agent đó. Voice ghi mỗi lần chuyển theo
+  quy tắc này vào journal: `request N: claude to 'laptop', a computer that
+  has it (rule 3)`.
+  Hỏi tình trạng hay mở phiên được nêu tên cho agent đó (`check_agent_task`
+  có `who`, `session_target`) chỉ nhìn vào target staff của nó theo lần đọc
+  gần nhất, như mọi lần giao theo (a) hay quy tắc này: việc trên máy tính
+  mà nó đã chuyển đi, hoặc trên máy đã offline sau khi việc bắt đầu, không
+  được tìm thấy theo tên agent (hỏi không nêu ai thì vẫn liệt kê). Việc
+  giao có nêu tên một phiên thì vẫn ở target staff của agent, như cũ, dù
+  offline hay không. Staff là target đầu tiên của mỗi engine theo thứ tự
+  alias; target đầu tiên được biết là offline nhường cho target đầu tiên
+  không được biết là offline, còn khi tất cả đều offline thì giữ target
+  đầu tiên. Với Devin và Devin Cloud (cùng tên "Devin") cũng vậy. Với quy
+  tắc này "Devin" là engine `devin`, nên khi staff không có target `devin`
+  nào reachable (Devin của staff là Devin Cloud, hoặc target `devin` của
+  nó được biết là offline) thì việc có thể sang một máy tính không được
+  biết là offline có Devin trong `agents`. Khi tasks part từ chối vì không
+  còn target (#1390), việc đã chuyển sang máy tính theo (a), quy tắc này
+  hay agent mặc định trên máy tính được tìm và gửi lại đúng agent đó
+  (`engine`), không bao giờ là engine của staff trên máy đó; nếu target duy
+  nhất của agent đó là target riêng của đèn thì báo chưa cài đặt, không bao
+  giờ lấy nó. Voice cũng giữ các máy tính (trạng thái, agents, đăng xuất)
+  cùng với staff.
   Test:
   `agent_tasks::tests::a_named_agent_runs_on_the_lamp_only_as_its_default_else_on_a_computer_that_has_it`,
   `agent_tasks::tests::a_named_agent_goes_to_the_most_recent_online_computer_that_has_it`,
+  `agent_tasks::tests::the_staff_take_an_online_target_before_an_offline_one`,
+  `agent_tasks::tests::a_named_agent_whose_own_target_is_offline_goes_to_an_online_computer_with_it`,
+  `agent_tasks::tests::a_rule_3_hand_over_whose_target_is_gone_is_sent_again_as_that_agent`,
   `agent_tasks::tests::no_engine_is_declared_and_who_takes_every_agent_name_with_the_lamp`.
   Nêu một staff: `where` `computer`, `who` là họ, không có
   `engine`. Tên có cả trên đèn và trên máy tính thì chạy trên đèn, trừ khi

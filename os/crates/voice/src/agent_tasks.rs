@@ -2437,7 +2437,7 @@ fn default_computer(said: Option<&str>, agent: &str) -> Option<String> {
         None => computers
             .iter()
             .filter(has)
-            .max_by_key(|computer| (computer.online != Some(false), computer.used))
+            .max_by_key(|computer| (reachable(computer.online), computer.used))
             .map(|computer| computer.alias.clone()),
     }
 }
@@ -3126,13 +3126,14 @@ fn chosen<'a>(
 
 /// The staff in the tasks part's answer to `targets`: the first alias of
 /// each name the person calls them by (Devin and Devin Cloud are both
-/// "Devin"), in the tasks part's order, and none of an engine this voice
-/// does not know.
+/// "Devin"), in the tasks part's order, the first not known offline when
+/// the first is (#11387), and none of an engine this voice does not know.
 fn staff_from(answer: &Value) -> Option<Vec<Member>> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
-    let mut staff: Vec<Member> = Vec::new();
+    // Each member kept with whether its target is reachable ([`reachable`]).
+    let mut staff: Vec<(Member, bool)> = Vec::new();
     for target in answer.get("targets")?.as_array()? {
         let (Some(name), Some(engine)) = (target["alias"].as_str(), target["engine"].as_str())
         else {
@@ -3152,17 +3153,50 @@ fn staff_from(answer: &Value) -> Option<Vec<Member>> {
         if name == LAMP_TARGET {
             continue;
         }
+        if !alias(name) {
+            continue;
+        }
         // One member a name: Devin and Devin Cloud are both "Devin", so
-        // with both targets the first is kept and the other left out, and
-        // "Devin" names it (the reviewer's P3 3 on #2240).
-        if alias(name) && !staff.iter().any(|member| member.kind.name == kind.name) {
-            staff.push(Member {
-                alias: name.to_owned(),
-                kind,
-            });
+        // with both targets one is kept and the other left out, and
+        // "Devin" names it (the reviewer's P3 3 on #2240). The first in
+        // the tasks part's order, unless it is known offline and a later
+        // one is not (#11387): an old Mac left on the account gives way to
+        // a target of that agent not known offline.
+        let member = Member {
+            alias: name.to_owned(),
+            kind,
+        };
+        let up = reachable(online_in(target));
+        match staff
+            .iter_mut()
+            .find(|(kept, _)| kept.kind.name == kind.name)
+        {
+            None => staff.push((member, up)),
+            Some(kept) if up && !kept.1 => *kept = (member, up),
+            Some(_) => {}
         }
     }
-    Some(staff)
+    Some(staff.into_iter().map(|(member, _)| member).collect())
+}
+
+/// Whether a target may be picked for an agent now: not known offline
+/// (`status` unknown counts as reachable). Every choice among several
+/// targets for an agent ([`staff_from`], [`computer_with`],
+/// [`default_computer`], and rule 3 in [`START`]'s route) prefers one this
+/// says; with none, each falls back as before (#11387). [`missing_target`]
+/// chooses nothing: it takes the only target of an engine, or none.
+fn reachable(online: Option<bool>) -> bool {
+    online != Some(false)
+}
+
+/// A target's `status` in the tasks part's `targets` answer: online,
+/// offline, or `None` unknown.
+fn online_in(target: &Value) -> Option<bool> {
+    match target["status"].as_str() {
+        Some("online") => Some(true),
+        Some("offline") => Some(false),
+        _ => None,
+    }
 }
 
 /// Every target in the tasks part's answer to `targets`, alias and engine,
@@ -3246,6 +3280,11 @@ fn missing_target(
             && let Some(staff) = staff_from(answer)
         {
             keep_staff(staff);
+            // With the staff, the computers they were picked by (status,
+            // agents, sign-out; [`reachable_alias`], #11387).
+            if let Ok(mut known) = COMPUTERS.lock() {
+                *known = computers_in(answer);
+            }
         }
         targets_from(answer)
     }) else {
@@ -3376,11 +3415,7 @@ fn computers_in(answer: &Value) -> (Vec<Computer>, bool) {
                     .unwrap_or_default()
                     .to_owned(),
                 agents,
-                online: match target["status"].as_str() {
-                    Some("online") => Some(true),
-                    Some("offline") => Some(false),
-                    _ => None,
-                },
+                online: online_in(target),
                 used: target["used"].as_u64().unwrap_or(0),
             })
         })
@@ -3530,7 +3565,7 @@ fn remote_reachable(remote: &RemoteDefault) -> Result<(), &'static str> {
         .iter()
         .find(|computer| computer.alias == remote.computer)
         .ok_or(COMPUTER_GONE)?;
-    if computer.online == Some(false) {
+    if !reachable(computer.online) {
         return Err(COMPUTER_IS_OFFLINE);
     }
     let has = computer.engine.eq_ignore_ascii_case(&remote.agent)
@@ -3611,7 +3646,7 @@ fn computer_with(staff: &[Member], named: &str) -> Result<String, &'static str> 
     let with: Vec<&Computer> = computers.iter().filter(has).collect();
     if let Some(best) = with
         .iter()
-        .filter(|computer| computer.online != Some(false))
+        .filter(|computer| reachable(computer.online))
         .max_by_key(|computer| computer.used)
     {
         return Ok(best.alias.clone());
@@ -3627,6 +3662,18 @@ fn computer_with(staff: &[Member], named: &str) -> Result<String, &'static str> 
     } else {
         COMPUTER_IS_OFFLINE
     })
+}
+
+/// Whether the target `alias` is [`reachable`] by the computers as last
+/// read; one not among them is not known offline.
+fn reachable_alias(alias: &str) -> bool {
+    reachable(
+        computers_now()
+            .0
+            .iter()
+            .find(|computer| computer.alias == alias)
+            .and_then(|computer| computer.online),
+    )
 }
 
 /// One line for the session (the owner, 25 Nov): the person's computers
@@ -5673,11 +5720,21 @@ fn run_for_asked(
             } else if !on_the_lamp
                 && let Some(named) =
                     named_for_the_lamp(&json!({"who": call.args.get("who").cloned()}))
-                && !staff.iter().any(|member| member.kind.engine == named)
+                && !staff.iter().any(|member| {
+                    member.kind.engine == named
+                        && (session.is_some() || reachable_alias(&member.alias))
+                })
                 && let Ok(alias) = computer_with(&[], &named)
             {
                 // A computer named with an agent on it that is not its
                 // target's own (rule 3): taken there by name, as rule 2a.
+                // So is an agent whose own targets are all known offline
+                // while a computer not known offline has it (#11387); a session
+                // named stays with its own target, as before.
+                eprintln!(
+                    "lamp-voice provider: request {request}: {named} to '{alias}', \
+                     a computer that has it (rule 3)"
+                );
                 elsewhere = Some((alias, named));
             }
             // The person's default agent on a computer (#8697): a plain
@@ -5829,8 +5886,20 @@ fn run_for_asked(
                 if target == LAMP_TARGET {
                     return (json!({"error": LAMP_NOT_SET_UP}), true);
                 }
-                let engine = member.map_or("claude", |member| member.kind.engine);
+                // An agent taken to a computer that has it (rules 2a, 3, the
+                // remote default): that agent, never the engine of a staff
+                // member there.
+                let engine = elsewhere.as_ref().map_or_else(
+                    || member.map_or("claude", |member| member.kind.engine),
+                    |(_, named)| named.as_str(),
+                );
                 match missing_target(place, request, target, engine, left()) {
+                    // An agent taken to a computer (rules 2a, 3, the
+                    // remote default) is never moved to the lamp's own
+                    // target unasked (#11387, #8665 route 3's rule).
+                    Missing::Use(other) if elsewhere.is_some() && other == LAMP_TARGET => {
+                        return (not_set_up(who), true);
+                    }
                     Missing::Use(other) => {
                         let Some(again) =
                             self::guard(&status, format!("voice-{request}-prepare-{}", nonce()))
@@ -5839,7 +5908,13 @@ fn run_for_asked(
                         };
                         prepared = ask_until_sure(
                             &place.directory.join("request.sock"),
-                            &preparation(again, task, &other, session, None),
+                            &preparation(
+                                again,
+                                task,
+                                &other,
+                                session,
+                                elsewhere.as_ref().map(|(_, named)| named.as_str()),
+                            ),
                             left,
                         );
                         sent_to = other;
@@ -13872,6 +13947,170 @@ pub(crate) mod tests {
         assert_eq!(staff_from(&none), Some(vec![]));
     }
 
+    /// #11387: of one agent's targets, the first in the tasks part's order
+    /// is the member unless it is known offline and a later one is not; all
+    /// known offline, the first, as before; an online target of another
+    /// engine never stands in for it.
+    #[test]
+    fn the_staff_take_an_online_target_before_an_offline_one() {
+        let aliases = |targets: Value| -> Vec<String> {
+            staff_from(&json!({"ok":true,"targets":targets}))
+                .unwrap()
+                .into_iter()
+                .map(|member| member.alias)
+                .collect()
+        };
+        // Offline first by name, online second: the online one, in the
+        // first one's place.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude","status":"offline"},
+                {"alias":"laptop","engine":"codex","status":"online"},
+                {"alias":"office","engine":"claude","status":"online"}])),
+            ["office", "laptop"]
+        );
+        // Online first, offline later: the first, as before.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"office","engine":"claude","status":"online"},
+                {"alias":"old-mac","engine":"claude","status":"offline"}])),
+            ["office"]
+        );
+        // Not known offline (no status) is reachable: kept first.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude"},
+                {"alias":"office","engine":"claude","status":"online"}])),
+            ["old-mac"]
+        );
+        // All offline: the first, as before.
+        assert_eq!(
+            aliases(json!([
+                {"alias":"old-mac","engine":"claude","status":"offline"},
+                {"alias":"office","engine":"claude","status":"offline"}])),
+            ["old-mac"]
+        );
+        // One name, two engines: an online Devin Cloud over an offline Devin.
+        let devin = staff_from(&json!({"ok":true,"targets":[
+            {"alias":"office-devin","engine":"devin","status":"offline"},
+            {"alias":"devin","engine":"devin-cloud","status":"online"}]}))
+        .unwrap();
+        assert_eq!(devin, [member("devin", "devin-cloud")]);
+        // Online without the agent: Claude Code is still the offline Mac's.
+        let staff = staff_from(&json!({"ok":true,"targets":[
+            {"alias":"old-mac","engine":"claude","status":"offline"},
+            {"alias":"laptop","engine":"codex","status":"online"}]}))
+        .unwrap();
+        assert_eq!(
+            named(&staff, "Claude Code").map(|member| member.alias.as_str()),
+            Some("old-mac")
+        );
+    }
+
+    /// #11387, rule 3: Claude Code named while its own target is known
+    /// offline goes to an online computer that has it in its agents, with
+    /// that engine; none online has it, its own target not known offline,
+    /// or a session named: to its own target, as before.
+    #[test]
+    fn a_named_agent_whose_own_target_is_offline_goes_to_an_online_computer_with_it() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let staff = [member("old-mac", "claude"), member("laptop", "codex")];
+        let computer = |alias: &str, engine: &str, agents: &[&str], online| Computer {
+            alias: alias.to_owned(),
+            engine: engine.to_owned(),
+            agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
+            online,
+            used: 0,
+        };
+        let ask = json!({"task":"Write hello.txt","who":"Claude Code","where":"computer"});
+        let (both, codex) = (&["codex", "claude"][..], &["codex"][..]);
+        // The old Mac's status, the laptop's agents and status, and where
+        // the work goes, with what engine.
+        for (tag, old_mac, laptop_agents, laptop, target, engine) in [
+            // Offline, an online laptop has it: there, as Claude Code.
+            (
+                "offline-11387",
+                Some(false),
+                both,
+                Some(true),
+                "laptop",
+                json!("claude"),
+            ),
+            // No online computer has it: its own target, as before.
+            (
+                "none-11387",
+                Some(false),
+                codex,
+                Some(true),
+                "old-mac",
+                Value::Null,
+            ),
+            (
+                "both-off-11387",
+                Some(false),
+                both,
+                Some(false),
+                "old-mac",
+                Value::Null,
+            ),
+            // Not known offline: its own target, as before.
+            (
+                "unknown-11387",
+                None,
+                both,
+                Some(true),
+                "old-mac",
+                Value::Null,
+            ),
+        ] {
+            COMPUTERS_HERE.with(|here| {
+                *here.borrow_mut() = (
+                    vec![
+                        computer("old-mac", "claude", &["claude"], old_mac),
+                        computer("laptop", "codex", laptop_agents, laptop),
+                    ],
+                    false,
+                );
+            });
+            let (sent, _) = handed_over(tag, true, Some(&staff), ask.clone());
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+            assert_eq!(
+                (&sent[1]["target"], &sent[1]["engine"]),
+                (&json!(target), &engine),
+                "{tag}: {sent:?}"
+            );
+        }
+        // A session named stays with its own target, offline or not.
+        COMPUTERS_HERE.with(|here| {
+            *here.borrow_mut() = (
+                vec![
+                    computer("old-mac", "claude", &["claude"], Some(false)),
+                    computer("laptop", "codex", both, Some(true)),
+                ],
+                false,
+            );
+        });
+        let mut in_session = ask.clone();
+        in_session["session"] = json!("docs");
+        let (sent, _) = handed_over_with(
+            "session-11387",
+            |place| {
+                place.who = true;
+                place.reply_named = true;
+            },
+            Some(&staff),
+            in_session,
+        );
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+        assert_eq!(
+            (&sent[1]["target"], &sent[1]["engine"], &sent[1]["session"]),
+            (&json!("old-mac"), &Value::Null, &json!("docs")),
+            "{sent:?}"
+        );
+    }
+
     #[test]
     fn the_staff_are_the_first_target_of_each_engine_the_voice_knows() {
         let answer = json!({"ok":true,"store_id":"s1","targets":[
@@ -17727,6 +17966,96 @@ pub(crate) mod tests {
         let with_one = start(&paired, &staff, true);
         assert!(!with_one.contains(NONE_PAIRED), "{with_one}");
         assert!(!start(&paired, &staff, false).contains(NONE_PAIRED));
+    }
+
+    /// #11387 with #1390: work taken by rule 3 to a computer that has the
+    /// agent, whose target is then gone, is prepared again on the only
+    /// target of that agent's own engine, sent as that agent, never as the
+    /// engine of the staff member on that computer; the lamp's own target
+    /// as that only one is never taken: said not set up.
+    #[test]
+    fn a_rule_3_hand_over_whose_target_is_gone_is_sent_again_as_that_agent() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _staff = STAFF_HELD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let staff = [member("old-mac", "claude"), member("laptop", "codex")];
+        let call = ToolCall {
+            id: "c".into(),
+            name: START.into(),
+            args: json!({"task":"Write hello.txt","who":"Claude Code","where":"computer"}),
+        };
+        let laptop = (json!("laptop"), json!("claude"));
+        for (tag, only, prepared_again) in [
+            (
+                "desk",
+                "desk",
+                vec![laptop.clone(), (json!("desk"), json!("claude"))],
+            ),
+            ("lamp", LAMP_TARGET, vec![laptop.clone()]),
+        ] {
+            let directory =
+                std::env::temp_dir().join(format!("agent-gone-11387-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            let seen = tasks_part(
+                &directory,
+                vec![
+                    ("request.sock", status.clone()),
+                    ("request.sock", json!({"ok":false,"error":"target"})),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"targets":[
+                            {"alias":only,"engine":"claude"},
+                            {"alias":"old-mac","engine":"codex"}]}),
+                    ),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1}),
+                    ),
+                ],
+            );
+            let mut at = place(&directory, false);
+            at.who = true;
+            COMPUTERS_HERE.with(|here| {
+                *here.borrow_mut() = (
+                    vec![
+                        Computer {
+                            alias: "old-mac".to_owned(),
+                            engine: "claude".to_owned(),
+                            agents: vec!["claude".to_owned()],
+                            online: Some(false),
+                            used: 0,
+                        },
+                        Computer {
+                            alias: "laptop".to_owned(),
+                            engine: "codex".to_owned(),
+                            agents: vec!["codex".to_owned(), "claude".to_owned()],
+                            online: Some(true),
+                            used: 0,
+                        },
+                    ],
+                    false,
+                );
+            });
+            let told = run_for(&at, &staff, &call, 9, true, PEER_WAIT).0;
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+            let prepared: Vec<(Value, Value)> = seen
+                .try_iter()
+                .filter(|line| line["op"] == "prepare")
+                .map(|line| (line["target"].clone(), line["engine"].clone()))
+                .collect();
+            assert_eq!(prepared, prepared_again, "{tag}: {told}");
+            if only == LAMP_TARGET {
+                assert_eq!(told, not_set_up(CLAUDE_CODE), "{tag}");
+            }
+            forget_staff();
+            std::fs::remove_dir_all(directory).unwrap();
+        }
     }
 
     /// #5978, the Reviewer-lead's P3 on #6094: declared with the lamp's
