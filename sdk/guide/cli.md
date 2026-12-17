@@ -49,7 +49,7 @@ pai hello lamp-1a2b
 With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
 Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
-`start.sh` beside this page installs the kit and runs it, one command from nothing.
+The [installer](../start.sh) runs only `pai robots --json` after installation. It lists names and suggests commands. You choose whether to connect or start a simulator.
 
 ## `find` · Find your robot
 
