@@ -390,7 +390,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   const player = () => [...document.querySelectorAll<HTMLElement>('#moments button')]
     .some(button => button.offsetParent !== null && button.textContent?.includes('🎬'));
   function showToast() {
-    if (!offered || !pending || panel.open || player()) return;
+    // An Undo offer holds the place: the run's offer waits, still pending, until it ends.
+    if (!offered || !pending || panel.open || player() || undoable) return;
     const { met, total } = offered.run;
     $<HTMLElement>('span', toast).textContent = !total ? '' : met === total ? `Nice, ${met} of ${total}.` : `${met} of ${total}.`;
     toast.hidden = false;
