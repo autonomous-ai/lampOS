@@ -5467,7 +5467,10 @@ behind, and a move carries them unchanged. Any other store still refuses a
 socket.
 
 Under the writer lock, the move plan records absolute links confined to the
-old Hermes folder. Before moving it, replace those links with relative links.
+old Hermes folder, and to each old engine folder that has such links (the
+journal's `engine_links`, written only when one does). An absolute link to
+any other place still blocks the move. Before moving a folder, replace those
+links with relative links.
 On return, restore the original spelling only for surviving, unchanged links
 after moving the folder back. A retry checks any staged link before using it.
 Compare the returned tree and people against the live inventory taken under

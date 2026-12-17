@@ -14,17 +14,32 @@ pub(super) struct Plan {
     absent: BTreeSet<String>,
     parents: BTreeMap<String, Identity>,
     links: move_links::Links,
+    // Engine stores' own absolute links, by original store. Written only
+    // when a store has some, so other journals keep their exact form.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    engine_links: BTreeMap<String, move_links::Links>,
     // Keep the original spelling of DynamicUser aliases, not another tree.
     aliases: BTreeMap<String, String>,
 }
 
 impl Plan {
+    // The journaled link rewrites for one store: always Hermes's own,
+    // otherwise only an engine store that had absolute links of its own.
+    fn links_for(&self, old: &str) -> Option<&move_links::Links> {
+        if old == HERMES {
+            Some(&self.links)
+        } else {
+            self.engine_links.get(old)
+        }
+    }
+
     pub(super) fn valid(&self, j: &Journal) -> bool {
         if j.retired() {
             return self.absent.is_empty()
                 && self.parents.is_empty()
                 && self.aliases.is_empty()
                 && self.links == move_links::Links::default()
+                && self.engine_links.is_empty()
                 && j.accounts.is_none()
                 && j.legacy_parents.is_empty();
         }
@@ -68,6 +83,11 @@ impl Plan {
                 old.starts_with("var/lib/private/lampapp-")
                     && j.items.iter().any(|i| i.old == *old)
                     && alias_ok(old, target)
+            })
+            && self.engine_links.iter().all(|(old, links)| {
+                matches!(copy::store(old), copy::Store::Engine)
+                    && j.items.iter().any(|i| i.old == *old)
+                    && *links != move_links::Links::default()
             })
     }
 }
@@ -315,10 +335,22 @@ fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
         }
         if old == HERMES {
             next.links = if returning {
-                prev.links.current(&path)?
+                prev.links.current(&path, &old)?
             } else {
-                move_links::Links::plan(&path)?
+                move_links::Links::plan(&path, &old)?
             };
+        } else if matches!(copy::store(&old), copy::Store::Engine) {
+            let links = if returning {
+                prev.engine_links
+                    .get(&old)
+                    .map(|links| links.current(&path, &old))
+                    .transpose()?
+            } else {
+                Some(move_links::Links::plan(&path, &old)?)
+            };
+            if let Some(links) = links.filter(|l| *l != move_links::Links::default()) {
+                next.engine_links.insert(old.clone(), links);
+            }
         }
         if let Some(text) = alias(root, &old)? {
             if returning {
@@ -395,8 +427,8 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
         }
         let new = location(root, p, item)?;
         // A cut during a link edit may have left a journaled temporary
-        // sibling. Hermes validates and resolves that sibling in apply().
-        if new || item.old != HERMES {
+        // sibling. The store's link rewrite resolves that sibling in apply().
+        if new || p.links_for(&item.old).is_none() {
             sealed(&root.join(if new { &item.new } else { &item.old }), j, item)?;
         }
     }
@@ -426,13 +458,14 @@ fn drive_one(
     } else {
         (&new_path, &old_path)
     };
-    if !new && i.old == HERMES {
-        p.links.apply(&old_path, forward, cut)?;
+    let links = p.links_for(&i.old);
+    if !new && let Some(links) = links {
+        links.apply(&old_path, &i.old, forward, cut)?;
     }
     if new != forward {
         sealed(src, j, i)?;
-        if i.old == HERMES {
-            p.links.verify(src, true)?;
+        if let Some(links) = links {
+            links.verify(src, &i.old, true)?;
         }
         cut("before-rename")?;
         publish_with(src, dst, cut)?;
@@ -442,11 +475,11 @@ fn drive_one(
             .and_then(|()| records::sync_parent(src))
             .map_err(|_| BAD)?;
     }
-    if i.old == HERMES {
+    if let Some(links) = links {
         if !forward && new {
-            p.links.apply(dst, false, cut)?;
+            links.apply(dst, &i.old, false, cut)?;
         }
-        p.links.verify(dst, forward)?;
+        links.verify(dst, &i.old, forward)?;
     }
     reconcile_alias(root, &i.new, None)?;
     reconcile_alias(
@@ -469,9 +502,9 @@ pub(super) fn verify(root: &Path, j: &Journal, forward: bool) -> Result<(), Stri
             return Err(BAD.into());
         }
         let path = root.join(if forward { &i.new } else { &i.old });
-        if i.old == HERMES {
+        if let Some(links) = p.links_for(&i.old) {
             sealed(&path, j, i)?;
-            p.links.verify(&path, forward)?;
+            links.verify(&path, &i.old, forward)?;
         }
     }
     let live = private_stores::Plan::read(root, forward, &j.secret)?;
@@ -833,6 +866,37 @@ mod tests {
         );
         assert!(base.join("lampapp-demo").is_dir());
         assert!(!base.join("paiapp-demo").is_symlink());
+    }
+
+    /// lamp-dbda's tasks home holds one absolute link into itself and
+    /// sockets its runtime left (#9961). Both cross the switch and return,
+    /// and the link comes back spelled as it was.
+    #[test]
+    fn an_engine_stores_own_absolute_link_and_socket_survive_the_round_trip() {
+        use std::os::unix::{fs::symlink, net::UnixListener};
+        let spelled = "/var/lib/lampos-tasks/h/lamp/.local/share/harness/cli";
+        let (_tmp, root) = image();
+        let base = root.join(BASE);
+        let home = base.join("lampos-tasks/h/lamp");
+        fs::create_dir_all(home.join(".local/share/harness/cli")).unwrap();
+        fs::create_dir_all(home.join(".harness")).unwrap();
+        symlink(spelled, home.join(".harness/cli")).unwrap();
+        let _socket = UnixListener::bind(base.join("lampos-tasks/d.sock")).unwrap();
+        prepare(&root, 17, 0).unwrap();
+        let moved = base.join("pai-tasks/h/lamp/.harness/cli");
+        assert_eq!(
+            fs::read_link(&moved).unwrap(),
+            Path::new("../../../h/lamp/.local/share/harness/cli")
+        );
+        assert!(moved.is_dir());
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        assert_eq!(
+            fs::read_link(home.join(".harness/cli")).unwrap(),
+            Path::new(spelled)
+        );
     }
 
     #[test]

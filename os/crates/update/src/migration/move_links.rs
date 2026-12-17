@@ -1,4 +1,5 @@
-//! Hermes is the one store where stock absolute links may need rewriting.
+//! Hermes and the engine stores may hold stock absolute links naming their
+//! own original root, which need rewriting around a move.
 //! The transaction holds the writer fence and pins the root and normalized
 //! tree seal. Conversion runs at the old name, on either side of the move.
 use super::copy::{self, Store};
@@ -13,9 +14,17 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-const BAD: &str = "cannot verify a Hermes link conversion";
-const OLD: &str = "var/lib/lampos-hermes";
-const NEW: &str = "var/lib/pai-hermes";
+const BAD: &str = "cannot verify a store link conversion";
+
+// The store's original and renamed roots, relative to the filesystem root.
+// Only a store whose policy rewrites its own absolute links qualifies.
+fn names(store: &str) -> Result<(&str, String), String> {
+    if !matches!(copy::store(store), Store::Hermes | Store::Engine) {
+        return Err(BAD.into());
+    }
+    let new = crate::private_stores::renamed_path(store).ok_or(BAD)?;
+    Ok((store, new))
+}
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -47,14 +56,14 @@ fn text(dir: &File, name: &OsStr) -> io::Result<Vec<u8>> {
 }
 
 impl Entry {
-    fn path(&self) -> Result<&Path, String> {
+    fn path(&self, store: &str) -> Result<&Path, String> {
         let path = Path::new(OsStr::from_bytes(&self.path));
         if self.path.is_empty() || !path.components().all(|p| matches!(p, Component::Normal(_))) {
             return Err(BAD.into());
         }
         let original = Path::new(OsStr::from_bytes(&self.original));
         let suffix = original
-            .strip_prefix("/var/lib/lampos-hermes")
+            .strip_prefix(Path::new("/").join(store))
             .map_err(|_| BAD)?;
         let mut rel = PathBuf::new();
         for _ in path.parent().ok_or(BAD)?.components() {
@@ -82,10 +91,11 @@ impl Entry {
     fn edit(
         &self,
         root: &Path,
+        store: &str,
         forward: bool,
         cut: &mut impl FnMut(&str) -> Result<(), String>,
     ) -> Result<(), String> {
-        let path = root.join(self.path()?);
+        let path = root.join(self.path(store)?);
         let (dir, name) = copy::location(&path).map_err(|_| BAD)?;
         let tmp = self.temp();
         let tmp = OsStr::new(&tmp);
@@ -146,12 +156,13 @@ impl Entry {
 }
 
 impl Links {
-    pub fn plan(old: &Path) -> Result<Self, String> {
-        if !old.ends_with(OLD) {
+    pub fn plan(old: &Path, store: &str) -> Result<Self, String> {
+        let (name, _) = names(store)?;
+        if !old.ends_with(name) {
             return Err(BAD.into());
         }
         let mut entries = Vec::new();
-        for (path, relative) in Store::Hermes.link_targets(old).map_err(|_| BAD)? {
+        for (path, relative) in copy::store(store).link_targets(old).map_err(|_| BAD)? {
             let full = old.join(&path);
             let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
             let original = text(&dir, name).map_err(|_| BAD)?;
@@ -164,55 +175,57 @@ impl Links {
             }
         }
         let out = Self { entries };
-        out.verify(old, false)?;
+        out.verify(old, store, false)?;
         Ok(out)
     }
 
     /// Forget vanished links and leave new or edited relative links alone.
-    pub fn current(&self, new: &Path) -> Result<Self, String> {
-        if !new.ends_with(NEW) {
+    pub fn current(&self, new: &Path, store: &str) -> Result<Self, String> {
+        if !new.ends_with(names(store)?.1) {
             return Err(BAD.into());
         }
-        let live = Store::Hermes.link_targets(new).map_err(|_| BAD)?;
+        let live = copy::store(store).link_targets(new).map_err(|_| BAD)?;
         let mut entries = Vec::new();
         for entry in &self.entries {
             if live
-                .get(entry.path()?)
+                .get(entry.path(store)?)
                 .is_some_and(|p| bytes(p) == entry.relative)
             {
                 entries.push(entry.clone());
             }
         }
         let out = Self { entries };
-        out.verify(new, true)?;
+        out.verify(new, store, true)?;
         Ok(out)
     }
 
     pub fn apply(
         &self,
         old: &Path,
+        store: &str,
         forward: bool,
         cut: &mut impl FnMut(&str) -> Result<(), String>,
     ) -> Result<(), String> {
-        if !old.ends_with(OLD) {
+        if !old.ends_with(names(store)?.0) {
             return Err(BAD.into());
         }
         // Includes a possible pending sibling from a cut. Check the entire
         // graph for escaping links before changing even the first entry.
-        Store::Hermes.capacity(old)?;
+        copy::store(store).capacity(old)?;
         for e in &self.entries {
-            e.edit(old, forward, cut)?;
+            e.edit(old, store, forward, cut)?;
         }
-        self.verify(old, forward)
+        self.verify(old, store, forward)
     }
 
-    pub fn verify(&self, root: &Path, forward: bool) -> Result<(), String> {
-        if !(root.ends_with(OLD) || forward && root.ends_with(NEW)) {
+    pub fn verify(&self, root: &Path, store: &str, forward: bool) -> Result<(), String> {
+        let (old, new) = names(store)?;
+        if !(root.ends_with(old) || forward && root.ends_with(&new)) {
             return Err(BAD.into());
         }
-        let all = Store::Hermes.link_targets(root).map_err(|_| BAD)?;
+        let all = copy::store(store).link_targets(root).map_err(|_| BAD)?;
         for e in &self.entries {
-            let path = e.path()?;
+            let path = e.path(store)?;
             let full = root.join(path);
             let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
             if !all.contains_key(path)
@@ -225,7 +238,7 @@ impl Links {
                 return Err(BAD.into());
             }
         }
-        if forward && root.ends_with(OLD) {
+        if forward && root.ends_with(old) {
             for path in all.keys() {
                 let full = root.join(path);
                 let (dir, name) = copy::location(&full).map_err(|_| BAD)?;
@@ -403,58 +416,72 @@ mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
 
+    const OLD: &str = "var/lib/lampos-hermes";
+    // The engine store lamp-dbda showed one such link in (#9961).
+    const TASKS: &str = "var/lib/lampos-tasks";
+
     fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        fixture_in(OLD)
+    }
+
+    fn fixture_in(store: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
-        let old = root.join(OLD);
+        let old = root.join(store);
         fs::create_dir_all(old.join("bin")).unwrap();
         fs::write(old.join("pkg"), b"one").unwrap();
-        symlink("/var/lib/lampos-hermes/pkg", old.join("bin/tool")).unwrap();
+        symlink(format!("/{store}/pkg"), old.join("bin/tool")).unwrap();
         symlink("bin/tool", old.join("alias")).unwrap();
-        (temp, old, root.join(NEW))
+        let new = root.join(names(store).unwrap().1);
+        (temp, old, new)
     }
     #[test]
     fn each_link_cut_replays_in_either_direction_and_preserves_the_seal() {
-        for point in [
-            "link-created",
-            "link-before-rename",
-            "link-after-rename",
-            "link-synced",
-        ] {
-            for forward in [true, false] {
-                for resume in [true, false] {
-                    let (_tmp, old, new) = fixture();
-                    let seal = Store::Hermes.receipt(&old, &[1; 32]).unwrap();
-                    let links = Links::plan(&old).unwrap();
-                    let saved = serde_json::to_vec(&links).unwrap();
-                    if !forward {
-                        links.apply(&old, true, &mut |_| Ok(())).unwrap();
-                    }
-                    assert_eq!(
-                        links
-                            .apply(&old, forward, &mut |p| if p == point {
-                                Err("cut".into())
-                            } else {
-                                Ok(())
-                            })
-                            .unwrap_err(),
-                        "cut"
-                    );
-                    let recovered: Links = serde_json::from_slice(&saved).unwrap();
-                    for _ in 0..2 {
-                        recovered.apply(&old, resume, &mut |_| Ok(())).unwrap();
-                    }
-                    assert_eq!(Store::Hermes.receipt(&old, &[1; 32]).unwrap(), seal);
-                    if resume {
-                        fs::rename(&old, &new).unwrap();
-                        recovered.verify(&new, true).unwrap();
-                        assert_eq!(Store::Hermes.receipt(&new, &[1; 32]).unwrap(), seal);
-                        assert_eq!(fs::read(new.join("alias")).unwrap(), b"one");
-                    } else {
+        for store in [OLD, TASKS] {
+            for point in [
+                "link-created",
+                "link-before-rename",
+                "link-after-rename",
+                "link-synced",
+            ] {
+                for forward in [true, false] {
+                    for resume in [true, false] {
+                        let (_tmp, old, new) = fixture_in(store);
+                        let policy = copy::store(store);
+                        let seal = policy.receipt(&old, &[1; 32]).unwrap();
+                        let links = Links::plan(&old, store).unwrap();
+                        let saved = serde_json::to_vec(&links).unwrap();
+                        if !forward {
+                            links.apply(&old, store, true, &mut |_| Ok(())).unwrap();
+                        }
                         assert_eq!(
-                            fs::read_link(old.join("bin/tool")).unwrap(),
-                            Path::new("/var/lib/lampos-hermes/pkg")
+                            links
+                                .apply(&old, store, forward, &mut |p| if p == point {
+                                    Err("cut".into())
+                                } else {
+                                    Ok(())
+                                })
+                                .unwrap_err(),
+                            "cut"
                         );
+                        let recovered: Links = serde_json::from_slice(&saved).unwrap();
+                        for _ in 0..2 {
+                            recovered
+                                .apply(&old, store, resume, &mut |_| Ok(()))
+                                .unwrap();
+                        }
+                        assert_eq!(policy.receipt(&old, &[1; 32]).unwrap(), seal);
+                        if resume {
+                            fs::rename(&old, &new).unwrap();
+                            recovered.verify(&new, store, true).unwrap();
+                            assert_eq!(policy.receipt(&new, &[1; 32]).unwrap(), seal);
+                            assert_eq!(fs::read(new.join("alias")).unwrap(), b"one");
+                        } else {
+                            assert_eq!(
+                                fs::read_link(old.join("bin/tool")).unwrap(),
+                                Path::new("/").join(store).join("pkg")
+                            );
+                        }
                     }
                 }
             }
@@ -465,18 +492,18 @@ mod tests {
         let (_tmp, old, new) = fixture();
         symlink("/var/lib/lampos-hermes/pkg", old.join("deleted")).unwrap();
         symlink("/var/lib/lampos-hermes/pkg", old.join("untouched")).unwrap();
-        let links = Links::plan(&old).unwrap();
-        links.apply(&old, true, &mut |_| Ok(())).unwrap();
+        let links = Links::plan(&old, OLD).unwrap();
+        links.apply(&old, OLD, true, &mut |_| Ok(())).unwrap();
         fs::rename(&old, &new).unwrap();
         fs::remove_file(new.join("deleted")).unwrap();
         fs::remove_file(new.join("bin/tool")).unwrap();
         fs::write(new.join("extra"), b"two").unwrap();
         symlink("../extra", new.join("bin/tool")).unwrap();
-        let back = links.current(&new).unwrap();
+        let back = links.current(&new, OLD).unwrap();
         assert_eq!(back.entries.len(), 1);
         let seal = Store::Hermes.receipt(&new, &[9; 32]).unwrap();
         fs::rename(&new, &old).unwrap();
-        back.apply(&old, false, &mut |_| Ok(())).unwrap();
+        back.apply(&old, OLD, false, &mut |_| Ok(())).unwrap();
         assert!(old.join("deleted").symlink_metadata().is_err());
         assert_eq!(fs::read(old.join("alias")).unwrap(), b"two");
         assert_eq!(Store::Hermes.receipt(&old, &[9; 32]).unwrap(), seal);
@@ -484,18 +511,35 @@ mod tests {
     #[test]
     fn no_escape_or_replacement_of_an_unrelated_sibling() {
         let (_tmp, old, _) = fixture();
-        let links = Links::plan(&old).unwrap();
+        let links = Links::plan(&old, OLD).unwrap();
         let slot = old.join("bin").join(links.entries[0].temp());
         fs::write(&slot, b"other").unwrap();
-        assert!(links.apply(&old, true, &mut |_| Ok(())).is_err());
+        assert!(links.apply(&old, OLD, true, &mut |_| Ok(())).is_err());
         assert_eq!(fs::read(&slot).unwrap(), b"other");
         fs::remove_file(&slot).unwrap();
         symlink("/elsewhere", old.join("bad")).unwrap();
-        assert!(Links::plan(&old).is_err());
+        assert!(Links::plan(&old, OLD).is_err());
         fs::remove_file(old.join("bad")).unwrap();
         fs::rename(old.join("bin"), old.join("moved")).unwrap();
         symlink("moved", old.join("bin")).unwrap();
-        assert!(links.apply(&old, true, &mut |_| Ok(())).is_err());
+        assert!(links.apply(&old, OLD, true, &mut |_| Ok(())).is_err());
+    }
+    #[test]
+    fn an_engine_store_rewrites_only_its_own_root() {
+        let (_tmp, old, _) = fixture_in(TASKS);
+        assert_eq!(Links::plan(&old, TASKS).unwrap().entries.len(), 1);
+        for other in [
+            "/var/lib/lampos-hermes/pkg",
+            "/var/lib/lampos-tasks-x/pkg",
+            "/etc/passwd",
+        ] {
+            symlink(other, old.join("other")).unwrap();
+            assert!(Links::plan(&old, TASKS).is_err(), "{other}");
+            fs::remove_file(old.join("other")).unwrap();
+        }
+        // The store list's ordinary stores never rewrite a link.
+        assert!(names("var/lib/lampos-memory").is_err());
+        assert!(Links::plan(&old, "var/lib/lampos-memory").is_err());
     }
     #[test]
     fn guard_matches_released_snapshot_cases_without_repair() {
