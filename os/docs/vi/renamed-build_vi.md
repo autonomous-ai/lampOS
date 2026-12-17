@@ -88,7 +88,11 @@ thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại h
 Với danh sách 62 cặp, nhật ký của ảnh cài đặt giữ nguyên vị trí. Ở mỗi
 bản gốc, thử cả `full` và `inodes` tại 32 mốc còn thao tác tiếp theo và
 mốc hoàn tác dở dang. Trước khi tiếp tục, phải thấy ENOSPC và ghi số
-khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 132 lượt
+khối cùng inode còn trống để chứng minh chỉ một loại đã hết.
+Khi tài nguyên vẫn cạn, lấy trạng thái đích của lượt thông thường và kiểm
+tra việc ghi biên nhận cách ly của lượt cách ly. Chỉ báo cho máy chủ sau
+khi giải phóng phần cấp phát tạm và đồng bộ thư mục biên nhận. Nếu dọn
+dẹp hoặc đồng bộ thất bại, không phát sự kiện hoàn tất gây lỗi. Cả 132 lượt
 đều phải khôi phục, đối chiếu ngoại tuyến và thử lại trên chính đĩa đó.
 Lần đọc trạng thái đích cuối phải ghi rõ pending=false.
 Bốn lượt cách ly khi hết dung lượng được tính riêng. Dùng đĩa bỏ đi còn

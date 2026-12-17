@@ -92,6 +92,10 @@ For the 62-pair catalog only, the image journal stays in place. For each
 baseline run both `full` and `inodes` at all 32 nonterminal boundaries and
 the incomplete-undo row. The guest must observe ENOSPC with the other
 resource still available before resuming the updater. Record both counts.
+Sample the ordinary target state and check held receipt publication while
+pressure is active. Signal the host only after removing the temporary
+allocation and syncing the records directory. A cleanup or sync failure
+must not produce a completed injection event.
 Require recovery, offline comparison and retry on the audited disk for
 each of these 132 cases.
 The final target sample must explicitly report pending=false. Keep the four held recovery cases separate.

@@ -279,6 +279,14 @@ def check_locations(root, data, route):
             require(not os.path.lexists(root / "var/lib" / Path(other).name), "stale app alias")
 
 
+def sync_records():
+    directory = os.open(entry.RECORDS, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 def stop_at(proc, fd, steps, identity, back, route=None):
     remaining = list(steps)
     waits_for_quiet = not back and "parking" in remaining
@@ -300,11 +308,7 @@ def stop_at(proc, fd, steps, identity, back, route=None):
         require(len(names) == 1, "coalesced journal boundaries")
         # The atomic rename event precedes the directory sync. Complete that
         # sync with the writer stopped and reject a subsequent publication.
-        directory = os.open(entry.RECORDS, os.O_DIRECTORY | os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        sync_records()
         name = names[0]
         data = entry.read(entry.RECORDS / name)
         actual = classify(name, data, *identity, back)
@@ -455,17 +459,18 @@ def attempt(case, pin, nonce):
                 if watch:
                     fields["outcome_order"] = changes(outcome_fd, outcomes=True)
             verify()
-            if route != "incomplete":
-                event("injected", status=status, product=product(), **fields)
-                return
-            active = entry.read(entry.RECORDS / ACTIVE)
-            require(entry.sha(active["release"].encode()) == pin and active["old"]["installed"] == prior
-                    and active["phase"] == "Switch", "foreign pending job")
-            require(classify(DATA, entry.read(entry.RECORDS / DATA), *identity, True) == "retired",
-                    "reversal unfinished")
-            fields["outcome_blocked"] = True
+            if route == "incomplete":
+                active = entry.read(entry.RECORDS / ACTIVE)
+                require(entry.sha(active["release"].encode()) == pin and active["old"]["installed"] == prior
+                        and active["phase"] == "Switch", "foreign pending job")
+                require(classify(DATA, entry.read(entry.RECORDS / DATA), *identity, True) == "retired",
+                        "reversal unfinished")
+                fields["outcome_blocked"] = True
             sample = product()
-        # Drop transient blockers before telling the host it can power off.
+        # Keep the pre-cleanup sample, but never signal the host while
+        # temporary inode files can still survive a power cut.
+        if fault in ("full", "inodes"):
+            sync_records()
         event("injected", status=status, product=sample, **fields)
 
 

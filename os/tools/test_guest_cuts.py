@@ -368,6 +368,99 @@ class Cuts(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(result["product"]["pending"])
 
+    def test_pressure_sample_precedes_cleanup_but_host_signal_follows_sync(self):
+        from contextlib import contextmanager, nullcontext
+        from unittest.mock import Mock
+
+        for fault in ("full", "inodes"):
+            for fail in ("", "cleanup", "sync"):
+                events = []
+                case = f"21233-forward-switch-released-{fault}"
+
+                @contextmanager
+                def guard(*args):
+                    yield lambda: events.append("verified")
+                    events.append("cleanup")
+                    if fail == "cleanup":
+                        raise OSError("cleanup")
+
+                def sync(fd):
+                    events.append("sync")
+                    if fail == "sync":
+                        raise OSError("sync")
+
+                def sample():
+                    events.append("sample")
+                    return {"pending": True}
+
+                def publish(name, **fields):
+                    events.append(name)
+                    if name == "injected":
+                        self.assertTrue(fields["product"]["pending"])
+                        self.assertEqual(fields["pressure"]["enospc"], fault)
+
+                proc = Mock()
+                proc.wait.return_value = 1
+                with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                        patch.object(c.entry, "MARKER", Path(tmp) / "marker"), \
+                        patch.object(c.entry, "inputs", return_value=(NEW, "lamp-f3a7")), \
+                        patch.object(c.entry, "check_scope"), patch.object(c.subprocess, "run"), \
+                        patch.object(c, "child", return_value=nullcontext((proc, 1))), \
+                        patch.object(c, "stop_at"), patch.object(c, "changes", return_value=[]), \
+                        patch.object(c, "pressure", return_value={"enospc": fault}), \
+                        patch.object(c, "product", sample), patch.object(c, "event", publish), \
+                        patch.object(faults, "inject", guard), patch.object(c.os, "fsync", sync):
+                    (Path(tmp) / "pai-cut-case").write_text(f"{case} {NONCE} {PIN}")
+                    (Path(tmp) / c.STATE).write_text(json.dumps({"installed": OLD}))
+                    with self.assertRaisesRegex(OSError, fail) if fail else nullcontext():
+                        c.attempt(case, PIN, NONCE)
+                expected = ["boundary", "verified", "sample", "cleanup", "sync", "injected"]
+                self.assertEqual(events, expected[:expected.index(fail) + 1] if fail else expected)
+
+    def test_held_event_waits_for_cleanup_even_without_a_receipt(self):
+        from contextlib import ExitStack, contextmanager, nullcontext
+        from unittest.mock import MagicMock, Mock
+
+        for published in (True, False):
+            events = []
+
+            @contextmanager
+            def pressure():
+                yield None
+                events.append("cleanup")
+
+            def receipt(pin, prior):
+                events.append("receipt")
+                return published
+
+            def event(name, **fields):
+                events.append(name)
+                if name == "held":
+                    self.assertIs(fields["receipt_under_pressure"], published)
+
+            proc = Mock()
+            proc.wait.return_value = 1
+            reserve = MagicMock()
+            (reserve / "blocks").stat.return_value.st_blocks = 48 * 2048
+            with ExitStack() as stack:
+                for module, name, value in [
+                    (held, "RESERVE", reserve), (held, "receipt_written", receipt),
+                    (held, "fixture", Mock()), (held, "present", Mock(return_value=False)),
+                    (held, "add_reminder", Mock()), (held, "reminder_proof", Mock()),
+                    (held, "observe", Mock(return_value={})), (held, "evidence", Mock(return_value={})),
+                    (held, "fenced", Mock()), (held, "snapshot", Mock(return_value={})),
+                    (c, "changes", Mock(return_value=[])), (c, "stop_at", Mock()),
+                    (c, "product", Mock(return_value={})), (c, "event", event),
+                    (c, "sync_records", lambda: events.append("sync")),
+                    (c, "child", Mock(return_value=nullcontext((proc, 1)))),
+                    (c.entry, "committed", Mock(return_value=OLD)), (faults, "inodes", pressure),
+                    (subprocess, "run", Mock()), (c.os.path, "lexists", Mock(return_value=False)),
+                    (c.os, "statvfs", Mock(return_value=Mock(f_ffree=0, f_bavail=1))),
+                ]:
+                    stack.enter_context(patch.object(module, name, value))
+                held.attempt([], (PIN, OLD, NEW), NEW, dict(nonce=NONCE), "inodes")
+            self.assertEqual(events, ["boundary", "receipt", "cleanup", "sync", "held"])
+
     def test_incomplete_pressure_blocks_only_terminal_publication(self):
         from contextlib import nullcontext
         with tempfile.TemporaryDirectory() as tmp:

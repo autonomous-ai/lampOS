@@ -350,11 +350,14 @@ def attempt(command, identity, manifest, fields, fault):
             if verify:
                 verify()
             if exhaust:
-                if not receipt_written(pin, prior):
-                    cuts.event("held", **fields, status=status, enospc=fault,
-                               receipt_under_pressure=False, product=cuts.product())
-                    return
-                extra = dict(enospc=fault, receipt_under_pressure=True)
+                extra = dict(enospc=fault, receipt_under_pressure=receipt_written(pin, prior))
+                if not extra["receipt_under_pressure"]:
+                    extra["product"] = cuts.product()
+        if exhaust:
+            cuts.sync_records()
+            if not extra["receipt_under_pressure"]:
+                cuts.event("held", **fields, status=status, **extra)
+                return
         require(status > 0, "rollback unexpectedly completed")
         observed = observe(person, schedule=exhaust)
         require(before == snapshot(LIVE), "held files changed")
