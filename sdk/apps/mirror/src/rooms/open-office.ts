@@ -296,7 +296,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       if (topic === 'work/review' && m?.state === 'requested') {
         terminal.notify([`${m.by ?? 'Someone'} requested a review`, `#${m.number ?? ''} ${m.title ?? ''}`.trim()]);
       }
-      if (topic === 'sim/stage' && m?.run !== lastRun) {
+      // The first stage only says which run is on: the room may open in the middle of one.
+      if (topic === 'sim/stage' && lastRun === undefined) lastRun = m?.run;
+      else if (topic === 'sim/stage' && m?.run !== lastRun) {
         lastRun = m?.run;
         terminal.finish(false);
         terminal.notify(null);

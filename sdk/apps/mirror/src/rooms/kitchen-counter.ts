@@ -326,6 +326,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     onTopic(topic, message) {
       if (topic === 'sim/stage') {
         const stage = message as { run?: unknown; moment?: string | null };
+        // The first stage only says which run is on: the room may open in the middle of one.
+        if (lastRun === undefined) { lastRun = stage?.run; return; }
         if (stage?.run !== lastRun) {
           lastRun = stage?.run;
           dinnerPlate.visible = dessert.visible = false;
