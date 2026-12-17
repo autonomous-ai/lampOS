@@ -163,7 +163,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // Pencils, books, the globe, the duck and a clock.
   place(props, root, 'stationery_supplies', -0.72, 0, 0.0, 0.85, 0.4);
   const books = place(props, root, 'book_encyclopedia_set_01', 0.42, 0, -0.38, 0.7, 0.1);
-  if (books) footprint(books, 0.4, 0.16);
+  if (books) footprint(books, 0.18, 0.16);
   fit(place(props, root, 'rubber_duck_toy', 0.6, 0, 0.06, 1, -0.9), 0.08);
   place(props, root, 'alarm_clock_01', 0.58, 0, -0.12, 0.6, -0.5);
   const globe = new T.Group();

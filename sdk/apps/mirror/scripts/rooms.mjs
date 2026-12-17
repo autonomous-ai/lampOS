@@ -75,6 +75,8 @@ const ROOMS = {
       book_encyclopedia_set_01: 256, stationery_supplies: 192, rubber_duck_toy: 128, potted_plant_01: 256,
       alarm_clock_01: 128, wooden_bookshelf_worn: 256, SchoolChair_01: 192,
     },
+    // Eight books of the twenty make the row on the desk; the floor plant's pebbles sit below the pot's rim.
+    keep: { book_encyclopedia_set_01: /book(0[7-9]|1[0-4])$/, potted_plant_01: /_(stem|pot|leaves)$/ },
     surfaces: { floor: ['plank_flooring_02.jpg', 512], top: ['white_oak_veneer.jpg', 512] },
     environment: 'reading_room_1k.hdr',
   },
