@@ -1119,6 +1119,10 @@ def _sim(args: argparse.Namespace) -> int:
                 threading.Thread(target=lambda: print(relay.check(), file=sys.stderr, flush=True),
                                  name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
+            if relay is not None:
+                from . import sim_voice
+
+                sim_voice.speak(bridge, relay, sys.stderr)
             # Wake the main thread regularly for Ctrl-C and Windows stop requests.
             while stop is None or not stop.exists():
                 time.sleep(0.25)
