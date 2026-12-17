@@ -96,6 +96,24 @@ def in_new_store(name):
     return any(g.under(name, new) for _, new in PAIRS)
 
 
+TRANSLATE_MOST = 256 * 1024
+
+
+def translated(data):
+    """The bytes with every legacy root rewritten as setting_paths.rs maps
+    it, or None when no legacy root occurs."""
+    out = data
+    for old, new in ROOTS:
+        out = out.replace(old.encode(), new.encode())
+    return None if out == data else out
+
+
+def resolve(name, text):
+    """Where a link points, lexically, relative to the root."""
+    base = "" if text.startswith("/") else os.path.dirname(name)
+    return os.path.normpath(os.path.join(base, text.lstrip("/"))).lstrip("/")
+
+
 def entries_of(root):
     entries, links, counts = {}, {}, Counter()
     device = root.stat().st_dev
@@ -120,13 +138,23 @@ def entries_of(root):
                 entry["content"] = entries[first]["content"]
                 return
         if stat.S_ISLNK(meta.st_mode):
-            entry["content"] = inv.hashed(os.fsencode(os.readlink(path)))
+            text = os.readlink(path)
+            entry["content"] = inv.hashed(os.fsencode(text))
+            entry["resolves"] = resolve(name, text)
         elif stat.S_ISREG(meta.st_mode):
             digest = hashlib.sha256()
+            small = meta.st_size <= TRANSLATE_MOST
+            body = []
             with path.open("rb") as stream:
                 for block in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(block)
+                    if small:
+                        body.append(block)
             entry["content"] = digest.hexdigest()
+            if small:
+                moved = translated(b"".join(body))
+                if moved is not None:
+                    entry["translated"] = hashlib.sha256(moved).hexdigest()
         else:
             entry["content"] = meta.st_rdev
 
@@ -238,10 +266,17 @@ def why_changed(name, entry, there, parent, first, bundle, every_boot):
     target = renamed(name)
     if bundle and target in bundle and there.get("content") == bundle[target]:
         return "product_skill_from_build"
+    if meta and stat.S_ISLNK(entry["mode"]) and stat.S_ISLNK(there["mode"]):
+        old = entry.get("resolves")
+        new = renamed(old) or outside_target(old) or old if old else None
+        if old and there.get("resolves") == new:
+            return "link_respelled_same_target"
+    if meta and entry.get("translated") and entry["translated"] == there.get("content"):
+        return "paths_translated"
     return None
 
 
-def verify(parent, ordinary, first, bundle, private):
+def verify(parent, ordinary, first, bundle, private, mute_from=None):
     out, why = Counter(), Counter()
     every_boot = boot_changes(parent, ordinary)
     for name, entry in sorted(parent["entries"].items()):
@@ -287,7 +322,7 @@ def verify(parent, ordinary, first, bundle, private):
             outside["changed" if reason is None else "explained"] += 1
             private.append(["verify-outside", "changed", reason, name])
     other, index = tables_beyond_index(parent, first)
-    mute = mute_kept(parent["mute"]["legacy"], first["mute"]["renamed"])
+    mute = mute_kept((mute_from or parent)["mute"]["legacy"], first["mute"]["renamed"])
     return dict(counts=dict(sorted(out.items())), explained=dict(sorted(why.items())),
                 outside_stores=dict(sorted(outside.items())),
                 memory=dict(index_tables=index, other=other),
@@ -295,8 +330,8 @@ def verify(parent, ordinary, first, bundle, private):
                 and mute["clear"] and not outside["not_carried"] and not outside["changed"])
 
 
-def returned_checks(parent, ordinary, back, updater, seq, private):
-    mute = g.check_mute(dict(records=parent["mute"]), dict(records=back["mute"]))
+def returned_checks(parent, ordinary, back, updater, seq, private, mute_from=None):
+    mute = g.check_mute(dict(records=(mute_from or parent)["mute"]), dict(records=back["mute"]))
     upd = g.check_updater(parent, back, g.delta(parent["entries"], back["entries"]), updater)
     other, index = tables_beyond_index(parent, back)
     memory = dict(counts=dict(index_tables=index, other_tables=len(other)), other=other,
@@ -328,6 +363,9 @@ def again(first, second, every_boot, boot_written, seq, private):
             continue
         kind = "missing" if there is None else "changed"
         explained = name in boot_written
+        if not explained and g.classify(name, seq) == ("tasks_runtime_or_cli", "pass"):
+            stores["tasks_runtime_or_cli"] += 1
+            continue
         stores["changes_on_ordinary_boot" if explained else kind] += 1
         private.append(["again", kind, "changes_on_ordinary_boot" if explained else None, name])
     links_a, links_b = activation(first["entries"]), activation(second["entries"])
@@ -383,10 +421,17 @@ def compare(seq, parent_p, ordinary_p, first_p, back_p, second_p, updater, priva
     g.require(first["sequence"] == second["sequence"] == int(seq))
     private = []
     bundle = load_bundle(bundle_p)
+    # A boot ends a mute from an earlier boot (#9036). When the ordinary boot
+    # of the parent already ended it, stages captured across boots can only
+    # be held to that; the one-boot kept-rule run proves the mute itself.
+    old, boot = parent["mute"]["legacy"], ordinary["mute"]["legacy"]
+    mute_from = ordinary if old and boot and old["muted"] != boot["muted"] else None
     result = dict(start=parent["sequence"], sequence=int(seq),
                   skills_bundle_files=len(bundle),
-                  verify=verify(parent, ordinary, first, bundle, private),
-                  returned=returned_checks(parent, ordinary, back, updater, seq, private),
+                  mute_reference="ordinary_boot" if mute_from else "parent",
+                  verify=verify(parent, ordinary, first, bundle, private, mute_from),
+                  returned=returned_checks(parent, ordinary, back, updater, seq, private,
+                                           mute_from),
                   again=again(first, second, g.sessions_every_boot(parent, ordinary),
                               {renamed(n) for n in boot_changes(parent, ordinary)} - {None},
                               seq, private))

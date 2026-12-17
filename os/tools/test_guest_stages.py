@@ -316,6 +316,49 @@ class Stages(unittest.TestCase):
         self.assertEqual(result["verify"]["outside_stores"], {"changed": 1})
         self.assertIsNone(s.outside_target("etc/lampOS/person/name"))  # a store: checked above
 
+    def test_respelled_links_translated_files_tasks_cli_and_apt(self):
+        link = "var/lib/lampos-hermes/venv/bin/python"
+        launcher = "var/lib/lampos-tasks/.local/bin/harness"
+        cli = "var/lib/pai-tasks/.harness/cli/data/harness.log"
+
+        def edit(c, same_target=True, translated="t-new"):
+            for k in ("parent", "ordinary", "returned"):
+                c[k]["entries"][link] = dict(entry("abs", LNK),
+                                             resolves="var/lib/lampos-hermes/py/3.14")
+                c[k]["entries"][launcher] = dict(entry("t-old"), translated="t-new")
+            for k in ("first", "second"):
+                c[k]["entries"][s.renamed(link)] = dict(
+                    entry("rel", LNK),
+                    resolves="var/lib/pai-hermes/py/3.14" if same_target else "usr/bin/py")
+                c[k]["entries"][s.renamed(launcher)] = entry(translated)
+            c["first"]["entries"][cli] = entry("l1")
+            c["second"]["entries"][cli] = entry("l2")
+            c["returned"]["entries"]["var/lib/apt/daily_lock"] = entry("")
+        result, _ = self.run_compare(edit)
+        self.assertTrue(result["ok"], json.dumps(result, indent=1))
+        self.assertEqual(result["verify"]["explained"],
+                         {"link_respelled_same_target": 1, "paths_translated": 1})
+        self.assertEqual(result["again"]["stores"]["tasks_runtime_or_cli"], 1)
+        result, _ = self.run_compare(lambda c: edit(c, False, "other"))
+        self.assertEqual(result["verify"]["explained"], {"unexplained": 2})
+
+    def test_a_mute_every_boot_ends_is_held_to_the_ordinary_boot(self):
+        def ended(c):
+            for k in ("ordinary", "returned"):
+                c[k]["mute"]["legacy"] = mute(muted=False)
+            for k in ("first", "second"):
+                c[k]["mute"]["renamed"] = mute(muted=False)
+        result, _ = self.run_compare(ended)
+        self.assertTrue(result["ok"], json.dumps(result, indent=1))
+        self.assertEqual(result["mute_reference"], "ordinary_boot")
+
+        def lost_only_in_migration(c):
+            for k in ("first", "second"):
+                c[k]["mute"]["renamed"] = mute(muted=False)
+        result, _ = self.run_compare(lost_only_in_migration)
+        self.assertEqual(result["mute_reference"], "parent")
+        self.assertIn("verify", result["blockers"])
+
     def test_store_names_map_longest_first(self):
         self.assertEqual(s.renamed("etc/lampOS/setup/voice"), "etc/pai/setup/voice")
         self.assertEqual(s.renamed("var/lib/lampos-hermes.old/x"), "var/lib/pai-hermes.old/x")
@@ -378,6 +421,25 @@ class Capture(unittest.TestCase):
             self.assertEqual(a["settings"][rel]["forward"], b["settings"][rel]["says"], rel)
             self.assertNotEqual(a["settings"][rel]["says"], b["settings"][rel]["says"], rel)
         self.assertNotIn("voice/second.json", a["settings"])
+
+    def test_links_resolve_and_small_files_carry_a_translated_digest(self):
+        root = self.make("legacy")
+        bin_ = root / "var/lib/lampos-tasks/.local/bin"
+        bin_.mkdir(parents=True)
+        (bin_ / "harness").write_text("#!/bin/sh\nexec /var/lib/lampos-tasks/h \"$@\"\n")
+        (bin_ / "plain").write_text("nothing legacy\n")
+        (bin_ / "abs").symlink_to("/var/lib/lampos-tasks/h")
+        (bin_ / "rel").symlink_to("../../h")
+        _, data = self.capture(root)
+        e = data["entries"]
+        want = "#!/bin/sh\nexec /var/lib/pai-tasks/h \"$@\"\n".encode()
+        self.assertEqual(e["var/lib/lampos-tasks/.local/bin/harness"]["translated"],
+                         __import__("hashlib").sha256(want).hexdigest())
+        self.assertNotIn("translated", e["var/lib/lampos-tasks/.local/bin/plain"])
+        self.assertEqual(e["var/lib/lampos-tasks/.local/bin/abs"]["resolves"],
+                         "var/lib/lampos-tasks/h")
+        self.assertEqual(e["var/lib/lampos-tasks/.local/bin/rel"]["resolves"],
+                         "var/lib/lampos-tasks/h")
 
     def test_both_or_no_memory_database_is_refused(self):
         root = self.make("legacy")

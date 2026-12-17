@@ -228,6 +228,8 @@ def classify(name, seq):
         return "lamp_journal", "pass"
     if under(name, "tmp") or under(name, "var/tmp"):
         return "temporary", "pass"
+    if name == "var/lib/apt/daily_lock" or name.startswith("var/backups/apt.extended_states."):
+        return "debian_apt_daily", "pass"  # the image's apt-daily timer
     for root in TASKS:
         if name.startswith(root):
             rel = name[len(root):]
