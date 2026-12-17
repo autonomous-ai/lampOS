@@ -355,3 +355,67 @@ test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({
   expect(Math.abs(timing.onset-.75)).toBeLessThan(.08);
   expect(timing.movie-timing.audio).toBeLessThan(.15);
 });
+
+test('a discarded clip can come back with Undo for a few seconds', async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record');
+  await record.click();
+  await page.waitForTimeout(3000);
+  await record.click();
+  const panel = page.locator('#clip-panel');
+  await expect(panel).toBeVisible();
+  const length = await panel.locator('.clip-length').textContent();
+  // Esc closes the panel, as a dialog should, but the clip is not lost yet.
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  const undo = page.locator('#clip-undo');
+  await expect(undo).toBeVisible();
+  await undo.getByRole('button', {name:'Undo'}).click();
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.clip-length')).toHaveText(length!);
+  // Discard, then let the offer pass: it goes away with its pictures.
+  await panel.getByRole('button', {name:'Discard'}).click();
+  await expect(undo).toBeVisible();
+  await expect(undo).toBeHidden({timeout:10000});
+  // Saving first means nothing was lost: Done closes without an Undo.
+  await record.click();
+  await page.waitForTimeout(2000);
+  await record.click();
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  await saved;
+  await panel.getByRole('button', {name:'Done'}).click();
+  await expect(panel).toBeHidden();
+  await expect(undo).toBeHidden();
+});
+
+test("a moment's offer waits behind Undo and shows once it ends", async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record');
+  await record.click();
+  await page.waitForTimeout(2400);
+  await record.click();
+  await expect(page.locator('#clip-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const undo = page.locator('#clip-undo'), toast = page.locator('#clip-toast');
+  await expect(undo).toBeVisible();
+  // A short run ends while Undo is still offered.
+  await page.evaluate(async () => {
+    const link = window.mirror!.link;
+    link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    const stage = (elapsed: number, playing: boolean) => link.publish('sim/stage', {
+      scene:'home-office-morning', moment:'focus-timer', run:9, step:1, playing, paused:false, speed:1,
+      elapsed_s:elapsed, duration_s:2, caption:'', people:[], goals:[{say:'Goal', status: playing ? 'pending' : 'met'}]});
+    for (let i = 0; i <= 2; i++) { stage(i, true); await new Promise(r => setTimeout(r, 1000)); }
+    stage(2, false);
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  await expect(undo).toBeVisible();
+  await expect(toast).toBeHidden();
+  // Once Undo has gone, the run's offer takes its place.
+  await expect(undo).toBeHidden({timeout:10000});
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText('Nice, 1 of 1.');
+});

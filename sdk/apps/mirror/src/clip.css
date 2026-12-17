@@ -48,3 +48,13 @@
 /* The vertical preview is painted from the video on the canvas. Keep the video
    composited (not hidden) so its frame callbacks keep coming. */
 .clip-screen[data-format=tall] video { opacity: 0; }
+
+/* "Clip discarded. Undo" after Esc or Discard, for a few seconds, where the run offer sits
+   (which waits until it has gone). */
+#clip-undo { position: fixed; z-index: 3; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; border-radius: 24px; border: 1px solid #ffffff38; background: rgba(20,24,29,.92); color: #faf9f6;
+  backdrop-filter: blur(16px); box-shadow: 0 6px 24px #0006; animation: clip-undo .3s ease-out; }
+@keyframes clip-undo { from { opacity: 0; transform: translateY(8px); } }
+#clip-undo[hidden] { display: none; }
+#clip-undo button { border: 0; border-radius: 18px; padding: 7px 14px; background: #f4cc92; color: #412813; font-weight: 600; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { #clip-undo { animation: none; } }

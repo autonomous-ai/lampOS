@@ -67,7 +67,8 @@ saved file (src/clip-card.ts). The card is in full on the first picture, which X
 Messages and file browsers show as the thumbnail, and leaves after 3.4 s. Save and Share… decode the trimmed range once,
 draw the overlay on each picture and encode it again, preferring the hardware
 encoder. Share… uses the Web Share API with the file, or saves it and opens a
-ready X post. The 9:16 switch saves a vertical 720×1280 clip instead: the
+ready X post. After Discard or Esc, "Clip discarded. Undo" offers the clip back for
+8 seconds. The 9:16 switch saves a vertical 720×1280 clip instead: the
 whole 16:9 picture in the middle over a blurred fill, the title above and the
 captions below. Discard forgets the clip.
 When no sound falls inside the selected part, the panel says so before it is shared,
