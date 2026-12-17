@@ -6086,7 +6086,9 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     mục chứa file. Lệnh "quên hết" của chủ đèn (được guard của route thứ hai
     đánh dấu, bộ nhớ của họ đã được xóa, giống nhật ký được giữ) hỏi pai-tasks
     trên socket của giọng nói `{"op":"forget_sessions"}`
-    (`agent_tasks::forget_sessions_with_everything`); pai-tasks xóa file và
+    để xóa chỉ mục. Chỉ trong yêu cầu này, Voice dùng các ID của chủ đèn
+    đã đọc trước khi xóa tên lúc thiết lập, kể cả khi chủ đèn chưa liên
+    kết khuôn mặt. pai-tasks xóa file và
     trả `{"forgotten":true|false}`. Câu trả lời giọng nói nói với người dùng
     vẫn như cũ. Một lần hand-over hoặc xem session còn đang chạy lúc lệnh
     quên đến có thể ghi lại đúng session đó sau lệnh quên: đó là một lần

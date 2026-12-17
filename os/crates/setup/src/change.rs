@@ -1172,6 +1172,12 @@ pub fn answer_holding(
     records: &pai_update::records::Records,
     ears: &mut impl Ears,
 ) -> (Value, Option<Done>, Option<pai_update::records::Lock>) {
+    // This branch releases the lock before the separately scheduled
+    // Control restart. Account creation and publication share one wait.
+    if let Some((reply, done)) = answer_agent_on(line, config, enabled, records, ears, &mut System)
+    {
+        return (reply, done, None);
+    }
     // The chosen voice and character restart the voice too (#5394).
     let language = enabled
         && matches!(
@@ -1394,7 +1400,7 @@ pub const CLOSE_MAY_STAY_OPEN: &str = "the door may stay open until the lamp nex
 /// agent's group, user or socket folder and they were not made: a unit that
 /// names the group or the folder does not start, and pai-control (the
 /// developer door too) would be down. The owner's tap makes all three first
-/// ([`make_agent_account`]), so this is only said where that was not run.
+/// ([`answer_agent_on`]), so this is only said where that was not run.
 pub const AGENT_NOT_READY: &str =
     "the local agent's user, group or socket folder is not on this lamp yet";
 
@@ -1487,43 +1493,35 @@ impl Accounts for System {
     }
 }
 
-/// The local agent turned on (`{"local_agent": true}`) with developer access
-/// on, on a lamp that has not had the installer's step (the group, the user
-/// or the socket's folder missing): the owner's tap makes them first, from the
-/// fixed names of `pai_msgs::local_agent` and nothing from the request, under
-/// lamp-update's lock (at most [`CLOSE_LOCK_MOST`]); then [`answer`] writes the
-/// drop-in as for any lamp. `None`: nothing to make (the request is another, or
-/// all is there already, or developer access is off, which [`parse`] refuses in
-/// words). `Some(reply)`: refused, with nothing changed beyond what was made.
-pub fn make_agent_account(
+/// Handle only a request to enable Local Agent. Take the updater lock
+/// even for an installed account. A migration may be between its final
+/// control check and the stop of this helper. Recheck the developer
+/// setting and the account under that lock and publish before releasing.
+pub fn answer_agent_on(
     line: &str,
     config: &Config,
     enabled: bool,
     records: &pai_update::records::Records,
     ears: &mut impl Ears,
     accounts: &mut impl Accounts,
-) -> Option<Value> {
-    if !enabled {
+) -> Option<(Value, Option<Done>)> {
+    let line = line.trim_end_matches(['\n', '\r']);
+    if !enabled || line.len() > LINE_MOST {
         return None;
     }
-    let asked: Value = serde_json::from_str(line.trim_end_matches(['\n', '\r'])).ok()?;
+    let asked: Value = serde_json::from_str(line).ok()?;
     let object = asked.as_object()?;
     if object.len() != 1 || object.get("local_agent") != Some(&Value::Bool(true)) {
         return None;
     }
-    if fs::symlink_metadata(&config.control_dropin).is_err() {
-        return None;
-    }
-    let (group, user) = (pai_msgs::local_agent::GROUP, pai_msgs::local_agent::USER);
-    let missing =
-        !accounts.has_group(group) || !accounts.has_user(user) || !config.agent_folder.is_dir();
-    if !missing {
-        return None;
-    }
     let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
         Ok(lock) => lock,
-        Err(_) => return Some(json!({ "refused": CLOSE_INSTALLING })),
+        Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
     };
+    if fs::symlink_metadata(&config.control_dropin).is_err() {
+        return Some(answer(line, config, enabled));
+    }
+    let (group, user) = (pai_msgs::local_agent::GROUP, pai_msgs::local_agent::USER);
     let made = (|| {
         if !accounts.has_group(group) {
             accounts.make_group(group)?;
@@ -1536,12 +1534,15 @@ pub fn make_agent_account(
         }
         Ok::<(), String>(())
     })();
-    match made {
-        Ok(()) => None,
-        Err(why) => Some(json!({
-            "refused": format!("the agent's user could not be set up: {why}")
-        })),
-    }
+    Some(match made {
+        Ok(()) => answer(line, config, enabled),
+        Err(why) => (
+            json!({
+                "refused": format!("the agent's user could not be set up: {why}")
+            }),
+            None,
+        ),
+    })
 }
 
 /// Said when pai-peek's drop-in is gone but it did not stop (#5883).
@@ -1667,7 +1668,7 @@ pub fn close_before_answer(
     // Installation can add the Bridge unit while this request waits. Choose
     // the implementation only under the updater lock, and retain that lock
     // through legacy writes/restarts as well as the kit transition.
-    let control_lock = if matches!(parsed, Ok(Change::Control(_))) {
+    let control_lock = if matches!(parsed, Ok(Change::Control(_) | Change::LocalAgent(false))) {
         match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
             Ok(lock) => Some(lock),
             Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
@@ -1738,7 +1739,12 @@ pub fn close_before_answer(
                     true,
                 )
             }
-            Ok(Change::LocalAgent(false)) if there(&config.agent_dropin) => (
+            // Finish an absent Off under the lock too. Falling through
+            // would allow another helper to enable between check and reply.
+            Ok(Change::LocalAgent(false)) if !there(&config.agent_dropin) => {
+                return Some(answer(line, config, enabled));
+            }
+            Ok(Change::LocalAgent(false)) => (
                 vec![config.agent_dropin.as_path()],
                 "the local agent",
                 CONTROL_UNIT,
