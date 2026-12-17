@@ -14,6 +14,9 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   const field = page.getByLabel('Display name', { exact: true });
   await page.evaluate(() => window.mirror!.ready);
   await expect(page.locator('body')).toHaveAttribute('data-has-model', 'true');
+  await expect(page.locator('#messages #fold-lamp + #fold-customize[open]')).toBeInViewport();
+  await expect(field).toBeVisible();
+  await page.getByRole('button', { name: 'Close Customize' }).click();
   await page.mouse.click(740, 200);
   await expect(field).toBeHidden();
   // Stationary base at 1280 × 860.
@@ -33,7 +36,13 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
   const match = page.getByLabel('Match ring to skin');
   await match.check();
+  const title = page.locator('#fold-customize summary');
+  await title.click();
+  await expect(field).toBeHidden();
+  await title.press('Alt+ArrowLeft');
+  await expect(page.locator('#side #fold-customize:not([open])')).toBeVisible();
   await page.reload();
+  await expect(page.locator('#side #fold-customize:not([open])')).toBeVisible();
   await page.evaluate(() => window.mirror!.ready);
   await expect(match).toBeChecked();
   const [r,g,b] = await page.evaluate(() => window.mirror!.ring());
@@ -60,6 +69,7 @@ test('the panel remains usable when browser storage is blocked', async ({ page }
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
   await page.goto('/');
   await expect(page.locator('#display-name')).toBeAttached({ timeout: 45000 });
+  await page.getByRole('button', { name: 'Close Customize' }).click();
   await page.locator('#menu').click();
   await page.locator('#panel-menu').getByText('Customize').click();
   await expect(page.getByText(/Storage unavailable/)).toBeVisible();
