@@ -84,7 +84,7 @@ LimitRTPRIO=21
 # `,gaze`: the largest face's gaze from its mesh and the NPU's gaze model, said as `looking` on
 # humans/faces/tracked (docs/eyes.md, "Whether a face looks at the lamp"); the mesh alone until the model is fetched.
 # `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its
-# answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).
+# answer (#1671; the owner approved AffectNet-trained mood models on 15 Dec, as relayed on #10529: https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908).
 Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and

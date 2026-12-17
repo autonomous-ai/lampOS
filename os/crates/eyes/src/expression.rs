@@ -22,7 +22,8 @@
 //!   before the lamp acts, and nothing else reads `humans/seems`.
 //!
 //! Offline, on the face exactly as the eyes cut it at desk size (lamp-vision-
-//! evals `data/mood-activity-20261215`), named at 0.6: RAF-DB happy 68%, sad
+//! evals `data/mood-activity-20261215`; its score files in the pre-release
+//! `lampos-rows-10790`), named at 0.6: RAF-DB happy 68%, sad
 //! 53%, stressed 80%, none 76%; AffectNet happy 72%, sad 30%, stressed 67%,
 //! none 84%; against Blendshape V2's judge alone: happy 68% and 71%, sad and
 //! stressed 0%. The yawn: 131 of 277 yawning faces, no calm face of 933, 2

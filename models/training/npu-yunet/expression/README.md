@@ -6,8 +6,10 @@ The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expressi
 
 - **The model:** HSEmotion's EfficientNet-B0 with eight AffectNet expressions, `enet_b0_8_best_vgaf.onnx`
   (16,039,595 bytes, SHA-256 `fa07e841…c898`), its output's order anger, contempt, disgust, fear, happiness,
-  neutral, sadness, surprise. Weights Apache-2.0, trained on AffectNet and VGGFace2: research data, which the
-  product owner approved for the product on 15 Dec 2026 (relayed on #10529; their own word on 16 Dec).
+  neutral, sadness, surprise. Weights Apache-2.0, trained on AffectNet and VGGFace2 (research data). The product
+  owner's word of 15 Dec 2026, as relayed on #10529 (https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908): "the product owner approved
+  AffectNet-trained models for the product today", "only for AffectNet-trained mood models", and "It is not a
+  waiver for other research-only data".
 - `SHA256SUMS` and `SIZES`: `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, as converted (ACUITY 6.30.22,
   int16 dynamic fixed point, `--algorithm normal`, target VIP9000NANODI_PID0X1000003B, batch 1), with an IMAGE_RGB
   pre-process node taking the face's u8 bytes, red, green and blue interleaved, and doing ImageNet's
@@ -21,7 +23,8 @@ The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expressi
   lamp's 320x240 look at the desk) and enlarged to 224, as the vision evals' `tools/mood/small_model.py` makes
   them (`make_expression_set.py` there).
 - **Checked** against the float ONNX on the same bytes, all 3,068 RAF-DB test faces (ACUITY's simulation;
-  `../compare_expression.py`, the vision evals' `models/npu-expression/check_report.md`):
+  `../compare_expression.py`, the vision evals' `models/npu-expression/check_report.md` and
+  `check_compare_224.md`, both attached to the pre-release `lampos-rows-10790`):
   - **the top class** the float model's on 3,060 of 3,068 (99.7%); happy 947 of 1,185 (float 948), sad 381 of
     478 (381), stressed 347 of 396 (347);
   - the logits within 0.10 of float's on 99% of faces (1.2 at most);
@@ -33,9 +36,9 @@ The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expressi
     the lamp's loader refuses the per-channel quantisation that would fix it.
   - the 112 conversions: the model was trained at 224, and fed 112 the float model itself drops (happy 61%,
     sad 46%).
-- **Timed on lamp-6baf** (`vpm_run`, 200 runs, 15 Dec, with the vision evals' `models/npu-expression/pack/`, a
-  `run_on_lamp.sh` timing pack of three RAF-DB test faces and the float model's logits): 8.58 ms at p50 and
-  10.82 ms at p95 (eyes.md, "The mood"). Its lamp check on lamp-9e5f, the test lamp since 16 Dec, is to come.
+- **Its time on a lamp:** the vision evals' `models/npu-expression/pack/` (a `run_on_lamp.sh` timing pack of three
+  RAF-DB test faces and the float model's logits) ran on lamp-6baf on 15 Dec (`vpm_run`, 200 runs), but its output
+  was not kept, so no figure is given here. The kit's lamp check on lamp-9e5f, the test lamp since 16 Dec, measures it.
 
 The calibration and test faces came from RAF-DB (dataset photos, not anyone at a lamp); only their 224 px u8
 inputs went to the x86-64 host, and they were deleted there afterwards. The input maker, the pack and the full

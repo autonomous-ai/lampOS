@@ -120,9 +120,9 @@ ways (`faces::Settings`):
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
   units, `pai-npu.service` and `pai-eyes.service`:
-  `on,mesh,print,asd,expression` in both (`on,mesh,print` since #9746,
-  `,asd` since #9157's switch-on, `,expression` since #1671's; "The
-  product unit", below).
+  `on,mesh,print,asd,gaze,expression` in both (`on,mesh,print` since #9746,
+  `,asd` since #9157's switch-on, `,gaze` since #10529's, `,expression`
+  since #1671's; "The product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/pai/npu/models/`; then the flags alone decide, as
@@ -362,11 +362,13 @@ beside `--faces-model PATH` it comes by path, for development.
   `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
   `d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`
   (`faces::EXPRESSION_MODEL_SHA256`), its manifest's head `hsemotion-8`.
-  AffectNet-trained models are approved for the product (the owner's
-  decision, 15 Dec, relayed by scholes on #10529). The 8-bit conversion
+  The product owner approved AffectNet-trained mood models for the product
+  on 15 Dec, as relayed on #10529
+  ([c7726443908](https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)). The 8-bit conversion
   matched the float model's top class on 23% of faces and is not used; the
   int16 one on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-  `models/npu-expression/check_report.md`). The conversion:
+  `models/npu-expression/check_report.md`, attached to the pre-release
+  `lampos-rows-10790`). The conversion:
   `models/training/npu-yunet/convert_expression.sh`; its record, with the
   `.nb` file's hash, size and tensors, is
   `models/training/npu-yunet/expression/README.md`, and the commands are
@@ -390,7 +392,7 @@ beside `--faces-model PATH` it comes by path, for development.
   `busy`), where its model is checked and loaded too
   (`Faces::preload_expression`), so neither its 7.4 MB load (at the start,
   once the Store's fetch ends, or a retry) nor its run ever makes a look
-  wait: a look that comes while it holds the NPU (about 9 ms each 2 s) is
+  wait: a look that comes while it holds the NPU (one run each 2 s at most) is
   answered `busy` and made on the CPU, as behind Light-ASD.
   It waits for the NPU there, behind a Light-ASD encoder's run (354 ms at
   p50, 397 ms at most, below), within the eyes' 900 ms
