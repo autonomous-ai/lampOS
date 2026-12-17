@@ -7,7 +7,7 @@ unit and user allowed to call, and the JSON body inside a service request.
 |---|---|---|---|
 | eyes/who | EyesWho | pai-voice.service as root | `{"who":true}` |
 | eyes/permit | EyesPermit | pai-voice.service as root | `{"camera":true}`, `{"camera":false}` or `{"allowed":false,"close_receipt":7}` |
-| npu/infer | NpuInfer | pai-control.service as pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` with the JPEG attached, or `{"op":"pose","client":"app","image":REF}` |
+| npu/app | NpuApp | pai-control.service as pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` with the JPEG attached, or `{"op":"pose","client":"app","image":REF}` |
 | npu/faces | NpuFaces | pai-eyes.service as pai | `{"op":"faces","image":REF}` |
 
 With the eyes bus enabled, the private who service runs when the identity
@@ -19,11 +19,15 @@ fresh call_id and reuse it only for a retry. A delayed grant cannot reopen
 a newer close. Acceptance only queues a close receipt. Wait for the existing
 camera closed notification to confirm shutdown.
 
-`npu/infer` is a private call (bus.md, "Private calls"): its request
+`npu/app` is a private call (bus.md, "Private calls"): its request
 reaches only pai-npu and its reply only the caller, which takes it only
 from `pai-npu.service` as `pai`. pai-control's `pose` attaches the
 app's JPEG (bus.md, "Attachments"); pai-npu has no socket for it
-(#10152).
+(#10152). It has a name of its own: released builds serve `npu/infer`
+public (#10823), and the bus refuses a public server on a call made
+private, so a private `npu/infer` would keep a released lamp-npu from
+starting after a rollback. This build does not serve `npu/infer`; its
+by-reference `pose` is on `npu/app`.
 
 When the NPU serves, REF is, for example,
 `{"topic":"camera/image","boot":"0123456789abcdef","seq":42}`. Copy all

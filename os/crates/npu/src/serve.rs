@@ -1,4 +1,4 @@
-//! pai-npu's answers to `npu/infer` (docs/npu.md, "Ops and answers"),
+//! pai-npu's answers to `npu/app` (docs/npu.md, "Ops and answers"),
 //! the private call pai-control asks on the bus (`crate::services`):
 //!
 //! - `{"op":"pose","client":"c_…"}`, the JPEG attached →
@@ -8,7 +8,7 @@
 //!   `rate`, `busy`, `preparing`, `unavailable`, `bad_request`.
 //! - `{"op":"status"}` → what the service has (`Service::status`).
 //!
-//! Only pai-control.service as `pai` may ask (`NpuInfer::CALLERS`, the
+//! Only pai-control.service as `pai` may ask (`NpuApp::CALLERS`, the
 //! kernel naming each caller), so an app reaches `pose` only through
 //! pai-control, whose grant check comes first.
 use crate::service::{Conditions, Service};

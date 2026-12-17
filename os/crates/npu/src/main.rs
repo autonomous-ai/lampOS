@@ -22,7 +22,7 @@
 //! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
 //! `pai-npu pose`: asks a running service for one JPEG's pose, and
-//! `pai-npu status` for what it has, on the bus's `npu/infer`, which
+//! `pai-npu status` for what it has, on the bus's `npu/app`, which
 //! answers pai-control.service run as `pai` alone: from the lamp's
 //! shell, run in that unit's cgroup as `pai` (docs/npu.md).
 use pai_npu::{
@@ -146,7 +146,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     if flags.contains_key("socket") {
         eprintln!(
             "[pai-npu] --socket is no longer used: pai-control asks on the bus's {} (#10152)",
-            pai_msgs::NpuInfer::NAME
+            pai_msgs::NpuApp::NAME
         );
     }
     let state = get("state", STATE);
@@ -233,8 +233,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     );
     eprintln!(
         "[pai-npu] serving {} on the bus for {} only (board {board}, models {})",
-        pai_msgs::NpuInfer::NAME,
-        pai_msgs::NpuInfer::CALLERS[0].unit,
+        pai_msgs::NpuApp::NAME,
+        pai_msgs::NpuApp::CALLERS[0].unit,
         source
             .as_ref()
             .map_or("not set", |source| source.base.as_str())
@@ -505,7 +505,7 @@ fn pack_command(args: &[String]) -> Result<(), String> {
 fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
     let (flags, words) = flags(args, &["socket", "bus-root"])?;
     if flags.contains_key("socket") {
-        eprintln!("pai-npu: --socket is no longer used: pai-npu is asked on the bus's npu/infer");
+        eprintln!("pai-npu: --socket is no longer used: pai-npu is asked on the bus's npu/app");
     }
     let (body, jpeg) = if command == "status" {
         if !words.is_empty() {
@@ -528,22 +528,22 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(root).map_err(|error| error.to_string())?;
     let mut client = pai_bus::service::Client::new_private_from(
         &bus,
-        pai_msgs::NpuInfer::NAME,
-        pai_msgs::NpuInfer::STEM,
+        pai_msgs::NpuApp::NAME,
+        pai_msgs::NpuApp::STEM,
         "npu_cli",
         pai_msgs::NPU_SERVER,
     )
-    .map_err(|error| format!("{}: {error}", pai_msgs::NpuInfer::NAME))?;
+    .map_err(|error| format!("{}: {error}", pai_msgs::NpuApp::NAME))?;
     let call = format!("cli.{}", std::process::id());
     let (answer, _) = client
         .call_attached(&call, &body, jpeg.as_deref(), 0, CLI_WAIT)
         .map_err(|error| match error.kind() {
             std::io::ErrorKind::PermissionDenied => format!(
                 "no answer: {} answers only {} run as pai ({error})",
-                pai_msgs::NpuInfer::NAME,
-                pai_msgs::NpuInfer::CALLERS[0].unit
+                pai_msgs::NpuApp::NAME,
+                pai_msgs::NpuApp::CALLERS[0].unit
             ),
-            _ => format!("{}: {error}", pai_msgs::NpuInfer::NAME),
+            _ => format!("{}: {error}", pai_msgs::NpuApp::NAME),
         })?;
     println!("{answer}");
     Ok(())

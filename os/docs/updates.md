@@ -77,7 +77,7 @@ to the historical units before comparing them. While the Store lacks the
 its units without `,gaze`.
 
 pai-npu's unit takes no `--socket` and pai-control's comment names the
-bus's `npu/infer` instead of `npu.sock` (#10152: `npu.sock` moved onto the
+bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
 after the edits above.
 
