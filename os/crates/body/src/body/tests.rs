@@ -23782,14 +23782,28 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
     }
 }
 
-/// A usual stand keeps its arm as before on a lamp whose pitch floor the
-/// app's reach lowers (its servo reaches further, as body.md's 1,471): only
-/// a stand's own low pitch limits a gesture's arm to its fold (the
-/// reviewer-lead's P2-1 on #11334). Every clip's arm goals are the same,
-/// step by step, with the floor lowered and without (the simulated clock's
-/// read times differ by microseconds, so the steps are compared, not times).
+/// A stand of usual pitch keeps its arm as before on a lamp whose pitch floor
+/// the app's reach lowers (its servo reaches further, as body.md's 1,471):
+/// only a stand's own low pitch limits a gesture's arm to its fold (the
+/// reviewer-lead's P2-1 on #11334). The stand has v2's arm, its elbow a count
+/// off its fold, so a gesture does ask it under the fold and a fold limit
+/// keyed on the floor would change its goals; its head pitch, 1,700, is over
+/// the usual floor, so it is no low stand. Every clip's arm goals are the
+/// same, step by step, with the floor lowered and without (the simulated
+/// clock's read times differ by microseconds, so the steps are compared, not
+/// times).
 #[test]
-fn a_usual_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
+fn a_usual_pitch_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
+    let up = Standing::new(
+        [2_050, 2_047],
+        [HOME[0] - 300, HOME[1], HOME[2], 2_050 + 431, 2_047 + 1],
+        100,
+        6,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    assert!(up.pose[0] >= Limits::FOLDED.pitch_floor);
     let arm = |floor: u16, clip: &'static Clip| {
         let (mut lamp, mut clock) = ranged(LAMP_F76A_RANGES, Duration::from_secs(30));
         lamp.arm_moves = true;
@@ -23804,7 +23818,7 @@ fn a_usual_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
                 ..gesture_limits()
             },
             Some(HOME),
-            Some(lamp_4ace_standing()),
+            Some(up),
             None,
             || Some((Mood::Speaking, 60)),
             move || {
@@ -23820,10 +23834,19 @@ fn a_usual_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
         assert_eq!(report.gestures, 1, "{}: {report:?}", clip.name);
         seen
     };
+    let mut under_the_fold = 0;
     for clip in crate::clips::ALL {
         let usual = arm(Limits::FOLDED.pitch_floor, clip);
+        if usual
+            .iter()
+            .any(|goals| goals[0] < up.folded[0] || goals[1] < up.folded[1])
+        {
+            under_the_fold += 1;
+        }
         assert_eq!(arm(1_471, clip), usual, "{}", clip.name);
     }
+    // The test tells the two apart: some clip asks this arm under its fold.
+    assert!(under_the_fold > 0, "no clip asks the arm under its fold");
 }
 
 /// A run of lamp body v2's lower stand with `--body v2`: the mood by time, what `asks` adds each step, and per

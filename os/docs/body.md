@@ -1228,12 +1228,15 @@ its own roll and yaw. The hardware lead posed it on lamp-f76a on 14 Dec 2026.
 `--body v2`, what this lamp's body is, and the factory does it with
 `steps.sh --low-stand`, which keeps these numbers once it saw the arm reach
 them. That record is the one thing that tells a v2 lamp from any other: the
-product unit and the body are the same, so it takes every update. A lamp
-with no such record is v1 and behaves as before. `--body` is a fact about the
-hardware, written once with its calibration, not a setting to turn on or off. The pitch servo must store limits of its own with the stand
-inside them, less 20 counts (the V1 calibration writes them), or the measure
-refuses it, as the body would. A body from before this option says it does
-not read `--body` and stays still.
+product unit and the body are the same, so it takes every update from a
+build that has lamp body v2. A body from before this option says it does not
+read `--body` and stays still, so until the stable build has lamp body v2 a
+v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A lamp with
+no such record is v1 and behaves as before. `--body` is a fact about the
+hardware, written once with its calibration, not a setting to turn on or
+off. The pitch servo must store limits of its own with the stand inside
+them, less 20 counts (the V1 calibration writes them), or the measure
+refuses it, as the body would.
 
 ### Let go at rest (lamp body v2)
 
