@@ -3015,9 +3015,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      With `LAMP_HERMES_GATEWAY=on` (the product setting), the OpenClaw
      gateway runs only while OpenClaw is the lamp's default agent, as
      pai-tasks says it on its app socket: `serve` asks every 10 s and
-     each round once, enables and starts it for `openclaw`, disables and
-     stops it for another engine, and leaves it as it is while pai-tasks
-     says nothing or a round runs (docs/switches.md, its row). One agent
+     each round once. It starts the gateway for `openclaw`, disables and
+     stops it for another engine, and leaves it alone while the choice
+     is unknown. Between-round checks pause during a round. A fresh install
+     enables the selected gateway at boot. While the migration's
+     `migration-kept.json` receipt is present, neither check creates or
+     rewrites the OpenClaw boot link (#11429). A disabled gateway can
+     therefore run when selected without gaining a boot link. One agent
      gateway at a time (`gateway_keeper`): one thread keeps both gateways,
      reads the default once per look, stops the unwanted gateway first and
      starts the wanted one only once the other is down (a stop that failed
