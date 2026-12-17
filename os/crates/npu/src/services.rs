@@ -316,7 +316,22 @@ fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Attached) 
                     eprintln!("[pai-npu] a call could not be received: {error}; trying again");
                     said = true;
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                // A caller's own trouble (a refusal's reply to a socket that is
+                // full, gone or not its own) costs no wait: otherwise any
+                // program of the bus group could hold up the next look's ask.
+                // Only this socket's own failure waits before it is read again.
+                if !matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::NotConnected
+                        | io::ErrorKind::ConnectionRefused
+                        | io::ErrorKind::NotFound
+                        | io::ErrorKind::BrokenPipe
+                        | io::ErrorKind::PermissionDenied
+                ) {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
         }
     }
