@@ -72,6 +72,21 @@ pub(super) fn release(folder: &Path) -> Result<(), String> {
     clear(folder).map_err(|_| BAD.into())
 }
 
+// A failed reversal can still need its first journal write. Retry only
+// when this job actually has an allocation to free and space is low.
+pub(super) fn release_failed(folder: &Path, isolation: bool) -> Result<bool, String> {
+    let retry = !isolation
+        && present(folder)
+        && rustix::fs::statvfs(folder)
+            .is_ok_and(|v| low(v.f_favail, v.f_bavail.saturating_mul(v.f_frsize)));
+    release(folder)?;
+    Ok(retry)
+}
+
+fn low(inodes: u64, bytes: u64) -> bool {
+    inodes < INODES as u64 || bytes < BYTES as u64
+}
+
 pub(super) fn prepare(root: &Path, folder: &Path) -> Result<(), String> {
     let volume = fs::metadata(folder).map_err(|_| BAD)?.dev();
     for path in ["etc", "etc/systemd/system", "var/lib"] {
@@ -125,6 +140,23 @@ pub(super) fn prepare(root: &Path, folder: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_undo_retries_only_with_reclaimable_space() {
+        let bytes = BYTES as u64;
+        let inodes = INODES as u64;
+        assert!(low(0, bytes));
+        assert!(low(inodes, 0));
+        assert!(!low(inodes, bytes));
+        let tmp = tempfile::tempdir().unwrap();
+        let reserve = tmp.path().join(DIR);
+        fs::create_dir(&reserve).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&reserve, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!release_failed(tmp.path(), true).unwrap());
+        assert!(!present(tmp.path()));
+        assert!(!release_failed(tmp.path(), false).unwrap());
+    }
+
     #[test]
     fn durable_blocks_and_inodes_remain_available_after_guard_restart() {
         let temp = tempfile::tempdir().unwrap();

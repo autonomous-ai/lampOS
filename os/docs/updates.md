@@ -4876,7 +4876,10 @@ The job renames the active receipt and syncs the records directory before
 freeing the reserve on success. After a cut in cleanup, the daemon retries
 cleanup on startup under the updater lock only if a terminal receipt exists
 and there is no active job. Cleanup cannot reverse a kept decision.
-A failed undo frees the reserve before
+If undo fails with fewer than 256 free inodes or 48 MiB available and the
+reserve still exists, the job frees it and retries verified reversal once.
+This lets a failed journal write finish before the fence opens. An existing
+or required isolation decision skips that retry and frees the reserve before
 writing isolation decisions, service conditions and the held receipt.
 
 A requested reversal checks journal capacity before stopping the

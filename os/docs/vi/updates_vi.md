@@ -498,7 +498,10 @@ gián đoạn. Khi thành công, tác vụ đổi tên biên nhận đang hoạt
 bộ thư mục trước khi giải phóng phần dự trữ. Nếu gián đoạn lúc dọn dẹp,
 khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp nếu có biên nhận
 kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ngược quyết định
-giữ bản mới. Khi hoàn tác lỗi, tác vụ giải phóng phần dự trữ
+giữ bản mới. Nếu hoàn tác lỗi khi còn dưới 256 inode trống hoặc dưới
+48 MiB và vẫn còn phần dự trữ, tác vụ giải phóng phần này rồi thử hoàn tác
+có kiểm tra thêm một lần để ghi xong nhật ký trước khi mở rào chắn. Nếu
+đã hoặc phải cách ly, tác vụ bỏ qua lần thử này và giải phóng phần dự trữ
 trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
 
 Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng ghi nhật ký trước
