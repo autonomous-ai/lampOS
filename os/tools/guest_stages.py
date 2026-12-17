@@ -23,6 +23,7 @@ Store entries that changed are `review`, never cleared by counts: a store the
 product writes at every boot has to be named and reconciled privately.
 """
 import argparse
+import copy
 from collections import Counter
 import hashlib
 import json
@@ -38,6 +39,16 @@ LEGACY, RENAMED = "legacy", "renamed"
 MEMORY = {LEGACY: g.MEMORY[0], RENAMED: g.MEMORY[1]}
 STATE = "var/lib/lampos-update/state.json"  # the updater never moves
 LINK_DIRS = (".wants/", ".requires/", ".upholds/")
+# setting_paths.rs: the only files whose path fields the migration rewrites.
+SETTINGS = {LEGACY: "etc/lampOS", RENAMED: "etc/pai"}
+SETTING_FILES = ("voice/provider.json", "voice/second.json", "robot.toml")
+VOICE_FIELDS = ("credential_file", "instruction_file", "llm_credential_file",
+                "stt_credential_file", "deepgram_credential_file", "tts_credential_file",
+                "search_credential_file")
+ROOTS = (("/etc/lampOS/", "/etc/pai/"), ("/var/lib/lampOS/", "/var/lib/pai/"),
+         ("/var/lib/lampos-", "/var/lib/pai-"), ("/opt/lampOS/", "/opt/pai/"),
+         ("/run/lampos-", "/run/pai-"))
+SKILLS = "var/lib/pai/skills/"  # product_skills.rs FOLDER
 
 
 def pairs():
@@ -103,6 +114,44 @@ def entries_of(root):
     return entries
 
 
+def mapped(path):
+    for old, new in ROOTS:
+        if isinstance(path, str) and path.startswith(old):
+            return new + path[len(old):]
+    return path
+
+
+def canonical(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def settings_digests(root, layout):
+    """Per settings file: the digest of what it says, and for a legacy file the
+    digest of what setting_paths.rs's forward translation would make it say.
+    Parsed, so the digests compare values, not bytes."""
+    import tomllib
+    out = {}
+    for rel in SETTING_FILES:
+        path = root / SETTINGS[layout] / rel
+        if not path.is_file() or path.is_symlink():
+            continue
+        text = path.read_bytes().decode()
+        if rel == "robot.toml":
+            value = tomllib.loads(text)
+            forward = copy.deepcopy(value)
+            for table, key in (("expression", "catalogue"), ("controls", "pins")):
+                if isinstance(forward.get(table), dict) and key in forward[table]:
+                    forward[table][key] = mapped(forward[table][key])
+        else:
+            value = json.loads(text, parse_float=str, parse_int=str)
+            forward = dict(value)
+            for key in VOICE_FIELDS:
+                if key in forward:
+                    forward[key] = mapped(forward[key])
+        out[rel] = dict(says=canonical(value), forward=canonical(forward))
+    return out
+
+
 def capture(root, out):
     root = root.resolve(strict=True)
     g.require(g.read_only(root))
@@ -114,7 +163,8 @@ def capture(root, out):
     g.require(isinstance(sequence, int))
     data = dict(version=2, layout=layout, sequence=sequence, entries=entries_of(root),
                 tables=inv.database(root / MEMORY[layout]),
-                mute={k: g.mute_record(root, rel) for k, rel in g.MUTE.items()})
+                mute={k: g.mute_record(root, rel) for k, rel in g.MUTE.items()},
+                settings=settings_digests(root, layout))
     g.save(out, data)
     return dict(ok=True, layout=layout, sequence=sequence, entries=len(data["entries"]))
 
@@ -145,24 +195,55 @@ def mute_kept(old, new):
     return dict(flag_equal=flag, reason_equal=reason, clear=flag and reason)
 
 
-def verify(parent, first, private):
-    out = Counter()
+def boot_changes(parent, ordinary):
+    """Names an ordinary boot of the parent changes or removes: what the
+    running build writes, so a booted stage may differ there too."""
+    old, new = parent["entries"], ordinary["entries"]
+    return {n for n, e in old.items() if n not in new or not same(e, new[n])}
+
+
+def why_changed(name, entry, there, parent, first, bundle, every_boot):
+    """The reason a store entry may differ after a migration, or None."""
+    if name in every_boot:
+        return "changes_on_ordinary_boot"
+    meta = all(entry.get(k) == there.get(k) for k in ("mode", "uid", "gid", "attrs"))
+    rel = name[len(SETTINGS[LEGACY]) + 1:] if name.startswith(SETTINGS[LEGACY] + "/") else None
+    if rel in SETTING_FILES and meta:
+        before = parent.get("settings", {}).get(rel)
+        after = first.get("settings", {}).get(rel)
+        if before and after and before["forward"] == after["says"] != before["says"]:
+            return "settings_paths_translated"
+    target = renamed(name)
+    if bundle and target in bundle and there.get("content") == bundle[target]:
+        return "product_skill_from_build"
+    return None
+
+
+def verify(parent, ordinary, first, bundle, private):
+    out, why = Counter(), Counter()
+    every_boot = boot_changes(parent, ordinary)
     for name, entry in sorted(parent["entries"].items()):
         target = renamed(name)
         if target is None or checked_elsewhere(name):
             continue
         there = first["entries"].get(target)
         if there is None:
-            out["missing"] += 1
-            private.append(["verify", "missing", name])
+            reason = "changes_on_ordinary_boot" if name in every_boot else None
+            out["missing" if reason is None else "explained"] += 1
+            private.append(["verify", "missing", reason, name])
+            if reason:
+                why[reason] += 1
         elif same(entry, there):
             out["preserved"] += 1
         else:
-            out["changed"] += 1
-            private.append(["verify", "changed", name])
+            reason = why_changed(name, entry, there, parent, first, bundle, every_boot)
+            out["changed" if reason is None else "explained"] += 1
+            why[reason or "unexplained"] += 1
+            private.append(["verify", "changed", reason, name])
     other, index = tables_beyond_index(parent, first)
     mute = mute_kept(parent["mute"]["legacy"], first["mute"]["renamed"])
-    return dict(counts=dict(sorted(out.items())), memory=dict(index_tables=index, other=other),
+    return dict(counts=dict(sorted(out.items())), explained=dict(sorted(why.items())),
+                memory=dict(index_tables=index, other=other),
                 mute=mute, clear=not out["missing"] and not out["changed"] and not other
                 and mute["clear"])
 
@@ -189,26 +270,29 @@ def activation(entries):
             and stat.S_ISLNK(e["mode"])}
 
 
-def again(first, second, every_boot, seq, private):
+def again(first, second, every_boot, boot_written, seq, private):
     stores = Counter()
     for name, entry in sorted(first["entries"].items()):
         if not in_new_store(name) or checked_elsewhere(name):
             continue
         there = second["entries"].get(name)
-        if there is None:
-            stores["missing"] += 1
-            private.append(["again", "missing", name])
-        elif same(entry, there):
+        if same(entry, there or {}) and there is not None:
             stores["kept"] += 1
-        else:
-            stores["changed"] += 1
-            private.append(["again", "changed", name])
+            continue
+        kind = "missing" if there is None else "changed"
+        explained = name in boot_written
+        stores["changes_on_ordinary_boot" if explained else kind] += 1
+        private.append(["again", kind, "changes_on_ordinary_boot" if explained else None, name])
     links_a, links_b = activation(first["entries"]), activation(second["entries"])
     programs = Counter()
+    seal = f"opt/pai/.programs-{seq}/identity"
     for name in sorted(first["entries"].keys() | second["entries"].keys()):
         if g.under(name, "opt/pai") and not g.under(name, "opt/pai/apps"):
             a, b = first["entries"].get(name), second["entries"].get(name)
             if a is None or b is None or not same(a, b):
+                if name == seal and a is not None and b is not None:
+                    programs["identity_seal_rewritten"] += 1  # inode numbers, programs.rs
+                    continue
                 programs["added" if a is None else "removed" if b is None else "changed"] += 1
                 private.append(["again", "program", name])
     other, index = tables_beyond_index(first, second)
@@ -218,13 +302,29 @@ def again(first, second, every_boot, seq, private):
     link_counts = dict(first=len(links_a), second=len(links_b), only_first=len(links_a - links_b),
                        only_second=len(links_b - links_a))
     clear = (not stores["missing"] and not stores["changed"] and mute["clear"] and not other
-             and links_a == links_b and not programs and additions["clear"])
+             and links_a == links_b and additions["clear"]
+             and not (programs.keys() - {"identity_seal_rewritten"}))
     return dict(stores=dict(sorted(stores.items())), mute=mute,
                 memory=dict(index_tables=index, other=other), activation_links=link_counts,
                 programs=dict(sorted(programs.items())), additions=additions, clear=clear)
 
 
-def compare(seq, parent_p, ordinary_p, first_p, back_p, second_p, updater, private_out):
+def load_bundle(path):
+    """The signed build's product skills (lamp-product-skills): renamed path to
+    the sha256 of the text the build installs there."""
+    if path is None:
+        return {}
+    data = json.loads(path.read_bytes())
+    g.require(data.get("format") == "lampos-skills/1")
+    out = {}
+    for f in data["files"]:
+        g.require(".." not in f["path"].split("/") and not f["path"].startswith("/"))
+        out[SKILLS + f["path"]] = hashlib.sha256(f["text"].encode()).hexdigest()
+    return out
+
+
+def compare(seq, parent_p, ordinary_p, first_p, back_p, second_p, updater, private_out,
+            bundle_p=None):
     require_digest = len(updater) == 64 and set(updater) <= set("0123456789abcdef")
     g.require(require_digest and seq.isdigit())
     caps = [g.load_private(p) for p in (parent_p, ordinary_p, first_p, back_p, second_p)]
@@ -235,10 +335,14 @@ def compare(seq, parent_p, ordinary_p, first_p, back_p, second_p, updater, priva
     g.require(parent["sequence"] == ordinary["sequence"] == back["sequence"])
     g.require(first["sequence"] == second["sequence"] == int(seq))
     private = []
+    bundle = load_bundle(bundle_p)
     result = dict(start=parent["sequence"], sequence=int(seq),
-                  verify=verify(parent, first, private),
+                  skills_bundle_files=len(bundle),
+                  verify=verify(parent, ordinary, first, bundle, private),
                   returned=returned_checks(parent, ordinary, back, updater, seq, private),
-                  again=again(first, second, g.sessions_every_boot(parent, ordinary), seq, private))
+                  again=again(first, second, g.sessions_every_boot(parent, ordinary),
+                              {renamed(n) for n in boot_changes(parent, ordinary)} - {None},
+                              seq, private))
     result["blockers"] = [k for k in ("verify", "returned", "again") if not result[k]["clear"]]
     result["ok"] = not result["blockers"]
     g.save(private_out, dict(rows=private))
@@ -258,13 +362,16 @@ def main():
         m.add_argument(name, type=Path)
     m.add_argument("--updater-sha256", required=True)
     m.add_argument("--private", type=Path, required=True)
+    m.add_argument("--skills-bundle", type=Path,
+                   help="the signed build's lamp-product-skills file")
     args = parser.parse_args()
     try:
         if args.command == "capture":
             result = capture(args.root, args.out)
         else:
             result = compare(args.sequence, args.parent, args.ordinary, args.first,
-                             args.returned, args.second, args.updater_sha256, args.private)
+                             args.returned, args.second, args.updater_sha256, args.private,
+                             args.skills_bundle)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError,
             sqlite3.Error):
         print(json.dumps(dict(ok=False, error="evidence unavailable or invalid")))

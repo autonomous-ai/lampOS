@@ -253,6 +253,9 @@ def classify(name, seq):
         return "new_build_programs", "pass"
     if under(name, "etc/systemd/system/.lampos-units-" + seq):
         return "sequence_archive", "pass"
+    archive = "etc/systemd/system/.lampos-units-" + seq + ".reversed-"
+    if name.startswith(archive) and name[len(archive):].split("/")[0].isdigit():
+        return "reversed_unit_archive", "pass"  # graph.rs archive_reversed, on return
     if name.startswith(UPDATER_DIR):
         return "legacy_updater_chain", "pass"  # verified by check 2
     if under(name, "etc/systemd/system"):

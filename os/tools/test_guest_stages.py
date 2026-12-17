@@ -96,7 +96,7 @@ class Stages(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
 
-    def run_compare(self, edit=None):
+    def run_compare(self, edit=None, bundle=None):
         caps = dict(parent=parent(), ordinary=ordinary(), first=first(), returned=returned(),
                     second=second())
         if edit:
@@ -111,7 +111,11 @@ class Stages(unittest.TestCase):
         private = self.dir / "private"
         if private.exists():
             private.unlink()
-        result = s.compare("21915", *paths, SIGNED, private)
+        bundle_path = None
+        if bundle is not None:
+            bundle_path = self.dir / "bundle"
+            bundle_path.write_text(json.dumps(bundle))
+        result = s.compare("21915", *paths, SIGNED, private, bundle_path)
         self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
         return result, json.loads(private.read_bytes())["rows"]
 
@@ -137,8 +141,9 @@ class Stages(unittest.TestCase):
         def unmuted(c):
             c["first"]["mute"]["renamed"] = mute(muted=False, reason=None)
             c["second"]["mute"]["renamed"] = mute(muted=False, reason=None)
-        for edit, row in ((lost, ["verify", "missing", "etc/lampOS/person/name"]),
-                          (changed, ["verify", "changed", "var/lib/lampos-schedule/s.sqlite3"]),
+        for edit, row in ((lost, ["verify", "missing", None, "etc/lampOS/person/name"]),
+                          (changed, ["verify", "changed", None,
+                                     "var/lib/lampos-schedule/s.sqlite3"]),
                           (unmuted, None)):
             result, rows = self.run_compare(edit)
             self.assertEqual(result["blockers"], ["verify"], edit.__name__)
@@ -206,6 +211,70 @@ class Stages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.run_compare(edit)
 
+    def test_verify_explains_translated_settings_product_skills_and_boot_writes(self):
+        skill = "var/lib/lampOS/skills/welcome/s.toml"
+        tasks = "var/lib/lampos-tasks/tasks.sqlite3"
+        robot = "etc/lampOS/robot.toml"
+        text = "new skill text"
+        new_sha = __import__("hashlib").sha256(text.encode()).hexdigest()
+        bundle = dict(format="lampos-skills/1", skills=["welcome"],
+                      files=[dict(path="welcome/s.toml", text=text)])
+
+        def edit(c, good=True):
+            for k in ("parent", "ordinary", "returned"):
+                c[k]["entries"][skill] = entry("old skill")
+                c[k]["entries"][tasks] = entry("t0")
+                c[k]["entries"][robot] = entry("r0")
+                c[k]["settings"] = {"robot.toml": dict(says="r0", forward="r1")}
+            c["ordinary"]["entries"][tasks] = entry("t1")
+            c["returned"]["entries"][tasks] = entry("t1")
+            for k in ("first", "second"):
+                c[k]["entries"][s.renamed(skill)] = entry(new_sha if good else "edited")
+                c[k]["entries"][s.renamed(tasks)] = entry("t2")
+                c[k]["entries"][s.renamed(robot)] = entry("r1-bytes")
+                c[k]["settings"] = {"robot.toml": dict(says="r1" if good else "r9",
+                                                       forward="r1")}
+            c["second"]["entries"][s.renamed(tasks)] = entry("t3")
+        result, rows = self.run_compare(edit, bundle)
+        self.assertTrue(result["ok"], json.dumps(result, indent=1))
+        self.assertEqual(result["verify"]["explained"],
+                         {"changes_on_ordinary_boot": 1, "product_skill_from_build": 1,
+                          "settings_paths_translated": 1})
+        self.assertEqual(result["again"]["stores"]["changes_on_ordinary_boot"], 1)
+        self.assertEqual(result["skills_bundle_files"], 1)
+
+        result, rows = self.run_compare(lambda c: edit(c, good=False), bundle)
+        self.assertEqual(result["blockers"], ["verify"])
+        self.assertEqual(result["verify"]["explained"],
+                         {"changes_on_ordinary_boot": 1, "unexplained": 2})
+        result, _ = self.run_compare(edit)  # without the bundle the skill stays unexplained
+        self.assertEqual(result["verify"]["explained"]["unexplained"], 1)
+
+    def test_again_allows_the_reversal_archive_and_the_identity_seal_only(self):
+        seal = "opt/pai/.programs-21915/identity"
+        archive = "etc/systemd/system/.lampos-units-21915.reversed-4711"
+
+        def edit(c):
+            c["first"]["entries"][seal] = entry("ino1")
+            c["second"]["entries"][seal] = entry("ino2")
+            c["second"]["entries"][archive] = entry(None, DIR)
+            c["second"]["entries"][archive + "/pai-voice.service"] = entry("u")
+        result, _ = self.run_compare(edit)
+        self.assertTrue(result["ok"], json.dumps(result, indent=1))
+        self.assertEqual(result["again"]["programs"], {"identity_seal_rewritten": 1})
+        self.assertEqual(result["again"]["additions"]["counts"]["reversed_unit_archive"], 2)
+        for bad in (".lampos-units-21915.reversed-x/u", ".lampos-units-21914.reversed-1/u"):
+            self.assertNotEqual(g.classify("etc/systemd/system/" + bad, "21915")[0],
+                                "reversed_unit_archive")
+
+    def test_bundle_paths_stay_inside_the_skills_folder(self):
+        path = self.dir / "b"
+        for bad in ("../etc/x", "/etc/x"):
+            path.write_text(json.dumps(dict(format="lampos-skills/1", skills=[],
+                                            files=[dict(path=bad, text="")])))
+            with self.assertRaises(ValueError):
+                s.load_bundle(path)
+
     def test_store_names_map_longest_first(self):
         self.assertEqual(s.renamed("etc/lampOS/setup/voice"), "etc/pai/setup/voice")
         self.assertEqual(s.renamed("var/lib/lampos-hermes.old/x"), "var/lib/pai-hermes.old/x")
@@ -247,6 +316,27 @@ class Capture(unittest.TestCase):
             self.assertTrue(data["mute"][layout]["muted"])
             self.assertIn("table:search_data", data["tables"])
             self.assertNotIn(".", data["entries"])
+
+    def test_settings_digests_follow_setting_paths_translation(self):
+        old = self.make("legacy")
+        new = self.make("renamed")
+        voice = {"credential_file": "/etc/lampOS/voice/key", "model": "m",
+                 "instruction_file": "/home/me/i.txt", "temperature": 0.70}
+        (old / "etc/lampOS/voice").mkdir(parents=True)
+        (old / "etc/lampOS/voice/provider.json").write_text(json.dumps(voice))
+        (old / "etc/lampOS/robot.toml").write_text(
+            'name = "/etc/lampOS/keep"\n[controls]\npins = "/etc/lampOS/pins.toml"\n')
+        moved = dict(voice, credential_file="/etc/pai/voice/key")
+        (new / "etc/pai/voice").mkdir(parents=True)
+        (new / "etc/pai/voice/provider.json").write_text(json.dumps(moved, indent=2))
+        (new / "etc/pai/robot.toml").write_text(
+            'name = "/etc/lampOS/keep"\n\n[controls]\npins = "/etc/pai/pins.toml"\n')
+        _, a = self.capture(old)
+        _, b = self.capture(new)
+        for rel in ("voice/provider.json", "robot.toml"):
+            self.assertEqual(a["settings"][rel]["forward"], b["settings"][rel]["says"], rel)
+            self.assertNotEqual(a["settings"][rel]["says"], b["settings"][rel]["says"], rel)
+        self.assertNotIn("voice/second.json", a["settings"])
 
     def test_both_or_no_memory_database_is_refused(self):
         root = self.make("legacy")
