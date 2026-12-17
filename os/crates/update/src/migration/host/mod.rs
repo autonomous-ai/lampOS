@@ -65,8 +65,8 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         return Err("unreviewed migration baseline".into());
     }
     let (approved, enabled, variants) = inspect(root)?;
-    let (settings, rules) = settings::Settings::capture(root)?;
     let helpers = helpers::Helpers::capture(root)?;
+    let (settings, rules) = settings::Settings::capture(root, helpers.installs_hook())?;
     for variant in &variants {
         if *variant != generated::Variant::Start && !helpers.gateway_ready(variant.unit().0) {
             return Err("gateway lacks approved entry points".into());
@@ -187,7 +187,7 @@ impl Baseline {
         self.originals(root)?;
         self.settings.verify(root, &self.rules)?;
         if let Some(sdk) = self.sdk {
-            sdk.verify(root)?;
+            sdk.verify_restored(root)?;
         }
         self.helpers.verify_restored(root)
     }

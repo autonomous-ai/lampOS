@@ -143,6 +143,9 @@ trình giữ nguyên. Nếu chưa có SDK, tiến trình ghi các tệp nhúng v
 `sdk-python.new` rồi đổi tên thư mục mà không ghi đè. Khi hoàn tác, tiến
 trình đối chiếu với SDK nhúng, chỉ xóa tệp do lần chuyển này tạo, kể cả
 tệp ghi dở, và chỉ xóa thư mục mới tạo khi thư mục đã trống.
+Quy tắc này cũng áp dụng cho `/usr/local/lib/pai/ns-bin` khi cài hook
+Harness. Khi hoàn tác, tiến trình kiểm tra thư mục này trước thư mục cha
+dùng chung với SDK và giữ nguyên thư mục có sẵn cùng các tệp khác.
 
 Sau khi chuyển, trình cập nhật kiểm tra đích, biên nhận và dấu chặn trước
 khi yêu cầu `pai-sdk-refresh.service`. Lệnh `lamp-update sdk-refresh` cần

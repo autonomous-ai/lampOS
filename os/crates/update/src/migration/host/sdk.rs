@@ -104,6 +104,31 @@ impl Plan {
         Ok(())
     }
 
+    pub(super) fn verify_restored(self, root: &Path) -> Result<(), String> {
+        let now = Self::capture(root)?;
+        if self == now {
+            return Ok(());
+        }
+        // A sibling may have appeared since capture. Never require removal
+        // of a nonempty shared parent when the SDK itself is gone.
+        if self
+            == (Self::Create {
+                parent_missing: true,
+            })
+            && now
+                == (Self::Create {
+                    parent_missing: false,
+                })
+        {
+            let live = path(root, PRODUCT, false)?;
+            let mut dir = fs::read_dir(live.parent().ok_or(BAD)?).map_err(|_| BAD)?;
+            if matches!(dir.next(), Some(Ok(_))) {
+                return Ok(());
+            }
+        }
+        Err(BAD.into())
+    }
+
     pub(in crate::migration) fn stage(root: &Path) -> Result<(), String> {
         if Self::capture(root)? == Self::Keep {
             return Ok(());

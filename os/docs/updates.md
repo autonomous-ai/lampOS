@@ -4246,6 +4246,9 @@ place. Otherwise the job writes the embedded files under `sdk-python.new`
 and publishes the directory without replacing an existing name. Undo
 checks the files against the embedded SDK, removes only the job’s files
 and short writes, and removes newly created directories only when empty.
+The same rule applies to `/usr/local/lib/pai/ns-bin` when installing the
+Harness hook. Undo checks that directory before the shared SDK parent and
+preserves existing directories and unrelated files.
 
 After the switch, a round with a confirmed writer can request an SDK refresh.
 The round checks the installed target, migration receipt and fence, then
