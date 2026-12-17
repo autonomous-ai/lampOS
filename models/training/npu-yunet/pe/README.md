@@ -10,6 +10,13 @@ The conversion's record for `pai-npu`'s `activity` op (os/docs/npu.md, "`activit
 - `pe_core_s16_image_256_b0split_int16.nbg_meta.json`: its input (u8 `[1, 256, 256, 3]`, interleaved RGB; the
   model's `(v / 255 - 0.5) / 0.5` is a pre-process node inside) and output (`image_embeds` `[1, 384]`, int16 at
   fl 13).
+- **For the Store:** `activity/VIP9000NANODI_PID0X1000003B/`, three files: `lamp-model.json`, `lamp-model.sig` and
+  the `.nb`. Its manifest is
+  `{"format":1,"kind":"npu-model","id":"pe-core-s16-image-256-b0split-int16-1","op":"activity","head":"pe-core-s16-image","board":"VIP9000NANODI_PID0X1000003B","file":"pe_core_s16_image_256_b0split_int16.nb","size":47276976,"sha256":"1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0","licence":"Apache-2.0"}`.
+  `pai-npu pack --key-file KEY --model pe_core_s16_image_256_b0split_int16.nb --id pe-core-s16-image-256-b0split-int16-1
+  --head pe-core-s16-image --licence Apache-2.0 --op activity --out DIR` makes them, signed with the Store's key.
+  It is under the op's 46 MiB bound (`model::MOST_ACTIVITY_MODEL_BYTES`). Its calibration frames are Charades':
+  `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the question stands.
 - **The model:** Meta's Perception Encoder Core S16 image tower, `facebook/PE-Core-S16-384` through timm
   (`vit_pe_core_small_patch16_384.fb`, created at `img_size=256`), exported to ONNX with timm's fused attention off
   (`pe_core_s16_image_256.onnx`, SHA-256 `b2470b0f…54b9`; checked against torch, cosine 1.0). Weights Apache-2.0:

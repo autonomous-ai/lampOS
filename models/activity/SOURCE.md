@@ -26,6 +26,25 @@ licence is recorded here.
 | Training: HMDB51 | 53 eating clips of the dev fold | Creative Commons Attribution 4.0 (the HMDB51 release) |
 | Calibration (the encoder's int16) | 319 Charades frames of 40 segments | Allen Institute for AI, non-commercial use |
 
+## Shipping to customers' lamps: the owner's position, Backend's answer pending
+
+Backend has said it won't publish a model trained on data whose terms rule out commercial use (#8964,
+c7768224324). The owner's position (17 Dec, posted on #8964, c7819003348): we ship weights we trained ourselves,
+and the restricted sets were only training input. So the head and the encoder ship as they are, with no clean
+retrain and no re-conversion, until Backend answers. Every source, as in the table above:
+- **Apache-2.0:** the encoder's weights (`facebook/PE-Core-S16-384`) and its text tower (the prompts).
+- **CC BY 4.0:** HMDB51 (53 eating clips, the head's training).
+- **ODbL by its card:** HAR (1,440 stills, the head's training). Its images were gathered from the web.
+- **Research use only:** MSR DailyActivity3D (320 clips) and Stanford 40 Actions (845 stills), both the head's
+  training.
+- **Non-commercial use:** Charades (1,106 segments, the head's training; 319 frames, the encoder's int16
+  calibration, statistics for its steps rather than training).
+
+A fallback if Backend's answer requires one: a head on HAR, HMDB51 and the prompts alone. On the same 712 unseen
+items in float it reads 503/712 (70.6%), 58 fewer than this head's 561. Reading is weakest, at 66/114, because no
+such data shows it. The prompts alone read 483/712. A re-conversion on HAR or HMDB51 frames would be one ACUITY run
+with no expected change in the reads. (lamp-vision-evals `data/activity-npu-20261216/clean/README.md`)
+
 ## The numbers
 
 On the 712 unseen items, the five activities named right at 0.35, through the NPU's int16 embedding (ACUITY's
