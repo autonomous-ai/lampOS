@@ -29,7 +29,8 @@ harness = false
 pai-robot-file = { path = "../robot-file" }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 serde.workspace = true
-serde_json.workspace = true
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+serde_json = { workspace = true, features = ["raw_value"] }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 # Ed25519 signatures and SHA-256. Already in the workspace through rustls; no
