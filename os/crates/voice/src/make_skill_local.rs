@@ -6481,8 +6481,13 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
 
 /// The longest the judge of a voice make is waited for (#7621): every
 /// voice make in English waits on it since #10680 removed the word-overlap
-/// pass that spared most makes the call.
-pub const JUDGE_WITHIN: Duration = Duration::from_millis(1_500);
+/// pass that spared most makes the call. The 1.5 s it was copied the
+/// voice's Live-era tool deadline and cut the very times the judge is to
+/// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
+/// 2 s, and a make already says it is making, so the person waits.
+/// Measuring bound for #10680's ROW; set to p90 + room from the judge
+/// journal line's ms (kit-10046j ARM=art).
+pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 
 /// The most bytes of the judge's answer read, about 300 tokens.
 const JUDGE_MOST_BYTES: usize = 1_200;
@@ -8233,14 +8238,17 @@ light = { dim = 1 }
         // A chat that takes the call and never answers.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1/", listener.local_addr().unwrap());
+        // Held until the judge has given up, never a fixed sleep past it.
+        let (done, given_up) = std::sync::mpsc::channel::<()>();
         let held = std::thread::spawn(move || {
             let socket = accept_within_tcp(&listener);
-            std::thread::sleep(JUDGE_WITHIN + Duration::from_secs(1));
+            let _ = given_up.recv_timeout(JUDGE_WITHIN + Duration::from_secs(1));
             drop(socket);
         });
         let began = std::time::Instant::now();
         let judged_late = judged(Arc::new(chat_at(url)), question);
         let at_bound = began.elapsed();
+        let _ = done.send(());
         held.join().unwrap();
         assert_eq!(judged_late, made_skill::Judged::Timeout);
         println!(

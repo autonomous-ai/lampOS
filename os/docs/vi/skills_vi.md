@@ -6162,21 +6162,31 @@ không bao giờ lấy lời mới nhất nghe được), trong
 bằng lời nói:
 
 - Mọi lần tạo như vậy đều được xét bằng một lần gọi ngắn tới chính chat
-  DeepSeek của lần tạo, giới hạn 1,5 giây và khoảng 300 token
-  (`make_skill_local::JUDGE_WITHIN`): "Asked: <câu>. Made: <tên>: <toàn bộ
-  skill.toml>. Does the made skill do what was asked? Answer yes or no.",
-  system prompt bảo nó xét kỹ năng làm gì và chạy khi nào, dù lời khác với
-  yêu cầu (màu viết bằng mã, giờ viết thành trigger). Một câu "no" rõ ràng
-  thì từ chối; yes hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, theo
-  `made_skill::on_judge_lost` (theo phán quyết của First: giữ khi kỹ năng chỉ chạy lúc được gọi và không cử động thân; hỏi lại khi nó tự chạy, theo trigger hay giờ, hoặc cử động thân), ghi nhật ký
-  `judge=yes|no|unclear|timeout|error` chỉ với số đếm, không ghi lời. Vì
-  vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
+  DeepSeek của lần tạo, giới hạn 6 giây và khoảng 300 token
+  (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
+  đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
+  1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
+  cần đo, `make_core_offer::JUDGE_WITHIN` đã cho 2 s, và lần tạo đã nói là
+  đang tạo): "Asked: <câu>. Made: <tên>: <toàn bộ skill.toml>. Does the
+  made skill do what was asked? Answer yes or no.", system prompt bảo nó
+  xét kỹ năng làm gì và chạy khi nào, dù lời khác với yêu cầu (màu viết
+  bằng mã, giờ viết thành trigger). Một câu "no" rõ ràng thì từ chối; yes
+  hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, dù kỹ năng làm gì (phán
+  quyết (b) của Leo, 17/12, #10680, thay luật 18/11 hỏi lại khi kỹ năng tự
+  chạy hoặc cử động thân): câu nói lại (`made_skill::on_line`, như mọi kỹ
+  năng được giữ) cho biết đã tạo gì, chạy khi nào và cử động gì ("It starts
+  on its own …", "its head and arm"), để người dùng gỡ nó bằng một câu nói
+  thường. Ghi nhật ký một dòng cho mỗi câu trả lời được xét, kèm thời gian của lời gọi
+  tính bằng ms, có trả lời hay mất (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
+  hoặc, với câu "no", `: asked again, nothing kept or put on`), chỉ số đếm,
+  không ghi lời; ROW báo p50/p90 của judge và tỉ lệ mất (timeout, error) từ
+  dòng này. Vì vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
   `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
   và toàn bộ skill.toml tới DeepSeek, điều mà phần brief của lần tạo (chỉ có
-  request) không gửi. Mỗi lần tạo bằng giọng nói tiếng Anh cộng thêm tối đa
-  khoảng 1,5 giây (giới hạn, cộng 0,1 giây dư); và vì mọi lần tạo đều được
-  xét, judge hết giờ hay lỗi sẽ từ chối mọi skill tự chạy (trigger hay giờ)
-  hoặc cử động thân, theo `on_judge_lost`, không còn là trường hợp hiếm.
+  request) không gửi. Mọi câu trả lời tới bước giữ đều được xét, trước các
+  bước kiểm tra trả nó về để sửa, nên một lần tạo phải sửa sẽ được xét lại,
+  mỗi lần một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây
+  dư).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật

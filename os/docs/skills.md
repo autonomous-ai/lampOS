@@ -10296,22 +10296,33 @@ voice make's skill is held to the person's own line for it
 in `made_skill::keep_asked`, before anything is kept, a said start too:
 
 - Every such make is judged in one short call to the make's own DeepSeek
-  chat, bound to 1.5 seconds and about 300 tokens
-  (`make_skill_local::JUDGE_WITHIN`): "Asked: <line>. Made: <name>: <its
+  chat, bound to 6 seconds and about 300 tokens
+  (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
+  to be set to the judge's p90 plus room from the journal line below; the
+  1.5 s it was copied the voice's Live-era tool deadline and cut the very
+  times to be measured, `make_core_offer::JUDGE_WITHIN` already allows 2 s,
+  and a make already says it is making): "Asked: <line>. Made: <name>: <its
   whole skill.toml>. Does the made skill do what was asked? Answer yes or
   no.", its system prompt telling it to judge what the skill does and when
   it runs, however its words differ from the ask (a colour as a code, a
-  time as a trigger). A clear no refuses it; a yes or any other
-  answer keeps it; a timeout or an error keeps it too, as
-  `made_skill::on_judge_lost` says (the first builder's ruling: kept when the skill runs only when asked and never moves the body; asked again when it runs on its own, by a trigger or a time, or moves the body), journaled as
-  `judge=yes|no|unclear|timeout|error` with counts only, never words. So a
-  paraphrase ("remind me to drink water" made as `hydration-nudge`) is kept.
-  The person's own line and the whole skill.toml go to DeepSeek in this call,
-  which the make's brief (the request alone) does not send. About 1.5 seconds
-  (the bound, plus 0.1 s of slack) are added at most to every English voice
-  make; and since every make is judged now, a timeout or an error of the judge
-  refuses any make that runs on its own (a trigger or a time) or moves the
-  body, as `on_judge_lost` says, not only a rare one.
+  time as a trigger). A clear no refuses it; a yes or any other answer
+  keeps it; a timeout or an error keeps it too, whatever the skill does
+  (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov rule that asked
+  again of a skill that runs on its own or moves the body): its say-back
+  (`made_skill::on_line`, as for every kept make) tells what was made,
+  when it runs and what it moves ("It starts on its own …", "its head and
+  arm"), so the person can remove it with one plain ask. Journaled in one
+  line per judged answer with the call's time in ms, answered or lost
+  (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
+  or, for a no, `: asked again, nothing kept or put on`), counts only,
+  never words; the ROW reports the judge's p50/p90 and its lost rate
+  (timeout, error) from it. So a paraphrase ("remind me to drink water"
+  made as `hydration-nudge`) is kept. The person's own line and the whole
+  skill.toml go to DeepSeek in this call, which the make's brief (the
+  request alone) does not send. Every answer that reaches the keep is
+  judged, before the checks that send it back for a repair, so a repaired
+  make is judged again, one journal line and at most about 6 seconds (the
+  bound, plus 0.1 s of slack) each.
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was

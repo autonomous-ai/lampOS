@@ -407,9 +407,10 @@ pub fn set_off_said_here(on: Option<bool>) {
 /// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
 /// the lamp in English, every voice make's skill is judged in one
 /// short call ([`made_for_judge`], [`Judge`], [`judge_ask`]); a clear no
-/// refuses it, before anything is kept, and the person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
-/// it; a timeout or an error does as [`on_judge_lost`] says: kept when it
-/// runs only when asked and never moves the body, asked again otherwise.
+/// refuses it, before anything is kept, and the person is asked again ([`UNRELATED`]). Yes, an unclear answer, a
+/// timeout or an error keeps it (Leo's ruling (b), 17 Dec, #10680), and its
+/// say-back ([`on_line`]) tells what was made: when it runs and what it
+/// moves, so the person can remove it with one plain ask.
 /// Kept only as the name `process`'s pass list still gives the workers;
 /// nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "PAI_MADE_UNRELATED_REFUSED";
@@ -587,60 +588,14 @@ impl Judged {
     }
 }
 
-/// What a judge that gave no answer does to a voice make
-/// ([`Judged::Timeout`], [`Judged::Failed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnJudgeLost {
-    /// Kept, as if the judge said yes (fail open).
-    Keep,
-    /// Refused, the person asked again (fail safe).
-    AskAgain,
-}
-
-/// What a judge's timeout or error does to a made skill (#7621, the first
-/// builder's ruling, 18 Nov 05:34): kept when it runs only when the person
-/// asks for it and never moves the body (wrong, it does nothing until
-/// asked, and its say-back is heard); asked again when it runs on its own
-/// (a trigger or a time) or moves the body (wrong, it is the 04:15 dance:
-/// unasked, at night, with nobody to stop it).
-pub fn on_judge_lost(toml: &str) -> OnJudgeLost {
-    let Ok(table) = toml.parse::<toml::Table>() else {
-        return OnJudgeLost::AskAgain;
-    };
-    let on_its_own = ["trigger", "triggers", "schedule", "at", "every"]
-        .iter()
-        .any(|key| table.contains_key(*key));
-    let body_granted = table
-        .get("permissions")
-        .and_then(|permissions| permissions.get("body"))
-        .and_then(toml::Value::as_bool)
-        .unwrap_or(false);
-    let body_step = table
-        .get("do")
-        .and_then(toml::Value::as_array)
-        .is_some_and(|steps| {
-            steps.iter().any(|step| {
-                ["body", "gesture", "move"]
-                    .iter()
-                    .any(|key| step.get(*key).is_some())
-            })
-        });
-    if on_its_own || body_granted || body_step {
-        OnJudgeLost::AskAgain
-    } else {
-        OnJudgeLost::Keep
-    }
-}
-
 impl Judged {
-    /// Whether this answer refuses the skill, a lost judge's as `lost`
-    /// says: a clear no always; an unclear answer never.
-    pub fn refuses(self, lost: OnJudgeLost) -> bool {
-        match self {
-            Self::No => true,
-            Self::Timeout | Self::Failed => lost == OnJudgeLost::AskAgain,
-            Self::Yes | Self::Unclear => false,
-        }
+    /// Whether this answer refuses the skill: a clear no alone. A lost
+    /// judge (a timeout or an error) keeps it and its say-back tells what
+    /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
+    /// rule that asked again of a skill that runs on its own or moves the
+    /// body).
+    pub fn refuses(self) -> bool {
+        self == Self::No
     }
 }
 
@@ -667,9 +622,7 @@ impl std::fmt::Debug for Judge<'_> {
 }
 
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
-/// a clear no of `judge` ([`made_for_judge`]), or its timeout or error as
-/// [`on_judge_lost`]
-/// says; none without a judge.
+/// a clear no of `judge` ([`made_for_judge`]) alone; none without a judge.
 fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
     let Some(judge) = request.judge else {
         return false;
@@ -677,17 +630,26 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
     let Some(made) = made_for_judge(files) else {
         return false;
     };
+    let began = std::time::Instant::now();
     let judged = (judge.ask)(&judge_ask(judge.line, &made));
-    let refused = judged.refuses(on_judge_lost(&files.toml));
-    eprintln!(
-        "pai-voice: a made skill judged: judge={}{}",
+    let ms = began.elapsed().as_millis();
+    let refused = judged.refuses();
+    eprintln!("{}", judged_line(judged, ms, refused));
+    refused
+}
+
+/// The journal line of a judged voice make ([`judged_unrelated`]): what the
+/// judge answered, `judge=timeout` and `judge=error` for a lost one, and the
+/// call's time in ms, answered or lost; counts only, never words.
+fn judged_line(judged: Judged, ms: u128, refused: bool) -> String {
+    format!(
+        "pai-voice: a made skill judged in {ms} ms: judge={}{}",
         judged.journaled(),
         match refused {
             true => ": asked again, nothing kept or put on",
             false => ": kept",
         }
-    );
-    refused
+    )
 }
 
 /// The most phrases a made skill's `asks` lists ([`made_asks`]): fewer than
@@ -22346,22 +22308,24 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             &unjudged,
         );
         assert!(made.is_ok(), "{made:?}");
-        // A lost judge asks again of a skill that runs on its own and moves
-        // the body (the first builder's ruling, 05:34): the 04:15 dance.
+        // A lost judge keeps even a skill that runs on its own and moves
+        // the body, the 04:15 dance (Leo's ruling (b), 17 Dec, #10680,
+        // replacing the 18 Nov ask-again): its say-back tells when it runs
+        // and what it moves, so the person can remove it with one ask.
         for (index, lost) in [Judged::Timeout, Judged::Failed].into_iter().enumerate() {
             let judge = move |_: &str| lost;
-            let refused = keep_asked(
+            let made = keep_asked(
                 &answer(MORNING_SKIP, MORNING_SKIP_CARD),
                 false,
                 &format!("local:s1:{}:1", 20 + index),
                 &keeping,
                 &judged_by(FOURTEEN_ASK, FOURTEEN, &judge),
-            );
-            assert_eq!(
-                refused.unwrap_err(),
-                Refused(UNRELATED.into(), None),
-                "{lost:?}"
-            );
+            )
+            .unwrap_or_else(|refused| panic!("{lost:?}: {refused:?}"));
+            let said = on_line(&made);
+            for told in ["04:15", "head and arm", "starts on its own"] {
+                assert!(said.contains(told), "{lost:?} {told}: {said}");
+            }
         }
         set_asks_here(None);
         set_english_here(None);
@@ -22604,34 +22568,39 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             let asked = judged_by(FOURTEEN_ASK, FOURTEEN, &no);
             assert!(judged_unrelated(&files, &asked), "{card}");
         }
-        // A lost judge, both ways [`on_judge_lost`] may give.
-        for lost in [Judged::Timeout, Judged::Failed] {
-            assert!(!lost.refuses(OnJudgeLost::Keep), "{lost:?}");
-            assert!(lost.refuses(OnJudgeLost::AskAgain), "{lost:?}");
-        }
+        // A clear no alone refuses; a lost judge keeps (Leo's (b), #10680).
         for (judged, refuses) in [
             (Judged::No, true),
             (Judged::Yes, false),
             (Judged::Unclear, false),
+            (Judged::Timeout, false),
+            (Judged::Failed, false),
         ] {
-            for lost in [OnJudgeLost::Keep, OnJudgeLost::AskAgain] {
-                assert_eq!(judged.refuses(lost), refuses, "{judged:?} {lost:?}");
-            }
+            assert_eq!(judged.refuses(), refuses, "{judged:?}");
         }
-        // The first builder's ruling (05:34): a lost judge keeps a say-only
-        // skill the person starts, and asks again of one that runs on its
-        // own or moves the body.
-        assert_eq!(on_judge_lost(MOON_TIME), OnJudgeLost::Keep);
-        assert_eq!(on_judge_lost(MORNING_SKIP), OnJudgeLost::AskAgain);
-        let timed = "asks = [\"moon time\"]\n[[do]]\nsay = { text = \"Hi.\" }\n[[do]]\nbody = { gesture = \"nod\" }\n";
-        assert_eq!(on_judge_lost(timed), OnJudgeLost::AskAgain, "a body step");
-        assert_eq!(on_judge_lost("every = \"1h\"\n"), OnJudgeLost::AskAgain);
-        assert_eq!(on_judge_lost("not toml ["), OnJudgeLost::AskAgain);
         assert_eq!(Judged::read(" No, it doesn't."), Judged::No);
         assert_eq!(Judged::read("Yes."), Judged::Yes);
         assert_eq!(Judged::read("Nope"), Judged::Unclear);
         assert_eq!(Judged::read(""), Judged::Unclear);
         set_english_here(None);
+    }
+
+    /// #10680: a judged make's one journal line carries the judge's time
+    /// in ms, answered or lost, and which loss: a timeout or an error.
+    #[test]
+    fn judged_line_carries_the_judge_time() {
+        assert_eq!(
+            judged_line(Judged::Yes, 412, false),
+            "pai-voice: a made skill judged in 412 ms: judge=yes: kept"
+        );
+        assert_eq!(
+            judged_line(Judged::Timeout, 6100, false),
+            "pai-voice: a made skill judged in 6100 ms: judge=timeout: kept"
+        );
+        assert_eq!(
+            judged_line(Judged::Failed, 37, false),
+            "pai-voice: a made skill judged in 37 ms: judge=error: kept"
+        );
     }
 
     /// #7245: a made skill started by its asks alone that plays a light

@@ -1132,8 +1132,9 @@ kept with a reader that returns true, and nothing reads the variable.
 - **A make held to what was heard** (was `PAI_MADE_UNRELATED_REFUSED`,
   #7621): with the lamp in English, every voice make is judged in one
   short call from its name and whole skill.toml (no word-overlap pass since
-  #10680); a clear no refuses it and the person is asked again
-  (skills.md).
+  #10680); a clear no refuses it and the person is asked again; a
+  timeout or an error keeps it and its say-back tells when it runs and what
+  it moves (Leo's ruling (b), 17 Dec, #10680) (skills.md).
 - **The day's tally** (was `PAI_VOICE_DAY_TALLY`, #7347): the voice and its
   second worker count, numbers only, what the day's thinking, listening and
   speaking cost, in `/var/lib/pai/voice/day-tally/tally.json`
