@@ -113,6 +113,7 @@ def rewrite(path, line):
 AS_SHIPPED = (
     ":!os/crates/update/tests/fixtures/17946/product/lamp-setup-change.socket.fixture",
     ":!os/crates/update/tests/fixtures/21233/",
+    ":!os/crates/update/tests/fixtures/agent-scripts-616f50c1ce/",
     ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
     *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),
 )
