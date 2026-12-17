@@ -57,6 +57,8 @@ export type Room = {
   label: string;
   /** The gallery's picture, served beside index.html. */
   picture: string;
+  /** All geometry comes from the module. Only the lighting panorama needs a download. */
+  procedural?: boolean;
   order: number;
   /** The built-in morning office has no loader: the stage builds it. */
   load?(): Promise<{ build(ctx: RoomContext): Promise<RoomBuild> }>;
