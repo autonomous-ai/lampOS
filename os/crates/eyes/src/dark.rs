@@ -6,12 +6,19 @@
 //! that found no face in a dark picture, the next looks at its picture
 //! lifted ([`lifted`]), and goes on lifting while that finds a face; one
 //! that finds none hands back to the plain picture. Each look is still one
-//! detector run, on the NPU or the CPU as before: pai-npu takes one `faces`
-//! run each 100 ms, so a second ask after a miss would only be refused. A
+//! YuNet run, on the NPU or the CPU as before: pai-npu takes one `faces`
+//! run each 100 ms, so a second YuNet ask after a miss would only be
+//! refused. A
 //! plain look's face is never given up for the lift: the lifted picture
 //! alone burns out a face lit by a screen in a dark room (MPIIFaceGaze,
 //! lamp-vision-evals `data/dim-light-20261215`), so it is only looked at
 //! after a miss.
+//!
+//! With the NPU (`on`) a lifted look's picture also goes to the dark
+//! detector, YuNet's graph with weights tuned for lifted dark pictures,
+//! right after YuNet, in its own budget on pai-npu, and the look takes both
+//! detectors' faces (`npu::DARK`, `Npu::find_lifted`); the CPU's look stays
+//! YuNet's.
 //!
 //! The light is also said on `eyes/light` ([`LightOut`],
 //! [`pai_msgs::EyesLight`]): once each second of the clock while the eyes
@@ -252,8 +259,24 @@ impl Dark {
         at: (Instant, u64),
         find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
     ) -> Result<Looked, E> {
+        self.look_with(picture, luma, asking, sitter_print, at, |picture, _| {
+            find(picture)
+        })
+    }
+
+    /// [`Dark::look`], with `find` told whether the picture it is given is
+    /// lifted (the NPU's dark detector, [`crate::npu::Npu::find_lifted`]).
+    pub fn look_with<E>(
+        &mut self,
+        picture: &Picture,
+        luma: f32,
+        asking: Option<&Asking<'_>>,
+        sitter_print: bool,
+        at: (Instant, u64),
+        find: impl FnOnce(&Picture, bool) -> Result<Vec<Face>, E>,
+    ) -> Result<Looked, E> {
         let due = print_due(asking, sitter_print, at.0);
-        let (found, made) = look(
+        let (found, made) = look_with(
             picture,
             luma,
             due,
@@ -358,6 +381,21 @@ pub fn look<E>(
     counts: &mut Counts,
     find: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
 ) -> (Result<Vec<Face>, E>, Made) {
+    look_with(picture, luma, due, now_us, lift, counts, |picture, _| {
+        find(picture)
+    })
+}
+
+/// [`look`], with `find` told whether its picture is lifted.
+pub fn look_with<E>(
+    picture: &Picture,
+    luma: f32,
+    due: PrintDue,
+    now_us: u64,
+    lift: &mut Lift,
+    counts: &mut Counts,
+    find: impl FnOnce(&Picture, bool) -> Result<Vec<Face>, E>,
+) -> (Result<Vec<Face>, E>, Made) {
     let print_try = lift.following && lift.next && is_dark(luma) && lift.plain_owed(due, now_us);
     let lifted_picture = if lift.now(luma, due, now_us) {
         lifted(picture, luma)
@@ -365,7 +403,7 @@ pub fn look<E>(
         None
     };
     let was_lifted = lifted_picture.is_some();
-    let found = find(lifted_picture.as_ref().unwrap_or(picture)).map(|found| {
+    let found = find(lifted_picture.as_ref().unwrap_or(picture), was_lifted).map(|found| {
         if was_lifted {
             lifted_faces(found, picture.filled)
         } else {
@@ -1331,5 +1369,45 @@ mod tests {
         assert_eq!(said(), Some(12.4), "the first look after an open, at once");
         drop(out);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A lifted look's detector is told its picture is lifted (the NPU's
+    /// dark detector, `npu::Npu::find_lifted`); a plain look's is told it
+    /// is not.
+    #[test]
+    fn a_lifted_looks_detector_is_told_it_is_lifted() {
+        let rgb = vec![8u8; 320 * 240 * 3];
+        let picture = Picture::from_rgb(&rgb, 320, 240).unwrap();
+        let light = luma(&picture);
+        let mut lift = Lift::default();
+        let mut counts = Counts::new(Instant::now());
+        let asked = std::cell::RefCell::new(Vec::new());
+        let find = |looked: &Picture, lifted: bool| -> Result<Vec<Face>, ()> {
+            asked
+                .borrow_mut()
+                .push((looked.planes[100 * WIDTH + 100], lifted));
+            Ok(Vec::new())
+        };
+        let (found, made) = look_with(
+            &picture,
+            light,
+            PrintDue::No,
+            0,
+            &mut lift,
+            &mut counts,
+            find,
+        );
+        assert_eq!((found, made), (Ok(Vec::new()), Made::Plain));
+        let (_, made) = look_with(
+            &picture,
+            light,
+            PrintDue::No,
+            300_000,
+            &mut lift,
+            &mut counts,
+            find,
+        );
+        assert_eq!(made, Made::Lifted);
+        assert_eq!(*asked.borrow(), [(8.0, false), (64.0, true)]);
     }
 }

@@ -177,6 +177,52 @@ landmark drift 0.00 px mean, 0.05 px largest), 7.0 ms p50 against the
 CPU's 67 ms; in `on` it answered every look, 39 to 40 each 10 s, with no
 fallback.
 
+#### The dark detector: a lifted look's second `faces` ask (on with `faces`, no switch)
+
+A lifted look (eyes.md, "A dark picture") asks `faces` twice:
+- YuNet, as any look;
+- then the dark detector, the same ask with one more field, `"model":"dark"` (`pai_eyes::npu::dark_asker`).
+
+The dark detector is YuNet's own graph, with weights tuned for the eyes' lifted dark pictures:
+- the same cut, ops, shapes and twelve outputs;
+- converted the same way: `yunet_dark_320x256_int16.nb`, `faces::DARK_MODEL_BYTES` (209,248) and
+  `faces::DARK_MODEL_SHA256` (`edc1c43e…a4fd`);
+- `models/training/npu-yunet/README.md`, "The dark detector", says how; `models/training/yunet-dark/` how it was
+  trained.
+
+The eyes take both answers' faces, one box a face. The dark detector's count from 0.8, YuNet's from 0.6.
+
+- **Its own budget**, the same as `faces`': one frame each 100 ms at `ok`, 250 ms at `warm`, 1 s at `hot`. So the
+  second ask is never refused for coming right after the first. Its own net, and the same NPU gate: `busy` while
+  Light-ASD's encoder runs.
+- **The answer** is `faces`' own (`"op":"faces"`, the twelve tensors), with `"dark": true` and the dark model's id.
+- **Refused, the look keeps YuNet's faces:**
+  - `bad_request` when none is served;
+  - `unavailable` while its model is fetched, or after a load that failed;
+  - `rate`, `busy` or `private` as for any ask.
+  - The eyes never send it to the CPU and never count it toward their breaker. Their 10 s line says why under
+    `none:`.
+- **Older builds on either side:**
+  - A pai-npu from before it ignores the field and takes the ask as a second YuNet ask. That is refused `rate` within
+    100 ms of the first, or answered without `"dark"`. The eyes then keep YuNet's faces alone (`none: rate` or
+    `none: yunet`).
+  - A pai-eyes from before it never asks.
+- **Delivery.** Its model comes with `faces`':
+  - **From the Store** whenever `faces`' model does, with no switch of its own (`faces::Settings`). It has its own
+    folder, `faces_dark/<board>/`, its own pin, and `head` `yunet` (`model::heads_for`).
+  - Until the Store publishes that folder, each try says "the Store has no lamp-model.json", 30 s to 30 minutes
+    apart, and lifted looks keep YuNet's faces alone.
+  - **By path** with `--faces-dark-model PATH`, for development or a lamp check's drop-in. It works beside `faces`'
+    model from the Store or by path.
+  - **Not preloaded.** It is loaded, and from the Store first fetched, at the first lifted look's ask, which is
+    refused `unavailable` meanwhile. A lamp that is never in the dark fetches nothing for it.
+- **Its time.** It is the same graph at the same int16 quantisation as YuNet, so the same work.
+  - The driver's own estimate at export (`NN_EXT_SHOW_PERF`, its per-operation cycle counts summed): 2,698,457
+    cycles against YuNet's 2,698,168.
+  - YuNet's measured run is 1.8 ms p50 on lamp-6baf (above).
+  - The eyes' 10 s line gives the dark ask's own time, `; lifted looks N, the dark detector's M (its ask p50 X p95 Y
+    ms)`, and the lamp kit measures it.
+
 ### `mesh`: the eyes' face mesh on the same socket (#8964, off unless set)
 
 With `,mesh` in `PAI_EYES_NPU` (the product, its model from the Store's

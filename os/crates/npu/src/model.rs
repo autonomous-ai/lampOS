@@ -165,7 +165,7 @@ impl ModelManifest {
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
         crate::service::POSE => &crate::head::HEADS,
-        crate::faces::OP => &[crate::faces::HEAD],
+        crate::faces::OP | crate::faces::DARK_OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],

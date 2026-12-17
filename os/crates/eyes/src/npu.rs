@@ -361,6 +361,9 @@ pub(crate) fn through<T>(
 pub struct Answer {
     pub faces: Vec<Face>,
     pub took: Duration,
+    /// The dark detector ran (a lifted look's ask, [`DARK`]); false for a
+    /// plain look's, and when pai-npu ran YuNet instead.
+    pub dark: bool,
 }
 
 /// The picture's planes as the bytes the model takes. Each value is a
@@ -373,6 +376,28 @@ pub fn frame_bytes(picture: &Picture) -> Vec<u8> {
 pub fn ask_line() -> Value {
     json!({"op": "faces", "width": WIDTH, "height": HEIGHT, "layout": "bgr_planar", "bytes": 3 * WIDTH * HEIGHT})
 }
+
+/// A lifted look's `faces` ask (`dark::look`) names the dark detector:
+/// [`DARK_FIELD`]: [`DARK`] (`pai_npu::faces::DARK_OP`), YuNet's graph
+/// with weights tuned for lifted dark pictures, on the NPU alone. pai-npu
+/// runs it when it has it, YuNet otherwise, and says which in its answer's
+/// [`DARK_RAN`]; a pai-npu from before it ignores the field and runs
+/// YuNet, as for any look. The CPU never runs it: a lifted look that falls
+/// back to the CPU is YuNet's, as before.
+pub const DARK_FIELD: &str = "model";
+pub const DARK: &str = "dark";
+/// pai-npu's answer's field: `true` when the dark detector ran.
+pub const DARK_RAN: &str = "dark";
+/// The dark detector's faces count from this score, YuNet's from
+/// [`LEAST_SCORE`] (0.6). Tuned to find faces YuNet misses in noisy dark
+/// pictures, it scores more of what is not a face over 0.6 than YuNet does:
+/// on 462 darkened and lifted pictures with nobody in them (COCO), YuNet's
+/// lift finds a face in 2, the dark detector at 0.6 in 8 and at 0.8 in 2.
+/// In three empty stretches of desk recordings (1,617 looks) darkened to a
+/// mean luma of 6, a lifted look with it beside YuNet finds a face in 21
+/// looks at 0.7, 9 at 0.75 and 1 at 0.8, all at one spot of one room;
+/// YuNet's lift in none (lamp-vision-evals `data/dim-detector-20261216`).
+pub const DARK_LEAST_SCORE: f32 = 0.8;
 
 /// The `faces` ask's field saying when the eyes' next look is due, in ms
 /// from the ask. Legacy pai-npu versions may honor it.
@@ -493,11 +518,21 @@ pub fn next_due_in(every: Duration, look_every: Duration) -> Duration {
 /// The `faces` asker on `socket`: with `next_look`, each ask says the next
 /// look's due and each answer whether pai-npu keeps it.
 pub fn faces_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
+    asker_of(socket, next_look, false)
+}
+
+/// [`faces_asker`] for lifted looks: each ask names the dark detector
+/// ([`DARK`]).
+pub fn dark_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
+    asker_of(socket, next_look, true)
+}
+
+fn asker_of(socket: PathBuf, next_look: Option<NextLook>, dark: bool) -> Asker {
     Box::new(move |picture| {
         let next_ms = next_look
             .as_ref()
             .and_then(|next| next.next_ms(Instant::now()));
-        let (answer, said) = ask_said(&socket, picture, WAIT, next_ms)?;
+        let (answer, said) = ask_dark(&socket, picture, WAIT, next_ms, dark)?;
         if let Some(next) = next_look.as_ref() {
             next.answered(said.looks_first);
             if let Some(after) = said.next_after_ms.filter(|_| said.looks_first) {
@@ -850,9 +885,24 @@ pub fn ask_said(
     wait: Duration,
     next_ms: Option<u64>,
 ) -> Result<(Answer, Said), Failure> {
+    ask_dark(socket, picture, wait, next_ms, false)
+}
+
+/// [`ask_said`], the ask naming the dark detector when `dark` ([`DARK`]).
+pub fn ask_dark(
+    socket: &Path,
+    picture: &Picture,
+    wait: Duration,
+    next_ms: Option<u64>,
+    dark: bool,
+) -> Result<(Answer, Said), Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
-    let (answer, bytes) = exchange(socket, &ask_line_next(next_ms), &frame_bytes(picture), wait)?;
+    let mut line = ask_line_next(next_ms);
+    if dark {
+        line[DARK_FIELD] = json!(DARK);
+    }
+    let (answer, bytes) = exchange(socket, &line, &frame_bytes(picture), wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| failed("an answer without tensors".to_owned()))?;
@@ -865,6 +915,7 @@ pub fn ask_said(
         Answer {
             faces,
             took: began.elapsed(),
+            dark: dark && answer[DARK_RAN] == true,
         },
         Said {
             looks_first: answer[LOOKS_FIRST] == true,
@@ -1125,6 +1176,14 @@ pub struct Agreement {
     pub fallbacks: u64,
     /// `on`: each look's whole detection, the ask and any fallback in it.
     pub look_times: Vec<Duration>,
+    /// `on`: lifted looks whose dark detector's ask was made, those it ran,
+    /// each such ask's time, and why the rest gave none (refused: not
+    /// served, its model being fetched, the NPU busy; or a pai-npu from
+    /// before it, which runs YuNet and is counted as `yunet`).
+    pub lifted_asks: u64,
+    pub dark_runs: u64,
+    pub dark_times: Vec<Duration>,
+    pub dark_failures: BTreeMap<String, u64>,
 }
 
 impl Agreement {
@@ -1178,11 +1237,34 @@ impl Agreement {
         );
         match mode {
             Mode::On => format!(
-                "{ENVIRONMENT}=on, last 10 s: {} looks by the NPU, {} fell back to the CPU (NPU failed: {failures}); a look's detection p50 {} p95 {} ms; {npu}, {cpu}",
+                "{ENVIRONMENT}=on, last 10 s: {} looks by the NPU, {} fell back to the CPU (NPU failed: {failures}); a look's detection p50 {} p95 {} ms; {npu}, {cpu}{}",
                 self.npu_looks,
                 self.fallbacks,
                 ms(percentile(&self.look_times, 0.5)),
-                ms(percentile(&self.look_times, 0.95))
+                ms(percentile(&self.look_times, 0.95)),
+                if self.lifted_asks > 0 {
+                    format!(
+                        "; lifted looks {}, the dark detector's {} (its ask p50 {} p95 {} ms{})",
+                        self.lifted_asks,
+                        self.dark_runs,
+                        ms(percentile(&self.dark_times, 0.5)),
+                        ms(percentile(&self.dark_times, 0.95)),
+                        if self.dark_failures.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                "; none: {}",
+                                self.dark_failures
+                                    .iter()
+                                    .map(|(why, count)| format!("{why} {count}"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            )
+                        }
+                    )
+                } else {
+                    String::new()
+                }
             ),
             _ => {
                 let iou = if self.found == 0 {
@@ -1329,6 +1411,9 @@ pub type GazeAsker = Box<dyn FnMut(&[u8]) -> Result<GazeAnswer, Failure> + Send>
 pub struct Npu {
     pub mode: Mode,
     asker: Asker,
+    /// With `on`: lifted looks' asker, naming the dark detector
+    /// ([`dark_asker`], [`Npu::find_lifted`]).
+    lifted_asker: Option<Asker>,
     pub agreement: Agreement,
     said_at: Instant,
     /// Each op's breaker: the detector's and the mesh's here, the print's
@@ -1410,6 +1495,13 @@ impl Npu {
             faces_asker(socket.clone(), next_look.clone()),
             Instant::now(),
         );
+        // With `on`, a lifted look also asks the dark detector, after YuNet
+        // (`dark.rs`); in `shadow` the CPU keeps every look, so the lifted
+        // ones stay YuNet's, compared with YuNet's. The next look's due goes
+        // with YuNet's ask alone.
+        if switch.mode == Mode::On {
+            npu = npu.with_lifted(dark_asker(socket.clone(), None));
+        }
         npu.next_look = next_look;
         let npu = if switch.mesh {
             if skip_small {
@@ -1456,6 +1548,7 @@ impl Npu {
         Self {
             mode,
             asker,
+            lifted_asker: None,
             agreement: Agreement::default(),
             said_at: now,
             breaker: Breaker::new("faces"),
@@ -1524,6 +1617,12 @@ impl Npu {
     /// Every minute with `,print`, the print's journal line.
     pub fn print_report(&mut self, now: Instant) -> Option<String> {
         self.print.as_mut().and_then(|prints| prints.report(now))
+    }
+
+    /// With lifted looks asked of the dark detector ([`Npu::find_lifted`]).
+    pub fn with_lifted(mut self, asker: Asker) -> Self {
+        self.lifted_asker = Some(asker);
+        self
     }
 
     /// With the mesh asked of the NPU too (`,mesh`).
@@ -1680,6 +1779,57 @@ impl Npu {
                         found
                     }
                 }
+            }
+        }
+    }
+
+    /// A lifted look's faces (`dark::look`): YuNet's, as for any look
+    /// ([`Npu::find`]: the NPU's, or the CPU's when it fails), and with `on`
+    /// the dark detector's too, asked of pai-npu right after
+    /// ([`dark_asker`]): those from [`DARK_LEAST_SCORE`], one box a face
+    /// ([`faces::merged`]). The dark detector's ask never falls back to the
+    /// CPU and never counts toward the breaker: refused (not served, its
+    /// model being fetched, the NPU busy), failed, or answered by YuNet (a
+    /// pai-npu from before it), the look keeps YuNet's faces.
+    pub fn find_lifted<E>(
+        &mut self,
+        picture: &Picture,
+        cpu: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
+    ) -> Result<Vec<Face>, E> {
+        let found = self.find(picture, cpu)?;
+        if self.mode != Mode::On {
+            return Ok(found);
+        }
+        let Some(asker) = self.lifted_asker.as_mut() else {
+            return Ok(found);
+        };
+        self.agreement.lifted_asks += 1;
+        match asker(picture) {
+            Ok(answer) if answer.dark => {
+                self.agreement.dark_runs += 1;
+                Agreement::time(&mut self.agreement.dark_times, answer.took);
+                let dark: Vec<Face> = answer
+                    .faces
+                    .into_iter()
+                    .filter(|face| face.score >= DARK_LEAST_SCORE)
+                    .collect();
+                Ok(faces::merged(found, dark))
+            }
+            Ok(_) => {
+                *self
+                    .agreement
+                    .dark_failures
+                    .entry("yunet".to_owned())
+                    .or_default() += 1;
+                Ok(found)
+            }
+            Err(failure) => {
+                *self
+                    .agreement
+                    .dark_failures
+                    .entry(failure.word().to_owned())
+                    .or_default() += 1;
+                Ok(found)
             }
         }
     }

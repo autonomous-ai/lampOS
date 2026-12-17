@@ -119,6 +119,25 @@ pub const MODEL_FILE: &str = "yunet_2023mar_320x256_int16.nb";
 /// Its exact size and SHA-256: any other file is refused at its load.
 pub const MODEL_BYTES: u64 = 208_480;
 pub const MODEL_SHA256: &str = "b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291";
+/// The dark detector: YuNet's own graph (the same cut, ops, shapes and
+/// outputs as [`MODEL_FILE`]), its weights tuned for the eyes' lifted
+/// pictures in a dark room (`models/training/npu-yunet/`, "The dark
+/// detector"), converted the same way. A `faces` ask whose line says
+/// [`DARK_FIELD`]: [`DARK`] (a lifted look's second ask, after YuNet's,
+/// `pai_eyes::npu::Npu::find_lifted`) runs it, and its answer says so
+/// (`"dark": true`). Its own pin, its own heat budget (as `faces`'), and its
+/// own Store folder, [`DARK_OP`]. Not served, or not loaded yet (fetched or
+/// loaded at the first such ask, or a fetch or load that failed), such an
+/// ask is refused, `bad_request` or `unavailable`, and the look keeps
+/// YuNet's faces.
+pub const DARK_OP: &str = "faces_dark";
+/// The ask's field naming the dark detector, and its value.
+pub const DARK_FIELD: &str = pai_eyes::npu::DARK_FIELD;
+pub const DARK: &str = pai_eyes::npu::DARK;
+pub const DARK_MODEL_FILE: &str = "yunet_dark_320x256_int16.nb";
+pub const DARK_MODEL_BYTES: u64 = 209_248;
+pub const DARK_MODEL_SHA256: &str =
+    "edc1c43e50abbdf4ccc2dadbc07add2f26d91e2ef2e3ed4bce53a9a3fcb0a4fd";
 /// The frame the model takes: the eyes' working picture.
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 256;
@@ -449,6 +468,14 @@ pub const DETECTOR: Spec = Spec {
     aside: false,
 };
 
+/// The dark detector's: YuNet's, under its own name for its Store folder
+/// and its journal lines. Asked as `faces` with [`DARK_FIELD`]: [`DARK`],
+/// and answered as `faces`.
+pub const DARK_DETECTOR: Spec = Spec {
+    op: DARK_OP,
+    ..DETECTOR
+};
+
 /// Face Mesh V2's: the eyes' 256 square crop, interleaved.
 pub const MESH: Spec = Spec {
     op: MESH_OP,
@@ -644,6 +671,10 @@ pub struct Config {
     /// (the tests pin a file of their own).
     pub model_bytes: u64,
     pub model_sha256: String,
+    /// The dark detector's size and SHA-256: [`DARK_MODEL_BYTES`] and
+    /// [`DARK_MODEL_SHA256`]. Its own budget is `each`, as `faces`'.
+    pub dark_bytes: u64,
+    pub dark_sha256: String,
     /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second.
     pub mesh_each: [Duration; 3],
     /// The gaze's mesh's own budget (`gaze_mesh`, the same model on the face
@@ -699,6 +730,8 @@ impl Default for Config {
             run_deadline: RUN_DEADLINE,
             model_bytes: MODEL_BYTES,
             model_sha256: MODEL_SHA256.to_owned(),
+            dark_bytes: DARK_MODEL_BYTES,
+            dark_sha256: DARK_MODEL_SHA256.to_owned(),
             mesh_each: [
                 Duration::from_millis(50),
                 Duration::from_millis(125),
@@ -750,10 +783,17 @@ impl Default for Config {
 ///   `print`), files copied by hand; the flags alone decide, as before the
 ///   Store. `--faces-mesh-model` or `--faces-print-model` without
 ///   `--faces-model`, or any without `--faces-socket`, is refused.
+/// - The dark detector ([`DARK_OP`]) goes with `faces`: from the Store
+///   whenever `faces`' model is, with no switch of its own; by path with
+///   `--faces-dark-model PATH` ([`Settings::with_dark_path`]), beside
+///   `faces` from the Store or by path; none with `faces`' model by path
+///   and no `--faces-dark-model`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub socket: PathBuf,
     pub model: Origin,
+    /// The dark detector's ([`DARK_OP`]).
+    pub dark_model: Option<Origin>,
     pub mesh_model: Option<Origin>,
     pub print_model: Option<Origin>,
     /// Light-ASD's two encoders (#9157), both or neither: from the Store
@@ -782,6 +822,7 @@ impl Settings {
             (Some(socket), Some(model)) => Ok(Some(Self {
                 socket: socket.into(),
                 model: Origin::Path(model.into()),
+                dark_model: None,
                 mesh_model: by_path(mesh_model),
                 print_model: by_path(print_model),
                 asd_models: None,
@@ -794,6 +835,7 @@ impl Settings {
             (Some(socket), None) => Ok(wanted.faces.then(|| Self {
                 socket: socket.into(),
                 model: Origin::Store,
+                dark_model: Some(Origin::Store),
                 mesh_model: wanted.mesh.then_some(Origin::Store),
                 print_model: wanted.print.then_some(Origin::Store),
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
@@ -851,9 +893,30 @@ impl Settings {
         }
     }
 
+    /// The dark detector by path, for development
+    /// (`--faces-dark-model PATH`): beside `faces`, whether its model comes
+    /// from the Store or by path. None given: the settings as they are.
+    pub fn with_dark_path(
+        settings: Option<Self>,
+        dark: Option<&str>,
+    ) -> Result<Option<Self>, String> {
+        match (settings, dark) {
+            (settings, None) => Ok(settings),
+            (Some(mut settings), Some(dark)) => {
+                settings.dark_model = Some(Origin::Path(dark.into()));
+                Ok(Some(settings))
+            }
+            (None, Some(_)) => Err(
+                "--faces-dark-model needs --faces-socket, and faces served (PAI_EYES_NPU on, or --faces-model)"
+                    .to_owned(),
+            ),
+        }
+    }
+
     /// Whether any of its models comes from the Store.
     pub fn from_store(&self) -> bool {
         self.model == Origin::Store
+            || self.dark_model == Some(Origin::Store)
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
             || self.gaze_model == Some(Origin::Store)
@@ -995,6 +1058,7 @@ impl Slot {
 /// it is served.
 #[derive(Default)]
 struct Beside {
+    dark: Option<Origin>,
     mesh: Option<Origin>,
     print: Option<Origin>,
     asd: Option<(Origin, Origin)>,
@@ -1005,6 +1069,8 @@ pub struct Faces {
     config: Config,
     backend: Box<dyn Backend>,
     detector: Slot,
+    /// The dark detector, for a `faces` ask that names it ([`DARK_FIELD`]).
+    dark: Option<Slot>,
     mesh: Option<Slot>,
     print: Option<Slot>,
     /// Light-ASD's visual and audio encoders (#9157), both or neither.
@@ -1044,6 +1110,25 @@ impl Faces {
         backend: Box<dyn Backend>,
     ) -> Arc<Self> {
         Self::with_models(config, model, mesh_model, None, backend)
+    }
+
+    /// `faces`, and the dark detector with `dark_model`, both by path.
+    pub fn with_dark(
+        config: Config,
+        model: PathBuf,
+        dark_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        Self::build(
+            config,
+            Origin::Path(model),
+            Beside {
+                dark: dark_model.map(Origin::Path),
+                ..Beside::default()
+            },
+            backend,
+            None,
+        )
     }
 
     /// `faces`, `mesh` with `mesh_model` and `print` with `print_model`,
@@ -1124,6 +1209,7 @@ impl Faces {
             config,
             settings.model.clone(),
             Beside {
+                dark: settings.dark_model.clone(),
                 mesh: settings.mesh_model.clone(),
                 print: settings.print_model.clone(),
                 asd: settings.asd_models.clone(),
@@ -1142,6 +1228,7 @@ impl Faces {
         from_store: Option<Arc<FromStore>>,
     ) -> Arc<Self> {
         let Beside {
+            dark: dark_model,
             mesh: mesh_model,
             print: print_model,
             asd: asd_models,
@@ -1153,6 +1240,15 @@ impl Faces {
             (config.model_bytes, config.model_sha256.clone()),
             config.each,
         );
+        // The dark detector: its own budget, the same as `faces`'.
+        let dark = dark_model.map(|origin| {
+            Slot::new(
+                DARK_DETECTOR,
+                origin,
+                (config.dark_bytes, config.dark_sha256.clone()),
+                config.each,
+            )
+        });
         let mesh = mesh_model.clone().map(|origin| {
             Slot::new(
                 MESH,
@@ -1210,6 +1306,7 @@ impl Faces {
             config,
             backend,
             detector,
+            dark,
             mesh,
             print,
             asd,
@@ -1229,7 +1326,10 @@ impl Faces {
     /// wait for them. What failed first, if anything did.
     /// A look's models (`faces`, `mesh`, `print`), on the socket's own
     /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
-    /// gaze's [`Faces::preload_aside`], on theirs.
+    /// gaze's [`Faces::preload_aside`], on theirs. The dark detector is not: it is
+    /// loaded (and, from the Store, first fetched) at the first lifted look's ask,
+    /// refused meanwhile (the look keeps YuNet's faces), so a lamp that is never
+    /// in the dark fetches nothing for it.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
@@ -1455,6 +1555,20 @@ impl Faces {
     /// it is refused.
     fn slot_for(&self, asked: &Value) -> Result<&Slot, Refused> {
         let slot = match asked["op"].as_str() {
+            // A lifted look's: the dark detector, in its own budget, with its
+            // own net; refused when none is served, and `unavailable` while
+            // its model is fetched or failed to load, as any op's.
+            Some(OP) if asked[DARK_FIELD] == DARK => {
+                let dark = self.dark.as_ref().ok_or_else(|| {
+                    Refused::new(
+                        "bad_request",
+                        "faces with model dark: not served here (no dark detector: none from the Store, no --faces-dark-model)",
+                        None,
+                    )
+                })?;
+                check_ask(asked, &DETECTOR)?;
+                return Ok(dark);
+            }
             Some(OP) => &self.detector,
             Some(MESH_OP) => self.mesh.as_ref().ok_or_else(|| {
                 Refused::new(
@@ -1657,17 +1771,20 @@ impl Faces {
         match slot.spec.answer {
             Answered::Tensors => {
                 let (tensors, bytes) = encode(&outputs);
-                Ok(Answer {
-                    line: json!({
-                        "ok": true,
-                        "op": slot.spec.op,
-                        "model": model,
-                        "ms": ms,
-                        "tensors": tensors,
-                        "bytes": bytes.len(),
-                    }),
-                    bytes,
-                })
+                // The dark detector answers as `faces`, saying it ran.
+                let dark = slot.spec.op == DARK_OP;
+                let mut line = json!({
+                    "ok": true,
+                    "op": if dark { OP } else { slot.spec.op },
+                    "model": model,
+                    "ms": ms,
+                    "tensors": tensors,
+                    "bytes": bytes.len(),
+                });
+                if dark {
+                    line[pai_eyes::npu::DARK_RAN] = json!(true);
+                }
+                Ok(Answer { line, bytes })
             }
             Answered::F32 { shape } => {
                 let bytes = f32_answer(&outputs[0], shape)

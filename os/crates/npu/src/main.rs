@@ -14,7 +14,9 @@
 //! Store as `pose`'s is; for development with `--faces-model` (and
 //! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
 //! with `--faces-asd-audio-model`, `--faces-gaze-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
-//! off, nothing of it runs.
+//! off, nothing of it runs. The dark detector (`faces` asked with
+//! `"model":"dark"`, a lifted look's second ask) goes with `faces`: from the
+//! Store with it, or by path with `--faces-dark-model`.
 //!
 //! `pai-npu print-check`: aligned faces kept as files through `print`'s own
 //! load, conversion, run and answer, without the socket or a face at the
@@ -42,9 +44,9 @@ const USAGE: &str = "usage: pai-npu serve [--socket PATH] [--state DIR] [--bus-r
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
      \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
-     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH]]]\n\
+     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH]] [--faces-dark-model PATH]]\n\
      \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|asd_visual|asd_audio] --out DIR\n\
+     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|faces_dark|mesh|print|gaze|asd_visual|asd_audio] --out DIR\n\
      \x20      pai-npu pose [--socket PATH] JPEG\n\
      \x20      pai-npu status [--socket PATH]";
 
@@ -117,6 +119,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             "idle-s",
             "faces-socket",
             "faces-model",
+            "faces-dark-model",
             "faces-mesh-model",
             "faces-print-model",
             "faces-asd-visual-model",
@@ -165,6 +168,10 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let faces_settings = faces::Settings::with_gaze_path(
         faces_settings,
         flags.get("faces-gaze-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_dark_path(
+        faces_settings,
+        flags.get("faces-dark-model").map(String::as_str),
     )?;
     let source = match (flags.get("models-url"), flags.get("models-host")) {
         (Some(url), Some(host)) => Some(Source::new(url, host)?),
@@ -332,10 +339,14 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[pai-npu] faces on {} for {} only (model {}{}{}{})",
+        "[pai-npu] faces on {} for {} only (model {}{}{}{}{})",
         socket.display(),
         faces::EYES_UNIT,
         said(&settings.model),
+        settings
+            .dark_model
+            .as_ref()
+            .map_or(String::new(), |dark| format!(", dark {}", said(dark))),
         settings
             .mesh_model
             .as_ref()

@@ -190,6 +190,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
         Ok(Some(Settings {
             socket: "/run/x.sock".into(),
             model: Origin::Store,
+            dark_model: Some(Origin::Store),
             mesh_model: None,
             print_model: None,
             asd_models: None,
@@ -201,6 +202,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
         Ok(Some(Settings {
             socket: "/run/x.sock".into(),
             model: Origin::Store,
+            dark_model: Some(Origin::Store),
             mesh_model: Some(Origin::Store),
             print_model: None,
             asd_models: None,
@@ -214,6 +216,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             Ok(Some(Settings {
                 socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
+                dark_model: None,
                 mesh_model: None,
                 print_model: None,
                 asd_models: None,
@@ -231,6 +234,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             Ok(Some(Settings {
                 socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
+                dark_model: None,
                 mesh_model: Some(Origin::Path("/opt/mesh.nb".into())),
                 print_model: None,
                 asd_models: None,
@@ -368,6 +372,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     assert_eq!(flag(&words, "--faces-asd-visual-model"), None);
     assert_eq!(flag(&words, "--faces-asd-audio-model"), None);
     assert_eq!(flag(&words, "--faces-gaze-model"), None);
+    assert_eq!(flag(&words, "--faces-dark-model"), None);
     // The Store it fetches from is `pose`'s.
     assert!(flag(&words, "--models-url").is_some());
     // On in the product since the switch-on (#9746, #8964), Light-ASD's two
@@ -386,6 +391,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
         Ok(Some(Settings {
             socket: "/run/pai-npu/faces.sock".into(),
             model: Origin::Store,
+            dark_model: Some(Origin::Store),
             mesh_model: Some(Origin::Store),
             print_model: Some(Origin::Store),
             asd_models: Some((Origin::Store, Origin::Store)),
@@ -3156,4 +3162,319 @@ fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
     let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(answer["ok"], true, "{answer}");
     assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+}
+
+// The dark detector: YuNet's graph with weights tuned for the eyes' lifted
+// pictures, asked by a lifted look's `faces` ask (`"model":"dark"`).
+
+const DARK_FILE: &[u8] = b"a stand-in for the converted dark detector";
+
+/// The dark detector's file beside `model`'s, and `config` pinned to it too.
+fn dark_model(dir: &Path, config: Config) -> (PathBuf, Config) {
+    let path = dir.join("yunet_dark.nb");
+    std::fs::write(&path, DARK_FILE).unwrap();
+    (
+        path,
+        Config {
+            dark_bytes: DARK_FILE.len() as u64,
+            dark_sha256: sha256(DARK_FILE),
+            ..config
+        },
+    )
+}
+
+/// A lifted look's ask line, as `pai_eyes::npu::dark_asker` sends it.
+fn dark_line() -> Value {
+    let mut line = faces::ask_line();
+    line[faces::DARK_FIELD] = json!(faces::DARK);
+    line
+}
+
+#[test]
+fn a_lifted_looks_dark_ask_runs_the_dark_detector_in_its_own_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let (dark, config) = dark_model(dir.path(), config);
+    let fake = fake();
+    let faces = Faces::with_dark(config.clone(), path, Some(dark), Box::new(fake.clone()));
+    let at = Instant::now();
+    // A plain look's answer is as before: YuNet's, with no word of the
+    // dark detector.
+    let plain = faces
+        .ask(&faces::ask_line(), &frame(), at, &|| OPEN)
+        .unwrap()
+        .line;
+    assert_eq!(plain["model"], config.model_sha256[..12]);
+    assert!(plain.get("dark").is_none(), "{plain}");
+    // A lifted look asks YuNet, then the dark detector, at once: its own
+    // budget. It answers as `faces`, with its twelve tensors, saying so.
+    let answer = faces.ask(&dark_line(), &frame(), at, &|| OPEN).unwrap();
+    assert_eq!(answer.line["op"], "faces");
+    assert_eq!(answer.line["model"], config.dark_sha256[..12]);
+    assert_eq!(answer.line["dark"], true);
+    assert_eq!(answer.line["tensors"].as_array().unwrap().len(), 12);
+    assert_eq!(answer.line["bytes"], answer.bytes.len());
+    // Each budget is one frame each 100 ms at `ok`, as `faces`' own.
+    for line in [dark_line(), faces::ask_line()] {
+        let soon = faces
+            .ask(&line, &frame(), at + Duration::from_millis(50), &|| OPEN)
+            .unwrap_err();
+        assert_eq!(soon.code, "rate", "{line}");
+    }
+    let later = at + Duration::from_millis(100);
+    assert_eq!(
+        faces
+            .ask(&dark_line(), &frame(), later, &|| OPEN)
+            .unwrap()
+            .line["dark"],
+        true
+    );
+    // Each net loaded once.
+    assert_eq!(fake.loads.load(Ordering::SeqCst), 2);
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 3);
+    // Never while private.
+    let private = faces
+        .ask(
+            &dark_line(),
+            &frame(),
+            later + Duration::from_millis(200),
+            &|| Conditions {
+                private: true,
+                heat: HeatLevel::Ok,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(private.code, "private");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn without_the_dark_detector_a_dark_ask_is_refused_and_nothing_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    // None served: `faces`' model by path, no --faces-dark-model. The look
+    // keeps YuNet's faces.
+    let unserved = fake();
+    let faces = Faces::new(config.clone(), path.clone(), Box::new(unserved.clone()));
+    let refused = faces
+        .ask(&dark_line(), &frame(), Instant::now(), &|| OPEN)
+        .unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+    assert!(refused.why.contains("not served here"), "{}", refused.why);
+    assert_eq!(unserved.runs.load(Ordering::SeqCst), 0);
+    // A file that is not the pinned one is never loaded: `unavailable`,
+    // tried again after the wait; YuNet's asks are served as ever.
+    let wrong = dir.path().join("not-the-dark-detector.nb");
+    std::fs::write(&wrong, b"another model").unwrap();
+    let (_, pinned) = dark_model(dir.path(), config);
+    let fake = fake();
+    let faces = Faces::with_dark(pinned, path, Some(wrong), Box::new(fake.clone()));
+    let at = Instant::now();
+    let refused = faces.ask(&dark_line(), &frame(), at, &|| OPEN).unwrap_err();
+    assert_eq!(refused.code, "unavailable");
+    assert_eq!(refused.retry_ms, Some(30_000));
+    let again = faces
+        .ask(
+            &dark_line(),
+            &frame(),
+            at + Duration::from_millis(100),
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(again.code, "unavailable");
+    assert!(
+        faces
+            .ask(&faces::ask_line(), &frame(), at, &|| OPEN)
+            .is_ok()
+    );
+    assert_eq!(fake.loads.load(Ordering::SeqCst), 1, "YuNet's alone");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_dark_detector_goes_with_faces_from_the_store_or_by_path() {
+    let socket = Some("/run/x.sock");
+    // The product: from the Store with `faces`, with no switch of its own.
+    let store = Settings::from_flags(socket, None, None, None, ON)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.dark_model, Some(Origin::Store));
+    assert_eq!(
+        Settings::from_flags(socket, None, None, None, Wanted::OFF),
+        Ok(None)
+    );
+    // By path, beside `faces` from the Store (a lamp check's drop-in) or
+    // by path.
+    let by_path = Settings::with_dark_path(Some(store), Some("/opt/dark.nb"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (by_path.model, by_path.dark_model),
+        (Origin::Store, Some(Origin::Path("/opt/dark.nb".into())))
+    );
+    let development = Settings::from_flags(socket, Some("/opt/m.nb"), None, None, ON).unwrap();
+    assert_eq!(development.as_ref().unwrap().dark_model, None);
+    assert_eq!(
+        Settings::with_dark_path(development, Some("/opt/dark.nb"))
+            .unwrap()
+            .unwrap()
+            .dark_model,
+        Some(Origin::Path("/opt/dark.nb".into()))
+    );
+    // Without `faces` served it is refused; none given, as they are.
+    assert!(Settings::with_dark_path(None, Some("/opt/dark.nb")).is_err());
+    assert_eq!(Settings::with_dark_path(None, None), Ok(None));
+    // Its Store folder's manifests are YuNet's, and it is the same graph.
+    assert_eq!(model::heads_for(faces::DARK_OP), ["yunet"]);
+    let manifest = model::manifest_for(
+        "d.nb",
+        b"bytes",
+        "id-1",
+        faces::DARK_OP,
+        "yunet",
+        pai_npu::BOARD,
+        "MIT",
+    );
+    assert_eq!(manifest.check(faces::DARK_OP, pai_npu::BOARD), Ok(()));
+    assert_eq!(faces::DARK_DETECTOR.input, faces::DETECTOR.input);
+    assert_eq!(faces::DARK_DETECTOR.outputs, faces::DETECTOR.outputs);
+}
+
+#[test]
+fn from_the_store_the_dark_detector_is_fetched_at_the_first_lifted_look() {
+    let state = tempfile::tempdir().unwrap();
+    let (key, public) = store_key();
+    let shelf = Shelf::default();
+    shelve_both(&shelf, &key);
+    shelf.shelve(
+        &key,
+        faces::DARK_OP,
+        faces::HEAD,
+        faces::DARK_MODEL_FILE,
+        DARK_FILE,
+    );
+    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, ON)
+        .unwrap()
+        .unwrap();
+    let jobs: Jobs = Arc::default();
+    let queued = jobs.clone();
+    let channel = shelf.clone();
+    let models = state.path().join("models");
+    let (detector, dark) = (fake(), fake());
+    let faces = Faces::from_settings(
+        Config {
+            dark_bytes: DARK_FILE.len() as u64,
+            dark_sha256: sha256(DARK_FILE),
+            ..pinned()
+        },
+        &settings,
+        Box::new(ByPath(vec![
+            (
+                models.join("faces/yunet_2023mar_320x256_int16.nb"),
+                detector.clone(),
+            ),
+            (
+                models.join(format!("{}/{}", faces::DARK_OP, faces::DARK_MODEL_FILE)),
+                dark.clone(),
+            ),
+        ])),
+        Some(faces::FromStore {
+            store: Store::new(&models),
+            source: Source::new(BASE, HOST).unwrap(),
+            board: pai_npu::BOARD.to_owned(),
+            keys: Box::new(move || Ok(vec![public])),
+            channels: Box::new(move || Ok(Box::new(channel.clone()) as Box<dyn Channel + Send>)),
+            spawn: Box::new(move |job| queued.lock().unwrap().push(job)),
+        }),
+    )
+    .unwrap();
+    // At start only YuNet is fetched: nothing of the dark detector until a
+    // lifted look asks for it.
+    let at = Instant::now();
+    assert!(faces.preload(at).is_err());
+    assert_eq!(run(&jobs), 1);
+    assert!(
+        shelf
+            .asked()
+            .iter()
+            .all(|url| !url.contains(faces::DARK_OP)),
+        "{:?}",
+        shelf.asked()
+    );
+    // The first lifted look's dark ask: refused while the dark detector is
+    // fetched on its own thread, and the look keeps YuNet's faces.
+    let first = faces
+        .ask(&dark_line(), &frame(), at + Duration::from_secs(3), &|| {
+            OPEN
+        })
+        .unwrap_err();
+    assert_eq!(first.code, "unavailable");
+    assert!(first.why.contains("being fetched"), "{}", first.why);
+    assert!(
+        faces
+            .ask(
+                &faces::ask_line(),
+                &frame(),
+                at + Duration::from_secs(3),
+                &|| OPEN
+            )
+            .is_ok()
+    );
+    assert_eq!(run(&jobs), 1);
+    let folder = models.join(faces::DARK_OP);
+    assert_eq!(
+        std::fs::read(folder.join(faces::DARK_MODEL_FILE)).unwrap(),
+        DARK_FILE
+    );
+    // Then it is kept and runs.
+    let next = faces
+        .ask(&dark_line(), &frame(), at + Duration::from_secs(4), &|| {
+            OPEN
+        })
+        .unwrap()
+        .line;
+    assert_eq!(next["dark"], true, "{next}");
+    assert_eq!(next["model"], sha256(DARK_FILE)[..12]);
+    assert_eq!(
+        (
+            detector.runs.load(Ordering::SeqCst),
+            dark.runs.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+}
+
+#[test]
+fn the_pinned_dark_detector_is_the_converted_file() {
+    // The conversion's own record (models/training/npu-yunet/yunet-dark/,
+    // what convert_yunet_dark.sh wrote): the pin is its file's size and
+    // SHA-256, and it takes and gives what YuNet's does: u8 planes in,
+    // twelve int16 outputs.
+    let record =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../models/training/npu-yunet/yunet-dark");
+    let read = |name: &str| std::fs::read_to_string(record.join(name)).unwrap();
+    let column = |text: &str| -> String {
+        text.lines()
+            .find(|line| line.trim_end().ends_with(faces::DARK_MODEL_FILE))
+            .and_then(|line| line.split_whitespace().next())
+            .unwrap_or_else(|| panic!("{} not in the record", faces::DARK_MODEL_FILE))
+            .to_owned()
+    };
+    assert_eq!(column(&read("SHA256SUMS")), faces::DARK_MODEL_SHA256);
+    assert_eq!(column(&read("SIZES")), faces::DARK_MODEL_BYTES.to_string());
+    let meta: Value =
+        serde_json::from_str(&read("yunet_dark_320x256_int16.nbg_meta.json")).unwrap();
+    let inputs = meta["Inputs"].as_object().unwrap();
+    assert_eq!(inputs.len(), 1);
+    let input = inputs.values().next().unwrap();
+    assert_eq!(input["shape"], json!([1, 3, 256, 320]), "{input}");
+    assert_eq!(input["dtype"], "uint8", "{input}");
+    let outputs = meta["Outputs"].as_object().unwrap();
+    assert_eq!(outputs.len(), 12);
+    assert!(
+        outputs
+            .values()
+            .all(|output| output["quantize"]["qtype"] == "i16"),
+        "{outputs:?}"
+    );
 }

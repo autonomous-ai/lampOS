@@ -1,0 +1,222 @@
+{
+    "Inputs": {
+        "input_94_0": {
+            "name": "input_0",
+            "shape": [
+                1,
+                3,
+                256,
+                320
+            ],
+            "format": "nchw",
+            "dtype": "uint8"
+        }
+    },
+    "Outputs": {
+        "attach_cls_8/out0_0": {
+            "name": "attach_cls_8/out0",
+            "shape": [
+                1,
+                1,
+                32,
+                40
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9076961278915405,
+                "min_value": 0.41811853647232056,
+                "fl": 15
+            }
+        },
+        "attach_cls_16/out0_1": {
+            "name": "attach_cls_16/out0",
+            "shape": [
+                1,
+                1,
+                16,
+                20
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.8195452690124512,
+                "min_value": 0.29837286472320557,
+                "fl": 15
+            }
+        },
+        "attach_cls_32/out0_2": {
+            "name": "attach_cls_32/out0",
+            "shape": [
+                1,
+                1,
+                8,
+                10
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.7836070656776428,
+                "min_value": 0.31213200092315674,
+                "fl": 15
+            }
+        },
+        "attach_obj_8/out0_3": {
+            "name": "attach_obj_8/out0",
+            "shape": [
+                1,
+                1,
+                32,
+                40
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9990341663360596,
+                "min_value": 7.222144846814803e-26,
+                "fl": 15
+            }
+        },
+        "attach_obj_16/out0_4": {
+            "name": "attach_obj_16/out0",
+            "shape": [
+                1,
+                1,
+                16,
+                20
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9787237644195557,
+                "min_value": 1.1599841087672758e-09,
+                "fl": 15
+            }
+        },
+        "attach_obj_32/out0_5": {
+            "name": "attach_obj_32/out0",
+            "shape": [
+                1,
+                1,
+                8,
+                10
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 0.9262071251869202,
+                "min_value": 2.649245026912355e-13,
+                "fl": 15
+            }
+        },
+        "attach_bbox_8/out0_6": {
+            "name": "attach_bbox_8/out0",
+            "shape": [
+                1,
+                4,
+                32,
+                40
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 2.831544876098633,
+                "min_value": -2.4715182781219482,
+                "fl": 13
+            }
+        },
+        "attach_bbox_16/out0_7": {
+            "name": "attach_bbox_16/out0",
+            "shape": [
+                1,
+                4,
+                16,
+                20
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 1.8430237770080566,
+                "min_value": -0.6537907123565674,
+                "fl": 14
+            }
+        },
+        "attach_bbox_32/out0_8": {
+            "name": "attach_bbox_32/out0",
+            "shape": [
+                1,
+                4,
+                8,
+                10
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 1.8787569999694824,
+                "min_value": -1.7284057140350342,
+                "fl": 14
+            }
+        },
+        "attach_kps_8/out0_9": {
+            "name": "attach_kps_8/out0",
+            "shape": [
+                1,
+                10,
+                32,
+                40
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 5.8788886070251465,
+                "min_value": -4.837152481079102,
+                "fl": 12
+            }
+        },
+        "attach_kps_16/out0_10": {
+            "name": "attach_kps_16/out0",
+            "shape": [
+                1,
+                10,
+                16,
+                20
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 1.5828161239624023,
+                "min_value": -1.5767812728881836,
+                "fl": 14
+            }
+        },
+        "attach_kps_32/out0_11": {
+            "name": "attach_kps_32/out0",
+            "shape": [
+                1,
+                10,
+                8,
+                10
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 2.6549768447875977,
+                "min_value": -2.7932064533233643,
+                "fl": 13
+            }
+        }
+    },
+    "Recurrent_connections": {}
+}

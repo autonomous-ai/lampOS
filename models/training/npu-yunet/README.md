@@ -318,3 +318,35 @@ them for the lamp. `run_on_lamp.sh` runs the pack with `vpm_run`, and
 path and service status check are for the earlier image. A pack holds a
 person's faces: it goes only to the lamp the frames came from, and it is
 removed there after the run.
+
+## The dark detector (`yunet-dark/`)
+
+The dark detector is YuNet's cut graph with weights tuned for the eyes' lifted dark pictures (`../yunet-dark/`, how
+it was trained, and on which data under which licence). pai-npu runs it for a lifted look's `faces` ask with
+`"model":"dark"` (`os/docs/npu.md`, "The dark detector"). It is converted on the same host and toolkit, after
+`convert_yunet.sh` has made the venv and the container in `<SN>`. Its own files go in `<HN>`:
+
+```sh
+models/training/npu-yunet/convert_yunet_dark.sh <HN> <SN> yunet_dark_320x256_cut.onnx \
+  <DARK FACE jpg dir> <DARK FACE label dir> <desk-framed crops dir> <crops index.jsonl>
+```
+
+- **The graph.** The training writes its weights into YuNet's cut by initializer name. The script checks that it is
+  that graph: the same ops, counts and twelve outputs.
+- **The pictures** (`make_dark_set.py`). They are lifted as the eyes lift a dark picture: mean luma over every second
+  row and column of the 320x240, times min(110 / luma, 8), rounded and held at 255.
+  - 300 to calibrate: DARK FACE training images, a face 16 to 110 px tall.
+  - 60 to check: DARK FACE's held-out desk-framed crops.
+  - A picture that is not dark is skipped, since the eyes never send one.
+- **The conversion.** As YuNet's int16:
+  - dynamic fixed point, with the u8 planar pass-through node;
+  - simulated in ACUITY;
+  - exported with the driver's performance model printed (`NN_EXT_SHOW_PERF`);
+  - the `.nb` run on Vivante's simulator;
+  - each compared with the float graph after the eyes' decode (`compare.py`).
+- **The result:** `yunet_dark_320x256_int16.nb`, 209,248 bytes, SHA-256
+  `edc1c43e50abbdf4ccc2dadbc07add2f26d91e2ef2e3ed4bce53a9a3fcb0a4fd`, pinned by `pai_npu::faces`.
+  - Both simulations found all 94 of the float graph's faces in the 60 check pictures, with none missed or extra.
+  - IoU 0.9996 mean, landmark drift 0.006 px mean, scores within 0.0006.
+  - `yunet-dark/README.md` has the record, with the driver's time estimate: the same as YuNet's, whose run is
+    1.8 ms p50 on the lamp.

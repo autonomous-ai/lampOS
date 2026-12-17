@@ -27,6 +27,10 @@
 //!   of frames; `mean` is the picture's luma, and `ms_pre` the luma and the
 //!   lift.
 //!
+//! - `dark`: the lifted look as `lifted` makes it, with the dark model
+//!   (`DIM_DARK_MODEL`, the YuNet graph with weights tuned for lifted dark
+//!   pictures) in place of the pinned one.
+//!
 //! `base` must come first: a variant that leaves the picture as it is
 //! (`gain` and `gamma` on a picture that is not dark) is given base's faces.
 //!
@@ -35,7 +39,7 @@
 //! `{"i","v","mean","faces":[[score,x,y,w,h],..],"ms_pre","ms_net"}`, the
 //! boxes as shares of the filled picture, scores 0.3 and over.
 //!
-//! `cargo run --release -p pai-eyes --example dim_score MODEL VARIANT,..`
+//! `[DIM_DARK_MODEL=dark.onnx] cargo run --release -p pai-eyes --example dim_score MODEL VARIANT,..`
 //! Numbers only: no picture is written anywhere.
 use pai_eyes::{
     faces::{self, MODEL_BYTES},
@@ -167,6 +171,16 @@ fn find(plan: &std::sync::Arc<TypedRunnableModel>, picture: &Picture) -> Result<
     Ok(faces::decode(&plain, LEAST)?)
 }
 
+fn load_plan(bytes: &[u8]) -> Result<std::sync::Arc<TypedRunnableModel>> {
+    Ok(tract_onnx::onnx()
+        .with_ignore_value_info(true)
+        .with_ignore_output_shapes(true)
+        .model_for_read(&mut &bytes[..])?
+        .with_input_fact(0, f32::fact([1, 3, HEIGHT, WIDTH]).into())?
+        .into_optimized()?
+        .into_runnable()?)
+}
+
 /// Faces as `[score,x,y,w,h]`, the box in shares of the filled picture.
 fn boxes_of(found: &[faces::Face], filled: (usize, usize)) -> String {
     let (fw, fh) = (filled.0 as f32, filled.1 as f32);
@@ -196,13 +210,11 @@ fn main() -> Result<()> {
     if bytes.len() as u64 != MODEL_BYTES {
         return Err("not the pinned model".into());
     }
-    let plan = tract_onnx::onnx()
-        .with_ignore_value_info(true)
-        .with_ignore_output_shapes(true)
-        .model_for_read(&mut bytes.as_slice())?
-        .with_input_fact(0, f32::fact([1, 3, HEIGHT, WIDTH]).into())?
-        .into_optimized()?
-        .into_runnable()?;
+    let plan = load_plan(&bytes)?;
+    let dark_plan = match std::env::var_os("DIM_DARK_MODEL") {
+        Some(path) => Some(load_plan(&std::fs::read(path)?)?),
+        None => None,
+    };
     let mut input = std::io::stdin().lock();
     let mut out = BufWriter::new(std::io::stdout().lock());
     let mut index = 0u64;
@@ -226,18 +238,28 @@ fn main() -> Result<()> {
         let base_mean = mean(&base);
         let mut base_faces: Option<String> = None;
         for variant in &variants {
-            if *variant == "lifted" {
+            if matches!(*variant, "lifted" | "dark") {
                 let started = Instant::now();
                 let light = pai_eyes::dark::luma(&base);
                 let lifted = pai_eyes::dark::lifted(&base, light);
                 let pre = started.elapsed();
+                // The dark detector's faces count from its own bar, as the
+                // eyes count them (`npu::DARK_LEAST_SCORE`).
+                let (net_plan, bar) = if variant.starts_with("dark") {
+                    (
+                        dark_plan.as_ref().ok_or("DIM_DARK_MODEL is not set")?,
+                        pai_eyes::npu::DARK_LEAST_SCORE,
+                    )
+                } else {
+                    (&plan, faces::LEAST_SCORE)
+                };
                 let (faces_json, net) = match lifted {
                     Some(lifted) => {
                         let run = Instant::now();
                         let found = pai_eyes::dark::lifted_faces(
-                            find(&plan, &lifted)?
+                            find(net_plan, &lifted)?
                                 .into_iter()
-                                .filter(|face| face.score >= faces::LEAST_SCORE)
+                                .filter(|face| face.score >= bar)
                                 .collect(),
                             lifted.filled,
                         );
