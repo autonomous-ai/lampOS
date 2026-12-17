@@ -1060,4 +1060,83 @@ mod tests {
         report.items.push(report.items[0].clone());
         assert!(diagnostics(&report).is_err());
     }
+
+    #[test]
+    fn degraded_hardware_preserves_intent_without_masking_a_new_regression() {
+        let (root, state, _) = super::super::tests::fixture();
+        let mut baseline = super::super::capture(root.path(), &state).unwrap();
+        let originals = baseline.originals(root.path()).unwrap();
+        for part in ["air", "controls", "health", "voice"] {
+            baseline
+                .enabled
+                .push(format!("lampos.target.wants/lamp-{part}.service"));
+        }
+        let rows = baseline
+            .independent()
+            .iter()
+            .map(|name| {
+                let (active, sub) = match name.as_str() {
+                    "lamp-health.service" | "lamp-voice.service" | "lamp-controls.service" => {
+                        ("active", "running")
+                    }
+                    "lamp-air.service" => ("failed", "failed"),
+                    _ => ("inactive", "dead"),
+                };
+                format!("Id={name}\nLoadState=loaded\nActiveState={active}\nSubState={sub}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let (intent, mut before) = snapshot(&baseline, &originals, &rows).unwrap();
+        // A missing sensor doesn't disable the service. A pad fault doesn't
+        // excuse losing its still-running Controls process.
+        assert!(intent.contains("lamp-air.service"));
+        assert!(!before.required("pai-air.service"));
+        assert!(before.required("pai-controls.service"));
+        assert!(before.required("pai-voice.service"));
+
+        let item = |name: &str, level| HealthItem {
+            name: name.into(),
+            level,
+            message: String::new(),
+            age_ms: 10,
+        };
+        let mut report = Health {
+            level: Level::Error,
+            missing: vec!["air".into()],
+            message: String::new(),
+            quiet_ms: 0,
+            items: vec![
+                item("head pads", Level::Error),
+                item("expression", Level::Warn),
+                item("voice", Level::Ok),
+                item("schedule", Level::Ok),
+            ],
+        };
+        before.parts = diagnostics(&report).unwrap();
+        assert_eq!(
+            before.parts,
+            BTreeSet::from(["voice".into(), "schedule".into()])
+        );
+        let gate = |after: &Health| before.compare(&diagnostics(after)?);
+        assert!(gate(&report).is_ok());
+        let mut improved = report.clone();
+        improved.missing.clear();
+        improved.items.push(item("air", Level::Ok));
+        improved.items[0].level = Level::Warn;
+        improved.level = Level::Warn;
+        assert!(gate(&improved).is_ok());
+        // Replace a formerly OK part with a different one. Equal counts
+        // cannot prove preservation of the original named diagnostics.
+        let mut swapped = report.clone();
+        swapped.missing = vec!["schedule".into()];
+        swapped.items[3] = item("air", Level::Ok);
+        assert!(gate(&swapped).is_err());
+        report.items[2].level = Level::Warn;
+        assert!(gate(&report).is_err());
+        report.items[2].level = Level::Ok;
+        report.items[2].age_ms = 5001;
+        assert!(gate(&report).is_err());
+        report.items[2].age_ms = 5000;
+        assert!(gate(&report).is_ok());
+    }
 }
