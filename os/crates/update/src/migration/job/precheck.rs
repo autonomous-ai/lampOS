@@ -322,6 +322,64 @@ mod tests {
         }
     }
 
+    // Both stock 21233 images ship the Voice fault hook. Only its exact
+    // bytes pass. Changed bytes stay an unreviewed override.
+    #[test]
+    fn the_shipped_voice_fault_hook_passes_and_changed_bytes_refuse() {
+        let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
+        let mut changed = stock.clone();
+        changed.extend_from_slice(b"\n# local\n");
+        for (bytes, accepted) in [(stock, true), (changed, false)] {
+            let (tmp, state, _) = host::tests::stock();
+            let root = tmp.path().canonicalize().unwrap();
+            fs::create_dir(root.join("run")).unwrap();
+            Records::new(root.join("var/lib/lampos-update"))
+                .save_state(&state)
+                .unwrap();
+            let hook = root.join("etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf");
+            fs::create_dir_all(hook.parent().unwrap()).unwrap();
+            fs::write(&hook, &bytes).unwrap();
+            let before = image(&root);
+            let result = precheck(Some(&root), |_| {});
+            if accepted {
+                result.unwrap();
+            } else {
+                let failure = result.unwrap_err();
+                assert!(
+                    failure.contains(
+                        "unreviewed local systemd override in /etc/systemd/system/lamp-voice.service.d"
+                    ),
+                    "{failure}"
+                );
+            }
+            assert_eq!(before, image(&root));
+        }
+    }
+
+    // A link left inside a store names the store, never the link or its target.
+    #[test]
+    fn a_link_inside_a_store_names_only_the_store() {
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        let store = root.join("var/lib/lampos-tasks/store");
+        fs::create_dir_all(&store).unwrap();
+        std::os::unix::fs::symlink("/opt/lampOS/voice/private-target", store.join(".leftover"))
+            .unwrap();
+        let before = image(&root);
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        let line = failure
+            .lines()
+            .find(|l| l.contains("cannot seal private store ("))
+            .unwrap_or_else(|| panic!("{failure}"));
+        assert!(line.ends_with(") in /var/lib/lampos-tasks"), "{failure}");
+        assert!(!failure.contains("leftover") && !failure.contains("private-target"));
+        assert_eq!(before, image(&root));
+    }
+
     #[test]
     fn incomplete_profile_does_not_hide_an_occupied_unit() {
         use std::os::unix::fs::PermissionsExt;
@@ -410,5 +468,65 @@ mod tests {
             assert!(plan.contains(name));
         }
         assert_eq!(before, image(&root));
+    }
+
+    /// The real 21233 image's 51 product drop-ins (Builder 3's inventory of the
+    /// stock disk and both bench controls, #9961 c7810845686). Each kind must
+    /// pass with its shipped bytes and refuse once one byte changes.
+    #[test]
+    fn real_21233_product_dropins_pass_and_each_changed_kind_refuses() {
+        let dropins = || {
+            let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
+                .iter()
+                .map(|unit| {
+                    (
+                        format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),
+                        fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+                    )
+                })
+                .collect();
+            all.push((
+                "lamp-skills-manage@.service.d/store.conf".into(),
+                fs::read("tests/fixtures/21233/store.conf.fixture").unwrap(),
+            ));
+            all.push((
+                "lamp-voice.service.d/lamp-fault-keep.conf".into(),
+                fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap(),
+            ));
+            assert_eq!(all.len(), 51);
+            all
+        };
+        for changed in [
+            None,
+            Some("lamp-voice.service.d/exit-note.conf"),
+            Some("lamp-skills-manage@.service.d/store.conf"),
+            Some("lamp-voice.service.d/lamp-fault-keep.conf"),
+        ] {
+            let (tmp, state, _) = host::tests::stock();
+            let root = tmp.path().canonicalize().unwrap();
+            fs::create_dir(root.join("run")).unwrap();
+            Records::new(root.join("var/lib/lampos-update"))
+                .save_state(&state)
+                .unwrap();
+            let units = root.join("etc/systemd/system");
+            for (path, mut bytes) in dropins() {
+                if changed == Some(path.as_str()) {
+                    bytes.extend_from_slice(b"# local\n");
+                }
+                fs::create_dir_all(units.join(&path).parent().unwrap()).unwrap();
+                fs::write(units.join(&path), bytes).unwrap();
+            }
+            let before = image(&root);
+            let result = precheck(Some(&root), |_| {});
+            assert_eq!(before, image(&root));
+            match (changed, result) {
+                (None, Ok(())) => {}
+                (Some(path), Err(why)) => {
+                    let dir = path.split_once('/').unwrap().0;
+                    assert!(why.contains(dir), "{path}: {why}");
+                }
+                (changed, other) => panic!("changed={changed:?}: {other:?}"),
+            }
+        }
     }
 }

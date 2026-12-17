@@ -1166,7 +1166,10 @@ mod tests {
         assert!(!old.exists());
         assert!(!new.join("kept").exists());
         if bad_link {
-            assert!(why.contains("cannot seal private store (symlink,"), "{why}");
+            assert!(
+                why.contains("cannot seal private store (symlink, Other) in /var/lib/pai-memory"),
+                "{why}"
+            );
             assert!(job.before.as_ref().unwrap().live.is_empty());
             // Body was not live in this baseline: the return queues it.
             assert!(

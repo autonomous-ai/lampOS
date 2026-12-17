@@ -15,6 +15,29 @@ pub(super) fn stock(path: &Path) -> bool {
     })
 }
 
+// A drop-in the image laid down, by exact path and bytes in any variant's
+// catalog. Changed bytes are a local override.
+fn image_dropin(path: &str, file: &Path) -> bool {
+    static SHIPPED: std::sync::OnceLock<Option<crate::image::Shipped>> = std::sync::OnceLock::new();
+    let Some(shipped) = SHIPPED
+        .get_or_init(|| crate::image::shipped_from(crate::image::SHIPPED).ok())
+        .as_ref()
+    else {
+        return false;
+    };
+    let listed: Vec<_> = shipped
+        .values()
+        .filter_map(|paths| paths.get(path))
+        .collect();
+    if listed.is_empty() {
+        return false;
+    }
+    regular_file::read(file, manifest::MOST_UNIT_BYTES).is_ok_and(|bytes| {
+        let sha = manifest::sha256_hex(&bytes);
+        listed.iter().any(|shas| shas.contains(&sha))
+    })
+}
+
 fn applies(dir: &str, unit: &str) -> bool {
     let Some((stem, kind)) = unit.rsplit_once('.') else {
         return false;
@@ -80,6 +103,14 @@ impl Graph<'_> {
                         }
                         if path == OLD && stock(&file.path()) {
                             store = true;
+                            continue;
+                        }
+                        // Every old lamp ships the image's own drop-ins, and
+                        // the store move carries classified ones. Both stay.
+                        let full = format!("/{tree}/{path}");
+                        if image_dropin(&full, &file.path())
+                            || crate::private_stores::classified(&full[1..])
+                        {
                             continue;
                         }
                         // Staging separately pins the bytes of every exit hook.
