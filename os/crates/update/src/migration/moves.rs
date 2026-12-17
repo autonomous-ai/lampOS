@@ -730,16 +730,17 @@ mod tests {
         let (_tmp, root) = image();
         let old = root.join("var/lib/lampos-tasks");
         let new = root.join("var/lib/pai-tasks");
-        // 21666 on both baselines: none at admission, then one inode
+        // 21666 on both baselines: one name at admission, then one inode
         // with three names at depths 5, 6 and 7 in one Engine root.
         let names = ["a/b/c/d/item", "a/b/c/d/e/second", "a/b/c/d/e/f/third"];
         fs::create_dir_all(old.join("a/b/c/d/e/f")).unwrap();
+        fs::write(old.join(names[0]), b"live").unwrap();
+        let original = id(&old.join(names[0])).unwrap().unwrap();
         prepare(&root, 17, 0).unwrap();
         pin_graph(&root, 17, "graph".into()).unwrap();
         commit(&root, 17).unwrap();
         let file = new.join(names[0]);
-        fs::write(&file, b"live").unwrap();
-        let original = id(&file).unwrap().unwrap();
+        assert_eq!(id(&file).unwrap(), Some(original));
         for name in &names[1..] {
             fs::hard_link(&file, new.join(name)).unwrap();
         }
