@@ -579,6 +579,9 @@ khôi phục quy tắc khởi động đã cất và giữ nguyên thay đổi. 
 riêng giai đoạn có thể dừng dịch vụ và di chuyển kho nhưng chưa được phép
 đưa unit mới vào sử dụng. Khi hủy, tác vụ trả kho về chỗ cũ, kiểm tra lại
 chủ sở hữu, quyền, tên và liên kết kích hoạt rồi khởi động lại dịch vụ cũ.
+Nếu liên kết kích hoạt thay đổi, liên kết phải phù hợp với quy tắc trong
+gói cài đặt. Khi hủy, tác vụ giữ liên kết và khởi động lại dịch vụ theo
+danh sách đã ghi trước đó.
 Kể từ lúc được phép đưa unit mới vào sử dụng, khi hoàn tác phải kiểm tra
 đúng mã băm ban đầu.
 

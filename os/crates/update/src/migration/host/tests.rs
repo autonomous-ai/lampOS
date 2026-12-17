@@ -387,6 +387,10 @@ fn sealed_unit_changes_refuse_before_stopping_the_product() {
             .contains("activation changed")
     );
     fs::remove_file(link).unwrap();
+    let wrong = dir.join("multi-user.target.wants/lamp-voice.service");
+    symlink("../lamp-voice.service", &wrong).unwrap();
+    assert!(baseline.clone().refresh_unpublished(&root).is_err());
+    fs::remove_file(wrong).unwrap();
     let file = dir.join("lamp-body-port.service");
     let changed = format!("{}# different\n", units["lamp-body-port.service"]);
     fs::write(&file, &changed).unwrap();

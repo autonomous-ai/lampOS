@@ -187,6 +187,17 @@ pub fn enabled(root: &Path) -> Result<Vec<String>, String> {
     Ok(result)
 }
 
+pub(super) fn validate_activation(
+    previous: &[String],
+    generated: &[(&str, &str, &str)],
+) -> Result<(), String> {
+    let mut units: Vec<(&str, &str, &str)> = rows()?;
+    units.extend_from_slice(generated);
+    let links: Vec<_> = previous.iter().map(String::as_str).collect();
+    crate::unit::activation::plan(&units, &links)?;
+    Ok(())
+}
+
 /// Generated companion units remain the caller's reviewed inputs.
 pub fn graph<'a>(
     root: &Path,

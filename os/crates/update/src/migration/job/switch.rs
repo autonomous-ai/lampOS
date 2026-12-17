@@ -872,27 +872,32 @@ mod tests {
 
     #[test]
     fn interrupted_program_staging_reopens_the_private_record_and_reverses() {
-        program_staging(None, true);
+        program_staging(None, true, false);
     }
 
     #[test]
     fn an_edit_during_quiet_wait_cancels_only_the_staged_programs() {
-        program_staging(Some(Phase::Programs), true);
+        program_staging(Some(Phase::Programs), true, false);
     }
 
     #[test]
     fn edits_after_parking_recover_before_the_first_fence_write() {
         for reopen in [false, true] {
-            program_staging(Some(Phase::Parking), reopen);
+            program_staging(Some(Phase::Parking), reopen, false);
         }
     }
 
     #[test]
     fn edit_after_stopping_returns_stores_and_replays_original_intent() {
-        program_staging(Some(Phase::Stopping), true);
+        program_staging(Some(Phase::Stopping), true, false);
     }
 
-    fn program_staging(cut: Option<Phase>, reopen: bool) {
+    #[test]
+    fn enabling_voice_after_preflight_preserves_the_link_and_restarts_voice() {
+        program_staging(Some(Phase::Stopping), true, true);
+    }
+
+    fn program_staging(cut: Option<Phase>, reopen: bool, enable_voice: bool) {
         use crate::migration::{admission, fence::tests::Manager};
         let stopped = cut == Some(Phase::Stopping);
         let (tmp, old, mut build) = if stopped {
@@ -948,6 +953,7 @@ mod tests {
             job.save(&records, Phase::Stopping).unwrap();
         }
         let extra = root.join("etc/systemd/system/lampos.target.wants/lamp-unlisted.service");
+        let voice_link = extra.with_file_name("lamp-voice.service");
         let unknown = cut == Some(Phase::Parking) && !reopen;
         if unknown {
             fs::create_dir_all(extra.parent().unwrap()).unwrap();
@@ -959,7 +965,12 @@ mod tests {
                     .contains("unknown product activation")
             );
         } else if cut.is_some() {
-            fs::write(&file, "# concurrent edit\n").unwrap();
+            if enable_voice {
+                fs::create_dir_all(voice_link.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink("../lamp-voice.service", &voice_link).unwrap();
+            } else {
+                fs::write(&file, "# concurrent edit\n").unwrap();
+            }
             assert!(job.baseline.originals(&root).is_err());
             if stopped {
                 let why = graph
@@ -967,7 +978,12 @@ mod tests {
                         panic!("publication reached")
                     })
                     .unwrap_err();
-                assert!(why.contains("installed unit changed"), "{why}");
+                let expected = if enable_voice {
+                    "installed activation changed"
+                } else {
+                    "installed unit changed"
+                };
+                assert!(why.contains(expected), "{why}");
                 assert!(root.join("var/lib/pai-memory/kept").exists());
                 assert!(
                     starts::capture(&job.running, &mut manager)
@@ -1018,6 +1034,18 @@ mod tests {
             assert!(host::capture(&root, &old).is_err());
             fs::remove_file(extra).unwrap();
             host::capture(&root, &old).unwrap();
+        } else if enable_voice {
+            assert_eq!(
+                fs::read_link(&voice_link).unwrap(),
+                PathBuf::from("../lamp-voice.service")
+            );
+            let fresh = host::capture(&root, &old).unwrap();
+            assert!(
+                fresh
+                    .enabled
+                    .contains(&"lampos.target.wants/lamp-voice.service".to_owned())
+            );
+            fresh.graph(&root, build.sequence).unwrap();
         } else if cut.is_some() {
             assert_eq!(fs::read_to_string(file).unwrap(), "# concurrent edit\n");
             host::capture(&root, &old).unwrap();

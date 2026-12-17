@@ -219,14 +219,21 @@ impl Baseline {
 
     // Only for cancelling a fenced job before it could publish a unit.
     // No original was retired. Revalidate live files with the same names,
-    // activation and generated profiles before restarting the old product.
+    // and generated profiles. Changed links must still fit the packaged plan.
     pub(super) fn refresh_unpublished(&mut self, root: &Path) -> Result<(), String> {
         let (units, enabled, variants) = inspect(root)?;
         let Inventory::Files(saved) = &self.inventory else {
             return Err("missing pre-publication inventory".into());
         };
-        if !saved.keys().eq(units.keys()) || self.enabled != enabled || self.variants != variants {
+        if !saved.keys().eq(units.keys()) || self.variants != variants {
             return Err("installed unit layout changed".into());
+        }
+        if self.enabled != enabled {
+            let generated = variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
+            catalog::validate_activation(&enabled, &generated)?;
+            // This only updates the verification snapshot. Job::running still
+            // determines which services to restart on cancellation.
+            self.enabled = enabled;
         }
         self.inventory = Inventory::Files(hashes(&units));
         Ok(())

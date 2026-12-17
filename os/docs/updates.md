@@ -4965,7 +4965,9 @@ restores any parked boot rules and leaves the edit in place. A separate
 receipt marks the interval when services can stop and stores can move
 but the graph cannot publish a unit yet. On cancellation the job returns
 the stores, checks ownership, permissions, names and activation again,
-then resumes the old services. Once publication is authorized the original
+then resumes the old services. A changed activation link must fit the
+packaged activation plan. The link survives cancellation while the saved
+service intent determines what restarts. Once publication is authorized the original
 digests remain mandatory through return.
 
 Some factory images lack `lampos.slice`, `lamp-region.path` or both.
