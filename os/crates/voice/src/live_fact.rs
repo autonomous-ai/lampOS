@@ -120,10 +120,14 @@ pub fn is_lookup(name: &str) -> bool {
 /// How the note to ask again opens: [`force`] knows it by these words.
 pub const NOTE_OPENS: &str = "(For you to know: your last reply gave a live figure";
 
-/// What the model is told when its figure was held: call `tool` now.
+/// What the model is told when its figure was held: call `tool` now, and
+/// say again the rest of the held reply, which was not said either: a made
+/// skill's say-back held with a price beside it was lost to the reply asked
+/// again, so its yes was never taken (#10680 f18, kit-10046j on build
+/// 21434: "first missing word in r2: 1 of 18").
 pub fn note(tool: &str) -> String {
     format!(
-        "{NOTE_OPENS} (a price, a rate, a score or the weather) that nothing in this turn looked up, so it was not said. Call {tool} now to look it up, and answer only from what it finds. An earlier turn's lookup, of another place or day, is not this one. If it finds nothing, say plainly that you couldn't look it up, and never give a figure you didn't find.)"
+        "{NOTE_OPENS} (a price, a rate, a score or the weather) that nothing in this turn looked up, so it was not said, nor the rest of that reply. Call {tool} now to look it up, and give a figure only from what it finds. Then say again in full everything else that reply said, as none of it was heard. An earlier turn's lookup, of another place or day, is not this one. If it finds nothing, say plainly that you couldn't look it up, and never give a figure you didn't find.)"
     )
 }
 

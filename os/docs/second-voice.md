@@ -4467,7 +4467,10 @@ after a take-over, but now for every turn:
   (`Hold::said`), before its audio. With no call, the model is asked
   once with `live_fact::note`, whose round must call the lookup it names
   (`live_fact::force`, `tool_choice`; `weather` when the held words speak
-  of weather and it is declared, else `web_search`); a second such reply,
+  of weather and it is declared, else `web_search`) and that then says
+  again in full everything else the held reply said, as none of it was
+  heard (#10680 f18: a made skill's say-back held beside a price was lost
+  to the reply asked again, so its yes was never taken); a second such reply,
   the last round, or no lookup declared is said as
   `live_fact::COULD_NOT_LINE`. Beside other calls those run and the next
   round gets the note, told last, after the make line's ask again
