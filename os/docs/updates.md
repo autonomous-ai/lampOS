@@ -2073,7 +2073,9 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   not switch: it ends `not-quiet` with "Auto update is off: the new build
   waits for the owner's Update now", and its end's `sequence` is the build
   that waits, which pai-cloud gives as `update.status`'s `available`. The
-  owner's Update now (above) switches as before.
+  owner's Update now (above) switches as before. The first switch to the
+  new names waits the same way, and the owner's Update now starts it
+  ([renamed-build.md](renamed-build.md), "First switch on an installed lamp").
 
 The first update after setup, the setup walk's hold, a reset's hold and
 the first 180 s after a boot, and the watch with its put-back are as

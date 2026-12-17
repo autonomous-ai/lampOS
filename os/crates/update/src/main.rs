@@ -1302,6 +1302,29 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         eprintln!("lamp-update: reserve cleanup deferred: {why}");
     }
     use pai_update::migration::job::guard;
+    // Audit R4: with Auto update off, the owner's Update now starts the
+    // migration. While the old product runs, its cloud marks the ask at the
+    // old path and says `lamp_msgs/UpdateCheck`, which the bus takes as ours;
+    // the build that waits for it is said on `update/status` as an ordinary
+    // round with Auto update off says it, so the app offers Update now.
+    let mut migration_check = (config.apply
+        && command == "serve"
+        && config.self_switch
+        && pai_update::migration::updater_only(&config.root)
+        && pai_update::switches::update_switches(
+            &config.root,
+            pai_update::harness_install::product::product_lamp(
+                &config.root,
+                &config.on(&config.units),
+            ),
+            |name| std::env::var_os(name),
+        )
+        .now)
+        .then(|| {
+            pai_update::app_check::AppCheck::new(&bus_root, &mut say)
+                .with_now(pai_update::update_now::Marks::legacy_under(&config.root))
+        });
+    let mut migration_telling: Option<pai_update::status::Telling> = None;
     let mut lease = None;
     let mut recovery_attempts = 0;
     let mut retry = std::time::Instant::now();
@@ -1342,13 +1365,39 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             println!("{outcome}");
             return ExitCode::from(status(&outcome));
         }
+        let asked_now = migration_check
+            .as_mut()
+            .is_some_and(|check| check.take_now(&mut say));
+        let mut waits = None;
         if lease.is_none()
             && config.self_switch
             && matches!(outcome, round::Outcome::Refused(_))
-            && let Err(why) =
-                pai_update::migration::job::advance(&config, &mut channel, &mut systemd)
+            && let Err(why) = pai_update::migration::job::advance(
+                &config,
+                &mut channel,
+                &mut systemd,
+                asked_now,
+                &mut waits,
+            )
         {
             eprintln!("lamp-update: automatic migration deferred: {why}");
+        }
+        if let Some(build) = waits {
+            let telling = migration_telling.get_or_insert_with(|| {
+                pai_update::status::Telling::start(
+                    &bus_root,
+                    &config.on(&config.records),
+                    false,
+                    None,
+                    &mut say,
+                )
+            });
+            telling.phase("switching");
+            telling.target(&build);
+            telling.ended(
+                &round::Outcome::NotQuiet(pai_update::auto::OFF_WAITS.into()),
+                pai_update::records::unix_ms(),
+            );
         }
         eprintln!("lamp-update: {outcome}");
         // A namespace restart midway through the job must observe the
@@ -1375,9 +1424,20 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     .saturating_duration_since(std::time::Instant::now())
                     .min(Duration::from_secs(2)),
             );
+            // The app's check, or the owner's Update now, starts the next
+            // try at once; its mark is at most seconds old when taken.
+            if migration_check
+                .as_mut()
+                .is_some_and(|check| check.asked(std::time::Instant::now()))
+            {
+                break;
+            }
         }
         onto_current(&config, &mut reexec_tried);
     }
+    // One reader of `update/check` and one teller of `update/status`.
+    drop(migration_check);
+    drop(migration_telling);
     drop(lease);
     // A reversal can publish its receipt after ordinary service started,
     // then die before restarting us. Replace this process (and all its
