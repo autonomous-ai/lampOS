@@ -302,6 +302,18 @@ class Stages(unittest.TestCase):
         self.assertTrue(result["ok"], json.dumps(result, indent=1))
         self.assertEqual(result["verify"]["outside_stores"], {"carried": 1})
         self.assertIsNone(s.outside_target("var/lib/lampos-update/state.json"))
+        self.assertIsNone(s.outside_target("etc/lampOS/update/key.pub"))
+
+        def setup_parent(c, mode=0o700):
+            for k in ("parent", "ordinary", "returned"):
+                c[k]["entries"]["var/lib/lampos-setup"] = entry(None, DIR)
+            for k in ("first", "second"):
+                c[k]["entries"]["var/lib/pai-setup"] = entry(None, stat.S_IFDIR | mode)
+        result, _ = self.run_compare(setup_parent)
+        self.assertEqual(result["verify"]["outside_stores"], {"fixed_parent_mode": 1})
+        self.assertTrue(result["ok"])
+        result, _ = self.run_compare(lambda c: setup_parent(c, 0o777))
+        self.assertEqual(result["verify"]["outside_stores"], {"changed": 1})
         self.assertIsNone(s.outside_target("etc/lampOS/person/name"))  # a store: checked above
 
     def test_store_names_map_longest_first(self):

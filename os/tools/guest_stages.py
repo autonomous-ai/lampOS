@@ -74,7 +74,13 @@ def renamed(name):
 # name: the migration must still carry it, or say why not (#11258 Controls).
 OUTSIDE = (("etc/lampOS/", "etc/pai/"), ("var/lib/lampOS/", "var/lib/pai/"),
            ("var/lib/lampos-", "var/lib/pai-"))
-NEVER_MOVED = ("var/lib/lampos-update",)
+# The updater reads its key and environment at the old names (main.rs,
+# manifest.rs UPDATE_ENV) and keeps its state there.
+NEVER_MOVED = ("var/lib/lampos-update", "etc/lampOS/update", "etc/lampOS/update.env")
+# host/parents.rs: the empty product parents the migration creates, by mode.
+FIXED_PARENTS = {"var/lib/pai": 0o755, "var/lib/pai-setup": 0o700, "etc/pai": 0o755,
+                 "etc/pai/body": 0o755, "etc/pai/policy": 0o755, "etc/pai/setup": 0o755,
+                 "etc/pai/skills": 0o755}
 
 
 def outside_target(name):
@@ -272,6 +278,10 @@ def verify(parent, ordinary, first, bundle, private):
         elif stat.S_ISDIR(entry["mode"]) and same(dict(entry, content=None),
                                                   dict(there, content=None)):
             outside["carried"] += 1
+        elif (stat.S_ISDIR(there["mode"]) and target in FIXED_PARENTS
+              and stat.S_IMODE(there["mode"]) == FIXED_PARENTS[target]
+              and (entry["uid"], entry["gid"]) == (there["uid"], there["gid"])):
+            outside["fixed_parent_mode"] += 1
         else:
             reason = why_changed(name, entry, there, parent, first, bundle, every_boot)
             outside["changed" if reason is None else "explained"] += 1
