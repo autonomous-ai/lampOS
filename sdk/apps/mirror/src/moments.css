@@ -28,7 +28,11 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .caption .said { color: #ffcf8a; }
 
 /* Before and after: one small card. */
-#moments .card { padding: 14px 16px 12px; margin-bottom: 8px; }
+#moments .card {
+  padding: 14px 16px 12px; margin-bottom: 8px;
+  /* Never climb under the top line: keep below the header and above the bar, and scroll inside. */
+  max-height: calc(100dvh - 200px); overflow-y: auto; overscroll-behavior: contain;
+}
 #moments .card h2 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
 #moments :is(.card h2, .moment) .level {
   margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .04em;
@@ -101,6 +105,8 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 @media (max-width: 759px) {
   #moments { width: calc(100vw - 24px); bottom: 12px; }
   body:has(#panels:not([hidden])) #moments { bottom: calc(43dvh + 16px); }
+  #moments .card { max-height: calc(100dvh - 230px); }
+  body:has(#panels:not([hidden])) #moments .card { max-height: calc(57dvh - 230px); }
 }
 @media (prefers-reduced-motion: no-preference) {
   #moments .card, #moments .caption { animation: moments-in 160ms ease-out; }

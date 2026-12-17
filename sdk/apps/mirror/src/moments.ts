@@ -186,6 +186,8 @@ export function mountMoments(link: Link) {
       tab.setAttribute('aria-checked', String((tab.dataset.language === 'js') === js));
     }
     starter.querySelector('code')!.textContent = code;
+    // On a short screen the card scrolls: bring the code into view.
+    starter.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const note = starter.querySelector('.note')!;
     const file = js ? `${m.name}.mjs` : `${m.name.replace(/-/g, '_')}.py`;
     const run = js ? `npm install @autonomous-ai/physical-ai, then node ${file}` : `python ${file}`;
