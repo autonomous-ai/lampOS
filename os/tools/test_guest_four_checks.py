@@ -16,6 +16,7 @@ import guest_four_checks as g
 
 REG = stat.S_IFREG | 0o644
 EXE = stat.S_IFREG | 0o755
+DIR = stat.S_IFDIR | 0o755
 SIGNED = "a" * 64
 OLD_EXE = "b" * 64
 
@@ -96,13 +97,13 @@ def fields(obj):
 
 class FourChecks(unittest.TestCase):
     def run_check(self, cut_edit, parent_mute=None, cut_mute=None, renamed=None,
-                  updater=SIGNED, base=None):
+                  updater=SIGNED, base=None, ordinary_edit=ordinary_boot):
         files = Files(self)
         base = base or parent()
         pm, cm = mutes(fields(parent_mute or record()),
                        fields(cut_mute or record(clock="boot-2", through=99)),
                        renamed and fields(renamed))
-        args = [files.put("parent", base), files.put("ordinary", report(base, ordinary_boot)),
+        args = [files.put("parent", base), files.put("ordinary", report(base, ordinary_edit)),
                 files.put("cut", report(base, cut_edit)), files.put("pm", pm),
                 files.put("cm", cm)]
         private = files.dir / "private"
@@ -222,9 +223,76 @@ class FourChecks(unittest.TestCase):
             "etc/systemd/system/pai-voice.service": "review",
             "usr/local/bin/lamp": "block", "usr/local/lib/lampos/lamp-x": "pass",
             "var/lib/systemd/random-seed": "review", "root/a": "review",
+            "var/lib/lamp-journal/x": "pass", "var/lib/pai-journal/x": "pass",
+            "tmp/x": "pass", "var/tmp/x": "pass",
+            "var/lib/lampos-tasks/.harness/computer-id": "pass",
+            "var/lib/lampos-tasks/harnesses": "pass",
+            "var/lib/lampos-tasks/harnesses/pai-tasks/x": "pass",
+            "var/lib/lampos-tasks/harnesses/other/x": "block",
+            "var/lib/lampOS/voice/sessions/abc": "block",
         }
         for name, verdict in cases.items():
             self.assertEqual(g.classify(name, "21915")[1], verdict, name)
+
+    def test_voice_start_sessions_pass_when_every_boot_writes_one(self):
+        def session(after, sid, files=2):
+            root = g.SESSIONS + sid
+            after["entries"][root] = entry(None, DIR)
+            after["entries"][root + "/metadata"] = entry(None, DIR)
+            for i in range(files):
+                after["entries"][f"{root}/metadata/{i}.log"] = entry(f"{sid}{i}")
+
+        def ordinary(after):
+            ordinary_boot(after)
+            session(after, "ord")
+
+        def cut(after):
+            ordinary(after)
+            kept_cut(after)
+            session(after, "s1")
+            session(after, "s2", files=5)
+        result, named = self.run_check(cut, ordinary_edit=ordinary)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["additions"]["counts"]["voice_start_session"], 2 + 2 + 7)
+        self.assertEqual(result["additions"]["voice_starts"], 2)
+        # Without a session in the ordinary boot they stay people's data.
+        result, named = self.run_check(cut)
+        self.assertEqual(result["blockers"], ["additions"])
+        self.assertEqual({row[0] for row in named["additions"]}, {"people_or_settings"})
+
+    def test_session_shapes_outside_metadata_or_reused_ids_block(self):
+        def ordinary(after):
+            ordinary_boot(after)
+            after["entries"][g.SESSIONS + "ord"] = entry(None, DIR)
+        base = parent()
+        base["entries"][g.SESSIONS + "old"] = entry(None, DIR)
+        for extra in ("ord2/audio.wav", "ord2/metadata/deep/x", "old/metadata"):
+            def cut(after, extra=extra):
+                ordinary(after)
+                kept_cut(after)
+                after["entries"][g.SESSIONS + "ord2"] = entry(None, DIR)
+                after["entries"][g.SESSIONS + "ord2/metadata"] = entry(None, DIR)
+                after["entries"][g.SESSIONS + extra] = entry("x")
+            result, named = self.run_check(cut, ordinary_edit=ordinary, base=base)
+            self.assertEqual(named["additions"],
+                             [["people_or_settings", "block", g.SESSIONS + extra]], extra)
+
+    def test_empty_new_state_folders_pass_and_ones_with_files_block(self):
+        def cut(after, with_file=False):
+            kept_cut(after)
+            after["entries"]["var/lib/pai-bridge"] = entry(None, DIR)
+            after["entries"]["var/lib/pai-bridge/apps"] = entry(None, DIR)
+            after["entries"]["var/lib/pai-npu"] = entry(None, DIR)
+            if with_file:
+                after["entries"]["var/lib/pai-bridge/apps/a.json"] = entry("a")
+        result, _ = self.run_check(cut)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["additions"]["counts"]["empty_new_state_folder"], 3)
+        result, named = self.run_check(lambda after: cut(after, True))
+        self.assertEqual(sorted(row[2] for row in named["additions"]),
+                         ["var/lib/pai-bridge", "var/lib/pai-bridge/apps",
+                          "var/lib/pai-bridge/apps/a.json"])
+        self.assertEqual(result["additions"]["counts"]["empty_new_state_folder"], 1)
 
     def test_additions_are_against_the_ordinary_boot(self):
         def cut(after):

@@ -13,10 +13,15 @@ SHA-256 of the signed build's updater executable. It prints counts only:
    holds the parent's executable bytes.
 3. memory: the only differing tables are the FTS5 search index's own tables.
 4. additions: every path the cut has and the ordinary boot lacks is classified
-   by prefix. Logs, caches, CLI data, Tasks runtime, the update state and the
-   new build's own program folders pass. People's data and settings (every
-   private store of the rename, old and new names) and the old layout's units
-   and binaries block. Anything else needs review and is not cleared.
+   by prefix. Logs, the lamp's event journal, caches, temporary files, CLI
+   data, Tasks runtime and Harness's own client folder, the update state and
+   the new build's own program and Tasks folders pass. So do what every boot
+   writes, judged against the ordinary boot: Voice's per-start session folder
+   (its `metadata` folder and files only, a new id, and only when the ordinary
+   boot wrote one too), and new-layout state folders holding no file. People's
+   data and settings (every private store of the rename, old and new names)
+   and the old layout's units and binaries block. Anything else needs review
+   and is not cleared.
 
 Paths outside the pass classes go to the private file only. Never print a path
 or a value from a guest.
@@ -63,6 +68,12 @@ STORES = tuple(
 SETTINGS_ROOTS = ("etc/lampOS", "etc/lampos", "etc/pai")
 TASKS = ("var/lib/lampos-tasks/", "var/lib/pai-tasks/")
 TASKS_PASS = (".harness/runtime", ".harness/cli/data")
+# lamp-voice serve writes one folder per start, sessions/${INVOCATION_ID},
+# holding `metadata` and its logs (deploy/product/lamp-voice.service).
+SESSIONS = "var/lib/lampOS/voice/sessions/"
+# The image's own event journal: timer, shutdown and fault hooks (private_stores.rs).
+JOURNALS = ("var/lib/lamp-journal", "var/lib/pai-journal")
+NEW_STATE = ("var/lib/pai-", "var/lib/pai/")
 
 
 def require(ok):
@@ -202,11 +213,20 @@ def classify(name, seq):
         return "memory_database", "pass"
     if under(name, "var/log") or under(name, "var/cache") or "/.cache/" in name + "/":
         return "logs_or_caches", "pass"
+    if any(under(name, root) for root in JOURNALS):
+        return "lamp_journal", "pass"
+    if under(name, "tmp") or under(name, "var/tmp"):
+        return "temporary", "pass"
     for root in TASKS:
         if name.startswith(root):
             rel = name[len(root):]
             if any(under(rel, path) for path in TASKS_PASS):
                 return "tasks_runtime_or_cli", "pass"
+            if under(rel, ".harness"):
+                # Harness's own client folder: its id, records and target lists.
+                return "harness_client_state", "pass"
+            if rel == "harnesses" or under(rel, "harnesses/pai-tasks"):
+                return "new_build_tasks_workspace", "pass"
             return "tasks_other", "block"
     if any(under(name, store) for store in STORES):
         return "people_or_settings", "block"
@@ -233,17 +253,58 @@ def classify(name, seq):
     return "unclassified", "review"
 
 
-def check_additions(ordinary, after, seq):
+def session_shape(name):
+    """The session id of a per-start Voice folder, its metadata folder or one
+    of its metadata files; None for any other shape."""
+    if not name.startswith(SESSIONS):
+        return None
+    parts = name[len(SESSIONS):].split("/")
+    if parts[0] and (len(parts) == 1 or (parts[1] == "metadata" and len(parts) <= 3)):
+        return parts[0], len(parts)
+    return None
+
+
+def boot_written(name, parent, ordinary, after):
+    """A class for additions every boot makes, judged against the ordinary
+    boot of the same parent, or None."""
+    entries = after["entries"]
+    shape = session_shape(name)
+    if shape:
+        sid, depth = shape
+        mode = entries[name]["mode"]
+        fresh = SESSIONS + sid not in parent["entries"]
+        kind_ok = stat.S_ISREG(mode) if depth == 3 else stat.S_ISDIR(mode)
+        ordinary_too = any(session_shape(n) and session_shape(n)[1] == 1
+                           for n in ordinary["entries"].keys() - parent["entries"].keys())
+        if fresh and kind_ok and ordinary_too:
+            return "voice_start_session"
+    if name.startswith(NEW_STATE) and stat.S_ISDIR(entries[name]["mode"]):
+        inside = name + "/"
+        if not any(n.startswith(inside) and not stat.S_ISDIR(e["mode"])
+                   for n, e in entries.items()):
+            return "empty_new_state_folder"
+    return None
+
+
+def check_additions(parent, ordinary, after, seq):
     added = sorted(after["entries"].keys() - ordinary["entries"].keys())
     out, verdicts, private = Counter(), Counter(), []
+    sessions = set()
     for name in added:
         label, verdict = classify(name, seq)
+        if verdict != "pass":
+            boot = boot_written(name, parent, ordinary, after)
+            if boot:
+                label, verdict = boot, "pass"
+                if boot == "voice_start_session":
+                    sessions.add(session_shape(name)[0])
         out[label] += 1
         verdicts[verdict] += 1
         if verdict != "pass":
             private.append([label, verdict, name])
     return dict(counts=dict(sorted(out.items())), verdicts=dict(sorted(verdicts.items())),
-                total=len(added), clear=not verdicts["block"] and not verdicts["review"]), private
+                total=len(added), voice_starts=len(sessions),
+                clear=not verdicts["block"] and not verdicts["review"]), private
 
 
 def other_differences(ordinary, after, seq):
@@ -277,7 +338,7 @@ def check(seq, label, parent_path, ordinary_path, cut_path, parent_mute, cut_mut
         mute=check_mute(*mutes),
         updater=check_updater(parent, after, report["changes"], updater),
         memory=check_memory(report))
-    result["additions"], private = check_additions(ordinary, after, seq)
+    result["additions"], private = check_additions(parent, ordinary, after, seq)
     result["additions_vs_parent"] = sum(v == "added" for v in report["changes"].values())
     result["other_differences_vs_ordinary"], others = other_differences(ordinary, after, seq)
     blockers = [k for k in ("mute", "updater", "memory", "additions") if not result[k]["clear"]]
