@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.114 · not released
+
+- `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket": the robot's bridge offers body services on every robot.
+
 ## 0.1.113rc6 · not released
 
 - A program deployed to a lamp which has not migrated yet connects with a plain `pai.connect()`, in Python and JavaScript: such a lamp gives the program its address as `LAMP`, which is read when `ROBOT` is unset.

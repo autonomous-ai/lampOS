@@ -72,6 +72,23 @@ def test_hello_without_body_never_moves(capsys):
         assert not bridge.calls
 
 
+def test_hello_on_a_bridge_that_offers_a_body_it_lacks_never_fails(capsys):
+    """The product's bridge offers body/mood everywhere; on a bodiless Intern it answers
+    "no such socket" (#11086): connected, nothing moved, not an error."""
+    def no_body(request):
+        raise RuntimeError("no such socket")
+
+    with closing(lamp_bridge(metadata={"robot_kind": "intern"})) as bridge:
+        bridge.remove_service("body/mood")
+        bridge.add_topic("body/gesture", "pai_msgs/BodyGesture", kind="event")
+        bridge.add_service("body/mood", no_body)
+        at = f"127.0.0.1:{bridge.port}"
+        assert cli.main(["hello", "--robot", at, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == {"robot": at, "address": at, "moved": False}
+        assert cli.main(["hello", "--robot", at]) == 0
+        assert "cannot nod" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("argv", [["--lamp", "desk", "ls"], ["--robot", "a", "ls", "--robot", "b"]])
 def test_invalid_targets_are_usage_errors(argv):
     with pytest.raises(SystemExit) as error:
