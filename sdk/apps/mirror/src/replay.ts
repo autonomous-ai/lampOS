@@ -35,6 +35,10 @@ export type Clips = {
   quiet?(): void;
 };
 
+// Room changes so far, so a late offer from an earlier room stays quiet.
+let rooms = 0;
+window.addEventListener('mirror:place', () => { rooms++; });
+
 export function makeReplay(link: Link, devices: Devices, picture: HTMLImageElement, changed: () => void) {
   const movie = document.createElement('canvas');
   movie.width = WIDTH;
@@ -57,6 +61,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   // Why the encoder runs: a Record from `recording`, and/or a moment's run.
   let recording: number | undefined, ticking = 0, autoStop = 0;
   let current: Run | undefined, tail = 0;
+  let runRooms = 0;
   const moments = new Map<string, Moment>();
 
   function label() {
@@ -278,16 +283,19 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     if (current?.id === id) goals(current, stage);
     if (current && current.end === undefined && (current.id !== id || !stage.playing)) {
       const run = current;
+      const startedIn = runRooms;
       run.end = t;
       clearTimeout(tail);
       tail = window.setTimeout(async () => {
         tail = 0;
         const snap = await finish();
-        if (snap && run.end! > snap.span.start) clips?.offer(snap, run, current === run);
+        // Announce only in the room the run played in, and only if no newer run began.
+        if (snap && run.end! > snap.span.start) clips?.offer(snap, run, current === run && rooms === startedIn);
       }, TAIL_US/1000);
     }
     if (id && stage.playing && current?.id !== id) {
       clips?.quiet?.();
+      runRooms = rooms;
       const elapsed = Math.max(0,Number(stage.elapsed_s) || 0) / Math.max(.25,Number(stage.speed) || 1);
       const moment = stage.moment!;
       current = {id, title: moments.get(`${stage.scene}/${moment}`)?.title ?? moment.replace(/[-_]/g,' ').replace(/^./,c => c.toUpperCase()),
