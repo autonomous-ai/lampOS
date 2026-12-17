@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-test('rolling replay downloads an MP4 locally and the pane and header share device choices', async ({page}) => {
+test('rolling replay downloads an MP4 locally and device choices persist', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?quality=low');
@@ -31,10 +31,10 @@ test('rolling replay downloads an MP4 locally and the pane and header share devi
   await page.keyboard.press('t');
   await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed','false');
   await expect(page.locator('#camera-frame')).toBeHidden();
-  await expect(page.locator('#sound-pane [data-device=speaker]')).toHaveAttribute('aria-pressed','false');
+  await expect(voice).toHaveAttribute('aria-pressed','false');
   await page.reload();
   for (const device of [mic,picture,voice]) await expect(device).toHaveAttribute('aria-pressed','false');
-  await page.click('#sound-pane [data-device=mic]');
+  await mic.click();
   await expect(mic).toHaveAttribute('aria-pressed','true');
   expect(errors).toEqual([]);
 });

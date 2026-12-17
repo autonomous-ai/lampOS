@@ -169,6 +169,15 @@ export class Office implements StageView {
   readonly framing = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
   readonly hdr: boolean;
   private scene!: T.Scene;
+  private pickCamera!: T.PerspectiveCamera;
+
+  onHead(x: number, y: number, bone: string) {
+    const head = this.scene.getObjectByName(bone);
+    if (!head) return false;
+    const ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(x, y), this.pickCamera);
+    return ray.intersectObject(head, true).length > 0;
+  }
   private renderer!: T.WebGLRenderer;
   private ao?: Occlusion;
   private air?: Morning;
@@ -206,6 +215,7 @@ export class Office implements StageView {
 
   furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture) {
     this.scene = scene;
+    this.pickCamera = camera;
     this.renderer = renderer;
     const stopDrift = () => { this.drift = false; };
     renderer.domElement.addEventListener('pointerdown', stopDrift, {once:true});

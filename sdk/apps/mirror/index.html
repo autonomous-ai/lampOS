@@ -10,14 +10,16 @@
 <body>
   <!-- Mirror: the robot's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
   <header id="bar">
-    <h1><button id="lamp-name">Lamp</button> <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></h1>
-    <span id="link-state" class="pill" data-phase="connecting"><i></i><b>connecting</b></span>
+    <h1 id="link-state" class="pill" data-phase="connecting"><i></i><button id="lamp-name">Lamp</button><b role="status">connecting…</b></h1>
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
-    <select id="room" aria-label="Room"><option>Home office · Morning</option></select>
+    <button id="room" aria-haspopup="dialog" aria-controls="gallery">
+      <img src="morning.jpg" alt=""><span>Home office · Morning</span>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>Change room
+    </button>
     <div id="devices">
-      <button data-device="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
+      <button id="camera-toggle" data-device="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
       <button data-device="mic" aria-label="Microphone"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button>
       <button data-device="speaker" aria-label="Speaker"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
     </div>
@@ -27,6 +29,11 @@
     <button id="menu" popovertarget="panel-menu" aria-label="Pane menu">☰</button>
     <div id="panel-menu" popover>
     <small id="buffer" role="status">Replay waiting</small>
+    <label>Address <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label>
+    <label>Monitor <select id="audio-topic" aria-label="Monitor audio topic"></select></label>
+    <span id="audio-note" class="muted"></span>
+    <button id="send-speech" hidden disabled>Send recent speech</button>
+    <p id="media-note" role="status" hidden></p>
     <button id="inspect" title="Tools (T)" type="button" aria-controls="panels" aria-expanded="true">
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg>
       <span>Hide all panes</span><kbd>T</kbd>
@@ -34,6 +41,13 @@
     </div>
   </header>
 
+  <dialog id="gallery" aria-labelledby="gallery-title">
+    <form method="dialog">
+      <h2 id="gallery-title">Change room</h2><button aria-label="Close gallery">×</button>
+      <button class="place" aria-current="true"><img src="morning.jpg" alt="">Home office · Morning</button>
+      <div class="soon"><strong>More rooms soon</strong></div>
+    </form>
+  </dialog>
   <main>
     <section id="lamp-pane">
       <canvas id="stage" aria-label="The live robot"></canvas>
@@ -45,39 +59,24 @@
     <section id="side" aria-label="Lamp and sensors">
         <details id="fold-camera" open><summary>Camera</summary>
           <div id="camera-pane" class="pane">
-            <div class="pane-title"><span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" data-device="camera" type="button" aria-pressed="true">On</button></div>
+            <span id="camera-note" hidden></span>
             <div id="camera-frame"><img id="camera" alt="The robot's camera"><p id="camera-empty" class="muted">No picture yet</p></div>
-            <p id="camera-simulated" class="muted" hidden></p>
+            <span id="camera-simulated" hidden>Test card</span>
           </div>
         </details>
         <details id="fold-sound" open><summary>Sound and captions</summary>
           <div id="sound-pane" class="pane">
             <div class="pane-title">
-              <button data-device="mic">Mic</button>
-              <button data-device="speaker">Speaker</button>
-              <button id="listen" type="button" aria-pressed="false">Listen</button>
-              <select id="audio-topic" aria-label="Which sound to listen to"></select>
-              <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8" aria-label="Volume">
               <span id="meter" aria-hidden="true"><i></i></span>
-              <span id="audio-note" class="muted"></span>
             </div>
             <div class="captions-head"><span id="voice-state" class="chip">voice</span><span class="muted">voice/heard · voice/said</span></div>
         <div id="sim-speech" hidden>
           <div><strong id="heard"></strong>
-            <button id="read-aloud" type="button" aria-pressed="false" hidden>Read aloud</button>
           </div>
           <p role="status" aria-live="polite">Try <code>pai say "Hello, world"</code> in your terminal.</p>
         </div>
             <ol id="captions"></ol>
           </div>
-      <details id="fold-sim" hidden><summary>Simulator</summary>
-        <section id="sim-room" aria-label="Simulator senses" hidden>
-          <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
-          <div><b>Touch</b> <span data-sense="touch"></span><code>pai sim touch pet</code></div>
-          <div><b>Sound</b> <span data-sense="level"></span> · <span data-sense="sound"></span><code>pai sim hear clap</code></div>
-          <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
-        </section>
-      </details>
         </details>
     </section>
     <section id="messages" aria-label="Messages">

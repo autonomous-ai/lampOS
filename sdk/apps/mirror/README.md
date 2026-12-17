@@ -8,7 +8,22 @@ Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its m
 live camera and readings float above the room. Press **T** to hide or show
 the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it and × to
-close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its own subscriptions. Listening requires a click.
+close it. The menu restores closed panes. The browser remembers the layout.
+
+Hover over the robot's name to see its address, or edit it in the menu.
+**Change room** opens a gallery. In the simulator, click the robot's head to pat it.
+
+The three top-right icons control camera, mic and speaker in Mirror.
+They start enabled and remember your choices in this browser. They leave
+robot-wide privacy settings alone. To monitor a robot audio topic, select
+it in the menu. Muting the speaker stops playback.
+
+When a local simulator serves Mirror, the browser asks permission to use
+your devices. Webcam frames appear on the simulator's shared camera topic.
+Other programs and tabs connected to that simulator can see them. Hiding
+panes does not mute devices. Use the icons to stop capture. With a voice
+relay, **Send recent speech** in the menu submits up to the last minute
+of buffered mic audio. Muting discards unsent speech.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
@@ -27,12 +42,9 @@ Download makes a 16:9 MP4 on this computer. Share downloads the same file
 and opens an X draft. Attach the file yourself. Mirror never uploads it.
 Download shows how many seconds are ready. The menu explains when replay is unavailable.
 
-The camera, microphone and speaker buttons in the header and panes share
-this browser's settings. All start on. They remain accessible when T hides
-the panels. Turning any input off clears the current buffer. Changing tabs,
-leaving the page or losing the robot connection also clears it. The robot's
-physical privacy settings still apply. The simulator relay manages device permissions. With replay active, hiding a pane
-does not switch off a device. Use its button to stop including it.
+Changing a device setting clears the current replay. Changing tabs, leaving
+the page or losing the robot connection also clears it. Hiding a pane keeps
+replay running. Use the top-right icons to exclude a device from your clip.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
