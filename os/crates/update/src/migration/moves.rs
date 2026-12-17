@@ -857,3 +857,100 @@ mod tests {
         assert!(same_mount(&["/".into(), "/a/sibling".into()], left, right));
     }
 }
+
+#[cfg(test)]
+use pai_controls::mute as durable;
+
+#[cfg(test)]
+mod case_one {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn case_one_saved_preferences() {
+        for sleep in [false, true] {
+            let (_tmp, root) = super::super::tests::image();
+            let mute = [
+                "var/lib/lampOS/voice/mute/record.json",
+                "var/lib/pai/voice/mute/record.json",
+            ]
+            .map(|p| root.join(p));
+            let volume = [
+                "var/lib/lampos-output-caps/kept-volume",
+                "var/lib/pai-output-caps/kept-volume",
+            ]
+            .map(|p| root.join(p));
+            fs::remove_file(&mute[0]).unwrap();
+            fs::set_permissions(mute[0].parent().unwrap(), fs::Permissions::from_mode(0o700))
+                .unwrap();
+            let mut record = durable::MuteRecord::new("boot-a").unwrap();
+            assert!(if sleep {
+                record.request_sleep(71)
+            } else {
+                record.request_mute(71)
+            });
+            record.save(&mute[0]).unwrap();
+            fs::create_dir_all(volume[0].parent().unwrap()).unwrap();
+            fs::write(&volume[0], b"37\n").unwrap();
+            let camera = [
+                "var/lib/lampos-skills-state/camera",
+                "var/lib/pai-skills-state/camera",
+            ]
+            .map(|p| root.join(p));
+            fs::create_dir_all(camera[0].parent().unwrap()).unwrap();
+            let revoked = if sleep { "from-the-store\n" } else { "" };
+            fs::write(&camera[0], revoked).unwrap();
+            let saved = fs::read(&mute[0]).unwrap();
+            let id = |p: &Path| {
+                let m = p.metadata().unwrap();
+                (m.dev(), m.ino(), m.mode(), m.uid(), m.gid())
+            };
+            let cid = id(&camera[0]);
+            let ids = [id(&mute[0]), id(&volume[0])];
+            let check = || {
+                let k = usize::from(camera[1].exists());
+                assert!(!camera[1 - k].exists());
+                assert_eq!(id(&camera[k]), cid);
+                assert_eq!(fs::read_to_string(&camera[k]).unwrap(), revoked);
+                let i = usize::from(mute[1].exists());
+                let j = usize::from(volume[1].exists());
+                assert!(!mute[1 - i].exists() && !volume[1 - j].exists());
+                assert_eq!([id(&mute[i]), id(&volume[j])], ids);
+                assert_eq!(fs::read(&mute[i]).unwrap(), saved);
+                assert_eq!(fs::read(&volume[j]).unwrap(), b"37\n");
+                for boot in ["boot-a", "boot-b"] {
+                    let r = durable::MuteRecord::load(&mute[i], boot, 100).unwrap();
+                    assert!(r.muted);
+                    assert_eq!(r.asleep(), sleep);
+                    assert_eq!(r.through_us, if boot == "boot-a" { 71 } else { 0 });
+                }
+            };
+            check();
+            let mut seen = 0;
+            let mut inspect = |_: &str| {
+                check();
+                seen += 1;
+                Ok(())
+            };
+            start(&root, 17, 0, &mut inspect).unwrap();
+            assert!(mute[1].exists() && volume[1].exists() && camera[1].exists());
+            pin_graph(&root, 17, "graph".into()).unwrap();
+            commit(&root, 17).unwrap();
+            check();
+            reverse::run(&root, 17, false, &mut inspect).unwrap();
+            undo(
+                &root,
+                Journal::load(&root, 17).unwrap(),
+                Some(|| Ok(())),
+                &mut inspect,
+            )
+            .unwrap();
+            assert!(mute[0].exists() && volume[0].exists() && camera[0].exists());
+            check();
+            retire::withdrawn(&root, 17).unwrap();
+            check();
+            println!("sleep={sleep} checked {seen} journal observations");
+            assert!(seen >= 42);
+        }
+    }
+}

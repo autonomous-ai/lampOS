@@ -900,3 +900,31 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn case_one_switch_closed_and_camera_denied_across_starts() {
+    for _ in 0..3 {
+        for permission in [Permission::Allowed, Permission::Denied] {
+            let mut pipe = Pipeline::new(permission);
+            for offset in [0, 20_000, 40_000, 60_000, 80_000, 100_000] {
+                let (state, lease) = pipe.sample(START + offset, Some(false)).unwrap();
+                assert_eq!(lease.physical_muted, Some(true));
+                assert!(!lease.permitted);
+                assert_eq!(state.camera_permission(), Permission::Denied);
+                assert!(pipe.controller.camera_grant(clock()).is_err());
+                assert!(pipe.tick(BLOCK).is_none());
+                assert!(!pipe.ears.is_open());
+            }
+            assert!(pipe.audio.borrow().events.is_empty());
+        }
+        let mut pipe = Pipeline::new(Permission::Denied);
+        for offset in [0, 20_000, 40_000, 60_000, 80_000, 100_000] {
+            let (state, lease) = pipe.sample(START + offset, Some(true)).unwrap();
+            assert!(!lease.permitted);
+            assert_eq!(state.camera_permission(), Permission::Denied);
+            assert!(pipe.controller.camera_grant(clock()).is_err());
+            assert!(pipe.tick(BLOCK).is_none());
+            assert!(!pipe.ears.is_open());
+        }
+    }
+}
