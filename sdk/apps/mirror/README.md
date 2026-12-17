@@ -72,7 +72,8 @@ The picture comes from camera/jpeg. Mirror mixes the first declared microphone a
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
 microphone and voice through the replay audio tap. Without the relay, the
 simulator supplies its test picture and no live sound. If AAC encoding is
-unavailable, the clip is silent. The room and controls still work when
+unavailable, the clip is silent. When no sound reached a recording, the clip panel says so
+before it is shared. The room and controls still work when
 the browser has no video encoder.
 
 ## The morning room

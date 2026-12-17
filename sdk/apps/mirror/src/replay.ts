@@ -45,6 +45,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let videoMeta: EncodedVideoChunkMetadata | undefined, audioMeta: EncodedAudioChunkMetadata | undefined;
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
   let cues: Cue[] = [];
+  // Whether any sound reached the clip since the encoders started.
+  let heard = false;
   let ready = false, aac = false, sixty = false, failed = '';
   // The room's smoothed draw interval, measured even while nothing records.
   let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
@@ -85,6 +87,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     video = audio = videoMeta = audioMeta = undefined;
     ring.clear();
     cues = [];
+    heard = false;
     pace = new ReplayClock();
     key = -Infinity;
     queueMicrotask(changed);
@@ -151,8 +154,10 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
       let budget = 6 - audio.encodeQueueSize;
       while (budget-- > 0 && mix.cursor + 1024 <= end) {
         const timestamp = origin + Math.round(1e6*mix.cursor/RATE);
+        const samples = mix.take(1024);
+        if (!heard) for (const x of samples) if (Math.abs(x) > 1e-3) { heard = true; break; }
         const block = new AudioData({format:'f32',sampleRate:RATE,numberOfFrames:1024,numberOfChannels:1,
-          timestamp,data:mix.take(1024)});
+          timestamp,data:samples});
         try { audio.encode(block); } finally { block.close(); }
       }
     };
@@ -213,7 +218,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     const last = ring.video.at(-1)!;
     return {
       video: ring.video.slice(), audio: ring.audio.filter(c => c.timestamp >= first), videoMeta, audioMeta,
-      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps,
+      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps, silent: !heard,
     };
   }
 

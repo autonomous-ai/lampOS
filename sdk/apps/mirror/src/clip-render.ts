@@ -13,6 +13,8 @@ export type Snapshot = {
   span: Span; cues: Cue[];
   /** The frame rate the clip was recorded at, and is saved at. */
   fps?: number;
+  /** No sound reached the recording: no robot voice or microphone stream. */
+  silent?: boolean;
 };
 
 // In Chrome on a Mac, 'quality' without a hardware preference picked a software

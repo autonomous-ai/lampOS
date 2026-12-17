@@ -9,6 +9,7 @@ import './clip.css';
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
 
 const TAG = '#LampHackathon';
+const SILENT = 'No sound in this clip: no voice or microphone stream reached Mirror while it recorded.';
 const clock = (us: number) => {
   const s = Math.max(0, Math.round(us / 1e6));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -62,7 +63,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   for (const choice of panel.querySelectorAll<HTMLButtonElement>('button[data-format]')) {
     choice.onclick = () => {
       shape(choice.dataset.format as Format);
-      note.textContent = '';
+      note.textContent = resting();
       // Paint the new shape at once, even while the preview is paused.
       if (snap) paint(overlay, card(), snap.span.start + video.currentTime * 1e6, video);
       soon();
@@ -78,6 +79,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   const saveButton = $<HTMLButtonElement>('.clip-save');
   const discardButton = $<HTMLButtonElement>('.clip-discard');
   let kept = false;
+  // What the note says when nothing else needs saying.
+  const resting = () => snap?.silent ? SILENT : '';
   const shareButton = $<HTMLButtonElement>('.clip-share');
 
   let snap: Snapshot | undefined;
@@ -236,7 +239,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
         done();
         return;
       } catch (error) {
-        if ((error as Error)?.name === 'AbortError') { note.textContent = ''; return; }
+        if ((error as Error)?.name === 'AbortError') { note.textContent = resting(); return; }
         if ((error as Error)?.name === 'NotAllowedError') { note.textContent = 'Your clip is ready. Press Share… again.'; return; }
       }
     }
@@ -260,7 +263,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     if (!snap) return;
     selected = trim(snap.span, selected, edge, to);
     layout();
-    note.textContent = '';
+    note.textContent = resting();
     soon();
   }
   for (const [edge, handle] of Object.entries(handles) as ['start' | 'end', HTMLButtonElement][]) {
@@ -304,7 +307,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     selected = { ...range };
     run = chosen;
     pickLabel.textContent = run ? run.title + (score(card()) ? ' · ' + score(card()) : '') : '';
-    note.textContent = '';
+    // Say so before someone shares a clip that turns out to be silent.
+    note.textContent = next.silent ? SILENT : '';
     kept = false;
     discardButton.textContent = 'Discard';
     if (previewURL) URL.revokeObjectURL(previewURL);
