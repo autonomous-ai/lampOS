@@ -59,7 +59,7 @@ fn no_stop_during_a_turn_even_when_it_begins_after_admission() {
                 })]
             }),
         );
-        let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET).unwrap();
+        let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET, None).unwrap();
         assert_eq!(clock.now_ms(), 45_000);
         // The last approval and reload can consume the rest of the minute.
         clock.ms.set(60_000);
@@ -86,7 +86,7 @@ fn fresh_speech_restarts_the_full_wait_then_voice_is_first() {
             _ => vec![Heard::State(Voice::Resting)],
         }),
     );
-    let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET * 2).unwrap();
+    let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET * 2, None).unwrap();
     assert_eq!(clock.now_ms(), 90_000);
     assert!(manager.stops.is_empty());
     fence
@@ -120,7 +120,7 @@ fn busy_stale_and_unseen_voice_time_out_without_stopping_anything() {
         let (_tmp, fence, mut manager) = product();
         let clock = Time::default();
         let mut feed = Feed(&clock, Box::new(events));
-        let why = Boundary::wait(&mut feed, &clock, &mut manager, QUIET)
+        let why = Boundary::wait(&mut feed, &clock, &mut manager, QUIET, None)
             .err()
             .unwrap();
         assert!(why.starts_with("no quiet moment in 45 s"));
@@ -145,10 +145,10 @@ fn physical_privacy_and_mute_are_quiet_unless_in_a_turn() {
         let (_tmp, _fence, mut manager) = product();
         let clock = Time::default();
         let mut feed = Feed(&clock, Box::new(move |_| vec![event]));
-        assert!(Boundary::wait(&mut feed, &clock, &mut manager, QUIET).is_ok());
+        assert!(Boundary::wait(&mut feed, &clock, &mut manager, QUIET, None).is_ok());
         assert_eq!(clock.now_ms(), 1000);
         feed.1 = Box::new(move |_| vec![event, Heard::State(Voice::Listening)]);
-        assert!(Boundary::wait(&mut feed, &clock, &mut manager, QUIET).is_err());
+        assert!(Boundary::wait(&mut feed, &clock, &mut manager, QUIET, None).is_err());
         assert!(manager.stops.is_empty());
     }
 }
@@ -159,7 +159,7 @@ fn a_stopped_voice_must_still_be_stopped_or_quiet_after_reload() {
     manager.started.clear();
     let clock = Time::default();
     let mut feed = Feed(&clock, Box::new(|_| vec![Heard::State(Voice::Speaking)]));
-    let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET).unwrap();
+    let mut watch = Boundary::wait(&mut feed, &clock, &mut manager, QUIET, None).unwrap();
     assert_eq!(clock.now_ms(), 0);
     manager.started.push(VOICE.into());
     assert!(
@@ -203,9 +203,15 @@ fn installed_voice_state_from_both_legacy_releases_reaches_the_wait() {
     let mut manager = Manager::default();
     manager.started.push(VOICE.into());
     let clock = Monotonic::default();
-    let why = Boundary::wait(&mut ears, &clock, &mut manager, Duration::from_secs(1))
-        .err()
-        .unwrap();
+    let why = Boundary::wait(
+        &mut ears,
+        &clock,
+        &mut manager,
+        Duration::from_secs(1),
+        None,
+    )
+    .err()
+    .unwrap();
     assert!(why.contains("voice is speaking"), "{why}");
     assert!(manager.stops.is_empty());
 }
