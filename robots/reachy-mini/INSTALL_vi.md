@@ -20,9 +20,13 @@ và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
   Trên máy Debian 13 arm64 tương ứng, từ thư mục gốc của kho mã, chạy
   `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`.
   Lấy khóa công khai từ nguồn độc lập.
-- Để dùng cử chỉ ghi sẵn, lưu thư viện cảm xúc Pollen vào bộ nhớ đệm
-  Hugging Face tại `/opt/pai/robots/reachy-mini/huggingface` cho tài khoản
-  `pai` đọc. Các tư thế cơ bản vẫn hoạt động khi thiếu thư viện.
+- Để dùng cử chỉ ghi sẵn, kể cả cái gật đầu của `pai hello`, lưu thư viện
+  cảm xúc Pollen vào bộ nhớ đệm Hugging Face tại
+  `/opt/pai/robots/reachy-mini/huggingface` cho tài khoản `pai` đọc. Phần thân
+  đọc thư viện này khi không có mạng. Robot từng chạy ứng dụng của Pollen đã có
+  sẵn thư viện trong `~/.cache/huggingface/hub/` của Pollen: chép thư mục
+  dataset đó sang và giữ nguyên bản của Pollen. Thiếu thư viện thì mọi cử chỉ
+  đều bị bỏ qua. Các tư thế cơ bản vẫn hoạt động.
 
 ## Cài và kiểm tra
 
@@ -40,9 +44,12 @@ Giữ dịch vụ bàn giao thiết bị để trình cập nhật nhận diện
 nguyên DNS, đồng hồ, DHCP và sysstat.
 
 Trình cài chỉ khởi động các dịch vụ sau khi thiết lập tạo
-`/var/lib/pai-setup/done`. Trên máy mới, cấu hình thông tin xác thực giọng
-nói và chủ sở hữu riêng, sau đó chạy `sudo systemctl start pai.target`.
-Không tự tạo tệp báo hoàn tất. Điểm phát Wi-Fi của Lamp bị vô hiệu hóa.
+`/var/lib/pai-setup/done`. Reachy đã có sẵn mạng và điểm phát Wi-Fi của Lamp
+bị vô hiệu hóa, nên dùng thiết lập trên mạng sẵn có, `pai-setup online`, không
+dùng trang điểm phát (xem bên dưới). Không tự tạo tệp báo hoàn tất. Sau đó
+chạy `sudo systemctl start pai.target`: trình cài bật `pai-setup-done.path`
+nhưng không khởi động nó, nên chỉ riêng tệp đánh dấu chưa khởi động gì cho
+đến lần khởi động máy sau.
 
 Reachy không có công tắc micrô. Dịch vụ `pai-reachy-privacy.service`
 chạy `pai-controls` để phát trạng thái mà không đọc GPIO hay cảm ứng.
@@ -57,6 +64,66 @@ chờ Pollen xác nhận bàn giao. Để trả thiết bị, chạy
 `sudo systemctl stop pai.target` và kiểm tra `released: false` bằng
 `curl -fsS http://127.0.0.1:8000/api/media/status`. Nếu lỗi, xem
 `journalctl -u pai-reachy-media`.
+
+## Lần cài đầu tiên chạy được
+
+Thứ Năm 17/12/2026, Reachy Mini Wireless ở văn phòng nhận bản có chữ ký 21827,
+thiết lập trên mạng sẵn có và các bản sửa trong #11440. Sau đó `pai say` nói
+và `pai hello` gật đầu từ máy tính. Các bước theo thứ tự:
+
+1. **Dung lượng.** Trình cài cần trống 2 GiB. Robot từng chạy thế hệ đầu có
+   thể thiếu. Chỉ xóa bộ nhớ đệm tạo lại được: bộ nhớ đệm uv của HAL cũ, bộ
+   nhớ đệm uv và pip của root và pollen, cùng hai tệp chỉ mục gói của apt.
+   Trước khi xóa, kiểm tra không có gì bên ngoài trỏ vào bộ nhớ đệm (venv của
+   HAL cũ giữ tệp bằng liên kết cứng). Không xóa phần mềm, ứng dụng, mô hình
+   hay bản ghi của Pollen.
+2. **Cài** khi hệ cũ vẫn chạy:
+   `sudo robots/reachy-mini/install.sh BUILD_DIR CHANNEL_URL KEY`. Trên robot
+   từng chạy thế hệ đầu, sản phẩm tự mang khóa giọng nói và khóa Policy sang.
+   Không ai chép khóa bằng tay.
+3. **Dừng toàn bộ hệ cũ, không vô hiệu hóa.** Voice không khởi động khi
+   `hal`, `os-server`, `led-boot` hoặc `led-shutdown` còn chạy ("explicit
+   exclusive cutover required"):
+   `sudo systemctl stop hal.service os-server.service`. Khi HAL dừng, Pollen
+   báo `released: false` tại `/api/media/status`. Để trả robot lại, dừng
+   `pai.target` rồi khởi động lại cả hai.
+4. **Thiết lập không cần Wi-Fi.** `pai-setup online` (#11413) đọc một dòng yêu
+   cầu. Để trống khóa thì giữ khóa trình cài đã mang sang. Tệp thiết lập là
+   `os/crates/setup/fixtures/serve-own-page.json` trong mã nguồn, vì cài với
+   `--setup off` không ghi tệp nào. Khi bản có chữ ký chưa có lệnh này, dùng
+   bản dựng từ yêu cầu kéo đó.
+
+   ```sh
+   echo '{"timezone": "Asia/Ho_Chi_Minh"}' |
+     sudo pai-setup online --config os/crates/setup/fixtures/serve-own-page.json --enable
+   ```
+
+5. **Khởi động:** `sudo systemctl start pai.target`. Voice, ears, eyes, body,
+   name, bridge, media và privacy đều phải đang chạy.
+6. **Động cơ.** HAL cũ để động cơ của Pollen ở trạng thái tắt, nên phần thân
+   không cử động được. Kiểm tra `curl -fsS http://127.0.0.1:8000/api/motors/status`
+   rồi, trong [giới hạn chuyển động](SAFETY.md), chạy
+   `curl -X POST http://127.0.0.1:8000/api/motors/set_mode/enabled`.
+7. **Cử chỉ.** Chép thư viện cảm xúc của Pollen vào bộ nhớ đệm của phần thân
+   như trên, rồi chạy `sudo systemctl restart pai-body`.
+8. **Từ máy tính:** `pai hello <robot>` gật đầu và `pai say "…"` nói. Máy
+   Mac có thể chặn Python của agent truy cập mạng nội bộ: chuyển tiếp cổng
+   8765 của bridge qua SSH và dùng `127.0.0.1`.
+
+Các bản sửa trong #11440, đo trên robot đó:
+
+- **Bộ đệm loa và micrô.** Thẻ âm thanh chỉ chạy 16 kHz. Voice phát 24 kHz và
+  chỉ nhận chu kỳ tối đa 10 ms, bộ đệm tối đa 40 ms. Loa giờ là `plug` bọc
+  dmix, cả hai chiều dùng chu kỳ 160 và bộ đệm 640. Micrô thỉnh thoảng vẫn
+  khựng 100–200 ms: khung bị bỏ và tiếp tục nghe.
+- **CPU của Name.** Sản phẩm ghim `pai-name` vào lõi 6 và 7, mà Raspberry Pi 5
+  bốn lõi không có (trạng thái 216/CPUAFFINITY). Một tệp drop-in bỏ ghim này.
+
+Lưu ý khi khởi động lại: sau các bước này, hệ cũ và `pai.target` đều được bật.
+Khi khởi động máy cả hai cùng chạy, và Voice không chạy cạnh HAL. Hãy dừng HAL
+lần nữa, hoặc chọn hệ nào robot sẽ khởi động.
+
+## Kiểm tra trong container
 
 Trong container Debian 13 arm64 dùng một lần, không chạy systemd làm PID 1,
 gắn kho mã chỉ đọc tại `/src`, cài `python3 systemd alsa-utils gcc libc6-dev`
