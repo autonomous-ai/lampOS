@@ -14,7 +14,8 @@ DEV = Path(__file__).resolve().parents[2]
 START = DEV / "start.sh"
 RELEASE = "physical-ai-sdk=="
 DONE = "Installing the PhysicalAI CLI... done\n\n"
-SIM = "No robot? Start a virtual one:\n  pai sim --background\n  pai mirror\n"
+PATH_HINT = "To use pai in this terminal, first run:\n  "
+SIM = "Start a virtual one:\n  pai sim --background\n  pai mirror\n"
 NEXT = "No robot on this network.\n\n" + SIM
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="start.sh is a Mac and Linux script")
 
@@ -143,7 +144,7 @@ def test_failed_install_has_no_success_or_discovery(run):
 @pytest.mark.parametrize("folder", [".local/bin", "custom folder/it's here"])
 def test_path_hint_works_when_only_uv_is_on_path(run, tmp_path, folder):
     out, _ = run(str(START), folder=folder)
-    hint = out.removeprefix(DONE + "In this terminal, run ").removesuffix("\n\n" + NEXT)
+    hint = out.removeprefix(DONE + PATH_HINT).removesuffix("\n\n" + NEXT)
     assert hint.startswith("export PATH=") and "\n" not in hint
     env = dict(HOME=str(tmp_path), PATH="/usr/bin:/bin")
     located = subprocess.check_output(["sh", "-ec", hint + "\ncommand -v pai"], env=env, text=True)
@@ -161,7 +162,7 @@ def test_only_names_then_connect_and_virtual_commands(run, labels):
         found = "Found 4 robots on your network:\n\n" + "".join(f"  {label}\n" for label in labels)
         target = "lamp-xxxx"
     assert out == (DONE + found +
-                   f"\nConnect to yours (its name is on the label):\n  pai use {target}\n\n" + SIM)
+                   f"\nConnect to yours (its name is on the label):\n  pai use {target}\n\nNo robot? " + SIM)
 
 
 @pytest.mark.parametrize("extra", [{}, {"NO_COLOR": ""}])
@@ -200,8 +201,8 @@ def test_hint_only_when_the_first_pai_is_a_different_executable(run, tmp_path, s
     if same:
         assert out == DONE + NEXT
     else:
-        hint = out.removeprefix(DONE + "In this terminal, run ").removesuffix("\n\n" + NEXT)
-        assert hint == "export PATH=~/.local/bin:$PATH"
+        hint = out.removeprefix(DONE + PATH_HINT).removesuffix("\n\n" + NEXT)
+        assert hint == 'export PATH="$HOME/.local/bin:$PATH"'
         located = subprocess.check_output(["sh", "-ec", hint + "\ncommand -v pai"],
                                           env=dict(HOME=str(tmp_path), PATH=path), text=True)
         assert located.strip() == str(installed)

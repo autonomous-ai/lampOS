@@ -22,11 +22,13 @@ for run in first second; do
     cat /tmp/start.log
     grep -Fxq 'Installing the PhysicalAI CLI... done' /tmp/start.log
     grep -Fxq 'No robot on this network.' /tmp/start.log
+    grep -Fxq 'Start a virtual one:' /tmp/start.log
     grep -Fxq '  pai sim --background' /tmp/start.log
     grep -Fxq '  pai mirror' /tmp/start.log
     if grep -Eq 'https?://|127[.]0[.]0[.]1|activate|Python|JavaScript|SDK|Try:' /tmp/start.log; then exit 1; fi
     if [ "$run" = first ]; then
-        grep -Fxq 'In this terminal, run export PATH=~/.local/bin:$PATH' /tmp/start.log
+        grep -Fxq 'To use pai in this terminal, first run:' /tmp/start.log
+        grep -Fxq '  export PATH="$HOME/.local/bin:$PATH"' /tmp/start.log
         export PATH="$HOME/.local/bin:$PATH"
     else
         if grep -q PATH /tmp/start.log; then exit 1; fi
@@ -47,7 +49,7 @@ for data in /tmp/x/.local/share /tmp/elsewhere/share; do
     env -i HOME="$home" XDG_DATA_HOME="$data" PATH=/usr/bin:/bin LAMPOS_KIT="$1" \
         sh /repo/sdk/start.sh > /tmp/xdg.log 2>&1 || { cat /tmp/xdg.log; exit 1; }
     grep -Fxq 'Installing the PhysicalAI CLI... done' /tmp/xdg.log
-    hint=$(sed -n 's/^In this terminal, run //p' /tmp/xdg.log)
+    hint=$(sed -n 's/^  export PATH=/export PATH=/p' /tmp/xdg.log)
     env -i HOME="$home" PATH=/usr/bin:/bin sh -ec "$hint
 pai --version"
 done

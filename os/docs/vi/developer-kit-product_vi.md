@@ -1,6 +1,6 @@
 # Vòng đời bộ công cụ phát triển trong sản phẩm
 
-Trên macOS và Linux, `sdk/start.sh` cài CLI và liệt kê tên robot ở gần. Bạn tự chọn robot, yêu cầu cử chỉ hoặc khởi động trình mô phỏng. Chạy `pai use lamp-1a2b` với tên trên nhãn robot, hoặc thử `pai sim --background` rồi chạy `pai mirror`. Nếu cửa sổ dòng lệnh hiện tại không tìm thấy CLI vừa cài hoặc tìm thấy một bản khác trước, trình cài đặt sẽ in lệnh cập nhật PATH.
+Trên macOS và Linux, `sdk/start.sh` cài CLI và liệt kê tên robot ở gần. Bạn tự chọn robot, yêu cầu cử chỉ hoặc khởi động trình mô phỏng. Chạy `pai use lamp-1a2b` với tên trên nhãn robot, hoặc thử `pai sim --background` rồi chạy `pai mirror`. Nếu cửa sổ dòng lệnh hiện tại không tìm thấy CLI vừa cài hoặc tìm thấy một bản khác trước, trình cài đặt sẽ in lệnh cập nhật PATH trên một dòng riêng. Nếu không tìm thấy robot, các lệnh chạy trình mô phỏng sẽ xuất hiện ngay sau thông báo đó.
 
 Sau khi thiết lập, robot mở cổng 8765 cho SDK công khai trên mạng nội bộ.
 Mọi máy tính cùng mạng đều có thể dùng SDK và triển khai chương trình

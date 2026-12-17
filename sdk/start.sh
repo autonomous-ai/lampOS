@@ -77,11 +77,13 @@ def strong(text):
 visible = shutil.which("pai", path=path)
 if not visible or not os.path.samefile(visible, pai):
     home = os.path.expanduser("~")
-    entry = shlex.quote(folder)
-    if folder.startswith(home + "/"):
-        entry = "~/" + shlex.quote(os.path.relpath(folder, home))
-    print(f'In this terminal, run {strong("export PATH=" + entry + ":$PATH")}\n', flush=True)
+    if folder == os.path.join(home, ".local/bin"):
+        command = 'export PATH="$HOME/.local/bin:$PATH"'
+    else:
+        command = f'export PATH={shlex.quote(folder)}:"$PATH"'
+    print(f"To use pai in this terminal, first run:\n  {strong(command)}\n", flush=True)
 
+virtual = "Start a virtual one:"
 try:
     result = subprocess.run([pai, "robots", "--json"], stdin=subprocess.DEVNULL,
                             capture_output=True, check=True, timeout=30)
@@ -98,6 +100,7 @@ else:
     if not labels:
         print("No robot on this network.")
     else:
+        virtual = "No robot? Start a virtual one:"
         target = "lamp-xxxx"
         if len(labels) == 1 and labels[0]:
             target = labels[0]
@@ -109,7 +112,7 @@ else:
             for label in labels:
                 print(f"  {strong(label or 'Unnamed robot')}")
         print(f"\nConnect to yours (its name is on the label):\n  {strong('pai use ' + target)}")
-print(f"\nNo robot? Start a virtual one:\n  {strong('pai sim --background')}\n  {strong('pai mirror')}")
+print(f"\n{virtual}\n  {strong('pai sim --background')}\n  {strong('pai mirror')}")
 PY
     if [ -n "$js" ]; then
         node=$(node --version 2>/dev/null) || node=
