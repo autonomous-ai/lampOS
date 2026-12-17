@@ -419,6 +419,8 @@ impl Job {
         // The legacy Controls cannot read BT_3: give the reset back to the
         // kit's stand-in, whose unit the settings restore put back.
         if self.baseline.stand_in_aside() {
+            // systemd marked it not-found while it was aside.
+            manager.reload()?;
             manager.start_added(crate::hatv2_buttons::STAND_IN)?;
         }
         essentials::verify(root, manager, require_body)?;
@@ -469,6 +471,8 @@ impl Job {
         // The legacy Controls cannot read BT_3: the kit's stand-in, put
         // back with the settings, takes the reset again.
         if self.baseline.stand_in_aside() {
+            // systemd marked it not-found while it was aside.
+            manager.reload()?;
             manager.start_added(crate::hatv2_buttons::STAND_IN)?;
         }
         Ok(())
@@ -1290,18 +1294,22 @@ mod tests {
     fn a_return_gives_bt3_back_to_the_kits_stand_in() {
         use crate::hatv2_buttons as v2;
         use crate::migration::fence::tests::Manager;
+        use std::os::unix::fs::PermissionsExt;
         let (tmp, old, build) = host::tests::fixture();
         let root = tmp.path().canonicalize().unwrap();
+        // As a lamp has them, whatever the test's umask.
         let pins = root.join("etc/lampOS/controls/controls-pins.json");
         fs::create_dir_all(pins.parent().unwrap()).unwrap();
-        fs::write(
+        fs::set_permissions(pins.parent().unwrap(), fs::Permissions::from_mode(0o755)).unwrap();
+        crate::records::write_whole(
             &pins,
-            include_str!("../../../../controls/fixtures/privacy-pins-hat-v2.json"),
+            include_bytes!("../../../../controls/fixtures/privacy-pins-hat-v2.json"),
+            0o644,
         )
         .unwrap();
         let kit = fs::read("tests/fixtures/lamp-hatv2-reset.service").unwrap();
         let unit = root.join(&v2::STAND_IN_PATH[1..]);
-        fs::write(&unit, &kit).unwrap();
+        crate::records::write_whole(&unit, &kit, 0o644).unwrap();
         let records = Records::new(root.join("var/lib/lampos-update"));
         let _lock = records.lock().unwrap();
         records.save_state(&old).unwrap();

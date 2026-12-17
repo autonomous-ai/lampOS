@@ -73,7 +73,8 @@ const OWN_CONTROLS: [(&str, &str); 3] = [
 fn own_controls(root: &Path) -> Result<(BTreeMap<String, String>, Option<String>), String> {
     use crate::hatv2_buttons as v2;
     let mut own = BTreeMap::new();
-    let unit = bytes(root, v2::STAND_IN_PATH)?;
+    let unit =
+        bytes(root, v2::STAND_IN_PATH).map_err(|why| format!("{why} {}", v2::STAND_IN_PATH))?;
     let free = match &unit {
         Some(unit) => std::str::from_utf8(unit).is_ok_and(v2::is_stand_in),
         None => true,
@@ -262,8 +263,12 @@ impl Settings {
             }
         }
         let build_profile = missing_pair(root, "lampOS")?;
-        if bytes(root, &backup(crate::hatv2_buttons::STAND_IN_PATH))?.is_some() {
-            return Err(BAD.into());
+        let kept = backup(crate::hatv2_buttons::STAND_IN_PATH);
+        if bytes(root, &kept)
+            .map_err(|why| format!("{why} {kept}"))?
+            .is_some()
+        {
+            return Err(format!("{BAD} {kept}"));
         }
         let (own_controls, stand_in) = own_controls(root)?;
         let mut this = Self {
@@ -704,6 +709,7 @@ mod tests {
     fn own_controls_are_carried_and_the_kit_stand_in_hands_bt3_over() {
         use crate::hatv2_buttons as v2;
         use crate::migration::{fence::tests::Manager, host};
+        use std::os::unix::fs::PermissionsExt;
         // A HAT v2 lamp's own pins (the Controls fixture: v2's slide is
         // active-high) and 21233's v1 pins, each with a factory head
         // calibration from `discover-head`.
@@ -736,16 +742,25 @@ mod tests {
         ] {
             let (tmp, mut state, build) = host::tests::stock();
             let root = tmp.path().canonicalize().unwrap();
+            // As a lamp has them, whatever the test's umask.
+            let put = |name: &str, text: &[u8]| {
+                let file = root.join(name);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o755))
+                    .unwrap();
+                records::write_whole(&file, text, 0o644).unwrap();
+            };
             let old = root.join("etc/lampOS/controls");
-            fs::create_dir_all(&old).unwrap();
             let pins_text = serde_json::to_string_pretty(pins).unwrap() + "\n";
-            fs::write(old.join("controls-pins.json"), &pins_text).unwrap();
-            fs::write(old.join("controls.json"), own).unwrap();
-            fs::create_dir_all(root.join("etc/lampOS/expression")).unwrap();
-            fs::write(root.join("etc/lampOS/expression/expression.json"), face).unwrap();
+            put(
+                "etc/lampOS/controls/controls-pins.json",
+                pins_text.as_bytes(),
+            );
+            put("etc/lampOS/controls/controls.json", own.as_bytes());
+            put("etc/lampOS/expression/expression.json", face.as_bytes());
             let stand_in = root.join(&v2::STAND_IN_PATH[1..]);
             if let Some(unit) = unit {
-                fs::write(&stand_in, unit).unwrap();
+                put(&v2::STAND_IN_PATH[1..], unit.as_bytes());
             }
             let baseline = host::capture(&root, &state).unwrap();
             // The receipt carries the decision through a restart.
