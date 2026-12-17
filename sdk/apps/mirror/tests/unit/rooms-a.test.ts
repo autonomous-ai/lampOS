@@ -36,6 +36,10 @@ test('the team desk, meeting room, kitchen, bedside and living room moments are 
       assert.ok(Array.isArray(m.starter) && m.starter[0] === 'import pai', `${m.name} has starter lines`);
       // The simulator refuses control characters and "://" in any string.
       for (const line of m.starter) assert.ok(!/[\u0000-\u001f]|:\/\//.test(line), `${m.name}: ${line}`);
+      // A learner waits for the Ready line before pressing Try my program; a TODO needs the full answer.
+      assert.ok(m.starter.some((line: string) => line.includes('print("Ready')), `${m.name} prints Ready`);
+      if (m.starter.some((line: string) => line.includes('TODO'))) assert.ok(m.answer?.length, `${m.name} has an answer`);
+      assert.ok(['easy', 'normal', 'expert'].includes(m.level), `${m.name} has a level`);
     }
   }
 });

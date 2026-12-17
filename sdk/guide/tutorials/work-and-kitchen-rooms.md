@@ -68,9 +68,9 @@ send `pai.latest("camera/jpeg")` to the model you use and ask it the same questi
 python moment.py
 ```
 
-Leave it running, and press **Try my program**. The moment plays against your program. At the end,
+Wait for its `Ready` line, leave it running, and press **Try my program**. The moment plays against your program. At the end,
 the card shows a score such as "2 of 3 ✓", with a hint for each miss naming the topic to use.
-Fix it and press **Try again**.
+Fix it and press **Try again**. After three tries the card offers the complete answer.
 
 To check from the terminal instead:
 
