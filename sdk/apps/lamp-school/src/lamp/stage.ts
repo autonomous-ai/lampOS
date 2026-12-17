@@ -167,14 +167,14 @@ export class LampStage {
   }
 
   /** The lamp, brought in and stood on the desk: over when it has been drawn there. */
-  async load(url = '/lamp.glb'): Promise<void> {
+  async load(url = '/lamp.glb', loader = new GLTFLoader()): Promise<void> {
     if (this.face) return;                             // (it is there already)
     try {
       // Asked for up to 5 times, a second apart: one request dropped as a lamp starts must not leave the page with no lamp.
       let gltf;
       for (let tries = 1; !gltf; tries += 1) {
         try {
-          gltf = await new GLTFLoader().loadAsync(url);
+          gltf = await loader.loadAsync(url);
         } catch (error) {
           if (tries === 5 || this.gone) throw error;
           await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -222,6 +222,8 @@ export class LampStage {
   }
 
   private held = false;
+  // Only an idle simulation breathes. Live hardware poses remain exact.
+  simulated = false;
   private shotName: Shot = 'hero';
   private transition?: { time: number; eye: THREE.Vector3; target: THREE.Vector3 };
 
@@ -354,9 +356,12 @@ export class LampStage {
 
   /** The joints go after what they are asked for as servos do, and the bones are turned to where they are. */
   private move(dt: number) {
+    const breath = this.simulated && !this.still && this.held && this.goal.every(v => Math.abs(v) < .01)
+      ? Math.sin(performance.now() * .00125) : 0;
     const most = SERVO_DPS * dt, share = 1 - Math.exp(-dt / SERVO_LAG);
     JOINTS.forEach((joint, i) => {
-      const by = (this.goal[i] - this.pose[i]) * share;
+      const offset = joint === 'elbow' ? .7 : joint === 'shoulder' ? -.42 : joint === 'pitch' ? .5 : 0;
+      const by = (this.goal[i] + breath * offset - this.pose[i]) * share;
       this.pose[i] += Math.max(-most, Math.min(most, by));
       const bone = this.bones[joint], rest = this.rest[joint];
       if (!bone || !rest) return;
@@ -682,7 +687,7 @@ export class LampStage {
           // (a light's own colour stays its colour: it is not passed through the picture's tone curve, which whitens what
           // is bright, and where it is lit it is seen in place of the pale part under it, not added to it)
           vec3 lit = colour * (band * bead * 1.3 + wash * 0.5);
-          gl_FragColor = vec4(lit * ${this.events.view?.hdr ? '0.75' : '1.0'}, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
+          gl_FragColor = vec4(lit * ${this.events.view?.hdr ? '2.7' : '1.0'}, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
           #include <colorspace_fragment>
         }`,
       transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,

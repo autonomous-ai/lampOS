@@ -10,7 +10,6 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
-import { scenePlayer } from './scenes.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
@@ -42,7 +41,7 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
-const drawer = $('#drawer');
+const panels = $('#panels');
 const inspect = $('#inspect');
 const showRoom = simulatedRoom(link, $('#sim-room'));
 
@@ -107,13 +106,13 @@ readAloud.onclick = () => {
 
 link.onState = (state) => {
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
+  if (lamp) lamp.stage.simulated = !simSpeech.hidden;
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
     simWords.textContent = 'Waiting for the simulator to speak…';
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
-  scenes.connect(!simSpeech.hidden);
   syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
@@ -156,7 +155,6 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
-const scenes = scenePlayer(link, lamp, modelReady);
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -486,25 +484,23 @@ function watch(row: Row, on: boolean) {
   }
 }
 
-// The drawer controls the lifetime of its subscriptions. Remember expanded rows
-// and the camera choice, but never restart audio without a new Listen click.
-const closeDrawer = $('#close-drawer');
+// Both columns float over the canvas. Reserve the middle for orbiting.
 const folded = (name: string) => !$('#fold-' + name).hasAttribute('open');
-const dock = $('#dock');
 const narrow = matchMedia('(max-width: 759px)');
-function fitDrawer() {
-  const inset = drawer.hidden || narrow.matches ? 0 : drawer.offsetWidth;
-  const sheet = !drawer.hidden && narrow.matches ? drawer.offsetHeight : 0;
-  const bottom = sheet || (dock.hidden ? 0 : dock.offsetHeight + 12);
-  const top = dock.hidden ? 0 : Math.ceil($('#bar').getBoundingClientRect().bottom);
-  lamp?.stage.setRoom({ left: 0, right: inset, top, bottom });
-  document.body.style.setProperty('--inset', inset + 'px');
-  dock.inert = sheet > 0;
+function fitPanels() {
+  const sides = !panels.hidden && !narrow.matches;
+  const top = Math.ceil($('#bar').getBoundingClientRect().bottom) + 12;
+  document.body.style.setProperty('--top', top + 'px');
+  lamp?.stage.setRoom({
+    left: sides ? $('#side').offsetWidth + 18 : 0,
+    right: sides ? $('#messages').offsetWidth + 18 : 0,
+    top, bottom: !panels.hidden && narrow.matches ? panels.offsetHeight : 0,
+  });
 }
 let stopVoice: (() => void) | undefined;
 let stopWords: (() => void)[] = [];
 function syncPanels() {
-  const open = !drawer.hidden;
+  const open = !panels.hidden;
   const simulated = !simSpeech.hidden;
   $('#fold-sim').hidden = !simulated;
   showRoom(open && simulated && !folded('sim'));
@@ -515,37 +511,32 @@ function syncPanels() {
     stopVoice?.();
     stopVoice = undefined;
   } else stopVoice ??= watchVoice();
-  if (sound || simulated) {
+  if (sound) {
     if (!stopWords.length) stopWords = [
       link.subscribe('voice/heard', message => caption('heard', message)),
       link.subscribe('voice/said', message => caption('said', message)),
     ];
   } else for (const stop of stopWords.splice(0)) stop();
   for (const row of rows.values()) if (row.open) watch(row, open && !folded('topics'));
-  fitDrawer();
+  fitPanels();
 }
-function setDrawer(open: boolean) {
-  drawer.hidden = !open;
+function setPanels(open: boolean) {
+  panels.hidden = !open;
   inspect.setAttribute('aria-expanded', String(open));
-  try { localStorage.setItem('mirror.tools', open ? 'open' : 'closed'); } catch { /* session only */ }
   syncPanels();
-  (open ? closeDrawer : inspect).focus({ preventScroll: true });
+  if (!open) inspect.focus({ preventScroll: true });
 }
-for (const section of drawer.querySelectorAll('details')) section.addEventListener('toggle', syncPanels);
-inspect.onclick = () => setDrawer(drawer.hidden);
-closeDrawer.onclick = () => setDrawer(false);
-window.addEventListener('resize', fitDrawer);
-const panels = new ResizeObserver(fitDrawer);
-panels.observe(dock);
-panels.observe($('#bar'));
+for (const section of panels.querySelectorAll('details')) section.addEventListener('toggle', syncPanels);
+inspect.onclick = () => setPanels(panels.hidden);
+window.addEventListener('resize', fitPanels);
+new ResizeObserver(fitPanels).observe($('#bar'));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !drawer.hidden) { setDrawer(false); return; }
+  if (event.key === 'Escape' && !panels.hidden) { setPanels(false); return; }
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
       (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
-  if (event.key.toLowerCase() === 't') setDrawer(drawer.hidden);
-  else if (!dock.inert && !simSpeech.hidden) scenes.key(event);
+  if (event.key.toLowerCase() === 't') setPanels(panels.hidden);
 });
-if (remembered('mirror.tools') === 'open') setDrawer(true);
+syncPanels();
 
 function draw(row: Row) {
   const read = link.reading(row.topic);
@@ -623,7 +614,7 @@ link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
 // (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
 window.setInterval(() => {
-  if (!drawer.hidden && !folded('topics')) for (const row of rows.values()) if (!row.element.hidden) draw(row);
+  if (!panels.hidden && !folded('topics')) for (const row of rows.values()) if (!row.element.hidden) draw(row);
 }, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
@@ -704,7 +695,7 @@ function syncServices() {
   callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
-link.onServices = () => { syncServices(); scenes.services(); };
+link.onServices = syncServices;
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;

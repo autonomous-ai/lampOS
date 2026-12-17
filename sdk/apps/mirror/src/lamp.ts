@@ -78,7 +78,7 @@ export class LiveLamp {
 
   /** The lamp's model, brought in: over when it is drawn. */
   load(url: string): Promise<void> {
-    return this.stage.load(url);
+    return this.stage.load(url, this.office.loader);
   }
 
   joints(message: JointStateMessage): void {

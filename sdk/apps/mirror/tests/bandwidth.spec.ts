@@ -8,7 +8,6 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 async function connected(page: Page, path: string) {
   await page.goto(path);
-  await page.click('#inspect');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
   await expect(page.locator('#audio-topic option')).not.toHaveCount(0);
 }
@@ -176,13 +175,15 @@ test('17. A shown topic is drawn at most 5 times a second, the newest each time'
   }
 });
 
-test('Tools starts closed and releases camera, audio and expanded topics on Escape', async ({ page }) => {
+test('Tools starts open and releases camera, audio and expanded topics on Escape', async ({ page }) => {
   const wire = watchWire(page);
   await page.goto('/');
   const button = page.getByRole('button', { name: 'Tools', exact: true });
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
-  await expect(button).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#drawer')).toBeHidden();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => wire.reading()).toContain('camera/jpeg');
+  await button.click();
+  await expect(page.locator('#panels')).toBeHidden();
   await expect.poll(() => wire.reading()).toEqual(['body/joint_states', 'body/limits', 'light/drawn', 'light/state']);
   await page.keyboard.press('t');
   await page.click('#fold-camera summary');
@@ -201,10 +202,10 @@ test('Tools starts closed and releases camera, audio and expanded topics on Esca
   await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level']));
   await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'false');
   await page.click('#camera-toggle');
-  await page.click('#close-drawer');
+  await button.click();
   await button.click();
   await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
-  await expect(page.locator('#drawer')).toBeVisible();
+  await expect(page.locator('#panels')).toBeVisible();
   await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed', 'false');
 });

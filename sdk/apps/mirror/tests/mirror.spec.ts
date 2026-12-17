@@ -26,9 +26,8 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(page.locator('#sim-speech')).toBeHidden();
-  await expect(page.locator('#backdrop')).toBeVisible();
-  await expect(page.locator('#dock')).toBeHidden();
-  await expect(page.locator('#chips')).toBeHidden();
+  await expect(page.locator('#panels')).toBeVisible();
+  await expect(page.locator('#stage')).toHaveAttribute('data-room', 'ready', { timeout: 30000 });
   await expect(page.locator('#link-state')).toContainText('connected');
 
   // The lamp: its model comes, and it moves as the joints say
@@ -42,7 +41,6 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   expect(first.equals(second), 'the two pictures of the lamp are the same').toBe(false);
   const moved = Math.max(...before.map((degrees, i) => Math.abs(degrees - after[i])));
   expect(moved, `the drawn lamp moved ${moved.toFixed(1)} degrees at most`).toBeGreaterThan(2);
-  await page.click('#inspect');
   await expect(page.locator('#joints dd').first()).toHaveText(/^-?\d+\.\d°$/);
   await expect(page.locator('#light-chip')).toContainText('·');
 
@@ -133,7 +131,6 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
       return Math.max(...drawn.map((degrees, i) => Math.abs(degrees - [12, -5, -30, -12, 10][i])));
     }, { timeout: 5000 }).toBeLessThan(0.2);
     await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-held-12,-5,-30,-12,10-red.png') });
-    await page.click('#inspect');
     await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveCount(1);
     await page.locator('.topic[data-topic="ears/level"] .topic-head').click();     // (open: read, and read again after)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toContainText('level_db');
@@ -191,7 +188,7 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
   await expect(words).toHaveText(/.+/);
 });
 
-test('the live scene fills the window and switching places keeps the connection', async ({ page }) => {
+test('the morning room fills the window between floating tools on one connection', async ({ page }) => {
   const errors = watchErrors(page);
   await simulator(page);
   let connections = 0;
@@ -200,7 +197,8 @@ test('the live scene fills the window and switching places keeps the connection'
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
   const stage = page.locator('#stage');
-  await expect(page.locator('[data-place=home-office-morning]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(stage).toHaveAttribute('data-environment', 'daylight', { timeout: 30000 });
+  await expect(page.locator('#moment, #places, #chips, #goals')).toHaveCount(0);
   // Sample the wall during the stage's draw frame, before WebGL clears the buffer.
   const wall = () => stage.evaluate((canvas: HTMLCanvasElement) => new Promise<number>(resolve => {
     requestAnimationFrame(() => {
@@ -215,15 +213,20 @@ test('the live scene fills the window and switching places keeps the connection'
     expect(await stage.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     const daylight = await wall();
     expect(daylight).toBeGreaterThan(90);
-    await page.keyboard.press('2');
-    await expect.poll(wall, { timeout: 30_000 }).toBeLessThan(daylight * 0.75);
-    await expect(page.locator('[data-place=home-office-night]')).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('1');
-    await expect.poll(wall, { timeout: 30_000 }).toBeGreaterThan(daylight * 0.75);
+    const panels = page.locator('#panels');
+    await expect(panels).toBeVisible();
+    expect(await panels.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    if (size.width > 760) {
+      const left = await page.locator('#side').boundingBox();
+      const right = await page.locator('#messages').boundingBox();
+      expect(left!.x + left!.width).toBeLessThan(size.width / 3);
+      expect(right!.x).toBeGreaterThan(size.width * 2 / 3);
+      await expect(page.locator('#publish')).toBeInViewport();
+    }
     await page.click('#inspect');
-    await expect(page.locator('#drawer')).toBeVisible();
-    expect(await page.locator('#drawer').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-    await page.click('#close-drawer');
+    await expect(panels).toBeHidden();
+    expect(await stage.boundingBox()).toEqual({ x: 0, y: 0, ...size });
+    await page.click('#inspect');
   }
   expect(connections).toBe(1);
   expect(errors).toEqual([]);

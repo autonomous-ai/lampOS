@@ -17,9 +17,7 @@
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
-    <div id="chips" hidden><span id="people"></span><span id="level"></span><span id="air"></span></div>
-    <div id="light-chip" class="chip"><i></i><span>light not heard yet</span></div>
-    <button id="inspect" title="Tools (T)" type="button" aria-controls="drawer" aria-expanded="false">
+    <button id="inspect" title="Tools (T)" type="button" aria-controls="panels" aria-expanded="true">
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg>
       Tools
     </button>
@@ -29,43 +27,11 @@
     <section id="lamp-pane">
       <canvas id="stage" aria-label="The lamp, drawn as it is now"></canvas>
       <span id="lamp-note"></span>
-      <div id="backdrop" hidden>Scenes and moments play on the simulator · <code>pai sim</code></div>
-      <div id="dock" hidden>
-        <div id="sim-speech" hidden>
-          <div><strong id="heard"></strong>
-            <button id="read-aloud" type="button" aria-pressed="false" hidden>Read aloud</button>
-          </div>
-          <p role="status" aria-live="polite">Try <code>pai say "Hello, world"</code> in your terminal.</p>
-        </div>
-        <section id="moment" aria-label="Moment player" hidden>
-          <div class="moment-title"><select id="moments" aria-label="Moment"></select><span id="promise"></span>
-            <label id="example-choice" title="Turn off to use your own connected program" hidden><input type="checkbox" id="example" checked> Example skill</label>
-          </div>
-          <div class="transport">
-            <button id="play" title="Play or pause (Space)">Play</button>
-            <span id="elapsed">0:00</span><div id="track"><progress id="progress" value="0" max="1"></progress><div id="ticks"></div></div><span id="duration"></span>
-            <select id="speed" title="Playback speed for Play and Restart" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
-            <button id="restart" aria-label="Restart" title="Restart (R)">↺</button>
-          </div>
-          <div id="goals" aria-live="polite"></div>
-        </section>
-        <div id="scene-error" role="alert" hidden></div>
-        <button id="strip" aria-controls="places" aria-expanded="false">Places</button>
-        <nav id="places" aria-label="Places" hidden></nav>
-      </div>
     </section>
   </main>
-  <aside id="drawer" aria-label="Tools" hidden>
-    <div class="drawer-title"><strong>Tools</strong><span id="counts" class="muted"></span>
-      <button id="close-drawer" aria-label="Close Tools">×</button>
-    </div>
-    <div id="grid">
-      <details id="fold-lamp" open><summary>Lamp</summary>
-        <section class="pane">
-          <dl id="joints"></dl>
-        </section>
-      </details>
-      <section id="side" class="pane-column">
+
+  <aside id="panels" aria-label="Developer tools">
+    <section id="side" aria-label="Lamp and sensors">
         <details id="fold-camera" open><summary>Camera</summary>
           <div id="camera-pane" class="pane">
             <div class="pane-title"><span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" type="button" aria-pressed="true" title="The camera is read only while this pane is open">Close</button></div>
@@ -73,6 +39,11 @@
             <p id="camera-simulated" class="muted" hidden></p>
           </div>
         </details>
+      <details id="fold-lamp" open><summary>Lamp <span id="light-chip" class="chip"><i></i><span>light not heard yet</span></span></summary>
+        <section class="pane">
+          <dl id="joints"></dl>
+        </section>
+      </details>
         <details id="fold-sound" open><summary>Sound and captions</summary>
           <div id="sound-pane" class="pane">
             <div class="pane-title">
@@ -83,11 +54,26 @@
               <span id="audio-note" class="muted"></span>
             </div>
             <div class="captions-head"><span id="voice-state" class="chip">voice</span><span class="muted">voice/heard · voice/said</span></div>
+        <div id="sim-speech" hidden>
+          <div><strong id="heard"></strong>
+            <button id="read-aloud" type="button" aria-pressed="false" hidden>Read aloud</button>
+          </div>
+          <p role="status" aria-live="polite">Try <code>pai say "Hello, world"</code> in your terminal.</p>
+        </div>
             <ol id="captions"></ol>
           </div>
         </details>
-      </section>
-      <details id="fold-topics" open><summary>Topics</summary>
+      <details id="fold-sim" hidden><summary>Simulator</summary>
+        <section id="sim-room" aria-label="Simulator senses" hidden>
+          <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
+          <div><b>Touch</b> <span data-sense="touch"></span><code>pai sim touch pet</code></div>
+          <div><b>Sound</b> <span data-sense="level"></span> · <span data-sense="sound"></span><code>pai sim hear clap</code></div>
+          <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
+        </section>
+      </details>
+    </section>
+    <section id="messages" aria-label="Messages">
+      <details id="fold-topics" open><summary>Topics <span id="counts" class="muted"></span></summary>
         <section id="topics-pane" class="pane">
           <div class="pane-title">
             <span id="topics-note" class="muted"></span>
@@ -115,15 +101,7 @@
           </form>
         </details>
       </section>
-      <details id="fold-sim" open hidden><summary>Simulator</summary>
-        <section id="sim-room" aria-label="Simulator senses" hidden>
-          <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
-          <div><b>Touch</b> <span data-sense="touch"></span><code>pai sim touch pet</code></div>
-          <div><b>Sound</b> <span data-sense="level"></span> · <span data-sense="sound"></span><code>pai sim hear clap</code></div>
-          <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
-        </section>
-      </details>
-    </div>
+    </section>
   </aside>
 </body>
 </html>

@@ -22,7 +22,6 @@ mkdirSync(SHOTS, { recursive: true });
 
 async function connected(page: Page, path = '/') {
   await page.goto(path);
-  if (await page.locator('#drawer').isHidden()) await page.click('#inspect');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
   await expect(page.locator('#audio-topic option')).not.toHaveCount(0);
 }

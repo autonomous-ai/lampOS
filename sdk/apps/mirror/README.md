@@ -4,43 +4,39 @@
 [developer bridge](../../bridge/). Follow the [Mirror tutorial](../../guide/tutorials/cli/08-mirror.md)
 to inspect a robot's pose, sensors and messages.
 
-Drag the lamp’s surroundings to orbit. Scroll or pinch to zoom. On a real lamp the
-desk follows the browser’s local clock, in daylight from 06:00 to 18:00. The real
-camera view stays inside **Tools**.
-
-Press **T** or open **Tools** for joint readings, camera, sound, captions, simulator
-senses, topics, publishing and service calls. Press Escape to close it. Mirror remembers
-the drawer and camera choices. Closing Tools or folding a section releases the camera,
-audio or expanded topic subscriptions it owns. Listening always needs a new click.
+Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
+live camera and readings float above the room. Press **T** to hide or show
+both columns. Closing a pane releases its subscriptions. Listening requires a click.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).
 
 
-## Scenes
+## The morning room
 
-On `pai sim`, choose **Places** to see the home office by day or night, the open
-office and the meeting room. Use the arrow keys to move between places or keys
-1–4 to choose one. The strip folds after four seconds. On a phone, Tools slides
-up from the bottom.
+The [Brown Photostudio 02](https://polyhaven.com/a/brown_photostudio_02)
+panorama provides daylight reflections. High quality adds ambient occlusion,
+window light scattering, dust, selective focus and bloom. Medium reduces the
+occlusion resolution and omits bloom and lens blur. Low keeps direct light,
+reflections and contact shading. Try `?quality=high`, `medium` or `low`.
+Reduced motion stops the camera drift, simulated breathing, clouds and steam.
 
-On simulators advertising scripted moments, select a moment and press Space to
-play or pause, or R to restart. Choose 1×, 2× or 4× before playing or restarting.
-For a bundled moment, clear **Example skill** before playing to check your own
-connected program. Only the simulator can supply an example. Tick marks show the steps.
-The room reports which goals were met or missed. The blue line shows people’s
-words, and the amber line shows the lamp’s reply. Read aloud is optional.
-A script checks program behaviour with simulated inputs. It cannot verify that
-a real microphone or camera detected the same event. Work events are simulated.
-Older simulators without playback services can still preview the places locally.
+### Offline art sources
 
-The lighting presets in `src/places/` and procedural props in `src/office.ts`
-share the live Lamp School model. The ring spotlight follows the head. The high
-setting uses room reflections, ACES tone mapping, soft shadows and ambient
-occlusion from the scene depth. Medium halves the occlusion resolution. Software
-WebGL uses low quality with direct lighting and contact textures. For comparison,
-append `?quality=high`, `?quality=medium` or `?quality=low` to the URL.
+The [Poly Haven assets](https://polyhaven.com/license) are CC0. Download
+the 1K glTF of each model into its own folder under a source directory, with
+its buffer and textures. Name the folder and the .gltf file after the asset ID.
+
+- [Wooden table](https://polyhaven.com/a/wooden_table_02), [chair](https://polyhaven.com/a/dining_chair_02), [plant](https://polyhaven.com/a/potted_plant_04)
+- [Laptop](https://polyhaven.com/a/classic_laptop), [notebook](https://polyhaven.com/a/binder_notebook), [books](https://polyhaven.com/a/book_encyclopedia_set_01)
+- [Framed print](https://polyhaven.com/a/hanging_picture_frame_02)
+
+Save the CC0 [ceramic mug by mattashes](https://propcommons.github.io/propcommons/assets/mattashes/ceramic-mug/v1/)
+as `mug.glb` in the source directory. Run `node scripts/props.mjs <source-directory>`
+to make `public/room.glb`. Run `node scripts/daylight.mjs <path-to-brown_photostudio_02_1k.hdr>`
+to make `public/daylight.hdr`. Both outputs are committed. The page needs no
+internet access and does not run these scripts at startup.
 
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.
