@@ -92,8 +92,12 @@ never begins anyone (`away::Away::body_run`): it counts only while
 someone all night, and the body is run only while `someone` holds, so with
 nobody there it is never looked for. It is decided once, there: the body's
 runs read the same `someone`. On the presence kit's lamp run (monitor
-material) a sure body was found on 482 of 503 runs with someone head down
-writing, and on none of the 368 with nobody at the desk.
+material, #10739's first build, `bodies-1215-1837`) a sure body was found
+on 482 of 503 runs with someone head down writing, and on 1 of the 361 runs
+with nobody at the desk and no counted face for a second (the 10 s after a
+leaving, an empty chair, a black screen), that one in the material's black
+lead-in, before its first window (#11135's pre-release asset `lampos-rows-11135`,
+`analysis/body-runs-by-scene.txt`).
 
 **A room seen empty ends the pause** (16 Dec). `someone`'s 20 s is held
 because the eyes can't tell a glance away from a leaving by the face alone.
@@ -144,8 +148,9 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   could not tell (a gap past a value's 3 s), each with its length and how
   long ago (`crates/skills/src/visits.rs`, `[history]` in
   [skills.md](skills.md)). Times only, in `pai-skills`' memory, a day at
-  most, lost at a restart; a spell ends where `nobody_s` says the last face
-  or voice was. A spell in which no value's `by` said a face, only a voice,
+  most, lost at a restart; a spell ends where `nobody_s` says the last
+  evidence was (a face, a voice, or a sure body holding someone they
+  showed), read through `HeldPresence`, so a pause under 20 s ends none. A spell in which no value's `by` said a face, only a voice,
   is told as someone heard near the lamp, not seen (a passer-by, or someone
   out of view); a value with no `by` (an older eyes') counts as a face.
 - Messages (#1673): "nobody for 5 minutes" is `someone` false and
@@ -173,7 +178,7 @@ yet, so none acts sooner than before:
 |---|---|---|---|---|
 | The body (`presence_in.rs`) | `someone`, `nobody_s` | A standing lamp may fold once the quiet rule allows | 120 s (`GRACE_S`), its own | Unchanged: `nobody_s` counts from the evidence |
 | Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
-| Messages (#1673) | `someone`, `nobody_s` | Sends a task's news to the app | 300 s | Unchanged: waits on `nobody_s` |
+| Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
 | Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s`, through `HeldPresence` | Ends a spell where the last face or voice was | 20 s | Unchanged |
 | Made skills ("when I come back to my desk") | `someone`, `nobody_s`, through `HeldPresence` | What the skill says, with its own `for`, `cooldown` and `rearm` | 20 s, plus the skill's | Unchanged: a 6 s turn away never re-arms it |
 | Keep watch / Guard mode (`skills/guard-mode`, `watch.rs`) | `someone`, through `HeldPresence` | The desk empty: the watch counts; a visit ends; the asker's face back ends the watch aloud | 20 s | Unchanged: a 6 s turn away never starts it |
@@ -242,7 +247,11 @@ lamp's desk was never missed. `someone_now` misses a face gone longer than
 close-up's frame. Standing at the desk and a back turned fully are in no
 labelled set yet; the monitor kit plays them from AVA.
 
-**On the lamp's monitor** (`lamp-vision-evals` `data/presence-20261215`:
+**On the lamp's monitor** (`lamp-vision-evals` `data/presence-20261215`; the
+counts below are in #11135's pre-release asset `lampos-rows-11135`: the replay's
+`analysis/rust-replay-bodies-block.txt` (before) and `-block-after.txt` (now), the lamp's own
+blocks by scene in `analysis/lamp-scenes.txt`, the held signal in
+`analysis/held-after-bodies-block.txt`:
 AMI close-ups and AVA windows played muted on a display in front of
 lamp-6baf, 1,122 scored seconds). The lamp's own recordings of
 `humans/faces/tracked` and `humans/bodies/tracked` are replayed through
@@ -271,6 +280,17 @@ the turned-away cost is a person whose body MoveNet does not find at all.
 These are offline and in-sample: the end (5 s), the runs (3 over 1 s) and
 the sure body's bar were chosen on this block and the sets above; the lamp
 check on lamp-9e5f (`data/presence-body-20261216`) is the held-out test.
+It passed 8 of 8 (16 Dec 22:55, the branch's pre-rename lamp-eyes and
+lamp-npu against the lamp's own; #11135's pre-release asset `lampos-rows-11135`,
+`runs/presence-body-1216-2255/compare.txt`), each figure on its signal:
+`someone` right in 1,046 of 1,079 seconds (96.94%) with the 43 false-present
+seconds an office voice held set aside (1,046 of 1,122, 93.23%, with them),
+against #10725's 920 of 1,122 (82.00%) on its own block, whose office was
+quiet; `someone`'s false present by a face or a body 192 → 16; head down,
+false absent, `someone` 9 → 8 and `someone_now` 24 → 8; turned away,
+`someone` 0 → 7 of 17; no sure body 25 s or more into a black window; the
+block's recording replayed through `away.rs` 96.79%; lamp-eyes 26.4% →
+27.5% of a core and lamp-npu 1.6% → 3.9% (one block each).
 Readers that act on a leaving still wait 20 s (`HeldPresence`, "Readers
 keep their timing", above). What is left: the 5 s end after a leaving (13
 seconds), faces on the screen while the labels say the chair is empty (6),
