@@ -729,7 +729,7 @@ const AGENTS_KEY: &str = "agents-own-key-for-the-test";
 #[tokio::test]
 async fn an_agents_own_model_takes_the_agents_chat_and_think_fast_keeps_the_fast_route() {
     let own = tempfile::tempdir().unwrap();
-    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE), (200, WHOLE)]).await;
     let (agents_url, mut agents_asked) = endpoint(vec![(200, WHOLE)]).await;
     blank(own.path());
     keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
@@ -741,12 +741,10 @@ async fn an_agents_own_model_takes_the_agents_chat_and_think_fast_keeps_the_fast
     ] {
         std::fs::write(own.path().join(format!("{AGENTS_PREFIX}{name}")), text).unwrap();
     }
-    let keys = OwnKeys::credentials(own.path()).with_agents(true);
-    let agents = keys.agents().unwrap().route().unwrap();
+    let keys = OwnKeys::credentials(own.path());
+    let agents = keys.agents().route().unwrap();
     assert_eq!(agents.name, "agents-model-1");
     assert!(!agents.told().contains(AGENTS_KEY), "{}", agents.told());
-    // Off, the agents' files are never read: they share the fast brain's.
-    assert!(OwnKeys::credentials(own.path()).agents().is_none());
 
     let listener = Forwarder::bind(0).await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -784,15 +782,54 @@ async fn an_agents_own_model_takes_the_agents_chat_and_think_fast_keeps_the_fast
         .with_own(&keys);
     assert!(forwarder.agents.is_none());
     tokio::spawn(Arc::new(forwarder).serve(listener));
-    let (status, _, _) = ask(address, &chat(Some(TOKEN), body)).await;
-    assert_eq!(status, 200);
-    assert!(
-        fast_asked
-            .recv()
-            .await
-            .unwrap()
-            .contains(r#""model":"fast-model-1""#)
+    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        assert!(
+            fast_asked
+                .recv()
+                .await
+                .unwrap()
+                .contains(r#""model":"fast-model-1""#)
+        );
+    }
+}
+
+/// #10758, behaviour-neutral until the app sets one: with no agents' model
+/// (every `own_agents_<file>` its blank fallback, a lamp after setup), every
+/// chat routes exactly as before: no key of the person's, the relay, agent
+/// and think-fast alike; and the route read is today's.
+#[tokio::test]
+async fn with_no_agents_model_every_chat_routes_as_before() {
+    let own = tempfile::tempdir().unwrap();
+    blank(own.path());
+    let keys = OwnKeys::credentials(own.path());
+    assert_eq!(
+        keys.agents().route().err().unwrap(),
+        "no model key of the person's"
     );
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    assert!(forwarder.own.is_none() && forwarder.agents.is_none());
+    assert!(forwarder.route(false).is_none() && forwarder.route(true).is_none());
+    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new(&relay_base, KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        let upstream = relayed.recv().await.unwrap().to_ascii_lowercase();
+        assert!(
+            upstream.contains(&format!("authorization: bearer {KEY}")),
+            "{upstream}"
+        );
+    }
 }
 
 /// The forwarder to the relay at `base`, with the person's keys in `own`
@@ -986,7 +1023,7 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
         // The reasoning agents' own model (#10758): the same files from
         // the keys helper's subfolder, as `own_agents_<file>`.
         if let Some(file) = name.strip_prefix(&AGENTS_PREFIX[3..]) {
-            assert_eq!(from, format!("{OWN_FOLDER}/{AGENTS_SUBFOLDER}/{file}"));
+            assert_eq!(from, format!("{AGENTS_FOLDER}/{file}"));
             assert!(
                 lines[..at].contains(&format!("SetCredential={AGENTS_PREFIX}{file}:\\n").as_str()),
                 "{file}'s blank fallback first"
@@ -1006,7 +1043,7 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     }
     assert_eq!(loaded, handed_in());
     assert_eq!(agents, handed_in());
-    assert_eq!(AGENTS_SUBFOLDER, pai_setup::keys::AGENTS_SUBFOLDER);
+    assert_eq!(AGENTS_FOLDER, pai_setup::keys::AGENTS_FOLDER);
     assert!(
         !loaded
             .iter()
@@ -1160,6 +1197,7 @@ fn fast_thinking_recognizes_only_deepseek_routes() {
             chat_base: base.into(),
             name: name.into(),
             key: OWN_KEY.into(),
+            agents: false,
         };
         assert_eq!(route.is_deepseek(COMPANY_DEEPSEEK), expected);
     }

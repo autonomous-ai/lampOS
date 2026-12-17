@@ -54,10 +54,11 @@
 //! relay, said once. The route is read and said once, at pai-cloud's
 //! start; never a key.
 //!
-//! With `PAI_AGENT_MODEL=on` too, the reasoning agents' own model (#10758,
-//! `agents.model.set`, credentials `own_agents_<file>`) takes every chat but
-//! a think-fast one; a think-fast chat keeps the route above. None set: the
-//! agents share it. Said once at the start too; never a key.
+//! The reasoning agents' own model, when the app set one (#10758,
+//! `agents.model.set`, credentials `own_agents_<file>`), takes every chat but
+//! a think-fast one; a think-fast chat keeps the route above. None set (the
+//! default): the agents share it, exactly as before. Said once at the start
+//! too; never a key.
 //!
 //! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
 //! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
@@ -303,15 +304,13 @@ pub struct OwnKeys {
     /// The credentials' prefix: `own_`, or [`AGENTS_PREFIX`] for the
     /// reasoning agents' own model (#10758).
     prefix: &'static str,
-    /// The reasoning agents' own model is read too, with
-    /// `PAI_AGENT_MODEL=on` (#10758).
-    agents: bool,
 }
 
 /// The reasoning agents' own model (#10758): the keys helper keeps it in
-/// this subfolder of [`OWN_FOLDER`], with the same file names, and
-/// pai-cloud's unit hands each file in as `own_agents_<file>`.
-pub const AGENTS_SUBFOLDER: &str = "agents/agents";
+/// this folder beside [`OWN_FOLDER`] (never in it: the voice loads that one
+/// whole), with the same file names, and pai-cloud's unit hands each file
+/// in as `own_agents_<file>`.
+pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
 /// Its credentials' prefix.
 pub const AGENTS_PREFIX: &str = "own_agents_";
 
@@ -340,24 +339,15 @@ impl OwnKeys {
         Self {
             dir: dir.to_path_buf(),
             prefix: "own_",
-            agents: false,
         }
     }
 
-    /// The same, the reasoning agents' own model read too when `on`
-    /// (`PAI_AGENT_MODEL=on`, #10758).
-    pub fn with_agents(mut self, on: bool) -> Self {
-        self.agents = on;
-        self
-    }
-
-    /// The reasoning agents' own model's files, when they are read.
-    fn agents(&self) -> Option<Self> {
-        self.agents.then(|| Self {
+    /// The reasoning agents' own model's files (#10758).
+    fn agents(&self) -> Self {
+        Self {
             dir: self.dir.clone(),
             prefix: AGENTS_PREFIX,
-            agents: false,
-        })
+        }
     }
 
     /// One file's text, trimmed; `None` when there is none, or it is the
@@ -416,6 +406,7 @@ impl OwnKeys {
             chat_base: model.chat_base(&base),
             name,
             key,
+            agents: self.prefix == AGENTS_PREFIX,
         })
     }
 }
@@ -432,6 +423,8 @@ struct OwnRoute {
     chat_base: String,
     name: String,
     key: String,
+    /// The reasoning agents' own (#10758), not the fast brain's.
+    agents: bool,
 }
 
 impl OwnRoute {
@@ -442,6 +435,15 @@ impl OwnRoute {
                 .ok()
                 .is_some_and(|url| url.host_str() == Some("api.deepseek.com"))
             || self.chat_base == relay
+    }
+
+    /// Which route it is, in the journal (#10758).
+    fn whose(&self) -> &'static str {
+        if self.agents {
+            "the reasoning agents' own"
+        } else {
+            "the shared (the fast brain's)"
+        }
     }
 
     /// Its journal line: the service, the model and the host, never a key.
@@ -471,7 +473,7 @@ pub struct Forwarder {
     /// (#8735); `None`: the relay.
     own: Option<OwnRoute>,
     /// The reasoning agents' own model (#10758), read at the start with
-    /// `PAI_AGENT_MODEL=on` too; `None`: they share [`Forwarder::own`]'s
+    /// `PAI_OWN_KEYS=on`; `None` (none set): they share [`Forwarder::own`]'s
     /// route. Every chat but a think-fast one takes it.
     agents: Option<OwnRoute>,
     /// The own route's refusal was said.
@@ -820,15 +822,13 @@ impl Forwarder {
         eprintln!("pai-cloud: the Hermes forwarder: the agent's model: {line}");
         self.own = route.ok();
         // The reasoning agents' own (#10758): said once too, never a key.
-        if let Some(agents) = own.agents() {
-            let route = agents.route();
-            let line = match &route {
-                Ok(route) => route.told(),
-                Err(why) => format!("shared ({why})"),
-            };
-            eprintln!("pai-cloud: the Hermes forwarder: the reasoning agents' model: {line}");
-            self.agents = route.ok();
-        }
+        let route = own.agents().route();
+        let line = match &route {
+            Ok(route) => route.told(),
+            Err(why) => format!("shared ({why})"),
+        };
+        eprintln!("pai-cloud: the Hermes forwarder: the reasoning agents' model: {line}");
+        self.agents = route.ok();
         self
     }
 
@@ -871,15 +871,16 @@ impl Forwarder {
         if !matches!(status, 401 | 403) {
             return Ok(Some(answer));
         }
-        let told = route.told();
+        let told = format!("{} {}", route.whose(), route.told());
         let mut said = self
             .said_refused
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         if *said != told {
             eprintln!(
-                "pai-cloud: the Hermes forwarder: the agent's model: relay for this chat, \
+                "pai-cloud: the Hermes forwarder: {} model: relay for this chat, \
                  the person's {} key was refused ({status})",
+                route.whose(),
                 route.model.id()
             );
             *said = told;

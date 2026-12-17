@@ -482,10 +482,10 @@ pub const KINDS: [(&str, Switch); 97] = [
     (crate::settings::KEYS_KINDS[0], KEYS),
     (crate::settings::KEYS_KINDS[1], KEYS),
     (crate::settings::KEYS_KINDS[2], KEYS),
-    // The reasoning agents' own model (#10758), with PAI_AGENT_MODEL=on too.
-    (crate::settings::AGENT_MODEL_KINDS[0], AGENT_MODEL),
-    (crate::settings::AGENT_MODEL_KINDS[1], AGENT_MODEL),
-    (crate::settings::AGENT_MODEL_KINDS[2], AGENT_MODEL),
+    // The reasoning agents' own model (#10758), with the keys' switch.
+    (crate::settings::AGENT_MODEL_KINDS[0], KEYS),
+    (crate::settings::AGENT_MODEL_KINDS[1], KEYS),
+    (crate::settings::AGENT_MODEL_KINDS[2], KEYS),
     (crate::settings::KINDS[0], SETTINGS),
     (crate::settings::KINDS[1], SETTINGS),
     (crate::settings::KINDS[2], SETTINGS),
@@ -579,7 +579,6 @@ const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill
 /// The skills page and the Store's upload (fourteen-P13).
 const SHARE: Switch = |lamp| lamp.skills().is_some() && lamp.share().is_some();
 const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
-const AGENT_MODEL: Switch = |lamp| lamp.changes().is_some_and(|c| c.agent_model_on());
 const SETTINGS: Switch = |lamp| lamp.changes().is_some();
 const PLACE: Switch = |lamp| lamp.changes().is_some_and(|c| c.place_on());
 const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
@@ -865,15 +864,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         }
         // A person's own keys (#2094), with PAI_OWN_KEYS=on too: to root's
         // keys helper, which checks each once before it keeps it.
-        kind if crate::settings::KEYS_KINDS.contains(&kind) && on(lamp, kind) => {
-            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
-            changes.start_keys(kind, data)?;
-            Ok(None)
-        }
-        // The reasoning agents' own model (#10758), with PAI_AGENT_MODEL=on
-        // too: to the same keys helper, which keeps it apart from the fast
-        // brain's. Off, it falls to "not on this lamp", as on an older lamp.
-        kind if crate::settings::AGENT_MODEL_KINDS.contains(&kind) && on(lamp, kind) => {
+        // The reasoning agents' own model (#10758) too, the same way: the
+        // helper keeps it apart from the fast brain's. Off, it falls to "not
+        // on this lamp", as on an older lamp.
+        kind if crate::settings::is_keys_kind(kind) && on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_keys(kind, data)?;
             Ok(None)
@@ -2667,6 +2661,9 @@ pub mod tests {
                     "keys.set",
                     "keys.remove",
                     "keys.get",
+                    "agents.model.set",
+                    "agents.model.remove",
+                    "agents.model.get",
                 ],
             ),
             (
@@ -3400,17 +3397,13 @@ pub mod tests {
     }
 
     /// #10758: the agents' model kinds, in `can` and `system.info`'s
-    /// `agent_model_version`, only with `PAI_AGENT_MODEL=on` beside the keys
-    /// helper; off, each is "not on this lamp", word for word an older
+    /// `agent_model_version`, only with the keys helper (`PAI_OWN_KEYS`);
+    /// without it, each is "not on this lamp", word for word an older
     /// lamp's (wire.rs), and `system.info` says no version.
     #[test]
-    fn the_agents_model_is_taken_and_named_only_with_its_switch() {
+    fn the_agents_model_is_taken_and_named_only_with_the_keys_switch() {
         let data = json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"});
-        for changes in [
-            None,
-            changes_of(false, true),
-            changes_of(false, false).map(|c| c.taking_the_agent_model(true)),
-        ] {
+        for changes in [None, changes_of(false, false)] {
             let mut off = Fake {
                 changes,
                 ..Fake::default()
@@ -3426,7 +3419,7 @@ pub mod tests {
             assert!(info.get("agent_model_version").is_none());
         }
         let mut on = Fake {
-            changes: changes_of(false, true).map(|c| c.taking_the_agent_model(true)),
+            changes: changes_of(false, true),
             ..Fake::default()
         };
         for kind in crate::settings::AGENT_MODEL_KINDS {

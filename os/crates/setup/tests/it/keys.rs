@@ -2005,7 +2005,7 @@ fn a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone()
 }
 
 /// #10758: `agents.model.set` keeps a model key for the reasoning agents in
-/// `agents/agents/`, apart from the fast brain's, whose keys stay as they
+/// `/etc/pai/voice/agents/` (beside the keys' folder, never in it), apart from the fast brain's, whose keys stay as they
 /// were; only pai-cloud restarts. `agents.model.get` says both brains'
 /// models and `version: 1`; remove is back to shared. No reply or journal
 /// line holds the key.
@@ -2050,7 +2050,12 @@ fn the_agents_own_model_is_kept_apart_and_never_said() {
             &json!("works")
         )
     );
-    let agents = store.0.join(keys::AGENTS_SUBFOLDER);
+    let agents = store.agents().0;
+    assert_eq!(
+        Store(keys::FOLDER.into()).agents().0,
+        std::path::Path::new(keys::AGENTS_FOLDER)
+    );
+    assert!(!agents.starts_with(&store.0));
     assert_eq!(
         fs::read_to_string(agents.join("openrouter.key")).unwrap(),
         PLANTED
@@ -2113,13 +2118,7 @@ fn a_model_with_no_tool_calls_is_refused_for_the_agents() {
     never_said(&reply, &done);
     assert_eq!(reply["code"], "no_tool_calls", "{reply}");
     assert!(done.is_none());
-    assert!(
-        !store
-            .0
-            .join(keys::AGENTS_SUBFOLDER)
-            .join("openrouter.key")
-            .exists()
-    );
+    assert!(!store.agents().0.join("openrouter.key").exists());
     // The fast brain's `keys.set` keeps the same model, as before.
     let (reply, _) = keys::answer(
         &set("openrouter", r#","model":"openai/gpt-5""#),

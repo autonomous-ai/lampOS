@@ -173,13 +173,9 @@ fn main() -> ExitCode {
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with PAI_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
-    // The reasoning agents' own model too (#10758), with PAI_AGENT_MODEL=on.
+    // The reasoning agents' own model too (#10758), when the app set one.
     let hermes_own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
-        .then(|| {
-            pai_cloud::hermes_llm::OwnKeys::credentials(&credentials).with_agents(
-                pai_env::var(pai_cloud::settings::AGENT_MODEL_ENVIRONMENT).as_deref() == Ok("on"),
-            )
-        });
+        .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
         .map(|state| lamp::build(&state))
         .unwrap_or_default();
@@ -291,7 +287,6 @@ fn main() -> ExitCode {
             )
             .taking_the_place(pai_cloud::settings::place_on_from_environment())
             .taking_the_voice(pai_cloud::settings::voice_on_from_environment())
-            .taking_the_agent_model(pai_cloud::settings::agent_model_on_from_environment())
         }),
         // A face from the app's photo (#1968): only with PAI_PHOTO_FACES=on.
         photos: pai_cloud::photos::Place::from_environment(),

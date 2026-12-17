@@ -139,12 +139,8 @@ pub const KEYS_ENVIRONMENT: &str = "PAI_OWN_KEYS";
 /// removed (`{"service"[, "request_id"]}`), or whose each service uses.
 pub const KEYS_KINDS: [&str; 3] = ["keys.set", "keys.remove", "keys.get"];
 
-/// `on`, beside [`KEYS_ENVIRONMENT`] and its switches, takes
-/// [`AGENT_MODEL_KINDS`]: the reasoning agents' own model (#10758, the
-/// contract on #10762), kept by the same keys helper.
-pub const AGENT_MODEL_ENVIRONMENT: &str = "PAI_AGENT_MODEL";
-
-/// The reasoning agents' model set (`{"for": "agents", "auth": "api_key",
+/// The reasoning agents' own model (#10758, the contract on #10762), taken
+/// with [`KEYS_KINDS`] (`PAI_OWN_KEYS`) by the same keys helper: set (`{"for": "agents", "auth": "api_key",
 /// "service", "key", "model"?, "base_url"?, "request_id"?}`), removed
 /// (`{"for": "agents", "request_id"?}`, back to shared) and read.
 pub const AGENT_MODEL_KINDS: [&str; 3] = [
@@ -152,6 +148,13 @@ pub const AGENT_MODEL_KINDS: [&str; 3] = [
     "agents.model.remove",
     "agents.model.get",
 ];
+
+/// Whether `kind` goes to root's keys helper: [`KEYS_KINDS`] or
+/// [`AGENT_MODEL_KINDS`] (#10758). The one rule `answer`, `online`'s
+/// `starting` and [`Changes::start_keys`] read.
+pub fn is_keys_kind(kind: &str) -> bool {
+    KEYS_KINDS.contains(&kind) || AGENT_MODEL_KINDS.contains(&kind)
+}
 
 /// `system.info`'s `agent_model_version` while [`AGENT_MODEL_KINDS`] are
 /// taken, and `agents.model.get`'s `version`.
@@ -527,13 +530,6 @@ pub fn keys_on_from_environment() -> bool {
         pai_env::var(ENVIRONMENT).ok().as_deref(),
         pai_env::var(KEYS_ENVIRONMENT).ok().as_deref(),
     )
-}
-
-/// Whether [`AGENT_MODEL_KINDS`] are taken, as the environment says:
-/// [`keys_on_from_environment`] and `PAI_AGENT_MODEL=on` too (#10758).
-pub fn agent_model_on_from_environment() -> bool {
-    keys_on_from_environment()
-        && pai_env::var(AGENT_MODEL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Whether [`PLACE_KINDS`] are taken: [`gates`] and `PAI_OWNER_PLACE=on` too.
@@ -1277,8 +1273,6 @@ pub struct Changes {
     place: bool,
     /// [`VOICE_KINDS`] are taken, with `PAI_CHOSEN_VOICE=on` (#5394).
     voice: bool,
-    /// [`AGENT_MODEL_KINDS`] are taken, with `PAI_AGENT_MODEL=on` (#10758).
-    agent_model: bool,
     /// The voice's say socket, for [`PREVIEW_KIND`] (#7485).
     say_socket: PathBuf,
     /// A preview is under way: a second fails `busy`.
@@ -1322,7 +1316,6 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
-            agent_model: false,
             say_socket: pai_env::var_os("PAI_SAY_SOCKET")
                 .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
             preview_busy: Arc::default(),
@@ -1385,20 +1378,6 @@ impl Changes {
         self.voice
     }
 
-    /// The same, taking [`AGENT_MODEL_KINDS`] too when `on`, as
-    /// [`Changes::taking_the_place`].
-    pub fn taking_the_agent_model(mut self: Arc<Self>, on: bool) -> Arc<Self> {
-        if let Some(changes) = Arc::get_mut(&mut self) {
-            changes.agent_model = on;
-        }
-        self
-    }
-
-    /// Whether [`AGENT_MODEL_KINDS`] are taken: with the keys helper only.
-    pub fn agent_model_on(&self) -> bool {
-        self.agent_model && self.keys_on()
-    }
-
     /// Previews go to the say socket at `socket`, as
     /// [`Changes::taking_the_place`].
     pub fn previewing_through(mut self: Arc<Self>, socket: impl Into<PathBuf>) -> Arc<Self> {
@@ -1448,14 +1427,13 @@ impl Changes {
     /// follows, a failure with its code (#2094, the contract on #2094 at
     /// 11:1x): `bad_field` and `busy` at once, the helper's after. The key
     /// goes into the helper's line, nowhere else.
-    /// [`AGENT_MODEL_KINDS`] go the same way (#10758), only while
-    /// [`Changes::agent_model_on`].
+    /// [`AGENT_MODEL_KINDS`] go the same way (#10758).
     pub fn start_keys(&self, kind: &str, data: &Value) -> Result<(), String> {
         let agents = AGENT_MODEL_KINDS.contains(&kind);
         let (socket, wait) = self
             .keys
             .clone()
-            .filter(|_| !agents || self.agent_model_on())
+            .filter(|_| is_keys_kind(kind))
             .ok_or_else(|| crate::wire::not_here(kind))?;
         let request_id = request_id(data).ok().flatten();
         let fail = |why: String, code: &str| {
@@ -1941,8 +1919,8 @@ mod tests {
         }
     }
 
-    /// #10758: the agents' model kinds only with `PAI_AGENT_MODEL=on` and
-    /// the keys helper; off, each says "not on this lamp", as an older lamp.
+    /// #10758: the agents' model kinds only with the keys helper
+    /// (`PAI_OWN_KEYS`); without it, each says "not on this lamp", as an older lamp.
     /// On, a set is `keys.set`'s line marked `for: agents`; one engine, a
     /// subscription and a hearing or voice service are refused at once with
     /// their code; no refusal or result holds the key.
@@ -1950,21 +1928,16 @@ mod tests {
     fn the_agents_model_needs_its_switch_and_its_lines_hold_the_key_for_the_helper_alone() {
         let keys = Some((PathBuf::from("/nowhere/keys.sock"), Duration::from_secs(1)));
         let set = json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "openai/gpt-5", "request_id": "a-1"});
-        for off in [
-            Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys.clone()),
-            Changes::new("/nowhere.sock", Duration::from_secs(1)).taking_the_agent_model(true),
-        ] {
-            assert!(!off.agent_model_on());
-            for kind in AGENT_MODEL_KINDS {
-                assert_eq!(
-                    off.start_keys(kind, &set),
-                    Err(format!("not on this lamp: {kind}"))
-                );
-            }
+        // Without the keys helper (`PAI_OWN_KEYS` off): an older lamp's words.
+        let off = Changes::new("/nowhere.sock", Duration::from_secs(1));
+        for kind in AGENT_MODEL_KINDS {
+            assert_eq!(
+                off.start_keys(kind, &set),
+                Err(format!("not on this lamp: {kind}"))
+            );
         }
-        let on = Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys)
-            .taking_the_agent_model(true);
-        assert!(on.agent_model_on());
+        let on = Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys);
+        assert!(on.keys_on());
         assert_eq!(
             serde_json::from_str::<Value>(&agent_model_line("agents.model.set", &set).unwrap())
                 .unwrap(),

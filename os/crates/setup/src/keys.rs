@@ -2452,10 +2452,11 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
 }
 
 /// The reasoning agents' own model (#10758, the contract on #10762): kept
-/// in this subfolder of the keys' folder ([`Store::agents`]), with the same
-/// file names as the fast brain's, so the voice never takes it. One level
-/// for now, `for: "agents"`, every reasoning agent.
-pub const AGENTS_SUBFOLDER: &str = "agents/agents";
+/// in this folder, the keys' folder's sibling ([`Store::agents`]), root's,
+/// 0700, with the same file names as the fast brain's. Outside [`FOLDER`],
+/// which the voice loads whole by `LoadCredential=`, so the voice never
+/// loads it. One level for now, `for: "agents"`, every reasoning agent.
+pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
 
 /// What an `agents.model.*` line asks: pai-cloud's `{"for": "agents", …}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2496,9 +2497,10 @@ pub fn parse_agents(line: &str) -> Option<Result<AgentsAsked, String>> {
 }
 
 impl Store {
-    /// The reasoning agents' own model's folder ([`AGENTS_SUBFOLDER`]).
+    /// The reasoning agents' own model's folder: this folder's sibling
+    /// `agents` ([`AGENTS_FOLDER`] beside [`FOLDER`]).
     pub fn agents(&self) -> Store {
-        Store(self.0.join(AGENTS_SUBFOLDER))
+        Store(self.0.with_file_name("agents"))
     }
 
     /// The model service whose key is kept here, in the shared precedence.
