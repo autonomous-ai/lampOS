@@ -386,8 +386,8 @@ async function warm(renderer: T.WebGLRenderer, model: T.Object3D, into: T.Object
 
 // One download and decode per page; every person after the first is a skeleton clone sharing its meshes and textures.
 /** The people's looks (scripts/person.mjs LOOKS): the owner at the desk, then the others, each its own GLB. */
-export const looks = ['owner', 'ana', 'ben', 'kim', 'elder', 'young', 'ren', 'teen'] as const;
-export type Look = typeof looks[number];
+import { looks, type Look } from './looks.ts';
+export { looks, type Look };
 const sources = new Map<Look, Promise<{ model: T.Group; animations: T.AnimationClip[] }>>();
 function loadSource(renderer: T.WebGLRenderer, look: Look = 'owner') {
   let source = sources.get(look);

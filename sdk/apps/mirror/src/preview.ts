@@ -1,6 +1,6 @@
 // The ?person= preview: where a person goes and who they are. Pure, so the choice is tested without a browser.
-import type { Action, Look, PersonOptions } from './person.ts';
-import { looks } from './person.ts';
+import type { Action, PersonOptions } from './person.ts';
+import { looks, type Look } from './looks.ts';
 
 const SEATED = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'];
 
