@@ -158,6 +158,9 @@ export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
   root.traverse(child => {
     if (!(child instanceof T.Mesh) || Array.isArray(child.material) || child instanceof T.InstancedMesh || !still(child)) return;
     const geo = child.geometry;
+    // Baking room coordinates into a quantized GLB position can overflow its local range.
+    // Keep those props in their own coordinate system with their original transform.
+    if (!(geo.attributes.position.array instanceof Float32Array)) return;
     // Only geometries whose attributes match in name, array type, size and normalization (and morphs) can be joined.
     const layout = Object.keys(geo.attributes).sort().map(name => {
       const at = geo.attributes[name];
