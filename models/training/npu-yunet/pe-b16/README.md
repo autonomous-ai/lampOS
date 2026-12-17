@@ -5,6 +5,14 @@ The conversion's record for `pai-npu`'s `activity` op (os/docs/npu.md, "`activit
 `ACTIVITY_MODEL_BYTES`, `ACTIVITY_MODEL_SHA256`), so the pin can be checked against it. It replaces S16 (`../pe/`):
 on the 712 items no head trained on, S16 read 564 (79.2%) and B16 reads 642 (90.2%), the goal's 90%.
 
+- **For the Store:** `activity/VIP9000NANODI_PID0X1000003B/`, three files: `lamp-model.json`, `lamp-model.sig` and
+  the `.nb`. Its manifest is
+  `{"format":1,"kind":"npu-model","id":"pe-core-b16-image-256-b0split-int16-1","op":"activity","head":"pe-core-b16-image","board":"VIP9000NANODI_PID0X1000003B","file":"pe_core_b16_image_256_b0split_int16.nb","size":161861088,"sha256":"657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d","licence":"Apache-2.0"}`.
+  `pai-npu pack --key-file KEY --model pe_core_b16_image_256_b0split_int16.nb --id pe-core-b16-image-256-b0split-int16-1
+  --head pe-core-b16-image --licence Apache-2.0 --op activity --out DIR` makes them, signed with the Store's key.
+  It is under the op's 155 MiB bound (`model::MOST_ACTIVITY_MODEL_BYTES`). It is 3.4 times S16's download, and
+  Backend's Store limits for a 162 MB file are to be asked. Its calibration frames are Charades':
+  `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the question stands.
 - `SHA256SUMS` and `SIZES`: `pe_core_b16_image_256_b0split_int16.nb`, 161,861,088 bytes, SHA-256
   `657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d` (ACUITY 6.30.22, int16 dynamic fixed point,
   `normal` calibration on the same 319 Charades frames as S16, target VIP9000NANODI_PID0X1000003B).
