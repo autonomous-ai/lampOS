@@ -108,7 +108,7 @@ export class StagePeople {
         at: { x: data.at[0], y: this.floor, z: data.at[1] }, facing: headingOf(data), robot: ROBOT,
         top: data.colour, action: 'stand', look: lookOf(data),
       }).then(person => {
-        if (!this.people.has(data.id)) { person.dispose(); return; }
+        if (this.people.get(data.id) !== one) { person.dispose(); return; }
         one.person = person;
         this.apply(one, true);
         this.changed?.(this.shown);
