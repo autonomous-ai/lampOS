@@ -1,6 +1,6 @@
 import { devices } from './devices.ts';
 import type { Link } from './link.ts';
-import { checklist, momentCaption, score, spokenWords, voiceFor, type Item, type Rule, type Status } from './moment-text.ts';
+import { checklist, momentCaption, sayStep, score, voiceFor, type Item, type Rule, type Say, type Status } from './moment-text.ts';
 import './moments.css';
 
 // One player for every room: before a run a card with the story, at most three goals and
@@ -9,12 +9,16 @@ import './moments.css';
 type Stage = {
   scene: string; moment: string | null; run: number; step: number;
   playing: boolean; paused: boolean; speed: number; elapsed_s: number; duration_s: number;
-  caption: string; people?: { id?: string; name?: string; speaking: boolean }[];
+  caption: string; people?: { id?: string; name?: string; speaking: boolean; request?: number }[];
   goals: { say: string; status: Status }[];
 };
 type Moment = { name: string; title: string; lasts?: number; story?: string; promise?: string;
-  example?: string; starter?: string[]; goals?: Rule[] };
-type Scene = { name: string; moments: Moment[] };
+  example?: string; starter?: string[]; goals?: Rule[]; steps?: Say[] };
+type Scene = { name: string; moments: Moment[]; place?: { people?: { id: string; name?: string }[] } };
+// A line of dialogue on the caption: a person's in the heard blue, the robot's in the said amber.
+type Line = { text: string; kind: 'heard' | 'said'; until: number };
+// The art direction keeps a spoken line up 2.5 s after it ends.
+const LINGER_MS = 2500;
 type Mode = 'example' | 'program';
 
 const time = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -84,10 +88,12 @@ export function mountMoments(link: Link) {
   let scene: Scene | undefined;
   let stage: Stage | undefined;
   let chosen = '';
+  let dismissed = -1;
   let error = '';
   let story = '';
-  // A person's own words show in the heard blue, as in the Sound pane.
-  let heard = false;
+  let dialogue: Line[] = [];
+  let lingering = 0;
+  const requests = new Map<string, number>();
   let lastCard = '';
   let lastLive = '';
   const modes = new Map<number, Mode>();
@@ -109,7 +115,8 @@ export function mountMoments(link: Link) {
   fold.onclick = () => { expand(false); pill.focus(); };
 
   function phase(): 'before' | 'playing' | 'after' {
-    if (!mine() || !stage) return 'before';
+    // Picking a moment again opens its card, not the result of the run before.
+    if (!mine() || !stage || stage.run === dismissed) return 'before';
     if (stage.playing) return 'playing';
     return stage.elapsed_s >= stage.duration_s && stage.run ? 'after' : 'before';
   }
@@ -242,17 +249,58 @@ export function mountMoments(link: Link) {
     clock.textContent = time(elapsed) + ' / ' + time(duration);
     roomTime.hidden = now !== 'playing';
     player.dataset.phase = now;
-    const tag = now === 'playing' && modes.get(active!.run) === 'example' ? 'Example · ' : '';
-    const line = error || (now === 'playing' ? tag + story : '');
-    if (caption.textContent !== line) caption.textContent = line;
-    caption.classList.toggle('heard', heard && !error && now === 'playing');
+    renderCaption(now === 'playing' && modes.get(active!.run) === 'example' ? 'Example · ' : '');
     renderCard();
     renderLive();
+  }
+
+  // While playing: the last one or two spoken lines, else the story so far.
+  function renderCaption(tag: string) {
+    const now = performance.now();
+    dialogue = dialogue.filter(line => line.until > now).slice(-2);
+    const playing = phase() === 'playing';
+    const lines: { text: string; kind: string }[] = error ? [{ text: error, kind: 'error' }]
+      : !playing ? [] : dialogue.length ? [...dialogue] : [{ text: story, kind: '' }];
+    if (lines[0] && tag) lines[0] = { ...lines[0], text: tag + lines[0].text };
+    const key = JSON.stringify(lines);
+    if (caption.dataset.key !== key) {
+      caption.dataset.key = key;
+      caption.replaceChildren(...lines.filter(line => line.text).map(line => {
+        const span = document.createElement('span');
+        span.textContent = line.text;
+        span.className = line.kind;
+        return span;
+      }));
+    }
+    clearTimeout(lingering);
+    if (playing && dialogue.length) lingering = window.setTimeout(render, Math.max(50, dialogue[0].until - now));
   }
 
   function silence() {
     if (speaking) window.speechSynthesis.cancel();
     speaking = undefined;
+  }
+
+  // Each person speaks in their own local voice, in their line's language, while the robot hears the same words.
+  function speak(line: Say, index: number, speed: number) {
+    if (!devices.speaker || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    const voice = new SpeechSynthesisUtterance(line.text);
+    const chosenVoice = voiceFor(index, window.speechSynthesis.getVoices(), line.locale ?? navigator.language);
+    voice.lang = line.locale ?? chosenVoice?.lang ?? navigator.language;
+    if (chosenVoice) voice.voice = chosenVoice;
+    voice.rate = Math.min(2, speed);
+    voice.onend = voice.onerror = () => { if (speaking === voice) speaking = undefined; };
+    speaking = voice;
+    // Queue rather than cancel: the robot's own reply may still be playing.
+    window.speechSynthesis.speak(voice);
+  }
+
+  function said(text: string) {
+    if (!mine() || !stage?.playing || !text.trim()) return;
+    const name = document.getElementById('lamp-name')?.textContent?.trim() || 'Robot';
+    // The simulator speaks about 0.85 s plus 0.05 s a character.
+    dialogue.push({ text: `${name}: ${text.trim()}`, kind: 'said', until: performance.now() + 850 + 50 * text.length + LINGER_MS });
+    render();
   }
 
   function update(next: Stage) {
@@ -270,20 +318,30 @@ export function mountMoments(link: Link) {
         expand(true);
       }
       story = moment()?.story ?? '';
-      heard = false;
+      dialogue = [];
+      requests.clear();
       if (next.playing) runs.set(next.run, { since: performance.now() });
     }
     if (was?.playing && !next.playing && !changed) {
       const run = runs.get(next.run);
       if (run) run.until = performance.now();
     }
-    if (step && next.caption) {
-      const line = momentCaption(next.caption);
-      if (line) {
-        story = line;
-        heard = !!spokenWords(next.caption);
-      }
+    // A say step starts a new request for its person. Its words, language and caption come from the scene.
+    const people = scene?.place?.people ?? [];
+    let spoke = false;
+    for (const person of mine() && next.playing ? next.people ?? [] : []) {
+      const id = person.id ?? person.name ?? '';
+      if (!person.speaking || person.request === undefined || requests.get(id) === person.request) continue;
+      requests.set(id, person.request);
+      const line = sayStep(moment()?.steps ?? [], id, next.elapsed_s);
+      if (!line) continue;
+      spoke = true;
+      const who = person.name ?? id;
+      dialogue.push({ text: line.caption ?? `${who}: ${line.text}`, kind: 'heard',
+        until: performance.now() + (line.takes ?? 1) / (next.speed || 1) * 1000 + LINGER_MS });
+      if (!next.paused) speak(line, Math.max(0, people.findIndex(p => p.id === id)), next.speed);
     }
+    if (step && next.caption && !spoke) story = momentCaption(next.caption) || story;
     if (next.moment && speed.value !== String(next.speed)) {
       speed.querySelector('[data-external]')?.remove();
       if (![1, 2, 4].includes(next.speed)) {
@@ -294,23 +352,7 @@ export function mountMoments(link: Link) {
       speed.value = String(next.speed);
     }
     render();
-    if (!devices.speaker || root.hidden || !mine() || !next.playing || next.paused) return silence();
-    // A say step carries the whole sentence before voice/heard begins sending partial words.
-    if (!step || !next.people?.some(person => person.speaking) || !window.speechSynthesis) return;
-    const words = spokenWords(next.caption ?? '');
-    if (!words) return;
-    silence();
-    const voice = new SpeechSynthesisUtterance(words);
-    const who = next.people.find(person => person.speaking);
-    const chosenVoice = voiceFor(who?.id ?? who?.name ?? 'you', window.speechSynthesis.getVoices());
-    if (chosenVoice) {
-      voice.voice = chosenVoice;
-      voice.lang = chosenVoice.lang;
-    }
-    voice.rate = Math.min(2, next.speed);
-    voice.onend = voice.onerror = () => { if (speaking === voice) speaking = undefined; };
-    speaking = voice;
-    window.speechSynthesis.speak(voice);
+    if (!devices.speaker || root.hidden || !mine() || !next.playing || next.paused) silence();
   }
 
   async function command(request: Record<string, unknown>) {
@@ -347,6 +389,7 @@ export function mountMoments(link: Link) {
   }
   choice.onchange = () => {
     chosen = choice.value;
+    dismissed = stage?.run ?? -1;
     starter.hidden = true;
     lastMode = 'program';
     // Choosing only opens the card. Stop a run in progress so the room is calm while reading.
@@ -395,6 +438,10 @@ export function mountMoments(link: Link) {
       const fast = typeof rate === 'number' && stage?.speed ? Math.round(rate / stage.speed) : 1;
       roomTime.textContent = at.replace(/^0/, '') + (fast > 1 ? ` ⏩ ×${fast}` : '');
     });
-    stop = () => { sceneOff(); stageOff(); clockOff(); };
+    const saidOff = link.subscribe('voice/said', message => {
+      const text = (message as { text?: unknown })?.text;
+      if (typeof text === 'string') said(text);
+    });
+    stop = () => { sceneOff(); stageOff(); clockOff(); saidOff(); };
   };
 }

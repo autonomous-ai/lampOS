@@ -23,7 +23,9 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   font-size: 15px; line-height: 1.35; text-align: center; overflow-wrap: anywhere;
 }
 
-#moments .caption.heard { color: #7dd3fc; }
+#moments .caption span { display: block; }
+#moments .caption .heard { color: #7dd3fc; }
+#moments .caption .said { color: #ffcf8a; }
 
 /* Before and after: one small card. */
 #moments .card { padding: 14px 16px 12px; margin-bottom: 8px; }

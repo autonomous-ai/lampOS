@@ -65,14 +65,47 @@ export function spokenWords(line: string) {
   return line.match(/^.+? says?: (.+)$/)?.[1];
 }
 
-// Each person keeps one of this computer's local voices, the same one every time.
-export function voiceFor<T extends { lang: string; localService: boolean }>(who: string, voices: T[]) {
-  const english = voices.filter(voice => voice.lang.startsWith('en'));
-  const local = english.filter(voice => voice.localService);
-  const pool = local.length ? local : english.length ? english : voices;
-  let hash = 0;
-  for (const char of who) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return pool.length ? pool[hash % pool.length] : undefined;
+type Voice = { name: string; lang: string; localService: boolean; default?: boolean };
+// macOS ships sound-effect and 1980s voices beside the natural ones. A person never gets those.
+const novelty = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph)\b/;
+const robotic = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
+const natural = /Premium|Enhanced|Neural|Natural|Online/i;
+
+/** This computer's voices for a language, most natural first. The default voice is left for the robot. */
+export function rankVoices<T extends Voice>(voices: T[], locale = 'en') {
+  const lang = locale.split(/[-_]/)[0].toLowerCase();
+  const score = (voice: T) => (natural.test(voice.name) ? 4 : 0) + (voice.localService ? 1 : 0)
+    + (/^(Google|Microsoft)\b/.test(voice.name) ? 2 : 0) - (robotic.test(voice.name) ? 3 : 0);
+  const usable = voices.filter(voice => voice.lang.toLowerCase().startsWith(lang) && !novelty.test(voice.name));
+  const others = usable.filter(voice => !voice.default);
+  return (others.length ? others : usable)
+    .map((voice, order) => ({ voice, order, rank: score(voice) }))
+    .sort((a, b) => b.rank - a.rank || a.order - b.order)
+    .map(item => item.voice);
+}
+
+/** The voice for the room's n-th person: each person in a room sounds different and keeps their voice. */
+export function voiceFor<T extends Voice>(index: number, voices: T[], locale = 'en') {
+  const pool = rankVoices(voices, locale);
+  return pool.length ? pool[Math.max(0, index) % pool.length] : undefined;
+}
+
+export type Say = { at: number; who: string; text: string; takes?: number; locale?: string; caption?: string };
+type Step = Partial<Say> & { do?: string; then?: Step[]; else?: Step[] };
+
+/** The say step a person has just started, the latest one at or before this moment time. */
+export function sayStep(steps: Step[], who: string, elapsed: number): Say | undefined {
+  let found: Say | undefined;
+  const visit = (list: Step[]) => {
+    for (const step of list) {
+      if (step.do === 'say' && step.who === who && typeof step.text === 'string' && (step.at ?? 0) <= elapsed + 0.05
+        && (!found || (step.at ?? 0) >= found.at)) found = step as Say;
+      visit(step.then ?? []);
+      visit(step.else ?? []);
+    }
+  };
+  visit(steps);
+  return found;
 }
 
 export function score(items: Item[]) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checklist, describeGoal, momentCaption, score, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
+import { checklist, describeGoal, momentCaption, rankVoices, sayStep, score, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
 
 test('the visitor "You" reads in the second person and quoted words stay as spoken', () => {
   assert.equal(momentCaption('You walks to the chair'), 'You walk to the chair');
@@ -56,7 +56,8 @@ test('fallback hints name the topic and its window', () => {
 });
 
 // Every moment of a room in the gallery opens the same card, so each one carries the card's data.
-const gallery = ['home-office-morning', 'open-office', 'meeting-room', 'kitchen-counter', 'hotel-front-desk', 'office-reception'];
+const gallery = ['home-office-morning', 'open-office', 'meeting-room', 'kitchen-counter', 'hotel-front-desk', 'office-reception',
+  'music-corner', 'poker-night', 'house-party', 'home-gym', 'study-desk'];
 test('every gallery room\'s moment fits the card: a story, at most three goals with hints, and starter code', () => {
   const folder = new URL('../../../../scenes/', import.meta.url);
   for (const name of readdirSync(folder).filter(file => file.endsWith('.json'))) {
@@ -77,12 +78,26 @@ test('every gallery room\'s moment fits the card: a story, at most three goals w
   }
 });
 
-test('each person keeps the same local voice', () => {
+test('people get distinct natural voices in their own language, never a novelty voice or the robot\'s', () => {
   const voices = [
-    { name: 'A', lang: 'en-US', localService: true }, { name: 'B', lang: 'en-GB', localService: true },
-    { name: 'C', lang: 'fr-FR', localService: true }, { name: 'D', lang: 'en-US', localService: false }];
-  assert.equal(voiceFor('you', voices), voiceFor('you', voices));
-  assert.ok(['A', 'B'].includes(voiceFor('sam', voices)!.name));
-  assert.notEqual(voiceFor('you', voices)!.name, voiceFor('alex', voices)!.name);
-  assert.equal(voiceFor('you', []), undefined);
+    { name: 'Samantha', lang: 'en-US', localService: true, default: true }, { name: 'Bubbles', lang: 'en-US', localService: true },
+    { name: 'Daniel', lang: 'en-GB', localService: true }, { name: 'Grandpa (English (US))', lang: 'en-US', localService: true },
+    { name: 'Ava (Premium)', lang: 'en-US', localService: true }, { name: 'Kyoko', lang: 'ja-JP', localService: true }];
+  assert.deepEqual(rankVoices(voices).map(voice => voice.name), ['Ava (Premium)', 'Daniel', 'Grandpa (English (US))']);
+  assert.equal(voiceFor(0, voices)!.name, 'Ava (Premium)');
+  assert.equal(voiceFor(1, voices)!.name, 'Daniel');
+  assert.equal(voiceFor(3, voices)!.name, 'Ava (Premium)');
+  assert.equal(voiceFor(0, voices, 'ja-JP')!.name, 'Kyoko');
+  assert.equal(voiceFor(0, voices, 'ko-KR'), undefined);
+  assert.equal(voiceFor(0, [voices[0]])!.name, 'Samantha');
+});
+
+test('a line comes from the scene step, with its own locale and caption', () => {
+  const steps = [
+    { at: 2, do: 'say', who: 'kenji', text: 'こんばんは', locale: 'ja-JP', caption: 'Kenji: Good evening.' },
+    { at: 9, do: 'if', then: [{ at: 9, do: 'say', who: 'kenji', text: 'Thanks' }], else: [] },
+    { at: 4, do: 'say', who: 'maya', text: 'Hi' }];
+  assert.equal(sayStep(steps, 'kenji', 2)?.locale, 'ja-JP');
+  assert.equal(sayStep(steps, 'kenji', 9.01)?.text, 'Thanks');
+  assert.equal(sayStep(steps, 'maya', 3), undefined);
 });

@@ -8,7 +8,8 @@ whichever room the simulator is in, so any robot's rooms use it.
 
 ## The player
 
-Open **▶ Moments** and pick a moment. Picking only opens its card:
+Open **▶ Moments** and pick a moment. Picking only opens its card, even for a
+moment that just ran:
 
 - **Before:** the moment's one-line story, what your robot should do (three
   lines at most), and three ways in. **Watch the example** plays the
@@ -16,10 +17,14 @@ Open **▶ Moments** and pick a moment. Picking only opens its card:
   your own connected program. Start your program first so it is listening.
   **Starter code** shows and copies a short program with the right topics.
 - **While playing:** the story as one caption, and the goals as a checklist
-  that ticks ✓ live. Nothing turns red mid-play. The people's lines are
-  read aloud in their own local browser voice and shown in blue. The
-  speaker icon mutes them. The room clock sits beside the timeline, with
-  the room's own speed-ups.
+  that ticks ✓ live. Nothing turns red mid-play. The people's lines come
+  from the scene's say steps: each person in a room speaks in a different
+  local browser voice in the line's own `locale` (never a novelty voice or
+  the robot's default), and the caption shows the step's `caption` (a
+  translation, say) in the heard blue. The robot's replies follow in amber.
+  A spoken line stays 2.5 s after it ends, then the story returns. The
+  speaker icon mutes the voices. The room clock sits beside the timeline,
+  with the room's own speed-ups.
 - **After:** a result card such as "2 of 3 ✓", one hint for each miss
   naming the topic to publish or call, then **Try again** and **🎬 Clip**.
 

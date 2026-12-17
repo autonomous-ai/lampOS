@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 type Fake = {
   stage: (next: object) => void;
+  said: (text: string) => void;
   release: (result?: object) => void;
   calls: unknown[];
   clips: unknown[];
@@ -32,7 +33,7 @@ async function fake(page: Page) {
     const clips: unknown[] = [];
     const subscribe = link.subscribe.bind(link);
     link.subscribe = (topic, read) => {
-      if (!topic.startsWith('sim/')) return subscribe(topic, read);
+      if (!topic.startsWith('sim/') && topic !== 'voice/said') return subscribe(topic, read);
       messages.set(topic, data => read(data, 1, 1n));
       return () => messages.delete(topic);
     };
@@ -47,10 +48,11 @@ async function fake(page: Page) {
     });
     link.services.set(-1, { id: -1, type: 'json', name: 'sim/play' });
     link.onServices();
-    messages.get('sim/scene')!({ name: scene, moments: [
+    messages.get('sim/scene')!({ name: scene, place: { people: [{ id: 'you', name: 'You' }] }, moments: [
       { name: 'build-light', title: 'Build light', lasts: 45, example: 'build-light', goals,
         story: 'Your tests fail, then pass. Teach your robot to react.',
-        starter: ['import pai', 'pai.listen("work/build")'] },
+        starter: ['import pai', 'pai.listen("work/build")'],
+        steps: [{ at: 33.5, do: 'say', who: 'you', text: 'Yes!', takes: 0.6 }] },
       { name: 'plain', title: 'Plain', lasts: 10, goals: [{ say: 'Wave', topic: 'body/gesture' }] },
     ] });
     const stage = { scene, moment: null, run: 0, step: 0, speed: 1, playing: false, paused: false,
@@ -59,6 +61,7 @@ async function fake(page: Page) {
     send({});
     window.fake = {
       stage: send, calls, clips, claim: true,
+      said: (text: string) => messages.get('voice/said')!({ text, finished: true }),
       release: result => release(result),
       subscriptions: () => messages.size,
       remove: () => { link.services.delete(-1); link.onServices(); },
@@ -99,6 +102,15 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await page.evaluate(() => window.fake.stage({ step: 5, caption: 'screen' }));
   await page.evaluate(() => window.fake.stage({ step: 6, caption: 'You types' }));
   await expect(player.locator('.caption')).toHaveText('Example · You type');
+  // A person's line is heard in blue and the robot's reply follows in amber, then the story returns.
+  await page.evaluate(() => window.fake.stage({ step: 7, elapsed_s: 33.5, caption: 'You says: Yes!',
+    people: [{ id: 'you', name: 'You', speaking: true, request: 1 }] }));
+  await expect(player.locator('.caption .heard')).toHaveText('Example · You: Yes!');
+  await page.evaluate(() => window.fake.said('Great job!'));
+  await expect(player.locator('.caption .said')).toHaveText('Lamp: Great job!');
+  await page.evaluate(() => window.fake.stage({}));
+  await expect(player.locator('.caption .heard')).toHaveText('Example · You: Yes!');
+  await expect(player.locator('.caption')).toHaveText('Example · You type', { timeout: 8_000 });
   await page.evaluate(() => window.fake.stage({ elapsed_s: 13, goals: [
     { say: 'Show red', status: 'met' }, { say: 'React', status: 'missed' }, { say: 'Restore the light', status: 'pending' }] }));
   await expect(player.locator('.live li')).toHaveText(['○ Turn red when the build breaks', '○ Restore the light']);
@@ -135,6 +147,10 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Try again' }).click();
   await page.evaluate(() => window.fake.release({ run: 3 }));
+  // Picking a finished moment again opens its card rather than the old result.
+  await player.getByLabel('Moment', { exact: true }).selectOption('plain');
+  await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
+  await expect(card.locator('.lead')).toHaveText('Your robot should:');
 
   // None stops the room and folds to the pill. A run started elsewhere opens its moment here.
   await player.getByLabel('Moment', { exact: true }).selectOption('');
