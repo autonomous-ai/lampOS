@@ -6,6 +6,23 @@ Giữ nguyên Debian 13 arm64, NetworkManager, dịch vụ và bộ điều khi�
 của Pollen. Không ghi ảnh hệ điều hành lên robot. Chạy trình cài trên robot
 với quyền root. Trình cài dùng môi trường Python riêng.
 
+## Ghi lại trạng thái ban đầu
+
+Từ thư mục này trên máy tính tin cậy, dùng bí danh SSH đã xác minh.
+Lưu kết quả trên máy tính trước khi cài đặt hoặc mượn thiết bị.
+
+```sh
+ssh -o BatchMode=yes "$REACHY" 'python3 -I -B -' < reachy/inventory.py > before.json
+```
+
+Lệnh chỉ đọc trạng thái hệ thống và dịch vụ, không mở luồng âm thanh,
+hình ảnh hay điều khiển động cơ. Giá trị null nghĩa là chưa xác định.
+Có thiết bị video chưa đủ để xác nhận camera hoạt động. Dừng nếu còn
+dưới 2048 MiB, dịch vụ Pollen không chạy, hoặc thiết bị âm thanh và hình
+ảnh không khả dụng hay đã được nhả. Xác nhận bên đang dùng thiết bị
+trước khi đổi trạng thái. Sau khi thử, chạy lại và lưu vào tệp khác để
+đối chiếu với trạng thái ban đầu.
+
 ## Chuẩn bị
 
 Dùng mã nguồn tin cậy có `robot.toml`, `ROBOT.md`, `body/main.py` và `body/motion.py`.
