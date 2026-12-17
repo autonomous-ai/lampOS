@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs, io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, symlink},
+    os::unix::fs::{MetadataExt, symlink},
     path::{Path, PathBuf},
 };
 
@@ -75,9 +75,7 @@ fn plain(dir: &Path) -> Result<(), String> {
 }
 
 fn create(dir: &Path, mode: u32) -> Result<(), String> {
-    fs::DirBuilder::new()
-        .mode(mode)
-        .create(dir)
+    records::create_folder(dir, mode)
         .and_then(|()| records::sync_parent(dir))
         .map_err(|_| BAD.into())
 }

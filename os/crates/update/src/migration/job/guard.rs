@@ -8,7 +8,7 @@ use crate::{
 use std::{
     fs::File,
     io::{Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
     time::{Duration, Instant},
 };
@@ -33,6 +33,8 @@ pub fn acknowledge(config: &Config) -> std::io::Result<File> {
 }
 fn publish(folder: &Path, id: u32) -> std::io::Result<File> {
     let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    temp.as_file()
+        .set_permissions(std::fs::Permissions::from_mode(0o600))?;
     temp.as_file().try_lock()?;
     write!(temp, "{id}")?;
     Ok(temp.persist(folder.join(ACK))?)
@@ -103,6 +105,10 @@ mod tests {
         std::fs::write(folder.join(ACTIVE), b"pending").unwrap();
         let pid = Cell::new(42);
         drop(publish(folder, 42).unwrap());
+        assert_eq!(
+            folder.join(ACK).metadata().unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         let probe = || Ok(pid.get());
         assert!(handoff(folder, || Ok(()), probe, Duration::ZERO).is_err());
         let mut lease = None;

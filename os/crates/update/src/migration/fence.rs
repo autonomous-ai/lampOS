@@ -148,7 +148,7 @@ impl Fence {
         let armed = exists(&mark, &self.marker)?;
         for unit in &self.units {
             let folder = dir.join(format!("{unit}.d"));
-            match fs::create_dir(&folder) {
+            match records::create_folder(&folder, 0o755) {
                 Ok(()) => {
                     records::sync_folder(&dir).map_err(|_| "cannot persist barrier folder")?
                 }

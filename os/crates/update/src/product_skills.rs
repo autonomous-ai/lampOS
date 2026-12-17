@@ -554,11 +554,7 @@ pub fn write(root: &Path, steps: &[Step]) -> Result<Vec<String>, String> {
         let at = on_root(root, &step.path);
         let failed = |error: io::Error| format!("{}: {error}", step.path);
         if let Some(parent) = at.parent() {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o755)
-                .create(parent)
-                .map_err(failed)?;
+            crate::records::create_folders(parent, 0o755).map_err(failed)?;
         }
         write_whole(&at, step.text.as_bytes(), 0o644).map_err(failed)?;
         wrote.push(step.path.clone());

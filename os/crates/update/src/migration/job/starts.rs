@@ -114,7 +114,7 @@ fn condition(root: &Path, name: &str, install: bool) -> Result<(), String> {
         if !super::absent(&root.join("etc/systemd/system").join(&dir).join(drop)) {
             return Err(BAD.into());
         }
-        match fs::create_dir(&folder) {
+        match crate::records::create_folder(&folder, 0o755) {
             Ok(()) => (),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
             Err(_) => return Err(BAD.into()),

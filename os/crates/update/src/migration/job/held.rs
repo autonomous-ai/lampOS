@@ -67,7 +67,7 @@ fn write(root: &Path, unit: &str, text: &str) -> Result<(), String> {
         }
     }
     dir.push(format!("{unit}.d"));
-    match fs::create_dir(&dir) {
+    match records::create_folder(&dir, 0o755) {
         Ok(()) => records::sync_parent(&dir).map_err(|_| BAD)?,
         Err(e)
             if e.kind() == io::ErrorKind::AlreadyExists
