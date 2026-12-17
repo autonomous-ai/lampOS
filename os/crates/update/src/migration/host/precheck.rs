@@ -9,6 +9,23 @@ pub(in crate::migration) fn check_files(
     errors: &mut Vec<String>,
     planned: &mut BTreeSet<String>,
 ) -> Option<Baseline> {
+    // These build-only slots do not depend on a valid legacy profile,
+    // activation graph or store. Leave retired names to Graph, which knows
+    // when a Save authorizes a later File at the same path.
+    match catalog::rows() {
+        Ok(rows) => {
+            for &(_, name, _) in &rows {
+                let path = format!("{}{name}", crate::install::UNITS);
+                if !rows.iter().any(|(old, _, _)| *old == name)
+                    && !crate::migration::job::absent(&root.join(path.trim_start_matches('/')))
+                {
+                    errors.push(format!("occupied migration destination {path}"));
+                }
+                planned.insert(path);
+            }
+        }
+        Err(why) => errors.push(why),
+    }
     if let Some(state) = state
         && let Err(why) = reviewed(state)
     {
@@ -44,6 +61,18 @@ pub(in crate::migration) fn check_files(
         errors.push("expected an enabled, set-up legacy product".into());
     }
     let generated = generated::inspect(root, &mut units, &mut links);
+    // Even a failed settings capture can leave enough evidence to check
+    // generated units and enablement links. Never return this partial graph.
+    if let Ok(variants) = &generated {
+        let extra = variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
+        match catalog::graph(root, 1, &links, &extra) {
+            Ok(graph) => {
+                errors.extend(graph.conflicts());
+                planned.extend(graph.installed_files());
+            }
+            Err(why) => errors.push(why),
+        }
+    }
     let helpers = helpers::Helpers::inspect(root, errors);
     if let (Ok(variants), Ok(helpers)) = (&generated, &helpers) {
         for variant in variants {
@@ -87,13 +116,6 @@ fn installations(
     helpers: Option<&helpers::Helpers>,
     sdk: Option<&sdk::Plan>,
 ) {
-    match catalog::rows() {
-        Ok(rows) => paths.extend(
-            rows.into_iter()
-                .map(|(_, name, _)| format!("{}{name}", crate::install::UNITS)),
-        ),
-        Err(why) => errors.push(why),
-    }
     if let Some(settings) = settings {
         match settings.files() {
             Ok(files) => paths.extend(files.into_keys()),

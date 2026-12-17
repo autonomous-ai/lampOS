@@ -233,6 +233,32 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_profile_does_not_hide_an_occupied_unit() {
+        let (tmp, state, _) = host::tests::profiled_stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        fs::write(root.join("etc/systemd/system/pai-body.service"), b"foreign").unwrap();
+        fs::remove_file(root.join("etc/lampOS/ROBOT.md")).unwrap();
+        let before = image(&root);
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        assert!(
+            failure.contains("incomplete robot profile pair"),
+            "{failure}"
+        );
+        assert_eq!(
+            failure
+                .matches("occupied migration destination /etc/systemd/system/pai-body.service")
+                .count(),
+            1,
+            "{failure}"
+        );
+        assert_eq!(before, image(&root));
+    }
+
+    #[test]
     fn collects_independent_failures_without_repair_or_lock_creation() {
         let (tmp, _, _) = host::tests::profiled_stock();
         let root = tmp.path().canonicalize().unwrap();
