@@ -5,11 +5,13 @@
 //! seems read.
 //!
 //! - **The face:** the detector's box around the near face, square on its
-//!   longer side, as the model was trained on faces, cut from the full look
-//!   when the print uses it ([`box_bytes_full`], else [`box_bytes`]),
-//!   enlarged to [`SIDE`] (bilinear) and sent as red, green and blue bytes
-//!   interleaved; the model's own normalisation is inside it. Offline it read
-//!   sad 6 to 8 points better than the print's alignment, the rest alike.
+//!   longer side, as the model was trained on faces, cut by the look from
+//!   the full look when the print uses it ([`cut_full`], up to [`CUT_MOST`]
+//!   pixels on a side), else from the picture ([`cut`]), and enlarged to
+//!   [`SIDE`] (bilinear) on the seems thread ([`Cut::bytes`]), sent as red,
+//!   green and blue bytes interleaved; the model's own normalisation is
+//!   inside it. Offline it read sad 6 to 8 points better than the print's
+//!   alignment, the rest alike.
 //! - **One read's mood ([`read`]):** a yawn first ([`yawning`]: the jaw open
 //!   and the eyes narrowed, from the movements) is `tired`. Else the model's
 //!   eight shares are grouped as happy (happiness), sad (sadness), stressed
@@ -34,8 +36,10 @@
 //! 53%, stressed 80%, none 76%; AffectNet happy 72%, sad 30%, stressed 67%,
 //! none 84%; against Blendshape V2's judge alone: happy 68% and 71%, sad and
 //! stressed 0%. The yawn: 131 of 277 yawning faces, no calm face of 933, 2
-//! of 1,057 reads in 92 minutes at the desk. Nothing is kept: no face, score
-//! or mood outlives the read.
+//! of 1,057 reads in 92 minutes at the desk. No face or picture outlives the
+//! read; the sitting's numbers the friend keeps, in memory only, are dropped
+//! when the sitting ends, the yes goes or the camera closes
+//! (`crate::friend`).
 use crate::faces::Face;
 use crate::picture::{self, Frame, Picture};
 use pai_msgs::{HumanSeems, SeemsKind, SeemsMood, SeemsReader};
@@ -68,27 +72,73 @@ pub const YAWN_EYES: f32 = 0.3;
 const EYE_BLINK: [usize; 2] = [9, 10];
 const JAW_OPEN: usize = 25;
 
-/// The near face for the model as it was trained on faces: the detector's
-/// box, square on its longer side around its middle, enlarged (or shrunk) to
-/// [`SIDE`] (bilinear on pixel centres), red, green and blue bytes
-/// interleaved, black outside the picture. Offline it read sad 6 to 8 points
-/// better than the print's alignment (lamp-vision-evals
-/// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`). `None`
-/// for a box of no size.
-pub fn box_bytes(picture: &Picture, face: &Face) -> Option<Vec<u8>> {
+/// The largest square, in the frame's own pixels, the look cuts from the
+/// frame at its own size ([`cut_full`]): a nearer face is cut from the
+/// picture, so the look never copies more than this square.
+pub const CUT_MOST: usize = 2 * SIDE;
+
+/// The near face as the look cuts it: the detector's box, square on its
+/// longer side around its middle, in the source's own pixels (red, green
+/// and blue interleaved, black outside the source). The look spends only
+/// this copy; the seems thread enlarges it ([`Cut::bytes`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cut {
+    side: usize,
+    rgb: Vec<f32>,
+}
+
+impl Cut {
+    /// The face for the model as it was trained on faces: the square
+    /// enlarged (or shrunk) to [`SIDE`] (bilinear on pixel centres), red,
+    /// green and blue bytes interleaved. Offline it read sad 6 to 8 points
+    /// better than the print's alignment (lamp-vision-evals
+    /// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`).
+    pub fn bytes(&self) -> Vec<u8> {
+        let size = self.side as f32;
+        let step = size / SIDE as f32;
+        let at = |colour: usize, u: f32, v: f32| {
+            self.rgb[(v as usize * self.side + u as usize) * 3 + colour]
+        };
+        let mut out = Vec::with_capacity(BYTES);
+        for row in 0..SIDE {
+            // Within the square's own pixels, clamped to it, as a resize of
+            // the cut square does.
+            let v = ((row as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
+            let (v0, dv) = (v.floor(), v - v.floor());
+            let v1 = (v0 + 1.0).min(size - 1.0);
+            for column in 0..SIDE {
+                let u = ((column as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
+                let (u0, du) = (u.floor(), u - u.floor());
+                let u1 = (u0 + 1.0).min(size - 1.0);
+                for colour in 0..3 {
+                    let value = at(colour, u0, v0) * (1.0 - du) * (1.0 - dv)
+                        + at(colour, u1, v0) * du * (1.0 - dv)
+                        + at(colour, u0, v1) * (1.0 - du) * dv
+                        + at(colour, u1, v1) * du * dv;
+                    out.push(value.round().clamp(0.0, 255.0) as u8);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The near face's [`Cut`] from the look's picture. `None` for a box of no
+/// size.
+pub fn cut(picture: &Picture, face: &Face) -> Option<Cut> {
     let plane = picture::WIDTH * picture::HEIGHT;
-    box_with(
+    cut_with(
         (face.x, face.y, face.width, face.height),
         picture.filled,
         |colour, x, y| picture.planes[(2 - colour) * plane + y * picture::WIDTH + x],
     )
 }
 
-/// As [`box_bytes`], cut from the frame at its own size: the box, found in
-/// the shrunk picture, is carried back to the frame (as `who::align_full`
-/// carries the marks), so a face 50 pixels tall in the picture is cut from
-/// the 200 the camera saw.
-pub fn box_bytes_full(frame: &Frame, face: &Face) -> Option<Vec<u8>> {
+/// As [`cut`], from the frame at its own size: the box, found in the shrunk
+/// picture, is carried back to the frame (as `who::align_full` carries the
+/// marks), so a face 50 pixels tall in the picture is cut from the 200 the
+/// camera saw. `None` too for a square over [`CUT_MOST`].
+pub fn cut_full(frame: &Frame, face: &Face) -> Option<Cut> {
     if frame.width == 0
         || frame.height == 0
         || frame.scale <= 0.0
@@ -99,57 +149,84 @@ pub fn box_bytes_full(frame: &Frame, face: &Face) -> Option<Vec<u8>> {
     let back = |p: f32| (p + 0.5) / frame.scale - 0.5;
     let (x, y) = (back(face.x), back(face.y));
     let (width, height) = (face.width / frame.scale, face.height / frame.scale);
-    box_with(
-        (x, y, width, height),
-        (frame.width, frame.height),
-        |colour, u, v| f32::from(frame.rgb[(v * frame.width + u) * 3 + colour]),
-    )
+    let (left, top, side) = square((x, y, width, height), CUT_MOST)?;
+    // Row by row: the frame's red, green and blue bytes are the cut's own
+    // order, so each row inside the frame is one run of them.
+    let mut rgb = Vec::with_capacity(side * side * 3);
+    let columns =
+        (left.max(0) as usize)..((left + side as i64).clamp(0, frame.width as i64) as usize);
+    for row in 0..side as i64 {
+        let v = top + row;
+        if v < 0 || v >= frame.height as i64 || columns.is_empty() {
+            rgb.resize(rgb.len() + side * 3, 0.0);
+            continue;
+        }
+        let before = (columns.start as i64 - left) as usize;
+        rgb.resize(rgb.len() + before * 3, 0.0);
+        let start = (v as usize * frame.width + columns.start) * 3;
+        rgb.extend(
+            frame.rgb[start..start + columns.len() * 3]
+                .iter()
+                .map(|&byte| f32::from(byte)),
+        );
+        rgb.resize(rgb.len() + (side - before - columns.len()) * 3, 0.0);
+    }
+    Some(Cut { side, rgb })
 }
 
-/// The square around the box `(x, y, width, height)`, in a source `filled`
-/// pixels across and down, read through `at(colour, x, y)` (colour 0 red, 1
-/// green, 2 blue), as [`SIDE`] square bytes.
-fn box_with(
-    (x, y, width, height): (f32, f32, f32, f32),
-    filled: (usize, usize),
-    at: impl Fn(usize, usize, usize) -> f32,
-) -> Option<Vec<u8>> {
+/// The square around the box `(x, y, width, height)`: its left and top
+/// pixel and its side, at most `most`. `None` for a box of no size.
+fn square((x, y, width, height): (f32, f32, f32, f32), most: usize) -> Option<(i64, i64, usize)> {
     let size = width.max(height).round();
-    if !size.is_finite() || size < 1.0 || filled.0 == 0 || filled.1 == 0 {
+    if !size.is_finite() || size < 1.0 || size > most as f32 {
         return None;
     }
     let left = (x + width / 2.0 - size / 2.0).round();
     let top = (y + height / 2.0 - size / 2.0).round();
-    let step = size / SIDE as f32;
-    // A source pixel, black outside the source.
-    let pixel = |colour: usize, u: f32, v: f32| -> f32 {
-        if u < 0.0 || v < 0.0 || u >= filled.0 as f32 || v >= filled.1 as f32 {
-            0.0
-        } else {
-            at(colour, u as usize, v as usize)
-        }
-    };
-    let mut out = Vec::with_capacity(BYTES);
-    for row in 0..SIDE {
-        // Within the square's own pixels, clamped to it, as a resize of the
-        // cut square does.
-        let v = ((row as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
-        let (v0, dv) = (v.floor(), v - v.floor());
-        let v1 = (v0 + 1.0).min(size - 1.0);
-        for column in 0..SIDE {
-            let u = ((column as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
-            let (u0, du) = (u.floor(), u - u.floor());
-            let u1 = (u0 + 1.0).min(size - 1.0);
+    Some((left as i64, top as i64, size as usize))
+}
+
+/// The face as the model takes it, from the picture ([`cut`], then
+/// [`Cut::bytes`]).
+pub fn box_bytes(picture: &Picture, face: &Face) -> Option<Vec<u8>> {
+    cut(picture, face).map(|cut| cut.bytes())
+}
+
+/// The face as the model takes it, from the frame ([`cut_full`], then
+/// [`Cut::bytes`]).
+pub fn box_bytes_full(frame: &Frame, face: &Face) -> Option<Vec<u8>> {
+    cut_full(frame, face).map(|cut| cut.bytes())
+}
+
+/// The square around the box `(x, y, width, height)`, in a source `filled`
+/// pixels across and down, read through `at(colour, x, y)` (colour 0 red, 1
+/// green, 2 blue).
+fn cut_with(
+    face: (f32, f32, f32, f32),
+    filled: (usize, usize),
+    at: impl Fn(usize, usize, usize) -> f32,
+) -> Option<Cut> {
+    let (left, top, side) = square(face, usize::MAX)?;
+    if filled.0 == 0 || filled.1 == 0 {
+        return None;
+    }
+    let mut rgb = Vec::with_capacity(side * side * 3);
+    for row in 0..side as i64 {
+        let v = top + row;
+        for column in 0..side as i64 {
+            let u = left + column;
+            // A source pixel, black outside the source.
+            let inside = u >= 0 && v >= 0 && u < filled.0 as i64 && v < filled.1 as i64;
             for colour in 0..3 {
-                let value = pixel(colour, left + u0, top + v0) * (1.0 - du) * (1.0 - dv)
-                    + pixel(colour, left + u1, top + v0) * du * (1.0 - dv)
-                    + pixel(colour, left + u0, top + v1) * (1.0 - du) * dv
-                    + pixel(colour, left + u1, top + v1) * du * dv;
-                out.push(value.round().clamp(0.0, 255.0) as u8);
+                rgb.push(if inside {
+                    at(colour, u as usize, v as usize)
+                } else {
+                    0.0
+                });
             }
         }
     }
-    Some(out)
+    Some(Cut { side, rgb })
 }
 
 /// The eight scores as shares that add to one; `None` for scores that
@@ -422,6 +499,33 @@ mod tests {
         let full = box_bytes_full(&frame, &face(140.0, 100.0, 40.0, 40.0)).unwrap();
         let pixel = |row: usize, column: usize| full[(row * SIDE + column) * 3];
         assert_eq!((pixel(100, 5), pixel(100, 220)), (0, 200));
+        // The look copies the frame's 160-square; the seems thread enlarges.
+        assert_eq!(
+            cut_full(&frame, &face(140.0, 100.0, 40.0, 40.0)).map(|cut| cut.side),
+            Some(160)
+        );
+        // A face nearer than a 448-square in the frame is cut from the
+        // picture instead.
+        assert!(cut_full(&frame, &face(100.0, 60.0, 120.0, 120.0)).is_none());
+        // Row by row as pixel by pixel, over the frame's corner and edges.
+        let mut rgb = vec![0u8; 64 * 48 * 3];
+        for (at, byte) in rgb.iter_mut().enumerate() {
+            *byte = (at * 7 % 251) as u8;
+        }
+        let small = Frame {
+            rgb,
+            width: 64,
+            height: 48,
+            scale: 1.0,
+        };
+        for (x, y, side) in [(-5.0, -7.0, 20.0), (50.0, 30.0, 30.0), (-10.0, 10.0, 90.0)] {
+            let rows = cut_full(&small, &face(x, y, side, side)).unwrap();
+            let pixels = cut_with((x, y, side, side), (64, 48), |colour, u, v| {
+                f32::from(small.rgb[(v * 64 + u) * 3 + colour])
+            })
+            .unwrap();
+            assert_eq!(rows, pixels);
+        }
         assert!(
             box_bytes_full(
                 &Frame {

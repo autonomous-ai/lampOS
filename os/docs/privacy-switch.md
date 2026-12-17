@@ -607,7 +607,11 @@ whose `face_expressions` is exactly `"yes"` counts. Missing, unreadable,
 over 4096 bytes or anything else is no: no face is read and nothing goes on
 `humans/seems`. The yes is read again every 2 s while
 a face is near, so a removed yes stops the reads within that and the one read
-already running. The journal says once each time the yes comes or goes. The
+already running. With PAI_EYES_NPU's `,expression`, the mood is judged over
+the sitting's reads (`friend.rs`, eyes.md): a few numbers of each read, in
+memory only and never written, which the eyes drop as soon as they find no
+yes, when the camera closes, and when the sitting ends. The journal says once
+each time the yes comes or goes. The
 eyes still look: the camera, the gaze, presence, who is there and the
 speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
