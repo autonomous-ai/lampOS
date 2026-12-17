@@ -56,19 +56,14 @@ export function mountPanels(sync: () => void) {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
-    label.append(input, name);
+    label.className = 'pane-switch';
+    label.append(name, input);
     menu.append(label);
     items.set(section,input);
     input.onchange = () => {
       if (input.checked) openPanel(section.id.slice(5));
       else { section.hidden = true; save(); }
     };
-    const close = document.createElement('button');
-    close.className = 'dismiss';
-    close.textContent = '×';
-    close.setAttribute('aria-label','Close ' + name);
-    close.onclick = event => { event.preventDefault(); section.hidden = true; save(); };
-    title.append(close);
     section.ontoggle = save;
     title.title = 'Drag to rearrange · Alt + arrow keys to move';
     title.onkeydown = event => {
@@ -83,7 +78,7 @@ export function mountPanels(sync: () => void) {
       save();
     };
     title.onpointerdown = down => {
-      if (down.button || !down.isPrimary || close.contains(down.target as Node)) return;
+      if (down.button || !down.isPrimary) return;
       const bounds = title.getBoundingClientRect();
       const ghost = document.createElement('div');
       ghost.className = 'drag-label';

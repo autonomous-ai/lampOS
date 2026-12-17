@@ -16,7 +16,9 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await expect(page.locator('body')).toHaveAttribute('data-has-model', 'true');
   await expect(page.locator('#messages #fold-lamp + #fold-customize[open]')).toBeInViewport();
   await expect(field).toBeVisible();
-  await page.getByRole('button', { name: 'Close Customize' }).click();
+  await page.click('#menu');
+  await page.getByRole('checkbox', {name:'Customize',exact:true}).uncheck();
+  await page.click('#menu');
   await page.mouse.click(740, 200);
   await expect(field).toBeHidden();
   // Stationary base at 1280 × 860.
@@ -69,7 +71,9 @@ test('the panel remains usable when browser storage is blocked', async ({ page }
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
   await page.goto('/');
   await expect(page.locator('#display-name')).toBeAttached({ timeout: 45000 });
-  await page.getByRole('button', { name: 'Close Customize' }).click();
+  await page.click('#menu');
+  await page.getByRole('checkbox', {name:'Customize',exact:true}).uncheck();
+  await page.click('#menu');
   await page.locator('#menu').click();
   await page.locator('#panel-menu').getByText('Customize').click();
   await expect(page.getByText(/Storage unavailable/)).toBeVisible();

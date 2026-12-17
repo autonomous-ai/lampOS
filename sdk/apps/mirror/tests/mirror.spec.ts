@@ -260,7 +260,10 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
   await page.mouse.up();
   await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
   await page.click('#fold-topics summary');
-  await page.getByRole('button',{name:'Close Camera',exact:true}).click();
+  await expect(page.locator('#panels .dismiss')).toHaveCount(0);
+  await page.click('#menu');
+  await expect(page.locator('#panel-menu .pane-switch')).toHaveCount(7);
+  await page.getByRole('checkbox',{name:'Camera',exact:true}).uncheck();
   await page.reload();
   await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
   await expect(page.locator('#fold-camera')).toBeHidden();
