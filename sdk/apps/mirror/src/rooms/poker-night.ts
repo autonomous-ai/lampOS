@@ -248,7 +248,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
 
   // Against the back wall: a cabinet with bottles, a worn bookshelf, a plant and a picture in a gilt frame.
   place(props, root, 'modern_wooden_cabinet', -1.25, FLOOR, -1.45, 1, 0);
-  place(props, root, 'wine_bottles_01', -1.25, FLOOR + 0.82, -1.45, 1, 0.3);
+  place(props, root, 'wine_bottles_01', -1.25, FLOOR + 0.68, -1.45, 1, 0.3);   // (on the cabinet's top: it is 0.68 m tall)
   place(props, root, 'wooden_bookshelf_worn', 0.85, FLOOR, -1.5, 1, 0);
   place(props, root, 'potted_plant_04', -2.15, FLOOR, -1.4, 1.6);
   const frame = place(props, root, 'fancy_picture_frame_01', -0.3, FLOOR + 1.75, -1.7, 1.2, 0);
