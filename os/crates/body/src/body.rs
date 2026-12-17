@@ -5412,6 +5412,68 @@ struct Stall {
     least: Option<u16>,
 }
 
+/// A folded arm joint keeping a stop it met short of its fold (#8659). The
+/// stop may have been a hand, or something since taken away, so after
+/// [`Self::FIRST`], and then every [`Self::AGAIN`], the fold is tried again:
+/// the goal goes down slowly and never more than [`Self::LEAD`] under the
+/// joint. A joint that follows comes down; one that does not move for
+/// [`Self::PATIENCE`] keeps where it is, long before a stall
+/// (`STALL_STEPS`) would be said.
+#[derive(Clone, Copy)]
+struct KeptStop {
+    wait: u32,
+    trying: bool,
+    ticks: u16,
+    lag: u16,
+}
+
+impl KeptStop {
+    /// Three minutes, then every five.
+    const FIRST: u32 = 9_000;
+    const AGAIN: u32 = 15_000;
+    /// One count this many steps: ten counts a second.
+    const PACE: u16 = 5;
+    const LEAD: u16 = 12;
+    const PATIENCE: u16 = 25;
+
+    const NEW: Self = Self {
+        wait: Self::FIRST,
+        trying: false,
+        ticks: 0,
+        lag: 0,
+    };
+
+    /// One resting step of the joint at `at` with `goal`: its goal now, or
+    /// none once it is down on its fold and nothing is kept.
+    fn step(&mut self, goal: u16, at: u16, folded: u16) -> Option<u16> {
+        if !self.trying {
+            if self.wait > 0 {
+                self.wait -= 1;
+                return Some(goal);
+            }
+            (self.trying, self.ticks, self.lag) = (true, 0, 0);
+        }
+        if goal <= folded && at <= folded.saturating_add(STALL_SLACK) {
+            return None;
+        }
+        if goal > folded && at < goal.saturating_add(Self::LEAD) {
+            self.lag = 0;
+            self.ticks += 1;
+            if self.ticks < Self::PACE {
+                return Some(goal);
+            }
+            self.ticks = 0;
+            return Some(goal - 1);
+        }
+        self.lag += 1;
+        if self.lag < Self::PATIENCE {
+            return Some(goal);
+        }
+        (self.trying, self.wait) = (false, Self::AGAIN);
+        Some(at.clamp(folded, folded.saturating_add(ARM_GOAL_STEP)))
+    }
+}
+
 impl Stall {
     /// One step of a joint whose goal is `goal` and of which `wanted` is
     /// wanted; `moving`, while a move plays, is that with the move's offset
@@ -7157,6 +7219,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut too_short_said = [false; 2];
     let mut stand_eased = [false; 2];
     let mut stand_ease_off = [false; 2];
+    let mut kept_stops: [Option<KeptStop>; 2] = [None; 2];
     let mut seat_retreats: std::collections::VecDeque<Duration> = std::collections::VecDeque::new();
     let mut unlifted_said: Option<&'static str> = None;
     let mut strained_by: Option<(&'static str, u16)> = None;
@@ -9255,7 +9318,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            if standing.is_some() {
+            if let Some(up) = standing {
                 for index in 0..2 {
                     // A resting arm's goal is kept from step to step, not
                     // made again: held where a hand lifted it, that goal
@@ -9265,7 +9328,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // it rested at, it is held only as long as a joint that
                     // gave way is, and then goes back down; a hand still on
                     // it is given way to again.
-                    let wanted = match stalls[3 + index].hold {
+                    let stall = &stalls[3 + index];
+                    let wanted = match stall.hold {
+                        // #8659: the stall can precede the end of the fold.
+                        // After the temporary hold, keep the reached stop
+                        // instead of pushing back into it every two seconds.
+                        Some((was, at))
+                            if arm_rests
+                                && stall.held >= EASE_STEPS
+                                && arm_came[index]
+                                && !stall.carried
+                                && !stall.again
+                                && was == up.folded[index]
+                                && at > was
+                                && at - was <= ARM_GOAL_STEP =>
+                        {
+                            kept_stops[index].get_or_insert(KeptStop::NEW);
+                            at
+                        }
                         Some((was, _)) if arm_rests => was,
                         _ => arm_goals[index],
                     };
@@ -9283,6 +9363,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         }
                     } else if let Some(at) = stalls[3 + index].holding(wanted, None) {
                         arm_goals[index] = at;
+                    }
+                    if !arm_rests {
+                        kept_stops[index] = None;
+                    } else if stalls[3 + index].hold.is_none()
+                        && let (Some(kept), Some(last)) = (kept_stops[index].as_mut(), report.last)
+                    {
+                        let at = last[ARM[index].index()].position;
+                        match kept.step(arm_goals[index], at, up.folded[index]) {
+                            Some(goal) => arm_goals[index] = goal,
+                            None => kept_stops[index] = None,
+                        }
                     }
                 }
             }

@@ -3798,7 +3798,21 @@ the next start found it 99 counts off its way and the lamp would not
 stand. Otherwise it is held there
 until what is wanted of it moves 20 counts or more from what was wanted
 when it stalled (a new mood, the arm rising or folding), and then follows
-again. A head or base joint that stalls while a gesture plays, and was not
+again.
+
+The exception is a fold that meets its stop early. When the folded shoulder
+or elbow stalls 7 to 50 counts above its measured fold, the body holds the
+reached position for two seconds, and keeps that goal for this rest if the
+readings stayed steady, the joint was aiming at its measured fold, and the
+stall was neither a hand carrying the joint away nor a repeated stop at the
+same position (#8659). This also covers a stall just before the fold ends.
+The saved pose stays unchanged. A stop kept this way may have been a hand or
+something since taken away, so three minutes on, and then every five, the
+fold is tried again: the goal goes down 10 counts a second and never more
+than 12 under the joint. A joint that follows comes down onto its fold; one
+that does not move for half a second keeps its stop.
+
+A head or base joint that stalls while a gesture plays, and was not
 carried there by a hand (the hand case, below in "A hand on the bus"), is
 held instead until what is wanted of it with the gesture laid over moves 20
 counts, so the gesture's later frames (its return) still drive it, and in
