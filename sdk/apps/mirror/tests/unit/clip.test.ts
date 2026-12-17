@@ -38,7 +38,8 @@ test('a caption shows its latest words for a few seconds, then clears', () => {
 });
 
 test('the title card opens the clip, leaves, and returns for the result on longer clips', () => {
-  assert.equal(cardAlpha(0, 20), 0);
+  // The first picture is the thumbnail: the card is already there.
+  assert.equal(cardAlpha(0, 20), 1);
   assert.equal(cardAlpha(1, 20), 1);
   assert.equal(cardAlpha(6, 20), 0);
   assert.equal(cardAlpha(19.5, 20), 1);
