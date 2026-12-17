@@ -4590,6 +4590,12 @@ requires the exact confirmed sequence and a live grant naming the lamp.
 A clean gate baseline without step-up intent still needs the manual
 gate procedure. The manual commands never accept a stable grant.
 
+Each applying check records the verified revision for its audience before
+acting on the rollout decision. A pause therefore survives a restart or
+a change of mirror. Only a higher revision can resume that release.
+Manual gate inspection and grants for the wrong audience leave the
+receipt unchanged.
+
 The intermediate installer accepts the pinned GitHub 21233 envelope and
 its 9,602,800-byte lamp-update after verification against the lamp's key.
 The caller supplies both inputs again for offline recovery. The installer
