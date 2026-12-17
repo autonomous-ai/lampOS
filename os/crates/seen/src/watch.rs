@@ -77,11 +77,13 @@ impl Readings {
         self.privacy = Some((open, now_us));
     }
 
-    pub fn presence(&mut self, presence: &RoomPresence, now_us: u64) {
+    /// `room/presence`, said at `said_us` (its header's `at_us`, the clock
+    /// [`pai_msgs::HeldPresence`] measures its gaps on), read at `now_us`.
+    pub fn presence(&mut self, presence: &RoomPresence, said_us: u64, now_us: u64) {
         let someone = presence
             .check()
             .is_ok()
-            .then(|| self.presence_held.read(*presence, now_us).someone);
+            .then(|| self.presence_held.read(*presence, said_us).someone);
         self.presence = Some((someone, now_us));
     }
 
@@ -212,6 +214,7 @@ mod tests {
                 by: Some(SeenBy::Face),
             },
             at,
+            at,
         );
         readings.faces(
             &Faces {
@@ -313,6 +316,7 @@ mod tests {
                 nobody_s: 30,
                 by: None,
             },
+            S,
             S,
         );
         assert_eq!(

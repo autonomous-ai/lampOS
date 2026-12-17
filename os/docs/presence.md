@@ -119,9 +119,14 @@ The kit's readers do the same in Python: lamp-mcp tells an agent
 (`sdk/examples/sitting_nudge.py`) keeps its count through a shorter pause.
 Any other kit reader that acts on a leaving does likewise: nobody is
 `someone` false with `nobody_s` 20 or more, after someone; the hello-nod
-example and the agent pattern already wait 60. Only `room/presence` on the
-bus, and the dev views that show it, read the exact `someone`; it is the
-reading the presence goal measures.
+example and the agent pattern already wait 60, and the reflex tutorial
+(`sdk/guide/tutorials/05-reflex.md`) counts the room empty at 20. The exact
+`someone`, the reading the presence goal measures, is read by `room/presence`
+on the bus, the dev views that show it, lamp-mcp's `state` tool and
+`robot://state/presence` resource (the value as said, for an agent to judge),
+and focus-buddy (`sdk/examples/showcase/focus-buddy`), which falls back on it
+only while `room/activity` is quiet and acts on its own minutes away (2 or
+more).
 
 **Never "nobody" when it is not known.** Nothing is said while the eyes are
 not looking: the camera closed by the privacy switch, a mute or the voice
@@ -176,7 +181,10 @@ yet, so none acts sooner than before:
 | pai-world (`world/state`) | `someone`, `nobody_s`, through `HeldPresence` | Clears who was talking to whom after a while | 20 s, plus its own | Unchanged |
 | pai-peek's dev views (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "someone here" or "nobody for N s"; acts on nothing | none, a display | Shows the exact reading: nobody 5 s after the last evidence once the room is seen empty |
 | lamp-mcp's events (`sdk/mcp`, `events.py`) | `someone`, `nobody_s`, held in Python | `person.left`, `person.arrived` to an agent | 20 s | Unchanged: a 6 s turn away is no left-then-arrived |
-| The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | restarts its count of time at the desk | 20 s | Unchanged |
+| lamp-mcp's `state` tool and `robot://state/presence` | `room/presence` as said | Shows it to an agent | none | Shows the exact reading, as peek does |
+| The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | Restarts its count of time at the desk | 20 s | Unchanged |
+| The reflex tutorial (`sdk/guide/tutorials/05-reflex.md`) | `someone`, `nobody_s` | Counts the room empty; a nod when someone comes after it | 20 s (`nobody_s`) | Unchanged: a 6 s turn away gets no nod |
+| focus-buddy (`sdk/examples/showcase/focus-buddy`) | `room/activity`; `someone` while that is quiet | A break after 2 min away; away after 2 min unseen | 120 s, its own | A pause counts up to 15 s sooner, well under its 2 min |
 
 The voice is no reader: its answered turns are evidence
 (`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for

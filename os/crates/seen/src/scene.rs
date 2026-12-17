@@ -104,6 +104,7 @@ impl Scene {
                 by: Some(SeenBy::Face),
             },
             at,
+            at,
         );
         self.readings.expression(&state(self.asleep), at);
     }

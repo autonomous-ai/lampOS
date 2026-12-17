@@ -2450,6 +2450,58 @@ mod tests {
         assert_eq!(empty_at, Some(37));
     }
 
+    /// Keep watch measures `room/presence`'s gaps on the eyes' clock, the
+    /// header's `at_us` (`Watches::observe_said`): a value read 6 s after the
+    /// one before, said 1 s after it, keeps the asker held, so the desk is
+    /// not empty. On the reader's own clock that gap would have let go.
+    #[test]
+    fn a_late_read_keeps_the_hold_on_the_eyes_clock() {
+        let said = |someone: bool, nobody_s: u32| {
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s })
+                .to_string()
+                .into_bytes()
+        };
+        let empty = |on_the_eyes_clock: bool| {
+            let mut watches = guard();
+            watches.observe("voice/heard", HEARD, 0, None);
+            watches
+                .tool(
+                    "keep_watch",
+                    &json!({"turn":"on"}),
+                    SECOND,
+                    Some("known-a"),
+                    true,
+                )
+                .unwrap()
+                .unwrap();
+            let mut outs: Outs = watches.ring_said(GUARD, true, None, SECOND);
+            // At the desk, said each second; the room seen empty at 15 s
+            // (nobody_s 5); the next value, said at 16 s, read at 21 s.
+            for second in 2..=14 {
+                outs.extend(watches.observe(
+                    "room/presence",
+                    &said(true, 0),
+                    second * SECOND,
+                    None,
+                ));
+            }
+            outs.extend(watches.observe("room/presence", &said(false, 5), 15 * SECOND, None));
+            let read = 21 * SECOND;
+            let said_at = if on_the_eyes_clock { 16 * SECOND } else { read };
+            outs.extend(watches.observe_said(
+                "room/presence",
+                &said(false, 6),
+                read,
+                said_at,
+                None,
+            ));
+            outs.iter()
+                .any(|(_, out)| matches!(out, Out::Said(why) if why.contains("desk is empty")))
+        };
+        assert!(!empty(true));
+        assert!(empty(false));
+    }
+
     /// No visitor name is kept or sent.
     #[test]
     fn nobody_is_ever_named() {
