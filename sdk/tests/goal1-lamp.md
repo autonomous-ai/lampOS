@@ -6,8 +6,9 @@ this is the same measure on the team's own test lamp.
 
 ## Needs
 
-- A set-up lamp on the computer's trusted network. Its bridge answers on port 8765
-  by default. Hold the lamp lock (`os/tools/lamp-lock.sh`) for the whole run.
+- Connect SDK on: in the lamp's app, or on the lamp `sudo lamp-setup kit on`
+  (`kit off` afterwards; the bridge, port 8765, is off without it). Hold the lamp
+  lock (`os/tools/lamp-lock.sh`) for the whole run.
 - The kit from the same commit as the catalog (`pip install ./dev/python`).
 - Steps 1 to 3 only list and listen. Step 4 speaks and moves: run it only when the
   lamp is nobody's but the tester's.
