@@ -1,9 +1,8 @@
 // Writes src/pai_library.json: the Python library (pai) and the websockets it runs on, as the files
 // a deploy takes along to a robot whose own library is older or of a former name, as the Python kit's
 // deploy does (pai/client.py, _library_for). Run by npm pack (prepack) and by the tests: from this
-// checkout's sdk/python/src/pai, and the websockets of PAI_PYTHON (python3 when unset).
+// checkout's sdk/python/src/pai and sdk/python/vendor/websockets, which the bridge builds in too.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,8 +13,7 @@ const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 if (pkg.version !== version.replace(/rc(\d+)$/, "-rc.$1")) {
   throw new Error(`package.json says ${pkg.version} and pai says ${version}: one version for both`);
 }
-const python = process.env.PAI_PYTHON ?? "python3";
-const websockets = execFileSync(python, ["-I", "-c", "import os, websockets; print(os.path.dirname(websockets.__file__))"], { encoding: "utf8" }).trim();
+const websockets = join(here, "..", "python", "vendor", "websockets");
 
 const files = {};
 for (const root of [pai, websockets]) {
