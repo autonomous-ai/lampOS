@@ -370,7 +370,8 @@ pai sim air stuffy
 pai sim air fresh
 ```
 
-Read `room/presence`, `air/state` and `ears/level` at any time. Start listening to
+Read `room/presence`, `air/state` and `ears/level` at any time. `people 1` also puts the
+person's face a little to one side on `humans/faces/tracked`, and `people 0` clears it. Start listening to
 `controls/touch`, `controls/pet` or `ears/sudden` before the pet or clap. These events
 happen once. Mirror keeps the last touch and sudden sound on screen.
 

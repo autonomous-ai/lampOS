@@ -24,6 +24,13 @@ with readings sense, other parts do, and described programs in between think.
 Pictures and sound stay off the map. **Every program** below it lists all of
 them, with a search.
 
+**Lessons** are short programs from the robot's profile (`lessons`): a goal,
+an optional **Watch it** that asks the robot directly, the program in Python
+and JavaScript, an optional room change to press (in the simulator) or do (on
+a robot), and a check on a topic. The check ticks the lesson off when the
+robot does it, but not from Mirror's own Watch it or a kept message replayed
+as the lesson opens. Done lessons are kept in this browser.
+
 Learn teaches three words, with the technical name in small print: **Listen**
 (a topic), **Ask** (a service) and **Do** (an action).
 It groups the bridge declarations by name prefix. The bridge

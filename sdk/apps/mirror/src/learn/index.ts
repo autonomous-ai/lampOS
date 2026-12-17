@@ -4,6 +4,7 @@ import type { Link, Service } from '../link.ts';
 import { openPanel } from '../panels.ts';
 import { actions, catalog, connections, demo, descriptions, program, reading, simulations, type Part } from './catalog.ts';
 import { picking } from './model.ts';
+import { lessonCard, lessonList, type Lesson } from './lessons.ts';
 import { liveMap } from './map.ts';
 import { button, el, example, list, tour, word } from './ui.ts';
 
@@ -20,6 +21,8 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
   let graph = catalog({ topics: [], services, actions: [] }, profile);
   let selected: Part | string | undefined;
   let map = false;
+  let lessons = false;
+  let lesson: Lesson | undefined;
   let query = '';
   const stops: (() => void)[] = [];
   const lines = new Map<string, HTMLElement>();
@@ -27,11 +30,20 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
 
   function show(network: boolean, item?: Part | string) {
     if (!network) query = '';
+    lessons = false;
     map = network;
     selected = item;
     draw();
     box.scrollTop = 0;
     pane.scrollIntoView({ block: 'nearest' });
+  }
+
+  function tourButton() {
+    const tour = button('?', () => window.dispatchEvent(new Event('mirror:tour')));
+    tour.setAttribute('aria-label', 'Tour');
+    tour.title = 'Take the tour';
+    tour.className = 'learn-tour-button';
+    return tour;
   }
 
   function draw() {
@@ -42,10 +54,25 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     highlight(visible && !map ? graph.parts : [], part);
     if (!visible) return;
     const row = el('div', '', 'learn-row learn-nav');
+    const taught = profile.lessons ?? [];
+    const learn = (item?: Lesson) => { lessons = true; map = false; selected = undefined; lesson = item; draw(); box.scrollTop = 0; };
     row.append(button('Parts', () => show(false)), button('How it works', () => show(true)),
-      button('Tour', () => window.dispatchEvent(new Event('mirror:tour'))));
-    row.children[Number(map)].setAttribute('aria-pressed', 'true');
+      ...(taught.length ? [button('Lessons', () => learn())] : []),
+      tourButton());
+    row.children[lessons ? 2 : Number(map)].setAttribute('aria-pressed', 'true');
     box.replaceChildren(row);
+    if (lessons) {
+      highlight([], undefined);
+      if (lesson) {
+        const at = taught.indexOf(lesson);
+        box.append(button('← All lessons', () => learn()));
+        const simulated = link.info?.name === 'simulated lamp-bridge' && services.includes('sim/sense');
+        stops.push(lessonCard(box, link, lesson, simulated, at + 1 < taught.length ? () => learn(taught[at + 1]) : undefined));
+      } else {
+        lessonList(box, taught, learn);
+      }
+      return;
+    }
     if (!graph.programs.size) {
       box.append(el('p', 'Waiting for the robot…'));
       return;

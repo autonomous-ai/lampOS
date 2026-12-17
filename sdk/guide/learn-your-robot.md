@@ -63,6 +63,15 @@ Programs talk three ways:
 Click a program to see what it Listens to, Asks and Does. **Every program**
 below the map lists them all, with a search such as `body/mood`.
 
+## Lessons
+
+**Lessons** holds four small programs, a few lines each: make it nod, react
+to a clap, follow a face and light a mood. Each lesson shows what the robot
+will do, gives the program in Python and JavaScript with a Copy button, and
+ticks itself off when your own program makes the robot do it. In the
+simulator, a button such as **Clap** or **Someone arrives** makes the room
+change your program waits for.
+
 ## Panes
 
 Panes fold with their title and move by dragging it. To turn a pane off or

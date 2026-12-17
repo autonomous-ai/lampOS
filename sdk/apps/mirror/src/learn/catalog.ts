@@ -1,5 +1,6 @@
 import type { Device } from '../devices.ts';
 import profiles from './descriptions.json' with { type: 'json' };
+import type { Lesson } from './lessons.ts';
 
 export type Part = {
   title: string; about: string; programs: string[]; node: string;
@@ -13,6 +14,7 @@ export type Profile = {
   fields: Record<string, Fields>;
   parts: Part[]; calls: Record<string, Example>; readers: Record<string, string>;
   topics: Record<string, string>; watch: Record<string, string>;
+  lessons?: Lesson[];
   map?: { senses: Record<string, string>; thinks: Record<string, string>; does: Record<string, string> };
 };
 export function descriptions(id: string): Profile {

@@ -1,0 +1,75 @@
+import { test, expect } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+// Each lesson as a learner does it: open it, copy its program, run that program on pai sim, press the room change
+// it asks for, and see Learn tick the lesson off. Python first, then the same lessons in JavaScript.
+const LESSONS = ['Make it nod', 'React to a clap', 'Follow a face', 'Light a mood'];
+
+test('every lesson ticks itself off when its own program runs on the simulator', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      async getUserMedia() { throw new DOMException('Test card only', 'NotAllowedError'); },
+    } });
+    try { localStorage.setItem('mirror.tour.1', 'seen'); } catch { /* the tour shows instead */ }
+  });
+  const home = info.outputPath('home');
+  const python = resolve('../../python/src');
+  const sim = spawn('.venv/bin/python', ['-m', 'pai', 'sim', '--json', '--port', '0', '--mirror', 'dist'], {
+    env: { ...process.env, PYTHONPATH: python, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  // A folder where `import "@autonomous-ai/physical-ai"` finds this checkout's JavaScript kit.
+  const project = info.outputPath('node');
+  mkdirSync(resolve(project, 'node_modules/@autonomous-ai'), { recursive: true });
+  writeFileSync(resolve(project, 'package.json'), '{"type": "module"}\n');
+  symlinkSync(resolve('../../js'), resolve(project, 'node_modules/@autonomous-ai/physical-ai'), 'dir');
+  const programs: ChildProcess[] = [];
+  try {
+    const first = await createInterface({ input: sim.stdout })[Symbol.asyncIterator]().next();
+    if (first.done) throw new Error('pai sim did not start');
+    const robot = JSON.parse(first.value).robot as string;
+    await page.goto(`http://${robot}/?quality=low`);
+    const box = page.locator('#learn-body');
+    await box.getByRole('button', { name: 'Lessons' }).click();
+    await expect(box).toContainText('0 of 4 done');
+    for (const language of ['Python', 'JavaScript'] as const) {
+      for (const [i, title] of LESSONS.entries()) {
+        if (i === 0) {
+          await box.getByRole('button', { name: 'Lessons' }).click();
+          await box.getByRole('button', { name: new RegExp(title) }).click();
+        } else {
+          await box.getByRole('button', { name: 'Next lesson →' }).click();
+        }
+        await expect(box.locator('h3')).toHaveText(title);
+        await box.getByRole('button', { name: language, exact: true }).click();
+        const source = await box.locator('pre').innerText();
+        const file = resolve(project, `lesson-${i}.${language === 'Python' ? 'py' : 'mjs'}`);
+        writeFileSync(file, source + '\n');
+        const program = spawn(language === 'Python' ? resolve('.venv/bin/python') : 'node', [file], {
+          cwd: project, env: { ...process.env, PYTHONPATH: python, ROBOT: robot }, stdio: ['ignore', 'pipe', 'inherit'],
+        });
+        programs.push(program);
+        const trigger = box.getByText('With your program running, press:');
+        if (await trigger.count()) {
+          // The program says when it listens; then the learner makes the room change.
+          await createInterface({ input: program.stdout! })[Symbol.asyncIterator]().next();
+          await box.locator('.learn-row').last().getByRole('button').click();
+        }
+        await expect(box.locator('.learn-check')).toContainText('Lesson done', { timeout: 20_000 });
+        program.kill();
+        if (i === LESSONS.length - 1) {
+          await box.getByRole('button', { name: '← All lessons' }).click();
+          await expect(box).toContainText('4 of 4 done');
+          if (language === 'Python') await page.reload();
+        }
+      }
+    }
+  } finally {
+    for (const program of programs) program.kill();
+    sim.kill('SIGINT');
+  }
+});
