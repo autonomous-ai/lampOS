@@ -126,6 +126,14 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
     """
     global _default
     if host is None:
+        from . import app_mode
+
+        if app_mode.in_app():  # a Store app on the lamp: its app socket, never the bridge (#11396, DRAFT)
+            app = app_mode.AppLamp(timeout=timeout)
+            with client._this_process().default_lock:
+                if _default is None or _default.closed:
+                    _default = app  # type: ignore[assignment]
+            return app  # type: ignore[return-value]
         from .robots import default
 
         try:
