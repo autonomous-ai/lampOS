@@ -1269,7 +1269,7 @@ impl HandsWanted {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/hands/wanted";
     /// The one unit the eyes take it from: pai-control's service, run as
-    /// `lampos` (`deploy/product/pai-control.service`), as the kernel names
+    /// `pai` (`deploy/product/pai-control.service`), as the kernel names
     /// each message's sender (`pai_bus::Bus::subscribe_from`; bus.md,
     /// "Writers checked"). Any other process in the bus's group, which could
     /// otherwise make the eyes look for hands with nobody near, is refused.

@@ -340,7 +340,7 @@ fn a_hand_is_wanted_only_when_lamp_control_says_so() {
             .map(|wanted| wanted.refused());
         assert_eq!(refused, Some(1), "{unit} as {uid}");
     }
-    // pai-control's service as lampos, where that user exists: taken.
+    // pai-control's service as pai, where that user exists: taken.
     if let Some(uid) = pai_bus::caller::uid_named("pai") {
         let (mut look, mut control) = wanted_from("pai-control.service", uid, &folder.join("c"));
         control
