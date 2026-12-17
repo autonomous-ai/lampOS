@@ -4,7 +4,7 @@
 // Metres, the sideboard's top at y = 0, the robot at (-0.42, 0, -0.1).
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, copy, fit, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, copy, fit, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.86;
 const WALL = -0.46;
@@ -220,6 +220,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const glints = new T.InstancedMesh(new T.PlaneGeometry(0.06, 0.06), new T.MeshBasicMaterial({ color: new T.Color('#ffffff').multiplyScalar(ctx.hdr ? 2.5 : 1), map: speck, transparent: true, opacity: 0.85, depthWrite: false }), 60);
   root.add(glints);
   const spots = Array.from({ length: 60 }, (_, i) => ({ a: i * 2.39996, y: 0.08 + 0.9 * ((i * 0.618) % 1), s: 0.6 + (i % 5) * 0.15 }));
+
+  // Join the still meshes that share a material: far fewer draws per frame (and per shadow pass), for slower GPUs.
+  merge(root, [ball]);
 
   return {
     root,

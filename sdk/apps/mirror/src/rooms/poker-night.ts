@@ -4,7 +4,7 @@
 // Metres, the felt at y = 0, the robot at (-0.42, 0, -0.1).
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, copy, footprint, pack, part, place, release, surface } from './kit.ts';
+import { box, copy, footprint, merge, pack, part, place, release, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const CX = -0.42, CZ = -0.1;          // the table's centre is where the robot stands
@@ -189,7 +189,15 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     chip.castShadow = chip.receiveShadow = true;
     chips.add(chip);
   }
-  root.add(chips);
+  // Each colour's chips draw as one instanced mesh (three draws: edge, top, bottom) instead of three draws a chip.
+  for (const mats of chipMats) {
+    const mine = chips.children.filter(c => (c as T.Mesh).material === mats);
+    const all = new T.InstancedMesh(chipGeo, mats, mine.length);
+    mine.forEach((chip, i) => { chip.updateMatrix(); all.setMatrixAt(i, chip.matrix); });
+    all.castShadow = all.receiveShadow = true;
+    all.computeBoundingSphere();
+    root.add(all);
+  }
 
   // Cards: three on the board in front of the pot, two face down before each player, the deck by the robot.
   const card = new T.PlaneGeometry(0.063, 0.088);
@@ -272,6 +280,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const fill = new T.PointLight('#ffb36b', ctx.hdr ? 0.6 : 0.35, 3, 2);
   fill.position.set(CX, 0.5, CZ + 0.9);
   root.add(fill);
+
+  // Join the still meshes that share a material: far fewer draws per frame (and per shadow pass), for slower GPUs.
+  merge(root, [lamp]);
 
   return {
     root,
