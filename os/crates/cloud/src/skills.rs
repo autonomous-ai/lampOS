@@ -308,7 +308,7 @@ pub struct Use {
 }
 
 /// What a skill may use, by machine name, in the order the page shows it.
-pub const USES: [Use; 24] = [
+pub const USES: [Use; 25] = [
     use_of("speak", "speaks, or plays a short sound", false),
     use_of("light", "changes the light", false),
     use_of("body", "moves the lamp", false),

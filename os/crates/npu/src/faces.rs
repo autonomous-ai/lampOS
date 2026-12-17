@@ -631,6 +631,7 @@ pub const PALM: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 2,
+    aside: false,
 };
 
 /// The hand landmarks': a hand's 224 square crop, interleaved. Two a
@@ -652,6 +653,7 @@ pub const HAND: Spec = Spec {
     answer: Answered::Tensors,
     first: true,
     per_window: 2,
+    aside: false,
 };
 
 /// How far past 0 and 255 an aligned face's value may be and still be
