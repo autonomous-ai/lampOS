@@ -46,10 +46,21 @@ def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
     assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
     assert err.index("pai sim") < err.index("pai hello lamp-1a2b.local")  # no robot of your own comes first
-    assert "export ROBOT" not in out + err  # start.sh pastes that line: never for an unnamed lamp
+    assert "export ROBOT" not in out + err
     assert nods(bridge) == []
     code, out, _ = run_cli(capsys, "hello", "--json")
     assert code == 2 and json.loads(out)["exit"] == 2 and nods(bridge) == []
+
+
+def test_installer_discovery_does_not_select_or_move_a_robot(capsys, monkeypatch, body):
+    bridge, _, at = body
+    monkeypatch.setenv("ROBOT", at)
+    monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at)])
+    monkeypatch.setattr(cli.robots, "save", lambda *_: pytest.fail("discovery saved a choice"))
+    code, out, err = run_cli(capsys, "robots", "--json")
+    assert code == 0 and not err
+    assert [robot["name"] for robot in json.loads(out)] == ["lamp-1a2b.local"]
+    assert nods(bridge) == []
 
 
 def test_a_lamp_named_nods_once(capsys, monkeypatch, body):

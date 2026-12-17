@@ -1,50 +1,37 @@
-# Timing `start.sh` to a nod on a real lamp
+# Timing the PhysicalAI CLI installer
 
-The setup goal (#9674): one command on a clean computer, and the lamp moves in 120 s or less, with
-no account step on the computer and no Docker in the developer's way. [`start-test.sh`](../start-test.sh)
-checks this in CI against the simulated lamp; this is the same on a real one. (The phone app's
-sign-in belongs to the lamp's own setup, before this.)
+Measure from pressing Enter on the [install command](../../README.md#set-up-your-robot)
+to the last line, `pai mirror`. The installer lists nearby robots. It never selects
+one, starts the simulator or asks the robot to move. Repeat in the same home
+directory to measure a warm install. [The Ubuntu check](../start-test.sh)
+allows 120 seconds for each run.
 
-## What is timed
+## 17 December 2026 · macOS with the released 0.1.113rc4 CLI
 
-From pressing Enter on the one command to, in its output:
+| Run | Install reported done | Last line |
+|---|---:|---:|
+| Clean home | 9.433 s | 22.829 s |
+| Same home, second run | 0.308 s | 1.524 s |
 
-| point | line | meaning |
-|---|---|---|
-| found | `found lamp-1a2b.local` | the kit is installed and has reached the lamp; the nod is asked next |
-| nodded | `it nodded.` | the lamp says the nod has played |
+These are single runs with no robots detected. The timer used a monotonic clock
+from launching `curl | sh` to reading each output line. The script was served
+over loopback from the working tree, so the public redirect and its network
+latency are excluded. The first home had no uv, installed kit or cached packages.
+Both runs used the system PATH and included the PATH hint.
 
-The first move is between the two, so `nodded` is its upper bound.
+The Ubuntu 24.04 container check took 6.557 s and 1.685 s with a locally built
+0.1.113rc5 wheel. Those figures time the script from local stdin through exit,
+excluding the wheel build and download of the installer.
 
-## Steps
+## Historical measurements on real lamps
 
-1. One lamp that has completed setup, on the computer's network. The bridge starts
-   automatically. **Check that the lamp is awake first:**
-   `ROBOT=lamp-1a2b.local pai echo voice/mute --once` must not say `reason: sleep`. A lamp put to
-   sleep is woken by a tap on its head, or by unmuting it in its app. Nothing published from the
-   kit wakes it: the voice takes a tap only from the lamp's own controls, and its body takes
-   `voice/mute` only from the voice.
-2. A clean computer: here, a throwaway Ubuntu 24.04 container on the host's network. Docker only
-   makes the machine clean; a developer does not need it. What a desktop already has is put in
-   first and not timed: `curl`, `ip` and `.local` name lookup.
+Earlier installers accepted a lamp name and requested a nod. The results below
+measure that earlier behavior. They include motion and use a different endpoint.
 
-```sh
-docker run --rm -it --network host -v /run/avahi-daemon/socket:/run/avahi-daemon/socket ubuntu:24.04 bash
-# inside: not timed
-apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates iproute2 libnss-mdns
-export HOME=/tmp/new && mkdir -p $HOME    # no uv, no Python, nothing of the kit's
-# timed, each output line stamped with the seconds since Enter
-began=$(date +%s.%N)
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/start.sh | sh -s -- lamp-1a2b 2>&1 |
-    while IFS= read -r line; do echo "$(echo "$(date +%s.%N) $began" | awk '{printf "%.1f", $1-$2}') s | $line"; done
-```
-
-3. Run the timed command a second time in the same container: the repeat case.
-
-Name the lamp (`-- lamp-1a2b`). With no name, `pai hello` moves nothing (kit 0.1.89 and older nodded a lamp
-when it was the only one with an open bridge), which is by design.
-
-## Results
+The old test used a clean Ubuntu 24.04 container with host networking, curl,
+iproute2 and libnss-mdns. The tester verified the lamp was awake, passed its
+label to the installer and timestamped the output from launch to `found` and
+`it nodded.` The second run reused the same container.
 
 ### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
 
