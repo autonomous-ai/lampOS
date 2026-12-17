@@ -133,6 +133,7 @@ link.onState = (state) => {
     synth?.cancel();
   }
   showState(state);
+  replay.restart();
   syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
@@ -263,8 +264,7 @@ window.setInterval(() => {
   camera.src = newestPicture;
   newestPicture = '';
 }, 200);
-// The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
-// bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
+// Replay and the pane share one subscription, both gated by the camera control.
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
 const setCamera = (open: boolean) => {
@@ -553,6 +553,8 @@ function setPanels(open: boolean) {
   $('#panel-menu').hidePopover();
   $('#menu').focus({ preventScroll: true });
 }
+const replay = makeReplay(link, devices, camera, syncPanels);
+if (lamp) lamp.office.afterDraw = replay.frame;
 mountDevices(key => {
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
@@ -644,6 +646,7 @@ function applyFilter() {
 }
 
 function syncTopics() {
+  replay.channels();
   const now = new Map<string, Channel>();
   for (const channel of link.channels.values()) if (!now.has(channel.topic)) now.set(channel.topic, channel);
   for (const [topic, channel] of now) {

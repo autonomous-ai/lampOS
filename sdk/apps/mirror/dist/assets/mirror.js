@@ -4841,9 +4841,9 @@ void main() {
         varying vec2 at;
         void main() {
           float r = length(at) / across;
-          float round = (atan(at.x, at.y) / 6.28318530718 + 1.0) * ${It}.0;
-          int a = int(mod(floor(round), ${It}.0));
-          int b = int(mod(floor(round) + 1.0, ${It}.0));
+          float round = (atan(at.x, at.y) / 6.28318530718 + 1.0) * ${Xt}.0;
+          int a = int(mod(floor(round), ${Xt}.0));
+          int b = int(mod(floor(round) + 1.0, ${Xt}.0));
           float u = fract(round);
           vec3 colour = mix(leds[a], leds[b], u * u * (3.0 - 2.0 * u));
           // (each light a little brighter over itself than between two; a bright band where the ring is, a wash over the rest)
