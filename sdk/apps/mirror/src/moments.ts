@@ -430,6 +430,7 @@ export function mountMoments(link: Link) {
   }
 
   function silence() {
+    speech++;
     if (speaking) window.speechSynthesis.cancel();
     speaking = undefined;
     for (const node of voices) node.stop();
@@ -445,12 +446,17 @@ export function mountMoments(link: Link) {
   // robot's microphones hear. Browser speech, which a page cannot record, is the fallback.
   async function speak(line: Say, who: string, index: number, speed: number) {
     if (!devices.speaker) return;
-    if (await speakFromSimulator(line, who, index)) return;
-    if (!devices.speaker || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    // silence() moves the generation on: a reply that comes after it (a stopped, paused or replaced
+    // run, or the speaker muted) speaks on neither path.
+    const generation = speech;
+    if (await speakFromSimulator(line, who, index, generation)) return;
+    if (generation !== speech || !devices.speaker || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const voice = new SpeechSynthesisUtterance(line.text);
     const chosenVoice = voiceFor(index, window.speechSynthesis.getVoices(), line.locale ?? navigator.language);
     voice.lang = line.locale ?? chosenVoice?.lang ?? navigator.language;
-    if (chosenVoice) voice.voice = chosenVoice;
+    try {
+      if (chosenVoice) voice.voice = chosenVoice;
+    } catch { /* not a voice this browser made: its default speaks */ }
     voice.rate = Math.min(2, speed);
     voice.onstart = () => mouth(who, line.text, (line.takes ?? 1) / voice.rate);
     voice.onend = voice.onerror = () => {
@@ -463,6 +469,7 @@ export function mountMoments(link: Link) {
   }
 
   let audio: AudioContext | undefined;
+  let speech = 0;
   const voices = new Set<AudioBufferSourceNode>();
   // A page may play sound only after a gesture. Any first click or key unlocks it, so a run started
   // from a terminal, or a reload mid-run, still speaks; only when the simulator renders voices.
@@ -479,7 +486,7 @@ export function mountMoments(link: Link) {
   }
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
-  async function speakFromSimulator(line: Say, who: string, index: number) {
+  async function speakFromSimulator(line: Say, who: string, index: number, generation: number) {
     if (![...link.services.values()].some(service => service.name === 'sim/speech')) return false;
     const name = simVoiceName(index, window.speechSynthesis?.getVoices() ?? [], line.locale ?? navigator.language);
     if (!name) return false;
@@ -489,7 +496,7 @@ export function mountMoments(link: Link) {
         { pcm?: string; rate?: number; voice?: string } | undefined;
       // An older simulator ignores the voice and answers in the robot's: only an echo of ours counts.
       if (typeof reply?.pcm !== 'string' || typeof reply.rate !== 'number' || reply.voice !== name) return false;
-      if (!devices.speaker || stage?.run !== run || !stage?.playing || stage.paused) return true;
+      if (generation !== speech || !devices.speaker || stage?.run !== run || !stage?.playing || stage.paused) return true;
       const samples = pcmSamples(reply.pcm);
       audio ??= new AudioContext();
       const buffer = audio.createBuffer(1, samples.length, reply.rate);

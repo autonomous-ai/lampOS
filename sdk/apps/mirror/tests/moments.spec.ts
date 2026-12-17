@@ -10,6 +10,8 @@ type Fake = {
   claim: boolean;
   listening: Record<string, number>;
   speech: unknown[];
+  holdSpeech?: boolean;
+  answerSpeech?: (reply: unknown) => void;
   mouths: unknown[];
   spoken: string[];
   subscriptions: () => number;
@@ -49,6 +51,8 @@ async function fake(page: Page) {
       // The simulator renders a person's line in the voice asked for, and says which.
       if (service === 'sim/speech') {
         window.fake.speech.push(request);
+        // A test can hold the reply and answer later, as a slow or older simulator would.
+        if (window.fake.holdSpeech) return new Promise(resolve => { window.fake.answerSpeech = resolve; });
         return { pcm: btoa('\0\0'.repeat(2400)), rate: 24000, voice: (request as { voice?: string }).voice };
       }
       calls.push([service, request]);
@@ -253,4 +257,43 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await page.evaluate(() => window.fake.remove());
   await expect(player).toBeHidden();
   expect(await page.evaluate(() => window.fake.subscriptions())).toBe(0);
+});
+
+test('a late speech reply never speaks after its run stopped, and an unechoed one falls back while it plays', async ({ page }) => {
+  await fake(page);
+  const player = page.locator('#moments');
+  const card = player.locator('.card');
+  await player.getByRole('button', { name: /Moments/ }).click();
+  await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
+  await card.getByRole('button', { name: 'Watch the example' }).click();
+  const say = { step: 7, elapsed_s: 33.5, caption: 'You says: Yes!' };
+  // An older simulator answers without the voice echo while the run still plays: browser speech speaks it.
+  await page.evaluate(([g, say]) => {
+    window.fake.holdSpeech = true;
+    window.fake.stage({ moment: 'build-light', run: 1, playing: true, duration_s: 45, goals: g });
+    window.fake.release({ run: 1 });
+    window.fake.stage({ ...say, people: [{ id: 'you', name: 'You', speaking: true, request: 1 }] });
+  }, [pending, say] as const);
+  await expect.poll(() => page.evaluate(() => !!window.fake.answerSpeech)).toBe(true);
+  await page.evaluate(() => window.fake.answerSpeech!({ pcm: 'AAAA', rate: 24000 }));
+  await expect.poll(() => page.evaluate(() => window.fake.spoken)).toEqual(['Yes!']);
+  // The next line's reply comes only after the run has ended: neither the simulator's audio nor browser speech plays.
+  await page.evaluate(() => {
+    window.fake.answerSpeech = undefined;
+    window.fake.stage({ step: 8, elapsed_s: 36, people: [{ id: 'you', name: 'You', speaking: true, request: 2 }] });
+  });
+  await expect.poll(() => page.evaluate(() => !!window.fake.answerSpeech)).toBe(true);
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, people: [] }));
+  await page.evaluate(() => window.fake.answerSpeech!({ pcm: 'AAAA', rate: 24000 }));
+  // Replaced by a new run: the same.
+  await page.evaluate(([g]) => {
+    window.fake.answerSpeech = undefined;
+    window.fake.stage({ run: 2, playing: true, elapsed_s: 33.5, step: 9, goals: g, people: [{ id: 'you', name: 'You', speaking: true, request: 3 }] });
+  }, [pending] as const);
+  await expect.poll(() => page.evaluate(() => !!window.fake.answerSpeech)).toBe(true);
+  await page.evaluate(() => window.fake.stage({ run: 3, playing: true, elapsed_s: 0, step: 0, people: [] }));
+  await page.evaluate(() => window.fake.answerSpeech!({ pcm: 'AAAA', rate: 24000, voice: 'Daniel' }));
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.fake.spoken)).toEqual(['Yes!']);
+  expect(await page.evaluate(() => window.fake.mouths.filter(m => (m as { text: unknown }).text))).toEqual([]);
 });
