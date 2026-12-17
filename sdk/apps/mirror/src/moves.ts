@@ -68,7 +68,8 @@ function props() {
   handle.position.y = -.045;
   suitcase.add(body, handle);
   const pen = new T.Mesh(new T.CylinderGeometry(.004, .003, .14, 8), new T.MeshStandardMaterial({ color: '#1d2a44', roughness: .4 }));
-  const spoon = new T.Mesh(new T.CylinderGeometry(.006, .004, .3, 8), new T.MeshStandardMaterial({ color: '#9c7148', roughness: .7 }));
+  // Held near one end: the handle's grip at the origin, the rest along +Y (the bowl end in the pot).
+  const spoon = new T.Mesh(new T.CylinderGeometry(.006, .004, .3, 8).translate(0, .12, 0), new T.MeshStandardMaterial({ color: '#9c7148', roughness: .7 }));
   // An open book, lying on the table in front of a seated reader (the table at the rooms' 0.73 m).
   const page = new T.MeshStandardMaterial({ color: '#f3eee2', roughness: .8, side: T.DoubleSide });
   const cover = new T.MeshStandardMaterial({ color: '#3f5f73', roughness: .6 });
@@ -248,8 +249,8 @@ export class Moves {
       case 'cook': {
         // At the counter: the left hand steadies the pot's handle, the right stirs in slow circles; a look into the pot.
         const stir = new T.Vector3().addScaledVector(right, .3 * cos(t * 3.6)).addScaledVector(forward, .3 * sin(t * 3.6));
-        arms(s => forward.clone().multiplyScalar(.55).addScaledVector(up, -.85).addScaledVector(right, -s * .15),
-          s => forward.clone().addScaledVector(up, -.25).addScaledVector(right, s * .35).add(s < 0 ? stir : new T.Vector3()));
+        arms(s => forward.clone().multiplyScalar(.7).addScaledVector(up, -.7).addScaledVector(right, -s * .12),
+          s => forward.clone().addScaledVector(up, .05).addScaledVector(right, s * .3).add(s < 0 ? stir : new T.Vector3()));
         bone('spine_01').rotateX(.12);
         bone('head').rotateX(.3);
         break;
@@ -273,20 +274,29 @@ export class Moves {
   // Props sit in the palm, oriented by the hand's own direction so they follow any rig.
   private hold() {
     const bone = this.bone;
-    const place = (prop: T.Object3D, side: 'l' | 'r', offset: number, roll = 0) => {
+    const at = (name: string) => bone(name).getWorldPosition(new T.Vector3());
+    // Place a prop in a hand with its own +Y along `axis` and its face (+Z) toward `facing`, both in world space.
+    const grip = (prop: T.Object3D, side: 'l' | 'r', offset: number, axis: T.Vector3, facing: T.Vector3) => {
       if (!prop.visible) return;
-      const hand = bone('hand_' + side), tip = bone('middle_01_' + side);
-      const along = tip.getWorldPosition(new T.Vector3()).sub(hand.getWorldPosition(new T.Vector3()));
-      const world = hand.getWorldPosition(new T.Vector3()).addScaledVector(along, offset);
+      const hand = bone('hand_' + side);
+      const world = at('hand_' + side).lerp(at('middle_01_' + side), offset);
       prop.position.copy(hand.worldToLocal(world));
-      const palm = new T.Vector3(0, 1, 0);
-      q1.setFromUnitVectors(palm, along.normalize());
+      const y = axis.clone().normalize();
+      const x = new T.Vector3().crossVectors(y, facing).normalize();
+      const z = new T.Vector3().crossVectors(x, y);
+      q1.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
       prop.quaternion.copy(hand.getWorldQuaternion(q2).invert().multiply(q1));
-      prop.rotateY(roll);
     };
-    place(this.props.cards, 'l', 1.1, PI / 2);
-    place(this.props.pen, 'r', 1.2);
-    place(this.props.spoon, 'r', 1.0);
+    const across = (side: 'l' | 'r') => at('index_01_' + side).sub(at('pinky_01_' + side)).normalize();
+    const up = new T.Vector3(0, 1, 0);
+    // The fan of cards stands up in the left palm, its faces toward the holder's eyes: the table sees the backs.
+    if (this.props.cards.visible) {
+      const toEyes = at('head').sub(at('hand_l')).normalize();
+      grip(this.props.cards, 'l', .9, up.clone().addScaledVector(toEyes, -.3), toEyes);
+    }
+    // A pen and a spoon lie across the palm, out past the thumb: the pen tilted up to write, the spoon down into the pot.
+    if (this.props.pen.visible) grip(this.props.pen, 'r', .75, across('r').addScaledVector(up, .6), up.clone().negate());
+    if (this.props.spoon.visible) grip(this.props.spoon, 'r', .7, across('r').multiplyScalar(-.4).addScaledVector(up, -1), across('r'));
     // A glass and a bag stand upright whatever the hand does.
     for (const [prop, side, offset] of [[this.props.glass, 'l', 1.1], [this.props.suitcase, 'r', .9]] as const) {
       if (!prop.visible) continue;

@@ -213,7 +213,8 @@ try {
     const office = lamp.office;
     // Seated moves at the desk, over the shoulder; standing scene moves on the open floor beside it, whole body in
     // the wide shot, as a scenario room would place them with addPerson.
-    const placed = seated || ['stand', 'walk'].includes(action) ? office.placePerson(action)
+    // &floor previews any move on the open floor, facing the camera (a seated one as on an invisible chair).
+    const placed = !asked.has('floor') && (seated || ['stand', 'walk'].includes(action)) ? office.placePerson(action)
       : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
         : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never })
         .then(person => {
@@ -223,7 +224,7 @@ try {
           if (line) { person.say(line); window.setInterval(() => person.say(line), Math.max(3000, line.length * 90)); }
         });
     void placed.catch(error => console.warn('Could not load the person', error));
-    lamp.stage.shot(seated ? 'two' : 'wide');
+    lamp.stage.shot(seated && !asked.has('floor') ? 'two' : 'wide');
   }
   lamp.office.headBone = profile.head;
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
