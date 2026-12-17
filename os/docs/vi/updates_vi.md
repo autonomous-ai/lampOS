@@ -116,6 +116,16 @@ GitHub cố định phải khớp số thứ tự đã xác nhận và có quy�
 ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
 vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
 
+Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
+(`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
+Stopping, Graph, Settings hay Switch) dừng hẳn việc chuyển đổi tự động.
+Lần hoàn tác trước rào chắn (Programs hoặc Parking) chưa làm thay đổi gì:
+chưa dừng dịch vụ nào, chưa đổi tên kho nào. Nguyên nhân thường chỉ thoáng
+qua: không có lúc yên tĩnh trong thời gian chờ, lỗi khi lấy quyền, hoặc một
+tác tử được bật khi đang chuẩn bị chương trình. Việc chuyển đổi tự động thử
+lại sau 6 giờ tính từ thời điểm của biên nhận đó (`switch::retry_allowed`).
+Nếu đồng hồ chậm hơn thời điểm biên nhận, đèn tiếp tục chờ.
+
 Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
 bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
 Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.
@@ -779,11 +789,16 @@ sẽ chặn khởi động.
 Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. Tác vụ xác
 nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
 Trong trường hợp đặc biệt này, tác vụ khởi động cả giọng nói, biểu cảm và
-thân máy cũ dù trước đó đang dừng. Trên đèn thật, Body phải chạy sau khi
-chuyển đổi. Chỉ khi `systemd-detect-virt --vm` xác nhận máy ảo, không có
+thân máy cũ dù trước đó đang dừng. Trên đèn thật, Body phải có trong kế
+hoạch khởi động của lần chuyển đổi. Lần chuyển đổi chỉ chờ Body chạy khi
+trạng thái đã lưu cho thấy Body đang chạy, hoặc không thấy Health chạy.
+Đèn có Body đã dừng từ trước, ví dụ do rút bộ điều khiển, được xếp hàng
+khởi động Body mà không chờ. Lần chuyển đổi không thể làm Body chạy khi sản
+phẩm cũ cũng không làm được, và chờ Body chỉ khiến lần chuyển đổi bị hoàn
+tác. Chỉ khi `systemd-detect-virt --vm` xác nhận máy ảo, không có
 `/dev/ttyACM0` và trạng thái đã lưu cho thấy Health đang chạy còn Body
-không chạy, việc chuyển đổi mới được qua mà không cần Body. Nếu không xác
-nhận được máy ảo, yêu cầu đó vẫn giữ. Khi quay lại, đèn được trả về như
+không chạy, Body mới được bỏ khỏi kế hoạch. Nếu không xác nhận được máy ảo,
+Body vẫn ở trong kế hoạch. Khi quay lại, đèn được trả về như
 cũ: tác vụ chỉ chờ Body nếu trạng thái đã lưu cho thấy Body đang chạy, còn
 không thì xếp hàng khởi động Body mà không chờ. Nhờ vậy, đèn có Body đã
 dừng từ trước khi chuyển đổi, ví dụ do rút bộ điều khiển, vẫn quay lại xong
