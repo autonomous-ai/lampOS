@@ -28,6 +28,7 @@ test('people come, move, sit on the nearest chair and leave with the stage', asy
       return {
         play: (a: string) => log.push('play ' + a),
         setSpot: (p: { x: number; y: number; z: number }) => { log.push(`spot ${p.x},${p.z}`); heights.push(p.y); },
+        walkSpeed: (v: number) => log.push(`speed ${v.toFixed(2)}`),
         lookAt: () => {},
         dispose: () => log.push('dispose'),
       };
@@ -41,6 +42,7 @@ test('people come, move, sit on the nearest chair and leave with the stage', asy
   assert.deepEqual([chair.position.x, chair.position.z], [0.5, 0.82]);
   stage.show([{ ...you, at: [1, 1, 200], pose: 'stand', move: { from: [0.5, 0.82], to: [2, 1], t0: 0, takes: 3 } }]);
   assert.ok(log.includes('play stroll'));
+  assert.ok(log.includes('speed 0.50'), 'strides at the stage walk: 1.5 m in 3 s');
   stage.show([]);
   assert.equal(log.at(-1), 'dispose');
   // A kitchen with a bar stool and a lower floor: the seated person is lifted by the stool's extra height.
@@ -68,7 +70,7 @@ test('a group turns to whoever speaks nearby, and back when they stop', async ()
       model.updateMatrixWorld(true);
       const key = `${options.at.x}`;
       looks[key] = [];
-      return { model, play() {}, setSpot() {}, say() {}, dispose() {},
+      return { model, play() {}, setSpot() {}, say() {}, walkSpeed() {}, dispose() {},
         lookAt: (v: { x: number } | null) => looks[key].push(v ? `x${v.x}` : null) };
     },
   };

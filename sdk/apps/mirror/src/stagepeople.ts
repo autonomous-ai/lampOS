@@ -139,6 +139,9 @@ export class StagePeople {
   private apply(one: One, first = false) {
     const { person, data } = one;
     if (!person) return;
+    const m = data.move;
+    if (m && m.takes > 0 && m.from.length >= 2 && m.to.length >= 2)
+      person.walkSpeed(Math.hypot(m.to[0] - m.from[0], m.to[1] - m.from[1]) / m.takes);
     const action = actionOf(data, one.seated);
     if (action !== one.action) {
       person.play(action);

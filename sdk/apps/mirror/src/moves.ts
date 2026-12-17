@@ -128,6 +128,14 @@ export class Moves {
   /** Seconds a clip-driven walk-in takes, and its speed in metres a second. */
   walkSpeed() { return (this.clips.get('walk')?.userData.speed as number | undefined) ?? 1; }
 
+  /** Stride at `metresPerSecond` (a stage's walk between two spots): the walk clip speeds up or slows down to match,
+      so the feet don't slide. `pace` is the clip's own speed. */
+  stride(metresPerSecond: number, pace: number) {
+    this.strideScale = T.MathUtils.clamp(metresPerSecond / Math.max(pace, .1), .5, 1.8);
+    if (this.move === 'stroll' && this.playing) this.playing.timeScale = this.strideScale;
+  }
+  private strideScale = 1;
+
   play(move: SceneMove | undefined) {
     this.capture();
     this.move = move;
@@ -141,7 +149,7 @@ export class Moves {
       // Loops start somewhere of their own (a dance floor never moves in step); a toast starts at its beginning.
       if (next && move !== 'toast' && move !== 'luggage') next.time = this.phase % next.getClip().duration;
       // The toast: the glass goes up to the others and comes back, unhurried.
-      if (next) next.timeScale = move === 'toast' ? .55 : 1;
+      if (next) next.timeScale = move === 'toast' ? .55 : move === 'stroll' ? this.strideScale : 1;
       this.playing = next;
     }
     for (const [key, prop] of Object.entries(this.props))
