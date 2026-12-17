@@ -1,0 +1,10 @@
+{
+  "id": "open-office",
+  "label": "Open office",
+  "order": 2,
+  "sky": "#cdd9e2",
+  "wall": "#e6e8ea",
+  "sun": "#eaf2ff",
+  "sunlight": 2.2,
+  "exposure": 1
+}

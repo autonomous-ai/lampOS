@@ -10,7 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
-import { places } from './office.ts';
+import { scenePlayer } from './scenes.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
@@ -113,7 +113,8 @@ link.onState = (state) => {
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
-  showRoom(!drawer.hidden && state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
+  scenes.connect(!simSpeech.hidden);
+  syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -155,22 +156,7 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
-const picker = $('#places');
-const sceneButtons = places.map((place, i) => {
-  const button = make('button', '', place.label);
-  button.type = 'button';
-  button.title = place.place;
-  button.dataset.place = place.id;
-  button.setAttribute('aria-pressed', String(i === 0));
-  button.addEventListener('click', () => {
-    lamp?.office.select(place);
-    for (const item of sceneButtons) item.setAttribute('aria-pressed', String(item === button));
-  });
-  picker.append(button);
-  return button;
-});
-picker.hidden = !lamp;
-
+const scenes = scenePlayer(link, lamp, modelReady);
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -370,6 +356,7 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
+  if (kind === 'heard' && !simSpeech.hidden) $('#heard').textContent = speech.text;
   if (kind === 'said' && !simSpeech.hidden) {
     simWords.textContent = speech.text;
     simSpeech.scrollTop = 0;
@@ -394,9 +381,7 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   line.element.querySelector('span')!.textContent = speech.text;
   if (stick) captions.scrollTop = captions.scrollHeight;
 };
-link.subscribe('voice/heard', (message) => caption('heard', message));
-link.subscribe('voice/said', (message) => caption('said', message));
-link.subscribe('voice/state', (message) => {
+const watchVoice = () => link.subscribe('voice/state', (message) => {
   const state = String((message as { state?: unknown })?.state ?? '');
   voiceState.textContent = state ? `voice: ${state}` : 'voice';
   voiceState.dataset.state = state;
@@ -504,28 +489,63 @@ function watch(row: Row, on: boolean) {
 // The drawer controls the lifetime of its subscriptions. Remember expanded rows
 // and the camera choice, but never restart audio without a new Listen click.
 const closeDrawer = $('#close-drawer');
+const folded = (name: string) => !$('#fold-' + name).hasAttribute('open');
+const dock = $('#dock');
+const narrow = matchMedia('(max-width: 759px)');
 function fitDrawer() {
-  const width = drawer.hidden ? 0 : drawer.offsetWidth;
-  const inset = width && window.innerWidth - width >= 360 ? width : 0;
-  lamp?.stage.setRoom({ left: 0, right: inset, top: 0, bottom: 0 });
+  const inset = drawer.hidden || narrow.matches ? 0 : drawer.offsetWidth;
+  const sheet = !drawer.hidden && narrow.matches ? drawer.offsetHeight : 0;
+  const bottom = sheet || (dock.hidden ? 0 : dock.offsetHeight + 12);
+  const top = dock.hidden ? 0 : Math.ceil($('#bar').getBoundingClientRect().bottom);
+  lamp?.stage.setRoom({ left: 0, right: inset, top, bottom });
   document.body.style.setProperty('--inset', inset + 'px');
+  dock.inert = sheet > 0;
+}
+let stopVoice: (() => void) | undefined;
+let stopWords: (() => void)[] = [];
+function syncPanels() {
+  const open = !drawer.hidden;
+  const simulated = !simSpeech.hidden;
+  $('#fold-sim').hidden = !simulated;
+  showRoom(open && simulated && !folded('sim'));
+  setCamera(open && !folded('camera') && wantsCamera);
+  const sound = open && !folded('sound');
+  if (!sound) {
+    listening.stop();
+    stopVoice?.();
+    stopVoice = undefined;
+  } else stopVoice ??= watchVoice();
+  if (sound || simulated) {
+    if (!stopWords.length) stopWords = [
+      link.subscribe('voice/heard', message => caption('heard', message)),
+      link.subscribe('voice/said', message => caption('said', message)),
+    ];
+  } else for (const stop of stopWords.splice(0)) stop();
+  for (const row of rows.values()) if (row.open) watch(row, open && !folded('topics'));
+  fitDrawer();
 }
 function setDrawer(open: boolean) {
   drawer.hidden = !open;
   inspect.setAttribute('aria-expanded', String(open));
-  setCamera(open && wantsCamera);
-  if (!open) listening.stop();
-  showRoom(open && !simSpeech.hidden);
-  for (const row of rows.values()) if (row.open) watch(row, open);
-  fitDrawer();
+  try { localStorage.setItem('mirror.tools', open ? 'open' : 'closed'); } catch { /* session only */ }
+  syncPanels();
   (open ? closeDrawer : inspect).focus({ preventScroll: true });
 }
+for (const section of drawer.querySelectorAll('details')) section.addEventListener('toggle', syncPanels);
 inspect.onclick = () => setDrawer(drawer.hidden);
 closeDrawer.onclick = () => setDrawer(false);
 window.addEventListener('resize', fitDrawer);
+const panels = new ResizeObserver(fitDrawer);
+panels.observe(dock);
+panels.observe($('#bar'));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !drawer.hidden) setDrawer(false);
+  if (event.key === 'Escape' && !drawer.hidden) { setDrawer(false); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
+      (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
+  if (event.key.toLowerCase() === 't') setDrawer(drawer.hidden);
+  else if (!dock.inert && !simSpeech.hidden) scenes.key(event);
 });
+if (remembered('mirror.tools') === 'open') setDrawer(true);
 
 function draw(row: Row) {
   const read = link.reading(row.topic);
@@ -603,7 +623,7 @@ link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
 // (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
 window.setInterval(() => {
-  if (!drawer.hidden) for (const row of rows.values()) if (!row.element.hidden) draw(row);
+  if (!drawer.hidden && !folded('topics')) for (const row of rows.values()) if (!row.element.hidden) draw(row);
 }, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
@@ -684,7 +704,7 @@ function syncServices() {
   callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
-link.onServices = syncServices;
+link.onServices = () => { syncServices(); scenes.services(); };
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;

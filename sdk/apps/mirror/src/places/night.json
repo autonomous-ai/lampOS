@@ -1,5 +1,10 @@
 {
-  "id": "home-night", "label": "Late night", "place": "Home office",
-  "sky": "#182642", "wall": "#727792", "sun": "#91bcfc", "sunlight": 0.32,
-  "ambient": 0.14, "environment": 0.115, "screen": "#97aed3"
+  "id": "home-office-night",
+  "label": "Home \u00b7 night",
+  "order": 1,
+  "sky": "#06080f",
+  "wall": "#3a4160",
+  "sun": "#9db4ff",
+  "sunlight": 0.25,
+  "exposure": 1.4
 }

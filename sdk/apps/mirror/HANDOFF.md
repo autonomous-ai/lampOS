@@ -27,9 +27,9 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   The look holds up no retry: the connection is tried again as ever while it waits, its fetch is aborted after
   3 s (`PROBE_WITHIN_MS`), and a look that ends after a newer try began counts for nothing (Tests' HOLD on #9514
   at 7c32160db2: a page whose fetch never answered was never tried again).
-- **The scene and Inspector.** The stage fills the window. Morning and Late night relight the same office locally.
-  Inspector opens the joint readings, camera, microphone, captions, senses, topics, publish and call. Its header
-  counts topics and services. Closing it stops Listen and releases camera, sense and expanded row subscriptions.
+- **The scene and Tools.** The stage fills the window. The real desk follows local time. Only the kit simulator offers places and moments.
+  Tools opens the joint readings, camera, microphone, captions, senses, topics, publish and call. Its header
+  counts topics and services. Closing it stops Listen and releases camera, detailed senses and expanded row subscriptions. Simulator chips and captions stay live.
   Opening it restores the camera choice and expanded rows. Listen always takes a new click.
 - **The lamp:** lamp-school's 3D lamp (`sdk/apps/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
@@ -42,7 +42,7 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   times a second, so a light goes out of date with no message. Orbit and zoom with the mouse.
 - **What it reads (3 Dec, for a venue of 100 to 150 lamps on one Wi-Fi):** only what the page shows. Always the 3D
   lamp's `body/joint_states` (12.5 a second; the drawing takes every one) and `body/limits`, the light
-  (`light/state`, `light/drawn`) and the captions (`voice/heard`, `voice/said`, `voice/state`); `camera/jpeg` only
+  (`light/state`, `light/drawn`). On a real lamp, captions and voice state are read only with Sound open, and `camera/jpeg` only
   while the camera's pane is open; a sound topic only while Listen is on; any other topic only while its row is open.
   Measured against the fake bridge at a real lamp's rates (`--lamp-rates`: joints 12.5/s, the camera 1.67/s at about
   5 KB, ears/level 10/s, voice/privacy 92/s): one tab reads 15.0 KiB/s with the camera open (11.3 KB/s of it the
@@ -171,7 +171,7 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
   is tried again and again, each look at its page aborted, never said to have refused, and connected once it is
   back (on 7c32160db2 it was tried once). `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
   under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
-  topics read with Inspector open (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
+  topics read with Tools open (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
   a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s
   with the newest shown. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
@@ -212,9 +212,9 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
    page's frame rate. Mirror subscribes on demand since #9490 (only what the page shows, above): Tests measured it on
    a real lamp in headless Chromium at 15.16 KiB/s a tab with the camera open and 4.96 KiB/s with it closed.
 3. **Browsers:** only Chrome (headless, via Playwright) was run; try Safari and Firefox.
-4. Mirror replaces the stage's private `step` on its instance (`src/lamp.ts`), and reads `goal`, `pose`, `ring`
-   and `sounds`. It throws a plain error if lamp-school renames them; a public `hold(pose, ring)` in `stage.ts`
-   would remove that dependency (lamp-school's owner's call).
+4. Mirror uses Lamp School’s public `hold`, `setPlace`, `shot` and `drawn`. The optional room view
+   supplies the renderer settings and layout. The simulator drives the player over `sim/scene`
+   and `sim/stage`. The page never launches a skill or evaluates a script.
 5. `motion.ts` pulls lamp-school's `clips.json` (about 40 KB) into the bundle through `stage.ts`; an alias to a stub
    would drop it if size gets tight.
 6. Possible additions: the ring per pixel when a computer draws pixels (`light/drawn` names only the nearest colour,

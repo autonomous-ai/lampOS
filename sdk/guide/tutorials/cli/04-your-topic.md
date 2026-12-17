@@ -37,7 +37,7 @@ It prints:
 {"ready": true}
 ```
 
-In Mirror, open **Inspector** and find `demo/team` under **Topics**.
+In Mirror, open **Tools** and find `demo/team` under **Topics**.
 
 For an event, open another client terminal. If `pai sim` is running, leave its terminal
 alone. Activate the same environment, set `ROBOT` to the same address and run

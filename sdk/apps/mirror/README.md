@@ -4,14 +4,14 @@
 [developer bridge](../../bridge/). Follow the [Mirror tutorial](../../guide/tutorials/cli/08-mirror.md)
 to inspect a robot's pose, sensors and messages.
 
-Orbit by dragging and zoom by scrolling or pinching. Choose **Morning** or **Late night**
-to relight the home office. The choice is local to this page and leaves the robot and
-simulator inputs alone.
+Drag the lamp’s surroundings to orbit. Scroll or pinch to zoom. On a real lamp the
+desk follows the browser’s local clock, in daylight from 06:00 to 18:00. The real
+camera view stays inside **Tools**.
 
-Open **Inspector** for joint readings, camera, sound, captions, simulator senses,
-topics, publishing and service calls. Press Escape to close it. Closing releases
-the camera, audio and expanded topic subscriptions. To hear the microphone again,
-open Inspector and press **Listen**.
+Press **T** or open **Tools** for joint readings, camera, sound, captions, simulator
+senses, topics, publishing and service calls. Press Escape to close it. Mirror remembers
+the drawer and camera choices. Closing Tools or folding a section releases the camera,
+audio or expanded topic subscriptions it owns. Listening always needs a new click.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
@@ -20,16 +20,27 @@ that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-scho
 
 ## Scenes
 
-The lighting presets in `src/places/` are bundled into the page. Each file gives
-the picker an ID, label and place, plus sky, wall, sun and screen colours and
-light intensities. `src/office.ts` builds the room and props in code. The two
-presets reuse those objects and the same lamp, so switching keeps the orbit,
-zoom, live pose and WebSocket. The ring spotlight follows the head.
+On `pai sim`, choose **Places** to see the home office by day or night, the open
+office and the meeting room. Use the arrow keys to move between places or keys
+1–4 to choose one. The strip folds after four seconds. On a phone, Tools slides
+up from the bottom.
 
-The WebGL renderer uses a local room environment, neutral tone mapping and soft
-shadows. The contact shading pass runs at half resolution on devices with floating
-point render targets. Software rendering uses direct lighting and contact textures
-to keep interaction responsive.
+On simulators advertising scripted moments, select a moment and press Space to
+play or pause, or R to restart. Choose 1×, 2× or 4× before playing or restarting.
+For a bundled moment, clear **Example skill** before playing to check your own
+connected program. Only the simulator can supply an example. Tick marks show the steps.
+The room reports which goals were met or missed. The blue line shows people’s
+words, and the amber line shows the lamp’s reply. Read aloud is optional.
+A script checks program behaviour with simulated inputs. It cannot verify that
+a real microphone or camera detected the same event. Work events are simulated.
+Older simulators without playback services can still preview the places locally.
+
+The lighting presets in `src/places/` and procedural props in `src/office.ts`
+share the live Lamp School model. The ring spotlight follows the head. The high
+setting uses room reflections, ACES tone mapping, soft shadows and ambient
+occlusion from the scene depth. Medium halves the occlusion resolution. Software
+WebGL uses low quality with direct lighting and contact textures. For comparison,
+append `?quality=high`, `?quality=medium` or `?quality=low` to the URL.
 
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.

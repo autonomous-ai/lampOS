@@ -19,8 +19,19 @@ import { Sounds } from './sound.ts';
 
 /** What the page's panels cover of the canvas, in px from each edge: the lamp is framed in the middle of the rest. */
 export type Room = { left: number; right: number; top: number; bottom: number };
+/** Shared camera positions in metres. Hero follows the current free space. */
+export const SHOTS = {
+  two: { eye: [-0.35, 0.75, 1.90], target: [0.05, 0.25, 0.20] },
+  visit: { eye: [0.20, 0.60, 1.50], target: [-0.35, 0.45, -0.60] },
+  wide: { eye: [0.40, 1.15, 3.40], target: [-0.10, 0.35, -0.40] },
+} as const;
+export type Shot = 'hero' | keyof typeof SHOTS;
+
 /** Optional surroundings for the same live model, orbit controls and head light. */
 export interface StageView {
+  select(place: string): void;
+  pixelRatio: number;
+  hdr: boolean;
   furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture): void;
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   dispose(): void;
@@ -118,7 +129,8 @@ export class LampStage {
   constructor(canvas: HTMLCanvasElement, events: StageEvents = {}) {
     this.canvas = canvas;
     this.events = events;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance',
+      ...(events.view?.hdr ? { outputBufferType: THREE.HalfFloatType } : {}) });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -137,6 +149,8 @@ export class LampStage {
     this.controls.minAzimuthAngle = VIEW.round - 1.05;  // (round to the lamp's back on one side, to face it on the other; never
     this.controls.maxAzimuthAngle = VIEW.round + 0.8;   // from the desk's end, where there is no room behind it to see)
     this.still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.controls.addEventListener('start', () => { this.transition = undefined; });
+    if (events.view) this.camera.far = 40;
     if (events.view) events.view.furnish(this.scene, this.renderer, this.camera, grain());
     else this.furnish();
     this.contact();
@@ -187,6 +201,7 @@ export class LampStage {
       to standing. Over when the lamp stands at rest again ('done'), or when another move or stop() took its place
       ('stopped'). */
   play(motion: Motion, id: string): Promise<'done' | 'stopped'> {
+    this.held = false;
     this.end('stopped');
     if (this.gone || this.broken) return Promise.resolve('stopped');      // (no lamp to play it: said at once, not waited for)
     return new Promise((settle) => {
@@ -198,11 +213,39 @@ export class LampStage {
 
   /** Back to sitting, from wherever it is. */
   stop(): void {
+    this.held = false;
     const was = this.playing;
     if (!was || was.settled) return;
     this.end('stopped');
     this.playing = { ...was, phase: 'out', t: 0, from: [...this.goal], took: this.reach(this.goal, HOME, 0.35, 80), settled: true };
     this.events.onPlaying?.(null);
+  }
+
+  private held = false;
+  private shotName: Shot = 'hero';
+  private transition?: { time: number; eye: THREE.Vector3; target: THREE.Vector3 };
+
+  /** Follow a live target with the same servo easing used for authored moves. */
+  hold(pose: Pose, ring: Float32Array) {
+    if (ring.length !== this.ring.length) throw new RangeError('Expected RGB for every LED');
+    if (this.playing) {
+      this.end('stopped');
+      this.playing = null;
+      this.events.onPlaying?.(null);
+    }
+    this.held = true;
+    this.goal = [...pose];
+    this.ring.set(ring);
+  }
+
+  drawn(): Pose { return [...this.pose]; }
+
+  setPlace(place: string) { this.events.view?.select(place); }
+
+  /** A cue starts from the current orbit. Dragging cancels the remaining ease. */
+  shot(name: Shot) {
+    this.shotName = name;
+    this.transition = { time: performance.now(), eye: this.camera.position.clone(), target: this.controls.target.clone() };
   }
 
   setRoom(room: Room): void {
@@ -361,11 +404,11 @@ export class LampStage {
 
   private size = () => {
     const wide = Math.max(1, this.canvas.clientWidth), high = Math.max(1, this.canvas.clientHeight);
-    if (wide === this.wide && high === this.high) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, this.events.view?.pixelRatio ?? 2);
+    if (wide === this.wide && high === this.high && this.renderer.getPixelRatio() === ratio) return;
     this.wide = wide;
     this.high = high;
-    const limit = this.events.view ? Math.min(2, 1920 / Math.max(wide, high)) : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(wide, high, false);
     this.camera.aspect = wide / high;
     this.camera.updateProjectionMatrix();
@@ -383,23 +426,49 @@ export class LampStage {
     // (a narrow page looks at the lamp itself; a wide one at the lamp and the desk its light falls on)
     const room = Math.min(1, Math.max(0, (free.wide / free.high - 0.7) / 0.9));
     const lookX = LAMP_AT.x + 0.03 + (framing?.offset ?? 0.2) * room;
-    const shiftX = (this.room.right - this.room.left) / 2, shiftY = (this.room.bottom - this.room.top) / 2;
-    const first = atOnce || !this.framed;
+    const shiftX = (this.room.right - this.room.left) / 2;
+    const shiftY = (this.room.bottom - this.room.top) / 2 + (this.shotName === 'visit' ? free.high * 0.065 : 0);
+    const first = atOnce || !this.framed || (!!this.events.view && this.still);
     const was = this.fit;
     this.fit = first ? fit : toward(this.fit, fit, dt, 0.16);
     this.shift.set(first ? shiftX : toward(this.shift.x, shiftX, dt, 0.16), first ? shiftY : toward(this.shift.y, shiftY, dt, 0.16));
     if (framing) this.look.y = framing.centerY;
     this.look.x = first ? lookX : toward(this.look.x, lookX, dt, 0.16);
-    this.controls.target.copy(this.look);
-    this.controls.minDistance = this.fit * 0.5;
-    this.controls.maxDistance = this.fit * 1.9;
-    if (!this.framed) {
-      // (a narrow page looks from higher, as a phone held over a desk does: the desk fills its foot, not the dark under it)
-      this.camera.position.setFromSphericalCoords(this.fit, VIEW.down - 0.3 * (1 - room), VIEW.round).add(this.look);
-      this.framed = true;
-    } else if (Math.abs(this.fit - was) > 1e-6) {
-      // (as near or as far as the person had it, of what fits now)
-      this.camera.position.sub(this.controls.target).multiplyScalar(this.fit / was).add(this.controls.target);
+    const shot = this.shotName === 'hero' ? null : SHOTS[this.shotName];
+    // The authored shot assumes a clear landscape viewport. Keep its eye and
+    // target, widening the lens to fit a phone, drawer or open film strip.
+    const zoom = shot ? Math.min(1, free.wide / (1.45 * this.high), free.high / this.high) : 1;
+    const nextZoom = first || this.still ? zoom : toward(this.camera.zoom, zoom, dt, 0.16);
+    if (Math.abs(nextZoom - this.camera.zoom) > 0.00001) {
+      this.camera.zoom = nextZoom;
+      this.camera.updateProjectionMatrix();
+    }
+    const cue = this.transition;
+    if (shot || cue) {
+      this.controls.minDistance = 0.2;
+      this.controls.maxDistance = Math.max(6, this.fit * 1.9);
+      if (cue) {
+        const at = shot ? new THREE.Vector3(...shot.target) : this.look;
+        const eye = shot ? new THREE.Vector3(...shot.eye)
+          : new THREE.Vector3().setFromSphericalCoords(this.fit, VIEW.down - 0.3 * (1 - room), VIEW.round).add(at);
+        const t = this.still ? 1 : Math.min(1, (performance.now() - cue.time) / 900);
+        const eased = t * t * (3 - 2 * t);
+        this.camera.position.lerpVectors(cue.eye, eye, eased);
+        this.controls.target.lerpVectors(cue.target, at, eased);
+        if (t === 1) this.transition = undefined;
+      }
+    } else {
+      this.controls.target.copy(this.look);
+      this.controls.minDistance = this.fit * 0.5;
+      this.controls.maxDistance = this.fit * 1.9;
+      if (!this.framed) {
+        // (a narrow page looks from higher, as a phone held over a desk does: the desk fills its foot, not the dark under it)
+        this.camera.position.setFromSphericalCoords(this.fit, VIEW.down - 0.3 * (1 - room), VIEW.round).add(this.look);
+        this.framed = true;
+      } else if (Math.abs(this.fit - was) > 1e-6) {
+        // (as near or as far as the person had it, of what fits now)
+        this.camera.position.sub(this.controls.target).multiplyScalar(this.fit / was).add(this.controls.target);
+      }
     }
     if (Math.abs(this.shift.x) > 0.25 || Math.abs(this.shift.y) > 0.25) this.camera.setViewOffset(this.wide, this.high, this.shift.x, this.shift.y, this.wide, this.high);
     else if (this.camera.view?.enabled) this.camera.clearViewOffset();
@@ -416,12 +485,17 @@ export class LampStage {
   private tick = (now: number) => {
     if (this.gone) return;
     this.raf = requestAnimationFrame(this.tick);
+    if (this.events.view) {
+      if (this.renderer.getPixelRatio() !== Math.min(window.devicePixelRatio || 1, this.events.view.pixelRatio)) this.size();
+      const atRest = !this.held || this.pose.every((angle, i) => Math.abs(angle - this.goal[i]) < 0.01);
+      if (atRest && !this.playing && !this.transition && now - this.last < 32) return;
+    }
     // (the time that has really passed, so that a move lasts what it lasts on a computer that draws slowly too: at five
     // pictures a second a nod is still three seconds, drawn in fewer poses. A quarter of a second at most, for a page that
     // stood still a while; the servo's lag and the camera's ease are exact for any step.)
     const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.step(dt);
+    if (!this.held) this.step(dt);
     this.move(dt);
     this.reframe(false, dt);
     this.draw();
@@ -529,6 +603,15 @@ export class LampStage {
     // The shade's face: the diffuser (the head's part in the material "Level 6"), measured in the head bone's own frame
     // as the model was drawn. Where its middle is, which way it looks and how wide it is are taken from the part itself
     // (the bone lies near the shade's axis, and not on it).
+    if (this.events.view) lamp.traverse(one => {
+      if (!(one instanceof THREE.Mesh)) return;
+      const mat = one.material;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        const brightness = Math.max(mat.color.r, mat.color.g, mat.color.b);
+        mat.roughness = brightness > 0.6 ? 0.42 : brightness < 0.05 ? 0.6 : 0.38;
+        mat.metalness = 0;
+      }
+    });
     lamp.updateMatrixWorld(true);
     const head = this.bones.roll!;
     const measured: number[] = [];
@@ -599,7 +682,7 @@ export class LampStage {
           // (a light's own colour stays its colour: it is not passed through the picture's tone curve, which whitens what
           // is bright, and where it is lit it is seen in place of the pale part under it, not added to it)
           vec3 lit = colour * (band * bead * 1.3 + wash * 0.5);
-          gl_FragColor = vec4(lit, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
+          gl_FragColor = vec4(lit * ${this.events.view?.hdr ? '0.75' : '1.0'}, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
           #include <colorspace_fragment>
         }`,
       transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -618,7 +701,7 @@ export class LampStage {
     face.add(spot, aim);
     spot.target = aim;
     spot.castShadow = true;
-    spot.shadow.mapSize.setScalar(this.events.view ? 1024 : 2048);
+    spot.shadow.mapSize.setScalar(2048);
     spot.shadow.camera.near = 0.03;
     spot.shadow.camera.far = 4.5;
     spot.shadow.bias = -0.0006;

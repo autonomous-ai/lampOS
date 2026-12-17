@@ -26,6 +26,9 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(page.locator('#sim-speech')).toBeHidden();
+  await expect(page.locator('#backdrop')).toBeVisible();
+  await expect(page.locator('#dock')).toBeHidden();
+  await expect(page.locator('#chips')).toBeHidden();
   await expect(page.locator('#link-state')).toContainText('connected');
 
   // The lamp: its model comes, and it moves as the joints say
@@ -150,15 +153,7 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
   }
 });
 
-test('only the simulator offers to read its latest words aloud', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'speechSynthesis', {
-      value: {
-        cancel() {},
-        speak(line: SpeechSynthesisUtterance) { document.body.dataset.spoken = line.text; },
-      },
-    });
-  });
+async function simulator(page: Page) {
   // Keep the live dev bridge's messages, changing just its greeting to the kit simulator's.
   await page.routeWebSocket('**/*', (socket) => {
     const server = socket.connectToServer();
@@ -173,7 +168,20 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
       socket.send(data);
     });
   });
+}
+
+test('only the simulator offers to read its latest words aloud', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        cancel() {},
+        speak(line: SpeechSynthesisUtterance) { document.body.dataset.spoken = line.text; },
+      },
+    });
+  });
+  await simulator(page);
   await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.mirror?.link.info?.name), { timeout: 30_000 }).toBe('simulated lamp-bridge');
   const words = page.locator('#sim-speech p');
   await expect(words).toBeVisible();
   await expect(page.locator('#sim-speech code')).toHaveCount(0, { timeout: 20000 });
@@ -185,13 +193,14 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
 
 test('the live scene fills the window and switching places keeps the connection', async ({ page }) => {
   const errors = watchErrors(page);
+  await simulator(page);
   let connections = 0;
   page.on('websocket', () => connections++);
   await page.goto('/');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
   const stage = page.locator('#stage');
-  await expect(page.getByRole('button', { name: 'Morning' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-place=home-office-morning]')).toHaveAttribute('aria-pressed', 'true');
   // Sample the wall during the stage's draw frame, before WebGL clears the buffer.
   const wall = () => stage.evaluate((canvas: HTMLCanvasElement) => new Promise<number>(resolve => {
     requestAnimationFrame(() => {
@@ -206,10 +215,11 @@ test('the live scene fills the window and switching places keeps the connection'
     expect(await stage.boundingBox()).toEqual({ x: 0, y: 0, ...size });
     const daylight = await wall();
     expect(daylight).toBeGreaterThan(90);
-    await page.getByRole('button', { name: 'Late night' }).click();
+    await page.keyboard.press('2');
     await expect.poll(wall, { timeout: 30_000 }).toBeLessThan(daylight * 0.75);
-    await expect(page.getByRole('button', { name: 'Late night' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'Morning' }).click();
+    await expect(page.locator('[data-place=home-office-night]')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('1');
+    await expect.poll(wall, { timeout: 30_000 }).toBeGreaterThan(daylight * 0.75);
     await page.click('#inspect');
     await expect(page.locator('#drawer')).toBeVisible();
     expect(await page.locator('#drawer').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
