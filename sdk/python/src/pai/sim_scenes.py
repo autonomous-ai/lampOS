@@ -168,6 +168,10 @@ class Player:
                 self.bridge.kept.pop(topic, None)
         if "light/state" in self.bridge.kept:
             light = {"on": True, "colour": "warm", "level": 2 if self.place["light"]["luma"] < 30 else 1}
+            # A place may rest the ring differently: off at a bedside at night.
+            ring = self.place["light"].get("ring")
+            if isinstance(ring, dict) and isinstance(ring.get("on"), bool):
+                light = {"on": ring["on"], "colour": ring.get("colour", "warm"), "level": ring.get("level", 1)}
             self.keep("light/state", light)
             self.keep("light/drawn", light)
         m = m or {}

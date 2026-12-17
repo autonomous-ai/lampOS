@@ -545,3 +545,12 @@ def test_list_topics_are_checked_member_by_member(room):
         moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
         with pytest.raises(ValueError):
             p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_a_place_can_rest_the_ring_off(room):
+    """The bedside at night rests its ring off, so a night light turning on means something."""
+    b, p = room
+    p.scene({"scene": "bedside-table"})
+    assert b.kept["light/state"]["on"] is False and b.kept["light/drawn"]["on"] is False
+    p.scene({"scene": "meeting-room"})
+    assert b.kept["light/state"]["on"] is True

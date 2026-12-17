@@ -72,6 +72,11 @@
             ]
           }
         ]
+      },
+      "ring": {
+        "on": false,
+        "colour": "warm",
+        "level": 1
       }
     },
     "props": [
