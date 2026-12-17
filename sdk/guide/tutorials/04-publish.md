@@ -8,7 +8,7 @@ Use your own prefix, never a robot's sensor topics. (On `pai sim` only, [A refle
 
 ## Before you start
 
-Finish [Services](03-services.md). Either lamp does.
+Finish [Ask and Do](03-services.md). Either lamp does.
 
 ## Publish and read back
 

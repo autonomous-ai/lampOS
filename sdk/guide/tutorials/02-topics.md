@@ -1,9 +1,9 @@
-# Topics
+# Listen
 
 ## Background
 
-A topic is a named stream of messages.
-A **latest** topic keeps its newest value. An **event** topic keeps nothing.
+**Listen** <sub>(topic)</sub> for news that anyone can hear, like someone arriving.
+A **latest** topic keeps its newest value. An **event** topic keeps nothing, so listen first.
 
 ## Before you start
 
@@ -42,4 +42,4 @@ A wrong name raises `UnknownTopic`. A silent topic raises `Timeout`.
 `position`: radians from each encoder's middle, ordered as `name`.
 `pai.move` takes degrees from standing.
 
-Next → [Services](03-services.md)
+Next → [Ask and Do](03-services.md)

@@ -12,8 +12,8 @@ For Physical Skills, use a real lamp or the
 ## Part 1: CLI
 
 1. [At a glance](cli/01-at-a-glance.md): find your robot, see what it has.
-2. [Topics](cli/02-topics.md): read what the robot senses, live.
-3. [Services](cli/03-services.md): make it speak and nod.
+2. [Listen](cli/02-topics.md) to what the robot senses in real time.
+3. [Ask and Do](cli/03-services.md) — Make the lamp speak and nod.
 4. [Your topic](cli/04-your-topic.md): publish your own messages.
 5. [Move and light](cli/05-move-and-light.md): a move of your own, the ring's light.
 6. [Think fast](cli/06-think-fast.md): a quick line from the robot's chat model.
@@ -38,8 +38,8 @@ For Physical Skills, use a real lamp or the
 Start with the [JavaScript and TypeScript examples](../../js/README.md) or follow the Python lessons below.
 
 1. [Connect](01-connect.md): your first program.
-2. [Topics](02-topics.md): listen to the joints, read a kept value.
-3. [Services](03-services.md): say one word, request one nod.
+2. [Listen](02-topics.md) to the joints and read their latest position.
+3. [Ask and Do](03-services.md) — Check speech and send a nod request.
 4. [Publish](04-publish.md): your own topic, read back.
 5. [A reflex](05-reflex.md): a nod when someone sits down.
 6. [A move](06-move.md): three poses, in degrees from standing.

@@ -2,8 +2,8 @@
 
 ## Background
 
-This program opens a connection, counts the topics and services the bridge
-offers and closes the connection without moving the robot.
+Connect to see where you can **Listen** <sub>(topic)</sub> for news or **Ask** <sub>(service)</sub> for a reply.
+This program counts topics and services, then disconnects without moving the robot.
 
 ## Before you start
 
@@ -34,4 +34,4 @@ Services: <service count>
 Closed
 ```
 
-Next → [Topics](02-topics.md)
+Next → [Listen](02-topics.md)
