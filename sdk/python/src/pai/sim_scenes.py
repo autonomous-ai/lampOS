@@ -107,12 +107,15 @@ class Player:
     def play(self, req):
         with self.bridge.lock:
             if not req:
+                subscribed = getattr(self.bridge, "subscribed", list)()
                 return {
                     "moment": self.moment,
                     "moments": [
                         {k: m[k] for k in ("name", "title", "promise", "lasts", "example") if k in m}
                         for m in self.file["moments"]
                     ],
+                    # Subscriptions per topic, every client's: Mirror subtracts its own to see if a program listens.
+                    "listening": {topic: subscribed.count(topic) for topic in sorted(set(subscribed))},
                 }
             if req.get("stop") is True:
                 return self.reset()

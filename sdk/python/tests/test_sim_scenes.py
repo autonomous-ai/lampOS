@@ -416,3 +416,11 @@ def test_words_must_be_strings(room):
     moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_play_info_counts_who_listens(room):
+    b, p = room
+    before = p.play({})["listening"]
+    with pai.connect(f"127.0.0.1:{b.port}") as program, program.listen("work/build"):
+        time.sleep(0.2)
+        assert p.play({})["listening"].get("work/build", 0) == before.get("work/build", 0) + 1

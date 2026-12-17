@@ -28,6 +28,11 @@ moment that just ran:
 - **After:** a result card such as "2 of 3 ✓", one hint for each miss
   naming the topic to publish or call, then **Try again** and **🎬 Clip**.
 
+Before a program run, Mirror asks `sim/play` (with an empty request) how many
+subscriptions each topic has, and subtracts its own. If nothing else listens, the card
+says no program is listening yet and offers **Try anyway**, so a first-timer doesn't
+sit through a run that can only score nothing.
+
 1×, 2× or 4× apply to the next run. Changing speed while playing starts a
 new run because the simulator sets speed at launch. Pause and resume keep
 room time. Fold with − while playing, or choose **None: just the room** to

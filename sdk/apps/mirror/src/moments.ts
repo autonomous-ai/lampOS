@@ -107,6 +107,7 @@ export function mountMoments(link: Link) {
   const requests = new Map<string, number>();
   let lastCard = '';
   let lastView = '';
+  let waiting = false;
   let lastLive = '';
   const modes = new Map<number, Mode>();
   let lastMode: Mode = 'program';
@@ -223,7 +224,7 @@ export function mountMoments(link: Link) {
     const missing = mine() && uncaptured.has(stage!.run);
     // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
     const ready = document.body.dataset.runClip === 'ready' && !missing;
-    const key = JSON.stringify([chosen, now, list, mode, missing, ready, scene?.name]);
+    const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name]);
     card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
@@ -255,8 +256,8 @@ export function mountMoments(link: Link) {
         return li;
       }));
       const buttons = mode === 'example'
-        ? [button('▶ Try my program', () => start('program'), 'primary'), button('↺ Watch again', () => start('example'))]
-        : [button('↺ Try again', () => start('program'), all ? '' : 'primary'),
+        ? [button('▶ Try my program', () => void tryProgram(), 'primary'), button('↺ Watch again', () => start('example'))]
+        : [button('↺ Try again', () => void tryProgram(), all ? '' : 'primary'),
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
       if (ready) buttons.push(button('🎬 Clip', clip));
       // After a perfect run of their own program, point to the next moment, easiest first.
@@ -285,10 +286,20 @@ export function mountMoments(link: Link) {
       }));
       actions.replaceChildren(
         ...example ? [button('▶ Watch the example', () => start('example'))] : [],
-        button('▶ Try my program', () => start('program'), 'primary'),
+        button('▶ Try my program', () => void tryProgram(), 'primary'),
         ...m.starter ? [button('</> Starter code', () => void copyStarter())] : []);
       note.textContent = 'Start your program first, so it is listening when the moment begins.';
     }
+    if (waiting) {
+      // Nothing but Mirror listens on the robot: a run now would score nothing. Say so before playing.
+      actions.replaceChildren(
+        ...example ? [button('▶ Watch the example', () => start('example'))] : [],
+        button('▶ Try my program', () => void tryProgram(), 'primary'),
+        button('Try anyway', () => void tryProgram(true)),
+        ...m.starter ? [button('</> Starter code', () => void copyStarter())] : []);
+      note.textContent = 'No program is listening yet. Start yours: it prints “Ready” when it listens. Then press Try my program.';
+      note.classList.add('warn');
+    } else note.classList.remove('warn');
   }
 
   function badge(level: Level) {
@@ -426,6 +437,7 @@ export function mountMoments(link: Link) {
       silence();
       error = '';
       starter.hidden = true;
+      waiting = false;
       // A run started elsewhere (another tab, the CLI) brings its moment here.
       if (next.moment) {
         chosen = next.moment;
@@ -497,6 +509,23 @@ export function mountMoments(link: Link) {
       }
     }
   }
+  // Before a program run, ask the simulator who listens. Mirror subtracts its own subscriptions;
+  // any other subscription means a program (or another tab) is connected. An older simulator can't say.
+  async function listening() {
+    try {
+      const info = await link.call('sim/play', {}) as { listening?: Record<string, number> } | undefined;
+      if (!info?.listening) return true;
+      return Object.entries(info.listening).some(([topic, count]) => count > (link.reading(topic) ? 1 : 0));
+    } catch { return true; }
+  }
+  async function tryProgram(force = false) {
+    const ok = force || await listening();
+    waiting = !ok;
+    lastCard = '';
+    if (ok) start('program');
+    else render();
+  }
+
   function start(mode: Mode = lastMode) {
     const name = chosen || scene?.moments[0]?.name;
     if (!name) return;
@@ -508,6 +537,7 @@ export function mountMoments(link: Link) {
   }
   choice.onchange = () => {
     chosen = choice.value;
+    waiting = false;
     dismissed = stage?.run ?? -1;
     starter.hidden = true;
     lastMode = 'program';

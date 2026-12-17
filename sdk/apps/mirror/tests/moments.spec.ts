@@ -7,6 +7,7 @@ type Fake = {
   calls: unknown[];
   clips: unknown[];
   claim: boolean;
+  listening: Record<string, number>;
   subscriptions: () => number;
   remove: () => void;
 };
@@ -39,6 +40,8 @@ async function fake(page: Page) {
     };
     let release: (result?: object) => void = () => {};
     link.call = async (service, request) => {
+      // The info call: who listens. A program is connected unless the test says otherwise.
+      if (service === 'sim/play' && !Object.keys(request ?? {}).length) return { listening: window.fake.listening };
       calls.push([service, request]);
       return new Promise(resolve => { release = resolve as typeof release; });
     };
@@ -61,7 +64,7 @@ async function fake(page: Page) {
     const send = (next: object) => messages.get('sim/stage')!(Object.assign(stage, next) && { ...stage });
     send({});
     window.fake = {
-      stage: send, calls, clips, claim: true,
+      stage: send, calls, clips, claim: true, listening: { 'work/build': 1 },
       said: (text: string) => messages.get('voice/said')!({ text, finished: true }),
       release: result => release(result),
       subscriptions: () => messages.size,
@@ -101,6 +104,14 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await card.getByRole('radio', { name: 'Python' }).click();
   await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
   expect(await page.evaluate(() => window.fake.calls)).toEqual([]);
+
+  // With nothing but Mirror listening, Try my program says so before playing anything.
+  await page.evaluate(() => { window.fake.listening = {}; });
+  await card.getByRole('button', { name: 'Try my program' }).click();
+  await expect(card.locator(':scope > .note')).toHaveText(/No program is listening yet/);
+  await expect(card.getByRole('button', { name: 'Try anyway' })).toBeVisible();
+  expect(await page.evaluate(() => window.fake.calls)).toEqual([]);
+  await page.evaluate(() => { window.fake.listening = { 'work/build': 1 }; });
 
   // Watch the example: the story as a caption, the checklist ticks, and a miss is not red mid-play.
   await card.getByRole('button', { name: 'Watch the example' }).click();
