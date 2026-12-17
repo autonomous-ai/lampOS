@@ -11,7 +11,9 @@
 
 import './style.css';
 import { mountMoments } from './moments.ts';
-import { mountPanels } from './panels.ts';
+import { makeReplay } from './replay.ts';
+import { customize } from './customize/index.ts';
+import { mountPanels, openPanel } from './panels.ts';
 import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { browserSenses } from './browser.ts';
@@ -167,7 +169,13 @@ const showModelFailed = (why: string) => {
   lampNote.dataset.error = 'true';
 };
 try {
-  lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
+  const canvas = $<HTMLCanvasElement>('#stage');
+  const attach = customize(canvas, () => openPanel('customize'), color => lamp && profile.matchRing(lamp, color));
+  lamp = profile.create(canvas, showModelFailed, attach);
+  if (asked.has('person')) {
+    void lamp.office.placePerson(asked.get('person') || 'type').catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot('two');
+  }
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
@@ -520,7 +528,7 @@ let stopVoice: (() => void) | undefined;
 let stopWords: (() => void)[] = [];
 function syncPanels() {
   const open = !panels.hidden;
-  setCamera(devices.camera && open && !folded('camera'));
+  setCamera(devices.camera && (replay.active() || (open && !folded('camera'))));
   const sound = open && !folded('sound');
   syncMonitor();
   if (sound && devices.mic) {
@@ -557,6 +565,8 @@ function setPanels(open: boolean) {
 const replay = makeReplay(link, devices, camera, syncPanels);
 if (lamp) lamp.office.afterDraw = replay.frame;
 mountDevices(key => {
+  replay.restart();
+  updateLearn(key);
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
@@ -759,6 +769,7 @@ function syncServices() {
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
 link.onServices = () => { syncServices(); syncRelay(); };
+const updateLearn = mountLearn(link, profile.id);
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
