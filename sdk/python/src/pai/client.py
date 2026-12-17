@@ -1486,10 +1486,13 @@ class Lamp:
         bridge's bootstrap puts on sys.path before the library it carries (apps.rs, BOOT): the
         program imports them. Not with a program that has a robot or websockets folder of its own,
         nor past the 5 MiB. {"robot": its version or None, "shipped": this version or None, "why"
-        when it is older and wasn't shipped}; with "files" to send when shipped."""
-        lamps = lamps_library(self.server_info.get("metadata") or {}, urlsplit(self.url).netloc)
+        when it is older and wasn't shipped}; with "files" to send when shipped. A library of a former
+        distribution (FORMER_DISTRIBUTIONS) counts as older, "robot" its name and version."""
+        metadata = self.server_info.get("metadata") or {}
+        former = metadata.get("library") in FORMER_DISTRIBUTIONS
+        lamps = f"{metadata['library']} {metadata.get('library_version')}" if former else lamps_library(metadata, urlsplit(self.url).netloc)
         said: dict[str, Any] = {"robot": lamps, "shipped": None}
-        if not _older(lamps, _OWN_VERSION):
+        if not former and not _older(lamps, _OWN_VERSION):
             return said
         if any(path.split("/", 1)[0] in ("pai", "websockets") for path in files):
             said["why"] = "the program has its own lamp or websockets folder"
@@ -2672,6 +2675,11 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
         return None
     wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?)-py3-none-any\.whl", text)
     return wheel.group(1) if wheel else None
+
+
+# This library's distributions before the rename: a bridge carrying one gives its programs `lamp`
+# and no `pai`, whatever its version (build 21233's says lampos-kit 0.1.110), so this one goes along.
+FORMER_DISTRIBUTIONS = ("lampos-kit", "lampos", "physical-ai")
 
 
 def _older(version: str | None, than: str) -> bool:

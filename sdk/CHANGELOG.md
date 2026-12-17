@@ -39,6 +39,7 @@ The catalogs also include `brain/events` and `tasks/engines`.
 - `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
 - `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
 - `pai hello` with robots on the network says `pai sim` first: they may be someone else's.
+- A deploy from `pai` or from JavaScript (`apps/deploy`) takes `pai` along to a lamp whose library is older or still under its former name (build 21233's `lampos-kit`), so a program's `import pai` works there.
 
 ## 0.1.113rc4 · release candidate 4
 
