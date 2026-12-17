@@ -94,6 +94,9 @@ test('people get distinct natural voices in their own language, never a novelty 
   assert.equal(voiceFor(3, voices)!.name, 'Ava (Premium)');
   assert.equal(voiceFor(0, voices, 'ja-JP')!.name, 'Kyoko');
   assert.equal(voiceFor(0, voices, 'ko-KR'), undefined);
+  // A local voice beats a network one in the same language.
+  assert.equal(voiceFor(0, [{ name: 'Google español', lang: 'es-ES', localService: false },
+    { name: 'Mónica', lang: 'es-ES', localService: true }], 'es-ES')!.name, 'Mónica');
   assert.equal(voiceFor(0, [voices[0]])!.name, 'Samantha');
 });
 

@@ -76,8 +76,9 @@ const natural = /Premium|Enhanced|Neural|Natural|Online/i;
 /** This computer's voices for a language, most natural first. The default voice is left for the robot. */
 export function rankVoices<T extends Voice>(voices: T[], locale = 'en') {
   const lang = locale.split(/[-_]/)[0].toLowerCase();
-  const score = (voice: T) => (natural.test(voice.name) ? 4 : 0) + (voice.localService ? 1 : 0)
-    + (/^(Google|Microsoft)\b/.test(voice.name) ? 2 : 0) - (robotic.test(voice.name) ? 3 : 0);
+  // This computer's own voices first: a network voice can fail on a venue's Wi-Fi and starts later.
+  const score = (voice: T) => (natural.test(voice.name) ? 4 : 0) + (voice.localService ? 3 : 0)
+    + (/^(Google|Microsoft)\b/.test(voice.name) ? 1 : 0) - (robotic.test(voice.name) ? 3 : 0);
   const usable = voices.filter(voice => voice.lang.toLowerCase().startsWith(lang) && !novelty.test(voice.name));
   const others = usable.filter(voice => !voice.default);
   return (others.length ? others : usable)
