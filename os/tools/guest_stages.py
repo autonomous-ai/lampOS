@@ -273,6 +273,8 @@ def why_changed(name, entry, there, parent, first, bundle, every_boot):
             return "link_respelled_same_target"
     if meta and entry.get("translated") and entry["translated"] == there.get("content"):
         return "paths_translated"
+    if meta and name == "var/lib/lampos-tasks/harness-hold.env":
+        return "tasks_rewrites_hold_file"  # tasks/hold.rs: pai-tasks writes it at start (#7906)
     return None
 
 

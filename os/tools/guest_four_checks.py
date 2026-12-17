@@ -253,6 +253,8 @@ def classify(name, seq):
         return "update_state", "pass"
     if under(name, "opt/pai") or under(name, "usr/local/lib/pai"):
         return "new_build_programs", "pass"
+    if name == "etc/systemd/system/lamp-update-writer.service":
+        return "updater_writer_unit", "pass"  # writer_unit.rs UNIT: the updater's one-shot
     if under(name, "etc/systemd/system/.lampos-units-" + seq):
         return "sequence_archive", "pass"
     archive = "etc/systemd/system/.lampos-units-" + seq + ".reversed-"

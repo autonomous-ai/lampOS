@@ -339,6 +339,10 @@ class Stages(unittest.TestCase):
         self.assertEqual(result["verify"]["explained"],
                          {"link_respelled_same_target": 1, "paths_translated": 1})
         self.assertEqual(result["again"]["stores"]["tasks_runtime_or_cli"], 1)
+        self.assertEqual(g.classify("etc/systemd/system/lamp-update-writer.service", "21929"),
+                         ("updater_writer_unit", "pass"))
+        self.assertEqual(g.classify("etc/systemd/system/lamp-update-other.service", "21929")[1],
+                         "block")
         result, _ = self.run_compare(lambda c: edit(c, False, "other"))
         self.assertEqual(result["verify"]["explained"], {"unexplained": 2})
 
