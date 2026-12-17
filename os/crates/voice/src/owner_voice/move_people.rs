@@ -277,8 +277,8 @@ fn move_people_forget_one() {
             .with_stable_ids(true);
         let mut d = memory(&mem);
         let person = |i| Person::new(&scope(i)).unwrap();
-        for i in 0..5 {
-            assert!(gallery.id_of(NAMES[i]) == Some(scope(i)));
+        for (i, name) in NAMES.into_iter().enumerate() {
+            assert!(gallery.id_of(name) == Some(scope(i)));
             assert!(!d.kept(&person(i), 16384).unwrap().is_empty());
         }
         assert_eq!(d.forget_person(&person(0)).unwrap().0, N);
@@ -318,8 +318,8 @@ fn move_people_forget_one() {
             .unwrap()
             .with_stable_ids(true);
         let d = memory(&mem);
-        for i in 0..5 {
-            assert!(gallery.id_of(NAMES[i]) == if i == 0 { None } else { Some(scope(i)) });
+        for (i, name) in NAMES.into_iter().enumerate() {
+            assert!(gallery.id_of(name) == if i == 0 { None } else { Some(scope(i)) });
             assert_eq!(d.kept(&person(i), 16384).unwrap().is_empty(), i == 0);
         }
         let retained = after["scopes"].as_object().unwrap();
