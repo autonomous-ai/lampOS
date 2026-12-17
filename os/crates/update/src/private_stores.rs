@@ -94,7 +94,7 @@ fn root_ok(root: &Path) -> Result<(), String> {
 }
 
 // Same byte grammar as skills::app_package::app_name_ok.
-fn app_name(suffix: &[u8]) -> bool {
+pub(crate) fn app_name(suffix: &[u8]) -> bool {
     (1..=24).contains(&suffix.len())
         && suffix[0].is_ascii_lowercase()
         && suffix
