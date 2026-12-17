@@ -1,7 +1,7 @@
 # One library: `pai` for programs and Store apps (DRAFT)
 
 **Status:** a design for review by the PM, the owner and a security reviewer. Nothing here is built yet.
-**Decision it follows:** "pai only" (the person, 17 Dec). `lampos` folds into `pai`; nothing is removed until the last step.
+**Decision it follows:** "pai only", the owner's word (PM, #11258 c7800644019). Point 1's topics are the person's ask, for the owner's word. `lampos` folds into `pai`; nothing is removed until the last step.
 
 ## Today
 
@@ -16,15 +16,33 @@ An app cannot `import pai` on the lamp because the launcher's one SDK folder hol
 
 ## The design
 
-**1. `pai`'s app mode.** When `PAI_APP_SOCKET` is set (the launcher sets it, as it does for `lampos`), `pai.connect()` opens the app socket instead of the bridge. It speaks the socket's protocol as `lampos` does now: the WebSocket `/v1` on the unix socket, the lamp's `welcome`, a `hello` with no token, then `{"id","op"}` requests, `{"re","ok"}` replies and `{"ev"}` events. The lamp knows the app by its cgroup, never by what it says, so the app has only its manifest's grants.
-- The same calls work in both modes: `pai.say` (op `say`, grant `speak`), `pai.light` (`light`), `pai.gesture` and `pai.move` (`gesture`, `move`: `body`), and listening for events (`person.arrived`, `hand`, `touch`, `phrase.heard`, `air.changed` and the others pai-control sends).
-- A call with no op behind it (`pai.think_fast` and `pai.think_slow` have none on the app socket today), or the raw bus (`pai.listen("body/joint_states")`, `pai.publish`, `pai.call` of any service), fails in app mode with one plain error: "an app can't do this; it needs <grant> / it runs only as a program". Nothing is passed through to the bus.
-- `lampos`'s app-only ops (`phrases.set`, `app.took`, `app.answer`, `app.settings.get`, `app.panel.set`) become `pai.app.*`.
-- **Work:** a second transport in `sdk/python/src/pai/client.py`, the op table above, and moving `lampos`'s socket client into `pai`. `lampos.testing.FakeLamp` becomes `pai.testing.FakeLamp`, serving the same protocol.
+**1. `pai`'s app mode: the same topics, by grant** (the person's ask, 17 Dec, for the owner's word). When `PAI_APP_SOCKET` is set (the launcher sets it, as it does for `lampos`), `pai.connect()` opens the app socket instead of the bridge. It speaks the socket's protocol as `lampos` does now: the WebSocket `/v1` on the unix socket, the lamp's `welcome`, a `hello` with no token, then `{"id","op"}` requests, `{"re","ok"}` replies and `{"ev"}` events. The lamp knows the app by its cgroup, never by what it says, so the app has only its manifest's grants.
+
+An app reaches the same topics a program uses, raw ones included (`camera/jpeg`, `mic1/audio`, `body/joint_states`), as far as its `app.json` allows:
+
+```json
+"topics": {"read": ["camera/jpeg", "room/*", "voice/heard"], "publish": ["demo/*"]}
+```
+
+- **Read and publish are granted separately**, per topic or per group: a name ending in `/*` covers every topic under it.
+- **The lamp enforces it.** pai-control gains two ops, `topic.subscribe` and `topic.publish`. Each checks the topic against the installed manifest's `topics` and refuses anything else `no_grant`, as every op is refused today.
+- **In app mode, `pai.listen` and `pai.publish` work as in a program**, for the granted topics only. `pai.say`, `pai.light`, `pai.gesture` and `pai.move` use the ops they map to (`say`, `light`, `gesture`, `move`), with the grants those need today (`speak`, `light`, `body`).
+- **Command topics are never granted for publishing:** `body/*`, `light/*` and `expression/*`, refused by the Store's reader and by pai-control. An app moves and lights the lamp only through the `move`, `gesture` and `light` ops. These pass the same checks a skill's motion and light pass today:
+  - pai-control holds a `move` to 40 to 1,000 ms steps, home at both ends and the body's reach check (`pai_body::moves::check_reach`, `os/crates/control/src/protocol.rs`).
+  - It then sends the move to the body's mood socket at `skill` priority. There the body plays it with its own move check, reach, speed and anti-tip limits, or refuses it when the person is using the lamp (`os/crates/control/src/parts.rs`).
+  - Every arm goal is checked by `Bus::goal_refused` before it is written (`os/docs/body.md`).
+  - A `light` goes out as a `light/request` at `skill` priority, under the ring's own night caps (`parts.rs`).
+  - A `say` goes to the voice's say socket, through its quiet, privacy, pause and busy gates (`parts.rs`).
+  
+  No new path goes around any of them.
+- **Raw camera and microphone topics count as the `camera` and `microphone` grants do today.** The Store page names each read grant to the person in plain words ("reads your camera", "hears your room", "moves the arm"). The private switch ends them at once, as it ends `camera.stream` and `microphone.stream` today (`os/crates/tasks/script-helper/README.md`).
+- The rest of point 1 is unchanged: `lampos`'s app-only ops (`phrases.set`, `app.took`, `app.answer`, `app.settings.get`, `app.panel.set`) become `pai.app.*`. `pai.think_fast` and `pai.think_slow` have no op on the app socket yet. `lampos.testing.FakeLamp` becomes `pai.testing.FakeLamp`, serving the same protocol, topics included.
+
+**Option for the owner: the op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
 
 **2. `pai app push` replaces `lamp app push`.** The same `app.push` op on the paired control door. It needs the owner's `skills` grant, and the package is unsigned, as today (`os/docs/apps.md`, `app.push`). `pai app check`, `pack` and `submit` are in `pai` already. `lamp app push` keeps working.
 
-**3. `pai sim` runs an app folder with its grants.** `pai sim app <folder>` serves the app socket on the laptop with the manifest's grants and runs the entry with `PAI_APP_SOCKET` set: the same op table, served by `pai sim`'s simulated lamp. An op without its grant is refused `no_grant`, as on the lamp. `pai deploy` of an app folder on `pai sim` does the same, instead of refusing.
+**3. `pai sim` runs an app folder with its grants.** `pai sim app <folder>` serves the app socket on the laptop with the manifest's grants and topics and runs the entry with `PAI_APP_SOCKET` set, served by `pai sim`'s simulated lamp. An op or topic without its grant is refused `no_grant`, as on the lamp. `pai deploy` of an app folder on `pai sim` does the same, instead of refusing.
 
 **4. The lamp ships `pai` beside `lampos`.** lamp-update adds `pai`'s package to the launcher's SDK folder, next to `lampos` (`sdk_tree.rs`'s file list). Nothing is removed. An app built with `pai` sets a `min_build` from that build onwards, so an older lamp refuses it at install. Old apps, the 19 `lampos` examples and the skill-writing agent (`os/crates/tasks/src/skill_make_guide.md`) keep working. They move to `pai` later, one by one.
 
@@ -32,18 +50,20 @@ An app cannot `import pai` on the lamp because the launcher's one SDK folder hol
 - The app units have no network (`PrivateNetwork=yes`), or no loopback, LAN or link-local addresses (`IPAddressDeny` in `pai-app-net@.service`).
 - `/run` is a private tmpfs with only `/run/pai-apps` in it, so the bus and the bridge's sockets can't be seen.
 
-App mode adds no path to the bridge. It is a client of the socket that already enforces grants. Programs keep the bridge. A deployed program still runs beside the bridge with every topic and no grants, and it can't go to the Store.
+Apps reach topics only through the app socket: `topic.subscribe` and `topic.publish` are pai-control's, checked against the installed manifest, never a door to the bridge. Programs keep the bridge. A deployed program still runs beside the bridge with every topic and no grants, and it can't go to the Store.
 
 ## Order and owners
 
-1. App mode (1) and `pai sim app` (3), with `pai.testing.FakeLamp`: SDK (blue, sim-2).
-2. `pai app push` (2): SDK.
-3. The lamp ships `pai` (4): lamp-update's owner. This is the one lamp-side change; it adds files only.
-4. The Store: no change to the reader; `min_build` does the gating.
-5. Later, each its own PR: move the examples, the guide and the skill-writing agent to `pai`, then retire `lampos`.
+From Monday 21 Dec (the PM, #11258).
+1. **SDK** (blue, sim-2): app mode (1), `pai sim app` (3), `pai.testing.FakeLamp`, then `pai app push` (2).
+2. **Builder 4**, the lamp runtime and pai-control: `topic.subscribe` and `topic.publish` with the `topics` grant; the lamp ships `pai` (4), adding files only.
+3. **Reviewer 1**, security: the `topics` grant, the command-topic refusal, and the private switch on raw topics.
+4. **Pipeline**, packaging: `pai` in the lamp's SDK folder.
+5. **The Store's owner** (named by the other team): the reader takes and shows `topics`, and `min_build` does the gating.
+6. **Later**, each in its own PR: move the examples, the guide and the skill-writing agent to `pai`, then retire `lampos`.
 
 ## For the reviewers
 
-- **Owner:** apps keep the app socket's grants, and programs keep the bridge. Is that the right line, or should a program with a manifest also get grants?
-- **Security:** app mode is a second client of `app_socket.rs`, and no new door is opened. Please check that the op table exposes nothing `lampos` can't do now.
-- **PM:** step 3 needs lamp-update's owner named.
+- **Owner:** apps read and publish the same topics as programs, by per-topic grants, with command topics never granted. Is that the line, or the op menu only (the option above)?
+- **Security:** the `topics` grant is a second filter on the same socket. Please check the read list, the command-topic refusal, and that no granted topic reaches the bridge or the LAN.
+- **Store:** the plain words the page shows for each topic grant.
