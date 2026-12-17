@@ -62,9 +62,15 @@ test('every lesson ticks itself off when its own program runs on the simulator',
         await expect(box.locator('.learn-check')).toContainText('Lesson done', { timeout: 20_000 });
         program.kill();
         if (i === LESSONS.length - 1) {
+          // After the last lesson, the next step is the room's moments.
+          await expect(box.getByRole('button', { name: 'Try a moment →' })).toBeVisible();
           await box.getByRole('button', { name: '← All lessons' }).click();
           await expect(box).toContainText('4 of 4 done');
           if (language === 'Python') await page.reload();
+          else {
+            await box.getByRole('button', { name: 'Open Moments →' }).click();
+            await expect(page.getByLabel('Moment', { exact: true })).toBeVisible();
+          }
         }
       }
     }

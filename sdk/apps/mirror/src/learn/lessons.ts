@@ -54,6 +54,22 @@ export function lessonList(box: HTMLElement, lessons: Lesson[], open: (lesson: L
     list.append(item);
   }
   box.append(list);
+  // After the lessons: the room's moments, where your own program helps a person in a whole scene.
+  const moments = momentsHere();
+  if (moments) {
+    const after = el('div', '', 'learn-after');
+    after.append(el('p', 'Next: Moments. Someone in the room needs your robot, and your own program helps them.'),
+      button('Open Moments →', moments));
+    box.append(after);
+  }
+}
+
+/** Opens the Moments player when this room has moments (the simulator's rooms do); otherwise undefined. */
+function momentsHere() {
+  const root = document.querySelector<HTMLElement>('[aria-label="Moments"]');
+  const pill = root?.querySelector<HTMLButtonElement>('.pill');
+  if (!root || root.hidden || !pill) return undefined;
+  return () => pill.click();
 }
 
 /** One lesson. Returns a function that stops its listening. */
@@ -151,8 +167,9 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
     remember(lesson.id);
     status.textContent = `✓ ${check.done} Lesson done.`;
     status.dataset.done = 'true';
-    if (next) {
-      const more = button('Next lesson →', next);
+    const after = next ?? momentsHere();
+    if (after) {
+      const more = button(next ? 'Next lesson →' : 'Try a moment →', after);
       more.className = 'learn-next';
       status.after(more);
     }
