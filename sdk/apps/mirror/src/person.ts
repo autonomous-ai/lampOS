@@ -285,7 +285,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     if (camera) {
       let d = Infinity;
       for (const b of near) d = Math.min(d, b.getWorldPosition(at).distanceTo(camera.position));
-      k = smoothstep(d, .7, 1.0);
+      k = smoothstep(d, .35, .6);
     }
     if (k === shown) return;
     shown = k;
