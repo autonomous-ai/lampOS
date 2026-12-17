@@ -36,4 +36,6 @@ On a Mac, the browser needs Local Network permission too.
 
 All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../../reference/README.md).
 
+On the simulator, try [Your first moment](../your-first-moment.md) to make the lamp respond to a focus round with Python.
+
 Next → [What your robot senses](09-senses.md)
