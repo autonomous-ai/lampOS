@@ -2787,6 +2787,18 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
 
+**Missing paths and slices (#11395).** On a managed lamp already using
+`pai.target`, the running updater supplies missing product paths and slices
+from its embedded install table only if its size and SHA-256 match the
+signed release. If the old updater already recorded that build, the new
+updater can finish these additions on the next authorized round for the
+same sequence and commit. It keeps the previous build and its unit backups.
+A path needs its target, follows the install enablement list and starts
+after the watch if the product is active. Existing files, masks and valid
+links stay in place. The round rechecks vacancies after waiting for quiet.
+Recovery removes only the recorded additions and never stops a slice,
+which may already contain running services.
+
 **A unit newer than the updater that runs the round.** A round runs under
 the updater the lamp already has, whose `install::PRODUCT` is as old as that
 updater. A product service the build carries that this list lacks (a unit new in

@@ -420,6 +420,13 @@ impl Journal {
     /// recovery excludes units already restored. It is never guessed from
     /// a malformed list, nor replaced with the current installed graph.
     fn validate_rollback_order(&self) -> io::Result<()> {
+        for entry in &self.units {
+            if (entry.unit.ends_with(".slice") || entry.unit.ends_with(".path"))
+                && (self.rollback_order.is_none() || !crate::added::image::valid_addition(entry))
+            {
+                return Err(io::Error::other("invalid image unit addition"));
+            }
+        }
         let Some(order) = &self.rollback_order else {
             return Ok(());
         };
@@ -429,7 +436,9 @@ impl Journal {
             || saved.len() != order.len()
             || saved != units
             || units.iter().any(|name| {
-                !(crate::manifest::is_unit_name(name) || crate::companion::kind(name).is_some())
+                !(crate::manifest::is_unit_name(name)
+                    || crate::companion::kind(name).is_some()
+                    || crate::added::image::text(name).is_some())
                     || *name == crate::round::OWN_UNIT
             })
         {
@@ -528,6 +537,14 @@ fn private_file(path: &Path, append: bool) -> io::Result<File> {
 
 /// Writes `bytes` to `path` whole: beside, synced, renamed, folder synced.
 pub fn write_whole(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    publish(path, bytes, mode, true)
+}
+
+pub(crate) fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    publish(path, bytes, mode, false)
+}
+
+fn publish(path: &Path, bytes: &[u8], mode: u32, replace: bool) -> io::Result<()> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::other("no file name"))?
@@ -552,7 +569,15 @@ pub fn write_whole(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
     }
-    fs::rename(&beside, path)?;
+    if replace {
+        fs::rename(&beside, path)?;
+    } else {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        if let Err(error) = renameat_with(CWD, &beside, CWD, path, RenameFlags::NOREPLACE) {
+            let _ = fs::remove_file(&beside);
+            return Err(error.into());
+        }
+    }
     sync_folder(path.parent().unwrap_or(Path::new("/")))
 }
 

@@ -340,7 +340,7 @@ impl FakeSystemd {
 
     fn start(&mut self, unit: &str) {
         let text = fs::read_to_string(self.root.join("etc/systemd/system").join(unit)).unwrap();
-        if unit.ends_with(".socket") || unit.ends_with(".timer") {
+        if unit.ends_with(".socket") || unit.ends_with(".timer") || unit.ends_with(".path") {
             // Listening, or waiting: no process of its own.
             let sub = if unit.ends_with(".socket") {
                 "listening"
