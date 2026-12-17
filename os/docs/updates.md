@@ -5101,7 +5101,13 @@ On a gate lamp, run the confirmed updater through
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
 check takes the update lock, uses the installed public key and hostname,
 and requires a completed setup, independent recovery, the exact confirmed
-updater and a live gate grant naming this lamp. A stable grant cannot
+updater and a live gate grant naming this lamp. A lamp with the HAT v2
+factory kit is refused until its handoff to the renamed Controls is part of
+the switch (#9865): any unit at `/etc/systemd/system/lamp-hatv2-reset.service`
+(the kit's reset stand-in, which reads BT_3 through the old setup paths the
+switch moves), or the kit's older dev drop-in `zz-hatv2-dev.conf` in
+`lamp-controls.service.d` or `pai-controls.service.d` (which copies the
+kit's pins over Controls' at each start). A stable grant cannot
 substitute. The command neither switches the product nor saves approval.
 
 The gate operator starts the independent job as root outside

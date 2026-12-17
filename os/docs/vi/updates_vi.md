@@ -625,7 +625,14 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Giấy phép phát hành
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Máy có bộ công cụ nhà
+máy HAT v2 bị từ chối cho đến khi việc bàn giao cho Controls mới nằm trong
+lần chuyển (#9865): bất kỳ unit nào ở
+`/etc/systemd/system/lamp-hatv2-reset.service` (dịch vụ thay thế nút reset
+của bộ công cụ, đọc BT_3 qua các đường dẫn setup cũ mà lần chuyển này di
+dời), hoặc drop-in dev cũ `zz-hatv2-dev.conf` của bộ công cụ trong
+`lamp-controls.service.d` hay `pai-controls.service.d` (chép pin của bộ công
+cụ đè lên pin của Controls mỗi lần khởi động). Giấy phép phát hành
 ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
