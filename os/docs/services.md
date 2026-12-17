@@ -374,26 +374,27 @@ Gmail's app password is, never ends by time, and goes only to `api.x.ai`
 Its one read, `ask {query}` (the question, one line of at most 300
 characters), is one `POST https://api.x.ai/v1/responses`: model
 `grok-4.7`, tools `web_search` and `x_search` on, `include:
-["no_inline_citations"]`, `max_turns` 2 so it answers within the read's
-15 s, `store: false`, and instructions to answer in at most three short,
+["no_inline_citations"]`, `max_turns` 2 (few search rounds, as the whole call has the read's 15 s;
+how long it takes is measured on a lamp, kit-11312), `store: false`, and instructions to answer in at most three short,
 plain sentences that name their sources in words, with no links
 (`reads::grok_ask`). xAI's search tools are on its Responses API only; Live
 Search on Chat Completions (`search_parameters`) is deprecated
 (https://docs.x.ai/docs/guides/tools/search-tools,
 https://docs.x.ai/developers/tools/x-search,
 https://docs.x.ai/developers/tools/citations). The answer is passed on as
-one item, `{"summary": <the answer>, "sources": [<site names>]}`
-(`reads::grok_items`): the `output_text` of its `message`, at most 1,200
-characters, and up to five sources from `citations` or the text's
-`url_citation` annotations, each its site's name (`reuters.com`, `x.com`),
-never a link to read out. `summary` is one of the keys the voice keeps when
+one item, `{"summary": <the answer>}` (`reads::grok_items`): the
+`output_text` of its `message`, at most 1,200 characters, which names its
+sources in words. xAI's `citations` and `url_citation` annotations list
+every source its search came across, used or not, so none is passed on,
+and no link is there to read out. `summary` is one of the keys the voice keeps when
 someone else may be here: it is the web's news, not the owner's mail.
 
 `ask` is a free-form read (`spoken::FREE_FORM`): the model writes the
 question and the answer is any text from the web, so a made skill's read
 step never reads it, and a skill can't list `grokbot` in `[permissions]
 services`. Not linked, a read says "Ask Grok isn't linked to this lamp
-yet. It can be linked in the app: …"; a refused key (401) "Ask Grok
+yet. It can be linked in the app: …"; a refused key (xAI's 400 that names the API key,
+https://docs.x.ai/developers/debugging, or a 401) "Ask Grok
 refused the lamp's link: it may need linking again in the app".
 
 ## Gmail: an app password over IMAP and SMTP, or a Google sign-in over its API

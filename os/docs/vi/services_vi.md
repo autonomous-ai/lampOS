@@ -407,18 +407,19 @@ gian, và chỉ được gửi tới `api.x.ai` (dạng `Authorization: Bearer`)
 Lần đọc duy nhất của nó, `ask {query}` (câu hỏi, một dòng tối đa 300 ký
 tự), là một `POST https://api.x.ai/v1/responses`: model `grok-4.7`, bật
 tool `web_search` và `x_search`, `include: ["no_inline_citations"]`,
-`max_turns` 2 để trả lời trong 15 s của lần đọc, `store: false`, và chỉ
+`max_turns` 2 (ít vòng tìm kiếm, vì cả lệnh gọi chỉ có 15 s của lần đọc;
+thời gian thật được đo trên đèn, kit-11312), `store: false`, và chỉ
 dẫn trả lời tối đa ba câu ngắn, rõ, nêu nguồn bằng lời, không có đường
 link (`reads::grok_ask`). Tool tìm kiếm của xAI chỉ có trên Responses API;
 Live Search trên Chat Completions (`search_parameters`) đã bị ngừng
 (https://docs.x.ai/docs/guides/tools/search-tools,
 https://docs.x.ai/developers/tools/x-search,
 https://docs.x.ai/developers/tools/citations). Câu trả lời được chuyển
-tiếp thành một mục, `{"summary": <câu trả lời>, "sources": [<tên trang>]}`
-(`reads::grok_items`): `output_text` của `message`, tối đa 1.200 ký tự, và
-tối đa năm nguồn lấy từ `citations` hoặc annotation `url_citation` của
-văn bản, mỗi nguồn là tên trang (`reuters.com`, `x.com`), không bao giờ là
-link để đọc to. `summary` là một trong các khoá giọng nói giữ lại khi có
+tiếp thành một mục, `{"summary": <câu trả lời>}` (`reads::grok_items`):
+`output_text` của `message`, tối đa 1.200 ký tự, tự nêu nguồn bằng lời.
+`citations` và annotation `url_citation` của xAI liệt kê mọi nguồn mà lần
+tìm kiếm gặp, dùng hay không, nên không nguồn nào được chuyển tiếp, và
+không có link nào để đọc to. `summary` là một trong các khoá giọng nói giữ lại khi có
 người khác ở đó: đây là tin tức trên mạng, không phải thư của chủ đèn.
 
 `ask` là lần đọc dạng tự do (`spoken::FREE_FORM`): model viết câu hỏi và
@@ -426,7 +427,8 @@ câu trả lời là bất kỳ văn bản nào trên mạng, nên bước đọ
 tạo không bao giờ đọc nó, và một kỹ năng không thể ghi `grokbot` trong
 `[permissions] services`. Chưa liên kết, lần đọc nói "Ask Grok isn't
 linked to this lamp yet. It can be linked in the app: …"; khoá bị từ chối
-(401) thì "Ask Grok refused the lamp's link: it may need linking again in
+(400 của xAI nêu tên API key, https://docs.x.ai/developers/debugging, hoặc
+401) thì "Ask Grok refused the lamp's link: it may need linking again in
 the app".
 
 ## Gmail: mật khẩu ứng dụng qua IMAP và SMTP, hoặc đăng nhập Google qua API của nó
