@@ -22,7 +22,10 @@ def read(ws):
 
 
 @pytest.mark.parametrize("card", [True, False])
-def test_webcam_follows_the_last_page_to_turn_it_on(card):
+@pytest.mark.parametrize(("claim", "source_name"), [
+    ({}, "webcam"), ({"source": "head"}, "head"), ({"source": "off"}, "webcam"),
+])
+def test_camera_follows_the_last_page_to_turn_it_on(card, claim, source_name):
     with ExitStack() as stack:
         bridge = FakeBridge()
         stack.callback(bridge.close)
@@ -50,14 +53,14 @@ def test_webcam_follows_the_last_page_to_turn_it_on(card):
         else:
             publish(program, 1, heard="camera/jpeg")
             assert read(program) == read(a) == {"heard": "camera/jpeg"}
-        publish(a, 0, on=True, id="a")
-        assert read(a) == read(program) == {"source": "webcam", "id": "a"}
+        publish(a, 0, on=True, id="a", **claim)
+        assert read(a) == read(program) == {"source": source_name, "id": "a"}
         camera.tick()
         publish(program, 1, data="competing SDK frame")
         publish(a, 1, data="first")
         assert read(a) == read(program) == {"data": "first"}
         b = join()
-        assert read(b) == {"source": "webcam", "id": "a"}
+        assert read(b) == {"source": source_name, "id": "a"}
         publish(a, 1, data="private")
         assert read(a) == read(program) == {"data": "private"}
         publish(b, 2, source="off")

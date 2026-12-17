@@ -108,7 +108,7 @@ def ears_and_light(bridge: FakeBridge) -> None:
 
 
 class Camera:
-    """One webcam at a time. All switches and deliveries hold the bridge lock.
+    """One camera at a time. All switches and deliveries hold the bridge lock.
 
     The public label lets Mirror identify its own turn. Only the socket owns
     that turn. Programs (no browser Origin) can read it, other pages cannot.
@@ -141,7 +141,8 @@ class Camera:
                 elif payload.get("on") is True and isinstance(label, str) and 0 < len(label) <= 64:
                     self.owner = client
                     self.deadline = time.monotonic() + 3
-                    self.bridge.emit("sim/camera/source", {"source": "webcam", "id": label}, keep=True)
+                    source = "head" if payload.get("source") == "head" else "webcam"
+                    self.bridge.emit("sim/camera/source", {"source": source, "id": label}, keep=True)
             return True
         if topic != "camera/jpeg":
             return False

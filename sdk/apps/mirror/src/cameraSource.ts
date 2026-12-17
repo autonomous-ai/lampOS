@@ -24,7 +24,7 @@ export function cameraSource(link: Pick<Link, 'subscribe' | 'publish' | 'state'>
     } else {
       // A retained or earlier announcement may precede our own acknowledgement.
       if (turn?.active) revoke();
-      show(source === 'webcam' ? 'Webcam · other tab (hidden)' : source === 'test-card' ? 'Simulator test card' : 'Camera off');
+      show(source === 'head' ? 'The robot’s view' : source === 'webcam' ? 'Webcam · other tab (hidden)' : source === 'test-card' ? 'Simulator test card' : 'Camera off');
     }
   });
   return {

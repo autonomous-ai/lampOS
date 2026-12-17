@@ -28,6 +28,8 @@ test('only an acknowledged webcam stops on takeover, with no release of the new 
   assert.equal(stopped, 1);
   assert.equal(sent.length, 1);
   assert.deepEqual(labels, ['Simulator test card', 'Webcam · this tab', 'Webcam · other tab (hidden)']);
+  receive({ source: 'head', id: 'simulated' }, 0, 0n);
+  assert.equal(labels.at(-1), 'The robot’s view');
   camera.start(() => { stopped++; });
   camera.release();
   assert.deepEqual(sent.at(-1), { on: false });
