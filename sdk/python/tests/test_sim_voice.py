@@ -38,7 +38,7 @@ def test_the_request_is_the_lamps(monkeypatch):
     assert relay.speech("Hello.") == b"\x01\x00"
     assert seen[0].full_url == ("https://relay.invalid/ai/v1/elevenlabs/text-to-speech/21m00Tcm4TlvDq8ikWAM"
                                 "/stream?output_format=pcm_24000")
-    assert seen[0].get_header("Authorization") == f"Bearer {KEY}"
+    assert seen[0].get_header("Xi-api-key") == KEY and not seen[0].get_header("Authorization")
     assert b'"model_id": "eleven_v4_turbo"' in seen[0].data
 
 
