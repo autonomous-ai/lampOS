@@ -1,6 +1,6 @@
 # Python setup
 
-The kit needs Python 3.10 or newer. `python3 --version` older, as on a stock Mac? Pick one way; each ends
+The PhysicalAI SDK needs Python 3.10 or newer. `python3 --version` older, as on a stock Mac? Pick one way; each ends
 with the same two lines in your project folder, then go back to [step 2](../README.md#1-set-up).
 
 <details>
