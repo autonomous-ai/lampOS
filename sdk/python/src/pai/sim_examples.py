@@ -5,7 +5,18 @@ from . import testing
 QUESTION = "Which environment does the test client read its host from?"
 
 
-BUNDLED = {"focus-timer", "desk-greeter", "rubber-duck", "do-not-disturb", "build-light", "meeting-sidekick"}
+BUNDLED = {
+    "focus-timer",
+    "desk-greeter",
+    "rubber-duck",
+    "do-not-disturb",
+    "build-light",
+    "meeting-sidekick",
+    "late-check-in",
+    "ramen-nearby",
+    "visitor-host",
+    "delivery",
+}
 
 
 class Example:
@@ -69,6 +80,48 @@ class Example:
                 self.once("message", 0.5, "nod", None, 0, "I will.")
             if topic == "work/calendar" and data.get("event") == "ended" and "message" in self.seen:
                 self.once("relay", 1, "nod", None, 0, "Sam stopped by while you were out.")
+        elif moment == "late-check-in" and words:
+            if "タナカ" in words:
+                self.once("greet", 0.5, "greeting", "warm", 3, "こんばんは、タナカ様。お部屋は1204号室です。エレベーターは右手です。")
+            if "Wi-Fi" in words:
+                self.once("wifi", 0.5, "nod", None, 0, "Wi-Fiは TSUKI-GUEST、パスワードは moonlight24 です。")
+            if "おやすみ" in words:
+                self.once("night", 0.3, "nod", "release")
+        elif moment == "ramen-nearby" and words:
+            if "open" in words:
+                self.once(
+                    "ramen",
+                    0.6,
+                    "nod",
+                    None,
+                    0,
+                    "Menya Kaze is open until two. Turn left out of the door and walk three minutes. "
+                    "It's on the right, under the red lantern.",
+                )
+            if "thank" in words.lower():
+                self.once("bye", 0.3, "greeting")
+        elif moment == "visitor-host" and words:
+            if "Priya" in words:
+                self.once("greet", 0.4, "greeting", "warm", 3)
+                self.once("call", 1.2, None, None, 0, None, None, ("phone/call", {"to": "Priya Shah", "about": "Dana Ruiz is at reception"}))
+                self.once("tell", 2.5, None, None, 0, "Welcome, Dana. Priya is on her way. Please have a seat on the sofa.")
+            if "thanks" in words.lower():
+                self.once("release", 1, None, "release")
+        elif moment == "delivery" and words:
+            if "Marco" in words:
+                self.once("thanks", 0.5, "nod", None, 0, "Thank you! I'll let Marco know.")
+                self.once(
+                    "message",
+                    1.2,
+                    None,
+                    None,
+                    0,
+                    None,
+                    None,
+                    ("messages/send", {"to": "Marco Rossi", "text": "A parcel from Lumen Labs is at reception. Keep it upright."}),
+                )
+            if "leave" in words:
+                self.once("leave", 0.5, "nod", None, 0, "Yes, please leave it here on the desk.")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
@@ -83,7 +136,13 @@ class Example:
                 self.once("laugh", 1.2, "laugh")
 
 
-def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None):
+def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None):
+    if publish:
+        # As a program publishes: on the bus, where the moment's goals observe it.
+        topic, message = publish
+        if not any(c["topic"] == topic for c in bridge.channels.values()):
+            bridge.add_topic(topic, kind="event")
+        bridge.emit(topic, message)
     if mood and getattr(bridge, "body", None):
         bridge.body._mood({"mood": mood, "level": 180})
         if mood == "listening":

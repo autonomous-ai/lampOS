@@ -34,6 +34,9 @@ class Goal:
         good = matches(data, g.get("is", {}))
         if g.get("question") and not str(data.get("text", "")).endswith("?"):
             good = False
+        # Any of these words in what was said or sent (case ignored): a room number, a name, a language's greeting.
+        if g.get("words") and not any(w.lower() in str(data.get("text", "")).lower() for w in g["words"]):
+            good = False
         if self.count and t < g.get("hold", 0) and not good:
             self.broken = True
         if t <= self.end and good:

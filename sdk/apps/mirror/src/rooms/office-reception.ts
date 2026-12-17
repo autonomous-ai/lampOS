@@ -80,6 +80,16 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     ...DIRECTORY.map(([where, how]) => ({ text: `${where}  —  ${how}`, size: 0.022, color: '#3b2c1f' })),
   ], { width: 0.5, height: 0.2, background: '#d9b679', padding: 0.02, radius: 0.008 });
   panel(root, directory, 0.4, 0.16, -1.74, 0.28, BACK + 0.01, { roughness: 0.35 });
+  // Today's meetings on a screen by the desk: the calendar a robot receptionist reads.
+  const today = sign([
+    { text: 'Today at Brightwork', size: 0.026, weight: 700, color: '#fdf6ec' },
+    { text: '10:30   Design review  ·  Room 2', size: 0.018, color: '#d9d3c8' },
+    { text: '15:00   Partnership kickoff  ·  Room 3', size: 0.018, weight: 600, color: '#ffd3a1' },
+    { text: '            Host: Priya Shah', size: 0.016, color: '#d9d3c8' },
+    { text: '17:00   All hands  ·  Café', size: 0.018, color: '#d9d3c8' },
+  ], { width: 0.4, height: 0.225, background: '#1d2430', padding: 0.022, radius: 0.006 });
+  box(root, surface('#121418', 0.3, 0.3), 0.42, 0.245, 0.025, 0.27, 0.3, BACK + 0.02, 0.006);
+  panel(root, today, 0.4, 0.225, 0.27, 0.3, BACK + 0.034, { glow: 1.0, roughness: 0.25 });
   // The desk phone the robot calls a host with, and today's parcel waiting on the counter.
   const phone = new T.Group();
   phone.position.set(0.34, 0, -0.3);
@@ -150,7 +160,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     });
     const photo = new T.CanvasTexture(canvas);
     photo.colorSpace = T.SRGBColorSpace;
-    const picture = panel(root, photo, 0.112, 0.15, 0.04 + 0.012 * Math.sin(0.3), 0.128, -0.3 + 0.012 * Math.cos(0.3), { roughness: 0.4 });
+    const picture = panel(root, photo, 0.112, 0.15, 0.04 + 0.03 * Math.sin(0.3), 0.13, -0.3 + 0.03 * Math.cos(0.3), { roughness: 0.4 });
     picture.rotation.y = 0.3;
   }
   place(props, root, 'vintage_stapler', -0.02, 0, 0.06, 0.85, 0.4);

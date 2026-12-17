@@ -178,7 +178,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   leaflet.rotation.set(-Math.PI / 2, 0, 0.25);
 
   // Two paper lanterns over the desk and a cool spill from the street.
-  const lanterns = [lantern(root, 0.02, 0.5, -0.62, ctx.hdr), lantern(root, 0.5, 0.56, -0.78, ctx.hdr)];
+  const lanterns = [lantern(root, -0.62, 0.5, -0.66, ctx.hdr), lantern(root, 0.5, 0.56, -0.78, ctx.hdr)];
   const street = new T.DirectionalLight('#9fb6ff', 0.25);
   street.position.set(-3, 1.2, 0.5);
   root.add(street, street.target);

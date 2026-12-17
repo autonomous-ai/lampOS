@@ -303,3 +303,35 @@ def test_late_rubber_duck_laugh_does_not_disturb_next_moment(room, monkeypatch):
     player.play({"moment": "do-not-disturb", "speed": 4})
     bridge.emit("body/gesture", {"name": "nod", "state": "began"})
     assert player.advance(3)["goals"][0]["status"] == "missed"
+
+
+def test_front_desk_goals_check_words_language_and_one_message(room):
+    b, p = room
+    heard = []
+    b.on_emit.append(lambda topic, data: topic == "voice/heard" and data.get("finished") and heard.append(data))
+    p.scene({"scene": "hotel-front-desk"})
+    p.play({"moment": "late-check-in"})
+    p.advance(11)
+    assert heard[-1]["locale"] == "ja-JP" and "タナカ" in heard[-1]["text"]
+    testing._say(b, {"text": "Welcome! Room 1204."}, wait=False)
+    p.advance(36)
+    goals = {g["say"]: g["status"] for g in p.stage()["goals"]}
+    assert goals["Room number"] == "met"
+    assert goals["Answer in Japanese"] == "missed"
+    assert goals["Wi-Fi password"] == "missed"
+
+    p.scene({"scene": "office-reception"})
+    p.play({"moment": "delivery"})
+    p.advance(12)
+    b.emit("messages/send", {"to": "Marco Rossi", "text": "Parcel"})
+    b.emit("messages/send", {"to": "Priya Shah", "text": "Parcel"})
+    p.advance(34)
+    goals = {g["say"]: g["status"] for g in p.stage()["goals"]}
+    assert goals["Message Marco"] == "met" and goals["One message"] == "missed"
+
+
+def test_words_must_be_strings(room):
+    _b, p = room
+    moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
+    with pytest.raises(ValueError):
+        p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})

@@ -319,6 +319,7 @@ class Player:
                             (who, request, " ".join(words[: max(1, int(len(words) * n * 0.6 / takes))]), False),
                         )
             self.schedule(self.t + takes, "heard", (who, request, s["text"], True))
+            p["locale"] = s.get("locale", "en-US")
         elif op == "push":
             self.hands.add(who)
             self.hand()
@@ -379,7 +380,8 @@ class Player:
                     p["speaking"] = False
                 if distance(p) <= 3 and not p["away"]:
                     self.send(
-                        "voice/heard", {"request": request, "text": text, "finished": finished, "locale": "en-US"}
+                        "voice/heard",
+                        {"request": request, "text": text, "finished": finished, "locale": p.get("locale", "en-US")},
                     )
         elif kind == "example":
             sim_examples.respond(self.bridge, *data)
