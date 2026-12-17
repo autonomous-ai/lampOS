@@ -189,6 +189,16 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
   await page.getByRole('button', { name: 'Read aloud' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-spoken', /.+/, { timeout: 20000 });
   await expect(words).toHaveText(/.+/);
+  for (const width of [1440,1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('#sim-speech').evaluate(box => {
+      const bounds = box.getBoundingClientRect();
+      const button = box.querySelector('button')!.getBoundingClientRect();
+      const line = box.querySelector('p')!.getBoundingClientRect();
+      return button.top >= bounds.top && button.bottom <= bounds.bottom &&
+        button.right <= bounds.right && line.top + 18 <= bounds.bottom;
+    })).toBe(true);
+  }
 });
 
 test('the morning room fills the window between floating tools on one connection', async ({ page }) => {
@@ -272,4 +282,42 @@ test('F enters full screen, T hides the interface and text inputs keep their key
   await page.keyboard.press('t');
   await page.click('#fullscreen');
   await expect(page.locator('#fullscreen')).toHaveAttribute('aria-pressed','false');
+});
+
+test('device controls follow the same relay buttons, persist, and remain reachable in the clean view', async ({page}) => {
+  await simulator(page);
+  await page.goto('/');
+  await expect(page.locator('#sim-speech')).toBeVisible({timeout:30000});
+  // Represent #11328 without opening a camera, microphone or speaker.
+  await page.evaluate(() => {
+    const relay = document.createElement('div');
+    relay.id = 'sim-media';
+    for (const source of ['camera','mic','speaker']) {
+      const button = document.createElement('button');
+      button.dataset.media = source;
+      button.setAttribute('aria-pressed','true');
+      button.onclick = () => button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+      relay.append(button);
+    }
+    document.body.append(relay);
+  });
+  await page.keyboard.press('t');
+  await expect(page.locator('#panels')).toBeHidden();
+  for (const key of ['camera','mic','speaker']) {
+    const icon = page.locator('#devices [data-device='+key+']');
+    await expect(icon).toHaveAttribute('aria-pressed','true');
+    await icon.click();
+    await expect(page.locator('#sim-media [data-media='+key+']')).toHaveAttribute('aria-pressed','false');
+  }
+  await page.keyboard.press('t');
+  await expect(page.locator('#camera-frame')).toBeHidden();
+  await expect(page.locator('#listen')).toBeDisabled();
+  await page.reload();
+  for (const key of ['camera','mic','speaker']) {
+    await expect(page.locator('#devices [data-device='+key+']')).toHaveAttribute('aria-pressed','false');
+    await page.locator('#panels [data-device='+key+']').click();
+    await expect(page.locator('#devices [data-device='+key+']')).toHaveAttribute('aria-pressed','true');
+  }
+  await expect(page.locator('#camera-frame')).toBeVisible();
+  await expect(page.locator('#listen')).toBeEnabled();
 });

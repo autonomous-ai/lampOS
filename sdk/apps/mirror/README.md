@@ -6,9 +6,14 @@ to inspect a robot's pose, sensors and messages.
 
 Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
-the whole interface. Drag a pane by its title to either side, or focus
+the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it and × to
 close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its subscriptions. Listening requires a click.
+
+The pane and header buttons share this browser’s device preferences.
+Camera, microphone and speaker start enabled. Switching off a source
+stops its use in Mirror. These choices do not change the robot’s system
+privacy settings. The simulator’s media relay owns device permissions.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`

@@ -225,7 +225,11 @@ summary::marker { color: var(--accent); }
 #joints { font-size: 11px; margin: 7px 12px; }
 #camera-frame { max-height: 18vh; }
 #camera-simulated { font-size: 11px; line-height: 1.35; }
-#sound-pane { height: 172px; }
+#sound-pane { height: auto; }
+#sim-speech { flex: none; min-height: 64px; }
+#sim-speech > div { align-items: flex-start; }
+#read-aloud { flex: none; }
+#captions { flex: none; height: 74px; }
 #captions li { grid-template-columns: 36px 1fr; font-size: 11px; }
 #captions time { display: none; }
 #lamp-name { background: transparent; padding: 0; border: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
@@ -249,3 +253,13 @@ summary::marker { color: var(--accent); }
 }
 
 #customize-body:empty::before, #learn-body:empty::before { content: 'Unavailable in this build'; display: block; padding: 8px 14px; }
+#devices { display: flex; gap: 2px; background: #151b21dc; border-radius: 22px; padding: 3px; }
+#devices button { display: grid; place-items: center; background: transparent; border: none; width: 32px; height: 32px; border-radius: 50%; padding: 6px; position: relative; }
+#devices button:hover { background: #ffffff25; }
+#devices svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#devices [aria-pressed=true] { color: white; }
+#devices [aria-pressed=false] { color: #ffae9f; }
+#devices [aria-pressed=false]::after { content:''; position:absolute; width: 22px; height: 2px; background: currentColor; transform: rotate(45deg); box-shadow: 0 1px #151b21; }
+.clean #devices { visibility: visible; position: fixed; right: 18px; top: 16px; }
+#sound-pane [data-device] { font-size: 11px; padding: 3px 6px; }
+@media (max-width: 1190px) { #room { position: static; transform: none; } }
