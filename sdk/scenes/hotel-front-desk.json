@@ -4,6 +4,7 @@
   "title": "Hotel front desk",
   "place": {
     "desk": "counter",
+    "floor": -1.0,
     "time": "23:35",
     "room": {
       "size": [
@@ -80,9 +81,9 @@
     ],
     "spots": {
       "desk": [
-        -0.3,
-        0.75,
-        188
+        0.35,
+        0.7,
+        224
       ],
       "door": [
         2.6,
@@ -113,7 +114,8 @@
         "known": "new",
         "colour": "#2f4858",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ben"
       },
       {
         "id": "maya",
@@ -122,7 +124,8 @@
         "known": "new",
         "colour": "#b5485d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "kim"
       }
     ],
     "extras": [],
@@ -197,7 +200,7 @@
           "from": "door",
           "to": "desk",
           "takes": 4,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest with a suitcase walks up to the desk."
         },
         {
@@ -379,7 +382,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "Late evening. A guest comes down from the lift, hungry."
         },
         {
@@ -471,7 +474,9 @@
             "right",
             "straight",
             "minute",
-            "block"
+            "minutes",
+            "block",
+            "blocks"
           ],
           "group": "Tell her the way",
           "hint": "It gave no directions: say which way to turn and how far, from the RAMEN list."
@@ -541,7 +546,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest comes down from the lift in her slippers."
         },
         {

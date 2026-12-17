@@ -4,6 +4,7 @@
   "title": "Museum exhibit",
   "place": {
     "desk": "plinth",
+    "floor": -1.0,
     "time": "17:40",
     "room": {
       "size": [
@@ -108,7 +109,8 @@
         "known": "new",
         "colour": "#2f4858",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "ben",
@@ -117,7 +119,8 @@
         "known": "new",
         "colour": "#b5485d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "elder"
       }
     ],
     "extras": [],
@@ -249,8 +252,7 @@
           "to": 27,
           "topic": "voice/said",
           "words": [
-            "red sail",
-            "sail"
+            "red sail"
           ],
           "group": "Point out the red sail",
           "hint": "Give her something to look for: the one red sail."
@@ -508,9 +510,9 @@
           "topic": "voice/said",
           "words": [
             "close",
+            "closes",
             "closing",
-            "six",
-            "18"
+            "closed"
           ],
           "group": "Tell them it's closing",
           "hint": "It didn't tell them: when museum/closing arrives, say we close in five minutes."
