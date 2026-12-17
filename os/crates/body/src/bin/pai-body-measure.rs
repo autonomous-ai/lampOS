@@ -5,7 +5,7 @@
 use pai_body::calibration::UnitId;
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure first-stand --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --body-user USER [--bus-root DIR] [--say-socket FILE] [--lamp-env FILE] [--record FILE]\n\nA seated lamp's first stand, confirmed at the lamp (pai_body::first_stand, #2396): once someone is near\n(eyes/near on --bus-root's bus)\nit asks through the voice's say service, and a touch on the head or a button held a second, or a short\nspoken yes with a face near, is the yes;\nthen the body is stopped, the arm stood at 30% and 100% as the factory's steps stand it, this arm's\nstand written into --lamp-env (/etc/pai/body/lamp.env), and the body started again. A second touch\nwhile it moves stops it, and nothing is written. Nothing moves without the yes. As root.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
+const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated | --low-stand]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nWith --low-stand it is lamp body v2's: the low stand from this lamp's own rest, servos let go at rest (--rest-lets-go on).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure first-stand --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --body-user USER [--bus-root DIR] [--say-socket FILE] [--lamp-env FILE] [--record FILE]\n\nA seated lamp's first stand, confirmed at the lamp (pai_body::first_stand, #2396): once someone is near\n(eyes/near on --bus-root's bus)\nit asks through the voice's say service, and a touch on the head or a button held a second, or a short\nspoken yes with a face near, is the yes;\nthen the body is stopped, the arm stood at 30% and 100% as the factory's steps stand it, this arm's\nstand written into --lamp-env (/etc/pai/body/lamp.env), and the body started again. A second touch\nwhile it moves stops it, and nothing is written. Nothing moves without the yes. As root.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
 
 /// [`USAGE`] with the home pitch clamp said from the code's own numbers
 /// (`Limits::FOLDED.pitch_home`, `poses::HOME_PITCH_TOLERANCE`,
@@ -38,6 +38,8 @@ struct Arguments {
     write: Option<PathBuf>,
     /// Only the head's poses: no stand, no folded arm (#2163).
     seated: bool,
+    /// Lamp body v2's poses (`poses::low_stand_lamp_env`).
+    low_stand: bool,
 }
 
 fn bounded(path: &std::path::Path) -> bool {
@@ -53,7 +55,7 @@ fn bounded(path: &std::path::Path) -> bool {
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, &'static str> {
     let mut args = args.into_iter();
     let (mut device, mut unit_id, mut lock_directory, mut write) = (None, None, None, None);
-    let mut seated = false;
+    let (mut seated, mut low_stand) = (false, false);
     while let Some(key) = args.next() {
         if key == "--seated" {
             if seated {
@@ -62,12 +64,20 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             seated = true;
             continue;
         }
+        if key == "--low-stand" {
+            if low_stand {
+                return Err("unknown or duplicate option");
+            }
+            low_stand = true;
+            continue;
+        }
         if key == "--help" {
             if device.is_some()
                 || unit_id.is_some()
                 || lock_directory.is_some()
                 || write.is_some()
                 || seated
+                || low_stand
             {
                 return Err("--help must be used alone");
             }
@@ -93,12 +103,16 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             _ => return Err("unknown or duplicate option"),
         }
     }
+    if seated && low_stand {
+        return Err("--seated never stands: give it or --low-stand, not both");
+    }
     let result = Arguments {
         device: device.ok_or("--device is required")?,
         unit_id: unit_id.ok_or("--unit-id is required")?,
         lock_directory: lock_directory.ok_or("--lock-directory is required")?,
         write,
         seated,
+        low_stand,
     };
     if ![&result.device, &result.lock_directory]
         .into_iter()
@@ -478,7 +492,7 @@ fn let_go_arguments(
     }
     let arguments = parse(rest)?.ok_or("let-go takes options")?;
     let lamp_env = lamp_env.unwrap_or_else(|| PathBuf::from("/etc/pai/body/lamp.env"));
-    if arguments.write.is_some() || arguments.seated || !bounded(&lamp_env) {
+    if arguments.write.is_some() || arguments.seated || arguments.low_stand || !bounded(&lamp_env) {
         return Err("let-go takes --device, --unit-id, --lock-directory and --lamp-env");
     }
     Ok((arguments, lamp_env))
@@ -573,6 +587,8 @@ fn finish(
     let read = pai_body::poses::rest_read(report)?;
     let form = if arguments.seated {
         pai_body::poses::seated_lamp_env
+    } else if arguments.low_stand {
+        pai_body::poses::low_stand_lamp_env
     } else {
         pai_body::poses::lamp_env
     };
@@ -593,6 +609,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         arguments.unit_id,
         arguments.write,
         arguments.seated,
+        arguments.low_stand,
         write_new as fn(&std::path::Path, &str) -> std::io::Result<()>,
         measured_at as fn() -> String,
     );
@@ -817,8 +834,9 @@ mod tests {
             let_go_arguments(args(&more)).unwrap().1,
             PathBuf::from("/tmp/lamp.env")
         );
-        more.push("--seated");
-        assert!(let_go_arguments(args(&more)).is_err());
+        for flag in ["--seated", "--low-stand"] {
+            assert!(let_go_arguments(args(&[&more[..], &[flag]].concat())).is_err());
+        }
     }
 
     #[test]
@@ -881,6 +899,32 @@ mod tests {
             [&base[..], &["--seated", "--seated"]].concat(),
             vec!["--seated", "--help"],
             vec!["--seated"],
+        ] {
+            assert!(parse(args(&bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    /// Lamp body v2: `--low-stand` is a flag given once, never with `--seated`, and off unless given.
+    #[test]
+    fn low_stand_is_a_flag_given_once_and_never_seated() {
+        let base = [
+            "--device",
+            "/dev/ttyACM0",
+            "--unit-id",
+            "lamp-a63e",
+            "--lock-directory",
+            "/run/pai-locks/motor",
+        ];
+        assert!(!parse(args(&base)).unwrap().unwrap().low_stand);
+        let low = parse(args(&[&["--low-stand"][..], &base[..]].concat()))
+            .unwrap()
+            .unwrap();
+        assert!(low.low_stand && !low.seated);
+        for bad in [
+            [&base[..], &["--low-stand", "--low-stand"]].concat(),
+            [&base[..], &["--low-stand", "--seated"]].concat(),
+            [&base[..], &["--low-stand", "on"]].concat(),
+            vec!["--low-stand", "--help"],
         ] {
             assert!(parse(args(&bad)).is_err(), "{bad:?}");
         }
