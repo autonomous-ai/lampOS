@@ -86,3 +86,30 @@ test('a group turns to whoever speaks nearby, and back when they stop', async ()
   stage.show([ana, ben, far], 'party');
   assert.equal(looks['0'].at(-1), null, 'and back when he stops');
 });
+
+test('a late model is discarded when the next room reuses the same person ID', async () => {
+  const disposed: number[] = [];
+  const placed: number[] = [];
+  const arrivals: (() => void)[] = [];
+  const host = {
+    addPerson() {
+      const id = arrivals.length;
+      return new Promise(resolve => arrivals.push(() => resolve({
+        play() {},
+        setSpot: () => placed.push(id),
+        dispose: () => disposed.push(id),
+      })));
+    },
+  };
+  const stage = new StagePeople(host as never, () => undefined);
+  stage.show([{ id: 'you', at: [0.5, 0.82, 194] }], 'home-office-morning');
+  stage.show([{ id: 'you', at: [0.9, 1.4, 215] }], 'home-gym');
+  arrivals[1]();
+  await Promise.resolve();
+  arrivals[0]();
+  await Promise.resolve();
+  assert.deepEqual(placed, [1]);
+  assert.deepEqual(disposed, [0]);
+  stage.show([]);
+  assert.deepEqual(disposed, [0, 1]);
+});
