@@ -4190,8 +4190,9 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
 /// memory matches words, never meanings ("what kind of commute do I hate?"
 /// never found "crowded buses"). A day is the model's `days_ago`, never
 /// read from these words (#10529 group 4): with `days_ago` and no `about`,
-/// the memory gives that day's lines.
-pub const RECALL_ABOUT: &str = "Words to look for: the thing asked about and two or three other words for it, and the name or role of anyone it concerns, such as 'commute bus train walk' or 'brother visit Soren'. Never a day or time: give that as days_ago. Leave out for the most recent conversations, or with days_ago for that day's lines.";
+/// the memory gives that day's lines; with both, only that day's lines
+/// sharing a word (no `day_lines` fallback), and the text says so.
+pub const RECALL_ABOUT: &str = "Words to look for: the thing asked about and two or three other words for it, and the name or role of anyone it concerns, such as 'commute bus train walk' or 'brother visit Soren'. Never a day or time: give that as days_ago. With days_ago, only that day's lines sharing these words are found, none if none shares one; leave it out for all of that day's lines, or for the most recent conversations.";
 
 /// `forget` with [`FORGET_ASKS_DESCRIBED`] ([`forget_asks_on`]):
 /// the other functions as they are.
@@ -37047,7 +37048,7 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// #9996 with #9972 and #9921 (#9388): a `PAI_MEMORY_LOOKUP_FOCUS`
+    /// #9996 with #9972 and #9921 (#9388): a told
     /// noticed thing takes a place as a line sharing a word does, so a marked
     /// line is told only in a place both leave. An overall ask's lines
     /// (`every`) are each told, marked or not, sharing a word or not, never
@@ -37138,9 +37139,8 @@ mod tests {
     /// #9996 with #9921 (#9388): a marked line sharing a root with the ask is
     /// a line sharing a word: told on the side holding the root (the lamp's
     /// here), counted against the marked lines' free places and never limited
-    /// by them. Under `PAI_MEMORY_LOOKUP_FOCUS` too, where "What did Mark
-    /// say about the exam?" shares "mark" with "I marked forty essays
-    /// tonight." by its stem.
+    /// by them. "What did Mark say about the exam?" shares "mark" with "I
+    /// marked forty essays tonight." by its stem.
     #[test]
     fn told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37209,7 +37209,7 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// pai-voice's LOOKUP_FOCUS `alias` (#9390, 0fa63c7c5b) beside #9996's
+    /// pai-voice's `alias` (#9390, 0fa63c7c5b) beside #9996's
     /// `meant` in [`send_with_stem`] (#9999 pre-review P1-1): an older
     /// memory's `bad_request` to a recall carrying `alias` sends it once more
     /// without it.
@@ -37279,7 +37279,7 @@ mod tests {
     }
 
     /// #9996's TOLD_MEANING block under #9972's cap (#9999 pre-review P2-1):
-    /// with `PAI_MEMORY_LOOKUP_FOCUS` the turn's cap is [`HITS_TOLD_MOST`],
+    /// the turn's cap is [`HITS_TOLD_MOST`],
     /// so five of their own lines sharing a word all stay and a marked line
     /// takes the one place left; never cut to three.
     #[test]
@@ -37814,8 +37814,9 @@ mod tests {
         assert!(told(true, None).is_none());
     }
 
-    /// #9390 lookup focus: the told search asks with the words that name
-    /// something, never the wake word, a recall verb or a time word.
+    /// #9390: [`overall_span`]'s check reads the words that name
+    /// something, never the wake word, a recall verb or a time word (the
+    /// told search asks the words heard since #10529 group 4).
     #[test]
     fn focus_words_leave_out_the_call_recall_verbs_and_time_words() {
         assert_eq!(
@@ -37848,6 +37849,10 @@ mod tests {
             let about = &tool.parameters.as_ref().unwrap()["properties"]["about"];
             assert_eq!(about["description"], RECALL_ABOUT);
             assert!(RECALL_ABOUT.contains("give that as days_ago"));
+            // With both, a day sharing no word answers nothing (no
+            // `day_lines` fallback): the text says so, and how to get the day.
+            assert!(RECALL_ABOUT.contains("none if none shares one"));
+            assert!(RECALL_ABOUT.contains("leave it out for all of that day's lines"));
         }
     }
 
@@ -40523,8 +40528,9 @@ mod tests {
         assert_eq!(told("What did Mark say about the exam?"), vec![1]);
         assert_eq!(told("Where is my résumé?"), vec![2]);
         assert_eq!(told("what am I getting Roisin now?"), vec![114]);
-        // Folded as the focus words are, the floor would take both; the
-        // whole ask, or "talk-show" whole, would take the other two.
+        // The floor reads every word heard since #10529 group 4: a call
+        // word, a time word ("yesterday") and a hyphened word's half
+        // ("talk-show") count too.
         assert_eq!(
             shares_a_root(&["I marked forty essays tonight.", "Okay."], "exam mark"),
             Some(0)

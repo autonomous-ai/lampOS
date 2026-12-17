@@ -2084,11 +2084,13 @@ The sentence meaning question (always on) acts only
 with `PAI_MEMORY_HITS_MEANING`: the person's own fused hits search also
 sends the line heard, past the lamp's name, as `"meaning_query"`, and
 pai-memory asks its meaning search with it in place of `query`, which
-holds only the focus words; the keyword and names lists still read `query`
+is the line heard as it is (with `recall_v2` the memory leaves out its own
+common words; since #10529 group 4 no focus words are picked); the keyword
+and names lists still read `query`
 (memory-days.md, "Request contract"). Still one embedding a turn, inside
 the same bound. A memory that refuses the field is asked again without it.
-Why: a paraphrase is closer to the whole question than to its few focus
-words. The lamp's name is taken off only when the line opens with "Lamp" or "Lamb" set off by a comma or a stop, after one greeting at most (`second_provider::name_call_rest`); any other line is sent whole, which costs only how well it embeds, not privacy (it is the person's own line, to their own memory). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): each set on its own, never summed (10 owners and 7 gains are in both): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost. Every gain is a rerank, not a pure append: in 0 of the 10 gains (1211) and 0 of the 14 (1208m) are the told lines off a prefix of those on, a told line off is dropped in 157 of 302 turns (1211) and 180 (`SQ`) or 181 (`SR`) of 350 (1208m), and only their order changes in 76 (1211) and 90 (1208m) turns (`batch/batchcmp.py` on `SQ0`/`SQ1`, `SR0`/`SR1`, output saved as memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Off against off, the two passes differ in 0 of 302 and 1 of 350 turns, with no ask's verdict changed. Told lines a turn 4.92 → 4.92 (1211) and 4.92 → 4.91 (1208m); mean told bytes 303-305 a turn, off and on. The person's own search took, off → on, in the first pass and the second (`SQ`, `SR`): on 1211 (n = 302 turns a pass) p50 18 → 29 and 17 → 19 ms, p90 34 → 43 and 18 → 29 ms, max 55 → 104 and 31 → 43 ms; on 1208m (n = 350 turns a pass) p50 26 → 29 and 17 → 18 ms, p90 39 → 49 and 25 → 19 ms, max 71 → 64 and 41 → 52 ms; no meaning search cut at its bound.
+Why (#9633, when `query` held only the focus words): a paraphrase is
+closer to the whole question than to its few focus words. The lamp's name is taken off only when the line opens with "Lamp" or "Lamb" set off by a comma or a stop, after one greeting at most (`second_provider::name_call_rest`); any other line is sent whole, which costs only how well it embeds, not privacy (it is the person's own line, to their own memory). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): each set on its own, never summed (10 owners and 7 gains are in both): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost. Every gain is a rerank, not a pure append: in 0 of the 10 gains (1211) and 0 of the 14 (1208m) are the told lines off a prefix of those on, a told line off is dropped in 157 of 302 turns (1211) and 180 (`SQ`) or 181 (`SR`) of 350 (1208m), and only their order changes in 76 (1211) and 90 (1208m) turns (`batch/batchcmp.py` on `SQ0`/`SQ1`, `SR0`/`SR1`, output saved as memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Off against off, the two passes differ in 0 of 302 and 1 of 350 turns, with no ask's verdict changed. Told lines a turn 4.92 → 4.92 (1211) and 4.92 → 4.91 (1208m); mean told bytes 303-305 a turn, off and on. The person's own search took, off → on, in the first pass and the second (`SQ`, `SR`): on 1211 (n = 302 turns a pass) p50 18 → 29 and 17 → 19 ms, p90 34 → 43 and 18 → 29 ms, max 55 → 104 and 31 → 43 ms; on 1208m (n = 350 turns a pass) p50 26 → 29 and 17 → 18 ms, p90 39 → 49 and 25 → 19 ms, max 71 → 64 and 41 → 52 ms; no meaning search cut at its bound.
 Not measured on a lamp.
 Off, byte for byte as before
 (`remember::tests::meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only`,
@@ -3794,8 +3796,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   tool definitions). The voice no longer reads a time phrase in recall's
   `about` as a span and sends no `day_lines`; the model gives the day as
   `days_ago` (or `days_ago_from` and `days_ago_to`), and `about` says
-  "Never a day or time: give that as days_ago. Leave out for the most
-  recent conversations, or with days_ago for that day's lines." pai-memory
+  "Never a day or time: give that as days_ago. With days_ago, only that
+  day's lines sharing these words are found, none if none shares one;
+  leave it out for all of that day's lines, or for the most recent
+  conversations." With both `days_ago` and `about`, a day whose lines share
+  no word answers nothing: there is no `day_lines` fallback. pai-memory
   still accepts `day_lines` (memory-days.md), but no voice sends it. Test:
   `remember::tests::recall_asks_only_the_day_and_words_the_model_gave`.
 

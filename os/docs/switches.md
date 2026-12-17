@@ -180,7 +180,9 @@ the prompt and the tool definitions (recall's day and range parameters).
 - `PAI_MEMORY_DAY_LINES_NO_WORD`: no time phrase in recall's `about` is read
   as a span, and the voice sends no `day_lines`. The model gives the day as
   recall's `days_ago` (or `days_ago_from` and `days_ago_to`); `about` now
-  says "Never a day or time: give that as days_ago." pai-memory still
+  says "Never a day or time: give that as days_ago", and that with
+  `days_ago` only that day's lines sharing its words are found (none if
+  none shares one; leave `about` out for the whole day). pai-memory still
   accepts `day_lines` (the protocol is unchanged), but no voice sends it.
 
 ## Switches removed on 15 December 2026

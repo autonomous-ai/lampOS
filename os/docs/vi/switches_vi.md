@@ -368,7 +368,9 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   recall được đọc thành khoảng ngày, và giọng nói không gửi `day_lines`. Mô
   hình đưa ngày qua `days_ago` của recall (hoặc `days_ago_from` và
   `days_ago_to`); `about` giờ nói "Never a day or time: give that as
-  days_ago." pai-memory vẫn nhận `day_lines` (giao thức không đổi), nhưng
+  days_ago", và rằng có `days_ago` thì chỉ tìm các câu của ngày đó có chung
+  từ với nó (không có câu nào chung từ thì không có gì; bỏ `about` để nghe
+  cả ngày). pai-memory vẫn nhận `day_lines` (giao thức không đổi), nhưng
   không giọng nói nào gửi nó nữa.
 
 ## Các công tắc đã bỏ ngày 15/12/2026
@@ -647,13 +649,14 @@ pai-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker 
 có tác dụng cùng `PAI_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
-`query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query` (là cả câu nghe được như nó là; với `recall_v2` trí nhớ bỏ các từ
+thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
 `PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
-bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
-hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
+bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng
+tâm): câu nói khác chữ gần với cả câu hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
 (`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
 hơn chứ không ảnh hưởng riêng tư (đó là câu của chính người đó, gửi tới trí nhớ
