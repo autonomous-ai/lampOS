@@ -339,6 +339,15 @@ test("an earlier run's offer steps aside for a new run or room, and its clip sta
   await expect(toast).toBeVisible({timeout:10000});
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id:'living-room'}})));
   await expect(toast).toBeHidden();
+  // A room change while the run's capture is still finishing: its offer arrives quietly.
+  await page.evaluate(() => { delete document.body.dataset.runClip; });
+  await play(25, 1);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id:'open-office'}})));
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  await page.waitForTimeout(500);
+  await expect(toast).toBeHidden();
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{since:0, until:performance.now()}})))).toBe(true);
 });
 
 test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({page}) => {
