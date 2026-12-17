@@ -25,6 +25,9 @@ with a small PhysicalAI mark in the corner.
 
 ## Trim, then share or save
 
+- Choose the shape at the top right: **16:9** for X and YouTube, or **9:16**
+  for phones. The vertical clip keeps the whole picture sharp in the middle,
+  with your robot's name above and the captions below.
 - Drag the two handles under the picture to cut the start and the end.
   With the keyboard, focus a handle and use the arrow keys (Shift for 2 s).
 - **Share…** opens your computer's share sheet with the video attached:

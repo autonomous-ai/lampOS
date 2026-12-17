@@ -98,6 +98,21 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(Math.abs(seconds - 1 - shorter)).toBeLessThan(.2);
 
   await expect(panel.getByRole('button', {name:'Done'})).toBeVisible();
+  // 9:16 saves a vertical 720×1280 clip of the same selection.
+  await panel.getByRole('button', {name:'9:16'}).click();
+  await expect(panel.getByRole('button', {name:'9:16'})).toHaveAttribute('aria-pressed','true');
+  const tall = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  expect((await tall).suggestedFilename()).toBe('lamp-clip-vertical.mp4');
+  const size = await page.evaluate(async source => {
+    const video = document.createElement('video');
+    video.src = source;
+    await new Promise(resolve => { video.onloadedmetadata = resolve; });
+    return [video.videoWidth, video.videoHeight, video.duration];
+  }, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(size.slice(0,2)).toEqual([720,1280]);
+  expect(Math.abs(size[2] - shorter)).toBeLessThan(.2);
+
   await panel.getByRole('button', {name:'Done'}).click();
   await expect(panel).toBeHidden();
   await expect(record).toBeFocused();

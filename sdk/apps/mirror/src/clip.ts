@@ -1,7 +1,7 @@
 // The clip panel: after ● Record stops, or from a moment's "🎬 Clip this run?",
 // it loops the clip over the room with trim handles and a title card, then
 // Share…, Save or Discard. Nothing leaves this computer unless the person shares it.
-import { drawCard, HEIGHT, score, WIDTH, type Card } from './clip-card.ts';
+import { compose, score, SIZES, type Card, type Format } from './clip-card.ts';
 import { cueAt, runSpan, trim, type Run, type Span } from './clip-pick.ts';
 import { copyRange, encoders, renderRange, type Snapshot } from './clip-render.ts';
 import './clip.css';
@@ -21,8 +21,12 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   panel.id = 'clip-panel';
   panel.setAttribute('aria-labelledby', 'clip-title');
   panel.innerHTML = `<div class="clip-body">
-    <header><h2 id="clip-title">Clip</h2><span class="clip-pick"></span></header>
-    <div class="clip-screen"><video playsinline disablepictureinpicture></video><canvas width="${WIDTH}" height="${HEIGHT}" aria-hidden="true"></canvas></div>
+    <header><h2 id="clip-title">Clip</h2><span class="clip-pick"></span>
+      <div class="clip-format" role="group" aria-label="Shape">
+        <button type="button" data-format="wide" aria-pressed="true" title="Landscape, for X and YouTube">16:9</button>
+        <button type="button" data-format="tall" aria-pressed="false" title="Vertical, for phones, Reels and TikTok">9:16</button>
+      </div></header>
+    <div class="clip-screen"><video playsinline disablepictureinpicture></video><canvas aria-hidden="true"></canvas></div>
     <div class="clip-trim">
       <div class="clip-track">
         <div class="clip-selection"></div><i class="clip-head"></i>
@@ -32,7 +36,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
       <span class="clip-length"></span>
     </div>
     <footer><button type="button" class="clip-discard">Discard</button><p class="clip-note" role="status" aria-live="polite"></p>
-      <button type="button" class="clip-save">Save</button><button type="button" class="clip-share">Share…</button></footer></div>`;
+      <button type="button" class="clip-save">Save</button><button type="button" class="clip-share" autofocus>Share…</button></footer></div>`;
   document.body.append(panel);
   const toast = document.createElement('div');
   toast.id = 'clip-toast';
@@ -42,7 +46,28 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
 
   const $ = <T extends Element>(selector: string, root: ParentNode = panel) => root.querySelector<T>(selector)!;
   const video = $<HTMLVideoElement>('video');
-  const overlay = $<HTMLCanvasElement>('.clip-screen canvas').getContext('2d')!;
+  const screen = $<HTMLElement>('.clip-screen');
+  const overlayCanvas = $<HTMLCanvasElement>('.clip-screen canvas');
+  const overlay = overlayCanvas.getContext('2d')!;
+  let format: Format = 'wide';
+  function shape(next: Format) {
+    format = next;
+    screen.dataset.format = next;
+    [overlayCanvas.width, overlayCanvas.height] = SIZES[next];
+    for (const choice of panel.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+      choice.setAttribute('aria-pressed', String(choice.dataset.format === next));
+    }
+  }
+  shape('wide');
+  for (const choice of panel.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+    choice.onclick = () => {
+      shape(choice.dataset.format as Format);
+      note.textContent = '';
+      // Paint the new shape at once, even while the preview is paused.
+      if (snap) paint(overlay, card(), snap.span.start + video.currentTime * 1e6, video);
+      soon();
+    };
+  }
   const track = $<HTMLElement>('.clip-track');
   const selection = $<HTMLElement>('.clip-selection');
   const head = $<HTMLElement>('.clip-head');
@@ -72,8 +97,13 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     return covered ? { name, skin, room, title: run!.title, met: run!.met, total: run!.total } : { name, skin, room };
   }
   const length = () => (selected.end - selected.start) / 1e6;
-  const paint = (ctx: CanvasRenderingContext2D, c: Card, at: number) =>
-    drawCard(ctx, c, (at - selected.start) / 1e6, length(), cueAt(snap!.cues, at));
+  /** One picture of the clip at time `at`. The wide preview draws only the overlay above the video. */
+  function paint(ctx: CanvasRenderingContext2D, c: Card, at: number, source?: CanvasImageSource, shapeOf = format) {
+    const t = Math.max(selected.start, Math.min(at, selected.end));
+    if (ctx === overlay) ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    const picture = shapeOf === 'wide' && ctx === overlay ? undefined : source;
+    compose(ctx, shapeOf, picture, c, (t - selected.start) / 1e6, length(), cueAt(snap!.cues, t));
+  }
 
   // The trim strip: where things happened, the selection and the playhead.
   const fraction = (t: number) => snap ? (t - snap.span.start) / (snap.span.end - snap.span.start) : 0;
@@ -101,28 +131,28 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     if (!snap || !panel.open) return;
     const at = snap.span.start + meta.mediaTime * 1e6;
     if (!dragging && (at >= selected.end - 20_000 || at < selected.start - 250_000)) seekToStart();
-    overlay.clearRect(0, 0, WIDTH, HEIGHT);
-    paint(overlay, card(), Math.max(selected.start, Math.min(at, selected.end)));
+    paint(overlay, card(), at, video);
     head.style.left = fraction(at) * 100 + '%';
     video.requestVideoFrameCallback(frame);
   }
   video.addEventListener('ended', () => { seekToStart(); void video.play().catch(() => {}); });
 
   // A saved clip is rendered once per selection and reused by Share… and Save.
-  const jobKey = () => selected.start + ':' + selected.end + ':' + JSON.stringify(card());
+  const jobKey = () => selected.start + ':' + selected.end + ':' + format + ':' + JSON.stringify(card());
   function prepare() {
     const key = jobKey();
     if (job?.key === key) return job.promise;
     job?.controller.abort();
-    const source = snap!, range = { ...selected }, c = card();
+    const source = snap!, range = { ...selected }, c = card(), shapeOf = format;
     const controller = new AbortController();
     const current: Job = { key, controller, promise: Promise.resolve(new Blob()), progress: 0 };
-    const render = (config: VideoEncoderConfig) => renderRange(source, range, (ctx, t) => paint(ctx, c, range.start + t * 1e6), done => {
+    const render = (config: VideoEncoderConfig) => renderRange(source, range,
+      (ctx, picture, t) => paint(ctx, c, range.start + t * 1e6, picture, shapeOf), done => {
       current.progress = done;
       if (waiting && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
     }, controller.signal, config);
     current.promise = (async () => {
-      for (const config of encoders(source.fps)) {
+      for (const config of encoders(source.fps, SIZES[shapeOf])) {
         if (controller.signal.aborted) break;
         if (!(await VideoEncoder.isConfigSupported(config).catch(() => undefined))?.supported) continue;
         const began = performance.now();
@@ -153,7 +183,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
 
   function filename() {
     const c = card();
-    return [slug(c.name) || 'robot', c.title ? slug(c.title) : 'clip'].join('-') + '.mp4';
+    return [slug(c.name) || 'robot', c.title ? slug(c.title) : 'clip', ...(format === 'tall' ? ['vertical'] : [])].join('-') + '.mp4';
   }
   function postText() {
     const c = card();
