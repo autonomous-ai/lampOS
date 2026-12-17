@@ -301,10 +301,20 @@ pub fn serve_faces(bus: Bus, server: Server, faces: Arc<faces::Faces>, asd: bool
 /// answered as `answer` says, its attachment beside it; nothing kept for a
 /// retry (a read can't be replayed across a privacy or frame change). A
 /// failed receive is said once and tried again, never the thread's end.
-fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Attached) {
+fn serve(server: &mut Server, answer: impl FnMut(&mut Request) -> Attached) {
+    serve_receiving(server, Server::recv, answer);
+}
+
+/// [`serve`], each request read by `recv` (the server's own, but for a
+/// test's stand-in failures).
+fn serve_receiving(
+    server: &mut Server,
+    mut recv: impl FnMut(&mut Server, Duration) -> io::Result<Option<Request>>,
+    mut answer: impl FnMut(&mut Request) -> Attached,
+) {
     let mut said = false;
     loop {
-        match server.recv(Duration::from_secs(1)) {
+        match recv(server, Duration::from_secs(1)) {
             Ok(Some(mut call)) => {
                 let (result, bytes) = answer(&mut call);
                 let _ = server.reply_attached(call, result, bytes.as_deref());
@@ -680,5 +690,91 @@ mod tests {
             Some(io::ErrorKind::PermissionDenied)
         );
         drop(after);
+    }
+
+    /// `npu/look` served on a bus of its own, its receive failing first as
+    /// `failures` says, one each read, then the server's own; the time from
+    /// its start to the answer of one ask the eyes make at once.
+    fn answered_after(failures: &[io::ErrorKind]) -> Duration {
+        use pai_bus::service::{Caller, Calls};
+        use std::collections::VecDeque;
+        // In tests the eyes and pai-npu are root's units (`pai` has no uid
+        // on a Mac).
+        const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
+        const NPU: &[Writer] = &[Writer::new("pai-npu.service", "root")];
+        let named = |unit: &str| Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            NpuLook::NAME,
+            NpuLook::STEM,
+            "npu",
+            EYES,
+            named("pai-eyes.service"),
+        )
+        .unwrap();
+        let eyes = Calls::new_private_from_naming(
+            &bus,
+            NpuLook::NAME,
+            NpuLook::STEM,
+            "eyes",
+            NPU,
+            Arc::new(move || Box::new(move |_| Some(named("pai-npu.service")))),
+        );
+        let mut failures: VecDeque<io::ErrorKind> = failures.iter().copied().collect();
+        let started = Instant::now();
+        std::thread::spawn(move || {
+            serve_receiving(
+                &mut server,
+                move |server, wait| match failures.pop_front() {
+                    Some(kind) => Err(kind.into()),
+                    None => server.recv(wait),
+                },
+                |_| (Ok(json!({"ok": true})), None),
+            )
+        });
+        let (answer, _) = eyes
+            .call_attached(
+                "look",
+                &json!({"op":"faces"}),
+                None,
+                0,
+                Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        started.elapsed()
+    }
+
+    /// A caller's own trouble, as a receive gives it (a refusal's reply to a
+    /// reply socket that is full, gone or not its own), costs the call's
+    /// thread no wait: the next look is answered at once. Each kind waited
+    /// 100 ms before (the review of #11196 at 5076b8e8e6): seven of them,
+    /// 700 ms. Only another failure, the socket's own, waits before the
+    /// next read.
+    #[test]
+    fn a_callers_trouble_never_holds_up_the_next_look_and_the_sockets_own_failure_waits() {
+        use io::ErrorKind::*;
+        let callers = [
+            WouldBlock,
+            TimedOut,
+            NotConnected,
+            ConnectionRefused,
+            NotFound,
+            BrokenPipe,
+            PermissionDenied,
+        ];
+        let after = answered_after(&callers);
+        assert!(
+            after < Duration::from_millis(350),
+            "{after:?} for {callers:?}"
+        );
+        let after = answered_after(&[Other]);
+        assert!(after >= Duration::from_millis(100), "{after:?} for Other");
     }
 }
