@@ -2145,3 +2145,224 @@ fn setup_md_has_a_row_for_every_file_setup_writes() {
         "docs/setup.md's \"What setup writes\" has no row for {rowless:?}"
     );
 }
+
+/// Everything a save can be asked, recorded: the three [`pai_setup::serve::online`]
+/// never asks for included.
+#[derive(Default)]
+struct Recorded(Saved);
+impl Save for Recorded {
+    fn credential(&mut self, key: &str) -> io::Result<()> {
+        self.0.credential(key)
+    }
+    fn name(&mut self, name: &str) -> io::Result<()> {
+        self.0.name(name)
+    }
+    fn timezone(&mut self, zone: &str) -> io::Result<()> {
+        self.0.timezone(zone)
+    }
+    fn backend(&mut self, link: &Backend) -> io::Result<()> {
+        self.0.backend(link)
+    }
+    fn marker(&mut self) -> io::Result<()> {
+        self.0.marker()
+    }
+    fn first_volume(&mut self) {
+        self.0.calls.push("first_volume=".into());
+    }
+    fn first_update(&mut self) {
+        self.0.calls.push("first_update=".into());
+    }
+    fn start_parts(&mut self) {
+        self.0.calls.push("start_parts=".into());
+    }
+}
+
+/// The voice key and the Policy's, as install leaves them on a robot that
+/// ran V1: synthetic, never a real key.
+fn installed_keys(config: &Config) {
+    fs::write(&config.credential, b"synthetic-installed-key\n").unwrap();
+    fs::write(&config.policy_key, b"synthetic-installed-key\n").unwrap();
+}
+
+/// #11086, #10751: a robot already online is set up without the network. A
+/// blank key keeps the one install carried over when both key files are
+/// there, as `check` takes it; the zone and the marker are saved; no first
+/// volume, first update or parts started; and the Internet is asked once,
+/// at the voice's service.
+#[test]
+fn an_online_robot_is_set_up_without_joining_and_starts_nothing() {
+    use pai_setup::serve::online;
+    let root = Root::new();
+    let config = root.config(false);
+    installed_keys(&config);
+    let mut saved = Recorded::default();
+    let mut asked = vec![];
+    let answer = online(
+        &request(json!({"llm_api_key": "", "timezone": "Asia/Ho_Chi_Minh"})),
+        &config,
+        &mut saved,
+        |address| {
+            asked.push(address.to_owned());
+            true
+        },
+    );
+    assert_eq!(answer, json!({"ok": true, "own_keys": {}}));
+    assert_eq!(saved.0.calls, ["timezone=Asia/Ho_Chi_Minh", "marker="]);
+    assert_eq!(asked, [pai_setup::wifi::DEFAULT_REACH]);
+
+    // A name and a key given are saved as the page's are, the key last
+    // before the marker; the request's own service is the one asked.
+    let mut saved = Recorded::default();
+    let mut asked = vec![];
+    let answer = online(
+        &request(json!({"llm_api_key": "AIza-key_1", "name": "Friend",
+                        "timezone": "Asia/Ho_Chi_Minh",
+                        "llm_base_url": "https://relay.example:8443/v1"})),
+        &config,
+        &mut saved,
+        |address| {
+            asked.push(address.to_owned());
+            true
+        },
+    );
+    assert_eq!(answer["ok"], json!(true));
+    assert_eq!(
+        saved.0.calls,
+        [
+            "name=Friend",
+            "timezone=Asia/Ho_Chi_Minh",
+            "credential=AIza-key_1",
+            "marker="
+        ]
+    );
+    assert_eq!(asked, ["relay.example:8443"]);
+    assert!(!answer.to_string().contains("AIza"), "{answer}");
+}
+
+/// The same through the real files: the installed key stays as it was, the
+/// zone is linked and named, no name file is made when none is given, and
+/// the marker is written.
+#[test]
+fn an_online_setup_writes_the_zone_and_marker_and_keeps_the_installed_key() {
+    use pai_setup::serve::online;
+    let root = Root::new();
+    let config = root.config(false);
+    installed_keys(&config);
+    let answer = online(
+        &request(json!({"timezone": "Asia/Ho_Chi_Minh"})),
+        &config,
+        &mut Files(&config),
+        |_| true,
+    );
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    assert!(config.marker.is_file());
+    assert_eq!(
+        fs::read(&config.credential).unwrap(),
+        b"synthetic-installed-key\n"
+    );
+    assert_eq!(
+        fs::read(&config.policy_key).unwrap(),
+        b"synthetic-installed-key\n"
+    );
+    assert_eq!(
+        fs::read_link(&config.localtime).unwrap(),
+        config.zoneinfo.join("Asia/Ho_Chi_Minh")
+    );
+    assert_eq!(
+        fs::read_to_string(&config.timezone_file).unwrap(),
+        "Asia/Ho_Chi_Minh\n"
+    );
+    assert!(!config.name.exists());
+}
+
+/// Refusals, each before anything is saved: a request that names a network
+/// (this setup joins none) and an already set-up robot, both before the
+/// Internet is asked; a blank key without both key files; an offline robot.
+/// A save that fails leaves no marker.
+#[test]
+fn an_online_setup_refuses_before_saving_anything() {
+    use pai_setup::serve::{
+        ONLINE_ALREADY_SET_UP, ONLINE_NAMES_A_NETWORK, ONLINE_NOT_SAVED, ONLINE_OFFLINE, online,
+    };
+    let root = Root::new();
+    let config = root.config(false);
+    let refused = |error: &str| json!({"ok": false, "error": error});
+
+    // No key files and a blank key: the voice would have nothing.
+    let mut saved = Recorded::default();
+    let answer = online(
+        &request(json!({"timezone": "Asia/Ho_Chi_Minh"})),
+        &config,
+        &mut saved,
+        |_| true,
+    );
+    assert_eq!(answer, refused("the lamp needs its voice key"));
+    assert!(saved.0.calls.is_empty(), "{:?}", saved.0.calls);
+    // Only the voice's half is not enough either.
+    fs::write(&config.credential, b"synthetic-installed-key\n").unwrap();
+    let answer = online(&request(json!({})), &config, &mut saved, |_| true);
+    assert_eq!(answer, refused("the lamp needs its voice key"));
+    assert!(saved.0.calls.is_empty(), "{:?}", saved.0.calls);
+    installed_keys(&config);
+
+    for named in [
+        json!({"ssid": "Home", "password": "password1"}),
+        json!({"ssid": "Home"}),
+        json!({"password": "password1"}),
+    ] {
+        let answer = online(&request(named), &config, &mut saved, |_| {
+            panic!("the Internet is asked only for a request that passed")
+        });
+        assert_eq!(answer, refused(ONLINE_NAMES_A_NETWORK));
+    }
+    assert!(saved.0.calls.is_empty(), "{:?}", saved.0.calls);
+
+    let answer = online(
+        &request(json!({"timezone": "Asia/Ho_Chi_Minh"})),
+        &config,
+        &mut saved,
+        |_| false,
+    );
+    assert_eq!(answer, refused(ONLINE_OFFLINE));
+    assert!(saved.0.calls.is_empty(), "{:?}", saved.0.calls);
+
+    let mut failing = Recorded(Saved {
+        fail_on: Some("timezone"),
+        ..Saved::default()
+    });
+    let answer = online(
+        &request(json!({"timezone": "Asia/Ho_Chi_Minh"})),
+        &config,
+        &mut failing,
+        |_| true,
+    );
+    assert_eq!(answer, refused(ONLINE_NOT_SAVED));
+    assert!(
+        !failing.0.calls.iter().any(|call| call == "marker="),
+        "{:?}",
+        failing.0.calls
+    );
+
+    fs::write(&config.marker, b"").unwrap();
+    let answer = online(&request(json!({})), &config, &mut saved, |_| {
+        panic!("a set-up robot is refused before the Internet is asked")
+    });
+    assert_eq!(answer, refused(ONLINE_ALREADY_SET_UP));
+    assert!(saved.0.calls.is_empty(), "{:?}", saved.0.calls);
+}
+
+/// The page's own check is unchanged by the split: the network is still
+/// required and kept.
+#[test]
+fn the_pages_check_still_requires_and_keeps_the_network() {
+    let root = Root::new();
+    let config = root.config(false);
+    let mut without = good();
+    without["ssid"] = json!("");
+    assert!(check(&request(without), &config).is_err());
+    let accepted = check(&request(good()), &config).unwrap();
+    assert_eq!(
+        (accepted.ssid.as_str(), accepted.password.as_str()),
+        ("Home", "password1")
+    );
+}

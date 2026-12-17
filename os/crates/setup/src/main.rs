@@ -34,6 +34,18 @@ usage: pai-setup COMMAND [OPTIONS]
       answering for 10 minutes so the page can follow the lamp. Just
       before the marker (#5551): the speaker's
       softvol \"Speaker\" at 70%, stored, once per setup.
+  online --config FILE [--enable]
+      Setup for a robot already online (#11086, #10751), by an organiser
+      over SSH as root: one setup request line on standard input, as the
+      page posts it but with no ssid or password (a blank llm_api_key keeps
+      the voice key install carried over), checked as the page checks it.
+      No hotspot, no scan, no join, no Wi-Fi file, no clock service; refused
+      if the voice's service cannot be reached or the robot is already set
+      up. Saves the name, zone, language, link, reports answer and keys as
+      setup does, then the marker; no first volume, first update or parts
+      started. One reply line on standard output. A key is never printed;
+      give it on standard input, never as an argument.
+      Without --enable every request is refused.
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
@@ -262,6 +274,9 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     }
     if command == "keys" {
         return own_keys(given);
+    }
+    if command == "online" {
+        return online(given);
     }
     if command == "shutdown" || command == "shutdown-now" {
         let dry_run = match given.next().as_deref() {
@@ -710,6 +725,61 @@ fn recover(config: pai_setup::serve::Config) -> Result<bool, Box<dyn std::error:
 
 /// `change`: one request from `pai-cloud`, on the socket systemd hands
 /// over as standard input and output (`pai-setup-change@.service`).
+/// The longest request line `online` reads: the page's request with every
+/// field at its longest is well under it.
+const ONLINE_LINE_MOST: u64 = 16_384;
+
+/// `pai-setup online`: setup without the network, for a robot already on one
+/// ([`pai_setup::serve::online`]).
+fn online(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+    use std::io::{BufRead, Write};
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    if !options.is_empty() {
+        return Err("online takes --config and --enable".into());
+    }
+    let config = serve_config(&config_path)?;
+    let mut line = String::new();
+    io::stdin()
+        .lock()
+        .take(ONLINE_LINE_MOST + 1)
+        .read_line(&mut line)?;
+    let answer = if !enabled {
+        serde_json::json!({"ok": false, "error": "--enable was not set"})
+    } else if line.len() as u64 > ONLINE_LINE_MOST {
+        serde_json::json!({"ok": false, "error": "the request is longer than 16 KiB"})
+    } else {
+        match serde_json::from_str::<pai_setup::serve::SetupRequest>(line.trim()) {
+            Err(_) => {
+                serde_json::json!({"ok": false, "error": "the request is not a setup request"})
+            }
+            Ok(request) => {
+                // A temporary file a crash left holds a secret: never kept.
+                for path in pai_setup::serve::leftover_temporaries(&config) {
+                    let _ = std::fs::remove_file(path);
+                }
+                pai_setup::serve::online(
+                    &request,
+                    &config,
+                    &mut pai_setup::serve::Files(&config),
+                    |address| {
+                        pai_setup::wifi::Reach::new(address, pai_setup::wifi::REACH_TIMEOUT).check()
+                    },
+                )
+            }
+        }
+    };
+    let ok = answer["ok"] == serde_json::Value::Bool(true);
+    match answer["error"].as_str() {
+        Some(error) => eprintln!("pai-setup: online refused: {error}"),
+        None => eprintln!("pai-setup: online: set up"),
+    }
+    let mut out = io::stdout().lock();
+    writeln!(out, "{answer}")?;
+    out.flush()?;
+    Ok(ok)
+}
+
 fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
     use pai_setup::change;
     use std::io::{BufRead, Write};

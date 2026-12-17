@@ -801,6 +801,43 @@ source: not online, no current network, no capabilities so no voice or face
 step, an empty form), so its one Wi-Fi step still works. A lamp run must
 confirm it.
 
+## A robot already online (#11086, #10751)
+
+A robot brought up beside other software, such as an Intern on its office
+Wi-Fi or a Reachy Mini on its own network, is already online. The page's
+hotspot and join would cut it off. `pai-setup online --config FILE
+--enable` is that robot's setup, run as root by an organiser over SSH. It
+reads one request line on standard input: the page's request without
+`ssid` or `password`. A request that names either is refused. Every other
+field is checked as the page checks it (`serve::check_online`), so a blank
+`llm_api_key` keeps the key install carried over from V1, but only when
+both the voice's credential and the Policy's key are there.
+
+It joins nothing: no hotspot, no scan, no Wi-Fi file and no clock service.
+It asks once for a TLS handshake with the voice's service (the request's
+`llm_base_url`, or the product's relay), and refuses an offline robot
+before writing anything. A robot that already has the marker is refused;
+its settings change through `change`, `wifi` and `keys`. It then saves as a
+first setup does (`serve::save_settings`): the name if given, the zone,
+the language, the backend's link, the reports answer, the key and own
+keys, then the marker. It skips the first volume, the first update and
+starting the parts (`serve::Online`). A robot whose devices another program
+holds starts its parts itself, and the owner chooses when it updates. The
+marker still starts whatever `pai-setup-done.path` starts. It replies with
+one line, `{"ok": true, "own_keys": {...}}` or `{"ok": false, "error":
+"..."}`, and never prints a key. Give a key on standard input, never as
+an argument:
+
+```sh
+echo '{"timezone": "Asia/Ho_Chi_Minh"}' |
+  sudo /opt/pai/setup/current/pai-setup online --config /etc/pai/setup/serve.json --enable
+```
+
+Host tests (`crates/setup/tests/it/serve.rs`, `an_online_*`): a blank key
+kept with both key files, the zone and marker written through the real
+files, nothing started, the reach asked at the request's service, and each
+refusal before any save. No robot was used.
+
 ## The setup light (on for the product)
 
 From the reset to the lamp's first words the voice is not running, so

@@ -660,6 +660,29 @@ pub fn refused_words(why: wifi::Refused) -> &'static str {
 pub fn check(request: &SetupRequest, config: &Config) -> Result<Accepted, String> {
     wifi::wpa_conf(&config.country, &request.ssid, &request.password)
         .map_err(|why| refused_words(why).to_owned())?;
+    let mut accepted = settings(request, config)?;
+    accepted.ssid = request.ssid.trim().to_owned();
+    accepted.password = request.password.clone();
+    Ok(accepted)
+}
+
+/// Check a request for a robot already online ([`online`]): every check
+/// [`check`] makes but the network's, and a request naming a network is
+/// refused, since this setup joins none and keeps the one the robot is on.
+pub fn check_online(request: &SetupRequest, config: &Config) -> Result<Accepted, String> {
+    if !request.ssid.is_empty() || !request.password.is_empty() {
+        return Err(ONLINE_NAMES_A_NETWORK.into());
+    }
+    settings(request, config)
+}
+
+/// The answer to an online request that names a network.
+pub const ONLINE_NAMES_A_NETWORK: &str =
+    "this setup keeps the network the robot is on: leave out ssid and password";
+
+/// The checks of every field but the network's, shared by [`check`] and
+/// [`check_online`]. The network is left empty.
+fn settings(request: &SetupRequest, config: &Config) -> Result<Accepted, String> {
     let credential = request.llm_api_key.trim();
     if credential.len() > 512 || !credential.bytes().all(|b| b.is_ascii_graphic()) {
         return Err("the voice's key has a character it cannot have, or is too long".into());
@@ -688,8 +711,8 @@ pub fn check(request: &SetupRequest, config: &Config) -> Result<Accepted, String
         );
     }
     Ok(Accepted {
-        ssid: request.ssid.trim().to_owned(),
-        password: request.password.clone(),
+        ssid: String::new(),
+        password: String::new(),
         credential: (!credential.is_empty()).then(|| credential.to_owned()),
         name: (!name.is_empty()).then(|| name.to_owned()),
         timezone: zone_known(timezone, &config.zoneinfo).then(|| timezone.to_owned()),
@@ -863,6 +886,96 @@ impl<S> Save for NetworkOnly<S> {
         false
     }
 }
+
+/// What [`online`] saves (#11086, #10751): everything a first setup saves,
+/// without the three things a robot brought up beside other software must
+/// not have done for it: the first speaker volume (a lamp's mixer control),
+/// the first update (the owner chooses when the robot updates) and starting
+/// the parts (a robot whose devices another program still holds, as
+/// Reachy's audio before its hand-over, starts them itself). The marker is
+/// written as at first setup, and starts what its path unit starts.
+pub struct Online<'a, S>(pub &'a mut S);
+
+impl<S: Save> Save for Online<'_, S> {
+    fn credential(&mut self, key: &str) -> io::Result<()> {
+        self.0.credential(key)
+    }
+    fn name(&mut self, name: &str) -> io::Result<()> {
+        self.0.name(name)
+    }
+    fn timezone(&mut self, zone: &str) -> io::Result<()> {
+        self.0.timezone(zone)
+    }
+    fn language(&mut self, code: &str) -> io::Result<()> {
+        self.0.language(code)
+    }
+    fn backend(&mut self, link: &Backend) -> io::Result<()> {
+        self.0.backend(link)
+    }
+    fn reports(&mut self, share: bool) -> io::Result<()> {
+        self.0.reports(share)
+    }
+    fn kept_reports(&self) -> bool {
+        self.0.kept_reports()
+    }
+    fn marker(&mut self) -> io::Result<()> {
+        self.0.marker()
+    }
+    fn own_keys_on(&self) -> bool {
+        self.0.own_keys_on()
+    }
+    fn own_key(&mut self, given: &crate::keys::Given) -> crate::keys::Verdict {
+        self.0.own_key(given)
+    }
+    fn keeps_settings(&self) -> bool {
+        self.0.keeps_settings()
+    }
+}
+
+/// Setup for a robot that is already online (#11086, #10751): the same
+/// request and checks as the page's, without the network ([`check_online`]),
+/// and no hotspot, no scan, no join and no Wi-Fi file written. `internet`
+/// is asked once, with the TLS address of the request's `llm_base_url`
+/// ([`wifi::reach_address`]), and a robot it says is offline is refused
+/// before anything is written. A robot already set up is refused too: its
+/// settings change through `change`, `wifi` and `keys`. Then it saves as a
+/// first setup does ([`save_settings`], through [`Online`]). The answer is
+/// one JSON line: `{"ok": true, "own_keys": {...}}`, or `{"ok": false,
+/// "error": "..."}` in the page's words. Never a key.
+pub fn online(
+    request: &SetupRequest,
+    config: &Config,
+    save: &mut impl Save,
+    internet: impl FnOnce(&str) -> bool,
+) -> Value {
+    let refused = |error: &str| json!({"ok": false, "error": error});
+    if config.marker.exists() {
+        return refused(ONLINE_ALREADY_SET_UP);
+    }
+    let accepted = match check_online(request, config) {
+        Ok(accepted) => accepted,
+        Err(error) => return refused(&error),
+    };
+    if !internet(&wifi::reach_address(&request.llm_base_url)) {
+        return refused(ONLINE_OFFLINE);
+    }
+    let mut save = Online(save);
+    let (saved, _reports_kept, own_answers) = save_settings(&accepted, &mut save);
+    match saved {
+        Ok(()) => json!({"ok": true, "own_keys": own_answers}),
+        Err(why) => {
+            eprintln!("pai-setup: online: the settings could not be saved ({why})");
+            refused(ONLINE_NOT_SAVED)
+        }
+    }
+}
+
+/// The answers [`online`] refuses with.
+pub const ONLINE_ALREADY_SET_UP: &str =
+    "the robot is already set up: change its settings from the app";
+pub const ONLINE_OFFLINE: &str =
+    "the robot is not online: its voice service cannot be reached, so nothing was saved";
+pub const ONLINE_NOT_SAVED: &str = "the robot could not save its settings; nothing is finished";
 
 /// The temporary files a setup that crashed mid-write may have left, each of
 /// which may hold a secret, the user's key among them: removed at every
@@ -1242,6 +1355,104 @@ pub fn start_unless_stopped(
     }
 }
 
+/// What a setup saves once the robot is online, in order: the name, the
+/// zone, the language, the backend's link and the reports answer (both best
+/// effort), the key, the person's own keys, the first volume and update,
+/// the marker, then the parts. Shared by [`run`], after its join, and
+/// [`online`]. Says whether it all saved, the reports answer kept, and each
+/// own key's answer.
+pub fn save_settings(
+    accepted: &Accepted,
+    save: &mut impl Save,
+) -> (
+    io::Result<()>,
+    bool,
+    std::collections::BTreeMap<&'static str, Value>,
+) {
+    let mut reports_kept = false;
+    let mut own_answers = std::collections::BTreeMap::new();
+    // The key last, just before the marker, so a name or zone that
+    // cannot be saved leaves the key there as it was (the reviewer on
+    // #1120).
+    let saved = match &accepted.name {
+        Some(name) => save.name(name),
+        None => Ok(()),
+    }
+    .and_then(|()| match &accepted.timezone {
+        Some(zone) => save.timezone(zone),
+        None => Ok(()),
+    })
+    .and_then(|()| match accepted.language {
+        Some(code) => save.language(code),
+        None => Ok(()),
+    })
+    .map(|()| {
+        // Best effort (Third on #1401): the lamp works without the
+        // link, and only its place in the app waits for a later setup.
+        if let Some(link) = &accepted.backend
+            && let Err(why) = save.backend(link)
+        {
+            eprintln!(
+                "pai-setup: the backend's link could not be saved ({why}); setup goes on without it"
+            );
+        }
+        // Best effort too (#1683): an answer that cannot be kept
+        // never fails setup. Only a person's own answer is kept: with
+        // none, nothing is written, so a no kept by an earlier setup
+        // stands, and with no record the default (on). Either way
+        // the status says what is kept now.
+        match accepted.share_reports {
+            Some(share) => match save.reports(share) {
+                Ok(()) => reports_kept = share,
+                Err(why) => {
+                    reports_kept = save.kept_reports();
+                    eprintln!(
+                        "pai-setup: the answer on reports could not be saved ({why}); reports stay {}, as kept",
+                        if reports_kept { "on" } else { "off" }
+                    );
+                }
+            },
+            None => reports_kept = save.kept_reports(),
+        }
+    })
+    .and_then(|()| match &accepted.credential {
+        Some(key) => save.credential(key),
+        None => Ok(()),
+    })
+    .map(|()| {
+        // The person's own keys (#2094), now that the lamp is online:
+        // each checked once and kept only if it works, before the
+        // marker so the voice's first start takes them. None fails
+        // setup: the relay stays, and the answer says why.
+        let given = if save.own_keys_on() {
+            accepted.own_keys.as_slice()
+        } else {
+            &[]
+        };
+        for given in given {
+            let (service, code, words) = match given {
+                Ok(given) => {
+                    let verdict = save.own_key(given);
+                    (given.service, verdict.code(), verdict.words(given))
+                }
+                Err((service, why)) => (*service, "bad_field", (*why).to_owned()),
+            };
+            eprintln!("pai-setup: the person's {} key: {words}", service.name());
+            own_answers.insert(service.id(), json!({"code": code, "answer": words}));
+        }
+    })
+    // The volume before the marker, which starts the voice, so its
+    // first line is already at it (#5551).
+    .map(|()| save.first_volume())
+    .map(|()| save.first_update())
+    .and_then(|()| save.marker())
+    // Just after the marker: what pai.target wants and does not
+    // run, started, since the path's start of a target already
+    // active pulls nothing in again (crate::parts).
+    .map(|()| save.start_parts());
+    (saved, reports_kept, own_answers)
+}
+
 /// One setup run, after V1's 2 s pause: join, then save, then the marker.
 /// `station_ip` is the address the home network gave, polled every second
 /// while joining so the page learns it before the hotspot is gone.
@@ -1296,87 +1507,7 @@ pub fn run(
     let failure = match joined {
         Joined::Failed { reason } => Some(reason.detail().to_owned()),
         Joined::Connected => {
-            let mut reports_kept = false;
-            let mut own_answers = std::collections::BTreeMap::new();
-            // The key last, just before the marker, so a name or zone that
-            // cannot be saved leaves the key there as it was (the reviewer on
-            // #1120).
-            let saved = match &accepted.name {
-                Some(name) => save.name(name),
-                None => Ok(()),
-            }
-            .and_then(|()| match &accepted.timezone {
-                Some(zone) => save.timezone(zone),
-                None => Ok(()),
-            })
-            .and_then(|()| match accepted.language {
-                Some(code) => save.language(code),
-                None => Ok(()),
-            })
-            .map(|()| {
-                // Best effort (Third on #1401): the lamp works without the
-                // link, and only its place in the app waits for a later setup.
-                if let Some(link) = &accepted.backend
-                    && let Err(why) = save.backend(link)
-                {
-                    eprintln!(
-                        "pai-setup: the backend's link could not be saved ({why}); setup goes on without it"
-                    );
-                }
-                // Best effort too (#1683): an answer that cannot be kept
-                // never fails setup. Only a person's own answer is kept: with
-                // none, nothing is written, so a no kept by an earlier setup
-                // stands, and with no record the default (on). Either way
-                // the status says what is kept now.
-                match accepted.share_reports {
-                    Some(share) => match save.reports(share) {
-                        Ok(()) => reports_kept = share,
-                        Err(why) => {
-                            reports_kept = save.kept_reports();
-                            eprintln!(
-                                "pai-setup: the answer on reports could not be saved ({why}); reports stay {}, as kept",
-                                if reports_kept { "on" } else { "off" }
-                            );
-                        }
-                    },
-                    None => reports_kept = save.kept_reports(),
-                }
-            })
-            .and_then(|()| match &accepted.credential {
-                Some(key) => save.credential(key),
-                None => Ok(()),
-            })
-            .map(|()| {
-                // The person's own keys (#2094), now that the lamp is online:
-                // each checked once and kept only if it works, before the
-                // marker so the voice's first start takes them. None fails
-                // setup: the relay stays, and the answer says why.
-                let given = if save.own_keys_on() {
-                    accepted.own_keys.as_slice()
-                } else {
-                    &[]
-                };
-                for given in given {
-                    let (service, code, words) = match given {
-                        Ok(given) => {
-                            let verdict = save.own_key(given);
-                            (given.service, verdict.code(), verdict.words(given))
-                        }
-                        Err((service, why)) => (*service, "bad_field", (*why).to_owned()),
-                    };
-                    eprintln!("pai-setup: the person's {} key: {words}", service.name());
-                    own_answers.insert(service.id(), json!({"code": code, "answer": words}));
-                }
-            })
-            // The volume before the marker, which starts the voice, so its
-            // first line is already at it (#5551).
-            .map(|()| save.first_volume())
-            .map(|()| save.first_update())
-            .and_then(|()| save.marker())
-            // Just after the marker: what pai.target wants and does not
-            // run, started, since the path's start of a target already
-            // active pulls nothing in again (crate::parts).
-            .map(|()| save.start_parts());
+            let (saved, reports_kept, own_answers) = save_settings(accepted, save);
             if save.keeps_settings() {
                 let mut status = status.lock().unwrap();
                 status.share_reports = saved.is_ok() && reports_kept;
