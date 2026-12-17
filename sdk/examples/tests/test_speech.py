@@ -96,6 +96,22 @@ class SpeechTests(unittest.TestCase):
                 self.load("sitting_nudge", rows).main("test", minutes=2 / 60)
                 self.lamp.call.assert_not_called()
 
+    def test_sitting_counts_on_through_a_pause_and_resets_at_twenty_seconds_of_nobody(self):
+        # The eyes end `someone` 5 s after the last sight once they see the room empty; a leaving is
+        # nobody_s 20, so a short pause keeps the count and 20 s of nobody begins it again.
+        paused = {"someone": False, "nobody_s": 6}
+        module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, paused), (3, FACE), (4, FACE)])
+        self.assertEqual(module.main("test", minutes=2 / 60), {"outcome": "spoken"})
+        self.assertEqual(self.lamp.call.call_count, 2)
+        self.lamp.call.reset_mock()
+        left = {"someone": False, "nobody_s": 20}
+        self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, left), (3, FACE), (4, FACE)]).main(
+            "test", minutes=2 / 60)
+        self.lamp.call.assert_not_called()
+        # Nobody from the start holds nothing.
+        self.load("sitting_nudge", [(0, FACE), (1, paused), (2, FACE), (3, FACE)]).main("test", minutes=2 / 60)
+        self.lamp.call.assert_not_called()
+
     def test_sitting_timeout_stops_as_unknown(self):
         module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (4, TimeoutError())])
         module.main("test", minutes=2 / 60)

@@ -160,6 +160,11 @@ class Stream:
                 if topic in topics:
                     self.changed_resource(f"robot://state/{name}")
         if topic == "room/presence":
+            # The gap is on this process's receive clock: the bridge hands the payload
+            # without its header's time, so a delivery stalled past 3 s ends a held someone
+            # early, as a value that ran out would. An agent that starts mid-pause (someone
+            # false, nobody_s under 20) holds nothing from before it, as HeldPresence does,
+            # so the person's face back is told as `person.arrived`.
             now = time.monotonic()
             gap_s = math.inf if self.presence_at is None else now - self.presence_at
             held = held_someone(self.someone_held, data, gap_s)
@@ -167,20 +172,15 @@ class Stream:
             if was is not None and held is not None and was != held:
                 self.record("person.arrived" if held else "person.left", topic, {"someone": held})
             return
-        if topic in ("room/presence", "world/state"):
-            key = "someone" if topic == "room/presence" else "facing_lamp"
+        if topic == "world/state":
+            key = "facing_lamp"
             if (
                 old
                 and isinstance(old.get(key), bool)
                 and isinstance(data.get(key), bool)
                 and old[key] != data[key]
             ):
-                event = (
-                    "person.facing"
-                    if key == "facing_lamp"
-                    else ("person.arrived" if data[key] else "person.left")
-                )
-                self.record(event, topic, {key: data[key]})
+                self.record("person.facing", topic, {key: data[key]})
             return
         if topic not in EVENTS:
             return
