@@ -25,9 +25,9 @@
         {"at": 30, "do": "say", "who": "you", "text": "Thanks, I'll review it.", "takes": 1.4, "to": "lamp"}
       ],
       "goals": [
-        {"say": "Tell what the agent is doing", "from": 7, "to": 15, "topic": "voice/said", "mentions": ["endpoint", "session", "four of six"], "hint": "When voice/heard asks about the agent, say the summary from pai.latest(\"work/agent\")."},
+        {"say": "Tell what the agent is doing", "from": 7, "to": 15, "topic": "voice/said", "words": ["endpoint", "session", "four of six"], "hint": "When voice/heard asks about the agent, say the summary from pai.latest(\"work/agent\")."},
         {"say": "Stay quiet while you work", "from": 17, "to": 21, "topic": "voice/said", "never": ["voice/said"], "hint": "Speak only when you're asked or when work/agent changes state."},
-        {"say": "Say when it finishes", "from": 21, "to": 30, "topic": "voice/said", "mentions": ["finished", "done", "ready", "review"], "hint": "When work/agent arrives with state \"finished\", say its summary."}
+        {"say": "Say when it finishes", "from": 21, "to": 30, "topic": "voice/said", "words": ["finished", "done", "ready", "review"], "hint": "When work/agent arrives with state \"finished\", say its summary."}
       ],
       "starter": [
         "import pai",
@@ -68,9 +68,9 @@
         {"at": 34, "do": "type", "who": "you", "caption": "You add the dates to your calendar."}
       ],
       "goals": [
-        {"say": "Answer from the handbook", "from": 5, "to": 15, "topic": "voice/said", "mentions": ["20", "twenty"], "hint": "Find the page in pai.latest(\"work/docs\") that matches the question, and say its text."},
-        {"say": "Answer the follow-up", "from": 17, "to": 26, "topic": "voice/said", "mentions": ["two weeks", "2 weeks", "14 days", "fourteen days"], "hint": "Search the pages again for the second question: the answer is on the same page."},
-        {"say": "Say when the handbook doesn't know", "from": 27.5, "to": 35, "topic": "voice/said", "mentions": ["not in", "doesn't say", "does not say", "couldn't find", "could not find", "don't know", "do not know", "not sure", "no page"], "hint": "When no page matches, say that the handbook doesn't cover it instead of guessing."}
+        {"say": "Answer from the handbook", "from": 5, "to": 15, "topic": "voice/said", "words": ["20", "twenty"], "hint": "Find the page in pai.latest(\"work/docs\") that matches the question, and say its text."},
+        {"say": "Answer the follow-up", "from": 17, "to": 26, "topic": "voice/said", "words": ["two weeks", "2 weeks", "14 days", "fourteen days"], "hint": "Search the pages again for the second question: the answer is on the same page."},
+        {"say": "Say when the handbook doesn't know", "from": 27.5, "to": 35, "topic": "voice/said", "words": ["not in", "doesn't say", "does not say", "couldn't find", "could not find", "don't know", "do not know", "not sure", "no page"], "hint": "When no page matches, say that the handbook doesn't cover it instead of guessing."}
       ],
       "starter": [
         "import pai",

@@ -55,7 +55,7 @@
         {"at": 0, "do": "look", "who": "you", "to": "lamp", "caption": "Friday evening. The popcorn is ready."},
         {"at": 2, "do": "say", "who": "you", "text": "Hey Lamp, movie night!", "takes": 1.6, "to": "lamp"},
         {"at": 8, "do": "event", "topic": "media/tv", "caption": "The film starts.", "message": {"state": "playing", "title": "The Long Night"}},
-        {"at": 8, "do": "sound", "kind": "music", "db": -36, "takes": 16},
+        {"at": 8, "do": "sound", "kind": "music", "db": -36, "takes": 16, "caption": "The film's music fills the room."},
         {"at": 10, "do": "clock", "rate": 120, "caption": "The film plays."},
         {"at": 14, "do": "laugh", "who": "you"},
         {"at": 22, "do": "clock", "rate": 1},
@@ -96,18 +96,18 @@
       "steps": [
         {"at": 0, "do": "look", "who": "you", "to": "screen", "caption": "You're watching a film."},
         {"at": 2, "do": "sound", "kind": "doorbell", "db": -24, "caption": "Ding-dong. The doorbell rings."},
-        {"at": 2, "do": "event", "topic": "home/doorbell", "message": {"state": "ringing", "seen": "A courier in a blue jacket, holding a parcel."}},
+        {"at": 2, "do": "event", "topic": "home/doorbell", "caption": "The doorbell camera sees a courier.", "message": {"state": "ringing", "seen": "A courier in a blue jacket, holding a parcel."}},
         {"at": 8, "do": "say", "who": "you", "text": "Ask them to leave it at the door, please.", "takes": 2.2, "to": "lamp"},
         {"at": 13, "do": "clock", "rate": 60, "caption": "Half an hour later."},
         {"at": 16, "do": "clock", "rate": 1},
         {"at": 17, "do": "sound", "kind": "doorbell", "db": -24, "caption": "Ding-dong. Someone else."},
-        {"at": 17, "do": "event", "topic": "home/doorbell", "message": {"state": "ringing", "seen": "Your neighbour Sam, holding a cake.", "known": "Sam"}},
+        {"at": 17, "do": "event", "topic": "home/doorbell", "caption": "The doorbell camera sees Sam.", "message": {"state": "ringing", "seen": "Your neighbour Sam, holding a cake.", "known": "Sam"}},
         {"at": 24, "do": "stand", "who": "you", "caption": "You get up to let Sam in."}
       ],
       "goals": [
-        {"say": "Say who's at the door", "from": 2.2, "to": 8, "topic": "voice/said", "mentions": ["courier", "parcel", "delivery", "package"], "hint": "When home/doorbell rings, say who you see: its \"seen\" field says what the doorbell camera shows."},
+        {"say": "Say who's at the door", "from": 2.2, "to": 8, "topic": "voice/said", "words": ["courier", "parcel", "delivery", "package"], "hint": "When home/doorbell rings, say who you see: its \"seen\" field says what the doorbell camera shows."},
         {"say": "Stay quiet between rings", "from": 12, "to": 17, "topic": "voice/said", "never": ["voice/said"], "hint": "Let the film play: speak only when the doorbell rings or you're asked."},
-        {"say": "Name a friend", "from": 17.2, "to": 24, "topic": "voice/said", "mentions": ["sam"], "hint": "When the doorbell event has \"known\", say the person's name."}
+        {"say": "Name a friend", "from": 17.2, "to": 24, "topic": "voice/said", "words": ["sam"], "hint": "When the doorbell event has \"known\", say the person's name."}
       ],
       "starter": [
         "import pai",

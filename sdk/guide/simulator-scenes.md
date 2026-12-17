@@ -127,9 +127,6 @@ The simulator keeps the latest calendar, build, review, agent and handbook
 (`health/today`), the alarm (`home/alarm`), the TV (`media/tv`), the doorbell (`home/doorbell`) and `camera/caption`, which says in words what the simulated
 camera shows in place of a vision model. Each `work/mail` message is a one-time event.
 
-A goal with `"mentions": ["break", "fresh air"]` passes only when the robot's
-`voice/said` text contains one of those words, in any case.
-
 ## Connect a client
 
 Call `sim/scene` or `sim/play` with `{}` for the corresponding list. Send

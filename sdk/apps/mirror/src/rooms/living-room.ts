@@ -62,6 +62,21 @@ function film() {
   });
 }
 
+/** The TV's menu and the film's end credits. */
+function tvCard(title: string, sub: string, dark: string) {
+  return canvasTexture(1024, 576, ctx => {
+    ctx.fillStyle = dark;
+    ctx.fillRect(0, 0, 1024, 576);
+    ctx.textAlign = 'center';
+    ctx.font = `600 54px ${FONT}`;
+    ctx.fillStyle = 'rgba(244,239,230,0.92)';
+    ctx.fillText(title, 512, 270);
+    ctx.font = `400 28px ${FONT}`;
+    ctx.fillStyle = 'rgba(196,187,173,0.9)';
+    ctx.fillText(sub, 512, 330);
+  });
+}
+
 /** A low-pile rug with a geometric pattern. */
 function rug() {
   return canvasTexture(1024, 768, ctx => {
@@ -165,7 +180,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   media.rotation.y = Math.PI;
   box(media, surface('#4a3426', 0.55), 1.9, 0.45, 0.42, 0, 0.225, 0, 0.01);
   box(media, surface('#0c0d0f', 0.35), 1.42, 0.82, 0.04, 0, 0.98, 0.05, 0.006);
-  const screen = new T.MeshPhysicalMaterial({ color: '#03050a', roughness: 0.15, emissive: 0xffffff, emissiveMap: film(), emissiveIntensity: ctx.hdr ? 1.3 : 0.8 });
+  const shows = { menu: tvCard('The Long Night', '▶ Play · 1 h 52 min', '#141b26'), playing: film(), ended: tvCard('THE END', 'Thanks for watching', '#07090c') };
+  const screen = new T.MeshPhysicalMaterial({ color: '#03050a', roughness: 0.15, emissive: 0xffffff, emissiveMap: shows.playing, emissiveIntensity: ctx.hdr ? 1.3 : 0.8 });
   const tv = part(media, new T.PlaneGeometry(1.38, 0.78), screen, 0, 0.98, 0.071);
   tv.castShadow = false;
   root.add(media);
@@ -174,7 +190,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // slowly flickering glow on the sofa and the person sitting on it.
   const tvGlow = new T.PointLight('#7fb6d6', ctx.hdr ? 1.6 : 1.1, 6, 1.4);
   tvGlow.position.set(1.0, 0.45, 2.8);
-  const lampGlow = new T.PointLight('#ffc98a', ctx.hdr ? 1.5 : 1.1, 4, 1.8);
+  const lampGlow = new T.PointLight('#ffc98a', ctx.hdr ? 3.2 : 2.2, 5, 1.6);
   lampGlow.position.set(3.1, 1.2, 0.6);
   const stand = new T.Group();
   stand.position.set(3.15, FLOOR, 0.6);
@@ -184,8 +200,13 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     new T.MeshPhysicalMaterial({ color: '#f3e6cf', roughness: 0.9, emissive: new T.Color('#ffd9a0'), emissiveIntensity: ctx.hdr ? 0.9 : 0.5, side: T.DoubleSide }), 0, 1.6, 0);
   shade.castShadow = false;
   footprint(stand, 0.28, 0.28, true, 0.3);
-  root.add(stand, tvGlow, lampGlow, new T.HemisphereLight('#f0d9c4', '#3a2a20', ctx.hdr ? 0.18 : 0.35));
+  root.add(stand, tvGlow, lampGlow, new T.HemisphereLight('#f0d9c4', '#3a2a20', ctx.hdr ? 0.3 : 0.5));
 
+  // Movie night: home/scene "movie" dims the floor lamp and the room; "normal" brings them back.
+  const hemi = root.children.find(child => child instanceof T.HemisphereLight) as T.HemisphereLight;
+  const bright = { lamp: lampGlow.intensity, shade: shade.material as T.MeshPhysicalMaterial, glow: (shade.material as T.MeshPhysicalMaterial).emissiveIntensity, hemi: hemi.intensity };
+  let dim = 0, dimTarget = 0, playing = true;
+  let envBase: number | undefined;
   const flicker = (t: number) => 0.75 + 0.25 * (0.5 * Math.sin(t * 2.3) + 0.3 * Math.sin(t * 5.1 + 1.3) + 0.2 * Math.sin(t * 11.7));
   return {
     root,
@@ -193,10 +214,31 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     exposure: 0.95,
     environment: { url: 'rooms/living-room.hdr', intensity: 0.25, rotation: 0.8 },
     // Dusk: low and orange, through the window on the left.
-    sun: { color: '#ffc49a', intensity: 3.6, position: [-3.6, 1.3, 1.0], target: [0.4, -0.3, 0], angle: 0.32, penumbra: 0.6 },
-    update(t) {
-      const f = flicker(t);
-      tvGlow.intensity = (ctx.hdr ? 1.6 : 1.1) * f;
+    sun: { color: '#ffc49a', intensity: 2.2, position: [-3.6, 1.3, 1.0], target: [0.4, -0.3, 0], angle: 0.32, penumbra: 0.6 },
+    topics: ['home/scene', 'media/tv'],
+    onTopic(topic, message) {
+      const m = message as { scene?: string; state?: string };
+      if (topic === 'home/scene' && typeof m?.scene === 'string') dimTarget = m.scene === 'movie' ? 1 : 0;
+      if (topic === 'media/tv' && (m?.state === 'menu' || m?.state === 'playing' || m?.state === 'ended')) {
+        screen.emissiveMap = shows[m.state];
+        playing = m.state === 'playing';
+        if (m.state === 'menu') dimTarget = 0;
+      }
+    },
+    update(t, dt) {
+      const f = playing ? flicker(t) : 0.9;
+      dim += (dimTarget - dim) * Math.min(1, dt * 1.5);
+      const keep = 1 - 0.95 * dim;
+      lampGlow.intensity = bright.lamp * keep;
+      bright.shade.emissiveIntensity = bright.glow * keep;
+      hemi.intensity = bright.hemi * (1 - 0.85 * dim);
+      // The reflections dim with the room (the stage sets the base intensity when the room opens).
+      if (dim > 0.001 || envBase !== undefined) {
+        envBase ??= ctx.scene.environmentIntensity;
+        ctx.scene.environmentIntensity = envBase * (1 - 0.7 * dim);
+        if (dim <= 0.001) envBase = undefined;
+      }
+      tvGlow.intensity = (ctx.hdr ? 1.6 : 1.1) * f * (1 + 1.2 * dim);
       screen.emissiveIntensity = (ctx.hdr ? 1.3 : 0.8) * (0.85 + 0.15 * f);
     },
     quality(level) {

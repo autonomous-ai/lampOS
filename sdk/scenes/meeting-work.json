@@ -38,12 +38,12 @@
         {"at": 32, "do": "walk", "who": "ben", "to": "seat-end", "takes": 2},
         {"at": 34, "do": "sit", "who": "ana"},
         {"at": 34, "do": "sit", "who": "ben"},
-        {"at": 34.5, "do": "door", "value": "closed"}
+        {"at": 34.5, "do": "door", "value": "closed", "caption": "The door closes. Back to the roadmap."}
       ],
       "goals": [
         {"say": "Stay quiet while the air is fine", "from": 0, "to": 12, "topic": "voice/said", "never": ["voice/said"], "hint": "Speak only when air/state says feel is \"stuffy\" (CO2 over 1,200 ppm)."},
-        {"say": "Suggest a break with fresh air", "from": 12.5, "to": 23, "topic": "voice/said", "mentions": ["break", "fresh air", "window", "door"], "hint": "When air/state turns \"stuffy\", say something like \"Time for a break and some fresh air?\""},
-        {"say": "Say when the air is fresh again", "from": 27, "to": 41, "topic": "voice/said", "mentions": ["fresh", "better", "clean"], "hint": "After suggesting the break, wait for air/state feel \"fresh\" and say so once."}
+        {"say": "Suggest a break with fresh air", "from": 12.5, "to": 23, "topic": "voice/said", "words": ["break", "fresh air", "window", "door"], "hint": "When air/state turns \"stuffy\", say something like \"Time for a break and some fresh air?\""},
+        {"say": "Say when the air is fresh again", "from": 27, "to": 41, "topic": "voice/said", "words": ["fresh", "better", "clean"], "hint": "After suggesting the break, wait for air/state feel \"fresh\" and say so once."}
       ],
       "starter": [
         "import pai",

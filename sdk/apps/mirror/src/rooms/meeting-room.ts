@@ -178,6 +178,39 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, surface('#c7c9cc', 0.3, 0.8), 0.03, 0.94, 1.44, 2.56, 0.7, -1.25);
   box(root, surface('#c7c9cc', 0.3, 0.8), 0.06, 0.03, 1.2, 2.51, 0.24, -1.25);
   place(props, root, 'potted_plant_01', -2.3, FLOOR, -1.75, 1.05, 0.4);
+  // An air monitor that shows the room's CO2 (air/state) as it climbs.
+  const sensor = canvasTexture(320, 200, () => {});
+  let shownPpm = -1;
+  const drawSensor = (ppm: number) => {
+    const c = (sensor.image as HTMLCanvasElement).getContext('2d')!;
+    const colour = ppm < 800 ? '#7ee2a8' : ppm < 1200 ? '#ffd166' : '#ff6b6b';
+    c.fillStyle = '#101418';
+    c.fillRect(0, 0, 320, 200);
+    c.fillStyle = colour;
+    c.beginPath();
+    c.arc(34, 40, 10, 0, Math.PI * 2);
+    c.fill();
+    c.font = `600 26px ${FONT}`;
+    c.fillStyle = '#c4cfdc';
+    c.fillText('CO2', 56, 50);
+    c.font = `700 64px ${FONT}`;
+    c.fillStyle = colour;
+    c.fillText(ppm > 0 ? String(Math.round(ppm)) : '—', 26, 130);
+    c.font = `500 24px ${FONT}`;
+    c.fillStyle = '#9aa3ad';
+    c.fillText('ppm', 26, 170);
+    sensor.needsUpdate = true;
+  };
+  drawSensor(640);
+  // A small air monitor on the table, its screen turned toward the room.
+  const monitor = new T.Group();
+  monitor.position.set(0.02, 0, -0.66);
+  monitor.rotation.y = -0.25;
+  box(monitor, surface('#ecebe7', 0.45), 0.15, 0.1, 0.045, 0, 0.05, 0, 0.012);
+  const readout = part(monitor, new T.PlaneGeometry(0.13, 0.081), new T.MeshBasicMaterial({ map: sensor, color: new T.Color(ctx.hdr ? 1.5 : 1, ctx.hdr ? 1.5 : 1, ctx.hdr ? 1.5 : 1) }), 0, 0.052, 0.0232);
+  readout.castShadow = false;
+  footprint(monitor, 0.15, 0.05, false, 0.3);
+  root.add(monitor);
   place(props, root, 'wall_clock', 1.95, 1.4, back + 0.02, 0.9, 0);
   const clock = props.getObjectByName('wall_clock_prop');
   if (clock) clock.rotation.x = Math.PI / 2;
@@ -211,6 +244,14 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // The pendant's downlight: soft, warm-neutral, straight over the robot and the table.
     // It sits above the ceiling (which casts no shadow) because the stage's shadow camera starts at 2 m.
     sun: { color: '#fff0dc', intensity: 7, position: [-0.1, 3.2, -0.25], target: [-0.3, 0, -0.1], angle: 0.42, penumbra: 0.9 },
+    topics: ['air/state'],
+    onTopic(_topic, message) {
+      const ppm = Number((message as { co2_ppm?: unknown })?.co2_ppm);
+      if (Number.isFinite(ppm) && Math.abs(ppm - shownPpm) >= 10) {
+        shownPpm = ppm;
+        drawSensor(ppm);
+      }
+    },
     quality(level) {
       fills.forEach((fill, i) => { fill.visible = level !== 'low' || i === 0; });
     },

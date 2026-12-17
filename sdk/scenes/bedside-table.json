@@ -59,7 +59,7 @@
       "goals": [
         {"say": "Glow like a candle", "from": 4.4, "to": 12, "topic": "light/drawn", "is": {"colour": ["warm", "orange"], "level": [1, 2]}, "hint": "Call pai.light(\"warm\", 1) before you start the story: low and warm, like a candle."},
         {"say": "Tell a short story", "from": 4.4, "to": 26, "topic": "voice/said", "hint": "When voice/heard asks for a story, pai.say one: a few calm sentences, or ask pai.think_fast for one."},
-        {"say": "Say goodnight", "from": 28.4, "to": 38, "topic": "voice/said", "mentions": ["good night", "goodnight", "sleep well", "sweet dreams"], "hint": "When you hear \"goodnight\", say it back, then let the light go."}
+        {"say": "Say goodnight", "from": 28.4, "to": 38, "topic": "voice/said", "words": ["good night", "goodnight", "sleep well", "sweet dreams"], "hint": "When you hear \"goodnight\", say it back, then let the light go."}
       ],
       "starter": [
         "import pai",
@@ -102,7 +102,7 @@
       "goals": [
         {"say": "Start a gentle sunrise", "from": 3.5, "to": 9, "topic": "light/drawn", "is": {"colour": ["orange", "warm"]}, "hint": "When home/alarm says \"soon\", glow orange at a low level: the first light of day."},
         {"say": "Brighten to daylight at seven", "from": 9.2, "to": 15, "topic": "light/drawn", "is": {"colour": ["white", "yellow"], "level": [4, 5]}, "hint": "When home/alarm says \"due\", turn the ring white or yellow at level 4 or 5."},
-        {"say": "Say good morning", "from": 18.5, "to": 28, "topic": "voice/said", "mentions": ["morning"], "hint": "When voice/heard says morning, greet them, and maybe tell them the time."}
+        {"say": "Say good morning", "from": 18.5, "to": 28, "topic": "voice/said", "words": ["morning"], "hint": "When voice/heard says morning, greet them, and maybe tell them the time."}
       ],
       "starter": [
         "import pai",

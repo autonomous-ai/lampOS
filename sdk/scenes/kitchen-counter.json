@@ -71,9 +71,9 @@
         {"at": 31, "do": "say", "who": "you", "text": "Thanks. Garlic next.", "takes": 1.4, "to": "lamp"}
       ],
       "goals": [
-        {"say": "Read the first step", "from": 4.2, "to": 11, "topic": "voice/said", "mentions": ["chop", "onion"], "hint": "When voice/heard asks what's first, say steps[0][\"text\"] from pai.latest(\"kitchen/recipe\")."},
-        {"say": "Read the next step when asked", "from": 12.4, "to": 18, "topic": "voice/said", "mentions": ["fry", "five minutes", "5 minutes"], "hint": "Keep your place in the steps. On \"next\", say the following step."},
-        {"say": "Call out when the timer ends", "from": 21, "to": 30, "topic": "voice/said", "mentions": ["timer", "time's up", "time is up", "minutes are up", "soft", "done", "ready"], "hint": "A step with timer_s starts a timer: pai.sleep(step[\"timer_s\"]) runs on room time, then say so."}
+        {"say": "Read the first step", "from": 4.2, "to": 11, "topic": "voice/said", "words": ["chop", "onion"], "hint": "When voice/heard asks what's first, say steps[0][\"text\"] from pai.latest(\"kitchen/recipe\")."},
+        {"say": "Read the next step when asked", "from": 12.4, "to": 18, "topic": "voice/said", "words": ["fry", "five minutes", "5 minutes"], "hint": "Keep your place in the steps. On \"next\", say the following step."},
+        {"say": "Call out when the timer ends", "from": 21, "to": 30, "topic": "voice/said", "words": ["timer", "time's up", "time is up", "minutes are up", "soft", "done", "ready"], "hint": "A step with timer_s starts a timer: pai.sleep(step[\"timer_s\"]) runs on room time, then say so."}
       ],
       "starter": [
         "import pai",
@@ -114,8 +114,8 @@
         {"at": 27, "do": "lean", "who": "you", "caption": "You take the pan off the heat."}
       ],
       "goals": [
-        {"say": "Look, and say it's not done yet", "from": 4.8, "to": 12, "topic": "voice/said", "mentions": ["not yet", "not done", "few more", "still white", "still raw", "still firm", "a bit longer"], "hint": "Look at what the camera sees (camera/caption in the simulator) and answer from it."},
-        {"say": "Say when it's done", "from": 18.2, "to": 26, "topic": "voice/said", "mentions": ["yes", "done", "golden", "ready"], "hint": "Look again when asked: the picture has changed since the first question."},
+        {"say": "Look, and say it's not done yet", "from": 4.8, "to": 12, "topic": "voice/said", "words": ["not yet", "not done", "few more", "still white", "still raw", "still firm", "a bit longer"], "hint": "Look at what the camera sees (camera/caption in the simulator) and answer from it."},
+        {"say": "Say when it's done", "from": 18.2, "to": 26, "topic": "voice/said", "words": ["yes", "done", "golden", "ready"], "hint": "Look again when asked: the picture has changed since the first question."},
         {"say": "Glow green when it's done", "from": 18.2, "to": 26, "topic": "light/drawn", "is": {"colour": "green"}, "hint": "Call pai.light(\"green\", 3) as you say it's done."}
       ],
       "starter": [
@@ -157,9 +157,9 @@
         {"at": 30, "do": "laugh", "who": "you", "caption": "You share the cake."}
       ],
       "goals": [
-        {"say": "Estimate the plate's calories", "from": 6, "to": 14, "topic": "voice/said", "mentions": ["550", "600", "650", "700", "750", "six hundred", "seven hundred"], "hint": "Look at the plate (camera/caption in the simulator) and say a number of calories."},
-        {"say": "Say what's left today", "from": 6, "to": 14, "topic": "voice/said", "mentions": ["left", "remaining", "to go", "over"], "hint": "Subtract from health/today: goal_kcal - eaten_kcal - the plate. Say it in the same short line."},
-        {"say": "Keep the running total", "from": 21.2, "to": 30, "topic": "voice/said", "mentions": ["goal", "left", "over", "total", "today"], "hint": "Add each plate to your own total, so the cake counts on top of dinner."}
+        {"say": "Estimate the plate's calories", "from": 6, "to": 14, "topic": "voice/said", "words": ["550", "600", "650", "700", "750", "six hundred", "seven hundred"], "hint": "Look at the plate (camera/caption in the simulator) and say a number of calories."},
+        {"say": "Say what's left today", "from": 6, "to": 14, "topic": "voice/said", "words": ["left", "remaining", "to go", "over"], "hint": "Subtract from health/today: goal_kcal - eaten_kcal - the plate. Say it in the same short line."},
+        {"say": "Keep the running total", "from": 21.2, "to": 30, "topic": "voice/said", "words": ["goal", "left", "over", "total", "today"], "hint": "Add each plate to your own total, so the cake counts on top of dinner."}
       ],
       "starter": [
         "import pai",

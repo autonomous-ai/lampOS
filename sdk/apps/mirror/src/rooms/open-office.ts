@@ -27,6 +27,21 @@ function agentScreen() {
     ['#cfd6dd', '..............'],
   ];
   const texture = canvasTexture(1024, 576, () => {});
+  let done = false;
+  const finished: [string, string][] = [
+    ['#8ab4f8', '● coding agent · Move sign-in to the new auth service'],
+    ['#9aa3ad', ''],
+    ['#7ee2a8', '✓ POST /login         moved'],
+    ['#7ee2a8', '✓ POST /logout        moved'],
+    ['#7ee2a8', '✓ POST /refresh       moved'],
+    ['#7ee2a8', '✓ GET  /session       moved'],
+    ['#7ee2a8', '✓ POST /password      moved'],
+    ['#7ee2a8', '✓ POST /verify        moved'],
+    ['#9aa3ad', ''],
+    ['#cfd6dd', '$ pytest -q'],
+    ['#7ee2a8', '128 passed · pull request #231 ready for review'],
+    ['#cfd6dd', ''],
+  ];
   const draw = () => {
     const ctx = (texture.image as HTMLCanvasElement).getContext('2d')!;
     ctx.fillStyle = '#0f141b';
@@ -43,14 +58,15 @@ function agentScreen() {
     ctx.fillStyle = '#9aa3ad';
     ctx.fillText('agent — sign-in-migration', 120, 26);
     ctx.font = `25px ${MONO}`;
-    lines.forEach(([colour, text], i) => {
+    (done ? finished : lines).forEach(([colour, text], i) => {
       ctx.fillStyle = colour;
       ctx.fillText(text, 34, 92 + i * 38);
     });
     ctx.fillStyle = '#18202a';
     ctx.fillRect(34, 520, 956, 14);
     ctx.fillStyle = '#8ab4f8';
-    ctx.fillRect(34, 520, 956 * 4 / 6, 14);
+    ctx.fillStyle = done ? '#7ee2a8' : '#8ab4f8';
+    ctx.fillRect(34, 520, done ? 956 : 956 * 4 / 6, 14);
     if (cursor) {
       ctx.fillStyle = '#cfd6dd';
       ctx.fillRect(34 + 14 * 15.1, 92 + 11 * 38 - 22, 14, 28);
@@ -58,7 +74,11 @@ function agentScreen() {
     texture.needsUpdate = true;
   };
   draw();
-  return { texture, blink(on: boolean) { if (on !== cursor) { cursor = on; draw(); } } };
+  return {
+    texture,
+    blink(on: boolean) { if (on !== cursor) { cursor = on; draw(); } },
+    finish(now: boolean) { if (now !== done) { done = now; draw(); } },
+  };
 }
 
 /** Code in an editor, for the neighbours' monitors. */
@@ -242,6 +262,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     environment: { url: 'rooms/open-office.hdr', intensity: 0.55, rotation: 1.2 },
     // Daylight from the window wall, behind the robot and to its left.
     sun: { color: '#e9f0ff', intensity: 9, position: [-1.9, 2.6, -4.6], target: [-0.2, 0, 0.1], angle: 0.42, penumbra: 0.85 },
+    // The agent's terminal follows the moment's work/agent: progress while working, all done when finished.
+    topics: ['work/agent'],
+    onTopic(_topic, message) {
+      terminal.finish((message as { state?: string })?.state === 'finished');
+    },
     update(t) {
       if (t - blinkAt < 0.53) return;
       blinkAt = t;

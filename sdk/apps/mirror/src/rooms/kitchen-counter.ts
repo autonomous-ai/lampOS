@@ -78,7 +78,7 @@ function hobAndPan(parent: T.Object3D, x: number, z: number) {
   }
   hob.add(pan);
   parent.add(hob);
-  return { hob, pan };
+  return { hob, pan, onion };
 }
 
 /** A chef's knife lying on the board. */
@@ -135,7 +135,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, sage, ISLAND.w - 0.1, -FLOOR - 0.14, ISLAND.d - 0.16, ISLAND.x, (FLOOR - 0.04) / 2 + 0.03, ISLAND.z - 0.04);
 
   // On the island: the hob with the onion pan, a board with an onion and a knife, onions and a mug.
-  const { pan } = hobAndPan(root, 0.62, -0.08);
+  const { pan, onion } = hobAndPan(root, 0.62, -0.08);
+  const raw = onion.color.clone(), cooked = new T.Color('#d39a45');
+  let brown = 0, brownTarget = 0;
   footprint(pan, 0.27, 0.27, true, 0.3);
   place(props, root, 'wooden_cutting_board', 0.02, 0, 0.12, 1, 0.15);
   place(props, root, 'yellow_onion', -0.06, 0.04, 0.08, 1.05, 0.3);
@@ -217,6 +219,18 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     environment: { url: 'rooms/kitchen-counter.hdr', intensity: 0.55, rotation: 2.2 },
     // Morning sun through the garden window, low from the back left, across the island.
     sun: { color: '#ffe6c4', intensity: 7, position: [-2.6, 2.3, -3.6], target: [-0.2, 0, 0], angle: 0.36, penumbra: 0.6 },
+    // The onion in the pan turns golden when the moment's camera says so (camera/caption).
+    topics: ['camera/caption'],
+    onTopic(_topic, message) {
+      const text = String((message as { text?: unknown })?.text ?? '').toLowerCase();
+      if (text.includes('onion')) brownTarget = text.includes('golden') ? 1 : 0;
+    },
+    update(_t, dt) {
+      if (Math.abs(brownTarget - brown) < 0.001) return;
+      brown += (brownTarget - brown) * Math.min(1, dt * 0.8);
+      onion.color.copy(raw).lerp(cooked, brown);
+      onion.transmission = 0.25 * (1 - brown);
+    },
     quality(level) {
       fills.forEach((fill, i) => { fill.visible = level !== 'low' || i === 1; });
     },

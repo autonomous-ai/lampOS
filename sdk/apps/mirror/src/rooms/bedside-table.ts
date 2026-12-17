@@ -48,6 +48,26 @@ function night() {
   });
 }
 
+/** The same window at dawn: a pale gold sky over the rooftops. */
+function dawn() {
+  return canvasTexture(768, 1024, ctx => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 1024);
+    sky.addColorStop(0, '#8fb0d9');
+    sky.addColorStop(0.6, '#f4c79a');
+    sky.addColorStop(1, '#ffd9a6');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 768, 1024);
+    ctx.fillStyle = '#5b5368';
+    let s = 3;
+    const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let x = 0; x < 768;) {
+      const w = 50 + rand() * 90, h = 120 + rand() * 220;
+      ctx.fillRect(x, 1024 - h, w, h);
+      x += w + rand() * 12;
+    }
+  });
+}
+
 /** A print over the bed: a crescent moon and stars on navy paper. */
 function print() {
   return canvasTexture(512, 384, ctx => {
@@ -185,6 +205,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const pane = part(root, new T.PlaneGeometry(ww, wh), view, -1.596, wy, wz);
   pane.rotation.y = Math.PI / 2;
   pane.castShadow = pane.receiveShadow = false;
+  // Dawn fades in over the night when the alarm comes near (home/alarm).
+  const sunrise = new T.MeshBasicMaterial({ map: dawn(), transparent: true, opacity: 0, color: new T.Color(ctx.hdr ? 1.5 : 1.05, ctx.hdr ? 1.45 : 1, ctx.hdr ? 1.4 : 1) });
+  const dawnPane = part(root, new T.PlaneGeometry(ww, wh), sunrise, -1.594, wy, wz);
+  dawnPane.rotation.y = Math.PI / 2;
+  dawnPane.castShadow = dawnPane.receiveShadow = false;
   const frame = surface('#d8d2c6', 0.5);
   for (const dz of [-ww / 2, 0, ww / 2]) box(root, frame, 0.06, wh + 0.05, 0.04, -1.585, wy, wz + dz);
   for (const dy of [-wh / 2, 0, wh / 2]) box(root, frame, 0.06, 0.04, ww + 0.05, -1.585, wy + dy, wz);
@@ -199,7 +224,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // so the robot's warm ring is what lights the bedside.
   const moonGlow = new T.PointLight('#8ea6d6', ctx.hdr ? 0.7 : 0.5, 4, 1.6);
   moonGlow.position.set(-1.3, 0.9, wz);
-  root.add(moonGlow, new T.HemisphereLight('#3a4767', '#1a1410', ctx.hdr ? 0.12 : 0.25));
+  const ambient = new T.HemisphereLight('#3a4767', '#1a1410', ctx.hdr ? 0.12 : 0.25);
+  root.add(moonGlow, ambient);
+  const dark = { glow: moonGlow.color.clone(), glowI: moonGlow.intensity, sky: ambient.color.clone(), skyI: ambient.intensity };
+  const morning = { glow: new T.Color('#ffc58a'), sky: new T.Color('#c9b8a4') };
+  let day = 0, dayTarget = 0;
 
   return {
     root,
@@ -208,6 +237,20 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     environment: { url: 'rooms/bedside-table.hdr', intensity: 0.12, rotation: 1.6 },
     // Moonlight: low, cool and soft, through the window on the left.
     sun: { color: '#9fb4e0', intensity: 3.2, position: [-3.4, 1.9, 0.9], target: [0.1, -0.2, 0.1], angle: 0.3, penumbra: 0.7 },
+    topics: ['home/alarm'],
+    onTopic(_topic, message) {
+      const state = (message as { state?: string })?.state;
+      dayTarget = state === 'due' ? 1 : state === 'soon' ? 0.45 : 0;
+    },
+    update(_t, dt) {
+      if (Math.abs(dayTarget - day) < 0.001) return;
+      day += (dayTarget - day) * Math.min(1, dt * 0.6);
+      sunrise.opacity = day;
+      moonGlow.color.copy(dark.glow).lerp(morning.glow, day);
+      moonGlow.intensity = dark.glowI * (1 + 3 * day);
+      ambient.color.copy(dark.sky).lerp(morning.sky, day);
+      ambient.intensity = dark.skyI * (1 + 4 * day);
+    },
     quality(level) {
       moonGlow.visible = level !== 'low';
     },

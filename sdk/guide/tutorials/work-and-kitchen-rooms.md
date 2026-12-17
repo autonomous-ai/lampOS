@@ -87,5 +87,5 @@ Every moment is a small JSON file in [the scene folder](../../scenes/): `team-de
 recipe, and load it with `pai sim scene ./my-file.json`.
 [Play a moment on your virtual lamp](../simulator-scenes.md) explains the file.
 
-Spoken goals pass when the robot's line mentions one of the goal's `mentions` words, so any
+Spoken goals pass when the robot's line contains one of the goal's `words`, so any
 wording that says the right thing counts.
