@@ -15,6 +15,9 @@ Camera, microphone and speaker start enabled. Switching off a source
 stops its use in Mirror. These choices do not change the robot’s system
 privacy settings. The simulator’s media relay owns device permissions.
 
+Click the robot or its name to personalize the 3D model in **Customize**.
+[Make and share a skin](SKINS.md) with one JSON file.
+
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).

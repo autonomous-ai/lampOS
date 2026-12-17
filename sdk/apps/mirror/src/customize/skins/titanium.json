@@ -1,0 +1,5 @@
+{
+  "id": "titanium", "name": "Titanium", "pattern": "brushed",
+  "colors": ["#9da9b2", "#e0e7ea", "#69747c"],
+  "metalness": 0.81, "roughness": 0.32, "seed": 3
+}
