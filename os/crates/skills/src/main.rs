@@ -1582,7 +1582,8 @@ fn serve(
             // all its start spent, as an unsent write does. Behind the
             // privacy slide or a mute, a wellbeing line is let pass instead:
             // nothing given back, never tried again (#9053).
-            if runs.unsaid(&skill) {
+            let begun = runs.told_begun(&skill);
+            if begun == Some(false) {
                 let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
                 if lets_pass(&mut engine, &skill, lease.as_ref()) {
                     eprintln!(
@@ -1600,7 +1601,7 @@ fn serve(
             }
             // Any other end keeps its start: nothing is left to give back
             // later (#6543).
-            if !unwritten && !ended_unsaid {
+            if keeps_its_start(unwritten, ended_unsaid, begun) {
                 engine.kept(&skill);
             }
             // A read done waits only for its local day (#5288).
@@ -2197,14 +2198,15 @@ struct Runs {
 }
 
 impl Runs {
-    /// `skill`'s run, now done, never told it began: its say expired, was
+    /// Whether `skill`'s run, now done, told it began, once (`None` for a
+    /// run never kept here). `Some(false)`: unsaid, its say expired, was
     /// refused or never reached the voice, or it was stopped before any
     /// step (#5207). A run with no say tells once its body and light are
     /// made, so it is never unsaid.
-    fn unsaid(&mut self, skill: &str) -> bool {
+    fn told_begun(&mut self, skill: &str) -> Option<bool> {
         self.begun
             .remove(skill)
-            .is_some_and(|begun| begun.try_recv().is_err())
+            .map(|begun| begun.try_recv().is_ok())
     }
 
     /// `skill`'s run is done: the next of its queued runs whose item still
@@ -2257,7 +2259,7 @@ fn start_or_queue(
 ) {
     if !(run.queue && runs.busy.contains(&run.skill)) {
         // A trigger's run: nobody waits for its body and light. Whether its
-        // say began is kept for when it is done ([`Runs::unsaid`]).
+        // say began is kept for when it is done ([`Runs::told_begun`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
         let moment = run.from.is_some();
@@ -7768,6 +7770,15 @@ fn say_ask(call: &Call, who: bool, made: bool) -> Option<serde_json::Value> {
     Some(ask)
 }
 
+/// Whether a run, now done, keeps what its start spent ([`Engine::kept`]):
+/// any end but a write waiting for the owner's yes and a note let go before
+/// it began (#6543). A note begun and then left unsaid, the model's
+/// `stay_quiet` on its moment (#10683), was begun, so it keeps its start:
+/// a later unsaid end never gives it back.
+fn keeps_its_start(unwritten: bool, ended_unsaid: bool, begun: Option<bool>) -> bool {
+    !unwritten && (!ended_unsaid || begun == Some(true))
+}
+
 /// `ask` for `call` marked `"moment": true` when the run is the skill's
 /// own (`May::moment`, #10683) and its say is a note: the voice's model may
 /// leave such a note unsaid. A made skill's say (`made`) and exact words
@@ -8669,10 +8680,31 @@ mod tests {
         let (expired, never) = mpsc::channel::<()>();
         drop(expired);
         runs.begun.insert("expired".into(), never);
-        assert!(!runs.unsaid("spoken"));
-        assert!(runs.unsaid("expired"));
-        assert!(!runs.unsaid("expired"), "told once");
-        assert!(!runs.unsaid("never-started"));
+        assert_eq!(runs.told_begun("spoken"), Some(true));
+        assert_eq!(runs.told_begun("expired"), Some(false));
+        assert_eq!(runs.told_begun("expired"), None, "told once");
+        assert_eq!(runs.told_begun("never-started"), None);
+    }
+
+    /// #10683: a note the voice began and then answered unsaid (the model's
+    /// `stay_quiet`) keeps its start, as any begun end; one let go before it
+    /// began, and a write waiting for the owner's yes, do not.
+    #[test]
+    fn a_begun_note_left_unsaid_keeps_its_start() {
+        let mut runs = Runs::default();
+        let (began, begun) = mpsc::channel();
+        began.send(()).unwrap();
+        runs.begun.insert("quiet".into(), begun);
+        let (expired, never) = mpsc::channel::<()>();
+        drop(expired);
+        runs.begun.insert("passed".into(), never);
+        let quiet = "say: unsaid (the brain chose to stay quiet)";
+        assert!(pai_skills::ended_unsaid(quiet));
+        assert!(keeps_its_start(false, true, runs.told_begun("quiet")));
+        assert!(!keeps_its_start(false, true, runs.told_begun("passed")));
+        assert!(!keeps_its_start(false, true, runs.told_begun("unknown")));
+        assert!(keeps_its_start(false, false, None));
+        assert!(!keeps_its_start(true, false, Some(true)));
     }
 
     /// The known file and the daily journal come by their flag, or else by
