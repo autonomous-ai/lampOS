@@ -600,7 +600,9 @@ primary button and no reset. The section's name is about neither the reset
 nor privacy, so such a build doesn't refuse the file and close the
 microphones. A program that still holds BT_3 (the HAT v2 kit's
 `lamp-hatv2-reset`) makes Controls' request fail, as any second reader of a
-line does. Head pads are on any lines
+line does. An update gives a HAT v2 lamp's own pins the section, and the
+round that switches Controls then moves the kit's stand-in aside, putting
+it back with a build put back ([updates.md](updates.md), [install.md](install.md)). Head pads are on any lines
 (`discover-head` samples 37/96/97/98 on chip 0 for the v1 factory step, which
 writes them). Names/lines are unique, and the privacy line is never also a
 hand input on the same chip. The

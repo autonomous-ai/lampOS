@@ -1562,6 +1562,103 @@ fn the_hatv2_kits_privacy_drop_in_is_admitted_and_kept() {
     }
 }
 
+const KIT_PINS: &str = "etc/lampOS/controls/controls-pins-hatv2.json";
+const STAND_IN: &str = "etc/systemd/system/lamp-hatv2-reset.service";
+const KIT_UNIT: &str = include_str!("../fixtures/lamp-hatv2-reset.service");
+
+/// #9865, a lamp the kit set up its dev way (case A): its drop-in copies the
+/// kit's pins over Controls' before each start, so a round that restarts
+/// Controls gives those HAT v2's buttons (their slide is the kit's
+/// active-low copy; the drop-in says HAT v2), keeps them as they were in
+/// `aside/`, then stops the kit's reset stand-in and moves it aside. A build
+/// put back writes both back byte for byte and starts the stand-in again.
+#[test]
+fn a_kit_dev_lamps_pins_copy_gains_the_buttons_and_the_stand_in_moves_aside() {
+    let kit: serde_json::Value = serde_json::json!({
+        "chip": "/dev/gpiochip0",
+        "buttons": [],
+        "head_pads": [{"name": "head-4", "line": 98, "active_low": true, "pull": "up"}],
+        "every_ms": 5,
+        "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": true, "pull": "up"}
+    });
+    let kit = format!("{}\n", serde_json::to_string_pretty(&kit).unwrap());
+    for crashes in [false, true] {
+        let mut lamp = old_product(true);
+        let mut build = publish_readers(&mut lamp, true, true, true);
+        if crashes {
+            let failed = "pai-expression 2 crash";
+            let file = build
+                .files
+                .iter_mut()
+                .find(|file| file.name == "pai-expression")
+                .unwrap();
+            file.sha256 = sha(failed);
+            file.size = failed.len() as u64;
+            lamp.channel.files.insert(
+                format!("{}pai-expression", build.files_url),
+                failed.as_bytes().to_vec(),
+            );
+            needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
+        }
+        let drop_in = hatv2_privacy_drop_in(&lamp);
+        fs::create_dir_all(lamp.root.join("etc/systemd/system/pai-controls.service.d")).unwrap();
+        fs::write(lamp.root.join(HATV2_DROP_IN), &drop_in).unwrap();
+        fs::create_dir_all(lamp.root.join("etc/lampOS/controls")).unwrap();
+        fs::write(lamp.root.join(KIT_PINS), &kit).unwrap();
+        fs::write(lamp.root.join(STAND_IN), KIT_UNIT).unwrap();
+        let outcome = lamp.round();
+        assert_eq!(
+            fs::read_to_string(lamp.records().join("aside/controls-pins-hatv2.json")).unwrap(),
+            kit
+        );
+        let calls = lamp.calls();
+        let stopped = calls
+            .iter()
+            .position(|call| call == "stop lamp-hatv2-reset.service")
+            .unwrap_or_else(|| panic!("{calls:?}"));
+        let controls = calls
+            .iter()
+            .position(|call| call == "restart pai-controls.service")
+            .unwrap_or_else(|| panic!("{calls:?}"));
+        assert!(stopped < controls, "{calls:?}");
+        if crashes {
+            assert!(
+                matches!(outcome, Outcome::RolledBack { .. }),
+                "{outcome:?}; {:?}",
+                lamp.said
+            );
+            assert_eq!(fs::read_to_string(lamp.root.join(KIT_PINS)).unwrap(), kit);
+            assert_eq!(
+                fs::read_to_string(lamp.root.join(STAND_IN)).unwrap(),
+                KIT_UNIT
+            );
+            assert!(
+                calls
+                    .iter()
+                    .any(|call| call == "start lamp-hatv2-reset.service"),
+                "{calls:?}"
+            );
+            continue;
+        }
+        assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(
+            fs::read_to_string(lamp.root.join(HATV2_DROP_IN)).unwrap(),
+            drop_in
+        );
+        let given = fs::read_to_string(lamp.root.join(KIT_PINS)).unwrap();
+        assert!(pai_update::hatv2_buttons::reads_bt3(&given), "{given}");
+        assert!(!lamp.root.join(STAND_IN).exists());
+        assert!(
+            lamp.said
+                .iter()
+                .any(|line| line.starts_with("gave HAT v2's buttons")
+                    && line.contains("controls-pins-hatv2.json")),
+            "{:?}",
+            lamp.said
+        );
+    }
+}
+
 /// Anything else in such a drop-in, a place other than pai-controls' own
 /// folder under /etc, or a build whose pai-controls runs another command
 /// (the drop-in would run the old one over it), is still refused before

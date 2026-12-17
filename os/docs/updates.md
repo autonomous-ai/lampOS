@@ -1842,6 +1842,9 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
+| `/etc/systemd/system/lamp-hatv2-reset.service is moved aside to …, the build's Controls reading BT_3, the reset, itself (#9865)` | a switch that restarts pai-controls (its unit changes, or the round writes its pins) on a HAT v2 lamp whose pins, as the round leaves them, name BT_3 in `button_chip`: the kit's reset stand-in (its own unit, word for word) is stopped, copied into the records' `aside/` folder, never deleted, and taken from its place |
+| `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to /etc/lampOS/controls/controls-pins-hatv2.json, the kit's pins Controls starts from; as it was, it is kept in … (#9865)` | the same switch on a lamp with the kit's dev drop-in, before the stand-in moves: the kit's pins, which the drop-in copies over Controls' before each start, gain the section |
+| `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then the stand-in started; it waits for BT_3's line until the build's Controls lets it go |
 | `wrote …: the exit note install writes, which its unit was without` | a switch on a managed updater, before the reload: one of Cloud's fixed services, on the lamp or written by the round, had no `UNIT.d/exit-note.conf`, so `install`'s note is written (0644); one there is kept (#7135, "A part added over the air") |
 | `… is not written: …; the round goes on` | that exit note could not be written (its folder is a file, say); it is skipped, not listed as written, and the switch goes on (#7166) |
 | `the voice is stopped before the parts it reads restart` | see "The voice stopped first" |
@@ -3094,7 +3097,30 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   round, so those lamps never updated. Unlike the acceleration drop-in it is
   kept where it is, never moved aside: the lamp reads its slide through it
   until a build moves it to pai-controls' own v2 reading. Any other change
-  in such a file is refused as before. Controls' effective `--pins` path selects the
+  in such a file is refused as before. The kit's reset stand-in,
+  `lamp-hatv2-reset.service` (BT_3 held 5 s and let go, a factory reset),
+  holds BT_3's line, chip 1 line 5, so pai-controls' request fails beside
+  it once its pins name BT_3 (`button_chip`, controls.md). A round that
+  restarts pai-controls (its unit changes, or the round writes its pins)
+  moves it aside, as the acceleration drop-in, when
+  the unit at `/etc/systemd/system/lamp-hatv2-reset.service` is the kit's
+  own (its one command word for word, `hatv2_buttons::is_stand_in`) and the
+  pins pai-controls reads, as this round writes them or else as they are,
+  name BT_3 as the reset (`hatv2_buttons::reads_bt3`): stopped first, then
+  copied into `aside/` and taken from its place. With pins that don't, it
+  stays, so a lamp never ends with neither reading its reset. A build put
+  back, or a round cut short, puts it back before the reload and starts it
+  again (`Journal::aside`). Its `multi-user.target.wants` link stays: with
+  the unit aside it names nothing to start. On a lamp with the kit's dev
+  drop-in, which copies `/etc/lampOS/controls/controls-pins-hatv2.json` over
+  Controls' pins before each start, those kit pins are what Controls reads:
+  a round that restarts Controls (its unit changes, or the round writes its
+  pins) first gives them `button_chip` (their slide is the kit's active-low
+  copy; the drop-in is what says HAT v2, `hatv2_buttons::kit_dev_drop_in`),
+  keeping them as they were in `aside/`, and a build put back writes them
+  back byte for byte. A unit at the stand-in's path that is not the kit's
+  own keeps BT_3: no pins are given it and nothing is moved
+  (`hatv2_buttons::stand_in_allows`). Controls' effective `--pins` path selects the
   file checked: build-local/custom active pins are kept byte-for-byte and
   checked against their readers, while an unused product pins file follows
   ordinary settings handling without imposing a head-reader restart.
@@ -3210,7 +3236,16 @@ restarts Controls for it; a put-back restores the file byte for byte, as
 for any setting. A `lamp-update-back` from before this keeps the file whole,
 as before, until a round refreshes it ("The settings writer refreshed").
 Install's own key moves (the privacy section, the old guessed head pads,
-`legacy_head`) stay install's.
+`legacy_head`) stay install's. One section is no build's: a HAT v2 lamp's
+own pins (v2's slide section exactly, or the kit's dev drop-in on the
+lamp; no `button_chip`, no `reset`, no button, its hand inputs off chip 1)
+gain HAT v2's `button_chip`, BT_2 the primary on chip 1 line 12 and BT_3
+the reset on line 5 (`hatv2_buttons::give`, #9865), said as `merged PATH:
+added the build's button_chip (HAT v2's BT_2 and BT_3, #9865); …`, unless
+a unit not the kit's own sits at the stand-in's path. Install gives it
+too, only with no unit there. A v1 lamp's slide is active-low and it has
+no kit drop-in, so its pins never gain it. A build before #11342 reads
+past the section (controls.md).
 
 Tests (`crates/update/tests/round/install_settings.rs`):
 `a_round_over_an_older_installed_expression_gives_the_builds`,

@@ -47,6 +47,8 @@ mod start_retry;
 #[path = "round/setup_walk.rs"]
 mod setup_walk;
 
+#[path = "round/hatv2_buttons.rs"]
+mod hatv2_buttons;
 #[path = "round/head_touch.rs"]
 mod head_touch;
 
