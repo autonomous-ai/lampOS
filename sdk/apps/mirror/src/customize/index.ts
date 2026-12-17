@@ -2,11 +2,12 @@ import type { Camera, Group } from 'three';
 import { profile } from '../profile.ts';
 import { painter } from './paint.ts';
 import { pickRobot } from './pick.ts';
-import { defaultName, key, maxName, nameOf, preferences } from './preferences.ts';
+import { maxName, nameOf, preferences } from './preferences.ts';
 import { catalog, drawTile } from './tiles.ts';
 import './panel.css';
 
 export function customize(canvas: HTMLCanvasElement, model: Group, camera: Camera, openPanel: () => void) {
+  const key = 'mirror.customize.v1.' + profile.id;
   const panel = document.querySelector<HTMLElement>('#customize-body')!;
   const badge = document.querySelector<HTMLButtonElement>('#lamp-name')!;
   panel.innerHTML = `
@@ -22,7 +23,7 @@ export function customize(canvas: HTMLCanvasElement, model: Group, camera: Camer
   let raw = null;
   const unavailable = () => { status.textContent = 'Storage unavailable. Changes last until you reload.'; };
   try { raw = localStorage.getItem(key); } catch { unavailable(); }
-  const choice = preferences(raw, catalog.map(s => s.id));
+  const choice = preferences(raw, catalog.map(s => s.id), profile.name);
   const save = () => {
     try { localStorage.setItem(key, JSON.stringify(choice)); } catch { unavailable(); }
   };
@@ -36,9 +37,9 @@ export function customize(canvas: HTMLCanvasElement, model: Group, camera: Camer
   badge.title = 'Customize your robot';
   badge.dir = 'auto';
   badge.textContent = input.value = choice.name;
-  input.placeholder = defaultName;
+  input.placeholder = profile.name;
   input.oninput = () => {
-    badge.textContent = choice.name = nameOf(input.value);
+    badge.textContent = choice.name = nameOf(input.value, profile.name);
     save();
   };
   input.onblur = () => { input.value = choice.name; };

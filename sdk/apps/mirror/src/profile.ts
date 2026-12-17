@@ -1,4 +1,12 @@
+// The first supported robot. Model-specific code and materials stay with its profile.
+import type { StageEvents } from '../../lamp-school/src/lamp/stage.ts';
+import { LiveLamp } from './lamp.ts';
+
 export const profile = {
-  id: 'lamp', name: 'Lamp', model: 'lamp.glb',
+  id: 'lamp',
+  name: 'Lamp',
+  model: 'lamp.glb',
   skinSlots: { shell: ['Level 1'] },
+  create: (canvas: HTMLCanvasElement, failed: (reason: string) => void, onModel?: StageEvents['onModel']) =>
+    new LiveLamp(canvas, failed, onModel),
 };

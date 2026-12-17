@@ -10,9 +10,8 @@
 //   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
-import { customize } from './customize/index.ts';
 import { Office } from './office.ts';
-import { LampStage } from '../../lamp-school/src/lamp/stage.ts';
+import { LampStage, type StageEvents } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
 
@@ -69,11 +68,9 @@ export class LiveLamp {
   private stand: number[] = [...STAND];
   private heard = 0;
 
-  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void, openCustomize: () => void) {
+  constructor(canvas: HTMLCanvasElement, onError: (message: string) => void, onModel?: StageEvents['onModel']) {
     this.office = new Office(canvas);
-    this.stage = new LampStage(canvas, { onError, view: this.office,
-      onModel: (model, camera) => customize(canvas, model, camera, openCustomize),
-    });
+    this.stage = new LampStage(canvas, { onError, view: this.office, onModel });
     this.stage.setSound(false);
     ringOf({ on: true, colour: 'warm', level: 3 }, this.ring);
     this.stage.hold(this.asked, this.ring);

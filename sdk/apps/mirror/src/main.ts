@@ -10,10 +10,11 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { customize } from './customize/index.ts';
+import { mountPanels, openPanel } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { profile } from './profile.ts';
-import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
@@ -42,6 +43,7 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
+$('#lamp-name').textContent = profile.name;
 const panels = $('#panels');
 const inspect = $('#inspect');
 const showRoom = simulatedRoom(link, $('#sim-room'));
@@ -50,8 +52,8 @@ const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
 addressBox.size = Math.max(12, address.length);
 addressBox.title = servingLamp(window.location)
-  ? "Another lamp's address, then Enter: that lamp's own Mirror opens"
-  : "A lamp's address (host:port), then Enter: this page reads it";
+  ? "Enter another robot's address to open its own Mirror"
+  : "Enter the robot's address (host:port) to connect";
 addressBox.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   const to = switchTo(window.location, address, addressBox.value);
@@ -136,7 +138,7 @@ const lampPane = $('#lamp-pane');
 const lampNote = $('#lamp-note');
 const jointsList = $('#joints');
 const lightChip = $('#light-chip');
-let lamp: LiveLamp | null = null;
+let lamp: ReturnType<typeof profile.create> | null = null;
 let modelReady: Promise<boolean>;
 /** Why the lamp cannot be drawn, once that is known: said in its note for good, over whatever the joints do. */
 let modelFailed = '';
@@ -146,13 +148,14 @@ const showModelFailed = (why: string) => {
   lampNote.dataset.error = 'true';
 };
 try {
-  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed, () => {
-    setPanels(true);
-    $<HTMLDetailsElement>('#fold-customize').open = true;
+  const canvas = $<HTMLCanvasElement>('#stage');
+  lamp = profile.create(canvas, showModelFailed, (model, camera) => {
+    customize(canvas, model, camera, () => openPanel('customize'));
+    canvas.dispatchEvent(new CustomEvent('mirror:model', { detail: { model, camera } }));
   });
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
-    showModelFailed(`The lamp could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    showModelFailed(`The robot could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   });
 } catch (error) {
@@ -489,7 +492,10 @@ function watch(row: Row, on: boolean) {
 }
 
 // Both columns float over the canvas. Reserve the middle for orbiting.
-const folded = (name: string) => !$('#fold-' + name).hasAttribute('open');
+const folded = (name: string) => {
+  const section = $<HTMLDetailsElement>('#fold-' + name);
+  return section.hidden || !section.open;
+};
 const narrow = matchMedia('(max-width: 759px)');
 function fitPanels() {
   const sides = !panels.hidden && !narrow.matches;
@@ -507,7 +513,7 @@ function syncPanels() {
   const open = !panels.hidden;
   const simulated = !simSpeech.hidden;
   $('#fold-sim').hidden = !simulated;
-  showRoom(open && simulated && !folded('sim'));
+  showRoom(open && simulated && !folded('sim') && !folded('sound'));
   setCamera(open && !folded('camera') && wantsCamera);
   const sound = open && !folded('sound');
   if (!sound) {
@@ -527,18 +533,44 @@ function syncPanels() {
 function setPanels(open: boolean) {
   panels.hidden = !open;
   inspect.setAttribute('aria-expanded', String(open));
+  inspect.querySelector('span')!.textContent = open ? 'Hide all panes' : 'Show all panes';
   syncPanels();
-  if (!open) inspect.focus({ preventScroll: true });
+  $('#panel-menu').hidePopover();
+  $('#menu').focus({ preventScroll: true });
 }
-for (const section of panels.querySelectorAll('details')) section.addEventListener('toggle', syncPanels);
+mountPanels(syncPanels);
+$('#fold-sim').addEventListener('toggle', syncPanels);
 inspect.onclick = () => setPanels(panels.hidden);
 window.addEventListener('resize', fitPanels);
 new ResizeObserver(fitPanels).observe($('#bar'));
+const fullscreen = $<HTMLButtonElement>('#fullscreen');
+fullscreen.disabled = !document.fullscreenEnabled;
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { fullscreen.title = 'Full screen is unavailable in this window'; }
+};
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+  fullscreen.title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)';
+});
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.fullscreenElement) { void document.exitFullscreen(); return; }
+  if (event.key === 'Escape' && $('#panel-menu').matches(':popover-open')) return;
+  if (event.key === 'Escape' && document.body.classList.contains('clean')) {
+    document.body.classList.remove('clean');
+    setPanels(true);
+    return;
+  }
   if (event.key === 'Escape' && !panels.hidden) { setPanels(false); return; }
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
       (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
-  if (event.key.toLowerCase() === 't') setPanels(panels.hidden);
+  if (event.key.toLowerCase() === 'f') fullscreen.click();
+  if (event.key.toLowerCase() === 't') {
+    document.body.classList.toggle('clean', !panels.hidden);
+    setPanels(panels.hidden);
+  }
 });
 syncPanels();
 

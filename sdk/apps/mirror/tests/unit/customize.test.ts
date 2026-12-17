@@ -6,10 +6,10 @@ import { painter } from '../../src/customize/paint.ts';
 
 test('bad settings and retired skins fall back independently', () => {
   for (const raw of [null, 'null', '{', '{"name":2,"skin":true}'])
-    assert.deepEqual(preferences(raw, ['chips']), { name: 'Lamp', skin: 'original' });
-  assert.deepEqual(preferences('{"name":" 苗 ","skin":"retired"}', ['chips']), { name: '苗', skin: 'original' });
-  assert.equal(nameOf('a'.repeat(27) + '🎨'), 'a'.repeat(27));
-  assert.equal(nameOf(' \n\u202e'), 'Lamp');
+    assert.deepEqual(preferences(raw, ['chips'], 'Lamp'), { name: 'Lamp', skin: 'original' });
+  assert.deepEqual(preferences('{"name":" 苗 ","skin":"retired"}', ['chips'], 'Lamp'), { name: '苗', skin: 'original' });
+  assert.equal(nameOf('a'.repeat(27) + '🎨', 'Lamp'), 'a'.repeat(27));
+  assert.equal(nameOf(' \n\u202e', 'Lamp'), 'Lamp');
 });
 
 test('painting preserves live emissive values, only touches shells and releases each old texture', () => {

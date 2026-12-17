@@ -182,11 +182,8 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 #panels { position: fixed; inset: var(--top, 74px) 18px 16px; pointer-events: none; }
 #side, #messages { position: absolute; top: 0; max-height: 100%; overflow: auto; scrollbar-width: thin;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; pointer-events: auto; }
-#side { left: 0; width: clamp(226px, 21vw, 304px); }
-#messages { right: 0; width: clamp(244px, 24vw, 350px); }
-#panels details { min-width: 0; background: rgba(19,24,30,.89); color: #fcfaf6;
-  border: 1px solid #ffffff32; border-radius: 16px; backdrop-filter: blur(18px); overflow: clip; }
-#panels summary { cursor: pointer; padding: 10px 13px; font-weight: 650; font-size: 14px; }
+#side { left: 0; }
+#messages { right: 0; }
 #panels summary:hover { background: #ffffff0c; }
 summary::marker { color: var(--accent); }
 #panels .pane { background: transparent; border: none; border-top: 1px solid var(--line); border-radius: 0; }
@@ -197,14 +194,12 @@ summary::marker { color: var(--accent); }
 .topic-head { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; padding: 6px 11px; }
 .preview { grid-column: 1/-1; }
 .topic { border-color: var(--line); }
-#sound-pane { height: 182px; }
 #sim-speech { padding: 6px 10px; border-radius: 0; background: #0002; }
 #sim-speech p { color: var(--said); font-size: 13px; margin: 0; }
 #heard { color: var(--heard); overflow-wrap: anywhere; }
 #read-aloud { white-space: nowrap; margin-left: auto; padding: 3px 8px; font-size: 12px; }
 #sim-room { margin: 0; }
 #sim-room div { background: transparent; }
-#camera-frame { max-height: 22vh; }
 #inspect[aria-expanded=true] svg { color: var(--accent); }
 #inspect:hover { border-color: var(--accent); }
 #tools textarea { height: 64px; }
@@ -214,3 +209,43 @@ summary::marker { color: var(--accent); }
   #messages { margin-top: 10px; }
   #lamp-note { top: var(--top); bottom: auto; max-width: 90%; }
 }
+
+/* Floating instrument panes */
+#side, #messages { width: min(260px, 24vw); }
+#panels details { min-width: 0; overflow: clip; color: #fcfaf6; border: 1px solid #ffffff32; background: rgba(18,24,30,.74); backdrop-filter: blur(18px) saturate(115%); border-radius: 13px; }
+#panels summary { font-weight: 650; padding: 9px 32px 9px 12px; position: relative; font-size: 13px; cursor: grab; touch-action: none; user-select: none; }
+#panels summary:active { cursor: grabbing; }
+#panels .dismiss { position: absolute; top: 3px; right: 3px; width: 28px; padding: 0; font: 18px/27px var(--sans); background: transparent; color: #c9cbd0; border: 0; }
+#panels .dismiss:hover { background: #fff2; color: white; }
+#panels .moving { opacity: .4; }
+.drop-before { box-shadow: inset 0 3px var(--accent); }
+.drop-end { border-bottom: 3px solid var(--accent); }
+.drag-label { position: fixed; z-index: 10; border: 1px solid var(--accent); pointer-events: none;
+  background: #171c24ed; padding: 9px 12px; border-radius: 12px; }
+#joints { font-size: 11px; margin: 7px 12px; }
+#camera-frame { max-height: 18vh; }
+#camera-simulated { font-size: 11px; line-height: 1.35; }
+#sound-pane { height: 172px; }
+#captions li { grid-template-columns: 36px 1fr; font-size: 11px; }
+#captions time { display: none; }
+#lamp-name { background: transparent; padding: 0; border: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+#room, #menu, #fullscreen, #panel-menu { border: 1px solid #ffffff35; background: #14191fd9; border-radius: 22px; color: white; }
+#room { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 550; padding: 9px 15px; }
+#fullscreen, #menu { width: 42px; height: 42px; font-size: 17px; }
+#panel-menu { inset: 68px 18px auto auto; margin: 0; padding: 12px; border-radius: 16px; min-width: 200px; backdrop-filter: blur(18px); }
+#panel-menu label { display: flex; align-items: center; gap: 8px; padding: 6px; cursor: pointer; }
+#panel-menu input { accent-color: var(--accent); }
+#inspect { width: 100%; justify-content: space-between; margin-bottom: 5px; }
+#tools strong { margin-left: 12px; }
+.clean #bar, .clean #lamp-note { visibility: hidden; }
+@media (max-width: 1100px) {
+  #room { position: static; transform: none; }
+  #counts { display: none; }
+}
+@media (max-width: 759px) {
+  #side, #messages { width: 100%; }
+  #room { max-width: 125px; }
+  #fullscreen, #menu { width: 35px; height: 35px; padding: 0; }
+}
+
+#customize-body:empty::before, #learn-body:empty::before { content: 'Unavailable in this build'; display: block; padding: 8px 14px; }

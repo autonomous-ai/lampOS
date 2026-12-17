@@ -8,6 +8,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 async function connected(page: Page, path: string) {
   await page.goto(path);
+  await page.locator('#fold-topics:not([open]) summary').click();
+  await page.locator('#fold-publish:not([open]) summary').click();
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
   await expect(page.locator('#audio-topic option')).not.toHaveCount(0);
 }
@@ -178,14 +180,15 @@ test('17. A shown topic is drawn at most 5 times a second, the newest each time'
 test('Tools starts open and releases camera, audio and expanded topics on Escape', async ({ page }) => {
   const wire = watchWire(page);
   await page.goto('/');
-  const button = page.getByRole('button', { name: 'Tools', exact: true });
+  const button = page.locator('#inspect');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(() => wire.reading()).toContain('camera/jpeg');
-  await button.click();
+  await page.keyboard.press('t');
   await expect(page.locator('#panels')).toBeHidden();
   await expect.poll(() => wire.reading()).toEqual(['body/joint_states', 'body/limits', 'light/drawn', 'light/state']);
   await page.keyboard.press('t');
+  await page.click('#fold-topics summary');
   await page.click('#fold-camera summary');
   await expect.poll(() => wire.reading()).not.toContain('camera/jpeg');
   await page.click('#fold-camera summary');
@@ -196,14 +199,14 @@ test('Tools starts open and releases camera, audio and expanded topics on Escape
   await page.click('#listen');
   await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level', 'mic1/audio']));
   await page.keyboard.press('Escape');
-  await expect(button).toBeFocused();
+  await expect(page.locator('#menu')).toBeFocused();
   await expect.poll(() => wire.reading().filter(name => ['camera/jpeg', 'ears/level', 'mic1/audio'].includes(name))).toEqual([]);
-  await button.click();
+  await page.keyboard.press('t');
   await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level']));
   await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'false');
   await page.click('#camera-toggle');
-  await button.click();
-  await button.click();
+  await page.keyboard.press('t');
+  await page.keyboard.press('t');
   await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
   await expect(page.locator('#panels')).toBeVisible();

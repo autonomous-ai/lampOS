@@ -4,9 +4,16 @@ test('the moving lamp opens Customize, the room and orbit drags do not', async (
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', e => { if (e.type() === 'error') errors.push(e.text()); });
+  await page.addInitScript(() => {
+    document.addEventListener('mirror:model', e => {
+      const { model, camera } = (e as CustomEvent).detail;
+      if (model.isGroup && camera.isCamera) document.body.dataset.hasModel = 'true';
+    }, true);
+  });
   await page.goto('/');
   const field = page.getByLabel('Display name', { exact: true });
   await expect(field).toBeAttached({ timeout: 45000 });
+  await expect(page.locator('body')).toHaveAttribute('data-has-model', 'true');
   await page.mouse.click(740, 200);
   await expect(field).toBeHidden();
   // The stationary base in the 1280 x 860 hero shot, even when the fake bridge moves the head.
