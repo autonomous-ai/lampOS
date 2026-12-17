@@ -402,6 +402,33 @@ mod tests {
     }
 
     #[test]
+    fn isolation_queues_only_unavailable_body_and_still_starts_both_ring_workers() {
+        use super::super::essentials;
+        let root = runtime();
+        let units = BTreeSet::from(essentials::UNITS.map(String::from));
+        let required = essentials::required(false).map(String::from).collect();
+        let mut manager = Fake::default();
+        replay(
+            root.path(),
+            &units,
+            &units,
+            Some(&required),
+            false,
+            &mut manager,
+        )
+        .unwrap();
+        assert_eq!(
+            manager.0,
+            BTreeSet::from([
+                "queued-lamp-body.service".into(),
+                "lamp-voice.service".into(),
+                "lamp-expression.service".into(),
+                "lampos.target".into(),
+            ])
+        );
+    }
+
+    #[test]
     fn degraded_services_are_queued_in_both_directions_without_waiting_for_readiness() {
         let root = runtime();
         let units = BTreeSet::from(["lamp-body.service".into(), "lamp-health.service".into()]);

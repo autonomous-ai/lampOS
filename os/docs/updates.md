@@ -1537,6 +1537,7 @@ lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
 lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate --check [--root DIR]
 lamp-update migrate-back --release-sha256 HEX
 lamp-update migration-health
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
@@ -4828,6 +4829,23 @@ Its undo record keeps that choice. Older records use the original paths.
 Model links and their rollback copies use the store under the same product
 root as the model.
 
+Before requesting a grant, run the candidate updater from a temporary
+path with `migrate --check` as root. This checks the installed layout,
+unit and helper files, activation links, settings, identities, store inventory,
+runtime paths, recovery, updater mounts and current product health. It reports
+the build's missing destinations as `will install`, including product
+programs and models, units, the SDK, settings, part markers and the profile
+pair when both originals are absent. Only files the migration consumes or
+restores must already exist. A partial pair or conflicting destination
+still blocks the switch. The command lists independent refusals together and exits unsuccessfully if any check fails.
+It does not install files, take a write lock, stop services, request a grant
+or repair records. Check a private stock test image with
+`migrate --check --root DIR`. This form reads the mounted filesystem and
+skips the live manager, dynamic identities, process mounts and bus checks.
+Keep personal data on the lamp. A changing live store may need a second
+inspection. The real switch still verifies the signed release and grant,
+waits for quiet and checks the stores again under the writer fence.
+
 On a gate lamp, run the confirmed updater through
 `/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
@@ -4910,6 +4928,14 @@ For installed Store apps, the move accepts only the installer's
 `<app>/current` and `<app>/.current.new` links to an existing sibling
 version directory. The version must have three numeric components.
 Absolute paths, nested links and links to another app stop the move.
+
+If both `/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md` are absent,
+migration derives the part markers from the lamp profile embedded in the
+signed updater. After Committed it publishes both files under `/etc/pai`
+with the new catalogue and pin paths. A return verifies and removes the
+generated pair before taking the reverse inventory, leaving both old paths
+absent. A complete legacy pair moves with the private stores. An incomplete,
+linked or invalid pair stops admission.
 
 Before moving stores the job parks the verified `lampos.conf` outside
 the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
@@ -5038,9 +5064,18 @@ such as the voice provider configuration or body calibration block startup.
 Only after isolation is durable can the global barrier open. Recovery
 checks the legacy target is active, the candidate is inactive and held
 programs are stopped. In this exceptional path, the job also starts legacy
-voice, expression and body even if previously idle. Before recording a hold,
-it requires running processes and two fresh `light/state` reports from the
-same ring publisher with increasing sequence and timestamp. It checks every
+voice, expression and body even if previously idle. On a physical lamp,
+Body must be running after the switch. Only a VM confirmed by
+`systemd-detect-virt --vm` with no `/dev/ttyACM0` and a saved baseline
+showing live Health and no live Body can pass the switch without Body. A
+failed VM check keeps that requirement. A return gives back the lamp as
+it was: it waits for Body only when the saved baseline shows Body live,
+and otherwise queues Body without waiting. A lamp whose Body was already
+down before the switch, such as one with an unplugged controller, then
+finishes its return with Voice running and keeps taking updates. A
+missing baseline keeps the three-worker requirement. Before recording a hold, the same required
+processes must span two fresh `light/state` reports from the same ring
+publisher with increasing sequence and timestamp. It checks every
 250 ms for up to 20 seconds. An off light is valid. The check sends no
 command to the ring. An incomplete cleanup can also leave the verified
 legacy product running. Both outcomes are failures. The private

@@ -24,6 +24,7 @@ lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
 lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate --check [--root DIR]
 lamp-update migrate-back --release-sha256 HEX
 lamp-update migration-health
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
@@ -194,6 +195,30 @@ fn main() -> ExitCode {
     let Some((command, rest)) = arguments.split_first() else {
         return usage();
     };
+    // A dry check has a separate grammar. Invalid arguments must never
+    // fall through to the command which starts a real switch.
+    if command == "migrate" && rest.first().is_some_and(|s| s == "--check") {
+        let root = match &rest[1..] {
+            [] => None,
+            [flag, dir] if flag == "--root" && !dir.is_empty() => Some(Path::new(dir)),
+            _ => return usage(),
+        };
+        return match pai_update::migration::job::precheck(root, |path| {
+            println!("will install {path}")
+        }) {
+            Ok(()) => {
+                println!(
+                    "migration {} checks passed, no grant checked or changes made",
+                    if root.is_some() { "snapshot" } else { "host" }
+                );
+                ExitCode::SUCCESS
+            }
+            Err(why) => {
+                eprintln!("lamp-update: {why}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let Some(options) = options(rest) else {
         return usage();
     };

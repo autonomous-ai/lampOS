@@ -471,6 +471,10 @@ pub(super) mod tests {
         pub(crate) restarts: Vec<String>,
         pub(crate) fail_restart: bool,
         pub(crate) fault: u8,
+        // Units whose blocking start fails, like a Body without its
+        // controller. Queued starts are recorded only when Some.
+        pub(crate) broken: BTreeSet<String>,
+        pub(crate) queued: Option<Vec<String>>,
     }
     impl Systemd for Manager {
         fn service_inventory(&mut self) -> Result<String, String> {
@@ -507,7 +511,19 @@ pub(super) mod tests {
             }
         }
         fn start_unit(&mut self, unit: &str) -> Result<(), String> {
+            if self.broken.contains(unit) {
+                self.failed.insert(unit.into());
+                return Err(format!("{unit} failed to start"));
+            }
             self.started.push(unit.into());
+            Ok(())
+        }
+        fn start_added(&mut self, unit: &str) -> Result<(), String> {
+            let queued = self.queued.as_mut().ok_or("no queued starts here")?;
+            queued.push(unit.into());
+            if !self.broken.contains(unit) {
+                self.started.push(unit.into());
+            }
             Ok(())
         }
         fn reset_failed(&mut self, unit: &str) -> Result<(), String> {
