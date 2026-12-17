@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { mountMoments } from './moments.ts';
 import { mountPanels } from './panels.ts';
 import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
@@ -739,7 +740,9 @@ callService.addEventListener('change', () => {
   if (!edited) callBody.value = example(chosenService);
   syncServices();
 });
+const syncMoments = mountMoments(link);
 function syncServices() {
+  syncMoments();
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
   if (!chosenService && names.length) {
     chosenService = names[0];
