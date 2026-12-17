@@ -132,7 +132,7 @@ def run(worktree, commit_file, out, targets):
         if c in done:
             continue
         subprocess.run(["git", "-C", worktree, "checkout", "-q", "-f", "--detach", c], check=True)
-        era = "lampOS" if (wt / "lampOS/crates/update/Cargo.toml").exists() else "os"
+        era = "lampOS" if (wt / "lampOS" / "crates/update/Cargo.toml").exists() else "os"
         crate = wt / era / "crates/update"
         name = re.search(r'^name = "([^"]+)"', (crate / "Cargo.toml").read_text(), re.M).group(1)
         # A crate of its own inside the workspace folder (so the vendored
