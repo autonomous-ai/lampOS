@@ -319,11 +319,18 @@ mod tests {
             Asker::Written {
                 looking: false,
                 search: false,
-                quoted: true
+                quoted: true,
+                moment: false,
             }
         ));
         for timer in [false, true] {
-            assert!(!handles(services, Asker::Reminder { timer }));
+            assert!(!handles(
+                services,
+                Asker::Reminder {
+                    timer,
+                    moment: !timer
+                }
+            ));
         }
     }
 
@@ -364,6 +371,7 @@ mod tests {
                     looking: false,
                     search: false,
                     quoted: false,
+                    moment: false,
                 },
             ] {
                 let chunks = reply

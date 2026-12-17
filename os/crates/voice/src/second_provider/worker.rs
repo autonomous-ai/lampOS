@@ -3166,6 +3166,9 @@ pub fn serve(
                 None,
             )
     };
+    // A moment's `stay_quiet` (#10683), outermost: every turn but a
+    // moment's leaves it out (`withheld`).
+    let spoken_declare = with_stay_quiet(spoken_declare);
     let net = services(
         config,
         &provider,
@@ -6666,6 +6669,18 @@ mod desk_offer_tests {
 
 /// Spoken turns' forget functions say that one called unasked is held for
 /// the person's yes (`crate::remember::held_forgets_described`).
+/// `declare` with [`crate::say::stay_quiet_tool`], which only a moment's
+/// turn is told (#10683).
+fn with_stay_quiet(
+    declare: crate::second_provider::net::Declare,
+) -> crate::second_provider::net::Declare {
+    Arc::new(move || {
+        let mut declared = declare();
+        declared.push(crate::say::stay_quiet_tool());
+        declared
+    })
+}
+
 fn with_held_forgets(
     declare: crate::second_provider::net::Declare,
 ) -> crate::second_provider::net::Declare {
@@ -17773,6 +17788,17 @@ mod tests {
 
     use super::*;
 
+    /// #10683: the route's real declare offers `stay_quiet` beside what it
+    /// wraps; only `withheld` keeps it from every turn but a moment's.
+    #[test]
+    fn the_spoken_declare_offers_stay_quiet() {
+        let declare = with_stay_quiet(Arc::new(Vec::new));
+        let names: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
+        assert_eq!(names, [crate::say::STAY_QUIET]);
+        assert!(!super::super::withheld(None, true).contains(&crate::say::STAY_QUIET));
+        assert!(super::super::withheld(None, false).contains(&crate::say::STAY_QUIET));
+    }
+
     /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
     /// when the lamp's answer ends playing, not from its turn completing,
     /// which comes about as its first sound goes out.
@@ -19851,6 +19877,7 @@ mod tests {
             Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
         );
         let written = |request: u64, text: String| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,
@@ -20021,6 +20048,7 @@ mod tests {
         let other = crate::remember::person_id("Other Ann");
         let t0 = Instant::now() - Duration::from_secs(200);
         let written = |request: u64, text: &str| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 0,
@@ -20981,6 +21009,7 @@ mod tests {
             timer: false,
         };
         let quoted = ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21051,6 +21080,7 @@ mod tests {
         let now = std::time::Instant::now();
         let owner = "p-owner";
         let nudge = ProviderInput::Written {
+            moment: false,
             request: 3,
             session: 1,
             privacy_generation: 1,
@@ -21126,6 +21156,7 @@ mod tests {
             timer: false,
         };
         let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,

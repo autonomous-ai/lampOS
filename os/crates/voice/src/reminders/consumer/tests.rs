@@ -743,6 +743,7 @@ fn abandon_with(
                 token: token.clone(),
                 no_audio,
                 stopped,
+                quiet: false,
             },
             now,
         )
@@ -1158,6 +1159,81 @@ fn never_voiced_attempts_are_offered_again_five_times_then_held() {
     ticks_offer_nothing(&mut worker, &engine, &socket, 4);
 }
 
+/// The model stays quiet on `token`'s attempt, none of it played (#10683).
+fn stay_quiet(worker: &mut Consumer<Disk>, token: &PreparedToken) -> u64 {
+    let now = pai_ipc::monotonic_us();
+    worker
+        .command(
+            ToWorker::Abandon {
+                token: token.clone(),
+                no_audio: true,
+                stopped: false,
+                quiet: true,
+            },
+            now,
+        )
+        .unwrap();
+    assert!(matches!(
+        worker.outgoing.pop_front(),
+        Some(FromWorker::Settled { .. })
+    ));
+    now
+}
+
+/// #10683: the model staying quiet on an item, none of it played, is its
+/// choice of a later moment, not a failure: passed over until the voice
+/// says to offer it again, then offered every time, never counted toward
+/// [`NO_AUDIO_RETRIES`] or held.
+#[test]
+fn a_reminder_the_model_stayed_quiet_on_is_offered_again_uncounted() {
+    let (engine, socket) = served(1);
+    let mut worker = consumer(Disk::default());
+    let mut offered = begin(&mut worker, &engine, &socket);
+    for _ in 0..=2 * NO_AUDIO_RETRIES {
+        stay_quiet(&mut worker, &offered.token);
+        assert_eq!(
+            worker.journal.lines.last().unwrap(),
+            "reminder id 1 delivery 1: not said: the model chose a later moment, passed over until the voice offers it again"
+        );
+        ticks_offer_nothing(&mut worker, &engine, &socket, 2);
+        worker
+            .command(ToWorker::QuietOver {}, pai_ipc::monotonic_us())
+            .unwrap();
+        worker.next_offer_us = 0;
+        let next = begin(&mut worker, &engine, &socket);
+        assert_eq!(next.token.key, offered.token.key);
+        assert!(next.token.attempt > offered.token.attempt);
+        offered = next;
+    }
+}
+
+/// #10683 (pre-review P2 on #11306): the item the model left for later
+/// holds only itself: the next due item is offered meanwhile, and the
+/// quiet one comes back once the voice says so.
+#[test]
+fn a_reminder_left_for_later_does_not_hold_the_next_one() {
+    let (engine, socket) = served(2);
+    let mut worker = consumer(Disk::default());
+    let first = begin(&mut worker, &engine, &socket);
+    stay_quiet(&mut worker, &first.token);
+    worker.next_offer_us = 0;
+    let second = begin(&mut worker, &engine, &socket);
+    assert_ne!(second.token.key, first.token.key);
+    // The second said whole elsewhere is not needed here: given up before
+    // any audio, it is retried as before, and the first stays passed over.
+    abandon_as(&mut worker, &second.token, true);
+    worker.next_offer_us = 0;
+    let again = begin(&mut worker, &engine, &socket);
+    assert_eq!(again.token.key, second.token.key);
+    abandon_as(&mut worker, &again.token, true);
+    worker
+        .command(ToWorker::QuietOver {}, pai_ipc::monotonic_us())
+        .unwrap();
+    worker.next_offer_us = 0;
+    let back = begin(&mut worker, &engine, &socket);
+    assert_eq!(back.token.key, first.token.key);
+}
+
 /// Four reminders set for three to four hours, so kept as reminders, not
 /// timers, and when each is due, in seconds: oldest first, Drink water,
 /// Water timer, Send the report, Buy the gift. 29e7's were 13 to 38 hours
@@ -1409,6 +1485,7 @@ fn only_exact_qualified_completion_can_change_the_durable_prepared_record() {
                     token: wrong,
                     no_audio: false,
                     stopped: false,
+                    quiet: false,
                 },
                 pai_ipc::monotonic_us()
             )
@@ -2869,4 +2946,102 @@ fn with_the_switch_on_start_up_keeps_the_clips() {
     assert!(on.upcoming.is_some());
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
     assert_eq!(clips.kept(STORE_ID), BTreeSet::from([4]));
+}
+
+/// #10683 (pre-review on the main port of #11306): a reminder's late line
+/// is a moment the model may leave for later, a timer never is, so a late
+/// timer is never joined to a reminder's line. A reminder joins it, and the
+/// timer is offered next in its own line, as a timer.
+#[test]
+fn a_late_timer_is_never_joined_to_a_reminders_line() {
+    // A reminder due at 11:00 (3 h after the store's 08:00 start) and a
+    // timer set for 3 h 1 min, both served half an hour late.
+    const SERVED: u64 = 3 * 3_600_000 + 1_800_000;
+    let mut engine = Engine::open(Disk::default(), "Etc/UTC", &sample(0), STORE_ID).unwrap();
+    for (name, text, when) in [
+        (
+            "set-pills",
+            "Take your pills.",
+            When::At {
+                time: "11:00".into(),
+                day: None,
+                zone: None,
+                fold: None,
+            },
+        ),
+        (
+            "set-tea",
+            "Tea",
+            When::After {
+                seconds: 3 * 3_600 + 60,
+            },
+        ),
+    ] {
+        engine
+            .answer(
+                Request::Set {
+                    person: None,
+                    guard: guard(&engine, name),
+                    text: text.into(),
+                    when,
+                },
+                &sample(0),
+            )
+            .unwrap();
+    }
+    engine.tick(&sample(SERVED)).unwrap();
+    let engine = Arc::new(Mutex::new(engine));
+    let shared = engine.clone();
+    let socket = Socket::new(move |request| {
+        Some(
+            shared
+                .lock()
+                .unwrap()
+                .answer(request.clone(), &sample(SERVED))
+                .unwrap_or_else(|e| refusal(e.code, e.message)),
+        )
+    });
+    let mut consumer = consumer(Disk::default());
+    let serve = |sequence| {
+        let now = monotonic_us();
+        let report = engine
+            .lock()
+            .unwrap()
+            .due(&sample(SERVED), stamp(now, sequence), true);
+        (now, report)
+    };
+    let (now, report) = serve(1);
+    consumer.tick(&socket.path(), Some(&report), now).unwrap();
+    let offer = take_offer(&mut consumer);
+    assert_eq!(offer.text, "Take your pills.");
+    assert!(offer.late_line() && !offer.timer);
+    assert!(offer.also.is_empty(), "{:?}", offer.also_texts());
+    consumer
+        .command(
+            ToWorker::Complete {
+                token: offer.token.clone(),
+                proof: completion(&offer.token),
+            },
+            now,
+        )
+        .unwrap();
+    let mut timer = None;
+    for sequence in 2..26 {
+        consumer.next_offer_us = 0;
+        let (now, report) = serve(sequence);
+        consumer.tick(&socket.path(), Some(&report), now).unwrap();
+        timer = consumer
+            .outgoing
+            .drain(..)
+            .find_map(|message| match message {
+                FromWorker::Offer { offer } => Some(offer),
+                _ => None,
+            });
+        if timer.is_some() {
+            break;
+        }
+    }
+    let timer = timer.expect("the timer offered in its own line");
+    assert_eq!(timer.text, "Tea");
+    assert!(timer.timer && timer.also.is_empty());
 }

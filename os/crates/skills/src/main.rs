@@ -184,6 +184,10 @@ struct May {
     /// gestures and moves say `"lively": true`, so the body drops them while
     /// lamp-control holds it.
     lively: bool,
+    /// The run is the skill's own, its trigger holding (`Run::from`): its
+    /// note is asked `"moment": true`, one the voice's model may leave
+    /// unsaid (#10683). Never a run a person asked for.
+    moment: bool,
 }
 
 impl May {
@@ -2207,7 +2211,15 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let begun = start(run.skill, calls, run.held, &mut self.busy, out, runner);
+                    let moment = run.from.is_some();
+                    let begun = start(
+                        run.skill,
+                        calls,
+                        (run.held, moment),
+                        &mut self.busy,
+                        out,
+                        runner,
+                    );
                     self.begun.insert(skill, begun);
                     return;
                 }
@@ -2241,7 +2253,15 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::unsaid`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let begun = start(run.skill, calls, run.held, &mut runs.busy, out, runner);
+        let moment = run.from.is_some();
+        let begun = start(
+            run.skill,
+            calls,
+            (run.held, moment),
+            &mut runs.busy,
+            out,
+            runner,
+        );
         if starts {
             runs.begun.insert(skill, begun);
         }
@@ -2884,6 +2904,7 @@ impl Runner {
             unplug: self.unplug.borrow().get(skill).cloned(),
             made: self.made.borrow().contains(skill),
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
+            moment: false,
         };
         sockets
     }
@@ -2957,7 +2978,7 @@ fn unix_ms() -> u64 {
 fn start(
     skill: String,
     calls: Vec<Call>,
-    held: Option<String>,
+    (held, moment): (Option<String>, bool),
     busy: &mut HashSet<String>,
     out: &mut Publisher,
     runner: &Runner,
@@ -3093,7 +3114,7 @@ fn start(
     // a line) or a light's for (at most 10 min): its own thread, one a
     // skill, so the skills go on listening.
     // ponytail: a skill removed meanwhile still finishes its run.
-    let (sockets, finished, bus, glows, asks_body, rest_client) = (
+    let (mut sockets, finished, bus, glows, asks_body, rest_client) = (
         runner.sockets_for(&skill),
         runner.finished.clone(),
         runner.bus.clone(),
@@ -3104,6 +3125,7 @@ fn start(
             .as_ref()
             .map(pai_skills::routine::Client::for_run),
     );
+    sockets.may.moment = moment;
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -3645,7 +3667,15 @@ fn run_now_call(
     if asked_aloud {
         pai_skills::task::named_ask(&skill);
     }
-    let _ = start(run.skill, run.calls, run.held, &mut runs.busy, out, runner);
+    // The owner's ask by voice: never a moment.
+    let _ = start(
+        run.skill,
+        run.calls,
+        (run.held, false),
+        &mut runs.busy,
+        out,
+        runner,
+    );
     pai_skills::task::forget_named_ask(&skill);
 }
 
@@ -4031,7 +4061,7 @@ fn tool_call(
         if asked_aloud {
             pai_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, None, busy, out, runner);
+        let made = start(run.skill, made, (None, false), busy, out, runner);
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         pai_skills::task::forget_named_ask(&skill);
@@ -5108,7 +5138,8 @@ fn perform(
     // it plays at once or refuses at once, with why.
     let asking = calls.iter().find_map(|call| match call {
         Call::Say(_) | Call::Words(_) => {
-            say_ask(call, sockets.may.permissions.who, sockets.may.made).map(|ask| ("say", ask))
+            say_ask(call, sockets.may.permissions.who, sockets.may.made)
+                .map(|ask| ("say", moment_marked(ask, call, sockets.may.moment)))
         }
         Call::SayFrom(source, _) => {
             // Share the item identity encoding with replay: task news names
@@ -7737,9 +7768,150 @@ fn say_ask(call: &Call, who: bool, made: bool) -> Option<serde_json::Value> {
     Some(ask)
 }
 
+/// `ask` for `call` marked `"moment": true` when the run is the skill's
+/// own (`May::moment`, #10683) and its say is a note: the voice's model may
+/// leave such a note unsaid. A made skill's say (`made`) and exact words
+/// never are.
+fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde_json::Value {
+    let note = matches!(call, Call::Say(_)) || matches!(call, Call::Words(words) if !words.exact);
+    if moment && note && ask.get("made").is_none() {
+        ask["moment"] = json!(true);
+    }
+    ask
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10683: only a skill's own trigger run's note is asked as a moment;
+    /// a run a person asked for, exact words and a made skill's say never.
+    #[test]
+    fn only_a_skills_own_note_is_asked_as_a_moment() {
+        let note = Call::Say("Say hello.".into());
+        let ask = || say_ask(&note, true, false).unwrap();
+        assert_eq!(moment_marked(ask(), &note, true)["moment"], true);
+        assert!(moment_marked(ask(), &note, false).get("moment").is_none());
+        let made = say_ask(&note, true, true).unwrap();
+        assert!(moment_marked(made, &note, true).get("moment").is_none());
+        let exact = Call::Words(pai_skills::Words {
+            words: "Hi.".into(),
+            exact: true,
+            priority: 5,
+            expires_ms: 30_000,
+            question: false,
+            may_end_unsaid: false,
+            count: None,
+        });
+        let ask = say_ask(&exact, false, false).unwrap();
+        assert!(moment_marked(ask, &exact, true).get("moment").is_none());
+    }
+
+    /// #10683 (Reviewer-lead's P2-1 on #10981), through the program's own
+    /// paths: a trigger's run (`Run::from` set, `dispatch` ->
+    /// `start_or_queue` -> `start` -> `perform`) asks its note with
+    /// `"moment": true`; the same calls started as a run a person asked for
+    /// (`start` with `(None, false)`, as `run_now_call` and `tool_call` do)
+    /// ask it without.
+    #[test]
+    fn a_trigger_runs_note_is_asked_as_a_moment_and_an_asked_runs_is_not() {
+        let dir = tempfile::Builder::new()
+            .prefix("mo")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let say_path = dir.path().join("say.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&say_path).unwrap();
+        let (asks, asked) = std::sync::mpsc::channel();
+        let voice = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let mut stream = &stream;
+                writeln!(stream, "{}", json!({"event": "begun", "at_us": 1})).unwrap();
+                writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+                asks.send(serde_json::from_str::<serde_json::Value>(&line).unwrap())
+                    .unwrap();
+            }
+        });
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, done) = waking(&Arc::new(waker));
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::new(HashMap::from([(
+                "welcome-back".to_owned(),
+                Permissions {
+                    speak: true,
+                    ..Permissions::default()
+                },
+            )])),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                known_file: None,
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+            proposals: None,
+        };
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let calls = || vec![Call::Say("Say hello.".into())];
+        let ended = || loop {
+            let event = done.recv_timeout(Duration::from_secs(5)).unwrap();
+            if event.stage == SkillStage::Done {
+                break;
+            }
+        };
+        // Its trigger's run.
+        let mut fired = pai_skills::Run::made("welcome-back", Vec::new(), calls());
+        fired.from = Some((0, None));
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: None,
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        dispatch(vec![fired], &mut runs, &mut out, &runner, &mut asking);
+        let ask = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(ask["note"], "Say hello.");
+        assert_eq!(ask["moment"], true, "{ask}");
+        ended();
+        // The same calls, as a run a person asked for.
+        let _ = start(
+            "welcome-back".into(),
+            calls(),
+            (None, false),
+            &mut HashSet::new(),
+            &mut out,
+            &runner,
+        );
+        let ask = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(ask["note"], "Say hello.");
+        assert!(ask.get("moment").is_none(), "{ask}");
+        ended();
+        voice.join().unwrap();
+    }
 
     /// Heron's HOLD c7017400653 on #7668: the seen reactions are told the
     /// lease's whole `permitted`, not the slide alone. A software mute (or a
@@ -8720,6 +8892,7 @@ mod tests {
                 unplug: Some(unplug_lines()),
                 made: false,
                 lively: false,
+                moment: false,
             },
         }
     }
@@ -9946,7 +10119,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    None,
+                    (None, false),
                     &mut HashSet::new(),
                     &mut out,
                     &runner,
@@ -10110,7 +10283,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            None,
+            (None, false),
             &mut HashSet::new(),
             &mut out,
             &runner,

@@ -522,6 +522,64 @@ fn a_say_the_model_left_silent_is_dropped() {
     );
 }
 
+/// #10683: the model left a moment unsaid by its own `stay_quiet` call,
+/// told by the route before the turn's end: the say is `unsaid`, with why,
+/// never `dropped`, so its asker knows the brain chose the silence.
+#[test]
+fn a_moment_the_model_left_unsaid_by_its_call_is_unsaid() {
+    let mut test = Test::new();
+    let request = test.reply.as_ref().unwrap().owner.turn();
+    observe_provider_output(
+        &mut test.cloud,
+        &mut test.reply,
+        &ProviderOutput::StayedQuiet { request },
+    )
+    .unwrap();
+    test.provider_complete();
+    assert!(test.finish_if_settled());
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Unsaid(
+            crate::say::STAYED_QUIET.into()
+        )))
+    );
+}
+
+/// #10683: a due reminder the model stayed quiet on, none of it played,
+/// ends `unsaid` for its skill and is dropped as a quiet abandon, which the
+/// consumer offers again uncounted.
+#[test]
+fn a_reminder_the_model_stayed_quiet_on_is_unsaid_and_a_quiet_abandon() {
+    let mut test = Test::new();
+    let current = test.reply.as_mut().unwrap();
+    let request = current.owner.turn();
+    let (receipt, probe) =
+        crate::reminders::receipt_for_test(current.owner, test.snapshot.microphone_generation(), 1);
+    current.reminder = Some(receipt);
+    let quiet = ProviderOutput::StayedQuiet { request };
+    observe_provider_output(&mut test.cloud, &mut test.reply, &quiet).unwrap();
+    test.provider_complete();
+    assert!(test.finish_if_settled());
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Unsaid(
+            crate::say::STAYED_QUIET.into()
+        )))
+    );
+    assert!(
+        matches!(
+            probe.settlement(),
+            Some(crate::reminders::ToWorker::Abandon {
+                no_audio: true,
+                quiet: true,
+                ..
+            })
+        ),
+        "{:?}",
+        probe.settlement()
+    );
+}
+
 /// The news a turn told: two tasks told together, as `tell_together` gives
 /// them, put on the turn by the news branch's own `news_on` (the reviewer
 /// on #1425: with that a no-op, no harness would ever close).

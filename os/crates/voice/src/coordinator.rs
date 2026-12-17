@@ -1054,6 +1054,10 @@ struct Reply {
     /// playing, so it thinks between that line and the make's answer.
     /// Never set with the switch off.
     make_waiting: bool,
+    /// The model called `stay_quiet` on this moment's turn with none of its
+    /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
+    /// answered `unsaid`, not `dropped`.
+    stayed_quiet: bool,
 }
 impl Reply {
     /// Whether a mark for this turn can still be sent: its input still
@@ -1366,6 +1370,8 @@ impl Reply {
         let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
+        } else if self.stayed_quiet {
+            crate::say::Outcome::Unsaid(crate::say::STAYED_QUIET.to_owned())
         } else {
             let why = if played_whole && !reminder_complete {
                 "reminder_completion_unconfirmed"
@@ -4251,6 +4257,16 @@ fn observe_provider_output(
                 current.make_waiting = true;
             }
         }
+        // The model left the moment unsaid by its own call (#10683); a
+        // reminder's is offered again, uncounted, at a later moment.
+        ProviderOutput::StayedQuiet { request } => {
+            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
+                current.stayed_quiet = true;
+                if let Some(reminder) = current.reminder.as_mut() {
+                    reminder.stayed_quiet();
+                }
+            }
+        }
         ProviderOutput::HoldingAnswer { request, session } => {
             if let Some(current) = reply.as_ref().filter(|r| r.owner.turn() == *request) {
                 current.cloud.require_output()?;
@@ -6470,6 +6486,8 @@ fn conversation_with_gate_inner(
     let mut overdue_wait = crate::reminders::OverdueWait::default();
     // The late reminder waiting for a pause in the talk (29e7, 2 Nov).
     let mut talk_pause = crate::reminders::TalkPause::default();
+    // The reminder the model chose to stay quiet on (#10683).
+    let mut chosen_quiet = crate::reminders::ChosenQuiet::default();
     // The turn last judged a sound and sent on only for the model to judge
     // (`LAMP_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
@@ -8698,7 +8716,8 @@ fn conversation_with_gate_inner(
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. } => {}
+                | ProviderOutput::MakeWaiting { .. }
+                | ProviderOutput::StayedQuiet { .. } => {}
                 // Put on its turn by `observe_provider_output` too. A call's
                 // line the slow chat answered with its down line (#5563):
                 // its try is the provider's, never the person's miss.
@@ -12699,17 +12718,27 @@ fn conversation_with_gate_inner(
         // A reminder due an hour ago or more, or by an unknown amount,
         // waits for someone at the lamp and is never told to an empty room.
         // While it waits it holds no skill's ask (the reviewer on #1103).
-        let someone_here = crate::reminders::someone_here(
-            presence
-                .as_ref()
-                .is_some_and(|presence| presence.present(clock)),
-            said_at_us,
-            clock,
-        );
+        let present = presence
+            .as_ref()
+            .is_some_and(|presence| presence.present(clock));
+        let someone_here = crate::reminders::someone_here(present, said_at_us, clock);
         // A line heard after a reminder was said is the answer to it: one
         // said late no longer waits for one (29e7, 2 Nov).
         if let Some(reminders) = reminders.as_mut() {
             reminders.heard(said_at_us);
+            // The reminder the model left for later, offered again once
+            // something it chose on changed (#10683).
+            offer_quiet_one_again(
+                &mut chosen_quiet,
+                reminders,
+                (said_at_us, present),
+                |since| {
+                    presence
+                        .as_ref()
+                        .is_some_and(|presence| presence.left_since(since, clock))
+                },
+                reminder_now_us,
+            );
         }
         // A late one also waits for a pause in the talk, a few minutes at
         // most: the person mid-conversation is not cut across by it.
@@ -13139,6 +13168,16 @@ fn conversation_with_gate_inner(
                     }) = provider_queue.back_mut()
                 {
                     *written_quoted = true;
+                }
+                // A skill's own note marked `moment` (#10683): the second
+                // route frames it so and offers `stay_quiet` on it alone.
+                if ticket.moment()
+                    && let Some(ProviderInput::Written {
+                        moment: written_moment,
+                        ..
+                    }) = provider_queue.back_mut()
+                {
+                    *written_moment = true;
                 }
                 // Begun: the asker may move the body and the light with it.
                 ticket.begun(monotonic_us());
@@ -15795,6 +15834,28 @@ fn for_skill_held(
     }
 }
 
+/// The voice loop's step for a reminder the model left for later (#10683):
+/// takes the model's `stay_quiet` on the reminder's turn
+/// ([`crate::reminders::Reminders::left_for_later`]) into `chosen`, and
+/// tells the consumer to offer it again once
+/// [`crate::reminders::ChosenQuiet::again`] says so. `heard` is when a
+/// person's line was last heard and whether someone is at the lamp, `left`
+/// whether the face there at a moment has stayed gone since.
+pub(crate) fn offer_quiet_one_again(
+    chosen: &mut crate::reminders::ChosenQuiet,
+    reminders: &mut crate::reminders::Reminders,
+    (said_at_us, present): (Option<u64>, bool),
+    left: impl Fn(u64) -> bool,
+    now_us: u64,
+) {
+    if let Some(due_at_us) = reminders.left_for_later() {
+        chosen.chose(now_us, due_at_us);
+    }
+    if chosen.again(said_at_us, present, left, now_us) {
+        reminders.quiet_over();
+    }
+}
+
 /// The key a reminder offer is held by for its skill: its store, item and
 /// delivery.
 fn reminder_key(offer: &crate::reminders::Offer) -> String {
@@ -17035,6 +17096,7 @@ fn commit_written_turn(
             "boundary":"no sound was heard: a written note stands in for speech"}),
     )?;
     provider_queue.push_back(ProviderInput::Written {
+        moment: false,
         request: turn.turn(),
         session: provider_session,
         privacy_generation: snapshot.microphone_generation(),
@@ -17071,6 +17133,7 @@ fn commit_written_turn(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17315,6 +17378,7 @@ fn commit_admitted_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17430,6 +17494,7 @@ fn commit_offline_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17581,6 +17646,7 @@ fn commit_own_line(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17695,6 +17761,7 @@ fn continue_after_early_end(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -20556,6 +20623,7 @@ mod tests {
                 news_not_heard: None,
                 down_line_said: false,
                 make_waiting: false,
+                stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
                 need: StartNeed::default(),
@@ -22368,6 +22436,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22722,6 +22791,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22974,6 +23044,7 @@ mod tests {
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
         let mut queue = VecDeque::from([ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,

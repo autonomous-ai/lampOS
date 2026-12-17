@@ -1768,6 +1768,7 @@ pub struct NoteAhead {
     pub forget: Arc<dyn Fn() + Send + Sync>,
 }
 
+mod moment;
 /// What every turn task shares.
 struct Shared {
     services: Arc<dyn Services>,
@@ -9226,6 +9227,7 @@ impl Engine {
                 search,
                 quoted,
                 look_of,
+                moment,
                 ..
             } => {
                 // A look turn sent on for a cut answer takes what that turn
@@ -9480,6 +9482,7 @@ impl Engine {
                             looking,
                             search,
                             quoted,
+                            moment,
                         },
                         None,
                         picture,
@@ -9518,6 +9521,9 @@ impl Engine {
                 timer,
                 ..
             } => {
+                // A timer is said when due, never a moment the model may
+                // leave for later (#10683): it means nothing late.
+                let moment = !timer;
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
@@ -9606,7 +9612,7 @@ impl Engine {
                         &shared,
                         (request, lease),
                         note,
-                        Asker::Reminder { timer },
+                        Asker::Reminder { timer, moment },
                         None,
                         None,
                         Vec::new(),
@@ -10312,7 +10318,8 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
-        | ProviderOutput::MakeWaiting { request } => Some(*request),
+        | ProviderOutput::MakeWaiting { request }
+        | ProviderOutput::StayedQuiet { request } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
     }
 }
@@ -15802,7 +15809,7 @@ impl Prepared {
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
         let mut chat = stage_clocks::Wire::observing(
             wire.as_ref(),
-            chat_for(shared, request, scope, messages.clone()),
+            chat_for(shared, request, scope, messages.clone(), false),
         );
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
@@ -16368,16 +16375,21 @@ enum Asker {
     /// The lamp wrote it (a hello, a "Sorry?", a skill's say), or a look
     /// with `looking`; with `search`, a skill's search's own turn
     /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
-    /// line, asked with no functions and running none (#2530 part 2).
+    /// line, asked with no functions and running none (#2530 part 2); with
+    /// `moment`, a skill's own note marked so (#10683), framed as a moment
+    /// and offered `stay_quiet`.
     Written {
         looking: bool,
         search: bool,
         quoted: bool,
+        moment: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
-    /// alone, rung at the usage limit with its own line ([`limit_ring`]).
-    Reminder { timer: bool },
+    /// alone, rung at the usage limit with its own line ([`limit_ring`]);
+    /// `moment` for one the model picks the moment of (#10683): never a
+    /// line a timer leads.
+    Reminder { timer: bool, moment: bool },
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
@@ -18122,11 +18134,6 @@ const MEMORY_CALLS: &[&str] = memory_calls_and!(crate::remember::REMEMBER);
 /// refused. Only a keep of its own words: no read, forget, rule, face or yes.
 const MEMORY_CALLS_BUT_REMEMBER: &[&str] = memory_calls_and!();
 
-/// `not_for_me`, withheld under `PAI_SIMPLE_CALL` from every turn not told
-/// `DECLINE_NOTE` ([`withheld`], #10684); alone and beside each list above.
-const DECLINE_ONLY: &[&str] = &[NOT_FOR_ME];
-const MEMORY_CALLS_AND_DECLINE: &[&str] = memory_calls_and!(crate::remember::REMEMBER, NOT_FOR_ME);
-const MEMORY_CALLS_BUT_REMEMBER_AND_DECLINE: &[&str] = memory_calls_and!(NOT_FOR_ME);
 
 /// The eyes' functions a line held only by a gap may still call: refusals,
 /// which grant nothing ([`MEMORY_CALLS`]).
@@ -18305,14 +18312,16 @@ impl Shared {
 }
 
 /// The turn's chat: every function, or none of memory's for a line held
-/// only by a gap ([`held_by_gap`]).
+/// only by a gap ([`held_by_gap`]); [`crate::say::STAY_QUIET`] only on a
+/// moment's turn.
 fn chat_for(
     shared: &Shared,
     request: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
     messages: Vec<Message>,
+    moment: bool,
 ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-    match withheld_for(shared, request, scope) {
+    match withheld_for(shared, request, scope, moment) {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
     }
@@ -18432,8 +18441,9 @@ fn told_for(
     shared: &Shared,
     request: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
+    moment: bool,
 ) -> ChatTold {
-    match withheld_for(shared, request, scope) {
+    match withheld_for(shared, request, scope, moment) {
         [] => ChatTold::Every,
         without => ChatTold::Without(without),
     }
@@ -18443,13 +18453,21 @@ fn told_for(
 /// for a held line, but `remember` for a carried one that saves
 /// (`LAMP_CONVERSATION_CARRIED_SAVES`), whose keep [`answer`] holds for the
 /// carried person's yes ([`hold_carried_keep`]) and no runner ever writes.
-fn withheld(scope: Option<&crate::memory_scope::ScopeLease>) -> &'static [&'static str] {
-    if !held_by_gap(scope) {
-        &[]
-    } else if scope.is_some_and(|lease| lease.saves_carried().is_some()) {
-        MEMORY_CALLS_BUT_REMEMBER
-    } else {
-        MEMORY_CALLS
+/// Every turn but a moment's ([`crate::say::moment_turn`], #10683) also
+/// leaves out [`crate::say::STAY_QUIET`].
+fn withheld(
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    moment: bool,
+) -> &'static [&'static str] {
+    use crate::say::STAY_QUIET;
+    let carried = scope.is_some_and(|lease| lease.saves_carried().is_some());
+    match (held_by_gap(scope), carried, moment) {
+        (false, _, true) => &[],
+        (false, _, false) => &[STAY_QUIET],
+        (true, true, true) => MEMORY_CALLS_BUT_REMEMBER,
+        (true, true, false) => memory_calls_and!(STAY_QUIET),
+        (true, false, true) => MEMORY_CALLS,
+        (true, false, false) => memory_calls_and!(crate::remember::REMEMBER, STAY_QUIET),
     }
 }
 
@@ -18463,17 +18481,26 @@ fn withheld_for(
     shared: &Shared,
     request: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
+    moment: bool,
 ) -> &'static [&'static str] {
+    use crate::say::STAY_QUIET;
     let decline = shared.simple_call
         && shared.call_note.as_ref().and_then(|note| note(request, ""))
             != Some(worker::DECLINE_NOTE);
-    match (withheld(scope), decline) {
-        (without, false) => without,
-        ([], true) => DECLINE_ONLY,
-        (without, true) if without == MEMORY_CALLS_BUT_REMEMBER => {
-            MEMORY_CALLS_BUT_REMEMBER_AND_DECLINE
+    if !decline {
+        return withheld(scope, moment);
+    }
+    // `not_for_me` beside each of [`withheld`]'s lists (#10684).
+    let carried = scope.is_some_and(|lease| lease.saves_carried().is_some());
+    match (held_by_gap(scope), carried, moment) {
+        (false, _, true) => &[NOT_FOR_ME],
+        (false, _, false) => &[STAY_QUIET, NOT_FOR_ME],
+        (true, true, true) => memory_calls_and!(NOT_FOR_ME),
+        (true, true, false) => memory_calls_and!(STAY_QUIET, NOT_FOR_ME),
+        (true, false, true) => memory_calls_and!(crate::remember::REMEMBER, NOT_FOR_ME),
+        (true, false, false) => {
+            memory_calls_and!(crate::remember::REMEMBER, STAY_QUIET, NOT_FOR_ME)
         }
-        (_, true) => MEMORY_CALLS_AND_DECLINE,
     }
 }
 
@@ -21527,6 +21554,20 @@ async fn answer(
         return agent_reply::answer(shared, context, said, asked, times).await;
     }
     let (request, scope) = context;
+    // A skill's own note marked `moment` (#10683), by the mark alone:
+    // framed as a moment here, where `stay_quiet` is offered, and nowhere
+    // else ([`crate::say::moment_turn`]).
+    // A due reminder is a moment too: the model picks when to say it, or
+    // leaves it for a later one ([`crate::say::reminder_moment_turn`]).
+    let reminder_moment = matches!(asked, Asker::Reminder { moment: true, .. });
+    let moment = moment::of_asker(asked) || reminder_moment;
+    let said = if reminder_moment {
+        crate::say::reminder_moment_turn(&said)
+    } else if moment {
+        crate::say::moment_turn(&said)
+    } else {
+        said
+    };
     // A refused forget's drop an earlier turn's early end left waiting
     // (a newer line cut it, a stale lease, a failed turn): taken before
     // this request's chat is told the thread (#10166).
@@ -22957,7 +22998,7 @@ async fn answer(
         let limit_local = shared.limit_local && heard && !quoted;
         // And a due timer or reminder is rung with its own line (#7642).
         let limit_ring_timer = match asked {
-            Asker::Reminder { timer } if shared.limit_local => Some(timer),
+            Asker::Reminder { timer, .. } if shared.limit_local => Some(timer),
             _ => None,
         };
         // `LAMP_LOOK_BEFORE_WORDS` ([`crate::look_first`]): in a spoken turn
@@ -23077,7 +23118,7 @@ async fn answer(
             let told = if quoted || words_round {
                 ChatTold::Only(&[])
             } else {
-                told_for(shared, request, scope.as_ref())
+                told_for(shared, request, scope.as_ref(), moment)
             };
             if logs_prompt && by_words.is_none() {
                 // Round 1 begun early is asked as it was begun.
@@ -23129,7 +23170,7 @@ async fn answer(
                 let asked = prepared
                     .as_ref()
                     .map_or(&messages, |prepared| &prepared.messages);
-                let without = withheld_for(shared, request, scope.as_ref());
+                let without = withheld_for(shared, request, scope.as_ref(), moment);
                 let services = shared.services.as_ref();
                 let forced = services.forced(asked, without);
                 let line = round_one_line(
@@ -23191,9 +23232,9 @@ async fn answer(
                             })
                             .flatten()
                             .as_ref(),
-                        chat_for(shared, request, scope.as_ref(), messages.clone()),
+                        chat_for(shared, request, scope.as_ref(), messages.clone(), moment),
                     ),
-                    _ => chat_for(shared, request, scope.as_ref(), messages.clone()),
+                    _ => chat_for(shared, request, scope.as_ref(), messages.clone(), moment),
                 },
             };
             // `LAMP_LOOK_SAYS_AT_ONCE`: the round the force makes call the
@@ -25376,7 +25417,7 @@ async fn answer(
                 noted.round(
                     shared.note_tools.then_some(shared.services.as_ref()),
                     &messages,
-                    withheld_for(shared, request, scope.as_ref()),
+                    withheld_for(shared, request, scope.as_ref(), moment),
                     &calls,
                     quoted,
                 );
@@ -25819,7 +25860,15 @@ async fn answer(
             }
             // A reminder is only said: its words are data, never an ask
             // (as the Live route's tool gate holds it).
+            // Its one call is the model's own `stay_quiet` (#10683): the
+            // reminder is left for a later moment, nothing else runs.
             if reminder {
+                if calls
+                    .iter()
+                    .any(|call| moment::quiet_call(moment, &call.name))
+                {
+                    return moment::stayed_quiet(shared, request, round, queue.started).await;
+                }
                 eprintln!(
                     "lamp-voice second: request {request} is a reminder: its calls are not run"
                 );
@@ -26054,11 +26103,22 @@ async fn answer(
             // as taken once they are answered. `reached` is how many calls
             // the loop came to, so none is left without a word.
             let mut app_took = false;
+            // A moment's `stay_quiet` (#10683): the round's other calls
+            // (a glance) run, and the turn ends after them.
+            let mut stayed_quiet = false;
             let mut reached = 0;
             for (call_index, ((call, held), policed)) in
                 calls.iter().zip(held_by_rule).zip(policed).enumerate()
             {
                 reached = call_index + 1;
+                if moment::quiet_call(moment, &call.name) {
+                    stayed_quiet = true;
+                    messages.push(Message::tool(
+                        call.id.clone(),
+                        serde_json::json!({"ok": true}).to_string(),
+                    ));
+                    continue;
+                }
                 // A call that can't run once an app holds the turn: another
                 // `start_app` (the line is taken already), a skill made by
                 // voice (its waiting line would speak over the app) and a
@@ -27204,6 +27264,11 @@ async fn answer(
             // it stands; after a move, which set its one again, nothing is
             // missing (the first builder's rulings and Reviewer-three's P2
             // on #9003).
+            // The model chose to leave the moment unsaid (#10683): no round
+            // after this one.
+            if stayed_quiet {
+                return moment::stayed_quiet(shared, request, round, queue.started).await;
+            }
             if set_held && change.cancelled_unreplaced() {
                 eprintln!(
                     "lamp-voice second: request {request}: a set was held after a cancel of the same request took its one away, with nothing replacing it; the turn ends here with the line that says so"
@@ -28462,6 +28527,7 @@ mod requested_audio_tests {
             observe("admitted-face");
             if written {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
@@ -28664,6 +28730,7 @@ mod requested_audio_tests {
             }
             if mode == "written" {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
