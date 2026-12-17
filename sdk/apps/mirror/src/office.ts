@@ -6,7 +6,7 @@ import { Morning, dust, steam } from './morning.ts';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { FrameBudget, type Quality } from './quality.ts';
+import { FrameBudget, idlePause, type Quality } from './quality.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -244,6 +244,7 @@ export class Office implements StageView {
   private level: Quality;
   private fixed: boolean;
   private budget = new FrameBudget();
+  private settleUntil = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -376,6 +377,8 @@ export class Office implements StageView {
       room.load({ scene: this.scene, renderer: this.renderer, camera: this.pickCamera, loader: this.loader, hdr: this.hdr, quality: this.level })
         .then(async build => {
           const env = build.environment && await this.environment(build.environment.url).catch(() => undefined);
+          // Compile the room's materials before it is shown, so the switch itself doesn't stall the frame.
+          await this.renderer.compileAsync(build.root, this.pickCamera, this.scene).catch(() => undefined);
           if (this.disposed || this.asked !== id) { build.dispose(); return; }
           this.leave();
           this.live = false;
@@ -386,6 +389,9 @@ export class Office implements StageView {
           if (this.bloom) this.bloom.strength = .04;
           this.build = build;
           this.builtAt = performance.now();
+          // A new room's first seconds (uploads, the first frames of each pass) say nothing about its steady cost.
+          this.budget = new FrameBudget();
+          this.settleUntil = this.builtAt + 3000;
           this.scene.add(build.root);
           this.furnishRoom(build, env);
           build.quality?.(this.level);
@@ -479,6 +485,7 @@ export class Office implements StageView {
       this.key.intensity = this.live ? 2.1 : (this.hdr ? morning.sunlight : 5) * sun;
       this.air?.focus(camera, this.level === 'high', this.head, this.live ? 0 : sun);
     }
+    const gap = start - this.lastFrame;
     this.lastFrame = start;
     this.plume.material.uniforms.seconds.value = t;
     this.motes.material.uniforms.seconds.value = t;
@@ -490,7 +497,12 @@ export class Office implements StageView {
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;
-    const next = this.budget.sample(start, performance.now() - start, this.level);
+    if (start < this.settleUntil) return;
+    // At rest the stage draws about every 32 ms on purpose. A quick frame after such a gap is that pause, not a slow
+    // computer: leave it out. Longer gaps and slow draws still count, so a struggling GPU still steps down.
+    const draw = performance.now() - start;
+    if (idlePause(gap, draw)) return;
+    const next = this.budget.sample(start, draw, this.level);
     if (this.level !== next) this.quality(next);
   }
 

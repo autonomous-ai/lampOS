@@ -1,6 +1,7 @@
 // Small helpers shared by room packs. Distances are metres, the work surface's top at y = 0.
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoomContext } from './index.ts';
 
 export const surface = (color: string, roughness = 0.65, metalness = 0) =>
@@ -142,6 +143,40 @@ export function fit(prop: T.Object3D | undefined, size: number) {
   prop.scale.setScalar(1);
   const box = new T.Box3().setFromObject(prop).getSize(new T.Vector3());
   prop.scale.setScalar(size / Math.max(box.x, box.z, 1e-6));
+}
+
+/** Join the room's still meshes that share a material into one mesh each, so the frame and its shadow and occlusion
+    passes draw a few dozen meshes rather than hundreds. Anything under `moving` (animated parts) is left alone. */
+export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
+  root.updateMatrixWorld(true);
+  const toRoot = new T.Matrix4().copy(root.matrixWorld).invert();
+  const still = (mesh: T.Object3D) => {
+    for (let o: T.Object3D | null = mesh; o && o !== root; o = o.parent) if (moving.includes(o)) return false;
+    return true;
+  };
+  const groups = new Map<string, T.Mesh[]>();
+  root.traverse(child => {
+    if (!(child instanceof T.Mesh) || Array.isArray(child.material) || child instanceof T.InstancedMesh || !still(child)) return;
+    const geo = child.geometry;
+    const key = [child.material.uuid, child.castShadow, child.receiveShadow, geo.index ? 'i' : 'n',
+      Object.keys(geo.attributes).sort().join(',')].join('|');
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push(child);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map(mesh => mesh.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)));
+    const joined = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    if (!joined) continue;
+    const one = new T.Mesh(joined, meshes[0].material);
+    one.castShadow = meshes[0].castShadow;
+    one.receiveShadow = meshes[0].receiveShadow;
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    root.add(one);
+  }
 }
 
 /** Free every geometry, material and texture under a room. */

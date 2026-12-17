@@ -3,7 +3,7 @@
 // outside is lit for the night. Metres, the counter's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -1.0;
 const BACK = -1.0;
@@ -61,7 +61,7 @@ function lantern(parent: T.Object3D, x: number, y: number, z: number, hdr: boole
   const group = new T.Group();
   group.position.set(x, y, z);
   const paper = new T.MeshPhysicalMaterial({
-    color: '#fff1da', emissive: '#ffcf8a', emissiveIntensity: hdr ? 1.6 : 0.9, roughness: 0.9, transmission: 0.2,
+    color: '#fff1da', emissive: '#ffcf8a', emissiveIntensity: hdr ? 1.6 : 0.9, roughness: 0.9,
   });
   const globe = part(group, new T.SphereGeometry(0.11, 32, 20), paper, 0, 0, 0);
   globe.scale.y = 1.2;
@@ -183,6 +183,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   street.position.set(-3, 1.2, 0.5);
   root.add(street, street.target);
 
+  merge(root, [lanterns[0].group, lanterns[1].group]);
   return {
     root,
     sky: '#141a28',

@@ -3,7 +3,7 @@
 // built here in code, so the pack stays light. Metres, the desk's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const BACK = -0.95;
@@ -245,6 +245,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   fill.position.set(-0.2, 0.75, BACK + 0.35);
   root.add(fill);
 
+  merge(root, [beat.arm, ...bulbs]);
   return {
     root,
     sky: '#141824',

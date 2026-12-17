@@ -26,3 +26,9 @@ export class FrameBudget {
     return level;
   }
 }
+
+/** A frame drawn quickly after the stage's on-purpose pause at rest (about 32 ms between pictures): not a sign of a
+    slow computer, so the budget leaves it out. A longer gap, or a slow draw, still counts. */
+export function idlePause(gapMs: number, drawMs: number) {
+  return gapMs > 24 && gapMs <= 45 && drawMs < 9;
+}

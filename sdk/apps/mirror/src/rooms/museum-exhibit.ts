@@ -3,7 +3,7 @@
 // drawn here stroke by stroke in an impressionist hand. Metres, the plinth's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, panel, part, release, sign, surface } from './kit.ts';
+import { box, merge, panel, part, release, sign, surface } from './kit.ts';
 
 const FLOOR = -1.0;
 const BACK = -0.75;
@@ -132,6 +132,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   panel(root, hall, 0.3, 0.1, -1.0, 0.32, BACK + 0.01, { transparent: true });
 
   let closing = false, dim = 1;
+  merge(root, []);
   return {
     root,
     sky: '#2a2826',
