@@ -343,6 +343,28 @@ mod tests {
         assert_eq!(readings.on_track(S).track, None);
     }
 
+    /// A turn away of a few seconds is no leaving: the gate reads someone
+    /// through it (`pai_msgs::HeldPresence`), though the eyes say nobody 5 s
+    /// after the last evidence once they see the room empty; 20 s of nobody
+    /// is nobody, as before (#11135's review).
+    #[test]
+    fn a_turn_away_is_still_someone_and_twenty_seconds_of_nobody_is_nobody() {
+        let presence = |someone: bool, nobody_s: u32| RoomPresence {
+            someone,
+            someone_now: Some(someone),
+            nobody_s,
+            by: someone.then_some(SeenBy::Face),
+        };
+        let mut readings = all_clear(S);
+        readings.presence(&presence(true, 0), 2 * S, 2 * S);
+        readings.presence(&presence(false, 6), 3 * S, 3 * S);
+        assert_eq!(readings.inputs(true, true, 3 * S).someone, Some(true));
+        readings.presence(&presence(false, 19), 4 * S, 4 * S);
+        assert_eq!(readings.inputs(true, true, 4 * S).someone, Some(true));
+        readings.presence(&presence(false, 20), 5 * S, 5 * S);
+        assert_eq!(readings.inputs(true, true, 5 * S).someone, Some(false));
+    }
+
     #[test]
     fn a_guest_who_sits_down_is_seen_as_the_owner_was() {
         // The owner (f1) at 1 s; they leave, and a guest (f2) sits down.

@@ -16396,4 +16396,52 @@ not a name!
             "{lines:?}"
         );
     }
+
+    /// Who was here's spells read `room/presence` held 20 s
+    /// (`pai_msgs::HeldPresence`): a 6 s turn away, the room seen empty for
+    /// 2 s of it, ends no spell, so the record says one visit, not two; gone
+    /// for 20 s ends it, back at the last evidence (#11135's review).
+    #[test]
+    fn a_turn_away_ends_no_spell_of_who_was_here() {
+        const S: u64 = 1_000_000;
+        let mut engine = Engine::new(Vec::new(), true);
+        let say = |engine: &mut Engine, second: u64, someone: bool, nobody_s: u64| {
+            let message = format!(
+                r#"{{"someone":{someone},"someone_now":{someone},"nobody_s":{nobody_s},"by":"face"}}"#
+            );
+            let message = if someone {
+                message
+            } else {
+                message.replace(r#","by":"face""#, "")
+            };
+            engine.observe("room/presence", second * S, message.as_bytes(), None);
+        };
+        let spells = |engine: &Engine, now_us: u64| {
+            let words = visits::Words::built_in();
+            engine
+                .visits
+                .told(now_us, 3_600 * S, visits::ago(now_us, &words), &words)
+                .lines()
+                .filter(|line| line.starts_with("- someone"))
+                .count()
+        };
+        // At the desk, said each second; turned away from 10 s, the room
+        // seen empty at 15 and 16 s; back at 17 s.
+        for second in 0..=14 {
+            say(&mut engine, second, true, 0);
+        }
+        say(&mut engine, 15, false, 5);
+        say(&mut engine, 16, false, 6);
+        for second in 17..=20 {
+            say(&mut engine, second, true, 0);
+        }
+        assert_eq!(spells(&engine, 20 * S), 1);
+        // Gone for good from 21 s: nobody for 20 s at 40 s ends the one
+        // spell, and the next arrival is a second.
+        for second in 21..=40 {
+            say(&mut engine, second, false, second - 20);
+        }
+        say(&mut engine, 41, true, 0);
+        assert_eq!(spells(&engine, 41 * S), 2);
+    }
 }
