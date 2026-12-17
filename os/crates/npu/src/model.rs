@@ -46,10 +46,10 @@ pub const MOST_MODEL_BYTES: u64 = 20 * 1024 * 1024;
 /// The largest Light-ASD visual encoder kept (#9157): its Conv3d `.nb` is
 /// 24.6 MB, as ACUITY unrolls it over the 25 frames.
 pub const MOST_ASD_VISUAL_MODEL_BYTES: u64 = 32 * 1024 * 1024;
-/// The largest activity model kept (#10529): Perception Encoder Core S16's
-/// image tower is 23.4 M parameters, its int16 `.nb` 47.3 MB; no other
-/// op may keep one this size.
-pub const MOST_ACTIVITY_MODEL_BYTES: u64 = 46 * 1024 * 1024;
+/// The largest activity model kept (#10529): Perception Encoder Core B16's
+/// image tower is 93 M parameters, its int16 `.nb` 161.9 MB (154.4 MiB);
+/// no other op may keep one this size.
+pub const MOST_ACTIVITY_MODEL_BYTES: u64 = 155 * 1024 * 1024;
 
 /// The largest model kept for `op`: [`MOST_ASD_VISUAL_MODEL_BYTES`] for
 /// Light-ASD's visual encoder, [`MOST_ACTIVITY_MODEL_BYTES`] for the

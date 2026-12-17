@@ -1,0 +1,33 @@
+{
+    "Inputs": {
+        "pixel_values_797_0": {
+            "name": "pixel_values_0",
+            "shape": [
+                1,
+                256,
+                256,
+                3
+            ],
+            "format": "nchw",
+            "dtype": "uint8"
+        }
+    },
+    "Outputs": {
+        "attach_image_embeds/out0_0": {
+            "name": "attach_image_embeds/out0",
+            "shape": [
+                1,
+                768
+            ],
+            "format": "nchw",
+            "quantizer": "dynamic_fixed_point",
+            "quantize": {
+                "qtype": "i16",
+                "max_value": 4.257349967956543,
+                "min_value": -5.548501968383789,
+                "fl": 12
+            }
+        }
+    },
+    "Recurrent_connections": {}
+}

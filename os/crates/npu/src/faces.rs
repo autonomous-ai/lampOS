@@ -96,12 +96,12 @@
 //!
 //! With `,activity` in the switch (its model from the Store's `activity`
 //! folder) or `--faces-activity-model`, the same socket also answers
-//! `activity` (#10529): Perception Encoder Core S16's image tower, int16
+//! `activity` (#10529): Perception Encoder Core B16's image tower, int16
 //! inside: [`activity_ask_line`], then the picture as the eyes make it for
 //! the activity read, the square around the look's tallest face (or its
 //! middle square) scaled to [`ACTIVITY_SIDE`], red, green and blue bytes
 //! interleaved ([`ACTIVITY_BYTES`]); the model's own `(v / 255 - 0.5) / 0.5` is inside
-//! it. The answer is the one tensor, `[1, 384]`, the picture's
+//! it. The answer is the one tensor, `[1, 768]`, the picture's
 //! embedding (not yet of length one), read by the eyes. Its own pinned file
 //! and heat budget (`Config::activity_each`); the same peer check, privacy
 //! rule and framing as `faces`, on a thread of its own as the expression
@@ -213,19 +213,19 @@ pub const EXPRESSION_LAYOUT: &str = "rgb_interleaved";
 pub const EXPRESSION_OUTPUTS: usize = 1;
 
 /// The activity read's op, its converted model and its pin (#10529):
-/// Meta's Perception Encoder Core S16 image tower (`facebook/PE-Core-S16-384`,
-/// Apache-2.0 weights), int16 inside, 256 square, its one output the
-/// 384-number image embedding. Its first block's attention is rewritten
-/// for int16 without changing what it computes (keys centred, heads
-/// apart: `models/training/npu-yunet/pe/`), so the int16 embedding agrees
-/// with float's (cosine p50 0.9997) where the plain conversion's did not
-/// (0.977). Larger than other ops' models:
+/// Meta's Perception Encoder Core B16 image tower (`facebook/PE-Core-B16-224`
+/// made at 256, Apache-2.0 weights), int16 inside, 256 square, its one
+/// output the 768-number image embedding. Its first block's attention is
+/// rewritten for int16 without changing what it computes (keys centred,
+/// heads apart: `models/training/npu-yunet/pe-b16/`), so the int16
+/// embedding agrees with float's (cosine p50 0.9992). It reads 90.2% of
+/// 712 unseen items where S16 read 79.2%. Larger than other ops' models:
 /// [`crate::model::MOST_ACTIVITY_MODEL_BYTES`].
 pub const ACTIVITY_OP: &str = "activity";
-pub const ACTIVITY_MODEL_FILE: &str = "pe_core_s16_image_256_b0split_int16.nb";
-pub const ACTIVITY_MODEL_BYTES: u64 = 47_276_976;
+pub const ACTIVITY_MODEL_FILE: &str = "pe_core_b16_image_256_b0split_int16.nb";
+pub const ACTIVITY_MODEL_BYTES: u64 = 161_861_088;
 pub const ACTIVITY_MODEL_SHA256: &str =
-    "1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0";
+    "657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d";
 /// The picture: 256 square, red, green, blue bytes interleaved.
 pub const ACTIVITY_SIDE: usize = 256;
 pub const ACTIVITY_BYTES: usize = 3 * ACTIVITY_SIDE * ACTIVITY_SIDE;
@@ -315,9 +315,9 @@ pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
 /// HSEmotion's eight scores, read by the eyes.
 pub const EXPRESSION_HEAD: &str = "hsemotion-8";
-/// Perception Encoder Core S16's 384-number image embedding, read by the
+/// Perception Encoder Core B16's 768-number image embedding, read by the
 /// eyes' own linear head.
-pub const ACTIVITY_HEAD: &str = "pe-core-s16-image";
+pub const ACTIVITY_HEAD: &str = "pe-core-b16-image";
 /// SFace's 128 numbers (`fc1`), made of length one by the eyes.
 pub const PRINT_HEAD: &str = "sface";
 /// Light-ASD's two encoders' 25 x 128 features, read by the eyes' GRUs.
@@ -590,7 +590,7 @@ pub const EXPRESSION: Spec = Spec {
     aside: false,
 };
 
-/// Perception Encoder Core S16's: the square around the look's tallest
+/// Perception Encoder Core B16's: the square around the look's tallest
 /// face (or its middle square) scaled to 256, interleaved bytes.
 pub const ACTIVITY: Spec = Spec {
     op: ACTIVITY_OP,
@@ -2353,7 +2353,7 @@ pub fn serve_posing(
         send
     });
     // The activity read (#10529) the same way, on a thread of its own, but
-    // its 47.3 MB model is loaded at the first ask, not before: the eyes ask
+    // its 161.9 MB model is loaded at the first ask, not before: the eyes ask
     // only with the owner's seen-activity yes, so a lamp whose owner said no
     // never loads it.
     let activity = faces.serves_activity().then(|| {
