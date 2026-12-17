@@ -267,7 +267,8 @@ test("a moment's run is captured while it plays and offered at its end", async (
   await expect(panel.locator('.clip-pick')).toHaveText('Focus timer · ✓ 3/3');
   await panel.getByRole('button', {name:'Discard'}).click();
   await expect(panel).toBeHidden();
-  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+  // The dialog's close event, which lets the run go, comes just after the panel hides.
+  await expect.poll(() => page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
     {cancelable:true, detail:{until:performance.now()}})))).toBe(false);
 });
 
