@@ -2397,10 +2397,11 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     assert!(done.contains("light warm: done"), "{done}");
     assert!(done.contains("say: spoken"), "{done}");
     assert!(done.contains("light given back to on blue at 3"), "{done}");
+    // A trigger run's own note is asked as a moment (#10683).
     assert_eq!(
         seen.asked.as_deref(),
         Some(
-            "{\"expires_in_ms\":30000,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
+            "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
         )
     );
     assert_eq!(
