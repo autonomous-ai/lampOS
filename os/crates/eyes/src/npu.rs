@@ -1090,7 +1090,8 @@ pub fn ask_said(
 
 /// [`ask_said`], `next_ms` taken at each ask; with `paced`, a `rate`
 /// refusal waited out within `wait` ([`PACE_WAIT_MOST`]). The answer's
-/// `took` is the answered ask's own, not the wait before it.
+/// `took` holds the frame's making, as it always has, and the answered
+/// ask's own time, not the wait or the refused ask before it.
 pub fn ask_said_paced(
     socket: &Path,
     picture: &Picture,
@@ -1099,17 +1100,20 @@ pub fn ask_said_paced(
     paced: Option<&Paced>,
 ) -> Result<(Answer, Said), Failure> {
     let line = || ask_line_next(next_ms());
+    let framing = Instant::now();
     let frame = frame_bytes(picture);
+    let framed = framing.elapsed();
     match paced {
         Some(paced) => paced_ask(
             paced,
             exchange_paced(socket, &line, &frame, wait),
-            faces_answer,
+            |answer, bytes, asked| {
+                faces_answer(answer, bytes, asked.checked_sub(framed).unwrap_or(asked))
+            },
         ),
         None => {
-            let began = Instant::now();
             let (answer, bytes) = exchange(socket, &line(), &frame, wait)?;
-            faces_answer(&answer, &bytes, began)
+            faces_answer(&answer, &bytes, framing)
         }
     }
 }

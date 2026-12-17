@@ -1082,8 +1082,9 @@ op also has its own breaker (`npu::Breaker`):
   - **Counted** in the faces' line, the waits as slept: `; N asks waited out
     pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C
     then on the CPU`. An ask counts as answered once its answer is read
-    whole and sane. The NPU's p50 and p95 there are the answered ask's own
-    time; the look's detection p50 and p95 hold the wait.
+    whole and sane. The NPU's p50 and p95 there are the frame's making and
+    the answered ask's own time, as before; the look's detection p50 and
+    p95 hold the wait and the refused ask too.
 
 | What fails | What the eyes do | How long it costs | Journal |
 |---|---|---|---|
