@@ -1202,7 +1202,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut readers = Vec::new();
     // The sitting's reads (`friend.rs`): judged on the seems thread, and
     // dropped by the look when the lamp has no yes to face reads or the
-    // camera closes, as well as when the sitting ends. Never written.
+    // camera closes; an ended sitting by the next read. Never written.
     let friend = pai_eyes::friend::Shared::new();
     if let Some(model) = &arguments.seems {
         readers.push(Reader::FerPlus(pai_eyes::seems::Reader::load(model)?));
