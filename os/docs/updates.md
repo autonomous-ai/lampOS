@@ -4867,8 +4867,11 @@ membership or a live legacy product service or trigger block acceptance.
 
 Before stopping the product, the job allocates 48 MiB and 256 spare inodes
 under the private updater records directory on the same volume as the
-systemd units and stores. A separate 8 KiB file can be released to restart
-the guard on a full volume. The reserve survives process interruption.
+systemd units and stores. Two separate 8 KiB files support guard
+restarts on a full volume. Each failed allocation can release one file.
+The first PID publication may consume the first inode, so the next
+daemon needs the second to replace it atomically. Neither attempt
+uses the 256 recovery inodes. The reserve survives process interruption.
 The job renames the active receipt and syncs the records directory before
 freeing the reserve on success. After a cut in cleanup, the daemon retries
 cleanup on startup under the updater lock only if a terminal receipt exists

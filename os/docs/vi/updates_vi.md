@@ -489,8 +489,11 @@ hoạt của sản phẩm cũ còn chạy đều chặn việc chấp nhận b�
 
 Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
 biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
-systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi
-động lại tiến trình bảo vệ khi hết chỗ. Phần dự trữ vẫn còn nếu tác vụ bị
+systemd và kho dữ liệu. Hai tệp riêng, mỗi tệp 8 KiB, giúp khởi
+động lại tiến trình bảo vệ khi hết chỗ. Mỗi lần cấp phát thất bại có thể
+giải phóng một tệp. Lần ghi PID đầu có thể dùng hết inode vừa giải phóng.
+Lần khởi động tiếp theo cần inode thứ hai để thay tệp một cách nguyên tử.
+Cả hai lần đều giữ nguyên 256 inode dành cho khôi phục. Phần dự trữ vẫn còn nếu tác vụ bị
 gián đoạn. Khi thành công, tác vụ đổi tên biên nhận đang hoạt động và đồng
 bộ thư mục trước khi giải phóng phần dự trữ. Nếu gián đoạn lúc dọn dẹp,
 khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp nếu có biên nhận
