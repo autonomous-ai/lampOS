@@ -1,7 +1,9 @@
 //! No move plays the same way twice in a row: each built-in move and shift
 //! at rest has a few variants of size and pace, and a repeat takes one that
 //! is not the one it played last. The first play of a move is as recorded.
-//! Moves from files and skills are played exactly as written.
+//! A move from a file (a skill's own too) is played exactly as written; a
+//! built-in clip a skill asks for varies, except a long dance's dances
+//! ([`as_recorded`]).
 
 use crate::clips::{self, Clip};
 use std::collections::BTreeMap;
@@ -90,7 +92,6 @@ impl Varier {
             Some(last) => (last + 1 + (z % 3) as usize) % 4,
         };
         self.last.insert(name, next);
-        eprintln!("pai-body: {name} plays variant {next}");
         next
     }
 
@@ -110,6 +111,8 @@ impl Varier {
             return (played, 0);
         }
         let variant = self.draw(played.name);
+        // A shift at rest says nothing: it comes every few seconds.
+        eprintln!("pai-body: {} plays variant {variant}", played.name);
         (made(played, &ASKED, variant), variant)
     }
 }
