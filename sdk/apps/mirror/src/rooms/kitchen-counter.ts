@@ -179,7 +179,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // On the island: the hob with the onion pan, a board with an onion and a knife, onions and a mug.
   // The pan sits just right of the robot, in the default view with the panes shown, so the onion
   // browning (Onion check, Recipe steps) happens on camera. The board is in front, at the island's edge.
-  const { pan, onion } = hobAndPan(root, 0.24, -0.13);
+  const { pan, onion } = hobAndPan(root, 0.115, -0.19);
   const raw = onion.color.clone(), cooked = new T.Color('#d39a45');
   let brown = 0, brownTarget = 0;
   footprint(pan, 0.27, 0.27, true, 0.3);
@@ -201,7 +201,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // a plate directly in front of the stool is hidden behind the diner.
   const dinnerPlate = dinner(), dessert = slice();
   for (const plate of [dinnerPlate, dessert]) {
-    plate.position.set(-0.19, 0, 0.15);
+    plate.position.set(-0.28, 0, 0.21);
     plate.visible = false;
     root.add(plate);
   }
@@ -245,7 +245,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   drawRecipe();
   const tablet = new T.Group();
   // Just behind the robot, to its right: the open middle of the view with the panes shown or hidden.
-  tablet.position.set(-0.13, 0, -0.34);
+  tablet.position.set(-0.285, 0, -0.34);
   tablet.rotation.y = 0.08;
   box(tablet, surface('#2b2c30', 0.4, 0.4), 0.16, 0.012, 0.1, 0, 0.006, 0, 0.004);
   const slab = new T.Group();
