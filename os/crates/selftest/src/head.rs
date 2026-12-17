@@ -444,6 +444,30 @@ pub fn judge(tried: &[Tried], interrupted: Option<&str>) -> PartResult {
     with_values(PartResult::new(PART, Verdict::Pass, &passed))
 }
 
+/// The reader can be descheduled after fetching a sample. Require the
+/// body's reports as well as the check's clock to span the whole hold.
+#[derive(Default)]
+struct Still {
+    anchor: Option<(Instant, u64, f64)>,
+}
+
+impl Still {
+    fn observe(&mut self, now: Instant, at_us: u64, position: f64) -> bool {
+        match self.anchor {
+            Some((began, first_us, start))
+                if at_us >= first_us && (position - start).abs() < 0.5 =>
+            {
+                now.saturating_duration_since(began) >= STEADY
+                    && Duration::from_micros(at_us - first_us) >= STEADY
+            }
+            _ => {
+                self.anchor = Some((now, at_us, position));
+                false
+            }
+        }
+    }
+}
+
 /// A joint's position and goal once its position has held within half a
 /// count for [`STEADY`], as [`reached`] asks of a goal; `Err` if it does not
 /// within [`SETTLE_WITHIN`], or something ends the check meanwhile.
@@ -454,13 +478,13 @@ fn settled(
     clock: &mut impl Clock,
 ) -> Result<(f64, f64), String> {
     let began = clock.now();
-    let mut still: Option<(Instant, f64)> = None;
+    let mut still = Still::default();
     let mut last_seq = None;
     loop {
         if let Some(why) = watch.interruption(bus) {
             return Err(why);
         }
-        let Some((seq, position, goal)) = read(bus, joint) else {
+        let Some((seq, at_us, position, goal)) = read(bus, joint) else {
             return Err(format!(
                 "{} is not read on {}",
                 joint.name(),
@@ -469,13 +493,8 @@ fn settled(
         };
         if last_seq != Some(seq) {
             last_seq = Some(seq);
-            match still {
-                Some((held_from, at)) if (position - at).abs() < 0.5 => {
-                    if since(clock, held_from) >= STEADY {
-                        return Ok((position, goal));
-                    }
-                }
-                _ => still = Some((clock.now(), position)),
+            if still.observe(clock.now(), at_us, position) {
+                return Ok((position, goal));
             }
         }
         if since(clock, began) >= SETTLE_WITHIN {
@@ -499,12 +518,13 @@ fn settled(
 }
 
 /// A joint's position and goal, in counts, from the body's newest reading.
-fn read(bus: &Bus, joint: Joint) -> Option<(u64, f64, f64)> {
+fn read(bus: &Bus, joint: Joint) -> Option<(u64, u64, f64, f64)> {
     let message = bus.latest(JointState::TOPIC).ok()??;
     let joints = message.parse::<JointState>().ok()?;
     let at = joints.name.iter().position(|n| n == joint.name())?;
     Some((
         message.header.seq,
+        message.header.at_us,
         *joints.position.get(at)? * COUNTS_A_RADIAN,
         *joints.commanded.get(at)? * COUNTS_A_RADIAN,
     ))
@@ -726,7 +746,7 @@ fn one_move(
     while since(clock, began) < REACH_WITHIN {
         let share = ease(since(clock, began).as_secs_f64() / EASE.as_secs_f64());
         asker.ask(joint.offsets(target * share))?;
-        if let Some((seq, position, commanded)) = read(bus, joint)
+        if let Some((seq, _, position, commanded)) = read(bus, joint)
             && last_seq != Some(seq)
         {
             last_seq = Some(seq);
@@ -779,7 +799,7 @@ fn one_move(
         if let Some(why) = watch.interruption(bus) {
             return Err(why);
         }
-        if let Some((seq, position, _)) = read(bus, joint) {
+        if let Some((seq, _, position, _)) = read(bus, joint) {
             if last_seq != Some(seq) {
                 last_seq = Some(seq);
                 heard_at = clock.now();
@@ -1290,6 +1310,7 @@ mod tests {
             let (mut deepest_roll, mut folding) = (0.0f64, false);
             let mut moving_since: Option<u64> = None;
             let mut step = 0u64;
+            let first_us = pai_ipc::monotonic_us();
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 let stepped = steps.granted.load(std::sync::atomic::Ordering::SeqCst) > 0;
                 if stepped
@@ -1373,7 +1394,10 @@ mod tests {
                 let stopped = matches!(fake, Fake::StopsMidMove)
                     && moving_since.is_some_and(|since| step > since + 5);
                 if step == 0 || !(matches!(fake, Fake::Silent) || stopped) {
-                    joints.publish_json(now, &state).unwrap();
+                    // The fake body advances by STEP even when the test
+                    // grants its steps faster than the host clock.
+                    let sample_us = first_us + step * u64::try_from(STEP.as_micros()).unwrap();
+                    joints.publish_json(sample_us, &state).unwrap();
                 }
                 if step.is_multiple_of(10) {
                     diagnostics
@@ -1516,33 +1540,73 @@ mod tests {
         assert!(late.reason.contains("began to fold"), "{}", late.reason);
     }
 
+    #[test]
+    fn stillness_requires_two_hundred_ms_of_samples_within_half_a_count() {
+        let start = Instant::now();
+        let mut still = Still::default();
+        assert!(!still.observe(start, 10, 1772.0));
+        // A delayed reader alone cannot settle two nearby readings.
+        assert!(!still.observe(start + STEADY, 200_009, 1772.0));
+        assert!(still.observe(start + STEADY, 200_010, 1772.49));
+        // Half a count is motion and starts a new hold.
+        assert!(!still.observe(start + STEADY, 200_011, 1772.5));
+        assert!(!still.observe(start + STEADY, 400_011, 1772.5));
+        assert!(still.observe(start + STEADY * 2, 400_012, 1772.5));
+    }
+
+    #[test]
+    fn delayed_reader_cannot_count_a_drifting_joint_as_still() {
+        let start = Instant::now();
+        let mut still = Still::default();
+        // Two samples on one plateau, then a whole count of drift. The
+        // reader is delayed by a full hold interval on every sample.
+        for i in 0..6_u32 {
+            let at_us = u64::from(i / 2) * 100_000 + u64::from(i % 2) * 20_000;
+            let counts = 1771.0 + f64::from(i / 2);
+            let position = (counts / COUNTS_A_RADIAN) * COUNTS_A_RADIAN;
+            assert!(!still.observe(start + STEADY * i, at_us, position));
+        }
+    }
+
     /// Tests on #1329: a move's start is read where the joint holds still,
     /// not where it still moves after the last return. A head pitch
     /// settling from 1768 toward 1771 gives 1771; one that drifts a count
     /// every 100 ms never holds still, and gives why within its second.
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_moves_start_is_read_once_the_joint_holds_still() {
         let root = std::path::PathBuf::from(format!("/tmp/hm-settle-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        // A head pitch going to 1771 by a third of the way each 20 ms, or
-        // drifting a count every 100 ms for ever.
-        let head = |root: std::path::PathBuf,
-                    shakes: bool,
-                    stop: std::sync::Arc<std::sync::atomic::AtomicBool>| {
-            std::thread::spawn(move || {
-                let bus = Bus::new(&root).unwrap();
-                let mut joints = bus
-                    .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
-                    .unwrap();
-                let (mut pitch, began) = (1768.0f64, std::time::Instant::now());
-                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    // Drifting a count every 100 ms by the clock can never hold
-                    // still for 200 ms, however the readings are seen (the reviewer
-                    // on #1340).
+        // A scheduler pause must not turn a settling joint into a silent
+        // publisher. Advance the body and reader together, one report per step.
+        struct HeadClock<F> {
+            start: Instant,
+            elapsed: Duration,
+            publish: F,
+        }
+        impl<F: FnMut(Duration)> Clock for HeadClock<F> {
+            fn now(&self) -> Instant {
+                self.start + self.elapsed
+            }
+            fn pause(&mut self, pause: Duration) {
+                self.elapsed += pause;
+                (self.publish)(self.elapsed);
+            }
+        }
+
+        let bus = Bus::new(&root).unwrap();
+        let mut watch = Watch::on(&bus).unwrap();
+        let mut joints = bus
+            .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap();
+        for shakes in [false, true] {
+            let mut pitch = 1768.0;
+            let mut clock = HeadClock {
+                start: Instant::now(),
+                elapsed: Duration::ZERO,
+                publish: |elapsed: Duration| {
                     pitch = if shakes {
-                        1771.0 + (began.elapsed().as_millis() / 100) as f64
+                        1771.0 + (elapsed.as_millis() / 100) as f64
                     } else {
                         pitch + (1771.0 - pitch) * 0.3
                     };
@@ -1561,23 +1625,15 @@ mod tests {
                             .to_vec(),
                     };
                     joints
-                        .publish_json(pai_ipc::monotonic_us(), &state)
+                        .publish_json(u64::try_from(elapsed.as_micros()).unwrap(), &state)
                         .unwrap();
-                    std::thread::sleep(STEP);
-                }
-            })
-        };
-        let bus = Bus::new(&root).unwrap();
-        let mut watch = Watch::on(&bus).unwrap();
-        for shakes in [false, true] {
-            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let moving = head(root.clone(), shakes, stop.clone());
-            std::thread::sleep(Duration::from_millis(30));
-            let got = settled(&bus, &mut watch, Joint::Pitch, &mut Host);
-            stop.store(true, std::sync::atomic::Ordering::Relaxed);
-            moving.join().unwrap();
+                },
+            };
+            clock.pause(Duration::ZERO);
+            let got = settled(&bus, &mut watch, Joint::Pitch, &mut clock);
             if shakes {
                 assert!(got.unwrap_err().contains("did not hold still"));
+                assert_eq!(clock.elapsed, SETTLE_WITHIN);
             } else {
                 let (start, _) = got.unwrap();
                 assert!((start - 1771.0).abs() < 0.5, "{start}");
