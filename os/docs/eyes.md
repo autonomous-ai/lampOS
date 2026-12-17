@@ -3382,7 +3382,9 @@ same hand's points from look to look, with no model of its own.
   (95%); the lamp's own runs and longer desk recordings are the real check.
   The wave (`lamp-vision-evals/tools/wave`: `wave_rule.py` takes the same
   steps, and said the same 132 waves at the same looks as this code on
-  4,258 clips): on the 20BN Jester set's held-out "Shaking Hand" clips
+  4,258 clips; the score files are in the pre-release `lampos-rows-11195`,
+  whose pull request's body names which file each number comes from): on
+  the 20BN Jester set's held-out "Shaking Hand" clips
   (people at a webcam, 12 frames a second, 176 by 100), 528 clips each
   looked at four times a second from three phases, it was said on 317 of
   1,584 (20.0%; 21.6% of those with a near face), p50 1.75 s after the clip
@@ -3392,21 +3394,24 @@ same hand's points from look to look, with no model of its own.
   people brushing their hair and 162 of hands reached out to shake (24
   minutes), none. On 17 people waving "hi" and "bye" at a 640 by 480
   webcam, seated (arXiv 2408.08035's continuous videos, its labelled
-  segments placed in them by numbers; a hand found in 92% of the waving
-  frames), 127 of 585 (21.7%), and 2 of 2,235 of its other gestures (swipes,
+  segments placed in them by numbers; a hand found in 96% of its labelled
+  segments' waving frames, against Jester's 46%), 127 of 585 (21.7%), and
+  2 of 2,235 of its other gestures (swipes,
   an open or closed hand, thumbs) said as a wave: a rule over the lean
   catches about a quarter of real waves, and loosened it says far more where
   nobody waves (`tools/wave`, `hibye/diag.txt`). Its numbers were set on
   Jester's dev clips (from Jester's train list; Jester's licence allows
-  research use only, and only these few constants come from it, no weights)
-  and the desk video. So the desk video is its tuning set, not held out: on
+  research use only, and only these few constants come from it, no weights
+  or data; whether the PM's rule for models trained on such data, #8964
+  c7758865118, reaches constants chosen on it is not yet ruled) and the
+  desk video. So the desk video is its tuning set, not held out: on
   its 5.3 hours no wave is said (3 before the limit over the face, 0.56 an
   hour), which bounds little (with none seen, under 0.56 an hour at 95% on
   those same hours); the held-out desk rate is the lamp's own runs' false
   waves an hour at its desk. These clips are small and short,
   and a hand is found in under half of a waving hand's frames: the look rate
-  matters (Jester's waves at two and three looks a second: 3.0%, 14.6%;
-  looks up to 80 ms late at four: 17.6%), and the lamp check says what a
+  matters (Jester's waves at two and three looks a second: 2.8%, 14.5%;
+  looks up to 80 ms late at four: 17.3%), and the lamp check says what a
   person waving at the lamp gets. The CPU around the asks
   (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules)
   took 1.0 ms a searching look at the median (1.4 ms at p99) on the office
