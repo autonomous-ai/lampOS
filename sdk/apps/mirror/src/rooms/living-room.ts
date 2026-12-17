@@ -1,10 +1,11 @@
 // The living room in the evening: the robot on a side table at the end of a low sofa, a coffee table
-// with popcorn, a lounge chair, a plant, dusk through the window and the TV's flickering glow
+// with popcorn, a lounge chair, a plant, a door intercom, dusk through the window and the TV's flickering glow
 // across the room. Metres, side table top at y = 0, floor at -0.55.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
 import { box, footprint, pack, part, place, release, surface } from './kit.ts';
 import { FONT, canvasTexture, tiled } from './office-kit.ts';
+import { runWatcher } from './runs.ts';
 
 const FLOOR = -0.55;
 const CEILING = 2.15;
@@ -98,6 +99,72 @@ function rug() {
 }
 
 /** A framed abstract print in the room's warm colours. */
+// The door intercom on the wall behind the robot: dark until the doorbell rings, then the
+// doorbell camera's picture and what it sees (home/doorbell), for any robot in the room.
+function intercom() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d')!;
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const draw = (seen?: string, known?: string) => {
+    ctx.fillStyle = '#07090b';
+    ctx.fillRect(0, 0, 512, 384);
+    if (!seen) {
+      ctx.font = `500 26px ${FONT}`;
+      ctx.fillStyle = '#3c4650';
+      ctx.fillText('Front door', 28, 52);
+      texture.needsUpdate = true;
+      return;
+    }
+    // The doorstep: a porch light, the door frame, and whoever stands there.
+    const porch = ctx.createRadialGradient(256, 40, 10, 256, 120, 300);
+    porch.addColorStop(0, '#6b5a40');
+    porch.addColorStop(1, '#141a20');
+    ctx.fillStyle = porch;
+    ctx.fillRect(0, 0, 512, 384);
+    ctx.fillStyle = '#20262c';
+    ctx.fillRect(96, 30, 320, 260);
+    ctx.fillStyle = '#323a42';
+    ctx.fillRect(116, 46, 280, 244);
+    ctx.fillStyle = known ? '#c98a3c' : '#3f6fa8';
+    ctx.beginPath();
+    ctx.arc(256, 128, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(256, 270, 92, 104, 0, Math.PI, 0);
+    ctx.fill();
+    // The caption band.
+    ctx.fillStyle = 'rgba(6,8,10,0.86)';
+    ctx.fillRect(0, 262, 512, 122);
+    ctx.fillStyle = '#e9b44c';
+    ctx.beginPath();
+    ctx.arc(36, 296, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = `700 28px ${FONT}`;
+    ctx.fillStyle = '#f3f1ec';
+    ctx.fillText(known ? `${known} is at the door` : 'Someone at the door', 58, 306, 430);
+    ctx.font = `400 21px ${FONT}`;
+    ctx.fillStyle = '#b9c0c7';
+    let line = '';
+    let y = 342;
+    for (const word of seen.split(' ')) {
+      if (ctx.measureText(line + word).width > 456 && line) {
+        ctx.fillText(line, 28, y);
+        y += 26;
+        line = '';
+      }
+      line += word + ' ';
+    }
+    ctx.fillText(line, 28, y);
+    texture.needsUpdate = true;
+  };
+  draw();
+  return { texture, draw };
+}
+
 function abstract() {
   return canvasTexture(512, 640, ctx => {
     ctx.fillStyle = '#efe6d6';
@@ -173,6 +240,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const art = part(root, new T.PlaneGeometry(0.62, 0.78), new T.MeshPhysicalMaterial({ map: abstract(), roughness: 0.7 }), 0.84, 1.0, WALL + 0.012);
   art.castShadow = false;
   box(root, surface('#2a2522', 0.5), 0.68, 0.84, 0.025, 0.84, 1.0, WALL + 0.002);
+  const door = intercom();
+  const doorScreen = new T.MeshPhysicalMaterial({ color: '#05070a', roughness: 0.2, clearcoat: 1, emissive: 0xffffff, emissiveMap: door.texture, emissiveIntensity: 0.25 });
+  box(root, surface('#e8e4dc', 0.45), 0.25, 0.2, 0.025, -0.2, 0.3, WALL + 0.013);
+  part(root, new T.PlaneGeometry(0.21, 0.1575), doorScreen, -0.2, 0.31, WALL + 0.027).castShadow = false;
   const wz = 0.75, ww = 1.2, wy = 0.95, wh = 1.45;
   const view = new T.MeshBasicMaterial({ map: dusk(), color: new T.Color(ctx.hdr ? 1.3 : 1, ctx.hdr ? 1.25 : 0.95, ctx.hdr ? 1.2 : 0.9) });
   const pane = part(root, new T.PlaneGeometry(ww, wh), view, -1.696, wy, wz);
@@ -213,7 +284,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // Movie night: home/scene "movie" dims the floor lamp and the room; "normal" brings them back.
   const hemi = root.children.find(child => child instanceof T.HemisphereLight) as T.HemisphereLight;
   const bright = { lamp: lampGlow.intensity, shade: shade.material as T.MeshPhysicalMaterial, glow: (shade.material as T.MeshPhysicalMaterial).emissiveIntensity, hemi: hemi.intensity };
-  let dim = 0, dimTarget = 0, playing = true;
+  let dim = 0, dimTarget = 0, playing = true, ringing = 0;
+  const newRun = runWatcher();
   let envBase: number | undefined;
   const flicker = (t: number) => 0.75 + 0.25 * (0.5 * Math.sin(t * 2.3) + 0.3 * Math.sin(t * 5.1 + 1.3) + 0.2 * Math.sin(t * 11.7));
   return {
@@ -223,9 +295,18 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     environment: { url: 'rooms/living-room.hdr', intensity: 0.25, rotation: 0.8 },
     // Dusk: low and orange, through the window on the left.
     sun: { color: '#ffc49a', intensity: 2.2, position: [-3.6, 1.3, 1.0], target: [0.4, -0.3, 0], angle: 0.32, penumbra: 0.6 },
-    topics: ['home/scene', 'media/tv'],
+    topics: ['home/scene', 'media/tv', 'home/doorbell', 'sim/stage'],
     onTopic(topic, message) {
-      const m = message as { scene?: string; state?: string };
+      const m = message as { scene?: string; state?: string; seen?: string; known?: string; moment?: string };
+      if (topic === 'home/doorbell' && m?.state === 'ringing' && typeof m.seen === 'string') {
+        door.draw(m.seen, typeof m.known === 'string' ? m.known : undefined);
+        ringing = 1;
+      }
+      // The intercom goes dark when another run starts.
+      if (topic === 'sim/stage' && newRun(m)) {
+        door.draw();
+        ringing = 0;
+      }
       if (topic === 'home/scene' && typeof m?.scene === 'string') dimTarget = m.scene === 'movie' ? 1 : 0;
       if (topic === 'media/tv' && (m?.state === 'menu' || m?.state === 'playing' || m?.state === 'ended')) {
         screen.emissiveMap = shows[m.state];
@@ -248,6 +329,13 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       }
       tvGlow.intensity = (ctx.hdr ? 1.6 : 1.1) * f * (1 + 1.2 * dim);
       screen.emissiveIntensity = (ctx.hdr ? 1.3 : 0.8) * (0.85 + 0.15 * f);
+      // Lit for 40 s after a ring, pulsing for the first 6; then the screen goes back to sleep.
+      if (ringing > 0) {
+        ringing = Math.max(0, ringing - dt / 40);
+        if (ringing === 0) door.draw();
+      }
+      const pulse = ringing > 0.85 ? 0.25 * Math.max(0, Math.sin(t * 6)) : 0;
+      doorScreen.emissiveIntensity = ringing > 0 ? (ctx.hdr ? 1.2 : 0.8) * (1 + pulse) : 0.25;
     },
     quality(level) {
       lampGlow.visible = level !== 'low';
