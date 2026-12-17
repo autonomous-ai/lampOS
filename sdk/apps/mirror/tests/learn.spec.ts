@@ -91,6 +91,9 @@ test('tour, internal markers, model picking, examples and live program map', asy
   expect(await tinted()).toBe(true);
   expect(await probe(w => w.outlines())).toBeGreaterThan(0);
   await page.mouse.move(2, 2);
+  // The map stays off sound and pictures: whoever else reads the microphone, the map adds no reader of its own.
+  const audio = () => page.evaluate(() => window.mirror!.link.reading('mic1/audio'));
+  const before = await audio();
   await box.getByText('How it works').click();
   await expect(page.locator('.learn-pin')).toHaveCount(0);
   expect(await tinted()).toBe(false);
@@ -102,7 +105,7 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect.poll(() => moves.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
   await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
-  expect(await page.evaluate(() => window.mirror!.link.reading('mic1/audio'))).toBe(false);
+  expect(await audio()).toBe(before);
   await box.getByText(/^Every program/).click();
   const search = box.getByRole('searchbox');
   await search.fill('BODY/MOOD');
