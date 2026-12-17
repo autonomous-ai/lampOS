@@ -51,24 +51,24 @@ pai 0.1.113rc5 (physical-ai-sdk)
 
 ## `hello` · The first thing to run (0.1.53)
 
-Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. The bridge starts automatically after setup on the robot’s own network.
+The robot nods and says “Hi!” through its voice. If it supports only one of those actions, it does that one. The bridge starts automatically after setup on the robot’s own network.
 
 ```sh
 pai hello lamp-1a2b
 ```
 
-In the rc5 checkout, after `pai use lamp-1a2b`, run `pai hello` to make that robot nod.
+In the rc5 checkout, after `pai use lamp-1a2b`, run `pai hello` to greet that robot.
 An explicit name or `ROBOT` still takes priority. With no selection, the newest local
-simulator nods. If none is running, the CLI lists nearby robots. Discovery alone never moves a robot.
+simulator greets you. If none is running, the CLI lists nearby robots. Discovery alone never moves a robot or makes it speak.
 The [installer](../start.sh) runs only `pai robots --json` after installation. It lists names and suggests commands. You choose whether to connect or start a simulator.
 
-A successful nod in the rc5 checkout looks like this.
+A successful greeting after `pai hello lamp-1a2b` looks like this.
 
 ```text
 Saying hello to lamp-1a2b... done
 
-Watch it in your browser:
-  pai mirror lamp-1a2b
+Try your own words:
+  pai say "Hello, world" --robot lamp-1a2b
 ```
 
 ## `find` · Find your robot

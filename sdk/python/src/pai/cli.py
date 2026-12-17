@@ -1,6 +1,6 @@
 """pai: control a robot from a terminal with the Python `pai` library.
 
-    pai hello                                      nod on your selected robot or list nearby robots
+    pai hello                                      nod and say hi on your selected robot
     pai find lamp-1a2b                             your robot, by the name on its label
     pai doctor                                     check the way to your robot; say how to fix it
     pai mirror                                     open Mirror in your browser
@@ -10,7 +10,7 @@
     pai echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
     pai hz body/joint_states                       how often a topic says something
     pai pub my/hello '{"n": 1}'                    put a message on the robot's bus
-    pai call voice/say '{"text": "Hi"}'            call a service, and print its answer
+    pai say "Hello, world"                        have your robot say your own words
     pai fast "A warm one-line hello"               think fast: the voice's chat model, as the robot
     pai slow "Check tomorrow's weather"            think slow: the robot's agent, step by step
     pai move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
@@ -248,7 +248,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     choice = use.add_mutually_exclusive_group(required=True)
     choice.add_argument("robot", nargs="?", metavar="NAME")
     choice.add_argument("--clear", action="store_true", help="forget the saved robot")
-    hello = command("hello", _hello, "nod on your chosen robot or the newest local simulator, otherwise list nearby robots")
+    hello = command("hello", _hello, "nod and say hi on your chosen robot or the newest local simulator, otherwise list nearby robots")
     _robot_argument(hello)
     find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
     find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then the newest local simulator)")
@@ -585,7 +585,7 @@ def _destination(args: argparse.Namespace) -> str:
 
 
 def _hello(args: argparse.Namespace) -> int:
-    """Discovery alone never authorizes a nod."""
+    """Discovery alone never authorizes speech or movement."""
     target = _destination(args)
     if target:
         name = address = target
@@ -615,25 +615,37 @@ def _hello(args: argparse.Namespace) -> int:
         return _fail(USAGE, f"one robot here, {shown}, and it was not moved. No robot of your own (this may be "
                      f"someone else's)? Run pai sim. Yours (see the name on its label)? pai hello {name}", args.json)
     with client.connect(address, timeout=5) as lamp:
-        if "body/mood" not in lamp.services():
-            if args.json:
-                _print_json({"robot": name, "address": address, "moved": False})
-            else:
-                return terminal.problem(OK, "Saying hello", "Connected, but this robot cannot nod.", "pai ls --services")
-            return OK
-        asleep = lamp._asleep()
-        lamp.gesture("nod", timeout=15)
+        services = lamp.services()
+        can_nod = "body/mood" in services
+        can_speak = "voice/say" in services
+        asleep = lamp._asleep() if can_nod else None
+        if can_nod:
+            lamp.gesture("nod", timeout=15)
+        if can_speak:
+            unsaid = _unsaid(lamp.say("Hi!"))
+            if unsaid:
+                reason = ("It nodded, but " if can_nod else "") + unsaid
+                if args.json:
+                    return _fail(FAILED, reason, True)
+                return terminal.problem(FAILED, "Saying hello", reason, "pai doctor")
     if args.json:
-        _print_json({"robot": name, "address": address, "moved": True})
+        _print_json({"robot": name, "address": address, "moved": can_nod})
         return OK
+    if not can_nod and not can_speak:
+        return terminal.problem(OK, "Saying hello", "Connected, but this robot cannot nod or speak.", "pai ls --services")
     print(f"Saying hello to {_display_name(name)}... done")
+    if not can_nod:
+        terminal.detail("This robot can speak but cannot nod.", sys.stdout)
     if asleep:
         terminal.detail(f"It says it is asleep: {asleep}.", sys.stdout)
-    watch = "pai mirror"
-    if args.target and re.fullmatch(r"[a-zA-Z0-9.:-]+", target):
-        if not target.startswith("127.0.0.1:") or target != robots.simulator():
-            watch += " " + target.removesuffix(".local")
-    terminal.step("Watch it in your browser", watch, sys.stdout)
+    if can_speak:
+        command = 'pai say "Hello, world"'
+        if args.target and re.fullmatch(r"[a-zA-Z0-9.:-]+", target):
+            command += " --robot " + target.removesuffix(".local")
+        terminal.step("Try your own words", command, sys.stdout)
+    else:
+        terminal.detail("This robot nodded but has no voice service.", sys.stdout)
+        terminal.step("See what it can do", "pai ls --services", sys.stdout)
     if not sys.stdout.isatty():
         print(_robot_line(name))
     return OK

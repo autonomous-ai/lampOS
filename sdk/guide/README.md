@@ -50,13 +50,14 @@ your terminal under **Privacy & Security → Local Network** if discovery fails.
 
 ## Write your first program
 
-Choose one version. Expect “Hello, world” and one nod. If your robot has
+Choose one version. Expect a spoken greeting and one nod. If your robot has
 no moving head, skip the nod. Use `pai ls --services` to see what it can do.
 
 ### CLI
 
+In rc5, `pai hello` nods and says “Hi!”. For your own words, try `pai say "Hello, world"`.
+
 ```sh
-pai say "Hello, world"
 pai hello
 ```
 

@@ -64,12 +64,12 @@ def test_ambiguous_name_keeps_previous_selection(monkeypatch):
     assert robots.selected() == "old.local"
 
 
-def test_hello_without_body_never_moves(capsys):
+def test_hello_without_body_speaks_without_moving(capsys):
     with closing(lamp_bridge(metadata={"robot_kind": "cart"})) as bridge:
         bridge.remove_service("body/mood")
         assert cli.main(["hello", "--robot", f"127.0.0.1:{bridge.port}", "--json"]) == 0
         assert json.loads(capsys.readouterr().out)["moved"] is False
-        assert not bridge.calls
+        assert list(bridge.calls) == [("voice/say", {"text": "Hi!", "exact": True})]
 
 
 @pytest.mark.parametrize("argv", [["--lamp", "desk", "ls"], ["--robot", "a", "ls", "--robot", "b"]])

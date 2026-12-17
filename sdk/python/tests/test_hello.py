@@ -1,4 +1,4 @@
-"""A chosen robot nods once. Discovery alone never moves one."""
+"""A chosen robot nods and speaks once. Discovery alone does neither."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     assert code == 2
     assert err == "Saying hello... failed\n\n  No robot moved.\n  Match the name on your label:\n  lamp-1a2b\n\nTry:\n  pai hello lamp-1a2b\n"
     assert "export ROBOT" not in out + err
-    assert nods(bridge) == []
+    assert not bridge.calls
     code, out, _ = run_cli(capsys, "hello", "--json")
     assert code == 2 and json.loads(out)["exit"] == 2 and nods(bridge) == []
 
@@ -57,7 +57,7 @@ def test_installer_discovery_does_not_select_or_move_a_robot(capsys, monkeypatch
     code, out, err = run_cli(capsys, "robots", "--json")
     assert code == 0 and not err
     assert [robot["name"] for robot in json.loads(out)] == ["lamp-1a2b.local"]
-    assert nods(bridge) == []
+    assert not bridge.calls
 
 
 def test_plain_hello_nods_the_robot_chosen_with_use(capsys, monkeypatch, body):
@@ -68,6 +68,9 @@ def test_plain_hello_nods_the_robot_chosen_with_use(capsys, monkeypatch, body):
     code, out, err = run_cli(capsys, "hello")
     assert code == 0 and not err and "Saying hello" in out
     assert [request["gesture"] for request in nods(bridge)] == ["nod"]
+    assert [request for service, request in bridge.calls if service == "voice/say"] == [{"text": "Hi!", "exact": True}]
+    assert 'Try your own words:\n  pai say "Hello, world"\n' in out
+    assert "pai mirror" not in out and "pai call" not in out
 
 
 def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
@@ -78,6 +81,7 @@ def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
     assert out.splitlines()[:2] == ["Saying hello to your virtual lamp... done", ""]
     assignment = f"$env:ROBOT = '{at}'" if sys.platform == "win32" else f"export ROBOT={at}"
     assert assignment in out
+    assert f'pai say "Hello, world" --robot {at}' in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
 
@@ -98,7 +102,7 @@ def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     assert code == 2
     assert err == ("Saying hello... failed\n\n  No robot moved.\n  Match the name on your label:\n"
                    "  lamp-1a2b\n  lamp-3c4d\n\nTry:\n  pai hello lamp-xxxx\n")
-    assert nods(bridge) == []
+    assert not bridge.calls
 
 
 def test_no_lamp_points_to_the_network_and_simulator(capsys, monkeypatch):
@@ -114,6 +118,25 @@ def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):
         FakeBody(bridge, drop=True)
         code, out, err = run_cli(capsys, "hello", f"127.0.0.1:{bridge.port}")
     assert code == 1 and "done" not in out and err.startswith("Saying hello... failed")
+
+
+def test_muted_hello_does_not_claim_success_or_retry(capsys, body):
+    bridge, _, at = body
+    bridge.remove_service("voice/say")
+    bridge.add_service("voice/say", lambda _: {"outcome": "muted", "why": "quiet time"})
+    code, out, err = run_cli(capsys, "hello", at)
+    assert code == 1 and "done" not in out
+    assert "It nodded" in err and "muted" in err and "quiet time" in err
+    assert len(nods(bridge)) == 1
+    assert len([s for s, _ in bridge.calls if s == "voice/say"]) == 1
+
+
+def test_nod_only_hello_does_not_suggest_speech(capsys, body):
+    bridge, _, at = body
+    bridge.remove_service("voice/say")
+    code, out, err = run_cli(capsys, "hello", at)
+    assert code == 0 and not err and len(nods(bridge)) == 1
+    assert "no voice service" in out and "pai say" not in out
 
 
 def test_the_neighbours_are_this_computers_own_network_by_its_prefix(monkeypatch):

@@ -28,8 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc5 · not released
 
-After `pai use`, plain `pai hello` asks your selected robot to nod. Discovery alone
-never moves a robot. With no robot selected, the CLI and Python use the newest
+After `pai use`, plain `pai hello` asks your selected robot to nod and say “Hi!”.
+Discovery alone never moves a robot or makes it speak. With no robot selected, the CLI and Python use the newest
 local simulator. The CLI tells you when it chooses among several.
 
 Change presence, touch, sound and air on a running `pai sim` and watch the readings in Mirror.

@@ -193,7 +193,8 @@ def test_newest_live_sim_is_the_default_for_the_cli_and_python(tmp_path, monkeyp
                 assert spoken.returncode == 0
                 assert spoken.stderr == "Several virtual lamps are running. Using the newest one.\n"
                 assert next(said)["text"] == "Newest"
-            hello = run_cli(tmp_path, "hello", "--json")
+                hello = run_cli(tmp_path, "hello", "--json")
+                assert next(said) == {"text": "Hi!", "finished": True}
             assert not hello.stderr and json.loads(hello.stdout)["address"] == f"127.0.0.1:{other}"
             explicit = run_cli(tmp_path, "hello", f"127.0.0.1:{port}", "--json")
             assert not explicit.stderr and json.loads(explicit.stdout)["address"] == f"127.0.0.1:{port}"
