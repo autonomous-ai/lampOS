@@ -3,6 +3,22 @@
 use super::*;
 use crate::migration::{accounts, host, inventory};
 
+// The models the Programs preflight reads: the build's own. A test sets
+// its own list, with bytes it can hold, and none otherwise.
+#[cfg(not(test))]
+fn preflight(models: &[crate::manifest::Model]) -> Vec<crate::manifest::Model> {
+    models.to_vec()
+}
+#[cfg(test)]
+thread_local! {
+    pub(in crate::migration) static PREFLIGHT: std::cell::RefCell<Vec<crate::manifest::Model>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(test)]
+fn preflight(_: &[crate::manifest::Model]) -> Vec<crate::manifest::Model> {
+    PREFLIGHT.with(|models| models.borrow().clone())
+}
+
 pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> Result<(), String> {
     let image = snapshot
         .map(fs::canonicalize)
@@ -17,7 +33,12 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
     let mut planned = std::collections::BTreeSet::new();
     planned.insert(crate::install::TMPFILES_PATH.to_owned());
     match crate::install::models() {
-        Ok(models) => planned.extend(models.into_iter().map(|model| model.path)),
+        Ok(models) => {
+            // The Programs preflight: every legacy model read as the switch
+            // reads it to copy it, so no refusal here means none there.
+            errors.extend(host::programs::check_models(root, &preflight(&models)));
+            planned.extend(models.into_iter().map(|model| model.path))
+        }
         Err(why) => errors.push(why),
     }
     let state = records
@@ -528,5 +549,47 @@ mod tests {
                 (changed, other) => panic!("changed={changed:?}: {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn migrate_check_reads_every_legacy_model_as_the_switch_does() {
+        let (tmp, mut state, _build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        state.installed = Some(crate::records::Build {
+            sequence: 21233,
+            commit: "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261".into(),
+        });
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        precheck(Some(&root), |_| {}).unwrap();
+        let path = "/opt/pai/memory/models/semantic/model.onnx";
+        let model = crate::manifest::Model {
+            path: path.into(),
+            sha256: crate::manifest::sha256_hex(b"model"),
+            bytes: 5,
+            ..crate::install::models().unwrap().remove(0)
+        };
+        PREFLIGHT.with(|models| *models.borrow_mut() = vec![model]);
+        let legacy = root.join("opt/lampOS/memory/models/semantic/model.onnx");
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        assert!(
+            failure.contains("legacy model /opt/lampOS/memory/models/semantic/model.onnx"),
+            "{failure}"
+        );
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        let store = root.join("opt/lampOS/models");
+        fs::create_dir_all(&store).unwrap();
+        let entry = store.join(crate::manifest::sha256_hex(b"model"));
+        crate::records::write_whole(&entry, b"model", 0o644).unwrap();
+        std::os::unix::fs::symlink(
+            format!("../../../models/{}", crate::manifest::sha256_hex(b"model")),
+            &legacy,
+        )
+        .unwrap();
+        let result = precheck(Some(&root), |_| {});
+        PREFLIGHT.with(|models| models.borrow_mut().clear());
+        assert!(result.is_ok(), "{result:?}");
     }
 }
