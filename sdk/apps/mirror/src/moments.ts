@@ -133,7 +133,12 @@ export function mountMoments(link: Link) {
     pill.setAttribute('aria-expanded', String(open));
     player.hidden = !open;
   }
+  // On a first visit the pill glows softly until it is opened once, so the way in is found.
+  const seenKey = 'mirror.moments.opened';
+  try { pill.classList.toggle('new', !localStorage.getItem(seenKey)); } catch { /* storage blocked: no glow */ }
   pill.onclick = () => {
+    pill.classList.remove('new');
+    try { localStorage.setItem(seenKey, '1'); } catch { /* storage blocked */ }
     expand(true);
     render();
     // Focus the first moment to pick (or the picker), so keys and screen readers start there.

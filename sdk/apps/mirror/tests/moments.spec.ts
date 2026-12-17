@@ -97,6 +97,8 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await fake(page);
   const player = page.locator('#moments');
   const card = player.locator('.card');
+  // A first visit marks the way in until it is used once.
+  await expect(player.getByRole('button', { name: /Moments/ })).toHaveClass(/new/);
   await player.getByRole('button', { name: /Moments/ }).click();
   await expect(player.getByLabel('Moment', { exact: true }).locator('option'))
     .toHaveText(['None: just the room', 'Plain · Easy', 'Build light · Normal']);

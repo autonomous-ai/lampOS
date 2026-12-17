@@ -116,6 +116,14 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   #moments .card, #moments .caption { animation: moments-in 160ms ease-out; }
 }
 @keyframes moments-in { from { opacity: 0; transform: translateY(8px); } }
+#moments .pill.new { border-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  #moments .pill.new { animation: moments-call 2.4s ease-in-out 1s 4; }
+}
+@keyframes moments-call {
+  0%, 100% { box-shadow: 0 8px 28px rgba(20, 12, 4, .28), 0 0 0 0 #ffb54700; }
+  50% { box-shadow: 0 8px 28px rgba(20, 12, 4, .28), 0 0 0 6px #ffb54755; }
+}
 #moments .card[data-phase=after] .lead.perfect { color: #a7f0c0; }
 @media (prefers-reduced-motion: no-preference) {
   #moments .live .just { animation: moments-tick 600ms ease-out; }
