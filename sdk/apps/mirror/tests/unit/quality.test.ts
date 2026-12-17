@@ -19,3 +19,18 @@ test('sustained pressure steps down twice and sustained fast drawing steps back 
   assert.equal(frames(1,60_000,3),'high');
   assert.equal(frames(1,25,25),'high');
 });
+
+test('intentional idle skips preserve detail, but genuine stalls and expensive draws still lower it', () => {
+  const budget = new FrameBudget();
+  let now = 0, level: Quality = 'high';
+  const run = (elapsed:number, cost:number, skipped:number, count:number) => {
+    for (let n = 0; n < count; n++) level = budget.sample(now += elapsed, cost, level, skipped);
+    return level;
+  };
+  assert.equal(run(33,4,1,200),'high');
+  assert.equal(run(33,4,0,65),'medium');
+  assert.equal(run(33,29,1,65),'low');
+  assert.equal(run(33,4,1,160),'medium');
+  assert.equal(run(33,4,1,160),'high');
+  assert.equal(run(55,4,1,40),'medium');
+});

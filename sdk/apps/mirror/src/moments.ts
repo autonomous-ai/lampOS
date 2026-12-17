@@ -147,13 +147,14 @@ export function mountMoments(link: Link) {
   }
   const clipButton = () => document.querySelector<HTMLButtonElement>('#clip:enabled, #download:enabled');
 
+  window.addEventListener('mirror:clip-ready', () => renderCard());
   function renderCard() {
     const m = moment();
     const now = phase();
     const list = items();
     const { met, total, all } = score(list);
     const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
-    const canClip = !!clipButton() || !!document.querySelector('#clip, #download');
+    const canClip = !!clipButton() || document.body.dataset.runClip === 'ready';
     const key = JSON.stringify([chosen, now, list, mode, canClip, scene?.name]);
     card.hidden = !m || now === 'playing';
     if (key === lastCard) return;

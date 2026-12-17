@@ -14,6 +14,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { studio } from './studio.ts';
 import type { StageView, Mount } from '../../lamp-school/src/lamp/stage.ts';
 import morning from './places/morning.json' with { type: 'json' };
+import { roomBytes } from './rooms/bytes.ts';
+import { finishRoom, prefetchRooms, prepare, transition } from './rooms/transition.ts';
 import { HOME, roomOf, type RoomBuild } from './rooms/index.ts';
 
 const surface = (color: string, roughness = 0.65, metalness = 0) =>
@@ -183,6 +185,8 @@ export class Office implements StageView {
   /** The room pack shown, the id asked for last (a slow pack must not land after a newer choice) and the one drawn. */
   private build?: RoomBuild;
   private builtAt = 0;
+  private request = 0;
+  private afterRoomDraw?: () => void;
   private asked = '';
   private shown = '';
   private environments = new Map<string, Promise<T.DataTexture>>();
@@ -247,6 +251,10 @@ export class Office implements StageView {
   private plume = steam();
   private drift = true;
   afterDraw?: (canvas: HTMLCanvasElement) => void;
+  /** Skip drawing: the last picture stays on screen (the clip panel covers it). */
+  resting = false;
+  /** Draw every refresh while a recording follows the room. */
+  busy = false;
   private lightStarted = performance.now();
   private lastFrame = performance.now();
   private head?: T.Object3D;
@@ -300,6 +308,7 @@ export class Office implements StageView {
         this.furnished(true);
         fallback.visible = false;
         renderer.domElement.dataset.room = 'ready';
+        prefetchRooms();
       }, undefined, error => {
         this.furnished(false);
         renderer.domElement.dataset.room = 'fallback';
@@ -369,11 +378,16 @@ export class Office implements StageView {
   private environment(url: string) {
     let map = this.environments.get(url);
     if (!map) {
-      map = new HDRLoader().loadAsync(url).then(texture => {
+      map = roomBytes(url).then(async bytes => {
+        const local = URL.createObjectURL(new Blob([bytes]));
+        try { return await new HDRLoader().loadAsync(local); }
+        finally { URL.revokeObjectURL(local); }
+      }).then(texture => {
         texture.mapping = T.EquirectangularReflectionMapping;
         return texture;
       });
       this.environments.set(url, map);
+      void map.catch(() => this.environments.delete(url));
     }
     return map;
   }
@@ -391,13 +405,20 @@ export class Office implements StageView {
     const room = roomOf(id);
     if ((!room && id !== 'live') || id === this.asked || !this.scene) return;
     this.asked = id;
+    const request = ++this.request;
+    this.afterRoomDraw = undefined;
     if (room?.load) {
+      const update = transition(room);
       const canvas = this.renderer.domElement;
       canvas.dataset.loading = id;
-      room.load({ scene: this.scene, renderer: this.renderer, camera: this.pickCamera, loader: this.loader, hdr: this.hdr, quality: this.level })
+      const current = () => !this.disposed && this.request === request;
+      prepare(room, n => { if (current()) update(n); })
+        .then(module => current() && module ? module.build({ scene: this.scene, renderer: this.renderer, camera: this.pickCamera, loader: this.loader, hdr: this.hdr, quality: this.level }) : undefined)
         .then(async build => {
+          if (!build) return;
+          if (current()) update(80);
           const env = build.environment && await this.environment(build.environment.url).catch(() => undefined);
-          if (this.disposed || this.asked !== id) { build.dispose(); return; }
+          if (!current()) { build.dispose(); return; }
           this.leave();
           this.live = false;
           this.scenery.visible = false;
@@ -411,13 +432,22 @@ export class Office implements StageView {
           this.furnishRoom(build, env);
           build.quality?.(this.level);
           this.shown = canvas.dataset.place = id;
-        }, error => {
+          this.afterRoomDraw = () => {
+            update(100);
+            finishRoom();
+          };
+        }).catch(error => {
           console.warn(`Could not load the room ${id}`, error);
-          if (this.asked === id) this.asked = this.shown;
+          if (!current()) return;
+          this.asked = this.shown;
+          window.dispatchEvent(new CustomEvent('mirror:room-error', {detail: this.shown}));
+          finishRoom(true);
         })
-        .finally(() => { if (canvas.dataset.loading === id) delete canvas.dataset.loading; });
+        .finally(() => { if (current()) delete canvas.dataset.loading; });
       return;
     }
+    finishRoom();
+    delete this.renderer.domElement.dataset.loading;
     this.leave();
     this.shown = id;
     this.daylight();
@@ -480,7 +510,8 @@ export class Office implements StageView {
     this.key.map = sun.panes ? this.windows : null;
   }
 
-  render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
+  render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera, idleSkips = 0) {
+    if (this.resting) return;
     const start = performance.now();
     if (!this.live) {
       if (!this.build) this.person?.update((start - this.personTime) / 1000);
@@ -507,6 +538,8 @@ export class Office implements StageView {
     this.eye.copy(camera.position);
     if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
     renderer.render(scene, camera);
+    this.afterRoomDraw?.();
+    this.afterRoomDraw = undefined;
     this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
@@ -515,7 +548,7 @@ export class Office implements StageView {
       this.headCamera.render(renderer, scene, start);
     }
     if (!this.hdr || this.fixed) return;
-    const next = this.budget.sample(start, performance.now() - start, this.level);
+    const next = this.budget.sample(start, performance.now() - start, this.level, idleSkips);
     if (this.level !== next) this.quality(next);
   }
 
@@ -527,6 +560,7 @@ export class Office implements StageView {
     this.disposed = true;
     this.headCamera?.dispose();
     this.lighting?.dispose();
+    for (const map of this.environments.values()) void map.then(tex => tex.dispose(), () => {});
     this.ao?.gtaoMaterial.dispose();
     this.ao?.blendMaterial.dispose();
     this.ao?.dispose();
