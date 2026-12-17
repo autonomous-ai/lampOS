@@ -335,3 +335,14 @@ def test_words_must_be_strings(room):
     moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_a_place_sets_its_own_time_of_day(room):
+    b, p = room
+    p.scene({"scene": "hotel-front-desk"})
+    p.play({"moment": "late-check-in"})
+    assert b.kept["sim/clock"]["time"] == "23:35"
+    p.scene({"scene": "home-office-morning"})
+    assert b.kept["sim/clock"]["time"].startswith("09:")
+    with pytest.raises(ValueError):
+        p.scene({"scene": 1, "like": "office-reception", "name": "late", "title": "Late", "place": {"time": "25:00"}})

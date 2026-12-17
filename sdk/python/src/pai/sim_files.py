@@ -103,6 +103,7 @@ def validate(file):
     ]:
         obj[k] = max(lo, min(hi, obj[k]))
     check(isinstance(p["sound"].get("classes", {}), dict))
+    check(re.fullmatch("([01][0-9]|2[0-3]):[0-5][0-9]", p.get("time", "09:00")))
 
     def steps(items, end, start=0):
         for s in items:

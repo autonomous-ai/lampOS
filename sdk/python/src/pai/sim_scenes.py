@@ -147,6 +147,7 @@ class Player:
         self.speed = speed
         self.last = self.clock()
         self.t = self.step = 0
+        self.since = self.seconds
         self.rate = 1
         self.shot = "hero"
         self.caption = ""
@@ -433,7 +434,13 @@ class Player:
             return self.stage()
 
     def stage(self):
-        minutes = int(self.seconds / 60) + 540
+        # A place may set its own time of day ("time": "23:35"); each run starts there. Otherwise the day starts at 9:00.
+        at = self.place.get("time")
+        if isinstance(at, str):
+            hours, mins = at.split(":")
+            minutes = int((self.seconds - self.since) / 60) + int(hours) * 60 + int(mins)
+        else:
+            minutes = int(self.seconds / 60) + 540
         rate = 0 if self.paused else self.speed * self.rate if self.playing else 1
         self.keep(
             "sim/clock",

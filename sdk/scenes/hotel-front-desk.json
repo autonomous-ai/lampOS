@@ -4,6 +4,7 @@
   "title": "Hotel front desk",
   "place": {
     "desk": "counter",
+    "time": "23:35",
     "room": {
       "size": [
         6,
