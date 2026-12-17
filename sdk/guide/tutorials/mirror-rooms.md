@@ -9,11 +9,18 @@ Start with a simulated room. You can try it without a webcam or microphone.
 2. **Look around.** Drag the scene to orbit and scroll to zoom. Open **Learn → Parts**
    to identify the robot’s parts. Click its name to change its appearance in **Customize**.
 3. **Try a response.** In a second terminal connected to the same simulator, run
-   `pai say "Hello, world"`. Look for an amber **Said** line in **Sound and captions**.
-   Blue **Heard** lines show what the robot heard. The speaker icon mutes playback.
+   `pai say "Hello, world"`. Look for an amber **Said** line in **Say**.
+   Blue lines in **Hear** show what the robot heard. The speaker icon mutes playback.
 4. **Run a challenge.** Click the room name at the top and choose **Home office · Morning**.
    Open **Moments** and pick **Focus timer**. Follow [Your first moment](your-first-moment.md)
    to run the Python example and tick off the goals.
+
+## Explore the senses
+
+Open **See** for the camera and **Body** for the current joint angles and light.
+Open **Touch**, then click the simulated robot’s head to see a pet. In **Learn**,
+try **Stuffy air** and **Fresh air** and watch CO₂ change in **Feel** beside
+particles, temperature and humidity. Only supported senses appear.
 
 ## Use your computer’s camera and microphone
 

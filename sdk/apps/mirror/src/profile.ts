@@ -5,6 +5,8 @@ import { LiveLamp } from './lamp.ts';
 export const profile = {
   id: 'lamp',
   name: 'Lamp',
+  senses: ['camera', 'sound', 'say', 'lamp', 'touch', 'feel'],
+  joints: ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'],
   head: 'wrist_roll',
   model: 'lamp.glb',
   skinSlots: { shell: ['Level 1'] },

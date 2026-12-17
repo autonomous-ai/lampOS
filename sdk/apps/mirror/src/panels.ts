@@ -33,7 +33,11 @@ export function openPanel(name: string) {
   section.scrollIntoView({block:'nearest'});
 }
 
-export function mountPanels(sync: () => void) {
+export function mountPanels(sync: () => void, senses: readonly string[]) {
+  // Detach unsupported panes before restoring layout or building the menu.
+  for (const id of ['camera', 'sound', 'say', 'lamp', 'touch', 'feel']) {
+    if (!senses.includes(id)) pane(id)?.remove();
+  }
   const [left,right] = columns();
   const all = [...panes(left), ...panes(right)];
   const menu = document.getElementById('panel-menu')!;

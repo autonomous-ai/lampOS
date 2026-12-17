@@ -65,27 +65,38 @@
       <details id="fold-customize"><summary>Customize</summary><div id="customize-body"></div></details>
     </section>
     <section id="messages" aria-label="Sensors and controls">
-        <details id="fold-camera" open><summary>Camera</summary>
+        <details id="fold-camera" open><summary>See</summary>
           <div id="camera-pane" class="pane">
             <span id="camera-note" hidden></span>
             <div id="camera-frame"><img id="camera" alt="The robot's camera"><p id="camera-empty" class="muted">No picture yet</p></div>
             <span id="camera-simulated" hidden>Test card</span>
           </div>
         </details>
-        <details id="fold-sound" open><summary>Sound and captions</summary>
+        <details id="fold-sound" open><summary>Hear</summary>
           <div id="sound-pane" class="pane">
             <div class="pane-title">
               <span id="meter" aria-hidden="true"><i></i></span>
             </div>
             <span id="voice-state" hidden></span>
-            <ol id="captions" aria-live="polite"></ol>
+            <ol id="captions" class="lines" aria-live="polite"></ol>
+          </div>
+        </details>
+        <details id="fold-say" open><summary>Say</summary>
+          <div class="pane">
+            <ol id="said-lines" class="lines" aria-live="polite"></ol>
             <div id="sim-speech" hidden><p>Try <code>pai say "Hello, world"</code></p></div>
           </div>
         </details>
-      <details id="fold-lamp"><summary>Robot <span id="light-chip" class="chip"><i></i><span>light not heard yet</span></span></summary>
+      <details id="fold-lamp"><summary>Body <span id="light-chip" class="chip"><i></i><span>light not heard yet</span></span></summary>
         <section class="pane">
           <dl id="joints"></dl>
         </section>
+      </details>
+      <details id="fold-touch"><summary>Touch</summary>
+        <p id="last-touch" aria-live="polite">Waiting for a touch</p>
+      </details>
+      <details id="fold-feel"><summary>Feel</summary>
+        <dl id="air-readings"><dt>Waiting for air readings</dt></dl>
       </details>
       <details id="fold-topics"><summary>Topics <span id="counts" class="muted"></span></summary>
         <section id="topics-pane" class="pane">

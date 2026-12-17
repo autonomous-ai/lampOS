@@ -20,7 +20,7 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     const img = document.createElement('img');
     img.src = room.picture;
     img.alt = '';
-    img.loading = 'lazy';
+    img.decoding = 'async';
     button.append(img, room.label);
     form.insertBefore(button, after);
   }
