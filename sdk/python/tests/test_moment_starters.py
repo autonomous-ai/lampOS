@@ -3,7 +3,8 @@
 Mirror's card copies each moment's `starter` (Python) and `starter_js` (JavaScript). A starter
 may leave a TODO for the learner; then the moment carries `answer` / `answer_js`, the complete
 program Mirror shows after three tries, and that is what runs here. Each program is played the
-way a learner does: start it, wait for its "Ready" line, then play the moment.
+way a learner does: watch the example first (it leaves its last messages kept, as a real room
+would), start the program, wait for its "Ready" line, then play the moment.
 It needs a free port and takes a few minutes, so it runs only with PAI_STARTERS=1 (set
 PAI_STARTERS=<room or moment> for one). The JavaScript runs need Node 22 or newer.
 """
@@ -99,6 +100,12 @@ def test_starter_earns_every_goal(robot, node_project, tmp_path, room, moment, l
         command = ["node", str(program)]
     with pai.connect(robot) as lamp:
         lamp.call("sim/scene", {"scene": room})
+        if moment.get("example"):
+            # Watch the example first, in the same room: the program must not act on what it left behind.
+            watched = lamp.call("sim/play", {"moment": moment["name"], "speed": 10, "example": True})
+            deadline = time.monotonic() + watched["duration_s"] / 10 + 5
+            while lamp.latest("sim/stage")["playing"] and time.monotonic() < deadline:
+                time.sleep(0.2)
         child = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             # A learner starts the program, sees it is ready, then presses Try my program.
