@@ -10,22 +10,27 @@
   <link rel="stylesheet" crossorigin href="./assets/mirror.css">
 </head>
 <body>
-  <!-- Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
+  <!-- Mirror: the robot's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
   <header id="bar">
-    <h1>Mirror <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The lamp's address (host:port)" title="The lamp's address: type another host:port and press Enter"></h1>
+    <h1><button id="lamp-name">Lamp</button> <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></h1>
     <span id="link-state" class="pill" data-phase="connecting"><i></i><b>connecting</b></span>
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
+    <select id="room" aria-label="Room"><option>Home office · Morning</option></select>
+    <button id="fullscreen" title="Full screen (F)" aria-label="Full screen" aria-pressed="false">⛶</button>
+    <button id="menu" popovertarget="panel-menu" aria-label="Pane menu">☰</button>
+    <div id="panel-menu" popover>
     <button id="inspect" title="Tools (T)" type="button" aria-controls="panels" aria-expanded="true">
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg>
-      Tools
+      <span>Hide all panes</span><kbd>T</kbd>
     </button>
+    </div>
   </header>
 
   <main>
     <section id="lamp-pane">
-      <canvas id="stage" aria-label="The lamp, drawn as it is now"></canvas>
+      <canvas id="stage" aria-label="The live robot"></canvas>
       <span id="lamp-note"></span>
     </section>
   </main>
@@ -35,15 +40,10 @@
         <details id="fold-camera" open><summary>Camera</summary>
           <div id="camera-pane" class="pane">
             <div class="pane-title"><span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" type="button" aria-pressed="true" title="The camera is read only while this pane is open">Close</button></div>
-            <div id="camera-frame"><img id="camera" alt="The lamp's camera"><p id="camera-empty" class="muted">No picture yet</p></div>
+            <div id="camera-frame"><img id="camera" alt="The robot's camera"><p id="camera-empty" class="muted">No picture yet</p></div>
             <p id="camera-simulated" class="muted" hidden></p>
           </div>
         </details>
-      <details id="fold-lamp" open><summary>Lamp <span id="light-chip" class="chip"><i></i><span>light not heard yet</span></span></summary>
-        <section class="pane">
-          <dl id="joints"></dl>
-        </section>
-      </details>
         <details id="fold-sound" open><summary>Sound and captions</summary>
           <div id="sound-pane" class="pane">
             <div class="pane-title">
@@ -62,7 +62,6 @@
         </div>
             <ol id="captions"></ol>
           </div>
-        </details>
       <details id="fold-sim" hidden><summary>Simulator</summary>
         <section id="sim-room" aria-label="Simulator senses" hidden>
           <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
@@ -71,9 +70,15 @@
           <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
         </section>
       </details>
+        </details>
     </section>
     <section id="messages" aria-label="Messages">
-      <details id="fold-topics" open><summary>Topics <span id="counts" class="muted"></span></summary>
+      <details id="fold-lamp" open><summary>Lamp <span id="light-chip" class="chip"><i></i><span>light not heard yet</span></span></summary>
+        <section class="pane">
+          <dl id="joints"></dl>
+        </section>
+      </details>
+      <details id="fold-topics"><summary>Topics <span id="counts" class="muted"></span></summary>
         <section id="topics-pane" class="pane">
           <div class="pane-title">
             <span id="topics-note" class="muted"></span>
@@ -83,24 +88,24 @@
           <div id="topics" role="list"></div>
         </section>
       </details>
-      <section id="tools" class="pane-column">
-        <details id="fold-publish" open><summary>Publish</summary>
+        <details id="fold-publish"><summary>Publish and Call</summary><div id="tools" class="pane-column">
           <form id="publish" class="pane">
             <input id="publish-topic" list="topic-names" placeholder="topic, e.g. my/topic" spellcheck="false" aria-label="Topic to publish on">
             <datalist id="topic-names"></datalist>
             <textarea id="publish-body" rows="4" spellcheck="false" aria-label="Message (JSON)">{"x": 1}</textarea>
             <div class="row"><button type="submit">Publish</button><span id="publish-note" class="muted"></span></div>
           </form>
-        </details>
-        <details id="fold-call" open><summary>Call</summary>
+          <strong>Call</strong>
           <form id="call" class="pane">
             <select id="call-service" aria-label="Service"></select>
             <textarea id="call-body" rows="4" spellcheck="false" aria-label="Request (JSON)">{}</textarea>
             <div class="row"><button type="submit">Call</button><span id="call-note" class="muted"></span></div>
             <pre id="call-reply" class="json" aria-live="polite"></pre>
           </form>
+          </div>
         </details>
-      </section>
+      <details id="fold-learn" hidden><summary>Learn</summary><div id="learn-body"></div></details>
+      <details id="fold-customize" hidden><summary>Customize</summary><div id="customize-body"></div></details>
     </section>
   </aside>
 </body>

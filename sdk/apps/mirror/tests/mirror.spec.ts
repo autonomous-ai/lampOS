@@ -22,7 +22,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   const errors = watchErrors(page);
   await page.goto('/');
   await expect(page).toHaveTitle(/^Mirror/);
-  await expect(page.locator('#bar h1')).toContainText('Mirror');
+  await expect(page.locator('#lamp-name')).toHaveText('Lamp');
   await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(page.locator('#sim-speech')).toBeHidden();
@@ -41,6 +41,8 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   expect(first.equals(second), 'the two pictures of the lamp are the same').toBe(false);
   const moved = Math.max(...before.map((degrees, i) => Math.abs(degrees - after[i])));
   expect(moved, `the drawn lamp moved ${moved.toFixed(1)} degrees at most`).toBeGreaterThan(2);
+  await page.click('#fold-topics summary');
+  await page.click('#fold-publish summary');
   await expect(page.locator('#joints dd').first()).toHaveText(/^-?\d+\.\d°$/);
   await expect(page.locator('#light-chip')).toContainText('·');
 
@@ -131,6 +133,7 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
       return Math.max(...drawn.map((degrees, i) => Math.abs(degrees - [12, -5, -30, -12, 10][i])));
     }, { timeout: 5000 }).toBeLessThan(0.2);
     await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-held-12,-5,-30,-12,10-red.png') });
+    await page.click('#fold-topics summary');
     await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveCount(1);
     await page.locator('.topic[data-topic="ears/level"] .topic-head').click();     // (open: read, and read again after)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toContainText('level_db');
@@ -221,13 +224,52 @@ test('the morning room fills the window between floating tools on one connection
       const right = await page.locator('#messages').boundingBox();
       expect(left!.x + left!.width).toBeLessThan(size.width / 3);
       expect(right!.x).toBeGreaterThan(size.width * 2 / 3);
-      await expect(page.locator('#publish')).toBeInViewport();
+      await expect(page.locator('#fold-publish summary')).toBeInViewport();
+      await expect(page.locator('#publish')).toBeHidden();
+      await expect(page.locator('#topics')).toBeHidden();
     }
-    await page.click('#inspect');
+    await page.keyboard.press('t');
     await expect(panels).toBeHidden();
     expect(await stage.boundingBox()).toEqual({ x: 0, y: 0, ...size });
-    await page.click('#inspect');
+    await page.keyboard.press('t');
   }
   expect(connections).toBe(1);
   expect(errors).toEqual([]);
+});
+
+test('panes remember a drag, a fold and a close, with a way back from the menu', async ({ page }) => {
+  await page.goto('/');
+  const lamp = page.locator('#fold-lamp summary');
+  const sound = page.locator('#fold-sound > summary');
+  const from = (await lamp.boundingBox())!;
+  const to = (await sound.boundingBox())!;
+  await page.mouse.move(from.x+25,from.y+16);
+  await page.mouse.down();
+  await page.mouse.move(to.x+30,to.y+4,{steps:5});
+  await page.mouse.up();
+  await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
+  await page.click('#fold-topics summary');
+  await page.getByRole('button',{name:'Close Camera',exact:true}).click();
+  await page.reload();
+  await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
+  await expect(page.locator('#fold-camera')).toBeHidden();
+  await expect(page.locator('#topics')).toBeVisible();
+  await page.click('#menu');
+  await page.getByLabel('Camera',{exact:true}).check();
+  await expect(page.locator('#camera')).toBeVisible({timeout:20000});
+});
+
+test('F enters full screen, T hides the interface and text inputs keep their keys', async ({page}) => {
+  await page.goto('/');
+  await page.focus('#address');
+  await page.keyboard.press('f');
+  await expect(page.locator('#fullscreen')).toHaveAttribute('aria-pressed','false');
+  await page.locator('#address').blur();
+  await page.keyboard.press('f');
+  await expect(page.locator('#fullscreen')).toHaveAttribute('aria-pressed','true');
+  await page.keyboard.press('t');
+  await expect(page.locator('#bar')).toBeHidden();
+  await page.keyboard.press('t');
+  await page.click('#fullscreen');
+  await expect(page.locator('#fullscreen')).toHaveAttribute('aria-pressed','false');
 });

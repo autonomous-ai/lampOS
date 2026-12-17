@@ -4,9 +4,11 @@
 [developer bridge](../../bridge/). Follow the [Mirror tutorial](../../guide/tutorials/cli/08-mirror.md)
 to inspect a robot's pose, sensors and messages.
 
-Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
+Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
-both columns. Closing a pane releases its subscriptions. Listening requires a click.
+the whole interface. Drag a pane by its title to either side, or focus
+its title and use Alt with an arrow key. Click the title to fold it and × to
+close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its subscriptions. Listening requires a click.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`

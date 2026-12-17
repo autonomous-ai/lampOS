@@ -1,0 +1,129 @@
+// Store only the layout, never topic data or media.
+const key = 'mirror.layout.1';
+const pane = (id: string) => document.getElementById('fold-' + id) as HTMLDetailsElement;
+const columns = () => ['side','messages'].map(id => document.getElementById(id)!);
+const panes = (column: Element) => Array.from(column.querySelectorAll<HTMLDetailsElement>(':scope > details'));
+type Entry = { id: string; side: number; closed: boolean; folded: boolean };
+let change = () => {};
+
+function save() {
+  const layout = columns().flatMap((column, side) => panes(column).map(section => ({
+    id: section.id.slice(5), side, closed: section.hidden, folded: !section.open,
+  })));
+  try { localStorage.setItem(key, JSON.stringify(layout)); } catch { /* session only */ }
+  change();
+}
+
+export function openPanel(name: string) {
+  const section = pane(name);
+  if (!section) return;
+  document.body.classList.remove('clean');
+  document.getElementById('panels')!.hidden = false;
+  document.getElementById('panel-menu')!.hidePopover();
+  section.hidden = false;
+  section.open = true;
+  save();
+  section.scrollIntoView({block:'nearest'});
+}
+
+export function mountPanels(sync: () => void) {
+  const [left,right] = columns();
+  const all = [...panes(left), ...panes(right)];
+  const menu = document.getElementById('panel-menu')!;
+  const items = new Map<HTMLDetailsElement, HTMLInputElement>();
+  try {
+    const saved: Entry[] = JSON.parse(localStorage.getItem(key) || '[]');
+    for (const entry of saved) {
+      const section = pane(entry.id);
+      if (!all.includes(section)) continue;
+      (entry.side === 1 ? right : left).append(section);
+      section.open = !entry.folded;
+      section.hidden = !!entry.closed;
+    }
+  } catch { /* use defaults */ }
+  change = () => {
+    for (const [section,input] of items) input.checked = !section.hidden;
+    const visible = !document.getElementById('panels')!.hidden;
+    const button = document.getElementById('inspect')!;
+    button.setAttribute('aria-expanded',String(visible));
+    button.querySelector('span')!.textContent = visible ? 'Hide all panes' : 'Show all panes';
+    sync();
+  };
+  for (const section of all) {
+    const title = section.querySelector('summary')!;
+    const name = title.firstChild!.textContent!.trim();
+
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    label.append(input, name);
+    menu.append(label);
+    items.set(section,input);
+    input.onchange = () => {
+      if (input.checked) openPanel(section.id.slice(5));
+      else { section.hidden = true; save(); }
+    };
+    const close = document.createElement('button');
+    close.className = 'dismiss';
+    close.textContent = '×';
+    close.setAttribute('aria-label','Close ' + name);
+    close.onclick = event => { event.preventDefault(); section.hidden = true; save(); };
+    title.append(close);
+    section.ontoggle = save;
+    title.title = 'Drag to rearrange · Alt + arrow keys to move';
+    title.onkeydown = event => {
+      if (!event.altKey || !event.key.startsWith('Arrow')) return;
+      event.preventDefault();
+      const column = section.parentElement!;
+      if (event.key === 'ArrowLeft') left.append(section);
+      if (event.key === 'ArrowRight') right.append(section);
+      if (event.key === 'ArrowUp' && section.previousElementSibling) column.insertBefore(section,section.previousElementSibling);
+      if (event.key === 'ArrowDown' && section.nextElementSibling) section.nextElementSibling.after(section);
+      title.focus();
+      save();
+    };
+    title.onpointerdown = down => {
+      if (down.button || !down.isPrimary || close.contains(down.target as Node)) return;
+      const bounds = title.getBoundingClientRect();
+      const ghost = document.createElement('div');
+      ghost.className = 'drag-label';
+      ghost.textContent = name;
+      let target: HTMLElement | undefined;
+      let before: Element | undefined;
+      const reset = () => {
+        title.onpointermove = title.onpointerup = title.onpointercancel = null;
+        ghost.remove();
+        section.classList.remove('moving');
+        document.querySelector('.drop-before')?.classList.remove('drop-before');
+        document.querySelector('.drop-end')?.classList.remove('drop-end');
+      };
+      title.setPointerCapture(down.pointerId);
+      title.onpointercancel = reset;
+      title.onpointermove = event => {
+        if (!target && Math.hypot(event.clientX-down.clientX,event.clientY-down.clientY) < 6) return;
+        section.classList.add('moving');
+        if (!ghost.isConnected) document.body.append(ghost);
+        ghost.style.cssText = `position:fixed;width:${bounds.width}px;left:${event.clientX-down.clientX+bounds.left}px;top:${event.clientY-down.clientY+bounds.top}px`;
+        before?.classList.remove('drop-before');
+        target?.classList.remove('drop-end');
+        target = event.clientX < innerWidth / 2 ? left : right;
+        before = panes(target).find(el => {
+          const box = el.getBoundingClientRect();
+          return !el.hidden && el !== section && event.clientY < box.top + box.height/2;
+        });
+        if (before) before.classList.add('drop-before');
+        else target.classList.add('drop-end');
+      };
+      title.onpointerup = () => {
+        reset();
+        if (!target) return;
+        const skip = (event: Event) => event.preventDefault();
+        title.addEventListener('click',skip,{once:true});
+        setTimeout(() => title.removeEventListener('click',skip),0);
+        target.insertBefore(section,before ?? null);
+        save();
+      };
+    };
+  }
+  change();
+}
