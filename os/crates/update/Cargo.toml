@@ -51,8 +51,13 @@ pai-local-time = { path = "../local-time" }
 # checked by OpenClaw before the rename, as lamp-tasks' and lamp-setup's.
 pai-checked-replace = { path = "../checked-replace" }
 
-[dev-dependencies]
 tempfile = "3"
+
+[dev-dependencies]
+# Exercise the real reminder store across a move and return.
+pai-schedule = { path = "../schedule" }
+# Read installed Store records and stop marks across a migration.
+pai-apps = { path = "../apps" }
 # The functions a product lamp declares to a session, worked out by the
 # voice, the actions part and the skills' own code (tests/functions.rs).
 pai-voice = { path = "../voice" }

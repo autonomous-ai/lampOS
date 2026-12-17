@@ -460,9 +460,10 @@ routed and nothing is started new in any case.
     the folder the file is in. The owner's "forget everything" (marked by
     the second route's guard, their memory emptied, as the kept journal
     goes) asks pai-tasks on the voice's socket `{"op":"forget_sessions"}`
-    (`agent_tasks::forget_sessions_with_everything`), which removes the
-    file and answers `{"forgotten":true|false}`; the voice's answer to the
-    person is as it was. A hand-over or look still running when the forget
+    and receives `{"forgotten":true|false}` after the index removal request.
+    Voice uses the owner IDs read before clearing the setup name for this
+    request only. This covers an owner with no linked face. The answer to
+    the person stays the same. A hand-over or look still running when the forget
     comes may keep its one session again after it: that is a use after
     the forget, as any later one is.
   - Signed out: when `harness auth status` reads signed out

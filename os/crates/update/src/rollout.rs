@@ -67,6 +67,16 @@ pub struct Admission {
     pub receipt: Receipt,
     pub allowed: bool,
     pub expires: u64,
+    pub audience: Audience,
+}
+
+impl Admission {
+    fn gate(&self) -> Result<(), &'static str> {
+        if self.audience != Audience::Gate || !self.allowed {
+            return Err("a live gate grant listing this lamp is required");
+        }
+        Ok(())
+    }
 }
 
 /// The updater and its recovery chain are never in the product namespace.
@@ -245,6 +255,7 @@ impl Lease<'_> {
             receipt,
             allowed,
             expires: grant.expires_at,
+            audience: grant.audience,
         })
     }
 }
@@ -257,6 +268,23 @@ pub(crate) fn authorize(
     records: &std::path::Path,
     channel: &mut dyn crate::fetch::Channel,
     release: &[u8],
+) -> Result<(), &'static str> {
+    authorize_for(config, records, channel, release, Purpose::Ordinary)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Purpose {
+    Ordinary,
+    GateCheck,
+    GateSwitch,
+}
+
+pub(crate) fn authorize_for(
+    config: &crate::round::Config,
+    records: &std::path::Path,
+    channel: &mut dyn crate::fetch::Channel,
+    release: &[u8],
+    purpose: Purpose,
 ) -> Result<(), &'static str> {
     use crate::{records, regular_file};
     let host = regular_file::read(&config.on("/etc/hostname"), 64)
@@ -307,6 +335,12 @@ pub(crate) fn authorize(
         records::unix_ms() / 1000,
         prior,
     )?;
+    if purpose != Purpose::Ordinary {
+        admission.gate()?;
+        if purpose == Purpose::GateCheck {
+            return Ok(());
+        }
+    }
     if prior != Some(&admission.receipt) {
         let saved = Saved {
             id,
@@ -447,6 +481,12 @@ mod tests {
                 .unwrap()
                 .allowed
         );
+        assert!(
+            check(&github, &sign(&grant), host, 100, None)
+                .unwrap()
+                .gate()
+                .is_err()
+        );
         grant.audience = Audience::Gate;
         grant
             .gate_ids
@@ -455,6 +495,19 @@ mod tests {
             check(&github, &sign(&grant), host, 100, None)
                 .unwrap()
                 .allowed
+        );
+        assert!(
+            check(&github, &sign(&grant), host, 100, None)
+                .unwrap()
+                .gate()
+                .is_ok()
+        );
+        grant.share_bps = 0;
+        assert!(
+            check(&github, &sign(&grant), host, 100, None)
+                .unwrap()
+                .gate()
+                .is_err()
         );
         assert!(check(&github, &sign(&grant), "lamp-abcd", 100, None).is_err());
     }

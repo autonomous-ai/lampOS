@@ -1107,6 +1107,17 @@ each under the quiet rule. A round
    and the next round looks again. Looked at before the fetch and again after
    the quiet wait, before anything is written.
 
+   **Choosing the setup walk.** With `pai.target` installed, the updater
+   reads `pai-voice.service` directly even if the old name remains an alias.
+   Before the switch it reads `lamp-voice.service`, `LAMP_ONBOARDING` and
+   `LAMP_ONBOARDING_FILE`, defaulting to
+   `/var/lib/lampOS/voice/onboarding/progress.json`. It ignores progress
+   from the other layout. When onboarding is on and setup is done, missing
+   progress defers agent installs but permits an owed first update. Once
+   any step is recorded, that exception ends. An incomplete walk then
+   holds the round before fetch or during the quiet wait, subject to the
+   normal limit. A complete walk permits agent scheduling again.
+
    **The setup walk under way (#3689, `walk.rs`):** a build with changes
    is not fetched while the person is being walked through onboarding.
    Under way means setup is done (`/var/lib/pai-setup/done`) and the
@@ -1525,6 +1536,9 @@ and `product_skills::tests`, `publish::tests`.
 lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH] [--lamp NAME]
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
+lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate-back --release-sha256 HEX
+lamp-update migration-health
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
@@ -4247,6 +4261,17 @@ before switching the units. The previous SDK remains available for rollback.
 The job checks that the parent directories are trusted and verifies the
 installed files before continuing.
 
+Before stopping services, the job rejects an occupied `sdk-python.new` or
+`sdk-python.old` and any unexpected SDK contents. The receipt records
+whether the SDK and its parent already existed. An exact match stays in
+place. Otherwise the job writes the embedded files under `sdk-python.new`
+and publishes the directory without replacing an existing name. Undo
+checks the files against the embedded SDK, removes only the job’s files
+and short writes, and removes newly created directories only when empty.
+The same rule applies to `/usr/local/lib/pai/ns-bin` when installing the
+Harness hook. Undo checks that directory before the shared SDK parent and
+preserves existing directories and unrelated files.
+
 After the switch, a round with a confirmed writer can request an SDK refresh.
 The round checks the installed target, migration receipt and fence, then
 checks the loaded `pai-sdk-refresh.service` for local overrides. Its
@@ -4500,12 +4525,26 @@ The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
 level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
-On after setup. The updater preserves explicit choices. Earlier versions
-represented Off by deleting the file, so those lamps also default to On
-when upgraded. Failed kit recovery retains its debt and attempts closure, but does not
+On after a fresh setup. The migration from 21233 or 21434 treats a missing
+legacy developer flag as Off, because both releases deleted the file when
+the owner disabled access. This also covers a lamp that never enabled it.
+The migration receipt records ownership of the new explicit Off flag.
+The job checks the installed choice before activation and during Health.
+On return it removes only the matching flag. A changed choice stops undo.
+An existing legacy On flag returns with its original inode. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
+
+Before an optional return, the updater checks the presence and exact bytes
+of both the developer access and Local Agent flags under its lock. A change
+or a pending developer transition leaves the kept receipt, current product
+and owner settings in place. Recovery of an already active return still
+allows partially withdrawn files. Setup waits up to eight seconds for
+the same lock to enable Local Agent, even for an existing account. It
+rechecks developer access, prepares the account and writes the drop-in
+before releasing the lock. Control restarts separately after the reply.
+Turning Local Agent off takes the lock before checking whether its file exists, even when there is nothing to remove.
 
 ## Robot part conditions (#10751)
 
@@ -4531,7 +4570,7 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
-The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration moves the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 After startup a restore can lose later writes or revive deleted records.
 The offline restore refuses to replace changed stores. It reports which
@@ -4582,7 +4621,12 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
-Before writing the new receipt, the updater checks free bytes and free inodes for two copies of each file and directory, including empty directories. It reserves four additional inodes for staging and receipt replacement. The copy includes Keeper actions and lock directories, the factory self-test record and speaker calibration. Writers must be stopped because copying lock files does not transfer kernel locks. An unclassified `/var/lib/lampOS/settings` still blocks migration.
+New jobs use version 2 of the private journal. The updater checks for two
+4 MiB receipt writes, four free inodes and the requested reserve. Moving
+stores on one mount preserves their inodes. Keeper actions and locks,
+the factory self-test and speaker calibration are included. Unclassified
+settings still block preparation. Version 1 recovery alone handles old
+copies and their cleanup during reset.
 
 Before switching services that require the new accounts, the updater locks
 `/etc/.pwd.lock` and checks the local name sources. It records a keyed check
@@ -4620,26 +4664,34 @@ with the private data decision keeps both sets of services stopped.
 
 The migration job places a persistent condition on both names of each supplied
 product unit. It stops triggers before services and requires complete evidence
-of inactivity before copying. An interrupted stop can be cancelled before the
-first copy. Once copying starts, recovery must finish or undo the transaction
+of inactivity before moving stores. An interrupted stop can be cancelled before the
+first move. Once moving starts, recovery must finish or undo the transaction
 before removing the barrier. The updater and its fallback stay outside it.
 
 With writers stopped and the update lock held, the migration library inventories
 private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
 same inventory on recovery, including reminder ownership, private app
-directories and `/etc/lampOS/body/lamp.env`. It copies only setup completion
+directories and `/etc/lampOS/body/lamp.env`. It moves only setup completion
 and first-update markers from the setup state directory. It keeps `lampos-update` at its installed
 path. Unknown stores, unclassified links and unresolved DynamicUser state
-prevent preparation. Reserve space for the full copy and a second copy for
-restore, in addition to the build reserve and two bounded journal writes.
+prevent preparation.
 
-The private `rename-data.json` records the source identities, transaction key,
-keyed digests and per-person comparison. A synchronized staging directory
-keeps incomplete copies away from service paths. Publication never replaces
-a destination. Failure before commit can withdraw only identified copies.
-A retry reads the current originals again. After commit this operation refuses
-to withdraw live data. The systemd writer barrier and post-commit restoration
-are separate requirements.
+Before the first rename, the updater saves the complete Moving plan in
+`rename-data.json` with absences, parent identities, source device and
+inode, keyed seals and person proofs. Each rename refuses replacement
+and syncs both parents. Replay accepts exactly one matching name per
+present root and neither name for an absence. Ambiguity stops recovery. A deleted app must also have neither
+public alias, including dangling links. Check this again on replay.
+The job saves Switch with skill staging owned, commits the data, installs
+skills, saves Switch without ownership, then saves state before release.
+
+Undo stops writers and checks the graph. When needed it records ownership
+again before restoring signed files. A fresh Restoring plan captures live
+writes, added stores and deletions. Replay skips skill restoration after
+that decision. Missing parents are staged and pinned before publication.
+Withdrawing returns the current stores. Legacy reader checks precede
+release. Retirement clears the key and proofs and removes only empty
+parent staging. A version 2 reset leaves live stores to normal setup.
 
 ## Signed product waves
 
@@ -4702,6 +4754,25 @@ the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
 Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.
 The updater still reads `LAMP_HERMES_GATEWAY` from its own settings.
 
+With writers stopped, the switch retargets the installed public link
+`/usr/local/bin/harness` from `/var/lib/lampos-tasks/.local/bin/harness` to
+`/var/lib/pai-tasks/.local/bin/harness`. A missing link stays absent. A
+different target or an unexpected file blocks the switch. The private job
+receipt saves the original launcher (at most 64 KiB). After verifying the
+move, the updater rewrites absolute Tasks paths before starting Tasks.
+Even a version probe can rewrite the launcher. Undo restores its saved bytes
+before sealing the reverse inventory and restores the original link. Other
+Tasks writes survive and a deleted launcher stays absent.
+Factory reset keeps the Harness executable because it is installed software.
+The Tasks home moves as a unit, so the old launcher target and the new one
+refer to the same program. The reset plan wipes the owner's authentication,
+connections, computer ID, CLI data, messages, hook routes and logs under
+`/var/lib/pai-tasks/.harness`.
+
+The job reserves `.pai-migration-launcher` beside the script. Before
+sealing a return it clears only a checked partial or complete write at that
+name. The installer’s own `.harness.lampos-pin` stays untouched.
+
 Install checks the new Controls pins against all four shipped readers
 before writing anything. Ordinary updates select the reader family from
 Controls and keep its pins, drop-ins, bus defaults and calibration paths
@@ -4722,6 +4793,259 @@ The writer selects one set of paths from the signed program and unit names.
 Its undo record keeps that choice. Older records use the original paths.
 Model links and their rollback copies use the store under the same product
 root as the model.
+
+On a gate lamp, run the confirmed updater through
+`/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
+Use the pinned folder and the SHA256 of its reviewed signed envelope. The
+check takes the update lock, uses the installed public key and hostname,
+and requires a completed setup, independent recovery, the exact confirmed
+updater and a live gate grant naming this lamp. A stable grant cannot
+substitute. The command neither switches the product nor saves approval.
+
+The gate operator starts the independent job as root outside
+`lamp-update.service` using the same executable and arguments with
+`migrate` in place of `migration-check`. A check is never an approval.
+The job takes the lock again and checks the signed grant before staging,
+before stopping writers and before committing. It verifies signed program
+bytes in private staging. It records the original settings and service
+inventory, stops both sets of writers, moves the stores under the barrier,
+checks each person's data, installs the settings and switches the service
+graph. The updater must restart with the expected mount permissions.
+
+The first switch requires all 22 model and notice files in the signed
+catalog (244,495,855 bytes). After downloading the programs and before
+stopping services, the job checks free space on the `/opt/pai` volume for
+all programs, companions, models and the configured reserve. It checks
+each file under `/opt/lampOS` against
+its signed size and SHA-256 as it copies. The only source link it accepts
+is Voice's `current`, pointing to a reviewed version on 21233 or 21434.
+It opens that directory directly. Three files go beside the candidate
+Voice executable in its digest directory. The other 19 keep their paths
+under the corresponding part in `/opt/pai`. The files use mode 0644.
+
+Each part and its models share one publication and one inode inventory.
+The job checks the staged files before publication and verifies the
+installed files again before activation. It records model digests with
+installed settings. Missing or changed sources stop staging. Undo checks
+identities before withdrawing the candidate and leaves the old models and
+Voice link in place. This step does not fetch models from the network.
+
+The job checks the size and digest of the signed product skill bundle.
+While writers remain stopped, it compares each file in the moved store
+with its receipt under `/var/lib/lampOS/skills`. A conflicting local edit
+or recorded deletion stops the switch. The job saves undo data, installs
+the signed files and checks every file and its new `/var/lib/pai/skills`
+digest before saving state and releasing writers. Undo runs before sealing the live inventory. It restores only files that still match what the job wrote,
+so later edits and deletions survive. The job records ownership of staging
+files separately so a retry cannot remove another writer's file.
+
+The signed Store public key at `/var/lib/pai/skills/store-key.pub` is a
+separate setting. After the move commits, the job writes a missing key
+at `0644` or rotates a key matching its old receipt. An identical key
+keeps its inode. The new settings receipt records the signed digest.
+Before sealing a return, undo removes a newly installed key or restores
+the previous key only if the file still matches what the job installed.
+
+On the stock Orange Pi image, only `/usr`, `/usr/local`, `/usr/local/bin`
+and `/opt` may pass the parent check with group write permission. The
+updater requires exactly mode `0775`, UID and GID 0, no access or default
+ACL, local account sources (with systemd on a running lamp), and root as
+the only member of group 0. It checks the opened directory against the
+observed inode. The same rule applies to launcher paths, program staging
+and reversal. SDK staging and refresh use the same checks for `/usr` and `/usr/local`.
+Both `/usr/local/lib` and `/usr/local/lib/pai` must reject group and other
+writes. The updater leaves the image permissions unchanged.
+
+The first switch downloads each program and the skill bundle into an
+anonymous file on the updater volume. Linux must support `O_TMPFILE` there.
+The updater verifies the signed size and digest before staging and again
+during installation. A process exit or reboot releases the downloads even
+before the first Programs receipt. Retry leaves unrelated `.gate-*` folders
+alone. Failure to open anonymous storage stops the job before fencing.
+
+Preflight and the switch require active `lampos.target` and
+`lamp-health.service` with `pai.target` inactive. The job checks again
+after staging, before it stops writers. This avoids waking an idle product
+or starting a switch that cannot publish fresh health.
+Admission checks the runtime paths of both profiles without changing them.
+It repeats this check after staging, before stopping the legacy product.
+An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
+even when the optional agent is off. Its contents remain untouched.
+
+For installed Store apps, the move accepts only the installer's
+`<app>/current` and `<app>/.current.new` links to an existing sibling
+version directory. The version must have three numeric components.
+Absolute paths, nested links and links to another app stop the move.
+
+Before moving stores the job parks the verified `lampos.conf` outside
+the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
+so a reboot at Switch cannot change the sealed inventory. It withdraws
+`pai.conf` before moving stores
+back. The old state receipt precedes Reversed, but the original rules
+return only after Reversed is durable, while writers are still fenced. This keeps
+a reboot during either move from recreating empty directories for Voice,
+consent, development skills or light on the side just vacated.
+
+Before releasing the writer fence, the job applies only the reviewed
+runtime directory rules under `/run`. It sets `/run/lampos-bus` to
+`root:pai` mode 2770, links `/run/pai-bus` to it and points the legacy
+agent socket name at `/run/pai-agent/agent.sock`. It leaves sealed stores
+and user settings untouched. On reversal, including isolated recovery,
+the job restores the legacy runtime directories after restoring accounts
+and removes the two matching links before restarting legacy services.
+A failed runtime check keeps the fence in place.
+
+A reboot can leave the new product first to declare a shared bus topic.
+For unchanged topic paths on either product bus root, the declaration file
+uses the legacy spelling of mapped message types. This allows the stock
+publisher to restart in the same boot on return. For example, the file for
+`speaker/state` says `lamp_msgs/SpeakerState`. The new reader still reports
+`pai_msgs/SpeakerState`. Message headers and payloads are unchanged.
+
+During reversal, once writers and triggers are stopped, the job clears
+systemd failures for installed candidate units by their exact names before
+removing their files. It verifies each reset unit is inactive with no main
+process. Legacy failures remain untouched.
+
+The job preserves enablement links and starts the enabled product units,
+their transitive `Wants=` dependencies and independently running units in
+both directions. Failed or restarting units still get a start request with
+`--no-block`. A disabled, idle gateway stays off. The original systemd
+conditions and the owner's bridge setting still apply.
+
+Installed images keep the journal timer, shutdown helper and fault hook
+on their original names. Their journal stays at `/var/lib/lamp-journal`
+through the switch and undo. The image helper continues the 72-hour expiry
+there. Voice forget and factory reset write the boot marker there even
+before the first log exists. A second journal root blocks admission.
+Fresh images use `/var/lib/pai-journal`. Bridge cannot access either path.
+
+Systemd also loads the original Voice fault logger through the legacy
+alias. The live check accepts it only for `pai-voice.service` at
+`/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` with the
+exact bytes shipped on 21233 and 21434. A changed file or symlink fails
+verification. The switch leaves this image file in place.
+
+Just before fencing, the job saves the names of live units, proven clean
+completions and healthy parts from the real legacy `lamp/health` report.
+It reads that physical topic directly before the bus rename. The new
+`robot/health` report must be fresh and published after the fence. Each
+previously healthy diagnostic and product unit must pass again within two
+minutes, including the generated skill-start directory and any previously
+live gateway's readiness probe. A regression triggers undo. Pre-existing
+missing, warning or failed parts and unrelated host services do not block
+the switch. A missing or invalid report cannot establish a baseline or
+prove recovery. The age of a selftest is the time since the last run. An OK
+selftest stays valid in a fresh report even after five seconds.
+
+The updater and the new Health publisher both use the system monotonic
+clock for the switch boundary and the `robot/health` header. The first and
+subsequent reports must be newer than that boundary, unexpired and no
+later than the time of the check.
+
+The fixed updater keeps `lampos-parts.slice` and its parent `lampos.slice`
+active. Each health sample checks the old cgroup v2 subtree. Only the updater
+PID verified during the mount check may remain, in its own service group.
+An active but empty voice slice is harmless. Other processes, unreadable
+membership or a live legacy product service or trigger block acceptance.
+
+Before stopping the product, the job allocates 48 MiB and 256 spare inodes
+under the private updater records directory on the same volume as the
+systemd units and stores. Two separate 8 KiB files support guard
+restarts on a full volume. Each failed allocation can release one file.
+The first PID publication may consume the first inode, so the next
+daemon needs the second to replace it atomically. Neither attempt
+uses the 256 recovery inodes. The reserve survives process interruption.
+The job renames the active receipt and syncs the records directory before
+freeing the reserve on success. After a cut in cleanup, the daemon retries
+cleanup on startup under the updater lock only if a terminal receipt exists
+and there is no active job. Cleanup cannot reverse a kept decision.
+If undo fails with fewer than 256 free inodes or 48 MiB available and the
+reserve still exists, the job frees it and retries verified reversal once.
+This lets a failed journal write finish before the fence opens. An existing
+or required isolation decision skips that retry and frees the reserve before
+writing isolation decisions, service conditions and the held receipt.
+
+A requested reversal checks journal capacity before stopping the
+serving product and again under the writer fence. If reversal fails after
+commit, the job pins the isolation decision, restores the reviewed legacy
+graph and accounts, and checks each store against its receipt and both paths. Unverified stores stay on disk. Persistent systemd conditions
+hold their programs and service mount restrictions hide both paths from
+other readers. Memory and eyes share a person proof. With eyes held, voice
+runs in private-room mode without the owner voice print. Voice sessions
+use temporary storage if their store is held. Unverified required inputs
+such as the voice provider configuration or body calibration block startup.
+
+Only after isolation is durable can the global barrier open. Recovery
+checks the legacy target is active, the candidate is inactive and held
+programs are stopped. In this exceptional path, the job also starts legacy
+voice, expression and body even if previously idle. Before recording a hold,
+it requires running processes and two fresh `light/state` reports from the
+same ring publisher with increasing sequence and timestamp. It checks every
+250 ms for up to 20 seconds. An off light is valid. The check sends no
+command to the ring. An incomplete cleanup can also leave the verified
+legacy product running. Both outcomes are failures. The private
+`/var/lib/lampos-update/migration-held.json` blocks further migration and
+ordinary maintenance without scheduling another reversal. The command
+`lamp-update migration-health` exits 1 and prints a JSON report with
+`status` set to `held`, `held_units`, `automatic_retry` set to false and a
+nonprivate `failure` description. Never publish the full job receipt.
+If safe startup cannot be confirmed, the active receipt remains for recovery.
+
+Before the first private move, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). It also records absent systemd drop-in and activation directories for both generations. After withdrawing the temporary conditions and activation links, recovery checks the same unit list and removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
+
+An active `migration-active.json` blocks ordinary maintenance. On failure
+the job attempts to restore the original product. The updater checks for abandonment every two seconds during the
+wait between rounds. A held lock consumes no attempt. It can request
+independent offline recovery up to three times per service lifetime,
+at least 30 seconds apart. To reverse a kept gate switch, use the same executable with
+`migrate-back --release-sha256 HEX`. Before withdrawal, even on retry, the job checks that the updater service’s current process holds a live lock outside ordinary maintenance. If the job dies before restarting the daemon, the daemon detects the active receipt between rounds and replaces itself to enter recovery. It verifies the recorded signed
+envelope offline. Never remove the receipt to retry.
+
+After commit, both health failure and an authorized reversal stop both
+generations before reading the current stores. For a v2 journal the job
+records a fresh inventory under the writer fence, including new stores
+and empty directories. It moves each live root back to its old name
+without replacement and checks the returned data and per-person proofs.
+Deleted stores and their public aliases stay absent. Replay requires the
+recorded inode on exactly one side and a matching seal.
+
+After replay, normal reversal waits up to two minutes for the legacy
+target alone, previously live units and wanted completions, and all
+previously healthy diagnostics. A completed job may skip a consumed
+condition. A failed or queued job and a held Body cannot prove readiness.
+The old Health publisher measures time from process start. The updater
+therefore waits for a different publisher or a higher sequence after
+replay. Without confirmation it keeps recovery visible instead of
+writing a reversed receipt.
+
+Only a v1 journal uses staged copies for changed data. Recovery parks the
+retained roots, publishes the copies under the old names and checks both
+inventories. Interrupted copies restart from the pinned source.
+A store first created after the switch may need an old parent directory.
+The journal pins each missing parent before publishing it, parent first,
+with mode 0755 (0700 for `/var/lib/lampos-setup`). Retry checks its identity
+and mode. Existing parents retain their permissions.
+An unreadable database,
+insufficient space or a changed source during replay keeps the affected stores fenced.
+The job never substitutes an unverified backup. The offline comparison
+drill still requires an exact match to the original receipt.
+
+While the old product target is installed, the new updater can confirm
+itself and take a later signed updater. For older switch records without a
+sequence, the signed release must match the running updater and current
+link. A newer signed release with identical updater bytes advances the
+sequence without restarting the updater. It keeps its confirmed sequence in
+`self-confirmed-sequence` beside its own switch record. It leaves the
+product receipt, units, launchers and agent install records alone. The
+service skips startup and background maintenance, including Harness.
+Product one-shots wait too. The recovery timer stays available. Only the
+separate migration job can make the first product switch.
+
+A standalone developer image can use a managed updater while pinning
+`lamp-voice` under `/opt/lampOS/releases/<hash>/`. That layout has neither
+product target, old target links nor the old slice. A missing target on a
+product with linked voice does not exempt it from the migration guard.
 
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.
@@ -4903,3 +5227,27 @@ waiting for its first trigger are both healthy. The latter requires the
 expected configuration bytes, a loaded and waiting timer, no restarts,
 and zero condition evaluation and start timestamps. A failed condition
 after an actual evaluation still blocks the comparison.
+
+### Checks for moving stores (#10966)
+
+Under the writer lock, the move plan records absolute links confined to the
+old Hermes folder. Before moving it, replace those links with relative links.
+On return, restore the original spelling only for surviving, unchanged links
+after moving the folder back. A retry checks any staged link before using it.
+Compare the returned tree and people against the live inventory taken under
+the lock. Before releasing old readers, check the memory and gallery formats
+and read the schedule and task snapshots directly from the stored bytes.
+The guard checks required state fields, identifiers, counters, task audit
+metadata and schema versions. It rejects duplicate known state fields and
+allows unfamiliar rows and retry receipts. The services retain responsibility
+for individual row semantics. The guard never starts them or repairs a store.
+
+From the checkout, run `python3 os/tools/return-readers/check.py` with the
+21233 and 21434 commits available locally and Cargo dependencies cached.
+The test runs the same valid and malformed snapshots used by the guard tests
+through each release's reader in a temporary worktree. It then seeds two
+synthetic people, moves the stores, forgets one person and adds a memory
+for the other. The current programs also create a reminder and prepare a
+task without launching it. After moving back, the test checks file hashes
+and opens each store twice with the released code. It uses local directory
+renames. The native guest test covers the updater journal and service starts.

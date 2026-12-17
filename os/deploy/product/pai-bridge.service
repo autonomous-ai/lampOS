@@ -72,7 +72,7 @@ InaccessiblePaths=-/var/lib/pai-memory -/var/lib/pai-npu -/var/lib/pai-output-ca
 InaccessiblePaths=-/var/lib/pai-policy -/var/lib/pai-schedule -/var/lib/pai-seen -/var/lib/pai-services
 InaccessiblePaths=-/var/lib/pai-setup -/var/lib/pai-skills-state -/var/lib/pai-tasks -/var/lib/lampos-update
 InaccessiblePaths=-/var/lib/pai-selftest -/var/lib/pai-apps-state -/var/lib/pai-apps-staging -/var/lib/private
-InaccessiblePaths=-/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light
+InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/pai-openclaw -/var/lib/pai-hermes -/var/lib/pai-hermes-gateway -/var/lib/pai-agents
 # Private runtime folders: pai-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',

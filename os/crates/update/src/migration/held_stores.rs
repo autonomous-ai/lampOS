@@ -1,0 +1,219 @@
+//! Exceptional recovery while both writer generations are fenced. This
+//! decision never authorizes ordinary withdrawal, erasure or publication.
+use super::*;
+use crate::{
+    migration::accounts::files::Locked,
+    private_stores::{candidates, present, valid_pair},
+};
+use std::collections::BTreeSet;
+
+const BAD: &str = "cannot verify held migration";
+
+// A damaged store must not prevent checking unrelated roots. Validate the
+// pinned receipt structurally, then require evidence per root below. Do not
+// use this weaker read in ordinary transaction recovery.
+fn pinned(root: &Path, sequence: u64) -> Result<Journal, String> {
+    let bytes = regular_file::read(&journal_path(root), MAX_RECORD).map_err(|_| BAD)?;
+    let j: Journal = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
+    if j.version == 2
+        && j.format_ok()
+        && j.sequence == sequence
+        && j.graph.is_some()
+        && matches!(
+            j.phase,
+            Phase::Committed | Phase::Restoring | Phase::Withdrawing
+        )
+    {
+        return Ok(j);
+    }
+    if !j.format_ok()
+        || j.version != 1
+        || j.sequence != sequence
+        || j.graph.is_none()
+        || j.phase.returning() != j.prior.is_some()
+        || if j.phase.returning() {
+            !j.valid_return()
+        } else {
+            !matches!(
+                j.phase,
+                Phase::Committed | Phase::Restoring | Phase::Withdrawing
+            ) || !j
+                .items
+                .iter()
+                .all(|i| valid_pair(&i.old, &i.new) && i.staged.is_some())
+                || !j.items.windows(2).all(|w| w[0].old < w[1].old)
+        }
+    {
+        return Err(BAD.into());
+    }
+    Ok(j)
+}
+
+pub(in crate::migration) fn held_graph(root: &Path, sequence: u64) -> Result<String, String> {
+    pinned(root, sequence)?.graph.ok_or_else(|| BAD.into())
+}
+
+// The guarded held-job path can resume after a cut between account files.
+// Locked checks the entire projected snapshot, including already old files.
+pub(in crate::migration) fn restore_held_accounts(
+    root: &Path,
+    sequence: u64,
+    needs_accounts: bool,
+) -> Result<(), String> {
+    let j = pinned(root, sequence)?;
+    if needs_accounts != j.accounts.is_some() {
+        return Err(BAD.into());
+    }
+    if let Some(expected) = j.accounts {
+        let locked = Locked::load(root, &j.secret, false)?;
+        if locked.seal != expected {
+            return Err(BAD.into());
+        }
+        locked.apply(false, || Ok(()))?;
+    }
+    Ok(())
+}
+
+fn task_proof(path: &Path) -> Result<(), String> {
+    let file = path.join("store/tasks.sqlite3");
+    if !present(&file)? {
+        return Ok(());
+    }
+    let db = people::database(&file).map_err(|_| BAD)?;
+    let mut stmt = db.prepare("SELECT singleton, CASE WHEN typeof(snapshot) = 'blob' AND length(snapshot) BETWEEN 1 AND 8388608 THEN snapshot END FROM state LIMIT 2").map_err(|_| BAD)?;
+    let mut rows = stmt.query([]).map_err(|_| BAD)?;
+    if let Some(row) = rows.next().map_err(|_| BAD)? {
+        if row.get::<_, i64>(0).map_err(|_| BAD)? != 1 {
+            return Err(BAD.into());
+        }
+        let bytes = row
+            .get_ref(1)
+            .map_err(|_| BAD)?
+            .as_blob()
+            .map_err(|_| BAD)?;
+        serde_json::from_slice::<serde_json::Value>(bytes).map_err(|_| BAD)?;
+        if rows.next().map_err(|_| BAD)?.is_some() {
+            return Err(BAD.into());
+        }
+    }
+    Ok(())
+}
+
+fn verified(root: &Path, j: &Journal, old: &str, new: &str) -> Result<bool, String> {
+    let left = root.join(old);
+    let right = root.join(new);
+    let Some(item) = j.items.iter().find(|item| item.old == old) else {
+        return Ok(!present(&left)? && !present(&right)?);
+    };
+    if !present(&left)? || !present(&right)? || id(&right)? != item.staged {
+        return Ok(false);
+    }
+    // During CopyBack and Replacing an unchanged original can still be in
+    // its original slot. A replacement must carry the new pinned identity.
+    let original = id(&left)?.ok_or(BAD)?;
+    let prior = j
+        .prior
+        .as_ref()
+        .and_then(|items| items.iter().find(|i| i.old == old));
+    if original != item.original
+        && !prior.is_some_and(|i| i.original == original && i.seal == item.seal)
+    {
+        return Ok(false);
+    }
+    let store = copy::store(old);
+    for path in [&left, &right] {
+        if store.receipt(path, &j.secret)? != item.seal {
+            return Ok(false);
+        }
+        if old == "var/lib/lampos-tasks" {
+            task_proof(path)?;
+        }
+    }
+    Ok(true)
+}
+
+pub(in crate::migration) fn held_stores(root: &Path, sequence: u64) -> Result<Vec<String>, String> {
+    let j = pinned(root, sequence)?;
+    if j.version == 2 {
+        return moves::isolate(root, &j);
+    }
+    let mut pairs: BTreeSet<_> = candidates(root, false)?.into_iter().collect();
+    pairs.extend(candidates(root, true)?);
+    // Include vanished dynamic application stores as well.
+    pairs.extend(
+        j.items
+            .iter()
+            .chain(j.prior.iter().flatten())
+            .map(|i| (i.old.clone(), i.new.clone())),
+    );
+    let mut held = BTreeSet::new();
+    for (old, new) in pairs {
+        if !matches!(verified(root, &j, &old, &new), Ok(true)) {
+            held.insert(old);
+        }
+    }
+    // Memory and face links form one scoped proof. Do not traverse a tree
+    // with failed identity or confinement checks to try to read that proof.
+    let people = ["var/lib/lampos-memory", "var/lib/lampos-eyes"];
+    if people.iter().any(|p| held.contains(*p))
+        || ![true, false]
+            .into_iter()
+            .all(|old| people_at(root, old, &j.secret).is_ok_and(|proof| proof == j.people))
+    {
+        held.extend(people.map(String::from));
+    }
+    Ok(held.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn committed() -> (tempfile::TempDir, PathBuf) {
+        let (dir, root) = super::super::tests::image();
+        prepare_copy(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        (dir, root)
+    }
+
+    #[test]
+    fn a_forget_or_unreadable_store_never_reopens_the_prior_copy() {
+        let (_dir, root) = committed();
+        assert!(held_stores(&root, 17).unwrap().is_empty());
+        let kept = root.join("var/lib/lampos-memory/everyone/kept.jsonl");
+        let original = fs::read(&kept).unwrap();
+        fs::remove_file(root.join("var/lib/pai-memory/everyone/kept.jsonl")).unwrap();
+        fs::create_dir(root.join("var/lib/pai-tasks")).unwrap();
+        let db = root.join("var/lib/pai-memory/memory-days.sqlite3");
+        fs::write(&db, b"bad").unwrap();
+        assert_eq!(
+            held_stores(&root, 17).unwrap(),
+            [
+                "var/lib/lampos-eyes",
+                "var/lib/lampos-memory",
+                "var/lib/lampos-tasks"
+            ]
+        );
+        assert_eq!(fs::read(kept).unwrap(), original);
+        assert_eq!(fs::read(db).unwrap(), b"bad");
+        assert!(restore_held_accounts(&root, 17, true).is_err());
+        restore_held_accounts(&root, 17, false).unwrap();
+        assert!(held_graph(&root, 18).is_err());
+        assert!(check_direction(&root, 17, false).is_err());
+    }
+
+    #[test]
+    fn a_changed_pinned_source_is_held_without_moving_either_side() {
+        let (_dir, root) = committed();
+        let new = root.join("var/lib/pai/voice/mute/record.json");
+        fs::write(&new, b"changed").unwrap();
+        reverse::run(&root, 17, false, |_| Err("cut".into())).unwrap_err();
+        fs::write(&new, b"again").unwrap();
+        assert_eq!(held_stores(&root, 17).unwrap(), ["var/lib/lampOS/voice"]);
+        assert_eq!(fs::read(new).unwrap(), b"again");
+        assert_eq!(
+            fs::read(root.join("var/lib/lampOS/voice/mute/record.json")).unwrap(),
+            b"choice"
+        );
+    }
+}

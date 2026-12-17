@@ -83,6 +83,16 @@ pub fn verify_release(build: &manifest::Manifest, running: &[u8]) -> Result<(), 
     {
         return Err(BAD.into());
     }
+    let models = install::models()?;
+    if models.len() != build.models.len()
+        || !models.iter().all(|m| {
+            build.models.iter().any(|signed| {
+                signed.path == m.path && signed.bytes == m.bytes && signed.sha256 == m.sha256
+            })
+        })
+    {
+        return Err("model inventory differs from signed updater".into());
+    }
     let mut inventory = carried()?;
     for unit in build
         .units
@@ -189,7 +199,12 @@ mod tests {
                 size: text.len() as u64,
             });
         }
+        assert!(verify_release(&build, binary).is_err());
+        build.models = install::models().unwrap();
         verify_release(&build, binary).unwrap();
+        let mut edited = build.clone();
+        edited.models[0].bytes += 1;
+        assert!(verify_release(&edited, binary).is_err());
         assert!(verify_release(&build, b"other updater").is_err());
         let mut wrong = build.clone();
         wrong.units[0].size += 1;
