@@ -283,7 +283,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the kit's own)")
+    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the PhysicalAI SDK's own)")
     mcp = command("mcp", _mcp, "your robot as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
     _robot_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
@@ -1118,7 +1118,7 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
 _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title>
 <body style="font: 16px/1.5 system-ui; max-width: 34em; margin: 3em auto; padding: 0 1em">
 <h1>The simulated robot</h1>
-<p>It is running. This install has no Mirror, the 3D view: install the kit's wheel from GitHub, or run <code>pai sim --mirror DIR</code>.</p>
+<p>It is running. This install has no Mirror, the 3D view: install the PhysicalAI SDK's wheel from GitHub, or run <code>pai sim --mirror DIR</code>.</p>
 <p>Watch a topic in your terminal: <code>pai echo room/presence</code>. List them all: <code>pai ls</code>.</p>
 """
 
@@ -1274,7 +1274,7 @@ def _change_room(args: argparse.Namespace) -> int:
     with client.connect(address) as here:
         if here.server_info.get("name") != client.SIMULATED_BRIDGE or service not in here.services():
             raise _Usage(
-                "this bridge does not support the requested simulator control; restart pai sim with the updated kit"
+                "this bridge does not support the requested simulator control; restart pai sim with the updated PhysicalAI SDK"
             )
         try:
             result = here.call(service, request)

@@ -192,7 +192,7 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
-10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs kit rc5, not published yet): speak when the air turns stuffy.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs PhysicalAI SDK rc5, not published yet): speak when the air turns stuffy.
 
 ### Part 4: Build full programs
 
@@ -222,4 +222,4 @@ Run it on the robot, no laptop needed.
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript kit](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript SDK](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)

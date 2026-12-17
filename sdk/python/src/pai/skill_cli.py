@@ -43,13 +43,13 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     check = verb("check", _check, "check a skill folder on the robot as a push would; nothing goes on the robot")
     check.add_argument("folder", help=folder)
     check.add_argument("--timeout", type=_seconds, default=60.0, help=within)
-    push = verb("push", _push, "put a skill folder on the robot, where it runs on its own, and stays when the kit goes off")
+    push = verb("push", _push, "put a skill folder on the robot, where it runs on its own, and stays when the PhysicalAI SDK is turned off")
     push.add_argument("folder", help=folder)
     push.add_argument("--timeout", type=_seconds, default=60.0, help=within)
     from .cli import _robot_argument
 
-    _robot_argument(verb("ls", _ls, "the skills pushed from the kit on this robot, and whether each is on"))
-    rm = verb("rm", _rm, "take a skill pushed from the kit off the robot")
+    _robot_argument(verb("ls", _ls, "the skills pushed with the PhysicalAI SDK on this robot, and whether each is on"))
+    rm = verb("rm", _rm, "take a skill pushed with the PhysicalAI SDK off the robot")
     rm.add_argument("name", help="the skill's name, as pai skill ls shows it")
 
 
