@@ -204,9 +204,14 @@ impl Plan {
         let mut bytes = 0u64;
         let mut trees = BTreeMap::new();
         for (old, new) in candidates(root, renamed)? {
-            let path = root.join(if renamed { &new } else { &old });
+            let name = if renamed { &new } else { &old };
+            let path = root.join(name);
             if present(&path)? {
-                let (size, tag) = copy::store(&old).seal(&path, &key)?;
+                // The fixed store name is safe to report. Inner paths and
+                // link targets never leave copy::seal.
+                let (size, tag) = copy::store(&old)
+                    .seal(&path, &key)
+                    .map_err(|why| format!("{why} in /{name}"))?;
                 bytes = bytes.checked_add(size).ok_or(BAD)?;
                 trees.insert(old, (new, tag.as_ref().to_vec()));
             }

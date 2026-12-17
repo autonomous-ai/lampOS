@@ -286,7 +286,64 @@ pub(in crate::migration) fn stock() -> (tempfile::TempDir, State, Manifest) {
         fs::write(etc.join(name), bytes).unwrap();
         fs::set_permissions(etc.join(name), fs::Permissions::from_mode(0o600)).unwrap();
     }
+    image_dropins(&root);
     (tmp, state, build)
+}
+
+/// Every systemd drop-in the image lays down on a 21233 lamp, with bytes
+/// the image catalog lists for that path. A check that refuses one of them
+/// refuses every old lamp.
+fn image_dropins(root: &Path) {
+    let units = "etc/systemd/system";
+    let mut files = vec![(
+        format!("{units}/lamp-voice.service.d/lamp-fault-keep.conf"),
+        fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap(),
+    )];
+    // The product install's own drop-ins on the same disks: an exit note on
+    // every exit-noted unit's old alias and the Store setting.
+    // 21233's own bytes, which name the old paths, not today's EXIT_NOTE.
+    let note = fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap();
+    for unit in install::EXIT_NOTE_UNITS {
+        let name = format!(
+            "{units}/{}.d/exit-note.conf",
+            unit.replacen("pai-", "lamp-", 1)
+        );
+        fs::create_dir_all(root.join(&name).parent().unwrap()).unwrap();
+        records::write_whole(&root.join(&name), &note, 0o644).unwrap();
+    }
+    let store = fs::read("tests/fixtures/21233/store.conf.fixture").unwrap();
+    assert_eq!(
+        crate::manifest::sha256_hex(&store),
+        "4fb0b8e2d396c1498a411fe2e3056e520b96ac44f33046ea4ae0253d86595cca"
+    );
+    let name = format!("{units}/lamp-skills-manage@.service.d/store.conf");
+    fs::create_dir_all(root.join(&name).parent().unwrap()).unwrap();
+    records::write_whole(&root.join(&name), &store, 0o644).unwrap();
+    if let Some(lamp) = crate::repo_file::path("robots/lamp") {
+        for name in [
+            "logrotate.service.d/zz-lamp-ramlog.conf",
+            "orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+        ] {
+            let name = format!("{units}/{name}");
+            files.push((
+                name.clone(),
+                fs::read(lamp.join("rootfs").join(&name)).unwrap(),
+            ));
+        }
+    }
+    let shipped = crate::image::shipped_from(crate::image::SHIPPED).unwrap();
+    for (name, bytes) in files {
+        let sha = crate::manifest::sha256_hex(&bytes);
+        assert!(
+            shipped.values().any(|paths| paths
+                .get(&format!("/{name}"))
+                .is_some_and(|s| s.contains(&sha))),
+            "{name} is not an image file"
+        );
+        let file = root.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        records::write_whole(&file, &bytes, 0o644).unwrap();
+    }
 }
 
 /// Exercise the product graph and settings together without the guest helper's
@@ -455,8 +512,9 @@ fn image_round_trip(on: bool, older: bool) {
     assert_eq!(baseline.independent().contains("lamp-region.path"), !older);
     let mut parents = Parents::capture(&root).unwrap();
     let graph = baseline.graph(&root, build.sequence).unwrap();
+    // The image's Voice fault hook already made this folder.
     let kept = etc.join("systemd/system/lamp-voice.service.d");
-    fs::create_dir(&kept).unwrap();
+    assert!(kept.join("lamp-fault-keep.conf").is_file());
     fs::set_permissions(&kept, fs::Permissions::from_mode(0o700)).unwrap();
     let before = || {
         graph
