@@ -136,9 +136,13 @@ pub fn told_with_clock(file: &[u8], now: i64) -> Option<String> {
 /// ([`said`]), to answer from. On lamp-4ace on 2026-10-19 the second
 /// route, told [`told_with_clock`]'s "call the_time first", spent a round
 /// on "what time is it?" whose first event came 2100 ms later.
+/// How long until their own timer or reminder is not in the clock: it
+/// is list_reminders' (#10681: "how long until the timer goes off?",
+/// told to answer "how long until" from the clock, made no call on 9 of
+/// 10 runs of kit-10682 1e7e60846cc8 on build 21434, ~/lamp-rows/skill-builder/kit-10682).
 pub fn told_asked(file: &[u8], now: i64) -> Option<String> {
     Some(format!(
-        "\n\nThe time\n{} Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "\n\nThe time\n{} Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due.",
         said(file, now)?
     ))
 }
@@ -1234,7 +1238,7 @@ mod tests {
         let saigon = zone(b'2', &[], &[25_200], "<+07>-7");
         assert_eq!(
             told_asked(&saigon, NOW).unwrap(),
-            "\n\nThe time\nIt is 11:14 in the morning, Tuesday 13 October 2026. Said aloud: eleven fourteen in the morning. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it."
+            "\n\nThe time\nIt is 11:14 in the morning, Tuesday 13 October 2026. Said aloud: eleven fourteen in the morning. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it; for their own timers or reminders, call list_reminders first and count from when it says each is due."
         );
         assert!(
             told_asked(&saigon, NOW + 33 * 60)
