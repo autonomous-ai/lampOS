@@ -140,7 +140,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// whose run hands work to a brain would be woken by its own hand-over.
 /// `humans/seems` is the seventh (#1671): how the near face seems is read
 /// on the lamp for Mood, and a skill can send what it reads off the lamp.
-pub const NEVER_READ: [&str; 7] = [
+/// `humans/doing_now` is the eighth (#10529), for the same reason: what the
+/// person at the desk is doing, as the lamp's own eyes read it, stays on the
+/// lamp.
+pub const NEVER_READ: [&str; 8] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -148,6 +151,7 @@ pub const NEVER_READ: [&str; 7] = [
     "brain/events",
     "tasks/engines",
     "humans/seems",
+    "humans/doing_now",
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

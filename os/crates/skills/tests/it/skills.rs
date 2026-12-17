@@ -855,6 +855,14 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"humans/seems\"]",
             "[permissions] topics: humans/seems is never a skill's to read",
         ),
+        // What the person at the desk is doing, as the lamp's eyes read it,
+        // stays on the lamp (#10529): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"humans/doing_now\"]",
+            "[permissions] topics: humans/doing_now is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",

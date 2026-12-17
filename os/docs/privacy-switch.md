@@ -646,6 +646,24 @@ The owner can change this choice
 in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
 the app"). Existing revocation and reset paths still apply.
 
+**The eyes' activity read stays off without seen activity's yes
+(#10529).** pai-eyes' activity read (`PAI_EYES_NPU`'s `,activity` in the
+product's unit; `humans/doing_now`, eyes.md, "The activity read") offers
+the look's picture to pai-npu only while a face is in view and seen
+activity's yes holds: when a read is due (at most every 5.25 s),
+`doing_now::due` reads `/var/lib/pai/consent/seen-activity.json` by the
+rule below (`consent::allowed` with `consent::SEEN_ACTIVITY` and the
+default), and with no yes no picture goes and the embeddings kept are
+dropped at once. The journal says once each time the yes comes or goes.
+Nothing of a read is kept but the last 4 embeddings, in memory, dropped
+after 30 s with no face or when the camera closes; no picture outlives its
+read. The yes is read at each due look even while the op's breaker is open
+(no picture copied then), so a yes gone drops them within 5.25 s. `humans/doing_now`
+is never sent to a client of the developer kit's bridge
+(`pai_msgs::STAYS_ON_THE_LAMP`) and no skill reads it (`NEVER_READ`); a
+program deployed through the bridge can still read it on the lamp, as it can
+`humans/seems`.
+
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
 one rule, `pai_msgs::consent::allowed`: exactly `"yes"` is on, exactly

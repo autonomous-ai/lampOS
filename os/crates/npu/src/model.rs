@@ -46,13 +46,20 @@ pub const MOST_MODEL_BYTES: u64 = 20 * 1024 * 1024;
 /// The largest Light-ASD visual encoder kept (#9157): its Conv3d `.nb` is
 /// 24.6 MB, as ACUITY unrolls it over the 25 frames.
 pub const MOST_ASD_VISUAL_MODEL_BYTES: u64 = 32 * 1024 * 1024;
+/// The largest activity model kept (#10529): Perception Encoder Core S16's
+/// image tower is 23.4 M parameters, its int16 `.nb` 47.3 MB; no other
+/// op may keep one this size.
+pub const MOST_ACTIVITY_MODEL_BYTES: u64 = 46 * 1024 * 1024;
 
 /// The largest model kept for `op`: [`MOST_ASD_VISUAL_MODEL_BYTES`] for
-/// Light-ASD's visual encoder, [`MOST_MODEL_BYTES`] for any other. The file
-/// is fetched into memory, so the bound is a memory bound too.
+/// Light-ASD's visual encoder, [`MOST_ACTIVITY_MODEL_BYTES`] for the
+/// activity read's, [`MOST_MODEL_BYTES`] for any other. The file is
+/// fetched into memory, so the bound is a memory bound too.
 pub fn most_model_bytes(op: &str) -> u64 {
     if op == crate::faces::ASD_VISUAL_OP {
         MOST_ASD_VISUAL_MODEL_BYTES
+    } else if op == crate::faces::ACTIVITY_OP {
+        MOST_ACTIVITY_MODEL_BYTES
     } else {
         MOST_MODEL_BYTES
     }
@@ -160,8 +167,8 @@ impl ModelManifest {
 }
 
 /// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
-/// and the eyes' (`faces`, `mesh` and `print`, #8964, and `expression`,
-/// #1671), whose raw outputs
+/// and the eyes' (`faces`, `mesh` and `print`, #8964, `expression`, #1671,
+/// and `activity`, #10529), whose raw outputs
 /// the eyes decode; none for any other op.
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
@@ -170,6 +177,7 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
         crate::faces::EXPRESSION_OP => &[crate::faces::EXPRESSION_HEAD],
+        crate::faces::ACTIVITY_OP => &[crate::faces::ACTIVITY_HEAD],
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
         crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
         crate::faces::GAZE_OP => &[crate::faces::GAZE_HEAD],

@@ -133,8 +133,9 @@ impl Mode {
 /// The whole switch: the detector's mode, whether the mesh goes too, the
 /// print's mode, if it goes, whether the eyes may ask Light-ASD's two
 /// encoders (`,asd`, #9157; the speaking read asks them only with
-/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), and whether the seems read
-/// asks the expression model (`,expression`, #1671).
+/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), whether the seems read
+/// asks the expression model (`,expression`, #1671), and whether the
+/// activity read asks Perception Encoder Core S16 (`,activity`, #10529).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -151,6 +152,9 @@ pub struct Switch {
     /// `,expression`: the seems read (`--seems-blendshapes`) asks pai-npu's
     /// `expression` op for the near face's mood ([`crate::expression`]).
     pub expression: bool,
+    /// `,activity`: the look's picture goes to pai-npu's `activity` op for
+    /// what the person at the desk is doing ([`crate::doing_now`]).
+    pub activity: bool,
 }
 
 impl Switch {
@@ -161,17 +165,19 @@ impl Switch {
         asd: false,
         gaze: false,
         expression: false,
+        activity: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// `,asd`, `,gaze` and `,expression`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze,expression`. Unset, empty or `off` is off;
+    /// `,asd`, `,gaze`, `,expression` and `,activity`, each once, in any order:
+    /// `shadow,mesh`, `on,mesh,print=shadow`, `on,print`,
+    /// `on,mesh,print,asd,gaze,expression,activity`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze and ,expression: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze, ,expression and ,activity: off",
                 value.unwrap_or("")
             )
         };
@@ -184,6 +190,7 @@ impl Switch {
             asd: false,
             gaze: false,
             expression: false,
+            activity: false,
         };
         for part in parts {
             match part {
@@ -194,6 +201,7 @@ impl Switch {
                 "asd" if !switch.asd => switch.asd = true,
                 "gaze" if !switch.gaze => switch.gaze = true,
                 "expression" if !switch.expression => switch.expression = true,
+                "activity" if !switch.activity => switch.activity = true,
                 _ => return Err(refused()),
             }
         }
@@ -264,9 +272,10 @@ pub struct Breaker {
     open_until: Option<Instant>,
     /// The one ask after a cool-off is under way.
     probing: bool,
-    /// What stands in while it is open: the CPU's model, or for the
-    /// expression read (no CPU model) Blendshape V2's read alone.
-    alone: &'static str,
+    /// What is said of the op while it is open: the CPU's model alone; for
+    /// the expression read (no CPU model) Blendshape V2's read alone; for
+    /// the activity read (none either) no read at all.
+    instead: &'static str,
     /// Whether a failed try after a cool-off is said only when its word
     /// changes (the expression read, which waits for the Store's model).
     quiet: bool,
@@ -285,7 +294,7 @@ impl Breaker {
             open_since: None,
             open_until: None,
             probing: false,
-            alone: "the CPU's",
+            instead: "the CPU's alone",
             quiet: false,
             said: None,
             opened: 0,
@@ -293,17 +302,24 @@ impl Breaker {
         }
     }
 
-    /// For an op with no CPU model (the expression read, #1671): `alone`
-    /// stands in while it is open; a model pai-npu doesn't have
+    /// For an op with no CPU model (the expression read, #1671, and the
+    /// activity read, #10529): `instead` is said of it while it is open
+    /// (`Blendshape V2's read alone`, `no activity read`); a model pai-npu
+    /// doesn't have
     /// (`unavailable`) keeps it open for `cool_off` each time, any other
     /// failure for [`COOL_OFF`] as the others; and a failed try after it is
     /// said only when its word changes, so a lamp whose Store has no model
     /// yet says so once, not every cool-off.
-    pub fn standing_in(mut self, alone: &'static str, cool_off: Duration) -> Self {
-        self.alone = alone;
+    pub fn standing_in(mut self, instead: &'static str, cool_off: Duration) -> Self {
+        self.instead = instead;
         self.cool_off = cool_off;
         self.quiet = true;
         self
+    }
+
+    /// Until when it is open, if it opened: no ask goes before then.
+    pub fn open_until(&self) -> Option<Instant> {
+        self.open_until
     }
 
     /// Whether it is open now: the op the CPU's alone.
@@ -353,7 +369,7 @@ impl Breaker {
                     }
                     self.said = Some(word);
                     return Some(format!(
-                        "{ENVIRONMENT} {}: {} ({}): {} alone for {} s (breaker open)",
+                        "{ENVIRONMENT} {}: {} ({}): {} for {} s (breaker open)",
                         self.op,
                         if again {
                             "the NPU failed again".to_owned()
@@ -361,7 +377,7 @@ impl Breaker {
                             format!("{} failures in a row", self.in_a_row)
                         },
                         failure.word(),
-                        self.alone,
+                        self.instead,
                         cool_off.as_secs_f32()
                     ));
                 }
@@ -1127,6 +1143,61 @@ pub fn ask_expression(socket: &Path, face: &[u8], wait: Duration) -> Result<Vec<
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
     expression_scores_of(tensors, &bytes).map_err(Failure::Failed)
+}
+
+/// The ask's line for one picture of the activity read (#10529).
+pub fn activity_ask_line() -> Value {
+    json!({"op": "activity", "width": crate::doing_now::SIDE, "height": crate::doing_now::SIDE, "layout": "rgb_interleaved", "bytes": crate::doing_now::BYTES})
+}
+
+/// The embedding tensor an answer describes: `[1, 384]`, its numbers read
+/// back through its quantisation (Perception Encoder Core S16's int16).
+pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let [described] = tensors else {
+        return Err(format!("{} tensors, not 1", tensors.len()));
+    };
+    if described["dims"] != json!([1, crate::doing_now::EMBEDDING]) {
+        return Err(format!(
+            "an embedding of {}, not [1, {}]",
+            described["dims"],
+            crate::doing_now::EMBEDDING
+        ));
+    }
+    let embedding = dequantise(described, bytes)?;
+    if embedding.len() != crate::doing_now::EMBEDDING
+        || embedding.iter().any(|value| !value.is_finite())
+    {
+        return Err(format!("not {} numbers", crate::doing_now::EMBEDDING));
+    }
+    Ok(embedding)
+}
+
+/// How long the activity thread waits for pai-npu's answer: off the look,
+/// so longer than a look's [`WAIT`]. A run takes 132 ms at p50 and 145 ms at
+/// p95 on lamp-9e5f (`vpm_run`, 200 runs, 16 Dec), and it may wait on the
+/// NPU behind a Light-ASD visual run (354 ms at p50, 397 ms at most on
+/// lamp-6baf) and the expression read: 900 ms leaves room for all three,
+/// so a run behind speech is not taken for a failure.
+pub const ACTIVITY_WAIT: Duration = Duration::from_millis(900);
+/// How long the activity read's breaker stays open: pai-npu answers
+/// `unavailable` until the Store has the model, which comes once, so a try
+/// each 5 minutes is enough, as for the expression read.
+pub const ACTIVITY_COOL_OFF: Duration = Duration::from_secs(300);
+
+/// Asks the socket at `socket` for one picture's embedding (`picture`:
+/// [`crate::doing_now::picture_bytes`]), within `wait`.
+pub fn ask_activity(socket: &Path, picture: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
+    if picture.len() != crate::doing_now::BYTES {
+        return Err(Failure::Failed(format!(
+            "a picture of {} bytes",
+            picture.len()
+        )));
+    }
+    let (answer, bytes) = exchange(socket, &activity_ask_line(), picture, wait)?;
+    let tensors = answer["tensors"]
+        .as_array()
+        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
+    activity_embedding_of(tensors, &bytes).map_err(Failure::Failed)
 }
 
 /// A face's eyes apart, in the pixels of the picture the detector ran on.
