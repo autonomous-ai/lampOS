@@ -104,6 +104,9 @@ impl Store {
 
     /// Pin the initial tree even if both copies later change in the same way.
     /// Only the keyed value can leave this module.
+    /// A refused store says every kind of entry it refuses in one pass, one
+    /// line each, with how many when more than one, so a check finds them
+    /// all at once. Read only: the walk writes nothing.
     pub(crate) fn seal(
         self,
         path: &Path,
@@ -111,10 +114,27 @@ impl Store {
     ) -> Result<(u64, ring::hmac::Tag), String> {
         // Never include a path, a link target or an OS error message here.
         let mut stage = "root";
-        let tree = self
-            .scan_links(path, None, true, None, &mut stage)
-            .map_err(|err| format!("cannot seal private store ({stage}, {:?})", err.kind()))?;
-        Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
+        let mut found = Vec::new();
+        match self.scan_links(path, None, true, None, &mut stage, Some(&mut found)) {
+            Ok(tree) => return Ok((tree.space, ring::hmac::sign(key, &tree.digest))),
+            Err(err) if err.to_string() != COLLECTED => found.push((stage, err.kind())),
+            Err(_) => (),
+        }
+        let mut kinds: Vec<((&str, io::ErrorKind), usize)> = Vec::new();
+        for refusal in found {
+            match kinds.iter_mut().find(|(kind, _)| *kind == refusal) {
+                Some((_, count)) => *count += 1,
+                None => kinds.push((refusal, 1)),
+            }
+        }
+        Err(kinds
+            .iter()
+            .map(|((stage, kind), count)| match count {
+                1 => format!("cannot seal private store ({stage}, {kind:?})"),
+                n => format!("cannot seal private store ({stage}, {kind:?}; {n} entries)"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"))
     }
 
     /// The journal uses the same store seal, encoded for its private receipt.
@@ -187,11 +207,16 @@ struct Walk {
     inodes: u64,
     hash: Context,
     read_data: bool,
+    // A check's refusals, by the kind of entry and error, never its name.
+    refusals: Option<Vec<(&'static str, io::ErrorKind)>>,
 }
 
 fn invalid() -> io::Error {
     io::Error::other("unverifiable private store")
 }
+
+// A walk that recorded its refusals ends with this, and says them itself.
+const COLLECTED: &str = "private store refusals recorded";
 
 impl Store {
     /// Return only links from a complete, confinement-checked tree walk.
@@ -200,12 +225,12 @@ impl Store {
         path: &Path,
     ) -> io::Result<std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>> {
         let mut out = std::collections::BTreeMap::new();
-        self.scan_links(path, None, false, Some(&mut out), &mut "root")?;
+        self.scan_links(path, None, false, Some(&mut out), &mut "root", None)?;
         Ok(out)
     }
 
     fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
-        self.scan_links(path, destination, read_data, None, &mut "root")
+        self.scan_links(path, destination, read_data, None, &mut "root", None)
     }
 
     fn scan_links(
@@ -215,7 +240,10 @@ impl Store {
         read_data: bool,
         capture: Option<&mut std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>>,
         stage: &mut &'static str,
+        refusals: Option<&mut Vec<(&'static str, io::ErrorKind)>>,
     ) -> io::Result<Tree> {
+        // Only a check records refusals and walks on. A copy stops at the first.
+        assert!(refusals.is_none() || destination.is_none());
         let (parent, name) = location(path)?;
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
@@ -228,24 +256,40 @@ impl Store {
             inodes: 0,
             hash: Context::new(&SHA256),
             read_data,
+            refusals: refusals.is_some().then(Vec::new),
         };
-        walk.visit(
+        // The root's own refusal is recorded as a child's is: a store whose
+        // top level changes as it is read still says what else it refuses.
+        let visited = walk.visit(
             &parent,
             name,
             target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
             0,
             stage,
-        )?;
-        if let Some(groups) = walk.hard {
-            *stage = "hard link group";
-            groups.complete()?;
+        );
+        if let Err(err) = visited {
+            walk.refuse(stage, err)?;
         }
-        if let Some(links) = walk.links {
+        if let Some(groups) = walk.hard.take() {
+            *stage = "hard link group";
+            if let Err(err) = groups.complete() {
+                walk.refuse(stage, err)?;
+            }
+        }
+        if let Some(links) = walk.links.take() {
             *stage = "link confinement";
-            links.check(matches!(self, Self::Withdrawn))?;
+            if let Err(err) = links.check(matches!(self, Self::Withdrawn)) {
+                walk.refuse(stage, err)?;
+            }
             if let Some(out) = capture {
                 *out = links.targets;
             }
+        }
+        if let (Some(out), Some(found)) = (refusals, walk.refusals.take())
+            && !found.is_empty()
+        {
+            *out = found;
+            return Err(io::Error::other(COLLECTED));
         }
         if let Some((parent, _)) = target {
             parent.sync_all()?;
@@ -315,10 +359,13 @@ fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
     };
     let file = open(parent, name, flags, Mode::empty())?;
     let held = fs::fstat(&file)?;
+    // A directory's link count follows its entries (on APFS, every entry):
+    // a change to them is the end-of-entry check's, after its walk.
     if before.st_dev != held.st_dev
         || before.st_ino != held.st_ino
         || before.st_mode != held.st_mode
-        || before.st_nlink != held.st_nlink
+        || (FileType::from_raw_mode(held.st_mode) == FileType::RegularFile
+            && before.st_nlink != held.st_nlink)
     {
         return Err(invalid());
     }
@@ -392,6 +439,17 @@ pub(super) fn finish(file: &File, original: &Metadata, attrs: &[Attribute]) -> i
 }
 
 impl Walk {
+    /// A check records a refusal and walks on; anything else stops here.
+    fn refuse(&mut self, stage: &'static str, err: io::Error) -> io::Result<()> {
+        match &mut self.refusals {
+            Some(found) => {
+                found.push((stage, err.kind()));
+                Ok(())
+            }
+            None => Err(err),
+        }
+    }
+
     fn field(&mut self, bytes: &[u8]) {
         self.hash.update(&(bytes.len() as u64).to_le_bytes());
         self.hash.update(bytes);
@@ -488,15 +546,18 @@ impl Walk {
                 if let Some(links) = &mut self.links {
                     links.path.push(&child);
                 }
-                self.visit(
+                let visited = self.visit(
                     &file,
                     &child,
                     out.as_ref().map(|p| (p, child.as_os_str())),
                     depth + 1,
                     stage,
-                )?;
+                );
                 if let Some(links) = &mut self.links {
                     links.path.pop();
+                }
+                if let Err(err) = visited {
+                    self.refuse(stage, err)?;
                 }
             }
         } else {
@@ -544,6 +605,70 @@ mod tests {
         let old = root.join("old");
         create_dir(&old).unwrap();
         (tmp, old, root.join("new"))
+    }
+
+    #[test]
+    fn a_seal_names_every_kind_it_refuses_in_one_pass_and_no_names() {
+        let (_tmp, old, _) = roots();
+        create_dir(old.join("inner")).unwrap();
+        write(old.join("kept"), b"bytes").unwrap();
+        symlink("/elsewhere/private-target", old.join("first-private")).unwrap();
+        symlink("../second-target", old.join("inner/second-private")).unwrap();
+        let _socket = UnixListener::bind(old.join("inner/socket-private")).unwrap();
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
+        let why = Store::Strict.seal(&old, &key).unwrap_err();
+        assert_eq!(
+            why.lines().collect::<Vec<_>>(),
+            [
+                "cannot seal private store (symlink, Other; 2 entries)",
+                "cannot seal private store (socket, Other)",
+            ],
+            "{why}"
+        );
+        assert!(
+            !why.contains("private-") && !why.contains("target"),
+            "{why}"
+        );
+        // A copy still stops at the first, and a clean store still seals.
+        assert!(Store::Strict.capacity(&old).is_err());
+        disk::remove_file(old.join("first-private")).unwrap();
+        disk::remove_file(old.join("inner/second-private")).unwrap();
+        disk::remove_file(old.join("inner/socket-private")).unwrap();
+        assert!(Store::Strict.seal(&old, &key).is_ok());
+    }
+
+    #[test]
+    fn a_store_changing_at_its_top_still_says_its_own_shape() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let (_tmp, old, _) = roots();
+        for n in 0..50 {
+            write(old.join(format!("kept-{n}")), b"bytes").unwrap();
+        }
+        symlink("/elsewhere", old.join("link")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let writer = {
+            let (old, stop) = (old.clone(), stop.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    write(old.join(".tmp-entry"), b"x").unwrap();
+                    disk::remove_file(old.join(".tmp-entry")).unwrap();
+                }
+            })
+        };
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
+        let mut hidden = 0;
+        for _ in 0..300 {
+            let why = Store::Strict.seal(&old, &key).unwrap_err();
+            if !why.contains("(symlink, Other)") {
+                hidden += 1;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        assert_eq!(hidden, 0, "the link went unsaid in {hidden} of 300 reads");
     }
 
     #[test]
@@ -605,20 +730,21 @@ mod tests {
         let (_tmp, old, new) = roots();
         write(old.join("private-name"), b"private-text").unwrap();
         symlink("private-name", old.join("link")).unwrap();
+        // `kind` as a check names it: a hard link's two names, two entries.
         let rejected = |kind: &str| {
             let error = Store::Strict.receipt(&old, &[7; 32]).unwrap_err();
-            assert_eq!(error, format!("cannot seal private store ({kind}, Other)"));
+            assert_eq!(error, format!("cannot seal private store ({kind})"));
         };
-        rejected("symlink");
+        rejected("symlink, Other");
         let message = duplicate(&old, &new).unwrap_err();
         assert!(!message.contains("private-name") && !message.contains("private-text"));
         disk::remove_file(old.join("link")).unwrap();
         disk::hard_link(old.join("private-name"), old.join("extra")).unwrap();
         assert!(footprint(&old).is_err());
-        rejected("hard link");
+        rejected("hard link, Other; 2 entries");
         disk::remove_file(old.join("extra")).unwrap();
         let _socket = UnixListener::bind(old.join("sock")).unwrap();
-        rejected("socket");
+        rejected("socket, Other");
         assert!(footprint(&old).is_err());
     }
 
