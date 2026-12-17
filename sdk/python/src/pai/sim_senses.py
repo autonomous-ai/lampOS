@@ -117,6 +117,8 @@ def camera(bridge: FakeBridge) -> None:
 AIR = {"pm1_0": 3.6, "pm2_5": 5.2, "pm4_0": 5.8, "pm10": 6.4, "humidity": 46.0,
        "temperature": 24.5, "co2_ppm": 612, "feel": "fresh"}
 STUFFY = dict(AIR, humidity=54.0, temperature=26.0, co2_ppm=1520, feel="stuffy")
+ARRIVAL = {"id": "sim-arrival", "xmin": 0.62, "xmax": 0.78, "ymin": 0.3, "ymax": 0.55, "confidence": 0.9,
+           "facing": True, "looking": True, "speaking": {"state": "no", "score": 0.0, "from": "corners"}}
 CHANGES = {"people": ("0", "1"), "touch": ("pet",), "hear": ("clap",), "air": ("fresh", "stuffy")}
 
 
@@ -155,6 +157,8 @@ def room(bridge: FakeBridge) -> None:
                 empty = {"someone": False, "nobody_s": 21}
                 here = {"someone": True, "nobody_s": 0, "by": "face"}
                 bridge.emit("room/presence", here if value == "1" else empty, keep=True)
+                # Someone who walks in stands a little to one side, so a program that follows faces turns to them.
+                bridge.emit("humans/faces/tracked", {"faces": [ARRIVAL] if value == "1" else []}, keep=True)
             elif kind == "air":
                 bridge.emit("air/state", STUFFY if value == "stuffy" else AIR, keep=True)
             elif kind == "hear":

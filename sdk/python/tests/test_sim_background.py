@@ -204,8 +204,12 @@ def test_sim_room_changes_state_and_delivers_one_contact_and_clap(tmp_path):
             assert robot.latest("air/state") == fresh
             change("people", "0")
             assert robot.latest("room/presence")["someone"] is False
+            assert robot.latest("humans/faces/tracked") == {"faces": []}
             change("people", "1")
             assert robot.latest("room/presence") == {"someone": True, "nobody_s": 0, "by": "face"}
+            # Someone who arrives stands to one side, so a program that follows faces has somewhere to turn.
+            (face,) = robot.latest("humans/faces/tracked")["faces"]
+            assert face["xmin"] + face["xmax"] - 1 > 0.3 and face["ymax"] - face["ymin"] >= 0.15
             with robot.listen("controls/touch", timeout=5) as touches, robot.listen("controls/pet", timeout=5) as pets:
                 change("touch", "pet")
                 touch, pet = next(touches), next(pets)
