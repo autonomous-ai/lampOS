@@ -524,7 +524,11 @@ Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
 `LAMP_HERMES_GATEWAY` và `LAMP_SKILL_DEFAULT_AGENT` từ cấu hình riêng.
 Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
-`PAI_SKILL_DEFAULT_AGENT`.
+`PAI_SKILL_DEFAULT_AGENT`. Khi pai-tasks chưa báo tác nhân mặc định (nó
+khởi động lại cùng lúc với lamp-update), một lượt có OpenClaw đã cài không
+chạy bảo trì OpenClaw và giữ nguyên bản ghi; lượt kế tiếp biết tác nhân mặc
+định sẽ chạy (#11316). Đèn chưa chọn tác nhân trong app vẫn được báo tác
+nhân đầu tiên theo thứ tự, nên việc chờ kết thúc ngay khi pai-tasks trả lời.
 
 Khi các tiến trình ghi đã dừng, trình cập nhật đổi đích của liên kết
 `/usr/local/bin/harness` từ `/var/lib/lampos-tasks/.local/bin/harness` sang

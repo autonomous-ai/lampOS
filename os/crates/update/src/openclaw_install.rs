@@ -1251,6 +1251,17 @@ pub fn after_round_with(
         || launcher_due(root, shown)
         || (there && may_serve && gateway_block_due(root))
         || reclaim_due;
+    // #11316: with OpenClaw there and the default not said yet (pai-tasks
+    // restarting beside lamp-update, or the other gateway still running),
+    // its maintenance waits for a round that knows: a one-shot started now
+    // can be stopped by the restarts under way and leave the record failed
+    // though nothing of OpenClaw changed. The record is left as it is.
+    if there && due && !reclaim_due && gateway == Gateway::Unknown {
+        say(&format!(
+            "OpenClaw {VERSION}: its maintenance waits until pai-tasks says the lamp's agent"
+        ));
+        return None;
+    }
     if there && !due {
         if before
             .as_ref()

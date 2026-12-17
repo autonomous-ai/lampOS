@@ -3053,7 +3053,13 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   file only on a product lamp); a
   missing or garbled file is off. The product file sets
   `LAMP_HERMES_GATEWAY=on`. This controls both Hermes and OpenClaw
-  gateway selection according to the current default agent. A round
+  gateway selection according to the current default agent. While
+  pai-tasks has not said the default yet (it restarts beside lamp-update),
+  a round with OpenClaw already there starts no maintenance one-shot for
+  it and leaves its record as it is; the next round that knows the
+  default runs it (#11316). A lamp with no choice made in the app is told
+  its order's first engine, so this wait ends once pai-tasks answers.
+  A round
   places the file as it does
   `models.env`. After each `serve` round lamp-update reads them again, and
   when they differ from its start's (the round wrote or changed the file,
