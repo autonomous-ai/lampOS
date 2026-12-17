@@ -1042,6 +1042,20 @@ op also has its own breaker (`npu::Breaker`):
   ask (`npu::exchange_gated`).
 - **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
   a pai-npu whose queue is full fails at once.
+- **Waiting out the pace:** pai-npu's heat budget lets one look through each
+  250 ms when the board is warm, and a look's jitter meets that a few ms
+  early. A look's `faces` or `mesh` ask refused as `rate` with a `retry_ms`
+  of at most `PACE_WAIT_MOST` (40 ms) waits that long and 1 ms more
+  (`npu::exchange_paced`), never sooner than pai-npu said, and asks once
+  more, all within the ask's `WAIT` (150 ms). The look stays on the NPU and
+  ends sooner than on the CPU. On lamp-6baf, warm, 15 Dec, 222 of 973 looks
+  with a face went to the CPU this way, at 73 to 90 ms each at p50 for the
+  detector and 112 to 121 ms for the mesh, about 6 points of a core. A
+  longer `retry_ms` (pai-npu hot, one look a second), a second refusal, or
+  too little of the wait left is the CPU's at once, as before. The gaze's own
+  asks are not paced: they have their own deadline (`gaze_worker`). Each
+  such wait is counted in its op's line: `; N asks waited out pai-npu's
+  pace (M ms in all, the longest K ms), none on the CPU for it`.
 
 | What fails | What the eyes do | How long it costs | Journal |
 |---|---|---|---|
@@ -1049,7 +1063,8 @@ op also has its own breaker (`npu::Breaker`):
 | pai-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
 | pai-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
 | a model missing, not the pinned one, or no `/dev/vipcore` | pai-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
-| the heat budget (`rate`), a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
+| the heat budget (`rate`) with `retry_ms` of 40 ms or less, a look's `faces` or `mesh` | waits it out (and 1 ms) and asks once more, the NPU's; the breaker stays closed | that wait, at most 41 ms, within the ask's 150 ms | `N asks waited out pai-npu's pace (M ms in all, the longest K ms)` in the 10 s and minute lines |
+| the heat budget (`rate`) with more to wait or a second time, a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
 | an answer malformed, of the wrong shape, or not sane: a value not a number, a box off the picture, landmarks off the crop, a print of no length | CPU for that look; counts toward the breaker | at most the answer's time | `failed N` |
 | an older pai-npu without `mesh` or `print` | `bad_request`; CPU; the breaker opens after 3 | nothing | `bad_request N`, the breaker's lines |
 | `print=on`, the NPU's likeness within 0.005 of a bar | the CPU prints that check and decides (not a failure) | one CPU print, about 165 ms | `N by the CPU within PRINT_BORDER (0.005) of a bar` |

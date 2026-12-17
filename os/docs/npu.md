@@ -126,7 +126,10 @@ ways (`faces::Settings`):
   its licence's SPDX id (`MIT`, YuNet's) in its manifest.
 - **Its own heat budget,** apart from apps' `pose`: at most one frame each
   100 ms at `ok`, 250 ms at `warm` and 1 s at `hot` (`rate`, with
-  `retry_ms`). The eyes look at most four times a second with a face.
+  `retry_ms`). The eyes look at most four times a second with a face. A
+  look's `faces` or `mesh` refused with a `retry_ms` of 40 ms or less waits it
+  out and asks again (`docs/eyes.md`, "Waiting out the pace"), instead of the
+  CPU's detector or mesh.
 - **Never while the lamp is private,** read from the bus as `pose` reads it,
   at the ask and again after the run; a run that ends private is answered
   `private` and its outputs dropped.
