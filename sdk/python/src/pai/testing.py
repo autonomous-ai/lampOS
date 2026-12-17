@@ -203,6 +203,8 @@ class FakeBridge:
         self.on_emit: list[Any] = []
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the robot hears it
         self.on_close: list[Callable[[], None]] = []  # each called as the bridge closes, before its clients go
+        self.on_leave: list[Callable[[Any], None]] = []  # each called with a client once its connection has ended
+        self.calling = threading.local()  # .client: whose service call this thread is answering
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
         # The topics clients made, as the bridge keeps them (a605cf6700): one nobody publishes on
@@ -429,6 +431,8 @@ class FakeBridge:
                 if self.camera:
                     self.camera.release(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
+            for left in list(self.on_leave):
+                left(client)
 
     def _violation(self, client: Client, text: str, said: str | None = None) -> None:
         """Keep a client's break of the spec, and tell the client in an error status: in the
@@ -611,6 +615,7 @@ class FakeBridge:
             self._violation(client, f"a binary message the spec has no client opcode for: {data[:5]!r}")
 
     def _answer(self, client: Client, service: dict[str, Any], call_id: int, encoding: str, request: Any) -> None:
+        self.calling.client = client
         try:
             response = service["handler"](request)
         except Exception as e:

@@ -1,6 +1,6 @@
-"""``pai sim``'s voice: what the simulated robot says is spoken on this computer, one line after
-another: by the relay with a key, by this computer's own speech without one or when the relay
-fails. ``PAI_SIM_SPEAKER=silent`` is silent and asks the relay for nothing, and so is a CI job and
+"""``pai sim``'s voice: what the simulated robot says is heard once, one line after another. The
+sound is made here, once (the relay's voice with a key; this computer's own without one or when
+the relay fails), and played by Mirror's page if one takes it, else on this computer. ``PAI_SIM_SPEAKER=silent`` is silent and asks the relay for nothing, and so is a CI job and
 a run with nobody at a terminal. pai.testing's bridge on its own, which programs' tests use, never
 speaks."""
 
@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import wave
-from typing import Any, Callable, Mapping, TextIO
+from typing import Any, Callable, Iterator, Mapping, TextIO
 
 from .sim_relay import MIC_RATE, SECRET_NAMES, SPEECH_RATE, Relay
 from .testing import FakeBridge
@@ -64,6 +64,17 @@ def own_voices() -> list[list[str]]:
     return [["espeak-ng", "--stdin"], ["espeak", "--stdin"], ["spd-say", "--wait", "-e"]]
 
 
+def own_renderers(path: str) -> list[list[str]]:
+    """The same voices writing a WAV file at ``path`` instead of playing (spd-say cannot)."""
+    if sys.platform == "darwin":
+        return [["say", "-o", path, "--file-format=WAVE", f"--data-format=LEI16@{SPEECH_RATE}", "-f", "-"]]
+    return [["espeak-ng", "--stdin", "-w", path], ["espeak", "--stdin", "-w", path]]
+
+
+def can_render() -> bool:
+    return any(shutil.which(command[0]) for command in own_renderers(""))
+
+
 def _run(commands: list[list[str]], words: str | None = None) -> bool:
     env = {key: value for key, value in os.environ.items() if key not in SECRET_NAMES}
     for command in commands:
@@ -77,53 +88,91 @@ def _run(commands: list[list[str]], words: str | None = None) -> bool:
     return False
 
 
-def say_aloud(relay: Relay | None, text: str, note: Callable[[str], None]) -> None:
-    if relay is None:
-        if not _run(own_voices(), text):
-            note("nothing here can speak (no say, espeak-ng, espeak or spd-say), so the words are only on Mirror")
-        return
+@contextlib.contextmanager
+def _wav_path() -> Iterator[str]:
+    handle, path = tempfile.mkstemp(prefix="pai-sim-say-", suffix=".wav")
+    os.close(handle)
     try:
-        sound = relay.speech(text)
-    except RuntimeError as error:
-        note(f"no relay voice ({error}): using this computer's own")
-    else:
-        handle, path = tempfile.mkstemp(prefix="pai-sim-say-", suffix=".wav")
+        yield path
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def render(relay: Relay | None, text: str, note: Callable[[str], None]) -> tuple[bytes, int] | None:
+    """``text`` as 16-bit mono samples and their rate, or None when nothing here can make them."""
+    if relay is not None:
         try:
-            with os.fdopen(handle, "wb") as raw, wave.open(raw, "wb") as out:
-                out.setnchannels(1)
-                out.setsampwidth(2)
-                out.setframerate(SPEECH_RATE)
-                out.writeframes(sound[: len(sound) // 2 * 2])
-            if _run(players(path)):
-                return
-        finally:
-            with contextlib.suppress(OSError):
-                os.unlink(path)
+            sound = relay.speech(text)
+        except RuntimeError as error:
+            note(f"no relay voice ({error}): using this computer's own")
+        else:
+            return sound[: len(sound) // 2 * 2], SPEECH_RATE
+    with _wav_path() as path:
+        if _run(own_renderers(path), text):
+            with contextlib.suppress(OSError, EOFError, wave.Error), wave.open(path, "rb") as made:
+                if made.getnchannels() == 1 and made.getsampwidth() == 2 and made.getnframes():
+                    return made.readframes(made.getnframes()), made.getframerate()
+    return None
+
+
+def play(sound: bytes, rate: int) -> bool:
+    with _wav_path() as path:
+        with wave.open(path, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(sound)
+        return _run(players(path))
+
+
+def say_aloud(relay: Relay | None, text: str, note: Callable[[str], None],
+              taken: Callable[[tuple[bytes, int] | None], bool] = lambda sound: False,
+              cancelled: Callable[[], bool] = lambda: False) -> None:
+    """One line, heard once: its sound is made, offered to ``taken`` (Mirror's page), and played
+    here only if that says no, and only while ``cancelled`` (the speaker turned off) does."""
+    sound = None
+    try:
+        if not cancelled():
+            sound = render(relay, text, note)
+    finally:
+        page = taken(sound)  # always told, also of no sound: a waiting page is let go
+    if page or cancelled():
+        return
+    if sound is not None:
+        if play(*sound):
+            return
         note("no player took the sound: using this computer's own voice")
+    if cancelled():
+        return
     if not _run(own_voices(), text):
-        note("nothing here can speak, so the words are only on Mirror")
+        note("nothing here can speak (no say, espeak-ng, espeak or spd-say), so the words are only on Mirror")
 
 
-def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, elsewhere: Callable[[], bool] = lambda: False) -> None:
-    """Speaks each ``voice/said`` on ``bridge`` from now on, off to the side. While ``elsewhere``
-    (Mirror's Speaker is on) the line is the browser's to play."""
+def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None) -> None:
+    """Speaks each ``voice/said`` on ``bridge`` from now on, off to the side. ``page`` is Mirror's
+    side (sim_browser.Browser): a line is offered to it before the words go out to it."""
 
     def note(line: str) -> None:
         with contextlib.suppress(OSError, ValueError):
             print(f"sim: {line}", file=out, flush=True)
 
+    # Silent is silent everywhere: nothing is made, asked of the relay or offered to a page.
     if silent(os.environ):
-        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only on Mirror")
+        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown on Mirror")
         return
     # A background sim's starter has decided already (child_environ).
     if unattended(os.environ, at_a_terminal() or bool(os.environ.get("LAMP_SIM_BACKGROUND"))):
-        note("speaker silent (CI, or nobody at a terminal): what it says is only on Mirror. Run pai sim in a terminal to hear it")
+        note("speaker silent (CI, or nobody at a terminal): what it says is only shown on Mirror. Run pai sim in a terminal to hear it")
         return
-    waiting: queue.Queue[str] = queue.Queue(LINES)
+    waiting: queue.Queue[tuple[str, Any, Callable[[], bool]]] = queue.Queue(LINES)
 
     def work() -> None:
         while True:
-            say_aloud(relay, waiting.get(), note)
+            text, offered, cancelled = waiting.get()
+            taken = (lambda sound, offered=offered: page.give(offered, sound)) if offered else (lambda sound: False)
+            with contextlib.suppress(Exception):  # one bad line does not end the voice
+                say_aloud(relay, text, note, taken, cancelled)
 
     threading.Thread(target=work, name="simulated robot's speaker", daemon=True).start()
     emit = bridge.emit
@@ -131,9 +180,14 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, elsewhere: Calla
     def emitted(topic: str, payload: Any, *args: Any, **kwargs: Any) -> Any:
         if topic == "voice/said" and isinstance(payload, dict):
             text = payload.get("text")
-            if isinstance(text, str) and text.strip() and not elsewhere():
-                with contextlib.suppress(queue.Full):
-                    waiting.put_nowait(text)
+            if isinstance(text, str) and text.strip() and not (page is not None and page.muted()):
+                cancelled = page.ticket() if page is not None else lambda: False
+                offered = page.expect(text) if page is not None else None
+                try:
+                    waiting.put_nowait((text, offered, cancelled))
+                except queue.Full:
+                    if offered:
+                        page.give(offered, None)
         return emit(topic, payload, *args, **kwargs)
 
     bridge.emit = emitted  # type: ignore[method-assign]
