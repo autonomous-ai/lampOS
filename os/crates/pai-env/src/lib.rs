@@ -30,6 +30,16 @@ fn lookup(key: &OsStr, mut read: impl FnMut(&OsStr) -> Option<OsString>) -> Opti
     })
 }
 
+/// Installed images keep the old journal helper across a product switch.
+/// Select the marker destination by the writer, even before the first log.
+pub fn kept_journal(root: &std::path::Path) -> std::path::PathBuf {
+    if root.join("usr/local/libexec/lamp-journal-keep").is_file() {
+        root.join("var/lib/lamp-journal")
+    } else {
+        root.join("var/lib/pai-journal")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

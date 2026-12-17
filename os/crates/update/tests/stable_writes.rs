@@ -264,6 +264,11 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                     "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
                 ),
                 1,
+            )
+            .replacen(
+                "InaccessiblePaths=-/var/lib/pai-journal ",
+                "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal ",
+                1,
             ),
         // #11176 documents the new default.
         "product/pai-control.service" => text.replacen(

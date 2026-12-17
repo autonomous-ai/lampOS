@@ -164,6 +164,65 @@ pub fn unpin(launcher: &Path) -> Result<Pinned, String> {
 }
 
 fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, String> {
+    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
+    rewrite(launcher, Scratch::Installer, |text| {
+        shaped(text, env_file, &data)
+    })
+}
+
+pub(crate) const MOVE_NEXT: &str = ".pai-migration-launcher";
+
+pub(crate) enum Scratch<'a> {
+    Installer,
+    Reserve,
+    Move { original: &'a str, moved: &'a str },
+}
+
+// A power cut may leave a short write, including an empty root-owned
+// file before fchown. Never consume an installer scratch file on return.
+impl Scratch<'_> {
+    fn prepare(&self, dir: &OwnedFd) -> io::Result<&'static str> {
+        if matches!(self, Self::Installer) {
+            return Ok(NEXT);
+        }
+        let file = match rfs::openat(
+            dir,
+            MOVE_NEXT,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) {
+            Err(Errno::NOENT) => return Ok(MOVE_NEXT),
+            result => fs::File::from(result?),
+        };
+        let bad = || io::Error::other("unexpected launcher scratch");
+        let Self::Move { original, moved } = self else {
+            return Err(bad());
+        };
+        let meta = file.metadata()?;
+        if !meta.is_file()
+            || meta.nlink() != 1
+            || meta.len() > MAX_LAUNCHER
+            || (meta.uid() != 0 && meta.uid() != rfs::fstat(dir)?.st_uid)
+        {
+            return Err(bad());
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_LAUNCHER + 1).read_to_end(&mut bytes)?;
+        if !original.as_bytes().starts_with(&bytes) && !moved.as_bytes().starts_with(&bytes) {
+            return Err(bad());
+        }
+        rfs::unlinkat(dir, MOVE_NEXT, AtFlags::empty())?;
+        rfs::fsync(dir)?;
+        Ok(MOVE_NEXT)
+    }
+}
+
+/// Reuse the bounded, descriptor-relative launcher writer for a fenced home move.
+pub(crate) fn rewrite(
+    launcher: &Path,
+    scratch: Scratch<'_>,
+    shape: impl FnOnce(&str) -> Option<String>,
+) -> Result<Pinned, String> {
     let said = |error: &dyn std::fmt::Display| format!("{}: {error}", launcher.display());
     let home = launcher
         .ancestors()
@@ -175,6 +234,7 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Pinned::Missing),
         Err(error) => return Err(said(&error)),
     };
+    let next = scratch.prepare(&dir).map_err(|error| said(&error))?;
     let file = match rfs::openat(
         &dir,
         NAME,
@@ -213,17 +273,22 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         return Err(said(&why));
     }
     drop(file);
-    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
-    let pinned = shaped(&text, env_file, &data).ok_or_else(|| said(&"no exec line"))?;
+    let pinned = shape(&text).ok_or_else(|| said(&"no exec line"))?;
+    if let Some(why) = too_big(pinned.len() as u64) {
+        return Err(said(&why));
+    }
     if pinned == text {
         return Ok(Pinned::Kept);
     }
-    let written = write_next(&dir, pinned.as_bytes(), &metadata)
-        .and_then(|()| rfs::renameat(&dir, NEXT, &dir, NAME).map_err(io::Error::from));
+    let written = write_next(&dir, next, pinned.as_bytes(), &metadata)
+        .and_then(|()| rfs::renameat(&dir, next, &dir, NAME).map_err(io::Error::from));
     if let Err(error) = written {
-        let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+        if next == NEXT {
+            let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+        }
         return Err(said(&error));
     }
+    rfs::fsync(&dir).map_err(|error| said(&error))?;
     Ok(Pinned::Written)
 }
 
@@ -249,7 +314,7 @@ fn too_big(bytes: u64) -> Option<String> {
 fn bin_folder(home: &Path) -> io::Result<OwnedFd> {
     let mut dir = rfs::open(
         home,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
     for part in BIN {
@@ -269,18 +334,16 @@ fn bin_folder(home: &Path) -> io::Result<OwnedFd> {
     Ok(dir)
 }
 
-/// [`NEXT`] in `dir`, made new (any name there unlinked first, never
-/// followed), holding `bytes`, with `was`'s owner and mode (executable).
-fn write_next(dir: &OwnedFd, bytes: &[u8], was: &fs::Metadata) -> io::Result<()> {
+/// Write the staged launcher with the live owner and executable mode.
+fn write_next(dir: &OwnedFd, name: &str, bytes: &[u8], was: &fs::Metadata) -> io::Result<()> {
     let mut mode = was.mode() & 0o7777;
     if mode & 0o100 == 0 {
         mode = 0o755;
     }
-    write_new(dir, NEXT, bytes, was, mode)
+    write_new(dir, name, bytes, was, mode)
 }
 
-/// `name` in `dir`, made new (any name there unlinked first, never
-/// followed), holding `bytes`, with `was`'s owner and `mode`.
+/// Create exclusively. Migration reserves its own name before writing.
 fn write_new(
     dir: &OwnedFd,
     name: &str,
@@ -288,9 +351,11 @@ fn write_new(
     was: &fs::Metadata,
     mode: u32,
 ) -> io::Result<()> {
-    match rfs::unlinkat(dir, name, AtFlags::empty()) {
-        Ok(()) | Err(Errno::NOENT) => {}
-        Err(error) => return Err(error.into()),
+    if name != MOVE_NEXT {
+        match rfs::unlinkat(dir, name, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => {}
+            Err(error) => return Err(error.into()),
+        }
     }
     let fd = rfs::openat(
         dir,

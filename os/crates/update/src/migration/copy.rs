@@ -2,7 +2,9 @@
 //! parent and recovery journal. An interrupted destination is never reused or
 //! removed here. Only a completely verified tree may be published.
 //!
-//! Only the named engine stores may also contain confined relative symlinks.
+//! Engine and tasks links must stay inside one store. Only Hermes may
+//! share regular files, and every alias must belong to the same store.
+//! App code permits only the installer’s links to sibling version directories.
 //! Ordinary stores still require directories and singly linked regular files.
 //! Neither the paths nor the transient tree hash leave this module.
 
@@ -19,13 +21,15 @@ use std::{
     path::{Component, Path},
 };
 
-mod links;
+pub(super) mod links;
 use links::Links;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Store {
     Strict,
+    Apps,
     Engine,
+    Hermes,
     // Only for erasure. An archived stage can predate the current journal's
     // slot order. Validate confinement separately inside each numbered slot.
     Withdrawn,
@@ -33,7 +37,10 @@ pub(crate) enum Store {
 
 pub(crate) fn store(old: &str) -> Store {
     match old {
-        "var/lib/lampos-codex"
+        "opt/lampOS/apps" => Store::Apps,
+        "var/lib/lampos-hermes" => Store::Hermes,
+        "var/lib/lampos-tasks"
+        | "var/lib/lampos-codex"
         | "var/lib/lampos-claude"
         | "var/lib/lampos-openclaw"
         | "var/lib/lampos-openclaw.old"
@@ -79,6 +86,10 @@ impl Store {
     /// Create a new, independent copy and check both ends again from disk.
     pub(crate) fn duplicate(self, source: &Path, destination: &Path) -> Result<(), String> {
         distinct(source, destination)?;
+        if matches!(self, Self::Hermes) {
+            // Establish that every alias is local before materializing any bytes.
+            self.capacity(source)?;
+        }
         let copied = self
             .scan(source, Some(destination), true)
             .map_err(|_| "private store copy failed".to_owned())?;
@@ -127,7 +138,9 @@ struct Tree {
 }
 
 struct Walk {
+    apps: bool,
     links: Option<Links>,
+    hard: Option<links::Groups>,
     space: u64,
     inodes: u64,
     hash: Context,
@@ -139,11 +152,36 @@ fn invalid() -> io::Error {
 }
 
 impl Store {
+    /// Return only links from a complete, confinement-checked tree walk.
+    pub(super) fn link_targets(
+        self,
+        path: &Path,
+    ) -> io::Result<std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>> {
+        let mut out = std::collections::BTreeMap::new();
+        self.scan_links(path, None, false, Some(&mut out))?;
+        Ok(out)
+    }
+
     fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
+        self.scan_links(path, destination, read_data, None)
+    }
+
+    fn scan_links(
+        self,
+        path: &Path,
+        destination: Option<&Path>,
+        read_data: bool,
+        capture: Option<&mut std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>>,
+    ) -> io::Result<Tree> {
         let (parent, name) = location(path)?;
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
-            links: (!matches!(self, Self::Strict)).then(Links::default),
+            apps: matches!(self, Self::Apps),
+            links: (!matches!(self, Self::Strict)).then(|| {
+                Links::new(matches!(self, Self::Hermes) && path.ends_with("var/lib/lampos-hermes"))
+            }),
+            hard: matches!(self, Self::Hermes | Self::Withdrawn)
+                .then(|| links::Groups::new(destination, matches!(self, Self::Withdrawn))),
             space: 0,
             inodes: 0,
             hash: Context::new(&SHA256),
@@ -155,8 +193,14 @@ impl Store {
             target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
             0,
         )?;
+        if let Some(groups) = walk.hard {
+            groups.complete()?;
+        }
         if let Some(links) = walk.links {
             links.check(matches!(self, Self::Withdrawn))?;
+            if let Some(out) = capture {
+                *out = links.targets;
+            }
         }
         if let Some((parent, _)) = target {
             parent.sync_all()?;
@@ -176,7 +220,7 @@ impl Store {
 
 // Open one component at a time. In particular, O_NOFOLLOW on the leaf alone
 // would allow a symlinked ancestor to redirect a privileged copy.
-fn location(path: &Path) -> io::Result<(File, &OsStr)> {
+pub(super) fn location(path: &Path) -> io::Result<(File, &OsStr)> {
     let mut parts = path.components();
     if parts.next() != Some(Component::RootDir) {
         return Err(invalid());
@@ -220,7 +264,7 @@ fn open(parent: &File, name: &OsStr, flags: OFlags, mode: Mode) -> io::Result<Fi
 
 fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
     let flags = match FileType::from_raw_mode(before.st_mode) {
-        FileType::RegularFile if before.st_nlink == 1 => OFlags::RDONLY,
+        FileType::RegularFile if before.st_nlink >= 1 => OFlags::RDONLY,
         FileType::Directory => OFlags::RDONLY | OFlags::DIRECTORY,
         _ => return Err(invalid()),
     };
@@ -329,10 +373,33 @@ impl Walk {
         if depth > 0 && FileType::from_raw_mode(before.st_mode) == FileType::Symlink {
             return self.link(parent, name, target, &before);
         }
+        if FileType::from_raw_mode(before.st_mode) == FileType::RegularFile
+            && before.st_nlink > 1
+            && (depth == 0 || self.hard.is_none())
+        {
+            return Err(invalid());
+        }
         let mut file = source(parent, name, &before)?;
         let meta = file.metadata()?;
         if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
             return Err(invalid());
+        }
+        if meta.is_file() && meta.nlink() > 1 {
+            let path = &self.links.as_ref().ok_or_else(invalid)?.path;
+            let first = self
+                .hard
+                .as_mut()
+                .ok_or_else(invalid)?
+                .alias(&meta, path, target)?;
+            // Link identity is the first sorted relative name, never an
+            // inode number, which must differ between source and copy.
+            self.field(b"hardlink");
+            self.hash.update(&meta.nlink().to_le_bytes());
+            if let Some(first) = first {
+                self.field(first.as_os_str().as_bytes());
+                return Ok(());
+            }
+            self.field(b"");
         }
         let attrs = attributes(&file)?;
         self.charge(4096)?;
