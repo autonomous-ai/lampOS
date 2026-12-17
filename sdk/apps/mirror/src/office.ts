@@ -216,10 +216,10 @@ export class Office implements StageView {
     return person;
   }
 
-  async placePerson(action = 'type') {
+  async placePerson(action = 'type', look?: import('./person.ts').Look) {
     if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
     const { morningPerson } = await import('./person.ts');
-    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed);
+    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed, look);
     try {
       const { unlessClosed, peopleQuality } = await import('./person.ts');
       this.person = await unlessClosed(() => this.disposed, this.loadingPerson);

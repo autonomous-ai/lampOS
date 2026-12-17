@@ -455,8 +455,8 @@ export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, op
   return Object.assign(person, { model, dispose: (): void => { leave(person, model); } });
 }
 
-export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
-  const { model: original, animations } = await loadSource(renderer);
+export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean, look?: Look) {
+  const { model: original, animations } = await loadSource(renderer, look && looks.includes(look) ? look : 'owner');
   if (disposed()) throw Error('Morning room closed');
   const model = clone(original) as T.Group;
   model.userData = { ...original.userData };

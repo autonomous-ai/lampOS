@@ -23,6 +23,7 @@ import { makeReplay } from './replay.ts';
 import { mountClip } from './clip.ts';
 import { browserSenses } from './browser.ts';
 import { CameraTurn } from './cameraturn.ts';
+import { previewPlan } from './preview.ts';
 import { bindRelay, devices, mountDevices, selectInputs } from './devices.ts';
 import { profile } from './profile.ts';
 import { mountLearn } from './learn/index.ts';
@@ -242,9 +243,9 @@ try {
   if (!physical && asked.get('people') === 'lineup') {
     // Every look side by side in front of the desk, each doing something different.
     const office = lamp.office;
-    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['ren', 'stand'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
+    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['ren', 'stand'], ['teen', 'talk'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
     void Promise.all(lineup.map(([look, action], i) => office.addPerson({
-      at: { x: [-1.5, -1, -.45, .3, .75, 1.22, 1.7][i], y: -.73, z: [.25, .45, .6, .66, .6, .4, .2][i] }, facing: -.15 + .08 * (i - 3), look, action,
+      at: { x: [-1.55, -1.1, -.6, .28, .68, 1.08, 1.45, 1.82][i], y: -.73, z: [.25, .42, .58, .68, .7, .6, .42, .22][i] }, facing: -.15 + .07 * (i - 3.5), look, action,
     }))).then(() => { $<HTMLCanvasElement>('#stage').dataset.person = 'lineup'; })
       .catch(error => console.warn('Could not load the people', error));
     lamp.stage.shot('wide');
@@ -279,23 +280,21 @@ try {
     lamp.stage.shot('wide');
   }
   if (!physical && asked.has('person')) {
-    const action = asked.get('person') || 'type';
-    const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'].includes(action);
+    // Seated moves (and stand or walk) at the desk, over the shoulder; the rest on the open floor beside it, whole body
+    // in the wide shot, as a scenario room would place them with addPerson. &floor sends any move to the floor, and
+    // &look= picks who it is in either place (preview.ts).
+    const plan = previewPlan(asked);
+    const action = plan.at === 'desk' ? plan.action : plan.options.action!;
     const office = lamp.office;
-    // Seated moves at the desk, over the shoulder; standing scene moves on the open floor beside it, whole body in
-    // the wide shot, as a scenario room would place them with addPerson.
-    // &floor previews any move on the open floor, facing the camera (a seated one as on an invisible chair).
-    const placed = !asked.has('floor') && (seated || ['stand', 'walk'].includes(action)) ? office.placePerson(action)
-      : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
-        : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never, look: (asked.get('look') ?? undefined) as never })
-        .then(person => {
-          $<HTMLCanvasElement>('#stage').dataset.person = action;
-          // ?say=… has the preview person speak that line every few seconds, to see the mouth follow the words.
-          const line = asked.get('say');
-          if (line) { person.say(line); window.setInterval(() => person.say(line), Math.max(3000, line.length * 90)); }
-        });
-    void placed.catch(error => console.warn('Could not load the person', error));
-    lamp.stage.shot(seated && !asked.has('floor') ? 'two' : 'wide');
+    const placed = plan.at === 'desk' ? office.placePerson(plan.action, plan.look)
+      : office.addPerson(plan.options).then(person => {
+        // ?say=… has the preview person speak that line every few seconds, to see the mouth follow the words.
+        const line = asked.get('say');
+        if (line) { person.say(line); window.setInterval(() => person.say(line), Math.max(3000, line.length * 90)); }
+      });
+    void placed.then(() => { $<HTMLCanvasElement>('#stage').dataset.person = action; })
+      .catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot(plan.shot);
   }
   lamp.office.headBone = profile.head;
   if (!physical) headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
