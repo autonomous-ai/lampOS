@@ -28,8 +28,9 @@ them, with a search.
 an optional **Watch it** that asks the robot directly, the program in Python
 and JavaScript with a link to setting up the kit, an optional room change to press (in the simulator) or do (on
 a robot), and a check on a topic. The check ticks the lesson off when the
-robot does it, but not from Mirror's own Watch it or a kept message replayed
-as the lesson opens. Programs are coloured by `code.ts` (keywords, text, numbers, calls, comments);
+robot does it, but not from Mirror's own Watch it, a kept message replayed
+as the lesson opens, or a state that only repeats (`changes`: the light must
+change from how it was when the lesson opened). Programs are coloured by `code.ts` (keywords, text, numbers, calls, comments);
 copying gives back exactly the program. Done lessons are kept in this browser. In a room with moments, the list and
 the last lesson end on a button that opens the Moments player.
 

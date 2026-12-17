@@ -38,6 +38,11 @@ test('every lesson ticks itself off when its own program runs on the simulator',
     await expect(box).toContainText('0 of 4 done');
     for (const language of ['Python', 'JavaScript'] as const) {
       for (const [i, title] of LESSONS.entries()) {
+        if (title === 'Light a mood') {
+          // As after the light ring's Try · Light blue: the room's light is blue before the lesson opens.
+          await page.evaluate(() => window.mirror!.link.call('actions/call', { name: 'light_colour', args: { colour: 'blue' } }));
+          await page.waitForTimeout(1500);
+        }
         if (i === 0) {
           await box.getByRole('button', { name: 'Lessons' }).click();
           await box.getByRole('button', { name: new RegExp(title) }).click();
@@ -46,6 +51,11 @@ test('every lesson ticks itself off when its own program runs on the simulator',
         }
         await expect(box.locator('h3')).toHaveText(title);
         await box.getByRole('button', { name: language, exact: true }).click();
+        if (title === 'Light a mood') {
+          // The light is already blue from a Try: its repeats alone must not tick the lesson off.
+          await page.waitForTimeout(3000);
+          await expect(box.locator('.learn-check')).not.toContainText('Lesson done');
+        }
         const source = await box.locator('pre').innerText();
         const file = resolve(project, `lesson-${i}.${language === 'Python' ? 'py' : 'mjs'}`);
         writeFileSync(file, source + '\n');

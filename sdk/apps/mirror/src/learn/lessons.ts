@@ -17,6 +17,8 @@ export type Lesson = {
   trigger?: { label: string; service: string; request: object; real: string };
   check: {
     topic: string; kept?: boolean; is?: Match; done: string; waiting: string;
+    /** A topic that repeats its state: only a message unlike the one showing when the lesson opened counts. */
+    changes?: boolean;
     /** Counts only within `within` seconds after a message on this topic (the clap before the reaction). */
     after?: string; within?: number;
     /** A joint that has to turn this far, in radians, from where it was when the lesson opened. */
@@ -147,6 +149,7 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
   let afterAt = -Infinity;
   if (check.after) stops.push(link.subscribe(check.after, () => { afterAt = performance.now(); }));
   let start: number | undefined;
+  let before: string | undefined;
   // Joining an existing reader does not replay the retained value.
   let skipInitial = check.kept && !link.reading(check.topic);
   stops.push(link.subscribe(check.topic, message => {
@@ -156,6 +159,12 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
       const angle = data.position?.[data.name?.indexOf(check.turns.joint) ?? -1];
       if (typeof angle === 'number') start = angle;
       return;
+    }
+    if (check.changes) {
+      // The light was already blue, say: its own repeats are not the learner's program.
+      const state = JSON.stringify(message);
+      if (before === undefined) { before = state; return; }
+      if (state === before) return;
     }
     if (skipInitial) { skipInitial = false; return; }
     if (now < quietUntil) return;
