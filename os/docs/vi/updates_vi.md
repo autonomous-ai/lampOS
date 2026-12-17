@@ -136,6 +136,17 @@ cũ trong lúc chờ cho phép chuyển. Sau khi dừng các dịch vụ ghi và
 đổi dịch vụ Tasks, tiến trình chuyển kiểm tra thư mục cha, cài và xác minh
 SDK tại `/usr/local/lib/pai/sdk-python`. SDK cũ vẫn dùng được khi hoàn tác.
 
+Trước khi dừng dịch vụ, tiến trình từ chối nếu đã có `sdk-python.new`
+hoặc `sdk-python.old`, hoặc nếu nội dung SDK khác dự kiến. Biên nhận ghi
+rõ SDK và thư mục cha đã tồn tại hay chưa. Nếu SDK khớp hoàn toàn, tiến
+trình giữ nguyên. Nếu chưa có SDK, tiến trình ghi các tệp nhúng vào
+`sdk-python.new` rồi đổi tên thư mục mà không ghi đè. Khi hoàn tác, tiến
+trình đối chiếu với SDK nhúng, chỉ xóa tệp do lần chuyển này tạo, kể cả
+tệp ghi dở, và chỉ xóa thư mục mới tạo khi thư mục đã trống.
+Quy tắc này cũng áp dụng cho `/usr/local/lib/pai/ns-bin` khi cài hook
+Harness. Khi hoàn tác, tiến trình kiểm tra thư mục này trước thư mục cha
+dùng chung với SDK và giữ nguyên thư mục có sẵn cùng các tệp khác.
+
 Sau khi chuyển, trình cập nhật kiểm tra đích, biên nhận và dấu chặn trước
 khi yêu cầu `pai-sdk-refresh.service`. Lệnh `lamp-update sdk-refresh` cần
 khóa do tiến trình cập nhật giữ và yêu cầu còn hiệu lực cho đúng mã đang

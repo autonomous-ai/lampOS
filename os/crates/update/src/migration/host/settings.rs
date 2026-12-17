@@ -110,6 +110,9 @@ fn parents(files: BTreeMap<String, String>) -> BTreeSet<String> {
             dirs.insert(dir.to_owned());
         }
     }
+    // The hook is withdrawn before settings. Remove its empty directory
+    // before trying the shared SDK parent, including on interrupted installs.
+    dirs.insert(crate::agent_ns::BIN.into());
     dirs.insert("/usr/local/lib/pai".into());
     dirs
 }
@@ -123,7 +126,7 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
     }
 }
 impl Settings {
-    pub(super) fn capture(root: &Path) -> Result<(Self, Vec<u8>), String> {
+    pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
         let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
         let sha = manifest::sha256_hex(&rules);
         if !apply::TMPFILES_SHIPPED.contains(&sha.as_str())
@@ -150,7 +153,7 @@ impl Settings {
             parts: parts(root, "lampOS")?,
         };
         for dir in parents(this.files()?) {
-            if absent(root, &dir)? {
+            if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
                 this.missing.insert(dir);
             }
         }

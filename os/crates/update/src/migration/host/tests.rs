@@ -288,6 +288,9 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     let (tmp, mut state, build) = stock();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
+    stock_hook(&root);
+    let shared = root.join("usr/local/lib/pai");
+    assert!(!shared.exists());
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
     let mut parents = Parents::capture(&root).unwrap();
@@ -321,6 +324,56 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     baseline.verify_restored(&root).unwrap();
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
+    assert!(!shared.exists());
+    // The same disk can admit and stage the hook again.
+    let retry = capture(&root, &state).unwrap();
+    retry.helpers.install(&root, &build).unwrap();
+    assert!(shared.join("ns-bin/harness").is_file());
+    retry.restore(&root, &build).unwrap();
+    retry.verify_restored(&root).unwrap();
+    assert!(!shared.exists());
+}
+
+fn stock_hook(root: &Path) {
+    let hook = helpers::path(root, "/usr/local/lib/lampos/ns-bin/harness", true).unwrap();
+    records::write_whole(
+        &hook,
+        include_bytes!("../../../tests/fixtures/21233/harness-hook.fixture"),
+        0o755,
+    )
+    .unwrap();
+}
+
+#[test]
+fn cut_before_hook_publication_removes_only_a_new_empty_namespace() {
+    use std::os::unix::fs::MetadataExt;
+    for (existing, foreign) in [(false, false), (true, false), (true, true), (false, true)] {
+        let (tmp, state, build) = stock();
+        let root = tmp.path();
+        stock_hook(root);
+        let bin = root.join("usr/local/lib/pai/ns-bin");
+        if existing {
+            fs::create_dir_all(&bin).unwrap();
+        }
+        let saved = capture(root, &state).unwrap();
+        let saved: Baseline = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        helpers::path(root, crate::agent_ns::HOOK_SHIM, true).unwrap();
+        let ino = fs::metadata(&bin).unwrap().ino();
+        if foreign {
+            fs::write(bin.join("other"), b"untouched").unwrap();
+        }
+        saved.restore(root, &build).unwrap();
+        saved.verify_restored(root).unwrap();
+        assert_eq!(bin.exists(), existing || foreign);
+        if existing || foreign {
+            assert_eq!(ino, fs::metadata(&bin).unwrap().ino());
+        } else {
+            assert!(!bin.parent().unwrap().exists());
+        }
+        if foreign {
+            assert_eq!(fs::read(bin.join("other")).unwrap(), b"untouched");
+        }
+    }
 }
 
 #[test]
