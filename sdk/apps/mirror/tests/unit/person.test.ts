@@ -57,3 +57,10 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   play('sit');
   assert.ok(at('head').y < .55);
 });
+
+test('the offline decoder ships with its license', () => {
+  const license = readFileSync('public/assets/basis_transcoder.LICENSE.txt', 'utf8');
+  assert.match(license, /Apache License\s+Version 2\.0/);
+  assert.match(license, /END OF TERMS AND CONDITIONS/);
+  assert.match(license, /Binomial LLC/);
+});
