@@ -4838,12 +4838,21 @@ also gives the flags (skills, tasks, one run path) to regenerate it. That
 list holds every text the generators produced at every commit reachable from
 main and the published `lampos-lamp-voice-*` builds.
 `os/tools/agent-script-history.py` builds it by running each commit's
-generators for every flag combination; nothing is picked by hand. A script
-matching none of them still stops migration ("unrecognized agent script").
+generators for every flag combination; nothing is picked by hand. An
+OpenClaw namespace from the 12–16 Nov builds reads the same with the one run
+path on and off, so its line ends in `w`. The migration takes that flag from
+the lamp's own OpenClaw wrapper, whose text always tells the two apart. Without
+a recognized wrapper, the namespace stops migration. A script matching none of
+the lines still stops migration ("unrecognized agent script").
 `skill-start` is not on the list. It is replaced by the build's signed
 `pai-tasks`, and the original is kept for return. The three generated
-gateway and skill-start units are rewritten by every 21233 round, so their
-21233 digests suffice.
+units (`migration/host/generated.rs`) must match the bytes 21233 and 21434
+write. No published build wrote another skill-start unit. A 21233 round
+rewrites the OpenClaw gateway unit while OpenClaw is on, and takes it out once
+OpenClaw is off. No 21233 round writes the Hermes gateway unit, so a lamp keeps
+whatever its last writer left. Builds 17269 to 21434 wrote the recognized text.
+A unit written by a build from 16022 to 17262 (25 Nov to 1 Dec) and never
+rewritten since stops migration ("unrecognized generated unit").
 
 ## Signed product waves
 

@@ -1,0 +1,37 @@
+#!/bin/sh
+# lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
+# OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
+# only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
+# device; it is given only lamp-cloud's local forwarder token. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
+# a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
+# signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
+# other way.
+T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_OPENCLAW_ON_LAMP=on" >&2
+  exit 1
+}
+logger -t openclaw "Harness hooks aren't available inside the lamp's agent namespace yet (openharness#4194)" 2>/dev/null || :
+LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
+export LAMP_HERMES_TOKEN="$T" OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/lampos-openclaw/node/bin:$PATH" LAMP_NS_UID LAMP_NS_GID
+unset T
+A=${LAMP_OPENCLAW_GATEWAY-}
+unset LAMP_OPENCLAW_GATEWAY
+if [ "$A" = on ]; then
+  exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/lampos/openclaw-ns "$@"
+fi
+# The gateway's namespaces, by its unit's main process (that unshare, as lampos, in a user namespace of its own, still in
+# the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). LAMP_OPENCLAW_GATEWAY=on from any
+# other caller only gives that caller namespaces of its own, never a way into the lamp's.
+P=$(/usr/bin/systemctl show -p MainPID --value lamp-openclaw-gateway.service 2>/dev/null) || P=
+case $P in '' | 0 | *[!0-9]*) P= ;; esac
+if [ -n "$P" ] && { [ "$(stat -c %u "/proc/$P" 2>/dev/null)" != "$LAMP_NS_UID" ] || [ "$(readlink "/proc/$P/ns/user")" = "$(readlink /proc/self/ns/user)" ] || ! grep -q '/lamp-openclaw-gateway\.service$' "/proc/$P/cgroup" 2>/dev/null; }; then P=; fi
+[ -n "$P" ] || {
+  echo "openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it" >&2
+  exit 1
+}
+export HOME=/var/lib/lampos-openclaw
+# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/lampos/ns-bin,
+# which answers them with nothing and shows no Harness state, until Harness has a sandbox hook mode (openharness#4194).
+PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
+export PATH
+exec /usr/bin/nsenter --user="/proc/$P/ns/user" --mount="/proc/$P/ns/mnt" --pid="/proc/$P/ns/pid_for_children" --preserve-credentials --wd="$PWD" -- /usr/bin/unshare --user --map-user="$LAMP_NS_UID" --map-group="$LAMP_NS_GID" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw "$@"
