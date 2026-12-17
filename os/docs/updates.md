@@ -4675,21 +4675,6 @@ check health and current authorization.
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration moves the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
-An old lamp's agent scripts under `/usr/local/lib/lampos` and
-`/usr/local/bin` are kept from whichever build installed its agent: an
-ordinary round never rewrites them. The migration accepts a script only
-when its exact digest is in `migration/host/helpers/scripts.txt`, which
-also gives the flags (skills, tasks, one run path) to regenerate it. That
-list holds every text the generators produced at every commit reachable from
-main and the published `lampos-lamp-voice-*` builds.
-`os/tools/agent-script-history.py` builds it by running each commit's
-generators for every flag combination; nothing is picked by hand. A script
-matching none of them still stops migration ("unrecognized agent script").
-`skill-start` is not on the list. It is replaced by the build's signed
-`pai-tasks`, and the original is kept for return. The three generated
-gateway and skill-start units are rewritten by every 21233 round, so their
-21233 digests suffice.
-
 After startup a restore can lose later writes or revive deleted records.
 The offline restore refuses to replace changed stores. It reports which
 fixed roots were created, changed, missing or could not be verified.
@@ -4844,6 +4829,21 @@ that decision. Missing parents are staged and pinned before publication.
 Withdrawing returns the current stores. Legacy reader checks precede
 release. Retirement clears the key and proofs and removes only empty
 parent staging. A version 2 reset leaves live stores to normal setup.
+
+An old lamp's agent scripts under `/usr/local/lib/lampos` and
+`/usr/local/bin` are kept from whichever build installed its agent: an
+ordinary round never rewrites them. The migration accepts a script only
+when its exact digest is in `migration/host/helpers/scripts.txt`, which
+also gives the flags (skills, tasks, one run path) to regenerate it. That
+list holds every text the generators produced at every commit reachable from
+main and the published `lampos-lamp-voice-*` builds.
+`os/tools/agent-script-history.py` builds it by running each commit's
+generators for every flag combination; nothing is picked by hand. A script
+matching none of them still stops migration ("unrecognized agent script").
+`skill-start` is not on the list. It is replaced by the build's signed
+`pai-tasks`, and the original is kept for return. The three generated
+gateway and skill-start units are rewritten by every 21233 round, so their
+21233 digests suffice.
 
 ## Signed product waves
 
