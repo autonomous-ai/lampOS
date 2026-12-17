@@ -484,7 +484,7 @@ fn older_factory_image_gets_the_new_watch_only_while_switched() {
 }
 
 fn image_round_trip(on: bool, older: bool) {
-    image_round_trip_with(on, older, None);
+    image_round_trip_with(on, older, None, false);
 }
 
 /// 20540 and 20876 stepped up to 21233 keep a disabled
@@ -497,8 +497,17 @@ fn a_disabled_leftover_hermes_gateway_switches_and_returns() {
         "skills-true-tasks-false-one-path-false",
         "skills-true-tasks-true-one-path-false",
     ] {
-        image_round_trip_with(true, false, Some(profile));
+        image_round_trip_with(true, false, Some(profile), false);
     }
+}
+
+/// Harness at boot as 21233's install set it up (lamp-dbda, #9961): the
+/// account lingers and its manager's `HOME` is the Tasks store. Both follow
+/// the account and the store, the updater's record says so, the manager is
+/// held with the product, and a return puts the legacy bytes back.
+#[test]
+fn harness_at_boot_follows_the_account_and_store_both_ways() {
+    image_round_trip_with(true, false, None, true);
 }
 
 /// The same leftover, enabled, still needs its live entry points, and a
@@ -536,7 +545,7 @@ fn only_an_enabled_gateway_needs_its_entry_points() {
     assert!(check(&root));
 }
 
-fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>) {
+fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bool) {
     use crate::migration::fence::tests::Manager;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let (tmp, mut state, build) = stock();
@@ -578,6 +587,20 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>) {
     });
     let shared = root.join("usr/local/lib/pai");
     assert!(!shared.exists());
+    // 21233's harness_at_boot_with, byte for byte.
+    let home = dir.join("user@996.service.d/lamp-home.conf");
+    let linger = root.join("var/lib/systemd/linger");
+    let record = root.join("var/lib/lampos-update/harness-at-boot");
+    let legacy_home = "[Service]\nEnvironment=HOME=/var/lib/lampos-tasks\n";
+    let legacy_record = "lampos /var/lib/lampos-tasks\n";
+    if boot {
+        fs::create_dir_all(home.parent().unwrap()).unwrap();
+        fs::write(&home, legacy_home).unwrap();
+        fs::create_dir_all(&linger).unwrap();
+        fs::write(linger.join("lampos"), "").unwrap();
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        fs::write(&record, legacy_record).unwrap();
+    }
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
     let baseline: Baseline =
@@ -613,6 +636,27 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>) {
         .finish_with(true, &mut manager, || baseline.publish_boot(&root))
         .unwrap();
     baseline.check_return_controls(&root).unwrap();
+    if boot {
+        assert!(manager.stops.iter().any(|u| u == "user@996.service"));
+        assert_eq!(
+            fs::read_to_string(&home).unwrap(),
+            "[Service]\nEnvironment=HOME=/var/lib/pai-tasks\n"
+        );
+        assert!(linger.join("pai").is_file() && !linger.join("lampos").exists());
+        assert_eq!(
+            fs::read_to_string(&record).unwrap(),
+            "pai /var/lib/pai-tasks\n"
+        );
+        assert_eq!(
+            fs::read_dir(home.parent().unwrap()).unwrap().count(),
+            1,
+            "only the HOME drop-in stays after the fence"
+        );
+        assert_eq!(
+            helpers::boot::lingering_manager(&root).unwrap().as_deref(),
+            Some("user@996.service")
+        );
+    }
     if leftover.is_some() {
         // Carried under its new name and never enabled.
         assert!(dir.join("pai-hermes-gateway.service").is_file());
@@ -666,6 +710,12 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>) {
     }
     assert!(!etc.join("lampOS/robot.toml").exists());
     assert!(!etc.join("lampOS/ROBOT.md").exists());
+    if boot {
+        assert_eq!(fs::read_to_string(&home).unwrap(), legacy_home);
+        assert!(linger.join("lampos").is_file() && !linger.join("pai").exists());
+        assert_eq!(fs::read_to_string(&record).unwrap(), legacy_record);
+        assert_eq!(fs::read_dir(home.parent().unwrap()).unwrap().count(), 1);
+    }
     if let Some(bytes) = &leftover {
         assert_eq!(&fs::read(&gateway).unwrap(), bytes);
         assert!(!dir.join("pai-hermes-gateway.service").exists());

@@ -3,6 +3,7 @@
 mod generated;
 pub mod health;
 mod helpers;
+pub(super) use helpers::boot as harness_boot;
 pub(super) mod late;
 mod parents;
 mod precheck;
@@ -38,6 +39,9 @@ pub struct Baseline {
     sdk: Option<sdk::Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     original_launcher: Option<String>,
+    // Harness's user units naming the old store, as found after the move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harness_units: Option<std::collections::BTreeMap<String, String>>,
     // Older receipts have no proof that these paths were vacant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     late: Option<late::Late>,
@@ -176,6 +180,7 @@ fn capture_files(root: &Path) -> Result<Baseline, String> {
         helpers,
         sdk: Some(sdk::Plan::capture(root)?),
         original_launcher: None,
+        harness_units: None,
         late: Some(late::Late::capture(root)?),
         sysstat: Some(sysstat(root)?),
     })
@@ -330,6 +335,8 @@ impl Baseline {
         if self.helpers.harness {
             self.original_launcher = Some(helpers::harness::snapshot(root)?);
         }
+        let units = harness_boot::units::snapshot(root)?;
+        self.harness_units = (!units.is_empty()).then_some(units);
         Ok(())
     }
 
@@ -342,6 +349,9 @@ impl Baseline {
                 .as_deref()
                 .ok_or("missing Harness launcher receipt")?;
             helpers::harness::launcher(root, original, forward)?;
+        }
+        if let Some(units) = &self.harness_units {
+            harness_boot::units::switch(root, units, forward)?;
         }
         Ok(())
     }

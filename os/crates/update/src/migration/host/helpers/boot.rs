@@ -1,0 +1,617 @@
+//! Harness at boot, as a 21233 install left it (`harness_at_boot_with`):
+//! the product account lingers, its own user manager gets the Tasks
+//! store as `HOME` from a drop-in, and the updater records that it did
+//! both. All three name the old account or store. Carried both ways with
+//! the stores, so the renamed account's manager still starts at boot with
+//! a `HOME` that exists, and a return finds the legacy texts again. The
+//! manager itself runs Harness and the panes it launched, so the fence
+//! stops it with the product ([`manager_unit`]).
+use crate::{install::RECORDS, records, regular_file};
+use serde::{Deserialize, Serialize};
+use std::{fs, io, path::Path};
+
+const BAD: &str = "unverified Harness at boot";
+const PASSWD: &str = "etc/passwd";
+const LINGER: &str = "var/lib/systemd/linger";
+const RECORD: &str = "harness-at-boot";
+// The two account names and Tasks homes, legacy first.
+const ACCOUNTS: [&str; 2] = ["lampos", "pai"];
+const HOMES: [&str; 2] = ["/var/lib/lampos-tasks", "/var/lib/pai-tasks"];
+
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Boot {
+    drop_in: bool,
+    linger: bool,
+    record: bool,
+}
+
+fn index(forward: bool) -> usize {
+    usize::from(forward)
+}
+
+fn drop_in_text(forward: bool) -> String {
+    format!("[Service]\nEnvironment=HOME={}\n", HOMES[index(forward)])
+}
+
+fn record_text(forward: bool) -> String {
+    format!("{} {}\n", ACCOUNTS[index(forward)], HOMES[index(forward)])
+}
+
+/// The product account's uid, under either name: the account switch
+/// renames it in place and keeps the number.
+fn uid(root: &Path) -> Result<Option<u32>, String> {
+    let text = match regular_file::read(&root.join(PASSWD), 1 << 20) {
+        Ok(bytes) => String::from_utf8(bytes).map_err(|_| BAD)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(BAD.into()),
+    };
+    let mut found = None;
+    for line in text.lines() {
+        let mut fields = line.split(':');
+        let (Some(name), Some(_), Some(id)) = (fields.next(), fields.next(), fields.next()) else {
+            continue;
+        };
+        if ACCOUNTS.contains(&name) {
+            let id = id.parse::<u32>().map_err(|_| BAD)?;
+            if found.replace(id).is_some() {
+                return Err(BAD.into());
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn drop_in(root: &Path, uid: u32) -> std::path::PathBuf {
+    root.join(format!(
+        "etc/systemd/system/user@{uid}.service.d/lamp-home.conf"
+    ))
+}
+
+fn record(root: &Path) -> std::path::PathBuf {
+    root.join(RECORDS.trim_start_matches('/')).join(RECORD)
+}
+
+fn linger(root: &Path, forward: bool) -> std::path::PathBuf {
+    root.join(LINGER).join(ACCOUNTS[index(forward)])
+}
+
+/// Which of the two known texts a file holds, if it exists.
+fn text(path: &Path, texts: [&str; 2]) -> Result<Option<bool>, String> {
+    match regular_file::read(path, 256) {
+        Ok(bytes) if bytes == texts[0].as_bytes() => Ok(Some(false)),
+        Ok(bytes) if bytes == texts[1].as_bytes() => Ok(Some(true)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        _ => Err(BAD.into()),
+    }
+}
+
+fn file(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        _ => Err(BAD.into()),
+    }
+}
+
+/// Where each part is now: `Some(forward)` for a part present in one
+/// layout, `None` for an absent one. Both linger names at once is no
+/// layout.
+fn state(root: &Path) -> Result<[Option<bool>; 3], String> {
+    let drop_in = match uid(root)? {
+        Some(uid) => text(
+            &drop_in(root, uid),
+            [&drop_in_text(false), &drop_in_text(true)],
+        )?,
+        None => None,
+    };
+    let record = text(&record(root), [&record_text(false), &record_text(true)])?;
+    let linger = match (file(&linger(root, false))?, file(&linger(root, true))?) {
+        (false, false) => None,
+        (old, false) => Some(!old),
+        (false, true) => Some(true),
+        (true, true) => return Err(BAD.into()),
+    };
+    Ok([drop_in, linger, record])
+}
+
+impl Boot {
+    pub(super) fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn parts(self) -> [bool; 3] {
+        [self.drop_in, self.linger, self.record]
+    }
+
+    /// Before the switch every part present must be in its legacy form.
+    pub(super) fn capture(root: &Path) -> Result<Self, String> {
+        let [drop_in, linger, record] = state(root)?;
+        if [drop_in, linger, record].contains(&Some(true)) {
+            return Err(BAD.into());
+        }
+        Ok(Self {
+            drop_in: drop_in.is_some(),
+            linger: linger.is_some(),
+            record: record.is_some(),
+        })
+    }
+
+    /// Cut-safe in both directions: a part already in the requested form is
+    /// left alone, and only the captured parts are ever written.
+    pub(super) fn switch(self, root: &Path, forward: bool) -> Result<(), String> {
+        let now = state(root)?;
+        for (captured, part) in self.parts().into_iter().zip(now) {
+            if captured != part.is_some() {
+                return Err(BAD.into());
+            }
+        }
+        if let (true, Some(from)) = (self.drop_in, now[0])
+            && from != forward
+        {
+            let uid = uid(root)?.ok_or(BAD)?;
+            records::write_whole(&drop_in(root, uid), drop_in_text(forward).as_bytes(), 0o644)
+                .map_err(|_| BAD)?;
+        }
+        if let (true, Some(from)) = (self.linger, now[1])
+            && from != forward
+        {
+            let to = linger(root, forward);
+            fs::rename(linger(root, from), &to)
+                .and_then(|()| records::sync_parent(&to))
+                .map_err(|_| BAD)?;
+        }
+        if let (true, Some(from)) = (self.record, now[2])
+            && from != forward
+        {
+            records::write_whole(&record(root), record_text(forward).as_bytes(), 0o644)
+                .map_err(|_| BAD)?;
+        }
+        if state(root)?
+            .iter()
+            .zip(self.parts())
+            .any(|(part, captured)| *part != captured.then_some(forward))
+        {
+            return Err(BAD.into());
+        }
+        Ok(())
+    }
+}
+
+/// The product account's own user manager, when Harness was set to start
+/// at boot under either layout. Stopped and held with the product writers:
+/// it runs Harness's daemon and the agents it launched, which write in the
+/// stores being moved (setup's reset stops it for the same reason, #6343).
+pub(in crate::migration) fn manager_unit(root: &Path) -> Result<Option<String>, String> {
+    let Some(uid) = uid(root)? else {
+        return Ok(None);
+    };
+    let [drop_in, linger, _] = state(root)?;
+    Ok((drop_in.is_some() || linger.is_some()).then(|| format!("user@{uid}.service")))
+}
+
+/// The manager to start again after a switch or a return, as a boot would:
+/// only when the account now lingers under its current name.
+pub(in crate::migration) fn lingering_manager(root: &Path) -> Result<Option<String>, String> {
+    let Some(unit) = manager_unit(root)? else {
+        return Ok(None);
+    };
+    let passwd = regular_file::read(&root.join(PASSWD), 1 << 20).map_err(|_| BAD)?;
+    let text = String::from_utf8(passwd).map_err(|_| BAD)?;
+    let current = ACCOUNTS
+        .iter()
+        .position(|name| text.lines().any(|l| l.split(':').next() == Some(name)))
+        .ok_or(BAD)?;
+    Ok(file(&linger(root, current == 1))?.then_some(unit))
+}
+
+/// Harness's own user units (`harness service install`), in the Tasks
+/// store at `.config/systemd/user`. Harness writes the caller's
+/// `ADAPTER_DATA_DIR` and `HARNESS_ENV_FILE`, and its launcher, as absolute
+/// paths, so after the move they name the old store. Kept like the
+/// launcher: the originals in the receipt, translated after the move,
+/// put back byte for byte before a return seals the live tree.
+pub(in crate::migration) mod units {
+    use rustix::{
+        fd::OwnedFd,
+        fs::{self as rfs, AtFlags, Mode, OFlags},
+        io::Errno,
+    };
+    use std::{
+        collections::BTreeMap,
+        fs::File,
+        io::{Read, Write},
+        os::unix::fs::{MetadataExt, PermissionsExt},
+        path::Path,
+    };
+
+    const BAD: &str = "unverified Harness user unit";
+    const STORE: &str = "var/lib/pai-tasks";
+    const FOLDERS: [&str; 3] = [".config", "systemd", "user"];
+    const OLD: &str = "/var/lib/lampos-tasks";
+    const NEW: &str = "/var/lib/pai-tasks";
+    const NEXT: &str = ".pai-migration-unit";
+    const MOST: u64 = 64 * 1024;
+
+    fn flags() -> OFlags {
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC
+    }
+
+    /// The old root as a whole path segment only: never `lampos-tasks-x`.
+    pub(in crate::migration) fn translate(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(at) = rest.find(OLD) {
+            let after = &rest[at + OLD.len()..];
+            let whole = !after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+            out.push_str(&rest[..at]);
+            out.push_str(if whole { NEW } else { OLD });
+            rest = after;
+        }
+        out.push_str(rest);
+        out
+    }
+
+    // Never through a link: the store is the account's own.
+    fn folder(root: &Path) -> Result<Option<OwnedFd>, String> {
+        let mut dir = match rfs::open(
+            root.join(STORE),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) {
+            Ok(fd) => fd,
+            Err(Errno::NOENT) => return Ok(None),
+            Err(_) => return Err(BAD.into()),
+        };
+        for part in FOLDERS {
+            dir = match rfs::openat(
+                &dir,
+                part,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            ) {
+                Ok(fd) => fd,
+                Err(Errno::NOENT) => return Ok(None),
+                Err(_) => return Err(BAD.into()),
+            };
+        }
+        Ok(Some(dir))
+    }
+
+    fn name_ok(name: &str) -> bool {
+        name.ends_with(".service")
+            && !name.starts_with('.')
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"@._-".contains(&b))
+    }
+
+    fn read(dir: &OwnedFd, name: &str) -> Result<Option<(String, std::fs::Metadata)>, String> {
+        let file = match rfs::openat(dir, name, flags(), Mode::empty()) {
+            Ok(fd) => File::from(fd),
+            Err(Errno::NOENT) => return Ok(None),
+            Err(_) => return Err(BAD.into()),
+        };
+        let meta = file.metadata().map_err(|_| BAD)?;
+        let owner = rfs::fstat(dir).map_err(|_| BAD)?.st_uid;
+        if !meta.is_file() || meta.nlink() != 1 || meta.uid() != owner || meta.len() > MOST {
+            return Err(BAD.into());
+        }
+        let mut text = String::new();
+        file.take(MOST + 1)
+            .read_to_string(&mut text)
+            .map_err(|_| BAD)?;
+        if text.len() as u64 > MOST {
+            return Err(BAD.into());
+        }
+        Ok(Some((text, meta)))
+    }
+
+    // Exclusive, beside, the folder owner's file, renamed over the unit.
+    fn write(dir: &OwnedFd, name: &str, text: &str, mode: u32) -> Result<(), String> {
+        let st = rfs::fstat(dir).map_err(|_| BAD)?;
+        match rfs::unlinkat(dir, NEXT, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => (),
+            Err(_) => return Err(BAD.into()),
+        }
+        let fd = rfs::openat(
+            dir,
+            NEXT,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .map_err(|_| BAD)?;
+        let mut file = File::from(fd);
+        (|| {
+            file.write_all(text.as_bytes())?;
+            std::os::unix::fs::fchown(&file, Some(st.st_uid), Some(st.st_gid))?;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            file.sync_all()
+        })()
+        .map_err(|_| BAD)?;
+        rfs::renameat(dir, NEXT, dir, name).map_err(|_| BAD)?;
+        rfs::fsync(dir).map_err(|_| BAD.into())
+    }
+
+    /// After the move, before anything starts: each unit naming the old
+    /// store, by name, as found.
+    pub(in crate::migration) fn snapshot(root: &Path) -> Result<BTreeMap<String, String>, String> {
+        let mut saved = BTreeMap::new();
+        let Some(dir) = folder(root)? else {
+            return Ok(saved);
+        };
+        let entries = rfs::Dir::read_from(&dir).map_err(|_| BAD)?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|_| BAD)?;
+            let name = entry.file_name().to_str().map_err(|_| BAD)?.to_owned();
+            if name_ok(&name) {
+                names.push(name);
+            }
+        }
+        for name in names {
+            if let Some((text, _)) = read(&dir, &name)?
+                && translate(&text) != text
+            {
+                saved.insert(name, text);
+            }
+        }
+        Ok(saved)
+    }
+
+    /// Forward: the original or its translation becomes the translation.
+    /// Return: the original, whatever Harness wrote meanwhile.
+    pub(in crate::migration) fn switch(
+        root: &Path,
+        saved: &BTreeMap<String, String>,
+        forward: bool,
+    ) -> Result<(), String> {
+        if saved.is_empty() {
+            return Ok(());
+        }
+        let dir = folder(root)?.ok_or(BAD)?;
+        for (name, original) in saved {
+            if !name_ok(name) {
+                return Err(BAD.into());
+            }
+            let moved = translate(original);
+            let now = read(&dir, name)?;
+            let want = if forward { &moved } else { original };
+            match now {
+                Some((text, _)) if text == *want => continue,
+                Some((text, meta)) if !forward || text == *original => {
+                    write(&dir, name, want, meta.mode() & 0o7777)?
+                }
+                None if !forward => write(&dir, name, want, 0o644)?,
+                _ => return Err(BAD.into()),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const UID: u32 = 996;
+
+    fn lamp(account: &str) -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("etc")).unwrap();
+        fs::write(
+            root.join(PASSWD),
+            format!("root:x:0:0::/root:/bin/sh\n{account}:x:{UID}:{UID}::/nonexistent:/usr/sbin/nologin\n"),
+        )
+        .unwrap();
+        tmp
+    }
+
+    // 21233's harness_at_boot_with, byte for byte.
+    fn harness_at_boot(root: &Path) {
+        let drop = drop_in(root, UID);
+        fs::create_dir_all(drop.parent().unwrap()).unwrap();
+        fs::write(&drop, "[Service]\nEnvironment=HOME=/var/lib/lampos-tasks\n").unwrap();
+        fs::create_dir_all(root.join(LINGER)).unwrap();
+        fs::write(root.join(LINGER).join("lampos"), "").unwrap();
+        let rec = record(root);
+        fs::create_dir_all(rec.parent().unwrap()).unwrap();
+        fs::write(&rec, "lampos /var/lib/lampos-tasks\n").unwrap();
+    }
+
+    fn rename_account(root: &Path, from: &str, to: &str) {
+        let text = fs::read_to_string(root.join(PASSWD)).unwrap();
+        fs::write(
+            root.join(PASSWD),
+            text.replace(&format!("{from}:"), &format!("{to}:")),
+        )
+        .unwrap();
+    }
+
+    fn read(path: &Path) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn harness_at_boot_switches_and_returns_byte_for_byte() {
+        let tmp = lamp("lampos");
+        let root = tmp.path();
+        harness_at_boot(root);
+        let boot = Boot::capture(root).unwrap();
+        assert_eq!(boot.parts(), [true; 3]);
+        assert_eq!(
+            manager_unit(root).unwrap().as_deref(),
+            Some("user@996.service")
+        );
+        rename_account(root, "lampos", "pai");
+        boot.switch(root, true).unwrap();
+        assert_eq!(
+            read(&drop_in(root, UID)),
+            "[Service]\nEnvironment=HOME=/var/lib/pai-tasks\n"
+        );
+        assert!(root.join(LINGER).join("pai").is_file());
+        assert!(!root.join(LINGER).join("lampos").exists());
+        assert_eq!(read(&record(root)), "pai /var/lib/pai-tasks\n");
+        assert_eq!(
+            lingering_manager(root).unwrap().as_deref(),
+            Some("user@996.service")
+        );
+        // A cut after the switch repeats it harmlessly.
+        boot.switch(root, true).unwrap();
+        rename_account(root, "pai", "lampos");
+        boot.switch(root, false).unwrap();
+        let fresh = lamp("lampos");
+        harness_at_boot(fresh.path());
+        for path in [
+            drop_in(root, UID),
+            record(root),
+            root.join(LINGER).join("lampos"),
+        ] {
+            let same = fresh.path().join(path.strip_prefix(root).unwrap());
+            assert_eq!(fs::read(&path).unwrap(), fs::read(same).unwrap());
+        }
+        assert!(!root.join(LINGER).join("pai").exists());
+        assert_eq!(Boot::capture(root).unwrap(), boot);
+        assert_eq!(
+            lingering_manager(root).unwrap().as_deref(),
+            Some("user@996.service")
+        );
+    }
+
+    #[test]
+    fn a_cut_between_parts_finishes_either_way() {
+        for forward in [true, false] {
+            let tmp = lamp("lampos");
+            let root = tmp.path();
+            harness_at_boot(root);
+            let boot = Boot::capture(root).unwrap();
+            // Only the drop-in was written before the cut.
+            records::write_whole(&drop_in(root, UID), drop_in_text(true).as_bytes(), 0o644)
+                .unwrap();
+            boot.switch(root, forward).unwrap();
+            assert_eq!(state(root).unwrap(), [Some(forward); 3]);
+        }
+    }
+
+    #[test]
+    fn no_harness_at_boot_changes_nothing() {
+        let tmp = lamp("lampos");
+        let root = tmp.path();
+        let boot = Boot::capture(root).unwrap();
+        assert_eq!(boot, Boot::default());
+        assert_eq!(manager_unit(root).unwrap(), None);
+        boot.switch(root, true).unwrap();
+        boot.switch(root, false).unwrap();
+        assert!(!root.join(LINGER).exists());
+        assert!(!root.join("etc/systemd").exists());
+    }
+
+    #[test]
+    fn unknown_or_already_renamed_shapes_are_refused() {
+        let edits: [(&str, &dyn Fn(&Path)); 4] = [
+            ("edited drop-in", &|root| {
+                fs::write(drop_in(root, UID), "[Service]\nEnvironment=HOME=/home/x\n").unwrap()
+            }),
+            ("new drop-in before the switch", &|root| {
+                fs::write(drop_in(root, UID), drop_in_text(true)).unwrap()
+            }),
+            ("both linger names", &|root| {
+                fs::write(root.join(LINGER).join("pai"), "").unwrap()
+            }),
+            ("other record", &|root| {
+                fs::write(record(root), "lampos /home/x\n").unwrap()
+            }),
+        ];
+        for (what, edit) in edits {
+            let tmp = lamp("lampos");
+            harness_at_boot(tmp.path());
+            edit(tmp.path());
+            assert_eq!(
+                Boot::capture(tmp.path()).err().as_deref(),
+                Some(BAD),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_part_that_appears_or_vanishes_after_capture_is_refused() {
+        let tmp = lamp("lampos");
+        let root = tmp.path();
+        harness_at_boot(root);
+        let boot = Boot::capture(root).unwrap();
+        fs::remove_file(record(root)).unwrap();
+        assert!(boot.switch(root, true).is_err());
+        assert_eq!(read(&drop_in(root, UID)), drop_in_text(false));
+    }
+
+    #[test]
+    fn harness_user_units_follow_the_store_and_come_back_byte_for_byte() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let dir = root.join("var/lib/pai-tasks/.config/systemd/user");
+        fs::create_dir_all(&dir).unwrap();
+        let unit = "[Service]\nExecStart=/var/lib/lampos-tasks/.local/bin/harness daemon\nEnvironment=ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data\nEnvironment=HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env\nEnvironment=OTHER=/var/lib/lampos-tasks-x\n";
+        fs::write(dir.join("harnessd.service"), unit).unwrap();
+        fs::set_permissions(
+            dir.join("harnessd.service"),
+            fs::Permissions::from_mode(0o640),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("plain.service"),
+            "[Service]\nExecStart=/bin/true\n",
+        )
+        .unwrap();
+        fs::create_dir(dir.join("default.target.wants")).unwrap();
+        let saved = units::snapshot(root).unwrap();
+        assert_eq!(saved.keys().collect::<Vec<_>>(), ["harnessd.service"]);
+        units::switch(root, &saved, true).unwrap();
+        let moved = fs::read_to_string(dir.join("harnessd.service")).unwrap();
+        assert!(!moved.contains("/var/lib/lampos-tasks/"));
+        assert!(moved.contains("ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data"));
+        assert!(
+            moved.contains("OTHER=/var/lib/lampos-tasks-x"),
+            "a look-alike stays"
+        );
+        let meta = fs::metadata(dir.join("harnessd.service")).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o777, 0o640);
+        // Repeated after a cut, then Harness rewrites it; a return restores.
+        units::switch(root, &saved, true).unwrap();
+        fs::write(dir.join("harnessd.service"), "[Service]\nExecStart=/x\n").unwrap();
+        assert!(units::switch(root, &saved, true).is_err());
+        units::switch(root, &saved, false).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("harnessd.service")).unwrap(),
+            unit
+        );
+        assert!(!dir.join(".pai-migration-unit").exists());
+    }
+
+    #[test]
+    fn a_linked_unit_folder_or_unit_is_never_followed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let elsewhere = root.join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(
+            elsewhere.join("x.service"),
+            "ExecStart=/var/lib/lampos-tasks/x\n",
+        )
+        .unwrap();
+        let config = root.join("var/lib/pai-tasks/.config/systemd");
+        fs::create_dir_all(&config).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, config.join("user")).unwrap();
+        assert!(units::snapshot(root).is_err());
+        fs::remove_file(config.join("user")).unwrap();
+        fs::create_dir(config.join("user")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("x.service"), config.join("user/x.service"))
+            .unwrap();
+        assert!(units::snapshot(root).is_err());
+    }
+}

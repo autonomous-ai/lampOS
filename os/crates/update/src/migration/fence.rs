@@ -91,6 +91,12 @@ impl Fence {
                 return Err("invalid migration pair".into());
             }
         }
+        // Harness at boot: the product account's own manager runs Harness
+        // and the agents it launched, writers in the stores being moved.
+        // Held under the same condition; its uid is the same in both layouts.
+        if let Some(manager) = super::host::harness_boot::manager_unit(root)? {
+            units.insert(manager);
+        }
         let marker =
             serde_json::to_vec(&(sequence, aliases)).map_err(|_| "invalid migration graph")?;
         Ok(Self {
@@ -463,7 +469,7 @@ pub(super) mod tests {
     #[derive(Default)]
     pub(crate) struct Manager {
         started: Vec<String>,
-        stops: Vec<String>,
+        pub(crate) stops: Vec<String>,
         failed: BTreeSet<String>,
         resets: Vec<String>,
         inventories: std::collections::VecDeque<String>,
@@ -641,6 +647,59 @@ pub(super) mod tests {
             );
         }
         (tmp, Fence::new(&job.root, 17, &pairs).unwrap())
+    }
+
+    #[test]
+    fn harness_at_boot_holds_the_accounts_own_manager_and_keeps_its_home() {
+        let (tmp, plain) = fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        assert!(!plain.units.iter().any(|u| u.starts_with("user@")));
+        // 21233's harness_at_boot_with: lingering account, HOME drop-in.
+        fs::create_dir_all(root.join("etc")).unwrap();
+        fs::write(
+            root.join("etc/passwd"),
+            "root:x:0:0::/root:/bin/sh\nlampos:x:996:996::/nonexistent:/usr/sbin/nologin\n",
+        )
+        .unwrap();
+        let home = root.join(DIR).join("user@996.service.d/lamp-home.conf");
+        fs::create_dir_all(home.parent().unwrap()).unwrap();
+        fs::write(&home, "[Service]\nEnvironment=HOME=/var/lib/lampos-tasks\n").unwrap();
+        fs::create_dir_all(root.join("var/lib/systemd/linger")).unwrap();
+        fs::write(root.join("var/lib/systemd/linger/lampos"), "").unwrap();
+        let job = Fence::new(&root, 17, &plain.aliases).unwrap();
+        let unit = "user@996.service";
+        assert!(job.units.contains(unit));
+        let mut m = Manager::default();
+        m.started.push(unit.into());
+        job.hold(&mut m).unwrap();
+        assert!(m.stops.iter().any(|s| s == unit));
+        assert!(
+            job.armed()
+                .unwrap()
+                .join("user@996.service.d")
+                .join(DROP)
+                .is_file()
+        );
+        // Renamed account, same uid: the same fence after a cut.
+        fs::write(
+            root.join("etc/passwd"),
+            "root:x:0:0::/root:/bin/sh\npai:x:996:996::/nonexistent:/usr/sbin/nologin\n",
+        )
+        .unwrap();
+        fs::rename(
+            root.join("var/lib/systemd/linger/lampos"),
+            root.join("var/lib/systemd/linger/pai"),
+        )
+        .unwrap();
+        let again = Fence::new(&root, 17, &plain.aliases).unwrap();
+        assert_eq!(again.units, job.units);
+        again.armed().unwrap();
+        again.release(&mut m).unwrap();
+        assert!(!home.with_file_name(DROP).exists());
+        assert_eq!(
+            fs::read_to_string(&home).unwrap(),
+            "[Service]\nEnvironment=HOME=/var/lib/lampos-tasks\n"
+        );
     }
 
     #[test]

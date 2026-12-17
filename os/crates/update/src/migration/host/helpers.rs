@@ -18,6 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(in crate::migration) mod boot;
 pub(super) mod harness;
 
 const BAD: &str = "unverified agent entry point";
@@ -342,6 +343,9 @@ pub struct Helpers {
     installed: BTreeMap<String, String>,
     #[serde(default)]
     pub(super) harness: bool,
+    // Receipts from before Harness at boot was carried keep their bytes.
+    #[serde(default, skip_serializing_if = "boot::Boot::is_none")]
+    boot: boot::Boot,
 }
 impl Helpers {
     pub fn capture(root: &Path) -> Result<Self, String> {
@@ -379,9 +383,14 @@ impl Helpers {
                 }
             }
         }
+        let boot = boot::Boot::capture(root).unwrap_or_else(|why| {
+            errors.push(why);
+            boot::Boot::default()
+        });
         Ok(Self {
             installed,
             harness: harness::capture(root)?,
+            boot,
         })
     }
     pub(super) fn destinations(&self) -> impl Iterator<Item = String> + '_ {
@@ -410,9 +419,11 @@ impl Helpers {
                 Slot::new(root, name, dest, true)?.switch(build, old, true)?;
             }
         }
-        harness::switch(root, self.harness, true)
+        harness::switch(root, self.harness, true)?;
+        self.boot.switch(root, true)
     }
     pub fn restore(&self, root: &Path, build: &Manifest) -> Result<(), String> {
+        self.boot.switch(root, false)?;
         harness::switch(root, self.harness, false)?;
         for &(name, dest) in FILES.iter().rev() {
             if let Some(old) = self.installed.get(name) {
