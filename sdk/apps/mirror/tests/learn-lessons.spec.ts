@@ -185,3 +185,15 @@ test('the lesson list marks the next lesson, fills a bar and, with all done and 
   await expect(box.getByRole('link', { name: 'Go further: the tutorials ↗' }))
     .toHaveAttribute('href', 'https://github.com/autonomous-ai/physical-ai/blob/main/sdk/guide/tutorials/README.md');
 });
+
+test('on a 1280×720 laptop, a lesson shows all its steps without scrolling, with Copy in the code\'s corner', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => localStorage.setItem('mirror.tour.1', 'seen'));
+  await page.goto('/?quality=low');
+  const box = page.locator('#learn-body');
+  await box.getByRole('button', { name: 'Lessons' }).click();
+  await box.getByRole('button', { name: /React to a clap/ }).click();
+  const step = box.getByText(/\d\. Try it/);
+  expect(await step.evaluate(node => node.getBoundingClientRect().bottom <= document.getElementById('learn-body')!.getBoundingClientRect().bottom)).toBe(true);
+  await expect(box.locator('.learn-codebox .learn-copy')).toHaveText('Copy');
+});

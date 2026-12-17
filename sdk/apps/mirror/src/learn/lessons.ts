@@ -145,7 +145,11 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
     setTimeout(() => { copy.textContent = 'Copy'; }, 1800);
   });
   paint();
-  box.append(tabs, code, how, copy);
+  // Copy sits in the code's corner, as on most code sites, so the lesson's last step stays in view.
+  copy.classList.add('learn-copy');
+  const frame = el('div', '', 'learn-codebox');
+  frame.append(code, copy);
+  box.append(tabs, frame, how);
 
   box.append(el('h4', `${lesson.show ? 3 : 2}. Try it`));
   const status = el('output', '', 'learn-check');

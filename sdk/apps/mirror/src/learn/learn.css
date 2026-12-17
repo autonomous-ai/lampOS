@@ -71,6 +71,9 @@ button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0
 #learn-body .learn-check { padding: 7px 9px; border-radius: 8px; background: #00000030; color: #c9cdd3; }
 #learn-body .learn-check[data-done=true] { color: #a9dfbd; background: #a9dfbd18; }
 #learn-body .learn-next { margin-top: 4px; background: var(--accent); color: #24180c; }
+#learn-body .learn-codebox { position: relative; }
+#learn-body .learn-codebox pre.learn-code { padding-right: 58px; }
+#learn-body .learn-copy { position: absolute; top: 5px; right: 5px; padding: 3px 8px; font-size: 11px; border-radius: 7px; background: #1d232bcc; }
 #learn-body pre.learn-code { white-space: pre; overflow-wrap: normal; overflow-x: auto; font-size: 10.5px; line-height: 1.5; }
 .learn-nav { flex-wrap: wrap; }
 #learn-body .learn-nav button { padding: 5px 6px; white-space: nowrap; }

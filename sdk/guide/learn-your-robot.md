@@ -30,6 +30,7 @@ A card says:
   JavaScript, ready to copy.
 
 **Try** really does it. On a real robot, "Try · Nod" makes the robot nod.
+Reading the camera shows the picture it sent.
 
 ## Make things happen in the simulator
 
