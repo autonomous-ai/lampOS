@@ -31,6 +31,9 @@ test('the rooms B moments use the player shape', () => {
       const groups = new Set(moment.goals.map((goal: { group: string }) => goal.group));
       assert.ok(groups.size >= 1 && groups.size <= 3, moment.name);
       for (const goal of moment.goals) assert.ok(goal.hint, `${moment.name}: ${goal.say}`);
+      assert.ok(['easy', 'normal', 'expert'].includes(moment.level), `${moment.name} has a level`);
+      assert.ok(moment.starter.some((line: string) => /print\("Ready.*flush=True/.test(line)), `${moment.name} says it's ready`);
+      assert.ok(moment.starter_js?.some((line: string) => /console\.log\("Ready/.test(line)), `${moment.name} has JavaScript`);
       for (const step of moment.steps) if (['door', 'sound', 'event', 'screen'].includes(step.do)) assert.ok(step.caption, moment.name);
     }
   }

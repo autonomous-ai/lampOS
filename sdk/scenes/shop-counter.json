@@ -152,6 +152,7 @@
     {
       "name": "precio-y-reparacion",
       "title": "Price and repair, in Spanish",
+      "level": "normal",
       "lasts": 30,
       "story": "A customer asks in Spanish what the camera costs and whether you repair it. Answer in Spanish.",
       "promise": "Gives the price and the repair options, in the customer's language.",
@@ -277,11 +278,31 @@
           "group": "Explain the repairs",
           "hint": "It didn't mention repairs: say you repair it here and the check-up is free (the chalkboard)."
         }
+      ],
+      "starter_js": [
+        "// Price and repair, in Spanish: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const PRICES = { \"cámara\": 129, camera: 129, casete: 39, cassette: 39 };",
+        "const REPAIR_ES = \"Sí, la reparamos aquí. La revisión es gratis.\";",
+        "console.log(\"Ready for Price and repair\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const text = line.text.toLowerCase(), spanish = (line.locale ?? \"\").startsWith(\"es\");",
+        "  const item = Object.keys(PRICES).find((name) => text.includes(name));",
+        "  if (item && spanish) await say(`La ${item} cuesta ${PRICES[item]} dólares. ${REPAIR_ES}`);",
+        "  else if (item) await say(`The ${item} is ${PRICES[item]} dollars, and the check-up is free.`);",
+        "  if (item) break;",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "welcome-in",
       "title": "Welcome in",
+      "level": "expert",
       "lasts": 28,
       "story": "Someone comes in to look around. Greet them, let them browse, and point the way when they ask.",
       "promise": "Greets a visitor at the door, stays quiet while they browse and points them to the repair bench.",
@@ -399,11 +420,33 @@
           "group": "Point the way",
           "hint": "It didn't answer: tell him repairs are here at the counter (pai.say)."
         }
+      ],
+      "starter_js": [
+        "// Welcome in: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "const faces = robot.listen(\"humans/faces/tracked\");",
+        "const heard = robot.listen(\"voice/heard\");",
+        "console.log(\"Ready for Welcome in\");",
+        "for await (const seen of faces) if (seen.faces?.length) break;   // a face comes into view",
+        "gesture(\"greeting\");",
+        "await say(\"Hi, welcome in!\");",
+        "for await (const line of heard) {                               // then quiet until they ask",
+        "  if (line.finished && line.text.includes(\"?\")) {",
+        "    await say(\"Repairs are right here at the counter, on the bench to your left.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     },
     {
       "name": "phone-drop-off",
       "title": "Phone drop-off",
+      "level": "easy",
       "lasts": 28,
       "story": "A cracked screen. Quote the repair from the chalkboard, say how long it takes and open a repair ticket.",
       "promise": "Quotes $79 for a screen, says it's ready in an hour and publishes a repair ticket.",
@@ -512,6 +555,25 @@
           "group": "Open a repair ticket",
           "hint": "No ticket: pai.publish(\"shop/ticket\", {\"item\": \"phone\", \"repair\": \"screen\", \"price\": 79})."
         }
+      ],
+      "starter_js": [
+        "// Phone drop-off: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const REPAIRS = { screen: [79, \"about an hour\"], battery: [49, \"thirty minutes\"] };",
+        "console.log(\"Ready for Phone drop-off\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  const repair = Object.keys(REPAIRS).find((r) => line.text.toLowerCase().includes(r));",
+        "  if (line.finished && repair) {",
+        "    const [price, takes] = REPAIRS[repair];",
+        "    robot.publish(\"shop/ticket\", { item: \"phone\", repair, price });",
+        "    await say(`A new ${repair} is ${price} dollars, ready in ${takes}.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
       ]
     }
   ]
