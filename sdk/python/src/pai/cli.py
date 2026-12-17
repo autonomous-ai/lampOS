@@ -1207,7 +1207,7 @@ def _sim(args: argparse.Namespace) -> int:
             if not args.fast:
                 from . import sim_voice
 
-                sim_voice.speak(bridge, relay, sys.stderr, browser.has_speaker)
+                sim_voice.speak(bridge, relay, sys.stderr, browser)
             if relay is not None:
                 if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
                     threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,

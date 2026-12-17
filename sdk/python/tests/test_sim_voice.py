@@ -68,6 +68,8 @@ def test_a_relay_that_fails_leaves_it_to_this_computer(monkeypatch, can, last):
     words: list[str | None] = []
 
     def run(commands, said=None):
+        if commands != sim_voice.own_voices():
+            return False  # and it cannot write its voice to a file either
         words.append(said)
         return can
 
@@ -101,11 +103,13 @@ def test_nobody_there_is_silent(monkeypatch, relay, unattended):
 
 
 def test_without_a_key_this_computer_speaks(monkeypatch):
+    monkeypatch.setattr(sim_voice, "render", lambda relay, text, note: None)
     spoken: list[str | None] = []
     done = threading.Event()
 
     def run(commands, words=None):
-        assert commands == sim_voice.own_voices()
+        if commands != sim_voice.own_voices():
+            return False
         spoken.append(words)
         done.set()
         return True
@@ -130,7 +134,7 @@ def test_what_the_robot_says_is_spoken(monkeypatch):
     spoken: list[str] = []
     done = threading.Event()
 
-    def aloud(relay, text, note):
+    def aloud(relay, text, note, *rest):
         spoken.append(text)
         done.set()
 
@@ -170,10 +174,26 @@ def test_pai_sim_background_then_pai_say(tmp_path, launched, environ, heard):
     said = tmp_path / "said"
     programs = tmp_path / "bin"
     programs.mkdir()
-    for name in ("say", "espeak-ng", "espeak", "spd-say"):
-        program = programs / name
-        program.write_text(f'#!/bin/sh\n/bin/cat >> "{said}"\n')
-        program.chmod(0o755)
+    # The voices write their words as a WAV file when asked to; the players note what they are given.
+    voice = f"""#!{sys.executable}
+import sys, wave
+words = sys.stdin.buffer.read()
+args = sys.argv
+path = next(args[i + 1] for i, a in enumerate(args) if a in ("-o", "-w"))
+with wave.open(path, "wb") as out:
+    out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000)
+    out.writeframes(words + b" " * (len(words) % 2))
+"""
+    player = f"""#!{sys.executable}
+import sys, wave
+with wave.open(sys.argv[-1]) as sound, open({str(said)!r}, "ab") as out:
+    out.write(sound.readframes(sound.getnframes()))
+"""
+    for names, text in ((("say", "espeak-ng", "espeak"), voice), (("afplay", "paplay", "aplay", "ffplay"), player)):
+        for name in names:
+            program = programs / name
+            program.write_text(text)
+            program.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
            if key not in (*sim_relay.SECRET_NAMES, "PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND", "ROBOT")}
     env.update(environ, PATH=f"{programs}{os.pathsep}{env['PATH']}", HOME=str(tmp_path), XDG_STATE_HOME=str(tmp_path / "state"),
@@ -205,6 +225,7 @@ def test_pai_sim_background_then_pai_say(tmp_path, launched, environ, heard):
 
 def test_without_a_key_say_uses_the_computer_once(monkeypatch):
     calls = []
+    monkeypatch.setattr(sim_voice, "render", lambda relay, text, note: None)  # it cannot write its voice to a file
     monkeypatch.setattr(sim_voice, "_run", lambda commands, words: calls.append((commands, words)) or True)
     sim_voice.say_aloud(None, "Hello, world", pytest.fail)
     assert calls == [(sim_voice.own_voices(), "Hello, world")]

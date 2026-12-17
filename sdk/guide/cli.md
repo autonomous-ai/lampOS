@@ -421,6 +421,9 @@ can read the webcam on `camera/jpeg` without a key. With a relay key, choose
 **Send recent speech** in the menu to submit up to a minute of microphone audio.
 Switching rooms releases the devices and clears the replay.
 
+What the robot says is heard once: in Mirror when a page is open and can play sound, otherwise on
+your computer. Muting the speaker in Mirror mutes both, until you unmute it or close the page.
+
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh

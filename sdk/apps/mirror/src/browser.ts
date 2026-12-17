@@ -127,8 +127,12 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       const at = generation;
       chain = chain.then(async () => {
         if (at !== generation || mine !== turn.speaker) return;
-        const reply = (await link.call('sim/speech', { text }, 30_000)) as { pcm: string; rate: number };
-        if (at !== generation || mine !== turn.speaker) return;
+        // The simulator made this line's sound. It is played here only once the simulator says it is ours:
+        // otherwise it, or another page, is playing it.
+        const reply = (await link.call('sim/speech', { text }, 90_000)) as { line: number | null; pcm: string; rate: number };
+        if (reply.line === null || at !== generation || mine !== turn.speaker || context.state !== 'running') return;
+        const ours = (await link.call('sim/speaker', { play: reply.line }, 5_000)) as { play: boolean };
+        if (!ours.play || at !== generation || mine !== turn.speaker) return;
         const bytes = Uint8Array.from(atob(reply.pcm), (one) => one.charCodeAt(0));
         const view = new DataView(bytes.buffer);
         const buffer = context.createBuffer(1, Math.max(1, bytes.length >> 1), reply.rate);
