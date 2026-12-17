@@ -136,6 +136,14 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     video.requestVideoFrameCallback(frame);
   }
   video.addEventListener('ended', () => { seekToStart(); void video.play().catch(() => {}); });
+  // A seek while paused (a trim handle being dragged) may bring no frame callback:
+  // repaint the title card and captions for the picture now showing.
+  video.addEventListener('seeked', () => {
+    if (!snap || !panel.open || !video.paused) return;
+    const at = snap.span.start + video.currentTime * 1e6;
+    paint(overlay, card(), at, video);
+    head.style.left = fraction(at) * 100 + '%';
+  });
 
   // A saved clip is rendered once per selection and reused by Share… and Save.
   const jobKey = () => selected.start + ':' + selected.end + ':' + format + ':' + JSON.stringify(card());

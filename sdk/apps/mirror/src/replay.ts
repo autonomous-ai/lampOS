@@ -272,13 +272,6 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   function follow(stage: Stage) {
     if (!stage || typeof stage !== 'object') return;
     const t = now();
-    // The moment's story, filtered as the player shows it, goes into the clip's captions.
-    if (video && typeof stage.caption === 'string' && stage.caption !== story) {
-      story = stage.caption;
-      const line = momentCaption(story);
-      const said = spokenWords(story);
-      if (line) addCue(cues, said ? {t, text: line, who: 'person', said} : {t, text: line, who: 'story'});
-    }
     const id = stage.moment ? [stage.scene,stage.moment,stage.run].join('/') : '';
     if (current?.id === id) goals(current, stage);
     if (current && current.end === undefined && (current.id !== id || !stage.playing)) {
@@ -298,6 +291,14 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
         start: t - Math.round(elapsed*1e6), met: 0, total: 0};
       goals(current, stage);
       begin();
+    }
+    // The moment's story, filtered as the player shows it, goes into the clip's captions.
+    // After a new run has started its capture, so the run's opening line is kept.
+    if (video && typeof stage.caption === 'string' && stage.caption !== story) {
+      story = stage.caption;
+      const line = momentCaption(story);
+      const said = spokenWords(story);
+      if (line) addCue(cues, said ? {t, text: line, who: 'person', said} : {t, text: line, who: 'story'});
     }
   }
 
