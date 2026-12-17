@@ -8,7 +8,22 @@ Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its m
 live camera and readings float above the room. Press **T** to hide or show
 the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it and × to
-close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its own subscriptions. Listening requires a click.
+close it. The menu restores closed panes. The browser remembers the layout.
+
+Hover over the robot's name to see its address, or edit it in the menu.
+**Change room** opens a gallery. In the simulator, click the robot's head to pat it.
+
+The three top-right icons control camera, mic and speaker in Mirror.
+They start enabled and remember your choices in this browser. They leave
+robot-wide privacy settings alone. To monitor a robot audio topic, select
+it in the menu. Muting the speaker stops playback.
+
+When a local simulator serves Mirror, the browser asks permission to use
+your devices. Webcam frames appear on the simulator's shared camera topic.
+Other programs and tabs connected to that simulator can see them. Hiding
+panes does not mute devices. Use the icons to stop capture. With a voice
+relay, **Send recent speech** in the menu submits up to the last minute
+of buffered mic audio. Muting discards unsent speech.
 
 Click the robot or its name to personalize the 3D model in **Customize**.
 [Make and share a skin](SKINS.md) with one JSON file.

@@ -20,17 +20,11 @@ import { join } from 'node:path';
 const SHOTS = process.env.MIRROR_SHOTS || join(homedir(), 'lamp-tools', 'lamp-sdk', 'viewer-shots');
 mkdirSync(SHOTS, { recursive: true });
 
-// Listen tests assert that stopping playback releases its subscription.
-// Disable the separate replay reader for these checks, as in bandwidth.spec.
-async function disableReplay(page: Page) {
-  await page.context().addInitScript(() => Object.defineProperty(window,'VideoEncoder',{value:undefined}));
-}
-
 async function connected(page: Page, path = '/') {
   await page.goto(path);
-  // Another page in this context may already have saved both panes open.
-  for (const id of ['fold-topics', 'fold-publish']) {
-    const pane = page.locator('#' + id);
+  // A second page in this context inherits the first page's pane layout.
+  for (const id of ['#fold-topics', '#fold-publish']) {
+    const pane = page.locator(id);
     if (await pane.getAttribute('open') === null) await pane.locator('summary').click();
   }
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
@@ -78,7 +72,6 @@ test('1. Listen never sounds two blocks at once: a burst is cancelled and restar
 });
 
 test('2. Another stream carries nothing over: no false losses, no old queue, no old loudness', async ({ page }) => {
-  await disableReplay(page);
   await connected(page);
   await page.click('#menu');
   await page.selectOption('#audio-topic', 'mic1/audio');
@@ -102,7 +95,6 @@ test('2. Another stream carries nothing over: no false losses, no old queue, no 
 });
 
 test('3. A Stop pressed while the sound is starting wins; a start that fails leaves Listen off', async ({ page, context }) => {
-  await disableReplay(page);
   // (the browser's start of the sound is held until the test lets it go, as a slow device or a prompt holds it)
   await page.addInitScript(() => {
     let release = () => {};
@@ -177,7 +169,6 @@ test('5. An old capture is shown old, though it has just arrived', async ({ page
 });
 
 test('6. The chosen microphone is kept through a restart of the bridge, and said to be gone while it is', async ({ page }) => {
-  await disableReplay(page);
   const port = 8793;
   const start = (...extra: string[]): ChildProcess => spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), ...extra], { stdio: 'ignore' });
   const mic = page.locator('#audio-topic');
@@ -339,7 +330,7 @@ test('8. A drawn light alone goes out of date with no message, and is said to be
 // own address and this machine's loopback.
 
 test('9. The chosen service is kept through a reconnect; while it is not advertised, none is selected and Call refuses', async ({ page }) => {
-  const port = (Number(process.env.MIRROR_TEST_PORT) || 8797) - 7;
+  const port = 8790;
   const start = (...extra: string[]): ChildProcess => spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), ...extra], { stdio: 'ignore' });
   const service = page.locator('#call-service');
   const body = page.locator('#call-body');
