@@ -1,0 +1,5 @@
+{
+  "id": "prism", "name": "Prism", "pattern": "foil",
+  "colors": ["#9deded", "#f9aad9", "#fff1b5", "#9deded", "#b6a6fd"],
+  "metalness": 0.42, "roughness": 0.17, "seed": 10
+}

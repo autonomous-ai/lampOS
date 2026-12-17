@@ -1,0 +1,5 @@
+{
+  "id": "tide", "name": "Tide", "pattern": "waves",
+  "colors": ["#123551", "#59b8ba", "#fcf4d9", "#2c7691"],
+  "metalness": 0.13, "roughness": 0.34, "seed": 18
+}

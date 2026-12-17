@@ -10,7 +10,8 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
-import { mountPanels } from './panels.ts';
+import { customize } from './customize/index.ts';
+import { mountPanels, openPanel } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { devices, mountDevices } from './devices.ts';
@@ -149,7 +150,10 @@ const showModelFailed = (why: string) => {
   lampNote.dataset.error = 'true';
 };
 try {
-  lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
+  const canvas = $<HTMLCanvasElement>('#stage');
+  const attach = customize(canvas, () => openPanel('customize'),
+    profile.matchRing && (color => lamp && profile.matchRing(lamp, color)));
+  lamp = profile.create(canvas, showModelFailed, attach);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
     showModelFailed(`The robot could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
