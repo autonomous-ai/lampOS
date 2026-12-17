@@ -4692,6 +4692,12 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
+Factory reset keeps the Harness executable because it is installed software.
+The Tasks home moves as a unit, so the old launcher target and the new one
+refer to the same program. The reset plan wipes the owner's authentication,
+connections, computer ID, CLI data, messages, hook routes and logs under
+`/var/lib/pai-tasks/.harness`.
+
 The job reserves `.pai-migration-launcher` beside the script. Before
 sealing a return it clears only a checked partial or complete write at that
 name. The installer’s own `.harness.lampos-pin` stays untouched.

@@ -277,6 +277,12 @@ lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn
 cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
 về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
 Tập lệnh đã xóa sẽ không được tạo lại.
+Đặt lại về trạng thái xuất xưởng giữ tệp thực thi Harness vì đây là phần
+mềm đã cài. Tác vụ di chuyển cả thư mục Tasks nên hai đường dẫn cũ và mới
+trỏ đến cùng chương trình. Kế hoạch đặt lại xóa dữ liệu xác thực, kết nối,
+mã máy tính, dữ liệu CLI, tin nhắn, tuyến hook và nhật ký của chủ cũ trong
+`/var/lib/pai-tasks/.harness`.
+
 Tác vụ dành riêng tên `.pai-migration-launcher` cạnh tập lệnh. Trước khi
 chốt dữ liệu chuyển về, tác vụ chỉ dọn tệp ghi dở hoặc đã ghi xong sau khi
 kiểm tra nội dung. Tệp `.harness.lampos-pin` của trình cài vẫn được giữ.
