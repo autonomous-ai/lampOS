@@ -227,6 +227,20 @@ Có thể tiếp tục nếu Voice đã dừng hoặc lỗi, không còn tiến 
 chờ tự khởi động lại. Hết thời gian chờ, sản phẩm cũ vẫn chạy. Khi khôi phục
 hoặc quay về bản cũ, tác vụ không chờ yên tĩnh.
 
+Ở bản 21233 và 21434, Voice có thể chạy khi mic tắt và chỉ gửi báo cáo
+đang chờ. Riêng lần chuyển này, trình cập nhật cũng chấp nhận 45 giây
+liên tục nhận cùng một báo cáo mic tắt có `link=closed` từ tiến trình
+chính của `lamp-voice.service` chạy với quyền root theo systemd. Các báo
+cáo phải đến từ cùng một nguồn trên bus cũ, đúng thứ tự và cách nhau
+không quá hai giây. Các lý do được chấp nhận gồm đóng nắp riêng tư, tắt
+mic, ngủ, chặn khởi động lại, không đọc được công tắc, đang đọc công tắc
+lần đầu và mất thiết bị âm thanh. Trường hợp mất thiết bị chỉ kéo dài
+tối đa mười giây và không được cộng thời gian của lý do khác. Khi báo cáo
+thay đổi, có lời nói hoặc Voice gửi trạng thái, thời gian chờ này được
+tính lại từ đầu. Sau khi nạp lại cấu hình, cùng nguồn phải xác nhận lại
+trong hai giây. Trình cập nhật kiểm tra lại lời nói và trạng thái trước khi
+dừng Voice. Chỉ thiếu báo cáo, im lặng hoặc cờ mic đang bật đều không đủ.
+
 Sau khi chờ, tác vụ kiểm tra lại quyền và tình trạng hoạt động, chặn cả
 tên cũ và tên mới của từng đơn vị sản phẩm kể cả sau khi khởi động lại,
 rồi nạp lại cấu hình systemd. Tác vụ kiểm tra lại Voice trước khi dừng bất kỳ
