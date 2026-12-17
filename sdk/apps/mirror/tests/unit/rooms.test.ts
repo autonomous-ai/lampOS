@@ -22,11 +22,11 @@ test('the team desk, meeting room, kitchen, bedside table and living room are si
 });
 
 test('the team desk, meeting room, kitchen, bedside and living room moments are in the player shape', () => {
-  for (const [file, names] of [['team-desk.json', ['agent-check-in', 'ask-the-handbook']],
-    ['meeting-work.json', ['fresh-air-break', 'pitch-practice']],
+  for (const [file, names] of [['team-desk.json', ['agent-check-in', 'ask-the-handbook', 'review-nudge']],
+    ['meeting-work.json', ['fresh-air-break', 'pitch-practice', 'keep-on-time']],
     ['kitchen-counter.json', ['recipe-steps', 'onion-check', 'calorie-coach']],
-    ['bedside-table.json', ['candle-story', 'sunrise-wake']],
-    ['living-room.json', ['movie-night', 'doorbell']]] as const) {
+    ['bedside-table.json', ['candle-story', 'sunrise-wake', 'night-light']],
+    ['living-room.json', ['movie-night', 'doorbell', 'find-the-remote']]] as const) {
     const moments = JSON.parse(readFileSync(new URL(file, scenes), 'utf8')).moments;
     assert.deepEqual(moments.map((m: { name: string }) => m.name), names);
     for (const m of moments) {

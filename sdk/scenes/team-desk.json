@@ -317,6 +317,122 @@
         "            pai.say(answer or \"The handbook doesn't say.\")"
       ],
       "level": "normal"
+    },
+    {
+      "name": "review-nudge",
+      "title": "Review nudge",
+      "level": "normal",
+      "lasts": 28,
+      "promise": "Holds a review request while you're deep in code, then tells you when you look up.",
+      "story": "You're heads-down fixing a bug when Sam asks for a review. Your robot waits for the right moment.",
+      "example": "review-nudge",
+      "start": {
+        "you": {
+          "at": "chair",
+          "pose": "type"
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "type",
+          "who": "you",
+          "caption": "You're deep in the code."
+        },
+        {
+          "at": 4,
+          "do": "event",
+          "topic": "work/review",
+          "caption": "Sam asks you for a review.",
+          "message": {
+            "state": "requested",
+            "title": "Fix login redirect",
+            "by": "Sam",
+            "number": 218,
+            "waiting_min": 0
+          }
+        },
+        {
+          "at": 6,
+          "do": "clock",
+          "rate": 30,
+          "caption": "You keep coding."
+        },
+        {
+          "at": 12,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 16,
+          "do": "stretch",
+          "who": "you",
+          "caption": "You stretch and look up from the screen."
+        },
+        {
+          "at": 25,
+          "do": "type",
+          "who": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Don't interrupt your coding",
+          "from": 4,
+          "to": 15.9,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "hint": "While room/activity says \"head_down\", keep the review to yourself."
+        },
+        {
+          "say": "Tell you when you look up",
+          "from": 16,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "review"
+          ],
+          "hint": "When room/activity changes from \"head_down\", say there's a review waiting."
+        },
+        {
+          "say": "Say who asked",
+          "from": 16,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "sam"
+          ],
+          "hint": "Name the person in the work/review message's \"by\"."
+        }
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "waiting = []",
+        "",
+        "with pai.connect():",
+        "    pai.subscribe(\"work/review\", waiting.append)",
+        "    print(\"Ready: holding reviews while you work.\", flush=True)",
+        "    for activity in pai.listen(\"room/activity\"):",
+        "        if activity[\"state\"] != \"head_down\" and waiting:",
+        "            review = waiting.pop()",
+        "            pai.say(\"TODO: tell them about the review\")"
+      ],
+      "answer": [
+        "import pai",
+        "",
+        "waiting = []",
+        "with pai.connect():",
+        "    pai.subscribe(\"work/review\", waiting.append)",
+        "    print(\"Ready: holding reviews while you work.\", flush=True)",
+        "    for activity in pai.listen(\"room/activity\"):",
+        "        if activity[\"state\"] != \"head_down\" and waiting:",
+        "            review = waiting.pop()",
+        "            pai.say(f\"{review['by']} asked for a review: {review['title']}.\")"
+      ]
     }
   ]
 }

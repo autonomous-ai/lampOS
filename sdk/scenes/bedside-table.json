@@ -435,6 +435,158 @@
         "            pai.say(\"Good morning! It's seven o'clock.\")"
       ],
       "level": "normal"
+    },
+    {
+      "name": "night-light",
+      "title": "Night light",
+      "level": "easy",
+      "lasts": 30,
+      "promise": "When someone gets up in the night, glows just enough to see by, without a word, and fades when they're back.",
+      "story": "Three in the morning. You get up for a glass of water and don't want to wake anyone.",
+      "example": "night-light",
+      "start": {
+        "you": {
+          "at": "bed",
+          "pose": "lean"
+        },
+        "home/motion": {
+          "where": "bedroom",
+          "state": "still"
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "look",
+          "who": "you",
+          "to": "lamp",
+          "caption": "Three in the morning. Everyone is asleep."
+        },
+        {
+          "at": 3,
+          "do": "stand",
+          "who": "you"
+        },
+        {
+          "at": 3,
+          "do": "event",
+          "topic": "home/motion",
+          "caption": "You get up in the dark.",
+          "message": {
+            "where": "bedroom",
+            "state": "moving"
+          }
+        },
+        {
+          "at": 4,
+          "do": "walk",
+          "who": "you",
+          "to": "door",
+          "takes": 3
+        },
+        {
+          "at": 9,
+          "do": "clock",
+          "rate": 60,
+          "caption": "A few minutes later."
+        },
+        {
+          "at": 12,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 12,
+          "do": "walk",
+          "who": "you",
+          "to": "bed",
+          "takes": 3
+        },
+        {
+          "at": 15,
+          "do": "sit",
+          "who": "you"
+        },
+        {
+          "at": 16,
+          "do": "lean",
+          "who": "you",
+          "caption": "You lie back down."
+        },
+        {
+          "at": 18,
+          "do": "event",
+          "topic": "home/motion",
+          "caption": "The room is still again.",
+          "message": {
+            "where": "bedroom",
+            "state": "still"
+          }
+        }
+      ],
+      "goals": [
+        {
+          "say": "Light the way softly",
+          "from": 3,
+          "to": 8,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "warm",
+              "orange"
+            ],
+            "level": [
+              1,
+              2
+            ]
+          },
+          "hint": "When home/motion says \"moving\", glow warm at level 1: enough to see by."
+        },
+        {
+          "say": "Stay quiet at night",
+          "from": 0,
+          "to": 29,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "hint": "Don't speak: someone may be asleep."
+        },
+        {
+          "say": "Fade out when they're back",
+          "at": 29,
+          "same": [
+            "light/drawn",
+            "light/state"
+          ],
+          "hint": "When home/motion says \"still\", release your light so the ring goes back to normal."
+        }
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "glow = None",
+        "with pai.connect():",
+        "    print(\"Ready: watching for movement.\", flush=True)",
+        "    for motion in pai.listen(\"home/motion\"):",
+        "        if motion[\"state\"] == \"moving\" and glow is None:",
+        "            glow = pai.light(\"warm\", 1, wait=False)",
+        "        # TODO: when the state is \"still\", glow.release()."
+      ],
+      "answer": [
+        "import pai",
+        "",
+        "glow = None",
+        "with pai.connect():",
+        "    print(\"Ready: watching for movement.\", flush=True)",
+        "    for motion in pai.listen(\"home/motion\"):",
+        "        if motion[\"state\"] == \"moving\" and glow is None:",
+        "            glow = pai.light(\"warm\", 1, wait=False)",
+        "        elif motion[\"state\"] == \"still\" and glow:",
+        "            glow.release()",
+        "            glow = None"
+      ]
     }
   ]
 }

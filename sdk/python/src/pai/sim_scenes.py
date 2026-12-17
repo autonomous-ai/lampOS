@@ -16,7 +16,7 @@ WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent",
 # Sample world state that moments set and change: kept for late listeners, cleared on every reset.
 # camera/caption says in words what the simulated camera shows, standing in for a vision model.
 # home/scene is what a program asks the home for ("movie" dims the living room); kept so a room can follow it.
-WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption", "home/alarm", "media/tv", "home/doorbell", "home/scene")
+WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption", "home/alarm", "media/tv", "home/doorbell", "home/scene", "home/motion")
 
 
 class Player:
@@ -150,7 +150,7 @@ class Player:
         self.example = sim_examples.Example(self) if example else None
         self.speed = speed
         self.last = self.clock()
-        self.t = self.step = 0
+        self.t = self.step = self.reaching = 0
         self.since = self.seconds
         self.rate = 1
         self.shot = "hero"
@@ -354,6 +354,8 @@ class Player:
         self.room.evolve(dt)
 
     def position(self, t):
+        # Messages sent while room time elapses (a calendar counting down) belong to the moment time being reached.
+        self.reaching = t
         self.elapse((t - self.t) * self.rate)
         self.t = t
         for p in self.people.values():

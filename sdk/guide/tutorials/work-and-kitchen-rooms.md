@@ -19,15 +19,19 @@ In Mirror, click the room name at the top, then pick a room:
 | --- | --- | --- |
 | **Office · Team desk** | Agent check-in | Says what the coding agent is doing, then speaks up when it finishes. |
 | | Ask the handbook | Answers company questions from the team handbook, and says when it doesn't know. |
+| | Review nudge | Holds a review request while you code, and tells you when you look up. |
 | **Meeting room** | Fresh air break | Stays quiet, then suggests a break when CO2 passes 1,200 ppm. |
 | | Pitch practice | Plays a customer: listens to your pitch, then asks one hard question. |
+| | Keep the meeting on time | Warns at five minutes left and calls time at the end. |
 | **Kitchen counter** | Recipe steps | Reads one step at a time and calls out when the timer ends. |
 | | Is the onion done? | Looks at the pan and answers honestly. |
 | | Calorie coach | Estimates a plate's calories and says what's left of today's goal. |
 | **Bedside table · Night** | Candle-light story | Glows like a candle, tells a short story and says goodnight. |
 | | Sunrise wake-up | Brightens like a sunrise before the alarm and says good morning. |
+| | Night light | Glows softly, without a word, when someone gets up at night. |
 | **Living room · Evening** | Movie night | Dims the room for a film, stays quiet, brings the lights back. |
 | | Who's at the door? | Says who rang the doorbell, by name when it knows them. |
+| | Where's the remote? | Looks around and says where the remote is. |
 
 From a terminal, `pai sim scene meeting-room` does the same.
 
@@ -53,6 +57,9 @@ These moments use sample world data that the simulator keeps up to date, so `pai
 | `camera/caption` | Onion, calorie coach | What the simulated camera shows, in words. |
 | `health/today` | Calorie coach | `goal_kcal`, `eaten_kcal`, `weight_kg` and `target_kg`. |
 | `home/alarm` | Sunrise wake-up | The alarm's `state` (`set`, `soon`, `due`), `time` and `in_s`. |
+| `home/motion` | Night light | A motion sensor's `state`: `moving` or `still`. |
+| `work/calendar` | Keep the meeting on time | `ends_in_s` counts down on room time. |
+| `room/activity` | Review nudge | `state` is `head_down` while you type. |
 | `media/tv` | Movie night | The TV's `state` (`menu`, `playing`, `ended`) and `title`. |
 | `home/doorbell` | Who's at the door? | `state`, what the doorbell camera shows in `seen`, and `known` for a friend. |
 

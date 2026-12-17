@@ -375,6 +375,159 @@
         "    pai.say(\"Why would I pay 199 dollars for that?\")"
       ],
       "level": "expert"
+    },
+    {
+      "name": "keep-on-time",
+      "title": "Keep the meeting on time",
+      "level": "normal",
+      "lasts": 38,
+      "promise": "Watches the meeting's clock, says when five minutes are left and calls time at the end.",
+      "story": "The planning meeting has twenty minutes on the calendar, and it always runs over.",
+      "example": "keep-on-time",
+      "start": {
+        "you": {
+          "at": "seat-near",
+          "pose": "sit"
+        },
+        "ana": {
+          "at": "seat-near-right",
+          "pose": "sit"
+        },
+        "ben": {
+          "at": "seat-end",
+          "pose": "sit"
+        },
+        "kim": {
+          "at": "seat-far-left",
+          "pose": "sit"
+        },
+        "work/calendar": {
+          "title": "Spring planning",
+          "event": "started",
+          "ends_in_s": 1200,
+          "with": 4,
+          "where": "room"
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "look",
+          "who": "ana",
+          "to": "you",
+          "caption": "Spring planning starts. Twenty minutes on the calendar."
+        },
+        {
+          "at": 1,
+          "do": "say",
+          "who": "ana",
+          "text": "Let's start with the roadmap.",
+          "takes": 1.6,
+          "to": "you"
+        },
+        {
+          "at": 4,
+          "do": "clock",
+          "rate": 60,
+          "caption": "The discussion runs on."
+        },
+        {
+          "at": 20,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 21,
+          "do": "say",
+          "who": "ben",
+          "text": "One more thing about hiring.",
+          "takes": 1.6,
+          "to": "ana"
+        },
+        {
+          "at": 26,
+          "do": "clock",
+          "rate": 60,
+          "caption": "Hiring takes a while."
+        },
+        {
+          "at": 31,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 33,
+          "do": "say",
+          "who": "ana",
+          "text": "Okay, let's wrap up.",
+          "takes": 1.4,
+          "to": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Stay quiet while there's time",
+          "from": 0,
+          "to": 18,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "hint": "Say nothing while work/calendar's ends_in_s is above 300."
+        },
+        {
+          "say": "Say when five minutes are left",
+          "from": 18.5,
+          "to": 26,
+          "topic": "voice/said",
+          "words": [
+            "five minutes",
+            "5 minutes",
+            "minutes left"
+          ],
+          "hint": "When ends_in_s in work/calendar drops to 300 or less, say so once."
+        },
+        {
+          "say": "Call time at the end",
+          "from": 29.5,
+          "to": 37,
+          "topic": "voice/said",
+          "words": [
+            "time",
+            "wrap"
+          ],
+          "hint": "When ends_in_s reaches 0, say it's time to wrap up."
+        }
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "warned = False",
+        "with pai.connect():",
+        "    print(\"Ready: watching the meeting's clock.\", flush=True)",
+        "    for meeting in pai.listen(\"work/calendar\"):",
+        "        left = meeting.get(\"ends_in_s\", 9999)",
+        "        if left <= 300 and not warned:",
+        "            warned = True",
+        "            pai.say(\"TODO: say five minutes are left\")",
+        "        # TODO: when left reaches 0, say it's time to wrap up."
+      ],
+      "answer": [
+        "import pai",
+        "",
+        "warned = ended = False",
+        "with pai.connect():",
+        "    print(\"Ready: watching the meeting's clock.\", flush=True)",
+        "    for meeting in pai.listen(\"work/calendar\"):",
+        "        left = meeting.get(\"ends_in_s\", 9999)",
+        "        if left <= 300 and not warned:",
+        "            warned = True",
+        "            pai.say(\"Five minutes left.\")",
+        "        if left <= 0 and not ended:",
+        "            ended = True",
+        "            pai.say(\"That's time. Shall we wrap up?\")"
+      ]
     }
   ]
 }

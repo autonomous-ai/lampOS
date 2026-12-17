@@ -138,6 +138,13 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   place(props, root, 'standing_picture_frame_02', -0.58, 0, -0.22, 0.85, 0.5);
   place(props, root, 'sofa_03', 1.3, FLOOR, -0.25, 1, 0);
   place(props, root, 'throw_pillows_01', 0.7, FLOOR + 0.42, -0.42, 0.75, 0.15);
+  // The TV remote, lost between the sofa cushions on the left (Where's the remote?).
+  const remote = new T.Group();
+  remote.position.set(0.42, FLOOR + 0.43, -0.12);
+  remote.rotation.set(0.12, 0.5, 0.05);
+  box(remote, surface('#1b1c1f', 0.5), 0.05, 0.022, 0.18, 0, 0.011, 0, 0.008);
+  for (let i = 0; i < 6; i++) box(remote, surface(i ? '#55585e' : '#c0392b', 0.4), 0.012, 0.005, 0.012, (i % 2 ? 0.01 : -0.01), 0.024, -0.05 + Math.floor(i / 2) * 0.025, 0.002);
+  root.add(remote);
 
   // The coffee table with a bowl of popcorn; a lounge chair; a plant; a rug.
   place(props, root, 'modern_coffee_table_02', 1.25, FLOOR, 1.15, 0.85, 0.2);

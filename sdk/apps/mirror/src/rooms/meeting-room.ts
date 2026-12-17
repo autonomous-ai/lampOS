@@ -10,8 +10,14 @@ const FLOOR = -0.73;
 const CEILING = 1.95;
 const TABLE = { w: 3.0, d: 1.2, x: 0.25, z: -0.42 };
 
-function agenda() {
-  return canvasTexture(1280, 720, ctx => {
+function agenda(left?: number) {
+  return canvasTexture(1280, 720, ctx => drawAgenda(ctx, left));
+}
+
+/** The agenda slide, with the meeting's time left in its corner once the calendar says it. */
+function drawAgenda(ctx: CanvasRenderingContext2D, left?: number) {
+  ctx.textAlign = 'left';
+  {
     const bg = ctx.createLinearGradient(0, 0, 1280, 720);
     bg.addColorStop(0, '#16233a');
     bg.addColorStop(1, '#243b5a');
@@ -38,7 +44,19 @@ function agenda() {
     ctx.fillStyle = '#f4efe6';
     ctx.textAlign = 'center';
     ctx.fillText('72%', 1010, 400);
-  });
+  }
+  if (left === undefined) return;
+  const minutes = Math.max(0, Math.ceil(left / 60));
+  const colour = left <= 0 ? '#ff6b6b' : left <= 300 ? '#ffd166' : '#7ee2a8';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.roundRect(980, 40, 260, 96, 20);
+  ctx.fill();
+  ctx.font = `700 54px ${FONT}`;
+  ctx.fillStyle = colour;
+  ctx.fillText(left <= 0 ? 'Time' : `${minutes} min`, 1210, 108);
+  ctx.textAlign = 'left';
 }
 
 function whiteboard() {
@@ -166,8 +184,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
 
   // The wall display over a walnut sideboard, the whiteboard, a plant and a clock.
   place(props, root, 'modern_wooden_cabinet', 0.25, FLOOR, back + 0.3, 0.8, 0);
+  const slide = agenda();
+  let shownMinutes = -1;
   const display = new T.MeshPhysicalMaterial({
-    color: '#05070a', roughness: 0.15, clearcoat: 1, emissive: 0xffffff, emissiveMap: agenda(), emissiveIntensity: ctx.hdr ? 1.4 : 0.85,
+    color: '#05070a', roughness: 0.15, clearcoat: 1, emissive: 0xffffff, emissiveMap: slide, emissiveIntensity: ctx.hdr ? 1.4 : 0.85,
   });
   box(root, surface('#0d0e10', 0.35), 1.7, 0.98, 0.04, 0.25, 0.75, back + 0.03, 0.006);
   const screen = part(root, new T.PlaneGeometry(1.64, 0.92), display, 0.25, 0.75, back + 0.052);
@@ -244,8 +264,18 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // The pendant's downlight: soft, warm-neutral, straight over the robot and the table.
     // It sits above the ceiling (which casts no shadow) because the stage's shadow camera starts at 2 m.
     sun: { color: '#fff0dc', intensity: 7, position: [-0.1, 3.2, -0.25], target: [-0.3, 0, -0.1], angle: 0.42, penumbra: 0.9 },
-    topics: ['air/state'],
-    onTopic(_topic, message) {
+    topics: ['air/state', 'work/calendar'],
+    onTopic(topic, message) {
+      if (topic === 'work/calendar') {
+        const left = Number((message as { ends_in_s?: unknown })?.ends_in_s);
+        const minutes = Number.isFinite(left) ? Math.max(0, Math.ceil(left / 60)) : -1;
+        if (minutes !== shownMinutes) {
+          shownMinutes = minutes;
+          drawAgenda((slide.image as HTMLCanvasElement).getContext('2d')!, minutes < 0 ? undefined : left);
+          slide.needsUpdate = true;
+        }
+        return;
+      }
       const ppm = Number((message as { co2_ppm?: unknown })?.co2_ppm);
       if (Number.isFinite(ppm) && Math.abs(ppm - shownPpm) >= 10) {
         shownPpm = ppm;

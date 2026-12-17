@@ -29,15 +29,19 @@ simulators open, add `--port` with the port from `pai sim status`.
 | `home-office-night` | `rubber-duck` | You explain a bug out loud and pause for a question. |
 | `open-office` | `agent-check-in` | Ask what the coding agent is doing, then hear when it finishes. |
 | `open-office` | `ask-the-handbook` | Ask company questions the team handbook answers, and one it doesn't. |
+| `open-office` | `review-nudge` | A review request arrives while you code; hear it when you look up. |
 | `meeting-room` | `fresh-air-break` | CO2 climbs in a long meeting until a break lets fresh air in. |
 | `meeting-room` | `pitch-practice` | Rehearse a pitch while the robot plays a customer. |
+| `meeting-room` | `keep-on-time` | Twenty minutes on the calendar: a five-minute warning, then time. |
 | `kitchen-counter` | `recipe-steps` | Cook a recipe one step at a time, with a timer. |
 | `kitchen-counter` | `onion-check` | Ask whether the onion is done, twice. |
 | `kitchen-counter` | `calorie-coach` | Sit down with dinner, then dessert, and hear what's left of today's goal. |
 | `bedside-table` | `candle-story` | Ask for a bedtime story by candle light, then say goodnight. |
 | `bedside-table` | `sunrise-wake` | A slow sunrise before a seven o'clock alarm, then good morning. |
+| `bedside-table` | `night-light` | You get up at three in the morning; a soft glow, not a word. |
 | `living-room` | `movie-night` | Dim the room for a film, stay quiet, bring the lights back at the credits. |
 | `living-room` | `doorbell` | The doorbell rings twice during a film: a courier, then Sam. |
+| `living-room` | `find-the-remote` | Ask where the remote is, search, say thanks. |
 
 [Rooms at work and at home](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
 
@@ -124,7 +128,7 @@ See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
 The simulator keeps the latest calendar, build, review, agent and handbook
 (`work/docs`) updates, the recipe (`kitchen/recipe`), the day's food goal
-(`health/today`), the alarm (`home/alarm`), the TV (`media/tv`), the doorbell (`home/doorbell`) and `camera/caption`, which says in words what the simulated
+(`health/today`), the alarm (`home/alarm`), a motion sensor (`home/motion`), the TV (`media/tv`), the doorbell (`home/doorbell`) and `camera/caption`, which says in words what the simulated
 camera shows in place of a vision model. Each `work/mail` message is a one-time event.
 
 ## Connect a client

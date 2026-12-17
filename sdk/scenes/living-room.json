@@ -460,6 +460,139 @@
         "            pai.say(f\"It's {who} at the door.\" if who else \"At the door: \" + ring[\"seen\"])"
       ],
       "level": "easy"
+    },
+    {
+      "name": "find-the-remote",
+      "title": "Where's the remote?",
+      "level": "easy",
+      "lasts": 26,
+      "promise": "Looks around the room and tells you where the TV remote is.",
+      "story": "The film is about to start and the remote has vanished again.",
+      "example": "find-the-remote",
+      "start": {
+        "you": {
+          "at": "sofa",
+          "pose": "sit"
+        },
+        "media/tv": {
+          "state": "menu",
+          "title": "The Long Night"
+        },
+        "camera/caption": {
+          "text": "A living room. The TV remote is between the sofa cushions, on the left.",
+          "by": "simulator"
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "look",
+          "who": "you",
+          "to": "screen",
+          "caption": "The film is ready. The remote is not."
+        },
+        {
+          "at": 2,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, have you seen the remote?",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 9,
+          "do": "lean",
+          "who": "you",
+          "caption": "You dig between the cushions."
+        },
+        {
+          "at": 15,
+          "do": "event",
+          "topic": "camera/caption",
+          "caption": "Found it.",
+          "message": {
+            "text": "A living room. Someone on the sofa holds the TV remote.",
+            "by": "simulator"
+          }
+        },
+        {
+          "at": 16,
+          "do": "say",
+          "who": "you",
+          "text": "Found it! Thank you.",
+          "takes": 1.4,
+          "to": "lamp"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Say where the remote is",
+          "from": 4,
+          "to": 9,
+          "topic": "voice/said",
+          "words": [
+            "cushion",
+            "sofa",
+            "couch"
+          ],
+          "hint": "Look (camera/caption in the simulator) and say where you see the remote."
+        },
+        {
+          "say": "Let them look",
+          "from": 9.5,
+          "to": 16,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "hint": "Say it once, then stay quiet while they search."
+        },
+        {
+          "say": "Answer their thanks",
+          "from": 17.4,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "welcome",
+            "pleasure",
+            "any time",
+            "anytime",
+            "glad"
+          ],
+          "hint": "When they say thank you, answer it."
+        }
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "# On a robot, ask a vision model where the remote is.",
+        "with pai.connect():",
+        "    print(\"Ready: ask me where the remote is.\", flush=True)",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if not heard.get(\"finished\"):",
+        "            continue",
+        "        if \"remote\" in heard[\"text\"].lower():",
+        "            seen = pai.latest(\"camera/caption\")[\"text\"]",
+        "            pai.say(\"TODO: say where it is, from: \" + seen)",
+        "        # TODO: answer a thank you."
+      ],
+      "answer": [
+        "import pai",
+        "",
+        "with pai.connect():",
+        "    print(\"Ready: ask me where the remote is.\", flush=True)",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if not heard.get(\"finished\"):",
+        "            continue",
+        "        text = heard[\"text\"].lower()",
+        "        if \"remote\" in text:",
+        "            seen = pai.latest(\"camera/caption\")[\"text\"]",
+        "            where = seen.split(\"remote is \")[-1]",
+        "            pai.say(\"It's \" + where)",
+        "        elif \"thank\" in text:",
+        "            pai.say(\"You're welcome. Enjoy the film.\")"
+      ]
     }
   ]
 }

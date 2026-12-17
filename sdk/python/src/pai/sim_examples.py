@@ -53,6 +53,10 @@ BUNDLED = {
     "sunrise-wake",
     "movie-night",
     "doorbell",
+    "keep-on-time",
+    "night-light",
+    "find-the-remote",
+    "review-nudge",
 }
 
 STORY = (
@@ -87,7 +91,8 @@ class Example:
     def once(self, key, delay, *response):
         if key not in self.seen:
             self.seen.add(key)
-            self.player.schedule(self.player.t + delay, "example", response)
+            now = max(self.player.t, getattr(self.player, "reaching", self.player.t))
+            self.player.schedule(now + delay, "example", response)
 
     def hear(self, topic, data):
         moment = self.player.moment
@@ -336,6 +341,29 @@ class Example:
         elif moment == "closing-time" and topic == "museum/closing" and data.get("in_min"):
             self.once("dim", 0.4, None, "warm", 1)
             self.once("say", 0.8, None, None, 0, "We close in five minutes. Thank you for visiting!")
+        elif moment == "keep-on-time" and topic == "work/calendar":
+            left = data.get("ends_in_s", 9999)
+            if left <= 300:
+                self.once("soon", 0.4, None, None, 0, "Five minutes left.")
+            if left <= 0:
+                self.once("end", 0.4, "nod", None, 0, "That's time. Shall we wrap up?")
+        elif moment == "night-light" and topic == "home/motion":
+            if data.get("state") == "moving":
+                self.once("glow", 0.2, None, "warm", 1)
+            if data.get("state") == "still" and "glow" in self.seen:
+                self.once("fade", 0.5, None, "release")
+        elif moment == "find-the-remote" and words:
+            if "remote" in words.lower():
+                seen = (self.player.bridge.kept.get("camera/caption") or {}).get("text", "")
+                self.once("where", 0.8, None, None, 0, "It's " + seen.split("remote is ")[-1])
+            if "thank" in words.lower():
+                self.once("welcome", 0.6, "nod", None, 0, "You're welcome. Enjoy the film.")
+        elif moment == "review-nudge":
+            if topic == "work/review" and data.get("state") == "requested":
+                self.deadline = data
+            if topic == "room/activity" and data.get("state") != "head_down" and isinstance(self.deadline, dict):
+                review, self.deadline = self.deadline, None
+                self.once("nudge", 0.5, None, None, 0, f"{review['by']} asked for a review: {review['title']}.")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

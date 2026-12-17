@@ -59,6 +59,10 @@ def test_every_moment_checks_actual_responses(room):
         "sunrise-wake",
         "movie-night",
         "doorbell",
+        "keep-on-time",
+        "night-light",
+        "find-the-remote",
+        "review-nudge",
     }
 
 
@@ -271,7 +275,7 @@ def test_manual_events_do_not_replay_to_late_listeners(change_people):
                     assert topic not in bridge.kept
 
 
-OFFICE = {"desk-greeter", "do-not-disturb", "agent-check-in", "ask-the-handbook"}
+OFFICE = {"desk-greeter", "do-not-disturb", "agent-check-in", "ask-the-handbook", "review-nudge"}
 
 
 def test_custom_extension_hides_examples_until_bundled_room_reselected(room):
@@ -391,11 +395,11 @@ def test_kitchen_camera_caption_changes_what_the_robot_should_say(room):
 
 
 ROOMS_A = {
-    "open-office": ("agent-check-in", "ask-the-handbook"),
-    "meeting-room": ("fresh-air-break", "pitch-practice"),
+    "open-office": ("agent-check-in", "ask-the-handbook", "review-nudge"),
+    "meeting-room": ("fresh-air-break", "pitch-practice", "keep-on-time"),
     "kitchen-counter": ("recipe-steps", "onion-check", "calorie-coach"),
-    "bedside-table": ("candle-story", "sunrise-wake"),
-    "living-room": ("movie-night", "doorbell"),
+    "bedside-table": ("candle-story", "sunrise-wake", "night-light"),
+    "living-room": ("movie-night", "doorbell", "find-the-remote"),
 }
 
 
