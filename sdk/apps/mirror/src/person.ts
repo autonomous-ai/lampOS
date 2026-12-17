@@ -2,8 +2,10 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Moves, sceneMoves, seatedMoves, type SceneMove } from './moves.ts';
 
-export const actions = ['sit', 'type', 'lean', 'stand', 'walk', 'wave', 'talk', 'look'] as const;
+export const actions = ['sit', 'type', 'lean', 'stand', 'walk', 'wave', 'talk', 'look', ...sceneMoves] as const;
 export type Action = typeof actions[number];
 const { sin, PI } = Math;
 const { smoothstep, lerp, clamp } = T.MathUtils;
@@ -21,12 +23,15 @@ function sample(clip: Clip, track: string, phase: number) {
 
 // The rig faces local +Z with arms along ±X. Pose the arms in the torso's
 // parent frame so that leaning doesn't also rotate the hands off the keys.
-export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
+export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, animations: T.AnimationClip[] = []) {
   const motion: Motion = model.userData.motion;
   const bones = new Map<string,T.Object3D>();
   const faces: T.Mesh[] = [];
+  // Each frame starts from the bind pose, so clips and aimed moves never leak into the next pose.
+  const bind = new Map<T.Object3D,T.Quaternion>();
   model.traverse(node => {
     bones.set(node.name, node);
+    if (((node as T.Bone).isBone || node.name === 'pelvis') && !/^eye_/.test(node.name)) bind.set(node, node.quaternion.clone());
     if (node instanceof T.Mesh) {
       node.frustumCulled = false;
       node.castShadow = node.receiveShadow = true;
@@ -34,8 +39,14 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
     }
   });
   const bone = (name: string) => bones.get(name)!;
+  const moves = new Moves(model, animations, bone);
+  const isMove = (a: Action): a is SceneMove => (sceneMoves as readonly string[]).includes(a);
+  // A walk-in with luggage: from 2.4 m to the right, at the walk clip's own pace (no sliding feet).
+  const arrive = 2.4, pace = (model.userData.clips?.walk?.speed as number | undefined) ?? 1;
   const pelvis = bone('pelvis');
   const hip = pelvis.position.y;
+  const hipRest = pelvis.position.clone();
+  model.rotation.order = 'YXZ'; // a pitch (the plank) tips the body along its own facing
   const head = bone('head');
   const direction = new T.Vector3();
   const q = new T.Quaternion(), angles = new T.Euler();
@@ -62,10 +73,18 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
     if (['sit','type','lean'].includes(next)) standing = false;
     if (next === 'stand' || next === 'walk') standing = true;
     if (next === 'walk') up = 1;
+    if (isMove(next)) {
+      standing = !seatedMoves.includes(next);
+      if (next === 'luggage' || next === 'plank') up = 1;
+      moves.play(next);
+    } else if (!['wave','talk','look'].includes(next) || moves.current) moves.play(undefined);
   }
 
   function update(seconds: number) {
     const dt = clamp(seconds,0,.1);
+    for (const [node, q] of bind) node.quaternion.copy(q);
+    pelvis.position.copy(hipRest);
+    model.rotation.x = 0;
     elapsed += dt;
     if (!reduced) clock += dt;
     const t = clock;
@@ -168,6 +187,15 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
         joint(name+'_02').rotation.z = -s*(.32+.24*rise)*(1-hello);
       }
     }
+    if (moves.current) {
+      const walking = moves.current === 'luggage' && elapsed * pace < arrive && !reduced;
+      if (moves.current === 'luggage') {
+        const left = walking ? arrive - elapsed * pace : 0;
+        model.position.x += left;
+        model.rotation.y = lerp(yaw, 1.5*PI, smoothstep(left, 0, .35));
+      }
+      moves.update(dt, t, walking);
+    }
     for (const mesh of faces) {
       const set = (key:string,v:number) => {
         const index = mesh.morphTargetDictionary![key];
@@ -183,13 +211,91 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
   return { play, update, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
+// The art direction's shading for three.js 0.187: physical skin with a soft
+// sheen, knit and wool that catch the sun, clear eyes and hair cards smoothed by
+// multisampling instead of sorted blending.
+export function dress(model: T.Object3D) {
+  model.traverse(node => {
+    if (!(node instanceof T.Mesh)) return;
+    const old = node.material as T.MeshStandardMaterial;
+    const name = old.name;
+    const material = new T.MeshPhysicalMaterial({
+      name, map: old.map, normalMap: old.normalMap, color: old.color, side: old.side,
+      alphaTest: old.alphaTest, transparent: false, roughness: .7, metalness: 0,
+    });
+    const card = old.alphaTest > 0;
+    if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
+    if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4') });
+    else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
+    else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5') });
+    else if (/pants|trousers|jeans|skirt/.test(name)) Object.assign(material, { roughness: .86, sheen: .4, sheenRoughness: .7, sheenColor: new T.Color('#8a8780') });
+    else if (/shoes|boots/.test(name)) material.roughness = .6;
+    else if (card && !/eyelash|eyebrow/.test(name)) Object.assign(material, { roughness: .5, sheen: .5, sheenRoughness: .35, sheenColor: new T.Color('#8a6a55') });
+    material.userData.person = true;
+    node.material = material;
+    old.dispose();
+  });
+}
+
 // Wait for the actual room props before moving anything. A failed model load
 // leaves the ordinary morning scene intact.
+// One download and decode per page; every person after the first is a skeleton clone sharing its meshes and textures.
+let source: Promise<{ model: T.Group; animations: T.AnimationClip[] }> | undefined;
+function loadSource(renderer: T.WebGLRenderer) {
+  source ??= (async () => {
+    const ktx = new KTX2Loader().detectSupport(renderer);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
+    const { scene: model, animations } = await loader.loadAsync('person.glb').finally(() => ktx.dispose());
+    dress(model);
+    return { model, animations };
+  })();
+  source.catch(() => { source = undefined; });
+  return source;
+}
+
+export type PersonOptions = {
+  /** Where the person stands or sits, on the floor, in metres. */
+  at: T.Vector3;
+  /** The heading the person faces, in radians about +Y (0 faces +Z). */
+  facing?: number;
+  /** What the person glances at and turns to for wave, talk and look; by default straight ahead. */
+  robot?: T.Vector3;
+  /** The first action; by default 'stand'. */
+  action?: Action;
+  /** Another top colour for a second or third person: the knit stays, the dye changes. */
+  top?: T.ColorRepresentation;
+};
+
+/** A person anywhere in any room: `play(action)`, `lookAt(point)`, and call `update(seconds)` each frame (or let
+    Office.addPerson do it). Seated actions sit at `at` as on a chair of ordinary height. */
+export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, options: PersonOptions) {
+  const { model: original, animations } = await loadSource(renderer);
+  const model = clone(original) as T.Group;
+  model.userData = { ...original.userData };
+  if (options.top !== undefined) {
+    model.traverse(node => {
+      if (node instanceof T.Mesh && /sweater|shirt|top|tunic/.test(node.material.name)) {
+        node.material = node.material.clone();
+        node.material.color = new T.Color(options.top);
+      }
+    });
+  }
+  const spot = new T.Object3D();
+  spot.position.copy(options.at);
+  spot.rotation.y = options.facing ?? 0;
+  const ahead = new T.Vector3(Math.sin(spot.rotation.y), 1.2, Math.cos(spot.rotation.y)).add(options.at);
+  scene.add(model);
+  const person = place(model, spot, options.robot ?? ahead, animations);
+  person.play(options.action ?? 'stand');
+  person.update(0);
+  return Object.assign(person, { model, dispose: () => model.removeFromParent() });
+}
+
 export async function morningPerson(scene:T.Scene, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
-  const ktx = new KTX2Loader().detectSupport(renderer);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
-  const { scene:model } = await loader.loadAsync('person.glb').finally(() => ktx.dispose());
+  const { model: original, animations } = await loadSource(renderer);
   if (disposed()) throw Error('Morning room closed');
+  const model = clone(original) as T.Group;
+  model.userData = { ...original.userData };
   const prop = (name:string) => scene.getObjectByName(name+'_prop')!;
   const chair = prop('dining_chair_02');
   chair.position.set(.19,-.73,.69);
@@ -200,7 +306,7 @@ export async function morningPerson(scene:T.Scene, renderer:T.WebGLRenderer, req
   prop('mug').position.set(-.34,0,.17);
   prop('binder_notebook').position.set(.49,0,.12);
   scene.add(model);
-  const person = place(model,chair,new T.Vector3(-.42,.24,-.1));
+  const person = place(model,chair,new T.Vector3(-.42,.24,-.1),animations);
   const action = actions.find(a => a === requested) ?? 'type';
   person.play(action);
   person.update(0);

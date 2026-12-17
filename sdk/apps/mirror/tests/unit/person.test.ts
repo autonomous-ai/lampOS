@@ -60,6 +60,24 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   assert.ok(at('pelvis').x < .25);
   play('sit');
   assert.ok(at('head').y < .55);
+
+  // The scenario moves. Clip-driven ones need the clips (checked in the GLB below); the aimed ones run here.
+  play('squat', 72); // the bottom of the first squat, 1.2 s in
+  const floor = chair.position.y;
+  assert.ok(at('pelvis').y - floor < .62, 'hips go low in a squat');
+  for (const side of ['l','r']) assert.ok(Math.abs(at('foot_'+side).y - floor - .085) < .06, 'feet stay on the floor');
+  assert.ok(at('hand_l').y - floor > .7, 'arms come forward');
+  play('plank', 60);
+  assert.ok(Math.abs(at('head').y - at('pelvis').y) < .35, 'a plank is straight and low');
+  assert.ok(at('head').y - floor < .6);
+  play('cards', 60);
+  assert.ok(at('hand_l').y > -.05 && at('hand_l').y < .35, 'cards are held over the table');
+  play('write', 60);
+  assert.ok(at('hand_r').y > -.05 && at('hand_r').y < .2, 'the writing hand is at the desk');
+  for (const move of ['toast','dance','luggage','cook','gesture'] as const) play(move, 30);
+  const names = json.animations.map((a: { name: string }) => a.name);
+  for (const clip of ['dance','gesture','drink','walk']) assert.ok(names.includes(clip), clip);
+  assert.ok(json.scenes[0].extras.clips.walk.speed > .5);
 });
 
 test('the offline decoder ships with its license', () => {

@@ -57,6 +57,21 @@ internet access and does not run these scripts at startup.
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.
 
+## The robot's camera in a simulated room
+
+In a simulated room the robot sees the 3D room. Mirror renders a 320x240
+picture from the lamp's head twice a second and publishes it on `camera/jpeg`
+with `frame_id: "head"`, so programs, vision skills and the Camera pane see
+the desk and anyone at it. Before its first frame, Mirror claims the
+simulator's camera turn on `sim/camera` (`{on, id, source: "head"}`). It
+releases the turn when the camera icon is off, the tab is hidden, the bridge
+is not the kit simulator, or the Live room is entered
+(`document.body.dataset.place === "live"` with a `mirror:place` window event).
+The Live room uses the computer's webcam, with `frame_id: "webcam"`. A real
+robot always sends its own camera. The code lives in `src/headcam.ts` and loads
+lazily on the first simulator connection. The robot's own head is hidden from
+its camera, and the picture uses the room's tone mapping.
+
 ## A person for moments
 
 Open `/?person=type` for the seated morning preview. Drag left or right to see
@@ -72,9 +87,36 @@ Wave, talk and look preserve the current seated or standing posture and face
 the robot. Call `person.lookAt(worldPosition)` after play to follow a Three.js
 Vector3 in metres until the next action, or pass null to release the gaze.
 
-The [MakeHuman asset list and credits](https://github.com/ffunch/vrm-avatar-maker/blob/1435345c66da752e0e7a3b6cbae2c09bb1766c98/ASSETS.md)
-cover the CC0 skin, eyes, hair, shoes and casual clothes. The GLB retains
-the recipe, rig and expression shapes. All motion is authored in person.ts.
+The scenario rooms' moves are actions too: `squat` (counted down and up every
+2.4 s), `plank` (on the forearms, with a tremble after 20 s), `cards` and
+`write` (seated at a table), `toast`, `dance`, `luggage` (walks in from 2.4 m
+with a carry-on, then sets down), `cook` (stirring a pot at a counter) and
+`gesture` (talking with hands). Cards, a glass, a pen, a spoon and the bag are
+small props made in code. Dance, gesture, toast and the walk-in play clips
+retargeted from the Quaternius Universal Animation Library 1 and 2 (CC0) by
+`scripts/person-clips.mjs`. The other moves are aimed on top of the procedural
+pose in `src/moves.ts`. Every move works on any rig with the mannequin bone names.
+Changes cross-fade over 0.25 s. Open `/?person=dance` (or any action) to preview.
+
+For any room, `await office.addPerson({ at, facing, action, robot, top })` adds
+another person on the floor at `at` (metres), facing `facing` radians about +Y.
+The office advances that person each frame. `top` dyes the sweater for a second
+or third person. Every person shares one download and decode, and each
+clone costs only its skeleton. The same `addPerson(scene, renderer, options)`
+is exported from `person.ts` for a room with its own render loop, which then
+calls `person.update(seconds)` each frame.
+
+The person follows the art direction on #11318 (section 11): a plain knit
+sweater dyed sage, charcoal wool trousers and short combed hair, seen over the
+shoulder. Skin, cloth, eyes and hair use physical materials with sheen,
+clearcoat and alpha-to-coverage hair (`dress` in person.ts). The
+[MakeHuman asset list and credits](https://github.com/ffunch/vrm-avatar-maker/blob/1435345c66da752e0e7a3b6cbae2c09bb1766c98/ASSETS.md)
+cover the CC0 body, skin, eyes, hair, sweater, trousers and shoes. The build
+trims the trousers' waistband under the sweater so it never pokes through. Posture,
+sitting, standing, walking and talk gestures follow landmarks sampled from the
+[Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)
+(CC0, read from a hash-pinned copy that carries its CC0 licence file). Typing,
+gaze, blinks and breathing are made in person.ts.
 Three.js supplies the [Basis Universal decoder](https://github.com/BinomialLLC/basis_universal).
 Its [Apache 2.0 license](public/assets/basis_transcoder.LICENSE.txt) ships alongside
 the decoder in the embedded page and the Python wheel.

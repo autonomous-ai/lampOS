@@ -1,6 +1,7 @@
 // The live pose, orbit controls and ring spotlight belong to LampStage. This view
 // supplies the room and the final image. All distances are in metres, desk at y=0.
 import type { morningPerson } from './person.ts';
+import type { HeadCamera } from './headcam.ts';
 import * as T from 'three';
 import { Morning, dust, steam } from './morning.ts';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
@@ -175,6 +176,17 @@ export class Office implements StageView {
   private person?: Awaited<ReturnType<typeof morningPerson>>;
   private personTime = 0;
 
+  private people: { update(seconds: number): void }[] = [];
+
+  /** Another person anywhere in this room (person.ts PersonOptions), advanced by this room's own frame. */
+  async addPerson(options: import('./person.ts').PersonOptions) {
+    if (!await this.roomReady || this.disposed) throw Error('Room unavailable');
+    const { addPerson } = await import('./person.ts');
+    const person = await addPerson(this.scene, this.renderer, options);
+    this.people.push(person);
+    return person;
+  }
+
   async placePerson(action = 'type') {
     if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
     const { morningPerson } = await import('./person.ts');
@@ -188,6 +200,10 @@ export class Office implements StageView {
   }
 
   private scene!: T.Scene;
+  /** The robot's head camera, rendered after each room frame while it runs (headcam.ts). */
+  headCamera?: HeadCamera;
+  /** Where the robot's camera sits on its head, once the model is in. */
+  lens: T.Object3D | null = null;
   private pickCamera!: T.PerspectiveCamera;
 
   onHead(x: number, y: number, bone: string) {
@@ -333,6 +349,7 @@ export class Office implements StageView {
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
     const start = performance.now();
     this.person?.update((start - this.personTime) / 1000);
+    for (const one of this.people) one.update((start - this.personTime) / 1000);
     this.personTime = start;
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;
@@ -349,6 +366,10 @@ export class Office implements StageView {
     renderer.render(scene, camera);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
+    if (this.headCamera) {
+      this.headCamera.attach(this.lens);
+      this.headCamera.render(renderer, scene, start);
+    }
     if (!this.hdr || this.fixed) return;
     const next = this.budget.sample(start, performance.now() - start, this.level);
     if (this.level !== next) this.quality(next);
@@ -359,6 +380,7 @@ export class Office implements StageView {
     this.key.map?.dispose();
     this.furnished(false);
     this.disposed = true;
+    this.headCamera?.dispose();
     this.lighting?.dispose();
     this.ao?.gtaoMaterial.dispose();
     this.ao?.blendMaterial.dispose();

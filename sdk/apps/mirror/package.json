@@ -13,7 +13,7 @@
     "fake:setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -r dev/requirements.txt",
     "fake": ".venv/bin/python dev/fake_bridge.py",
     "test:e2e": "playwright test",
-    "lint": "tsc --noEmit && node --check scripts/person.mjs",
+    "lint": "tsc --noEmit && node --check scripts/person.mjs && node --check scripts/person-clips.mjs && node --check scripts/person-motion.mjs",
     "person": "node scripts/person.mjs"
   },
   "dependencies": {

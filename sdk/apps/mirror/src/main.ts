@@ -133,6 +133,7 @@ link.onState = (state) => {
   }
   showState(state);
   syncPanels();
+  syncHeadCamera();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -181,6 +182,52 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
+// ------------------------------------------------------------------ the robot's camera in a simulated room
+// The simulator's robot sees the 3D room: a 320x240 picture from its head, twice a second, on camera/jpeg
+// (headcam.ts). Never toward a real robot, never in the Live room (whose camera is this computer's webcam),
+// and never while the camera icon is off. The claim is the simulator's sim/camera turn, as the webcam's.
+let headTurn = '';
+let headLoading: Promise<void> | null = null;
+/** Publishes only where the simulator takes messages; a refusal is the bridge's to say, never a page error. */
+const headSend = (topic: string, message: unknown) => {
+  if (link.state.phase !== 'open' || !link.info?.capabilities.includes('clientPublish')) return false;
+  try { link.publish(topic, message); return true; } catch { return false; }
+};
+function syncHeadCamera() {
+  const office = lamp?.office;
+  const want = !!office && link.state.phase === 'open' && !simSpeech.hidden && devices.camera
+    && document.body.dataset.place !== 'live' && document.visibilityState === 'visible';
+  if (!want) {
+    if (headTurn) headSend('sim/camera', { on: false });
+    headTurn = '';
+    office?.headCamera?.stop();
+    return;
+  }
+  if (office.headCamera?.active && headTurn) return;
+  if (!office.headCamera) {
+    headLoading ??= import('./headcam.ts').then(({ HeadCamera }) => {
+      office.headCamera ??= new HeadCamera(frame => {
+        if (headTurn) headSend('camera/jpeg', frame);
+      });
+    }).finally(() => { headLoading = null; syncHeadCamera(); });
+    return;
+  }
+  const turn = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+  if (!headSend('sim/camera', { on: true, id: turn, source: 'head' })) return;
+  headTurn = turn;
+  office.headCamera.start();
+}
+// Another tab took the simulator's camera: let it have it until this tab's camera is switched on again.
+link.subscribe('sim/camera/source', message => {
+  const { id, source } = (message ?? {}) as { id?: string; source?: string };
+  if (headTurn && source === 'webcam' && id && id !== headTurn) {
+    headTurn = '';
+    lamp?.office.headCamera?.stop();
+  }
+});
+window.addEventListener('mirror:place', syncHeadCamera);
+document.addEventListener('visibilitychange', syncHeadCamera);
+
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -559,6 +606,7 @@ function setPanels(open: boolean) {
   $('#menu').focus({ preventScroll: true });
 }
 mountDevices(key => {
+  if (key === 'camera') syncHeadCamera();
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
