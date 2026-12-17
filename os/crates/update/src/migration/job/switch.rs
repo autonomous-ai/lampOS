@@ -552,6 +552,9 @@ fn begin_return(
     sequence: u64,
 ) -> Result<(), String> {
     baseline.check_return_controls(root)?;
+    if let Some(pending) = baseline.graph(root, sequence)?.pending_units()? {
+        pending.check_fresh(root)?;
+    }
     setting_paths::check(root, records.folder(), false)?;
     transaction::completed(root, sequence, true)?;
     // An optional reversal must not stop a serving product if staging
@@ -682,6 +685,10 @@ mod tests {
                 records::write_whole(&old.join("agent.conf"),
                     b"[Service]\nEnvironment=LAMP_CONTROL_LOCAL_AGENT=lampagent\nSupplementaryGroups=lamp-agents\nReadWritePaths=/run/lampos-agent\n", 0o644).unwrap();
             }
+            let harness = units.join(crate::harness_install::UNIT);
+            let prior =
+                include_bytes!("../../../tests/fixtures/21233/lamp-update-harness.service.fixture");
+            records::write_whole(&harness, prior, 0o644).unwrap();
             let baseline = host::capture(root, &state).unwrap();
             baseline.install(root, &build, &mut state).unwrap();
             let records = Records::new(root.join("var/lib/lampos-update"));
@@ -699,7 +706,31 @@ mod tests {
             } else {
                 pai_msgs::kit::ON
             };
+            let gateway = units.join(crate::openclaw_install::UNIT);
+            if agent {
+                records::write_whole(&harness, crate::harness_install::TEXT.as_bytes(), 0o644)
+                    .unwrap();
+            }
+            let installed = fs::read(&harness).unwrap();
+            crate::writer_unit::write(root).unwrap();
+            let writer = units.join(crate::writer_unit::UNIT);
+            let scratch = units.join(".lamp-update-harness.service.lamp-update");
             let mut cases = vec![
+                (
+                    &scratch,
+                    Some(&crate::harness_install::TEXT[..17]),
+                    "unexpected generated installation during return",
+                ),
+                (
+                    &scratch,
+                    Some("foreign"),
+                    "unexpected generated installation during return",
+                ),
+                (
+                    &gateway,
+                    Some("edited"),
+                    "unexpected generated installation during return",
+                ),
                 (&dev, Some(changed), "unexpected control setting"),
                 (&dev, None, "unexpected control setting"),
                 (&dev, Some("changed"), "unexpected control setting"),
@@ -729,6 +760,8 @@ mod tests {
                     begin_return(root, &records, &baseline, build.sequence).unwrap_err(),
                     reason
                 );
+                assert_eq!(fs::read(&harness).unwrap(), installed);
+                assert!(writer.is_file());
                 assert_eq!(fs::metadata(&kept).unwrap().ino(), ino);
                 assert_eq!(fs::read(&kept).unwrap(), receipt);
                 assert!(!record(&records, ACTIVE).try_exists().unwrap());

@@ -5,7 +5,7 @@ use std::path::Path;
 
 pub(crate) const UNIT: &str = "pai-sdk-refresh.service";
 
-const TEXT: &str = "[Unit]
+pub(crate) const TEXT: &str = "[Unit]
 Description=Refresh the installed product Python SDK
 ConditionPathExists=/etc/systemd/system/pai.target
 ConditionPathExists=!/etc/systemd/system/.lampos-rename-fence

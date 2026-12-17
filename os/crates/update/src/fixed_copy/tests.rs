@@ -257,16 +257,17 @@ fn a_real_program_is_run_and_its_answer_checked() {
 }
 
 #[test]
-fn own_answer_names_the_running_file() {
-    let exe = std::env::current_exe().unwrap();
-    assert_eq!(
-        own_answer().unwrap(),
-        answer(&sha256_hex(&fs::read(exe).unwrap()))
-    );
-    assert_eq!(
-        answer("ab"),
-        "lamp-update writer-probe 1 ab",
-        "the answer's form is a contract with older copies"
+fn bounded_read_accepts_the_limit_and_refuses_one_more_byte() {
+    let dir = folder();
+    let path = dir.path().join("writer");
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(MOST_BYTES).unwrap();
+    assert_eq!(read_bounded(&path).unwrap().len() as u64, MOST_BYTES);
+    file.set_len(MOST_BYTES + 1).unwrap();
+    let why = read_bounded(&path).unwrap_err();
+    assert!(
+        why.contains(&format!("more than {MOST_BYTES} bytes")),
+        "{why}"
     );
 }
 
