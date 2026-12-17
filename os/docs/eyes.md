@@ -3298,8 +3298,9 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   recordings of people at its desk (seated, working, head down, in dim
   light, covering their face, arriving, an empty seat). The CPU around the
   asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
-  rules) took 1.6 ms a searching look on the office Mac, about 0.6% of a core
-  at four looks a second; nothing with nobody near. While the hands are on,
+  rules) took 1.0 ms a searching look at the median (1.4 ms at p99) on the
+  office Mac, about 0.4% of a core at four looks a second; nothing with
+  nobody near. While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
   as the gaze already does: the product's eyes have the gaze on
   (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
