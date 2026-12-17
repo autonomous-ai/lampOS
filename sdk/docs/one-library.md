@@ -41,6 +41,12 @@ An app reaches the same topics a program uses, raw ones included (`camera/jpeg`,
 - **(B) Command topics never granted.** Apps read and publish other topics by grant. `body/*`, `light/*` and `expression/*` are refused for publishing by the Store's reader and by pai-control, and an app moves and lights the lamp only through the ops.
 - **(C) The op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
 
+**Security review** (Reviewer 1, #11396 c7801008317). This is design feedback, not an approval, and the owner picks the line via the PM.
+- **(B) is recommended for the first version**, voice included. Commands stay on the existing ops until a topic path enforces the same checks.
+- **Data topics are an explicit list**, resolved at install, so a new sensor needs new consent. Unknown topics are denied. System state, marks and acknowledgments stay reserved to their producers.
+- **Raw camera and microphone need both grants:** `camera` or `microphone`, and the topic. They fail closed on an unknown privacy state, and queued samples are dropped when the lamp turns private or a grant is revoked.
+- **`net` is described separately from sensor consent.**
+
 **2. `pai app push` replaces `lamp app push`.** The same `app.push` op on the paired control door. It needs the owner's `skills` grant, and the package is unsigned, as today (`os/docs/apps.md`, `app.push`). `pai app check`, `pack` and `submit` are in `pai` already. `lamp app push` keeps working.
 
 **3. `pai sim` runs an app folder with its grants.** `pai sim app <folder>` serves the app socket on the laptop with the manifest's grants and topics and runs the entry with `PAI_APP_SOCKET` set, served by `pai sim`'s simulated lamp. An op or topic without its grant is refused `no_grant`, as on the lamp. `pai deploy` of an app folder on `pai sim` does the same, instead of refusing.
