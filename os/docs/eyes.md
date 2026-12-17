@@ -4091,7 +4091,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   cost the frame's whole entropy decode at a quarter of its size
   (`asd::decode_rgb_scaled`): 1.6 ms of the Mac's CPU at 74 KB a frame and
   more for larger ones, so ten a second would be 3 to 5% of a core on the
-  lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
+  lamp. The gestures' wave is read at the looks' usual 2 to 4 a second
+  ("Gestures"); a wave read from a burst of 8 to 10 a second is a later case.
   On the lamp, the presence kit's `bodies.sh` measures both parts' CPU and
   a look's time at each arrival, the first being MoveNet's first load. Its
   run on lamp-6baf (15 Dec, 18:37, the build before the review's fixes,

@@ -176,6 +176,21 @@ fn a_gesture_is_said_in_shares() {
 }
 
 #[test]
+fn a_wave_is_said_as_a_wave() {
+    let said = Said {
+        kind: Kind::Wave,
+        x: 0.4,
+        y: 0.3,
+        size: 0.06,
+        confidence: 0.9,
+        at_us: 0,
+    };
+    let message = message(&said);
+    assert_eq!(message.kind, HumanGestureKind::Wave);
+    assert!(message.check().is_ok());
+}
+
+#[test]
 fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_fifth_look() {
     let folder = std::env::temp_dir().join(format!("hands-look-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
