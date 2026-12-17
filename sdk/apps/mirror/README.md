@@ -83,7 +83,8 @@ The [Brown Photostudio 02](https://polyhaven.com/a/brown_photostudio_02)
 panorama provides daylight reflections. High quality adds ambient occlusion,
 window light scattering, dust, selective focus and bloom. Medium reduces the
 occlusion resolution and omits bloom and lens blur. Low keeps direct light,
-reflections and contact shading. Try `?quality=high`, `medium` or `low`.
+reflections and contact shading. At low, Customize's finishes also drop their clear
+coat, sheen, pearl shimmer and metal flakes; colour, roughness and metal stay. Try `?quality=high`, `medium` or `low`.
 Reduced motion stops the camera drift, simulated breathing, clouds and steam.
 
 ### Offline art sources

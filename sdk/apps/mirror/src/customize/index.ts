@@ -337,6 +337,10 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
   if (pictures.length) void Promise.allSettled(pictures).then(() => { renderPatterns(); apply(); });
   return (model: Group, camera: Camera) => {
     paint = painter(model, profile.skinSlots.shell);
+    // Follow the stage's quality: at low, the shell drops its costliest layers (see paint.ts).
+    const follow = () => paint?.lite(canvas.dataset.quality === 'low');
+    follow();
+    new MutationObserver(follow).observe(canvas, { attributes: true, attributeFilter: ['data-quality'] });
     apply();
     // Leave the swatches visible instead of raising the keyboard on touchscreens.
     pickRobot(canvas, model, camera, pointer => open(pointer.pointerType === 'mouse'));

@@ -72,7 +72,12 @@ export function painter(model: Group, materials: readonly string[]) {
     if (slot.index < 0) slot.mesh.material = mat;
     else (slot.mesh.material as Material[])[slot.index] = mat;
   };
-  return (look?: Look) => {
+  // At low quality (Mirror's frame budget, as on a busy Intel GPU) the shell drops its costliest layers:
+  // clear coat, sheen, iridescence and flakes. Colour, roughness and metal stay, so the finish still reads.
+  let lite = false;
+  let last: Look | undefined;
+  const paint = (look?: Look) => {
+    last = look;
     tile?.dispose();
     tile = undefined;
     if (!look) {
@@ -86,7 +91,7 @@ export function painter(model: Group, materials: readonly string[]) {
     }
     const f = look.finish;
     glow.value = f.glow ?? 1;
-    flakes.value = f.flakes ?? 0;
+    flakes.value = lite ? 0 : f.flakes ?? 0;
     for (const slot of slots) {
       let twin = twins.get(slot.original);
       if (!twin) twins.set(slot.original, twin = twinOf(slot.original, glow));
@@ -95,12 +100,12 @@ export function painter(model: Group, materials: readonly string[]) {
       twin.map = tile ?? null;
       twin.roughness = f.roughness;
       twin.metalness = f.metalness;
-      twin.clearcoat = f.clearcoat ?? 0;
+      twin.clearcoat = lite ? 0 : f.clearcoat ?? 0;
       twin.clearcoatRoughness = f.clearcoatRoughness ?? 0;
-      twin.sheen = f.sheen ?? 0;
+      twin.sheen = lite ? 0 : f.sheen ?? 0;
       twin.sheenRoughness = f.sheenRoughness ?? 1;
       twin.sheenColor.set(lighter(hex, 0.6));
-      twin.iridescence = f.iridescence ?? 0;
+      twin.iridescence = lite ? 0 : f.iridescence ?? 0;
       twin.iridescenceIOR = 1.32;
       twin.iridescenceThicknessRange = [220, 520];
       twin.specularIntensity = f.specularIntensity ?? 1;
@@ -112,4 +117,12 @@ export function painter(model: Group, materials: readonly string[]) {
       put(slot, twin);
     }
   };
+  return Object.assign(paint, {
+    /** Drop (true) or restore (false) the costly layers, and repaint the current look. */
+    lite(on: boolean) {
+      if (on === lite) return;
+      lite = on;
+      if (last) paint(last);
+    },
+  });
 }

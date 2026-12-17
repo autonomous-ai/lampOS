@@ -77,6 +77,25 @@ test('painting swaps only the shells for physical twins that share the live glow
   assert.equal(shell.map, null);
 });
 
+test('at low quality the shell drops its costly layers and gets them back after', () => {
+  const model = new Group();
+  const shell = new MeshStandardMaterial({ name: 'Robot enamel' });
+  const part = new Mesh(undefined, shell);
+  model.add(part);
+  const paint = painter(model, ['Robot enamel']);
+  const pearl = finishes.find(f => f.id === 'pearl')!;
+  paint({ color: '#b9a6dc', finish: pearl });
+  const twin = () => part.material as MeshPhysicalMaterial;
+  assert.ok(twin().iridescence > 0 && twin().clearcoat > 0 && twin().sheen > 0);
+  paint.lite(true);
+  assert.deepEqual([twin().iridescence, twin().clearcoat, twin().sheen], [0, 0, 0]);
+  assert.equal(twin().roughness, pearl.roughness);
+  assert.equal(twin().color.getHexString(), lighter('#b9a6dc', pearl.lighten!).slice(1));
+  paint.lite(false);
+  assert.equal(twin().iridescence, pearl.iridescence);
+  assert.equal(twin().clearcoat, pearl.clearcoat);
+});
+
 test('colours and finishes are plain and physical', () => {
   assert.ok(colours.length >= 7 && finishes.length >= 8);
   for (const list of [colours, finishes]) assert.equal(new Set(list.map(item => item.id)).size, list.length);
