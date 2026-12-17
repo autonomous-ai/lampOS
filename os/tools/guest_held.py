@@ -305,7 +305,7 @@ def attempt(command, identity, manifest, fields, fault):
     if fault == "idle":
         idle_voice()
     fixture(OLD, person, True)
-    subprocess.run(command, check=True, timeout=1800, stdout=subprocess.DEVNULL,
+    subprocess.run(command, check=True, timeout=cuts.SWITCH_SECONDS, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     require(guest.committed(manifest, pin) == prior, "wrong predecessor")
     if fault == "idle":
@@ -346,7 +346,7 @@ def attempt(command, identity, manifest, fields, fault):
                         else (fs.f_bavail == 0 and fs.f_ffree > 0), "ambiguous exhaustion")
                 require(not cuts.changes(fd), "undo advanced before exhaustion")
             proc.send_signal(signal.SIGCONT)
-            status = proc.wait(timeout=1800)
+            status = proc.wait(timeout=cuts.JOB_SECONDS)
             if verify:
                 verify()
             if exhaust:

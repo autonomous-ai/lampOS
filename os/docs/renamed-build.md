@@ -130,6 +130,10 @@ the three Verified writes. A missed or coalesced event leaves a gap.
 Run `python3 guest_matrix.py run CASE PIN OUT DRIVER` on the host. Use
 `all` for CASE to stop at the first held row. DRIVER is the bench's local
 launcher adapter, outside Git. It receives `STAGE CASE PIN NONCE SEED`.
+Set adapter deadlines to cover the updater’s full 3,600-second quiet wait
+between Programs and Graph. The coordinator allows 7,800 seconds for
+forward and cleanup cuts or retry, 9,600 for cuts that also run undo, and
+4,200 for recovery or audit. A timeout never counts as a cut.
 For manual ISO preparation, use
 `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED` with a fresh
 32-character lowercase hex nonce per clone. Mount SEED read-only at

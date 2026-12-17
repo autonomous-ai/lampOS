@@ -160,6 +160,17 @@ def check_reversal_trace(row):
                       ["reversed", "release"]), "held or inconsistent reversal trace")
 
 
+def stage_timeout(stage, route):
+    # Retain the original boot, injection and shutdown margin. A reversal
+    # cut has three waits: the initial switch, the undo stop and its exit.
+    budget = 4200
+    if stage in ("cut", "retry"):
+        budget += cuts.QUIET_SECONDS
+    if stage == "cut" and route not in ("forward", "cleanup"):
+        budget += cuts.JOB_SECONDS
+    return budget
+
+
 def run_row(case, pin, folder, driver, seen):
     baseline, route, step, fault = dict(cuts.cases())[case]
     nonce = secrets.token_hex(16)
@@ -177,7 +188,7 @@ def run_row(case, pin, folder, driver, seen):
         # must relay complete PAI-CUT lines, then a host-side attestation.
         output = subprocess.run([driver, stage, case, pin, nonce, iso.resolve()],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                check=True, timeout=4200).stdout
+                                check=True, timeout=stage_timeout(stage, route)).stdout
         names = [stage]
         if stage == "cut":
             names = ["boundary"] if fault == "power" else ["boundary", "injected"]

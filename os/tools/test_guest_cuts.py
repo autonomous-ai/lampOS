@@ -660,6 +660,37 @@ class Cuts(unittest.TestCase):
                 matrix.run_row(case, PIN, path, "driver", set())
             self.assertEqual(c.entry.read(path / "cut.json")[1]["outcome_order"], order)
 
+    def test_forward_observer_allows_full_quiet_wait_before_graph(self):
+        from unittest.mock import Mock
+        proc = Mock()
+        proc.poll.return_value = None
+        rows = [dict(release="release", old=dict(installed=OLD), phase=phase)
+                for phase in ("Programs", "Graph")]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(c.time, "monotonic", side_effect=[0, 100, 3701]), \
+                patch.object(c.select, "select", return_value=([1], [], [])), \
+                patch.object(c, "changes", side_effect=[[c.ACTIVE], [], []] * 2), \
+                patch.object(c.os, "waitpid", return_value=(1, 0)), \
+                patch.object(c.os, "WIFSTOPPED", return_value=True), \
+                patch.object(c.entry, "read", side_effect=rows):
+            c.stop_at(proc, 1, ["programs", "graph"], (PIN, OLD, NEW), False)
+        self.assertEqual([call.args[0] for call in proc.send_signal.call_args_list],
+                         [c.signal.SIGSTOP, c.signal.SIGCONT, c.signal.SIGSTOP])
+        for steps, back, limit in [(["programs"], False, 1800),
+                                   (["programs", "graph"], False, 5400),
+                                   (["republished"], True, 1800)]:
+            with patch.object(c.time, "monotonic", side_effect=[0, limit]), \
+                    self.assertRaisesRegex(ValueError, "boundary missed"):
+                c.stop_at(proc, 1, steps, (PIN, OLD, NEW), back)
+
+    def test_driver_deadlines_cover_quiet_once_and_bound_recovery(self):
+        for route in (*c.ROUTES, "held", "cleanup"):
+            self.assertEqual(matrix.stage_timeout("cut", route),
+                             7800 if route in ("forward", "cleanup") else 9600)
+            self.assertEqual(matrix.stage_timeout("retry", route), 7800)
+            for stage in ("recover", "audit"):
+                self.assertEqual(matrix.stage_timeout(stage, route), 4200)
+
     def test_event_loss_or_coalescing_cannot_be_credited(self):
         def record(name):
             return struct.pack("=iIII", 1, 128, 1, len(name) + 1) + name.encode() + b"\0"

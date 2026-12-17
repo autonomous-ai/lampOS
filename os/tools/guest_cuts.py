@@ -16,6 +16,12 @@ import time
 import guest_migration as entry
 from guest_migration import require
 
+# The first switch can spend the updater's entire default quiet-wait-s
+# between Programs and Graph. Recovery never waits for a quiet moment.
+JOB_SECONDS = 1800
+QUIET_SECONDS = 3600
+SWITCH_SECONDS = JOB_SECONDS + QUIET_SECONDS
+
 BASELINES = (21233, 21434)
 FAULTS = ("power", "full", "inodes", "damaged", "start")
 ACTIVE = "migration-active.json"
@@ -267,8 +273,9 @@ def check_locations(root, data, route):
 
 
 def stop_at(proc, fd, steps, identity, back, route=None):
-    deadline = time.monotonic() + 1800
     remaining = list(steps)
+    waits_for_quiet = not back and "graph" in remaining
+    deadline = time.monotonic() + (SWITCH_SECONDS if waits_for_quiet else JOB_SECONDS)
     parents = set()
     while remaining:
         expected = remaining.pop(0)
@@ -407,7 +414,7 @@ def attempt(case, pin, nonce):
     prefix, sequence = ROUTES["forward" if route == "cleanup" else route]
     if prefix:
         if route == "back":
-            subprocess.run(command, check=True, timeout=1800, stdout=subprocess.DEVNULL,
+            subprocess.run(command, check=True, timeout=SWITCH_SECONDS, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
             require(entry.committed(manifest, pin) == prior, "wrong predecessor")
         else:
@@ -435,7 +442,9 @@ def attempt(case, pin, nonce):
             watch = bool(prefix) and route != "incomplete" and fault in ("full", "inodes")
             with notifications(outcomes=True) if watch else contextlib.nullcontext() as outcome_fd:
                 proc.send_signal(signal.SIGCONT)
-                status = proc.wait(timeout=1800)
+                # A fault at Programs resumes before the conversation check.
+                before_quiet = route == "forward" and step == "programs"
+                status = proc.wait(timeout=SWITCH_SECONDS if before_quiet else JOB_SECONDS)
                 if watch:
                     fields["outcome_order"] = changes(outcome_fd, outcomes=True)
             verify()

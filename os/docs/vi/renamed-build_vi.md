@@ -130,8 +130,12 @@ hoặc nhiều sự kiện gộp lại thì chưa có bằng chứng.
 
 Trên máy chủ chạy `python3 guest_matrix.py run CASE PIN OUT DRIVER`. Dùng
 `all` thay CASE để dừng khi gặp trường hợp đầu tiên chưa đạt. DRIVER là
-bộ gọi máy ảo cục bộ ngoài Git, nhận `STAGE CASE PIN NONCE SEED`. Để tạo
-đĩa mồi thủ công, chạy `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED`
+bộ gọi máy ảo cục bộ ngoài Git, nhận `STAGE CASE PIN NONCE SEED`.
+Đặt thời hạn của bộ gọi đủ cho trình cập nhật chờ yên tĩnh trọn 3.600 giây
+giữa Programs và Graph. Bộ điều phối cho phép 7.800 giây khi ngắt ở lượt
+chuyển, dọn dẹp hoặc thử lại, 9.600 giây khi lượt ngắt có cả hoàn tác và
+4.200 giây khi khôi phục hoặc đối chiếu. Hết giờ không được tính là đã ngắt.
+Để tạo đĩa mồi thủ công, chạy `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED`
 với NONCE mới gồm 32 chữ số thập lục phân viết thường cho mỗi bản sao.
 Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi lần khởi động.
 
