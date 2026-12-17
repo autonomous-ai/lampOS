@@ -1,3 +1,5 @@
+import { momentCaption } from './moment-text.ts';
+
 // Which part of a recording a clip starts with, and how its trim handles move.
 // All times are WebCodecs microseconds on the replay's performance clock.
 export type Span = { start: number; end: number };
@@ -21,6 +23,15 @@ export function trim(span: Span, selected: Span, edge: 'start' | 'end', to: numb
   const shortest = Math.min(MIN_US, span.end - span.start);
   if (edge === 'start') return { start: Math.max(span.start, Math.min(to, selected.end - shortest)), end: selected.end };
   return { start: selected.start, end: Math.min(span.end, Math.max(to, selected.start + shortest)) };
+}
+
+/** The recorded caption keeps the stage's wording. Keep the spoken part separately
+    so addCue can recognize the same line arriving on voice/heard. */
+export function stageCue(t: number, caption: string): Cue | undefined {
+  const text = momentCaption(caption);
+  if (!text) return;
+  const said = caption.match(/^.+? says?: (.+)$/)?.[1];
+  return said ? { t, text, who: 'person', said } : { t, text, who: 'story' };
 }
 
 /** Add a caption unless the robot's ears report exactly the words a stage utterance

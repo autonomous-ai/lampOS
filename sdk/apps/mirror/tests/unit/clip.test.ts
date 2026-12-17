@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addCue, cueAt, MIN_US, runSpan, trim, type Cue, type Run } from '../../src/clip-pick.ts';
+import { addCue, stageCue, cueAt, MIN_US, runSpan, trim, type Cue, type Run } from '../../src/clip-pick.ts';
 import { cardAlpha, score } from '../../src/clip-card.ts';
 
 const span = { start: 0, end: 60_000_000 };
@@ -63,4 +63,17 @@ test("the ears' report of a stage line is not captioned twice; replies and other
   // A story line is not an utterance: a heard line after it always shows.
   const story: Cue[] = [{ t: 0, text: 'The build passed', who: 'story' }];
   assert.equal(addCue(story, { t: 100_000, text: 'The build passed', who: 'person' }, true), true);
+});
+
+test('stage captions keep quoted speech once and preserve the robot reply', () => {
+  const words = 'My code says: hello.';
+  for (const verb of ['say', 'says']) {
+    const cue = stageCue(0, 'You ' + verb + ': ' + words);
+    assert.deepEqual(cue, { t: 0, text: 'You: ' + words, who: 'person', said: words });
+    const cues: Cue[] = [cue];
+    assert.equal(addCue(cues, { t: 100_000, who: 'person', text: words }, true), false);
+    assert.equal(addCue(cues, { t: 200_000, who: 'robot', text: words }), true);
+  }
+  assert.deepEqual(stageCue(10, 'The build passed'), { t: 10, text: 'The build passed', who: 'story' });
+  assert.equal(stageCue(20, 'Clock x30'), undefined);
 });

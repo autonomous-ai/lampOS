@@ -6,9 +6,9 @@ import { FPS, ReplayClock } from './replay-clock.ts';
 import { Mix, RATE, ReplayBuffer } from './replay-buffer.ts';
 import { setReplaySink, type Source } from './replay-audio.ts';
 import { HEIGHT, WIDTH } from './clip-card.ts';
-import { addCue, type Cue, type Run, type Span } from './clip-pick.ts';
+import { addCue, stageCue, type Cue, type Run, type Span } from './clip-pick.ts';
 import type { Snapshot } from './clip-render.ts';
-import { checklist, momentCaption, score, spokenWords, type Rule, type Status } from './moment-text.ts';
+import { checklist, score, type Rule, type Status } from './moment-text.ts';
 import type { Link } from './link.ts';
 
 // Level 3.1 carries 720p at 30 fps, level 4.0 at 60.
@@ -296,9 +296,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     // After a new run has started its capture, so the run's opening line is kept.
     if (video && typeof stage.caption === 'string' && stage.caption !== story) {
       story = stage.caption;
-      const line = momentCaption(story);
-      const said = spokenWords(story);
-      if (line) addCue(cues, said ? {t, text: line, who: 'person', said} : {t, text: line, who: 'story'});
+      const cue = stageCue(t, story);
+      if (cue) addCue(cues, cue);
     }
   }
 
