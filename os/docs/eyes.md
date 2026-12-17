@@ -1055,8 +1055,8 @@ op also has its own breaker (`npu::Breaker`):
     the CPU.
   - **Else the CPU:** a longer wait (pai-npu hot, one look a second), too
     little time left before or after the sleep, or a second refusal is the
-    CPU's. The first goes at once; the others cost the wait as well as the
-    CPU's run, at most 40 ms more.
+    CPU's. A longer wait, or too little time before the sleep, goes at once;
+    the others cost the wait as well as the CPU's run, at most 40 ms more.
   - **The wait moves the look grid** (`npu::after_look`, `pace::look_moved`,
     at the end of the look, after the gaze took its start): by the time from
     the refused ask's start to the answered one's, the wait and the refused

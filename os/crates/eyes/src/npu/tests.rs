@@ -2411,6 +2411,18 @@ fn the_wait_is_the_retry_and_a_ms_bounded_and_with_time_left_for_the_ask() {
     );
 }
 
+/// After the sleep: what is left of the ask's wait goes to the ask again
+/// only when it is at least `PACE_LEAST_ASK`; a sleep that ran long leaves
+/// the refusal standing, the CPU's.
+#[test]
+fn after_a_long_sleep_too_little_time_left_is_the_cpus() {
+    let ms = Duration::from_millis;
+    assert_eq!(pace_left(ms(40), WAIT), Some(ms(110)));
+    assert_eq!(pace_left(WAIT - PACE_LEAST_ASK, WAIT), Some(PACE_LEAST_ASK));
+    assert_eq!(pace_left(WAIT - PACE_LEAST_ASK + ms(1), WAIT), None);
+    assert_eq!(pace_left(WAIT + ms(5), WAIT), None);
+}
+
 /// The wait is bounded, and only what pai-npu answers counts as kept on the
 /// NPU: a wait over [`PACE_WAIT_MOST`] (pai-npu hot, one look a second) is
 /// the CPU's at once; a refusal again after the wait is the CPU's after it,

@@ -869,10 +869,9 @@ fn exchange_paced(
                 slept,
                 moved: asked.duration_since(began),
             };
-            let left = wait.saturating_sub(began.elapsed());
-            if left < PACE_LEAST_ASK {
+            let Some(left) = pace_left(began.elapsed(), wait) else {
                 return Err((Failure::Refused(code), Some(waited)));
-            }
+            };
             exchange_retry(socket, &line(), bytes, left, &|| true)
                 .map(|(answer, bytes)| (answer, bytes, asked, Some(waited)))
                 .map_err(|(failure, _)| (failure, Some(waited)))
@@ -890,6 +889,15 @@ fn exchange_paced(
 pub fn pace_wait(retry: Duration, spent: Duration, wait: Duration) -> Option<Duration> {
     let pause = retry + PACE_MARGIN;
     (pause <= PACE_WAIT_MOST && spent + pause + PACE_LEAST_ASK <= wait).then_some(pause)
+}
+
+/// What is left of the ask's `wait` for the ask after a wait for the pace,
+/// `spent` of it gone ([`exchange_paced`]): none when under
+/// [`PACE_LEAST_ASK`], a sleep that ran long, so the refusal stands (the
+/// CPU's) instead of an ask likely to time out and count toward the
+/// breaker.
+pub fn pace_left(spent: Duration, wait: Duration) -> Option<Duration> {
+    Some(wait.saturating_sub(spent)).filter(|left| *left >= PACE_LEAST_ASK)
 }
 
 /// A paced ask's whole end: `read` turns its answer into the op's, and
