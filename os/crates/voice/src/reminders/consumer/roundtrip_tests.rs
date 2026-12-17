@@ -50,7 +50,14 @@ struct Directory(PathBuf);
 impl Directory {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = fs::canonicalize("/tmp").unwrap().join(format!(
+        // Allow a fast test volume while leaving room for Unix sockets.
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        let root = if temp.as_os_str().len() <= 24 {
+            temp
+        } else {
+            fs::canonicalize("/tmp").unwrap()
+        };
+        let path = root.join(format!(
             "sr-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

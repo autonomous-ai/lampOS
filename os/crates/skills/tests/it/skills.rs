@@ -156,6 +156,16 @@ impl Clock {
     }
 }
 
+// Use a fast TMPDIR when its path leaves room for the bus's Unix sockets.
+fn short_temp_root() -> PathBuf {
+    let temp = std::env::temp_dir();
+    if temp.as_os_str().len() <= 24 {
+        temp
+    } else {
+        PathBuf::from("/tmp")
+    }
+}
+
 fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
@@ -1926,7 +1936,7 @@ fn the_program_timed(
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("sk")
-        .tempdir_in("/tmp")
+        .tempdir_in(short_temp_root())
         .unwrap();
     let root = dir.path();
     fs::create_dir(root.join("skills")).unwrap();
@@ -17313,7 +17323,7 @@ mod reminder_pending {
     #[test]
     fn an_expired_reminder_does_not_lose_the_pause_in_chained_talk() {
         use pai_voice::say::{Outcome, Recordings, Says, Source};
-        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let dir = tempfile::tempdir_in(short_temp_root()).unwrap();
         let root = dir.path();
         copy(
             &skills_root().join("reminders"),
