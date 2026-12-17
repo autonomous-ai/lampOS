@@ -240,8 +240,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   };
   drawRecipe();
   const tablet = new T.Group();
-  tablet.position.set(-1.0, 0, -0.18);
-  tablet.rotation.y = 0.35;
+  // Just behind the robot, to its right: the open middle of the view with the panes shown or hidden.
+  tablet.position.set(-0.13, 0, -0.34);
+  tablet.rotation.y = 0.08;
   box(tablet, surface('#2b2c30', 0.4, 0.4), 0.16, 0.012, 0.1, 0, 0.006, 0, 0.004);
   const slab = new T.Group();
   slab.position.set(0, 0.012, -0.02);
