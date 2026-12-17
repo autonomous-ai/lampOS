@@ -177,6 +177,10 @@ beside and put in place whole.
 | `period_ms` (optional) | A message comes at least this often | A subscriber calls the topic late after twice as long with nothing |
 | `lifespan_ms` (optional) | How long a message means anything | Put in every header as `expires_ms` |
 
+- On the shared product bus (`/run/pai-bus` and `/run/lampos-bus`),
+  unchanged topics keep the legacy type spelling in the declaration file
+  for same-boot rollback. The reader maps that spelling to the current
+  name. Renamed topics and custom bus roots use their native spelling.
 - A publisher whose declaration names another type or kind than the one
   there is not made. The error names both and the file. With the same type
   and kind the file is replaced: the version, the period and the lifespan are
