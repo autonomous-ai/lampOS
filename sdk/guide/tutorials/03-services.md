@@ -1,13 +1,14 @@
-# Services
+# Ask and Do
 
 ## Background
 
-A service answers a request.
-`voice/say` answers once the line is spoken; `body/mood`, once the nod is sent.
+**Ask** <sub>(service)</sub> for one answer. `pai.call` returns the reply.
+**Do** <sub>(action)</sub> lets a program on the lamp follow a job’s progress and ask it to stop.
+Your laptop asks `voice/say` to speak. The lamp runs the action and reports the outcome.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). A real robot: stand it fully (100% in the app), space clear.
+Finish [Listen](02-topics.md). A real robot: stand it fully (100% in the app), space clear.
 A simulated one is ready.
 
 ## Say one word, request one nod
@@ -39,7 +40,7 @@ Speech outcome: spoken
 Nod sent: True
 ```
 
-A mute stops it before the nod.
+A mute stops it before the nod. `sent` means the bridge sent the nod request. The nod may still be in progress.
 
 - **Wait for the nod to end:** call `pai.gesture("nod", timeout=20)` instead of `body/mood`.
 - **Light for a while:** `pai.light("warm", 2, seconds=2)` borrows the ring, then gives it back.

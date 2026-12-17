@@ -113,28 +113,13 @@ robot.close();
 
 ## Key concepts
 
-**Programs** are the robot's apps, one job each: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves. Yours run beside them. They talk in three ways:
+The robot's programs talk over a shared bus. Yours can join in.
 
-```text
-  TOPICS    One program shares news with anyone listening. Nobody waits.
+- **Listen** <sub>(topic)</sub> — Anyone listening can hear when someone enters the room.
+- **Ask** <sub>(service)</sub> — Get one answer to a question like “What's on my schedule?”
+- **Do** <sub>(action)</sub> — Start a job like speaking a sentence, follow its progress and ask it to stop if needed.
 
-     pai-eyes ───▶ room/presence ──┬──▶ a skill
-                                   └──▶ your program
-
-  SERVICES  One program asks and waits for one answer.
-
-     pai-voice ───── schedule/call  "status" ──▶ pai-schedule
-     pai-voice ◀──── 1 item ──────────────────── pai-schedule
-
-  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
-
-     pai-skills ──── voice/say  "Hi there" ────▶ pai-voice
-     pai-skills ◀─── accepted, with a goal ID ── pai-voice
-     pai-skills ◀─── feedback (begun) ────────── pai-voice
-     pai-skills ◀─── result (spoken) ─────────── pai-voice
-```
-
-[More on topics, services and actions](os/docs/bus.md#services-and-actions)
+[How the bus works](os/docs/bus.md#services-and-actions)
 
 ## How you build for it
 
@@ -159,8 +144,8 @@ Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
 Control your robot from the terminal. No code.
 
 1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): run `pai robots`, say hello and open Mirror.
-2. [Topics](sdk/guide/tutorials/cli/02-topics.md): read what the robot senses, live.
-3. [Services](sdk/guide/tutorials/cli/03-services.md): make it speak and nod.
+2. [Listen](sdk/guide/tutorials/cli/02-topics.md) to what the robot senses in real time.
+3. [Ask and Do](sdk/guide/tutorials/cli/03-services.md) — Make the lamp speak and nod.
 4. [Your topic](sdk/guide/tutorials/cli/04-your-topic.md): publish your own messages.
 5. [Move and light](sdk/guide/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
 6. [Think fast](sdk/guide/tutorials/cli/06-think-fast.md): a quick line from your robot's chat model.
@@ -184,8 +169,8 @@ Make your robot move, light up and speak with two small files. No code. No robot
 The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sdk/reference/wire.md).
 
 1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
-2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
-3. [Services](sdk/guide/tutorials/03-services.md): say one word, request one nod.
+2. [Listen](sdk/guide/tutorials/02-topics.md) to the joints and read their latest position.
+3. [Ask and Do](sdk/guide/tutorials/03-services.md) — Check speech and send a nod request.
 4. [Publish](sdk/guide/tutorials/04-publish.md): your own topic, read back.
 5. [A reflex](sdk/guide/tutorials/05-reflex.md): a nod when someone sits down.
 6. [A move](sdk/guide/tutorials/06-move.md): three poses, in degrees from standing.

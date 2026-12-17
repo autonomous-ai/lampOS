@@ -7,7 +7,7 @@ It returns text. With `say=True`, the robot says it too.
 
 ## Before you start
 
-Finish [Services](03-services.md). `pai doctor` says whether think fast is on.
+Finish [Ask and Do](03-services.md). `pai doctor` says whether think fast is on.
 
 ## Ask for one word
 

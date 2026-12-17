@@ -20,21 +20,24 @@ Connected means the bridge answers, not that every part behind it is ready: `pai
   CONNECTED: the bridge answers. The eyes, voice or body behind it may still be off or busy.
 ```
 
-## Topics tell; services answer requests
+## Listen, Ask and Do
 
-Publishing changes nothing until a program reads that [topic](../reference/topics.md). A
-[service](../reference/services.md)'s answer proves only what it says: `sent` means the bridge sent
-the request. It does not prove the body accepted or played it. A say is said only when it answers
-`spoken` (else `dropped`, `expired`, `refused` or `unsaid`).
+**Listen** <sub>([topic](../reference/topics.md))</sub> for updates such as someone arriving.<br>
+**Ask** <sub>([service](../reference/services.md))</sub> for one answer from the bridge.<br>
+**Do** <sub>(action)</sub> lets a program on the lamp follow a job and ask it to stop.
+
+Your laptop asks the lamp to speak through the `voice/say` service. The lamp runs the action.
+Only `spoken` confirms speech. Other outcomes include `dropped`, `expired`, `refused` and `unsaid`.
+For a nod, `sent` confirms only that the bridge sent the request.
 
 ```text
-  TOPICS: one program tells, any program listens; nobody answers
+  LISTEN (topic)     Anyone can hear the news.
 
      pai-eyes ──▶ room/presence ──┬──▶ pai-body, pai-skills
                                    └──▶ your program: pai.listen("room/presence")
      your program ──▶ my/score ──▶ nobody, until a program reads my/score
 
-  SERVICES: you ask, one program does it and answers; read what the answer proves
+  ASK (service)      One request gets one answer.
 
      pai.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
      pai.call("voice/say", {"text": "Hi"})     ──▶ pai-voice ──▶ {"outcome": "spoken"}: said

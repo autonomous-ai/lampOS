@@ -1,9 +1,9 @@
-# Read topics
+# Listen
 
 ## Background
 
-A topic carries JSON messages. A **latest** topic keeps its newest value for late listeners.
-An **event** topic keeps nothing: listen before it happens.
+**Listen** <sub>(topic)</sub> for news that anyone can hear, like someone arriving.
+A **latest** topic keeps its newest value. An **event** topic keeps nothing, so listen first.
 
 Read one presence report:
 
@@ -35,4 +35,4 @@ average rate: 12.50 a second (window: 25)
 average rate: 12.50 a second (window: 38)
 ```
 
-Next → [Call services](03-services.md)
+Next → [Ask and Do](03-services.md)

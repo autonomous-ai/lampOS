@@ -1,9 +1,10 @@
-# Call services
+# Ask and Do
 
 ## Background
 
-A service takes a JSON request and returns an answer.
-`pai call` sends the request and prints the answer.
+**Ask** <sub>(service)</sub> for one answer. `pai call` sends a JSON request and prints the reply.
+**Do** <sub>(action)</sub> lets a program on the lamp follow a job’s progress and ask it to stop.
+Your laptop asks `voice/say` to speak. The lamp runs the action and reports the outcome.
 
 Say an exact line:
 

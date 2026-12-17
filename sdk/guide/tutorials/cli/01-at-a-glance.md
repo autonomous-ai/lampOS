@@ -3,7 +3,7 @@
 ## Background
 
 `pai` talks to your robot from the terminal.
-Topics carry messages. Services answer requests.
+**Listen** for news, **Ask** for one answer or let the lamp **Do** a job.
 
 [Install the CLI](../../../../README.md#set-up-your-robot), then check which robots are nearby.
 
@@ -37,4 +37,4 @@ List the robot's topics and services:
 pai ls
 ```
 
-Next → [Read topics](02-topics.md)
+Next → [Listen](02-topics.md)

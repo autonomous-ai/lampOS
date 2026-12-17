@@ -58,6 +58,8 @@ It prints:
 {"on": false, "colour": "warm", "level": 1}
 ```
 
+The voice’s tools are the requests it can make. Try one by asking for blue light.
+
 ```sh
 pai call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
 ```
