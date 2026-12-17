@@ -120,6 +120,53 @@ pub const SKILLS_DIR: &str = "skills";
 /// The longest a call waits for the executive, connecting included. A
 /// person hears nothing while it waits.
 pub const ASK_DEADLINE: Duration = Duration::from_millis(1_500);
+
+/// Each spoken `recall` whose turn waits over it with its "Let me check."
+/// line (`second_provider::said_while_recalls`, #11006), by request, with
+/// the turn's own answer bound. The line is due no later than
+/// [`ASK_DEADLINE`] after the recall begins, so a recall still unanswered
+/// then has had it said: it is waited for up to that bound, never cut at
+/// [`ASK_DEADLINE`] and told to the model as memory not answering. A bound
+/// passed is let go at the next change.
+static RECALL_WAITS: std::sync::Mutex<Vec<(u64, Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// The recall of `request` waits until `until` ([`RECALL_WAITS`]); `None`:
+/// it waits no longer than [`ASK_DEADLINE`].
+pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
+    if let Ok(mut waits) = RECALL_WAITS.lock() {
+        let now = Instant::now();
+        waits.retain(|(asked, by)| *asked != request && *by > now);
+        waits.extend(until.map(|until| (request, until)));
+    }
+}
+
+/// How long `call` of `request` waits: [`ASK_DEADLINE`], or for a recall
+/// its turn waits over ([`RECALL_WAITS`]), what is left of the turn's bound
+/// when that is longer.
+pub(crate) fn deadline_for(call: &ToolCall, request: u64) -> Duration {
+    let until = (call.name == crate::remember::RECALL)
+        .then(|| {
+            let waits = RECALL_WAITS.lock().ok()?;
+            waits
+                .iter()
+                .find(|(asked, _)| *asked == request)
+                .map(|(_, until)| *until)
+        })
+        .flatten();
+    until.map_or(ASK_DEADLINE, |until| {
+        until
+            .saturating_duration_since(Instant::now())
+            .max(ASK_DEADLINE)
+    })
+}
+
+/// The most a memory call of `request` (none: no turn's) may take, whatever
+/// its caller asks: [`ASK_DEADLINE`], or [`deadline_for`]'s longer wait for
+/// a recall its turn waits over with its line (#11006).
+pub(crate) fn call_cap(call: &ToolCall, request: Option<u64>) -> Duration {
+    request.map_or(ASK_DEADLINE, |request| deadline_for(call, request))
+}
+
 /// The most the executive's list or one of its answers may be.
 const MAX_CATALOG_BYTES: u64 = 65_536;
 const MAX_ANSWER_BYTES: u64 = 8_192;
@@ -2465,7 +2512,7 @@ fn run_call_routed(
             (json!({ "error": crate::services::AFTER_READ }), true),
         );
     }
-    let deadline = ASK_DEADLINE;
+    let deadline = deadline_for(call, request);
     let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
         .then(|| walk_runtime::begin(call, request, heard, lease))
         .flatten();
@@ -3976,6 +4023,76 @@ mod tests {
         let (_, (told, _)) = asking.join().unwrap();
         assert_ne!(told["error"], FACES_IN_PERSON);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// #11006: a recall its turn waits over with "Let me check."
+    /// ([`recall_waits_until`]) is waited for past [`ASK_DEADLINE`], up to
+    /// the turn's bound, and its answer used; past that bound the model is
+    /// told memory is not answering, never an empty result; with no line
+    /// said or due, it is cut at [`ASK_DEADLINE`] as before.
+    #[test]
+    fn a_recall_after_the_checking_line_waits_for_its_answer() {
+        use std::io::{BufRead, Write};
+        let dir = std::env::temp_dir().join(format!("tools-recall-waits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("memory.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        // A memory under load: every answer comes 2.5 s after its ask.
+        let slow = Duration::from_millis(2_500);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut line = String::new();
+                    let _ = std::io::BufReader::new(&stream).read_line(&mut line);
+                    std::thread::sleep(slow);
+                    let at = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_millis() as u64;
+                    let answer = json!({"ok": true, "entries": [
+                        {"kind": "kept", "text": "Daily brief at eight.", "at_unix_ms": at}
+                    ]});
+                    let _ = writeln!(&stream, "{answer}");
+                });
+            }
+        });
+        let route = Route::Memory(socket, None, None, None);
+        let call = ToolCall {
+            id: "c1".into(),
+            name: crate::remember::RECALL.into(),
+            args: json!({"about": "what did I ask you yesterday"}),
+        };
+        let ask = |request: u64, until: Option<Duration>| {
+            recall_waits_until(request, until.map(|until| Instant::now() + until));
+            let began = Instant::now();
+            let (_, (told, answered)) = run_call(&route, &call, request, false);
+            (told, answered, began.elapsed())
+        };
+        // Before any line: cut at ASK_DEADLINE, as before.
+        let (told, answered, took) = ask(11_006_001, None);
+        assert_eq!((told, answered), (crate::remember::gone(), false));
+        assert!(took < slow, "{took:?}");
+        // The line said (or due): waited for, and its answer used.
+        let (told, answered, _) = ask(11_006_002, Some(Duration::from_secs(5)));
+        assert!(answered, "{told}");
+        assert_eq!(
+            told["found"][0]["asked_to_remember"],
+            "Daily brief at eight."
+        );
+        // Another request's wait is not this one's.
+        recall_waits_until(11_006_003, Some(Instant::now() + Duration::from_secs(5)));
+        let (_, (told, answered)) = run_call(&route, &call, 11_006_004, false);
+        assert_eq!((told, answered), (crate::remember::gone(), false));
+        // Past the turn's bound: memory not answering, never "nothing found".
+        let (told, answered, took) = ask(11_006_005, Some(Duration::from_millis(2_000)));
+        assert_eq!((&told, answered), (&crate::remember::gone(), false));
+        assert!(told.get("found").is_none());
+        assert!(took >= ASK_DEADLINE && took < slow, "{took:?}");
+        recall_waits_until(11_006_002, None);
+        recall_waits_until(11_006_003, None);
+        recall_waits_until(11_006_005, None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A face the eyes saved tells the onboarding walk (#3740), through the
