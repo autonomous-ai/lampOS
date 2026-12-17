@@ -110,9 +110,18 @@ spoke and `pai hello` nodded from a laptop. The steps, in order:
    `curl -X POST http://127.0.0.1:8000/api/motors/set_mode/enabled`.
 7. **Gestures.** Copy Pollen's emotion library into the body's cache, as
    above, then `sudo systemctl restart pai-body`.
-8. **From a laptop:** `pai hello <robot>` nods and `pai say "…"` speaks. A
-   Mac may keep an agent's Python off the local network: tunnel the bridge's
-   port 8765 over SSH and use `127.0.0.1`.
+8. **From a laptop**, naming the same robot in both:
+
+   ```sh
+   pai hello <robot>
+   pai say --robot <robot> "Hello, I am Reachy Mini, now on the new OS."
+   ```
+
+   The robot nods, then speaks. Without the name, `pai` may pick a simulator
+   or another saved robot. A Mac may keep an agent's Python off the local
+   network: forward the bridge's port over SSH
+   (`ssh -N -L 8765:127.0.0.1:8765 <user>@<robot>`) and use `127.0.0.1:8765` as
+   `<robot>` in both commands.
 
 The fixes #11440 carries, measured on that robot:
 

@@ -14,8 +14,11 @@ responds to voice, face and gesture events on the [OS bus](../../os/docs/bus.md)
 Since Thursday 17 December 2026 the office Reachy Mini Wireless runs signed
 build 21827 beside Pollen's own software. From a laptop on the same network:
 
-- `pai say "…"` speaks through the robot's speaker.
-- `pai hello` reaches it and it nods.
+- `pai hello <robot>` reaches it and it nods.
+- `pai say --robot <robot> "…"` speaks through the robot's speaker.
+
+Name the robot in both, with the same address: without it, `pai` may pick a
+simulator or another saved robot.
 - Voice, ears, eyes and body run with their own parts only. Pollen's daemon
   keeps the motors, and hands the camera and audio over and back.
 
