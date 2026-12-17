@@ -180,6 +180,9 @@ export class Office implements StageView {
   private asked = '';
   private shown = '';
   private environments = new Map<string, Promise<T.DataTexture>>();
+  private listening: (() => void)[] = [];
+  /** Set by the page: read a bus topic until the returned function is called. Rooms' `topics` go through it. */
+  subscribe?: (topic: string, on: (message: unknown) => void) => () => void;
   /** The room now drawn, once it is ready. */
   get room() { return this.shown; }
   private studio!: T.Mesh;
@@ -350,6 +353,7 @@ export class Office implements StageView {
   }
 
   private leave() {
+    for (const stop of this.listening.splice(0)) stop();
     if (!this.build) return;
     this.build.root.removeFromParent();
     this.build.dispose();
@@ -377,6 +381,10 @@ export class Office implements StageView {
           this.scene.add(build.root);
           this.furnishRoom(build, env);
           build.quality?.(this.level);
+          for (const topic of build.topics ?? []) {
+            const stop = this.subscribe?.(topic, message => build.onTopic?.(topic, message));
+            if (stop) this.listening.push(stop);
+          }
           this.shown = canvas.dataset.place = id;
         }, error => {
           console.warn(`Could not load the room ${id}`, error);
