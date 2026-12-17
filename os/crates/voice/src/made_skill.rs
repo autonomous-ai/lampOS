@@ -1772,8 +1772,8 @@ pub const ASKS_RULES: &str = "A skill may also start when the person says words 
      and no topics; its steps are any the rules above give a skill (a send, a task for the \
      lamp's agent, its code, the light, the head, a say), each as told there. The lamp says the \
      words back and runs it each time the person says them; a send still waits for their yes. \
-     The asks line is the file's first line, never under [permissions] or any other table: \
-     asks = [\"apple file\"], then kind = \"installable\", then version, then [permissions].";
+     The asks line is the file's first line, never under [permissions] or any other table, \
+     a list of strings: asks = [\"apple file\"], then kind = \"installable\", then version, then [permissions].";
 
 /// What the lamp can't do yet with [`WRITES_ENVIRONMENT`] off, said as
 /// [`cant_yet`]: "I can't do that yet: sending or writing on its own".
@@ -8809,10 +8809,10 @@ pub const MORE_STEPS: &str = "A light step may also be { dim = 1 } (dim = 1 to 4
      { gesture = \"nod\" } with no for (a gesture plays once), look_at = \"face\", or \
      mood = \"reading\" with for = \"1m\" (at most 2m): only a mood takes a for. A getting \
      up (room/stood_up) takes no for or absent_for. speak = true only with a say or cue \
-     step, or a read. Each [[do]] step is one kind, a light, a body, a say or the hum, each a \
+     step, or a read (a hum: speak, never sound). Each [[do]] step is one kind, a light, a body, a say or the hum, each a \
      step of its own: saying hello is one say step. [ask] policy is \"nudge\", or \"hello\", \"reminder\" or \"news\" as the \
-     request means it. Any [permissions] a skill may have are fine as its steps use them: the \
-     lamp says each back to the person before it goes on.";
+     request means it. Any [permissions] are fine as its steps use them; the lamp says \
+     each back first.";
 
 /// What [`PLAIN_ONLY`] goes on to say with reads on: a skill that reads a
 /// linked service keeps its one read step. On lamp-9adf, 5 Nov 13:26, an
