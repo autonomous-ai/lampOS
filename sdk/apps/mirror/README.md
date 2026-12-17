@@ -75,9 +75,13 @@ so trimming away the only sound warns too. Leaving the page, hiding the tab or
 losing the connection ends a Record and opens what was captured.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
-playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
-microphone and voice through the replay audio tap. Without the relay, the
-simulator supplies its test picture and no live sound. If AAC encoding is
+playback streams (for example, mic1/audio and speaker1/play). On a simulator, the Speaker asks
+`sim/speech` for each line the robot says and plays it through Web Audio, so a clip
+records the robot's voice: the relay's voice with a key, otherwise this computer's own
+(`say` on a Mac, espeak-ng elsewhere). The page's audio starts on the person's first
+click or key press, as browsers require. The browser relay supplies the local microphone
+through the replay audio tap. With no voice at all, the clip panel says the clip has no
+sound. If AAC encoding is
 unavailable, the clip is silent. The room and controls still work when
 the browser has no video encoder.
 
