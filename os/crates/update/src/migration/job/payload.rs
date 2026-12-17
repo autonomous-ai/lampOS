@@ -70,7 +70,10 @@ fn download(
     {
         return Err("invalid or duplicate program name or size".into());
     }
+    use std::os::unix::fs::PermissionsExt;
     let mut out = anonymous(folder).map_err(|_| "cannot create anonymous program stage")?;
+    out.set_permissions(std::fs::Permissions::from_mode(0o600))
+        .map_err(|_| "cannot set anonymous program mode")?;
     let n = channel
         .fetch(&format!("{url}{}", file.name), file.size, &mut out)
         .map_err(|_| "program download failed")?;

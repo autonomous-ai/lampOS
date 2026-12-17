@@ -4,7 +4,7 @@ use crate::records;
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::Path,
 };
 
@@ -98,17 +98,16 @@ pub(super) fn prepare(root: &Path, folder: &Path) -> Result<(), String> {
     // interrupted allocation with exactly the reserved names.
     release(folder)?;
     let dir = folder.join(DIR);
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&dir)
-        .map_err(|_| BAD)?;
+    records::create_folder(&dir, 0o700).map_err(|_| BAD)?;
     let allocate = || -> io::Result<()> {
         let create = |name: &str| {
-            fs::OpenOptions::new()
+            let file = fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
-                .open(dir.join(name))
+                .open(dir.join(name))?;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            Ok::<_, io::Error>(file)
         };
         for n in 0..INODES {
             create(&n.to_string())?;
