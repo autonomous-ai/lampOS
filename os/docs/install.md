@@ -889,7 +889,12 @@ then at 100%, and writes where the arm stopped at 100% in place of
 lamp-4ace's. An arm that does not reach its full stand writes nothing.
 For lamp body v2 add `--low-stand`: the stand is then the low one, offsets
 from this lamp's own rest, kept as they are once the arm reached it, and the
-servos are let go at rest ([body.md](body.md), "The low stand").
+servos are let go at rest ([body.md](body.md), "The low stand"). Its
+`lamp.env` says `--body v2`, which a body from before lamp body v2 refuses as
+an unknown option, so it does not start; and such a body has the old pitch
+floor over the low stand anyway. So a v2 lamp never takes, or goes back to, a
+build before lamp body v2: the factory writes it only from a build that has
+it, and a v2 lamp stays off updates until the stable build has it.
 Ctrl-C during a stand sends the body SIGTERM, which eases the arm back, and
 stops the steps. Every body run passes `--let-go-at-stop on` (#1776), so the
 lamp is let go once it is down and step 1 can be done again: a lamp that has

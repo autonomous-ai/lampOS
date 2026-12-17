@@ -23782,7 +23782,51 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
     }
 }
 
-/// A run of lamp body v2's lower stand with `--rest-lets-go` on: the mood by time, what `asks` adds each step, and per
+/// A usual stand keeps its arm as before on a lamp whose pitch floor the
+/// app's reach lowers (its servo reaches further, as body.md's 1,471): only
+/// a stand's own low pitch limits a gesture's arm to its fold (the
+/// reviewer-lead's P2-1 on #11334). Every clip's arm goals are the same,
+/// step by step, with the floor lowered and without (the simulated clock's
+/// read times differ by microseconds, so the steps are compared, not times).
+#[test]
+fn a_usual_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
+    let arm = |floor: u16, clip: &'static Clip| {
+        let (mut lamp, mut clock) = ranged(LAMP_F76A_RANGES, Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let (mut asked, mut seen) = (false, Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                pitch_floor: floor,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(lamp_4ace_standing()),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let due = !asked && time.get() >= Duration::from_secs(12);
+                asked |= due;
+                Asked {
+                    gesture: Some(clip).filter(|_| due),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push(glimpse.arm_goals),
+        );
+        assert_eq!(report.gestures, 1, "{}: {report:?}", clip.name);
+        seen
+    };
+    for clip in crate::clips::ALL {
+        let usual = arm(Limits::FOLDED.pitch_floor, clip);
+        assert_eq!(arm(1_471, clip), usual, "{}", clip.name);
+    }
+}
+
+/// A run of lamp body v2's lower stand with `--body v2`: the mood by time, what `asks` adds each step, and per
 /// step the time, the stand, every joint's torque as the wire last left it and the goals.
 type Rested = (Duration, f32, [u16; 3], [u16; 2]);
 fn rest_run(
@@ -23847,7 +23891,7 @@ fn breathing(_: Duration) -> Asked {
     }
 }
 
-/// `--rest-lets-go on` (the hardware lead, 15 Dec 2026): folded and left alone, all five are let go within seconds though
+/// `--body v2` (the hardware lead, 15 Dec 2026): folded and left alone, all five are let go within seconds though
 /// Expression breathes, no goal is written while they are, and a stop leaves them so.
 #[test]
 fn folded_at_rest_it_lets_go_of_all_five_and_stays_so() {

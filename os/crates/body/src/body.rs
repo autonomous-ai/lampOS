@@ -1388,7 +1388,7 @@ pub struct Limits {
     /// the lamp held. The product's unit never passes it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub let_go_at_stop: bool,
-    /// `--rest-lets-go on` (lamp body v2, the hardware lead on 15 Dec 2026:
+    /// `--body v2` (lamp body v2, the hardware lead on 15 Dec 2026:
     /// "rest mode always release servo to reduce heat"): a lamp folded and
     /// still with nothing asked of it for [`REST_LET_GO_STEPS`] has torque
     /// off on all five until something is asked of it. Folded, the arm lies
@@ -9112,8 +9112,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // that stands on its fold (lamp body v2's) has no room there.
         // Lamp-f76a's greeting on 14 Dec asked it there, it pushed to load
         // 600 and the lamp sat down for a strain. A resting arm's goal is
-        // where it lies. A usual stand has the room, and is as it was.
-        let low_stand = limits.pitch_floor < Limits::FOLDED.pitch_floor;
+        // where it lies. A usual stand has the room, and is as it was. Low
+        // is the stand's own head pitch, under the usual floor: never
+        // `limits.pitch_floor`, which the app's reach lowers on a lamp
+        // whose servo reaches further (the reviewer-lead's P2-1 on #11334).
+        let low_stand = standing.is_some_and(|up| up.pose[0] < Limits::FOLDED.pitch_floor);
         if let Some(up) = standing.filter(|_| low_stand && !arm_rests && (gesturing || lean > 0.0))
         {
             for (index, goal) in arm_goals.iter_mut().enumerate() {

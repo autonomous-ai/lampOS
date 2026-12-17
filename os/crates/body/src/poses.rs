@@ -164,7 +164,7 @@ pub fn lamp_env(unit_id: &str, read: &RestRead, measured_at: &str) -> Result<Str
 }
 
 /// As [`lamp_env`], for lamp body v2 (`pai-body-measure --low-stand`): the
-/// low stand from this lamp's own rest, and `--rest-lets-go on`. The stand's
+/// low stand from this lamp's own rest, and `--body v2`. The stand's
 /// pitch is under the head's usual floor, so it is refused, with why, unless
 /// the pitch servo stores limits of its own with the stand inside them, as
 /// the body itself refuses it at start.
@@ -189,7 +189,7 @@ pub fn low_stand_lamp_env(
         measured_at,
         [pitch, arm[0], arm[1]],
         "lamp body v2's low stand, from this lamp's own rest; let go at rest.",
-        " --rest-lets-go on",
+        " --body v2",
     )
 }
 
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(
             poses,
             [
-                "BODY_POSES=\"--home 2012,2039,2062 --folded-arm 2042,2049 --stand 1018,2039,2062,2473,2050 --pitch-window 1740,2030 --torque on --rest-lets-go on\""
+                "BODY_POSES=\"--home 2012,2039,2062 --folded-arm 2042,2049 --stand 1018,2039,2062,2473,2050 --pitch-window 1740,2030 --torque on --body v2\""
             ]
         );
         assert!(text.contains("stand: lamp body v2's low stand"));
@@ -627,7 +627,7 @@ mod tests {
         assert!(
             !lamp_env("lamp-f76a", &read, "t")
                 .unwrap()
-                .contains("--rest-lets-go")
+                .contains("--body")
         );
         // A pitch servo never calibrated, or one that ends above the stand, as the body would refuse.
         for (limits, why) in [
