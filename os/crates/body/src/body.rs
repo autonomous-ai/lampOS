@@ -7157,6 +7157,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut too_short_said = [false; 2];
     let mut stand_eased = [false; 2];
     let mut stand_ease_off = [false; 2];
+    // #8659: steps each arm joint has been short and loaded at its measured
+    // stand since its ease was undone.
+    let mut stand_pushed_steps = [0u32; 2];
     let mut seat_retreats: std::collections::VecDeque<Duration> = std::collections::VecDeque::new();
     let mut unlifted_said: Option<&'static str> = None;
     let mut strained_by: Option<(&'static str, u16)> = None;
@@ -10030,6 +10033,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         }
                     }
                 }
+                // #8659: the ease was undone and it is still short and
+                // loaded at its measured stand. As long again as the ease
+                // waited is a strain: it sits down rather than push until
+                // the heat stops it. Past the floor it is a hand.
+                let mut pushed_short = false;
+                if stand_ease_off[index]
+                    && limits.strain_guard.is_some()
+                    && stand >= 1.0
+                    && arm_written[index] == goal
+                {
+                    let short = if goal > up.folded[index] {
+                        goal.saturating_sub(is.position)
+                    } else {
+                        is.position.saturating_sub(goal)
+                    };
+                    let steps = &mut stand_pushed_steps[index];
+                    if is.load > STAND_EASE_LOAD
+                        && short > STAND_EASE_SHORT
+                        && short <= STAND_EASE_FLOOR
+                    {
+                        *steps += 1;
+                    } else {
+                        stand_settled_steps[index] += 1;
+                        if stand_settled_steps[index] >= STAND_EASE_DECAY {
+                            stand_settled_steps[index] = 0;
+                            *steps = steps.saturating_sub(1);
+                        }
+                    }
+                    if *steps >= STAND_EASE_STEPS {
+                        *steps = 0;
+                        pushed_short = true;
+                        release_due = true;
+                    }
+                }
                 arm_over[index] = if is.load > up.load[index] {
                     arm_over[index].saturating_add(1)
                 } else {
@@ -10064,6 +10101,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         false
                     }
                 };
+                let strained_long = strained_long || pushed_short;
                 let hot = arm_hot[index] >= limits.temperature_steps.max(1);
                 let why = if arm_over[index] >= limits.load_steps.max(1) {
                     Some(format!("{joint} load {}", is.load))
@@ -10074,6 +10112,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     ))
                 } else if hot {
                     Some(format!("{joint} at {} degrees", is.temperature))
+                } else if pushed_short {
+                    Some(format!(
+                        "{joint} pushed short of its stand, load {}, after its ease did not help",
+                        is.load
+                    ))
                 } else if strained_long {
                     Some(format!("{joint} strained: load {} too long", is.load))
                 } else {

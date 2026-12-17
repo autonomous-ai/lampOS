@@ -1257,6 +1257,12 @@ elbow holds 3 short at 24 and is left as it is.
   cool-down seat bound the heat instead.
 - The strain guard, the load bound and the heat bound below judge every
   step as before: a real strain still sits it down.
+- With the strain guard, a joint still more than 20 counts (and at most 80)
+  short of that measured stand at a load over 150 for another 60 s of
+  counted steps is a strain (#8659): the lamp sits down, `sat down:
+  elbow_pitch pushed short of its stand, load 172, after its ease did not
+  help`, its arm is let go once down, and it counts toward the seat like
+  any strained sit-down.
 
 The numbers are from two lamps (`ponytail:` in the code); retune them from
 more arms' journals. Shown by tests only

@@ -2620,6 +2620,59 @@ fn a_standing_elbow_pushed_120_down_by_a_hand_is_not_eased() {
     assert_eq!(goals, [2_650, 2_600]);
 }
 
+/// The stood elbow held `short` counts short at a load of 172 until
+/// `loaded`, for `seconds`, under the strain guard.
+fn elbow_under_the_guard(seconds: u64, short: f32, loaded: Duration) -> BodyReport {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.short = Some((2, short));
+    lamp.strains = vec![(Duration::ZERO, loaded, 2, 172)];
+    let news = || Some((Mood::Listening, 100));
+    run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            strain_guard: Some(StrainGuard {
+                load: StrainGuard::LOAD,
+                seconds: StrainGuard::SECONDS,
+                cools: false,
+                rest_cools: true,
+            }),
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        news,
+        |_| {},
+    )
+}
+
+/// #8659, the stand half: the ease was tried and undone, and the elbow is
+/// still short and loaded at its measured stand. A minute more of that is a
+/// strain, and the lamp sits down instead of pushing until it is hot.
+#[test]
+fn a_standing_elbow_still_pushing_short_after_its_ease_failed_sits_down() {
+    let report = elbow_under_the_guard(170, 40.0, Duration::from_secs(600));
+    assert!(report.retreats.is_empty(), "too soon: {report:?}");
+    let report = elbow_under_the_guard(260, 40.0, Duration::from_secs(600));
+    assert_eq!(report.retreats.len(), 1, "{report:?}");
+    assert!(
+        report.retreats[0].contains("elbow_pitch pushed short of its stand"),
+        "{report:?}"
+    );
+}
+
+/// And one whose load goes after the ease failed stays up, as does one that
+/// carries the same load at its goal.
+#[test]
+fn a_standing_elbow_no_longer_pushing_or_not_short_is_not_sat_down() {
+    let report = elbow_under_the_guard(400, 40.0, Duration::from_secs(135));
+    assert!(report.retreats.is_empty(), "{report:?}");
+    let report = elbow_under_the_guard(400, 3.0, Duration::from_secs(600));
+    assert!(report.retreats.is_empty(), "{report:?}");
+}
+
 /// lamp-4ace, 20 to 24 Oct: three strains of the elbow in half an hour sat
 /// the lamp down for the rest of a five-day run, and it never stood again
 /// until restarted. Three inside `Standing::RETREAT_WINDOW` rest it
