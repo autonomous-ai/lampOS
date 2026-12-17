@@ -55,6 +55,8 @@ test('fallback hints name the topic and its window', () => {
     'Expected light/drawn with colour white, level 3 between 5 s and 11 s, held until 21 s.');
   assert.equal(describeGoal({ say: 'x', from: 33, never: ['voice/said'] }, 42), 'Nothing on voice/said between 33 s and 42 s.');
   assert.equal(describeGoal({ say: 'x', same: ['light/drawn', 'light/state'] }, 45), 'At the end, light/drawn and light/state should match.');
+  assert.equal(describeGoal({ say: 'x', from: 5, to: 9, topic: 'voice/said', words: ['1204', 'Wi-Fi'], not_says: 'sorry', after: 'photo/take' }, 20),
+    'Expected voice/said between 5 s and 9 s, saying any of “1204”, “Wi-Fi”, never saying “sorry”, after photo/take.');
 });
 
 // Every moment of a room in the gallery opens the same card, so each one carries the card's data.

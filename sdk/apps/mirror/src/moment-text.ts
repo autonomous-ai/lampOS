@@ -5,6 +5,8 @@ export type Rule = {
   from?: number; to?: number; at?: number; hold?: number;
   topic?: string | string[]; is?: Record<string, unknown>; never?: string[]; same?: string[];
   question?: boolean; count?: [number, number]; windows?: [number, number][]; minimum?: number;
+  /** Rooms' word checks: say any of these, never say these, and only once this topic has been sent. */
+  mentions?: string[]; words?: string[]; says?: string | string[]; not_says?: string | string[]; after?: string;
 };
 export type Status = 'pending' | 'met' | 'missed';
 export type Item = { say: string; status: Status; hint: string };
@@ -19,6 +21,11 @@ export function describeGoal(rule: Rule, duration: number) {
   const topics = Array.isArray(rule.topic) ? rule.topic.join(' or ') : rule.topic;
   const fields = Object.entries(rule.is ?? {}).map(([key, value]) => `${key} ${value}`).join(', ');
   let text = `Expected ${topics}${fields ? ' with ' + fields : ''} ${when}`;
+  const any = [rule.mentions, rule.words, rule.says].flat().filter((word): word is string => !!word);
+  if (any.length) text += `, saying any of ${any.map(word => `“${word}”`).join(', ')}`;
+  const none = [rule.not_says].flat().filter((word): word is string => !!word);
+  if (none.length) text += `, never saying ${none.map(word => `“${word}”`).join(', ')}`;
+  if (rule.after) text += `, after ${rule.after}`;
   if (rule.hold) text += `, held until ${seconds(rule.hold)}`;
   if (rule.question) text += ', ending with a question mark';
   if (rule.count) {

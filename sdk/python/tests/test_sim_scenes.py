@@ -456,3 +456,6 @@ def test_cli_fallback_hint_says_what_mirror_says():
     assert cli._describe_goal({"say": "x", "from": 6, "to": 11, "topic": "light/drawn",
                                "is": {"colour": ["orange", "yellow", "warm"]}}, 48) == (
         "Expected light/drawn with colour orange,yellow,warm between 6 s and 11 s.")
+    assert cli._describe_goal({"say": "x", "from": 5, "to": 9, "topic": "voice/said", "words": ["1204", "Wi-Fi"],
+                               "not_says": "sorry", "after": "photo/take"}, 20) == (
+        "Expected voice/said between 5 s and 9 s, saying any of \u201c1204\u201d, \u201cWi-Fi\u201d, never saying \u201csorry\u201d, after photo/take.")

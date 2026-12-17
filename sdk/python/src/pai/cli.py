@@ -2211,6 +2211,15 @@ def _describe_goal(rule: dict, duration: float) -> str:
     topics = " or ".join(topic) if isinstance(topic, list) else _js(topic)
     fields = ", ".join(f"{key} {_js(value)}" for key, value in (rule.get("is") or {}).items())
     text = f"Expected {topics}{' with ' + fields if fields else ''} {when}"
+    def listed(*keys: str) -> list[str]:
+        values = [rule.get(key) for key in keys]
+        return [w for v in values for w in (v if isinstance(v, list) else [v]) if w]
+    if any_ := listed("mentions", "words", "says"):
+        text += ", saying any of " + ", ".join(f"\u201c{w}\u201d" for w in any_)
+    if none := listed("not_says"):
+        text += ", never saying " + ", ".join(f"\u201c{w}\u201d" for w in none)
+    if rule.get("after"):
+        text += f", after {rule['after']}"
     if rule.get("hold"):
         text += f", held until {_js(rule['hold'])} s"
     if rule.get("question"):
