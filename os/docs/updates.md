@@ -4846,6 +4846,14 @@ Keep personal data on the lamp. A changing live store may need a second
 inspection. The real switch still verifies the signed release and grant,
 waits for quiet and checks the stores again under the writer fence.
 
+The updater requires 3 GB (3,000,000,000 available bytes) on the volume
+holding the update records. On the live lamp, `migrate --check` reports
+low space alongside other failures. A snapshot check skips this measurement.
+Forward migration measures again before taking the lock. If space is low
+or cannot be measured, it leaves the lamp
+unchanged and checks again on the next attempt. Recovery and return
+remain available below this threshold.
+
 On a gate lamp, run the confirmed updater through
 `/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The

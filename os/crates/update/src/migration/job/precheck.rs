@@ -109,6 +109,8 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
     );
 
     if image.is_none() {
+        // Snapshot storage says nothing about free space on the lamp.
+        errors.extend(check_space(&records, &Statvfs).err());
         let mut manager = crate::world::Systemctl::default();
         errors.extend(
             [
@@ -175,6 +177,56 @@ mod tests {
             }
         }
         files
+    }
+
+    struct Available(u64);
+
+    impl Disk for Available {
+        fn free(&self, folder: &Path) -> io::Result<u64> {
+            assert!(folder.ends_with("var/lib/lampos-update"));
+            Ok(self.0)
+        }
+    }
+
+    #[test]
+    fn one_byte_below_three_gb_refuses_before_creating_any_records() {
+        let (tmp, _, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let before = image(&root);
+        let disk = Available(2_999_999_999);
+        let reason = "migration requires at least 3 GB free";
+        assert_eq!(forward_lock(&records, &disk).err().as_deref(), Some(reason));
+        assert_eq!(before, image(&root));
+    }
+
+    #[test]
+    fn exactly_three_gb_admits_a_stock_switch_and_return() {
+        use crate::migration::fence::tests::Manager;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = forward_lock(&records, &Available(3_000_000_000)).unwrap();
+        let baseline = host::capture(&root, &state).unwrap();
+        let originals = baseline.originals(&root).unwrap();
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        let mut manager = Manager::default();
+        graph.prepare(&originals, 0, &mut manager).unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        assert!(root.join("var/lib/pai-setup/done").is_file());
+        graph
+            .restore_verified(&mut manager, || baseline.restore(&root, &build))
+            .unwrap();
+        parents.undo_units(&root, &graph).unwrap();
+        parents.undo(&root).unwrap();
+        baseline.verify_restored(&root).unwrap();
+        assert_eq!(baseline.originals(&root).unwrap(), originals);
+        assert!(root.join("var/lib/lampos-setup/done").is_file());
+        assert!(!root.join("var/lib/pai-setup").exists());
     }
 
     #[test]
