@@ -127,3 +127,20 @@ test('another tab\'s head camera counts as taken too, once the simulator names t
   assert.equal(sim.owner, 'b');
   assert.deepEqual(sim.delivered, ['b']);
 });
+
+test('an announcement that comes before the first frame still counts, then the camera comes back when freed', () => {
+  // The page makes its turn before subscribing (main.ts), so even a retained announcement heard while the head
+  // camera is still loading keeps this tab from taking another tab's camera.
+  const main = readFileSync('src/main.ts', 'utf8');
+  assert.ok(main.indexOf('const headTurn = new CameraTurn(') < main.indexOf("link.subscribe('sim/camera/source'"));
+  assert.ok(!/import\('\.\/headcam\.ts'\)\.then\(\(\{[^}]*CameraTurn/.test(main), 'the turn is not made by the lazy import');
+  const sent: string[] = [];
+  const turn = new CameraTurn((topic, message) => { sent.push(topic + JSON.stringify(message)); return true; }, () => 'mine');
+  turn.source({ source: 'webcam', id: 'other-tab' });   // retained: another tab has it
+  assert.equal(turn.frame({ n: 1 }), false);             // first frame: no claim, nothing sent
+  assert.ok(turn.away);
+  assert.deepEqual(sent, []);
+  turn.source({ source: 'test-card', id: '' });          // the other tab lets go
+  assert.equal(turn.frame({ n: 2 }), true);              // the next frame claims and sends
+  assert.deepEqual(sent, ['sim/camera{"on":true,"id":"mine","source":"head"}', 'camera/jpeg{"n":2}']);
+});

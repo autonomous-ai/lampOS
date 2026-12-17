@@ -14,6 +14,7 @@ import { mountPanels } from './panels.ts';
 import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { browserSenses } from './browser.ts';
+import { CameraTurn } from './cameraturn.ts';
 import { bindRelay, devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
 import { Listening, Player } from './listen.ts';
@@ -133,7 +134,7 @@ link.onState = (state) => {
   }
   showState(state);
   syncPanels();
-  if (state.phase !== 'open') headTurn?.reset();
+  if (state.phase !== 'open') headTurn.reset();
   syncHeadCamera();
   if (state.phase !== 'open') stagePeople?.clear();
   if (state.phase === 'open') return;
@@ -242,24 +243,25 @@ try {
 // (headcam.ts). Never toward a real robot, never in the Live room (whose camera is this computer's webcam),
 // and never while the camera icon is off. The claim is the simulator's sim/camera turn, as the webcam's.
 let headLoading: Promise<void> | null = null;
-let headTurn: import('./headcam.ts').CameraTurn | undefined;
 /** Publishes only where the simulator takes messages; a refusal is the bridge's to say, never a page error. */
 const headSend = (topic: string, message: unknown) => {
   if (link.state.phase !== 'open' || !link.info?.capabilities.includes('clientPublish')) return false;
   try { link.publish(topic, message); return true; } catch { return false; }
 };
+// Made before anything subscribes, so the simulator's first word on who has the camera is never missed.
+const headTurn = new CameraTurn(headSend);
 function syncHeadCamera() {
   const office = lamp?.office;
   const want = !!office && link.state.phase === 'open' && !simSpeech.hidden && devices.camera
     && document.body.dataset.place !== 'live' && document.visibilityState === 'visible';
   if (!want) {
-    headTurn?.stop();
+    headTurn.stop();
     office?.headCamera?.stop();
     return;
   }
   if (!office.headCamera) {
-    headLoading ??= import('./headcam.ts').then(({ HeadCamera, CameraTurn }) => {
-      const turn = headTurn ??= new CameraTurn(headSend);
+    headLoading ??= import('./headcam.ts').then(({ HeadCamera }) => {
+      const turn = headTurn;
       // The turn is claimed with the first frame that is ready, never before (headcam.ts CameraTurn).
       office.headCamera ??= new HeadCamera(frame => { turn.frame(frame); });
       office.headCamera.quiet = () => turn.away;
@@ -269,7 +271,7 @@ function syncHeadCamera() {
   if (!office.headCamera.active) office.headCamera.start();
 }
 // Who has the simulator's camera: our own turn, another tab's (this tab then keeps quiet), or nobody's.
-link.subscribe('sim/camera/source', message => headTurn?.source(message));
+link.subscribe('sim/camera/source', message => headTurn.source(message));
 window.addEventListener('mirror:place', syncHeadCamera);
 
 // ------------------------------------------------------------------ the simulator's people
@@ -694,7 +696,7 @@ function setPanels(open: boolean) {
   $('#menu').focus({ preventScroll: true });
 }
 mountDevices(key => {
-  if (key === 'camera') { headTurn?.reset(); syncHeadCamera(); }
+  if (key === 'camera') { headTurn.reset(); syncHeadCamera(); }
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
