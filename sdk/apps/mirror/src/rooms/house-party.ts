@@ -209,7 +209,15 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(wash, wash.target);
     return wash;
   });
-  const glints = new T.InstancedMesh(new T.CircleGeometry(0.016, 10), new T.MeshBasicMaterial({ color: new T.Color('#ffffff').multiplyScalar(ctx.hdr ? 2.5 : 1), transparent: true, opacity: 0.7, depthWrite: false }), 60);
+  // Each speck is a soft dot of light: a bright core that fades out, not a hard white disc.
+  const soft = new Uint8Array(32 * 32 * 4);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const r = Math.hypot(x - 15.5, y - 15.5) / 16;
+    soft.set([255, 255, 255, Math.round(255 * Math.max(0, 1 - r) ** 2.2)], (y * 32 + x) * 4);
+  }
+  const speck = new T.DataTexture(soft, 32, 32);
+  speck.needsUpdate = true;
+  const glints = new T.InstancedMesh(new T.PlaneGeometry(0.06, 0.06), new T.MeshBasicMaterial({ color: new T.Color('#ffffff').multiplyScalar(ctx.hdr ? 2.5 : 1), map: speck, transparent: true, opacity: 0.85, depthWrite: false }), 60);
   root.add(glints);
   const spots = Array.from({ length: 60 }, (_, i) => ({ a: i * 2.39996, y: 0.08 + 0.9 * ((i * 0.618) % 1), s: 0.6 + (i % 5) * 0.15 }));
 
