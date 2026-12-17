@@ -15,6 +15,7 @@ import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
+import { mountLearn } from './learn/index.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
@@ -535,6 +536,7 @@ function setPanels(open: boolean) {
   $('#menu').focus({ preventScroll: true });
 }
 mountDevices(key => {
+  updateLearn(key);
   if (key === 'speaker' && !devices.speaker && readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   syncPanels();
 });
@@ -732,6 +734,7 @@ function syncServices() {
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
 link.onServices = syncServices;
+const updateLearn = mountLearn(link, profile.id);
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
