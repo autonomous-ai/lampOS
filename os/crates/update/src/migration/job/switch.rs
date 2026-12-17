@@ -520,7 +520,7 @@ pub(super) fn forward(
     {
         return Err("migration already recorded".into());
     }
-    let (old, build, bytes) = review(config, pin, channel, manager, &records, route)?;
+    let (old, build, bytes) = review(config, pin, channel, manager, &records, route.switch())?;
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
     let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;

@@ -161,7 +161,7 @@ fn advance_once(
     verify_running(config, &build)?;
     own::recovery_ready(&config.root, manager)?;
     let authorize = |channel: &mut dyn Channel| {
-        rollout::authorize_for(config, records.folder(), channel, &bytes, path.check())
+        rollout::authorize_for(config, records.folder(), channel, &bytes, path.switch())
     };
     authorize(channel)?;
     if hop {
@@ -180,7 +180,7 @@ fn advance_once(
             return Err("rename changed".into());
         }
         policy(config)?;
-        rollout::authorize_for(config, records.folder(), channel, &bytes, path.switch())?;
+        authorize(channel)?;
         let source = serde_json::to_vec(product).map_err(|_| "cannot encode step-up source")?;
         records::write_whole(&records.folder().join(INTENT), &source, 0o600)
             .map_err(|_| "cannot save step-up intent")?;
