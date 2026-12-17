@@ -6510,6 +6510,25 @@ Trong `tasks_now`, `told` của một việc đã xong nghĩa là tin của nó 
 đèn chỉ kể lại tin đó khi người dùng hỏi. Câu hỏi đăng nhập vẫn có
 quy tắc riêng để hỏi lại khi bị ngắt (#5198).
 
+Ngoại lệ (#11410): tin của một việc mà lượt bị cắt hoặc kết thúc khi
+**chưa lời nào** tới loa (`begun` false; trên Kai một tiếng ồn bị coi là
+người dùng ngắt đã cắt 15/17 lượt tin, 0/24 lời phát, số của Lead ngày 17/12
+trên #11410) được đưa lại một lần (`Wake::Unplayed`): reader coi nó là chưa kể và đưa ra ở lần đọc kế, để kể ở
+quãng lặng kế như mọi tin. Chỉ một lần: lại bị cắt trước khi lời nào phát thì
+bỏ (journal: "none of the news (…) played a second time: let go"). Không áp
+dụng cho tin đã phát một phần (retell đã gỡ ở #9075 vẫn gỡ), tin tiến độ, tin
+đăng nhập, hay lượt bị cắt vì tắt mic riêng tư, khoảng riêng tư hoặc dịch vụ
+dừng; lượt người dùng bấm dừng (nút, đầu đèn, nói "stop") hay tắt mic bằng phần
+mềm khi chưa lời nào phát thì vẫn đưa lại một lần. Nếu trong lúc đó tin đã phát
+ở lượt khác (người dùng hỏi `check_agent_task` và câu trả lời đã bắt đầu phát
+hoặc được nghe trọn), tin không được kể lại (`Wake::Heard`).
+Không có công tắc. Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
+`news_heard_while_offered_once_more_is_not_told_again`,
+`a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+(`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
+`a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
+(coordinator).
+
 - **Nghe trọn không còn quyết định việc đóng:** trên một đèn ngày 12/11, việc
   18 idle lúc 21:21:26, tin phát 21:21:32 đến 35 có khoảng trống
   (`audio_written_with_playback_gaps_unscored`, "was not heard whole: its

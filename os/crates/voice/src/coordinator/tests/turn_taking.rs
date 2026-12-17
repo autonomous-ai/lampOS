@@ -1978,8 +1978,9 @@ fn a_short_yes_begun_as_the_lamps_question_drains_is_heard() {
 /// #5198: news a turn told that was not heard whole goes to
 /// `NotHeard::not_heard`, whether the turn was cancelled (talked over: a
 /// barge-in, `cancel_reply`) or ended not heard whole (`heard_news`): a
-/// sign-in's question among it is asked again at the next pause. Other
-/// news is not offered again by it.
+/// sign-in's question among it is asked again at the next pause. A task's
+/// news is offered once more only when none of it reached the speaker
+/// (#11410); once its words began, it is not.
 #[test]
 fn news_a_turn_did_not_get_heard_is_told_not_heard() {
     use crate::task_news::{NotHeard, Wake};
@@ -1989,36 +1990,41 @@ fn news_a_turn_did_not_get_heard_is_told_not_heard() {
             std::sync::mpsc::channel::<Wake>(),
         )
     };
-    // Talked over: the turn is cancelled.
-    let mut h = Harness::new(TurnTaking::Duplex);
-    let (news, (cut, cuts)) = told();
-    {
+    let unplayed = [
+        Wake::Cut("sign-in-7-asking".into()),
+        Wake::Unplayed("s1:2:3".into()),
+    ];
+    for sounded in [false, true] {
+        let sent = if sounded { 1 } else { 2 };
+        let expected = &unplayed[..sent];
+        // Talked over: the turn is cancelled.
+        let mut h = Harness::new(TurnTaking::Duplex);
+        let (news, (cut, cuts)) = told();
+        {
+            let reply = h.reply.as_mut().unwrap();
+            reply.news = news;
+            reply.news_not_heard = Some(NotHeard(cut));
+            reply.sounded = sounded;
+        }
+        cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "barge_in").unwrap();
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{sounded}");
+        // Ended, but not heard whole.
+        let mut h = Harness::new(TurnTaking::Duplex);
+        let (news, (cut, cuts)) = told();
+        let snapshot = h.owner.snapshot(now()).unwrap();
         let reply = h.reply.as_mut().unwrap();
         reply.news = news;
         reply.news_not_heard = Some(NotHeard(cut));
+        reply.sounded = sounded;
+        assert!(reply.heard_news(&None, snapshot).is_empty());
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{sounded}");
     }
-    cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "barge_in").unwrap();
-    assert_eq!(
-        cuts.try_iter().collect::<Vec<_>>(),
-        [Wake::Cut("sign-in-7-asking".into())]
-    );
-    // Ended, but not heard whole.
-    let mut h = Harness::new(TurnTaking::Duplex);
-    let (news, (cut, cuts)) = told();
-    let snapshot = h.owner.snapshot(now()).unwrap();
-    let reply = h.reply.as_mut().unwrap();
-    reply.news = news;
-    reply.news_not_heard = Some(NotHeard(cut));
-    assert!(reply.heard_news(&None, snapshot).is_empty());
-    assert_eq!(
-        cuts.try_iter().collect::<Vec<_>>(),
-        [Wake::Cut("sign-in-7-asking".into())]
-    );
 }
 
 /// Jarvis's P3 on #5579: a turn cancelled by a privacy mute, a privacy gap
 /// or the service stopping was not talked over, so a sign-in's question in
-/// it is not asked again at the next pause. A barge-in still is.
+/// it is not asked again at the next pause, nor a task's news none of which
+/// played offered once more (#11410). A barge-in still is.
 #[test]
 fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
     use crate::task_news::{NotHeard, Wake};
@@ -2032,11 +2038,11 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
         let (tx, cuts) = std::sync::mpsc::channel::<Wake>();
         {
             let reply = h.reply.as_mut().unwrap();
-            reply.news = vec!["sign-in-7-asking".to_owned()];
+            reply.news = vec!["sign-in-7-asking".to_owned(), "s1:2:3".to_owned()];
             reply.news_not_heard = Some(NotHeard(tx));
         }
         cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, reason).unwrap();
-        assert_eq!(cuts.try_iter().count() == 1, cut, "{reason}");
+        assert_eq!(cuts.try_iter().count() == 2, cut, "{reason}");
     }
 }
 

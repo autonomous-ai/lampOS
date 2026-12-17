@@ -1234,7 +1234,9 @@ started once its answer is told:
     over it, muting) or ended with gaps still sends it once its words began
     to play; one that played none of its words (no audio, or only a failure
     notice) sends nothing, and the harness stays open. The news is still
-    kept as told when its turn begins, so it is never told twice.
+    kept as told when its turn begins, so it is never told twice, save
+    once: news none of whose words played is offered once more (#11410,
+    [below](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)).
     - **Heard whole doesn't decide the close (#6530):** on a lamp on 12 Nov
       task 18 went idle at 21:21:26 and its news played 21:21:32 to 35 with
       gaps (`audio_written_with_playback_gaps_unscored`, "was not heard
@@ -8120,10 +8122,32 @@ used only to say it.
   once its telling begins (#6530), a task's observation is also marked
   `told` in the tasks part, so that its harness can be [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
 - **Interrupted news.** Once the voice takes settled news to tell, it stays
-  recorded as told even if the person interrupts or playback has gaps.
+  recorded as told even if the person interrupts or playback has gaps,
+  save news none of which played (#11410, below).
   The voice can still answer a direct question about the task. The
   `task_news` record keeps `retold: false` for compatibility. An interrupted
   sign-in question follows its separate retry rule (#5198).
+- **News none of which played is offered once more (#11410).** A task's
+  news (done, failed, stopped, waiting for the person, or a hand-over)
+  whose turn was cut or ended before any of its words reached the speaker
+  (`begun` false; on Kai a noise heard as the person cut 15 of 17 news
+  turns at 0 of 24 words, the Lead's 17 Dec count on #11410) goes back to
+  the reader (`Wake::Unplayed`), which reads it as not told and offers it at its next read, to be told
+  at the next pause as any news is. Once: cut again before any word
+  played, it is let go (journal: "none of the news (…) played a second
+  time: let go"). Not for news partly played (the retell retired in #9075
+  stays retired), progress, a sign-in's news, or a turn cut by a privacy
+  mute, a privacy gap or the service stopping; a turn the person stopped
+  (the button, the head, "stop") or a software mute before any word played
+  still offers it once more. Played meanwhile on another turn (the person
+  asked, `check_agent_task`, and the answer began or was heard whole), it
+  is not told again (`Wake::Heard`). No switch.
+  Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
+  `news_heard_while_offered_once_more_is_not_told_again`,
+  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+  (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
+  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
+  (coordinator).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
