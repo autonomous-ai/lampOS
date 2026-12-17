@@ -1,9 +1,14 @@
 import {roomBytes} from './bytes.ts';
 import {ROOMS, roomOf, type Room} from './index.ts';
 
+function savingData() {
+  return (globalThis.navigator as Navigator & {connection?: {saveData?: boolean}} | undefined)?.connection?.saveData;
+}
+
 // A step completes when its promise resolves. Cached steps finish immediately.
 export async function prepare(room: Room, report: (percent: number) => void, background = false) {
-  if (!room.load) return;
+  // Focus, hover and already queued idle callbacks all come through here. Selection still loads.
+  if (!room.load || (background && savingData())) return;
   let done = 0;
   const assets = room.procedural ? ['hdr'] : ['glb','hdr'];
   const complete = () => report(Math.round(++done * 60 / (assets.length + 1)));
@@ -20,11 +25,10 @@ export function warm(id: string) {
 }
 
 export function prefetchRooms() {
-  if ((navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData) return;
   const queue = ROOMS.filter(room => room.load);
   function next() {
     const room = queue.shift();
-    if (!room) return;
+    if (!room || savingData()) return;
     const run = () => void prepare(room, () => {}, true).catch(() => {}).then(next);
     if (window.requestIdleCallback) window.requestIdleCallback(run);
     else setTimeout(run, 400);

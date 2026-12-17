@@ -36,3 +36,29 @@ test('the gallery opens on a linked room and keys explore without switching', as
   await expect(opener).toContainText('Meeting room');
   await expect(opener).toBeFocused();
 });
+
+test('data saver lets people browse the gallery without downloading rooms', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('mirror.tour.1', 'seen');
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+    const request = window.fetch;
+    const packs: string[] = [];
+    Object.assign(window, { packs });
+    window.fetch = (url, options) => {
+      if (typeof url === 'string' && /^rooms\/.*\.(glb|hdr)$/.test(url)) packs.push(url);
+      return request(url, options);
+    };
+  });
+  await page.goto('/?quality=low');
+  const packs = () => page.evaluate(() => (window as Window & { packs?: string[] }).packs);
+  await expect(page.locator('#stage')).toHaveAttribute('data-room', 'ready', { timeout: 45000 });
+  await page.locator('#room').press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#gallery [data-room="open-office"]')).toBeFocused();
+  const kitchen = page.locator('#gallery [data-room="kitchen-counter"]');
+  await kitchen.hover();
+  expect(await packs()).toEqual([]);
+  await kitchen.click();
+  await expect(page.locator('#stage')).toHaveAttribute('data-place', 'kitchen-counter', { timeout: 30000 });
+  expect((await packs())?.sort()).toEqual(['rooms/kitchen-counter.glb', 'rooms/kitchen-counter.hdr']);
+});
