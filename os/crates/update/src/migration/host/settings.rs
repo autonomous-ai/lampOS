@@ -207,6 +207,19 @@ impl Settings {
     // Reconstruct destinations from the running signed updater, not paths
     // supplied by a receipt. No guessed optional parts or old service flags.
     pub(super) fn files(&self) -> Result<BTreeMap<String, String>, String> {
+        let mut files = Self::fixed_files(&self.parts)?;
+        for (old, new, text) in controls() {
+            if self.retired.contains_key(&old) {
+                files.insert(new.into(), text.into());
+            }
+        }
+        if self.kit_off {
+            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
+        }
+        Ok(files)
+    }
+
+    fn fixed_files(parts: &BTreeSet<String>) -> Result<BTreeMap<String, String>, String> {
         let mut files = BTreeMap::new();
         for item in install::product_settings()
             .into_iter()
@@ -227,14 +240,6 @@ impl Settings {
                 files.insert(name.into(), text.into());
             }
         }
-        for (old, new, text) in controls() {
-            if self.retired.contains_key(&old) {
-                files.insert(new.into(), text.into());
-            }
-        }
-        if self.kit_off {
-            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
-        }
         for name in install::EXIT_NOTE_UNITS
             .iter()
             .filter(|n| n.starts_with("pai-"))
@@ -244,7 +249,7 @@ impl Settings {
                 install::EXIT_NOTE.into(),
             );
         }
-        for part in &self.parts {
+        for part in parts {
             if part.is_empty()
                 || !part
                     .bytes()
@@ -333,23 +338,59 @@ impl Settings {
             }
             names.extend(PAIR.map(String::from));
         }
-        // Even when absent on the old system, a stray drop-in would enable
-        // access after activation. Scratch names also belong to this job.
-        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
-        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
+        Self::include_controls(&mut names);
         for name in names {
-            let stage = format!("{name}.pai-stage");
-            let temp = scratch(&path(root, &stage, false)?);
-            if bytes(root, &name)?.is_some()
-                || bytes(root, &stage)?.is_some()
-                || !std::fs::symlink_metadata(&temp)
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-            {
-                return Err(format!("occupied setting {name}"));
-            }
+            Self::vacant(root, &name)?;
         }
         Ok(())
     }
+
+    fn include_controls(names: &mut BTreeSet<String>) {
+        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
+        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
+    }
+
+    // No file can be adopted here, even if its bytes match the build.
+    // Check the slot without opening it, including wrong-mode files.
+    fn vacant(root: &Path, name: &str) -> Result<(), String> {
+        let file = path(root, name, false).map_err(|_| format!("unsafe setting path {name}"))?;
+        let stage = file.with_file_name(format!(
+            "{}.pai-stage",
+            file.file_name().ok_or(BAD)?.to_string_lossy()
+        ));
+        if [&file, &stage, &scratch(&stage)]
+            .into_iter()
+            .all(|p| crate::migration::job::absent(p))
+        {
+            Ok(())
+        } else {
+            Err(format!("occupied setting {name}"))
+        }
+    }
+
+    // A valid lamp always needs every part. Reconstruct only the fixed
+    // destinations when a failed capture cannot supply a Settings receipt.
+    pub(super) fn inspect_destinations(
+        root: &Path,
+        planned: &mut BTreeSet<String>,
+        errors: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let mut names: BTreeSet<_> = Self::fixed_files(&parts(root, "lampOS", true)?)?
+            .into_keys()
+            .collect();
+        if missing_pair(root, "lampOS") == Ok(true) {
+            names.extend(PAIR.map(String::from));
+        }
+        planned.extend(names.iter().cloned());
+        Self::include_controls(&mut names);
+        errors.extend(
+            names
+                .iter()
+                .filter_map(|name| Self::vacant(root, name).err()),
+        );
+        Ok(())
+    }
+
     pub(super) fn verify_kit(&self, root: &Path) -> Result<bool, String> {
         Self::controls_settled(root)?;
         let on = self

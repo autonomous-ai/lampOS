@@ -5065,11 +5065,15 @@ Only after isolation is durable can the global barrier open. Recovery
 checks the legacy target is active, the candidate is inactive and held
 programs are stopped. In this exceptional path, the job also starts legacy
 voice, expression and body even if previously idle. On a physical lamp,
-Body must be running after the switch and during isolation. Only a VM
-confirmed by `systemd-detect-virt --vm` with no `/dev/ttyACM0` and a
-saved baseline showing live Health and no live Body can queue Body
-without waiting for it. A missing baseline or failed VM check keeps
-the three-worker requirement. Before recording a hold, the same required
+Body must be running after the switch. Only a VM confirmed by
+`systemd-detect-virt --vm` with no `/dev/ttyACM0` and a saved baseline
+showing live Health and no live Body can pass the switch without Body. A
+failed VM check keeps that requirement. A return gives back the lamp as
+it was: it waits for Body only when the saved baseline shows Body live,
+and otherwise queues Body without waiting. A lamp whose Body was already
+down before the switch, such as one with an unplugged controller, then
+finishes its return with Voice running and keeps taking updates. A
+missing baseline keeps the three-worker requirement. Before recording a hold, the same required
 processes must span two fresh `light/state` reports from the same ring
 publisher with increasing sequence and timestamp. It checks every
 250 ms for up to 20 seconds. An off light is valid. The check sends no

@@ -233,7 +233,46 @@ mod tests {
     }
 
     #[test]
+    fn each_occupied_marker_is_named_regardless_of_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        let parts = root.join("etc/pai/parts");
+        fs::create_dir_all(&parts).unwrap();
+        for mode in [0o600, 0o644] {
+            for part in ["body", "voice"] {
+                let file = parts.join(part);
+                fs::write(&file, b"private marker contents").unwrap();
+                fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+            }
+            let before = image(&root);
+            let mut plan = std::collections::BTreeSet::new();
+            let failure = precheck(Some(&root), |name| {
+                plan.insert(name.to_owned());
+            })
+            .unwrap_err();
+            for part in ["body", "voice"] {
+                let name = format!("/etc/pai/parts/{part}");
+                assert_eq!(
+                    failure.matches(&format!("occupied setting {name}")).count(),
+                    1,
+                    "{failure}"
+                );
+                assert!(!plan.contains(&name));
+            }
+            assert!(plan.contains("/etc/pai/robot.toml"));
+            assert!(!failure.contains("private marker contents"));
+            assert_eq!(before, image(&root));
+        }
+    }
+
+    #[test]
     fn incomplete_profile_does_not_hide_an_occupied_unit() {
+        use std::os::unix::fs::PermissionsExt;
         let (tmp, state, _) = host::tests::profiled_stock();
         let root = tmp.path().canonicalize().unwrap();
         fs::create_dir(root.join("run")).unwrap();
@@ -242,12 +281,26 @@ mod tests {
             .unwrap();
         fs::write(root.join("etc/systemd/system/pai-body.service"), b"foreign").unwrap();
         fs::remove_file(root.join("etc/lampOS/ROBOT.md")).unwrap();
+        // The same pass also names each occupied part marker, unreadable
+        // to this updater's ordinary read.
+        let parts = root.join("etc/pai/parts");
+        fs::create_dir_all(&parts).unwrap();
+        for part in ["body", "voice"] {
+            let file = parts.join(part);
+            fs::write(&file, b"private marker contents").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        }
         let before = image(&root);
         let failure = precheck(Some(&root), |_| {}).unwrap_err();
         assert!(
             failure.contains("incomplete robot profile pair"),
             "{failure}"
         );
+        for part in ["body", "voice"] {
+            let name = format!("occupied setting /etc/pai/parts/{part}");
+            assert_eq!(failure.matches(&name).count(), 1, "{failure}");
+        }
+        assert!(!failure.contains("private marker contents"));
         assert_eq!(
             failure
                 .matches("occupied migration destination /etc/systemd/system/pai-body.service")

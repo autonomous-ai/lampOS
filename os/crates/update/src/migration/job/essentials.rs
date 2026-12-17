@@ -48,6 +48,13 @@ pub(super) fn candidate(before: &Before, running: &BTreeSet<String>) -> Result<B
     Ok(proof)
 }
 
+// A return gives back the lamp as it was. A Body that was not live before
+// the switch is queued, never waited for: a dead controller must not hold
+// the return and with it Voice and every later update.
+pub(super) fn return_requires_body(before: Option<&Before>) -> bool {
+    before.is_none_or(|b| b.live.contains(BODY_UNIT))
+}
+
 pub(super) fn required(require_body: bool) -> impl Iterator<Item = &'static str> {
     UNITS
         .into_iter()
@@ -165,6 +172,19 @@ mod tests {
         assert!(!body_required(Some(&before), || true));
         before.live.insert(BODY_UNIT.into());
         assert!(body_required(Some(&before), || true));
+    }
+
+    #[test]
+    fn the_return_waits_for_body_only_when_it_was_live_before() {
+        let mut before = Before::default();
+        assert!(return_requires_body(None));
+        assert!(!return_requires_body(Some(&before)));
+        before.live.insert("lamp-health.service".into());
+        // The forward proof still requires Body on a physical lamp.
+        assert!(body_required(Some(&before), || false));
+        assert!(!return_requires_body(Some(&before)));
+        before.live.insert(BODY_UNIT.into());
+        assert!(return_requires_body(Some(&before)));
     }
 
     #[test]

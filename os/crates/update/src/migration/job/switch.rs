@@ -348,7 +348,7 @@ impl Job {
         {
             return Err("legacy state not restored".into());
         }
-        let require_body = essentials::require_body(self.before.as_ref());
+        let require_body = essentials::return_requires_body(self.before.as_ref());
         if !self.phase.before_fence() {
             if !self.isolating {
                 let graph = self.baseline.graph(root, build.sequence)?;
@@ -1100,6 +1100,7 @@ mod tests {
         let records = Records::new(root.join("var/lib/lampos-update"));
         let _lock = records.lock().unwrap();
         let mut manager = Manager::default();
+        manager.queued = Some(vec![]);
         let baseline = host::capture(&root, &state).unwrap();
         let graph = baseline.graph(&root, build.sequence).unwrap();
         let mut job = Job {
@@ -1167,6 +1168,15 @@ mod tests {
         if bad_link {
             assert!(why.contains("cannot seal private store (symlink,"), "{why}");
             assert!(job.before.as_ref().unwrap().live.is_empty());
+            // Body was not live in this baseline: the return queues it.
+            assert!(
+                manager
+                    .queued
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .any(|u| u == BODY_UNIT)
+            );
             assert!(super::super::absent(&record(&records, ACTIVE)));
             assert_eq!(manager.fault, 0);
             assert_eq!(job.held_units.len(), 20, "{:?}", job.held_units);
@@ -1237,6 +1247,73 @@ mod tests {
         assert!(admission::settled(&root).is_err());
         drop(lock);
         assert_eq!(under_abandoned_lock(&records, || Ok(1)).unwrap(), None);
+    }
+
+    // A lamp that booted, spoke and updated with a dead Body gets that back.
+    // A Body that was live before the switch must come back up.
+    #[test]
+    fn a_return_queues_a_body_that_was_dead_before_the_switch() {
+        for live_before in [false, true] {
+            return_with_dead_body(live_before);
+        }
+    }
+
+    fn return_with_dead_body(live_before: bool) {
+        use crate::migration::fence::tests::Manager;
+        let (tmp, old, build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let mut before = host::health::Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-expression.service",
+            ]
+            .map(String::from),
+        );
+        if live_before {
+            before.live.insert(BODY_UNIT.into());
+        }
+        let mut job = Job {
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Graph,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            before: Some(before),
+            running: Default::default(),
+            baseline: host::capture(&root, &old).unwrap(),
+            old,
+        };
+        job.save(&records, Phase::Graph).unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        let mut manager = Manager::default();
+        manager.broken.insert(BODY_UNIT.into());
+        manager.queued = Some(vec![]);
+        let _ring = essentials::ring(&root);
+        let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
+        let voice = ["lamp-voice.service".to_owned()];
+        let states = manager.states(&voice).unwrap();
+        if live_before {
+            assert!(why.contains("legacy restart unconfirmed"), "{why}");
+            assert!(super::super::absent(&record(&records, HELD)));
+        } else {
+            assert!(why.contains("migration held"), "{why}");
+            assert!(!why.contains("unconfirmed"), "{why}");
+            assert!(!super::super::absent(&record(&records, HELD)));
+            assert!(super::super::absent(&record(&records, ACTIVE)));
+            assert_eq!(manager.queued.as_deref(), Some(&[BODY_UNIT.to_owned()][..]));
+            assert_eq!(states[0].active, "active");
+            starts::legacy_only(&mut manager).unwrap();
+        }
     }
 
     #[test]

@@ -84,6 +84,10 @@ pub(in crate::migration) fn check_files(
     errors.extend(settings::check_pair(root).err());
     let hook = helpers.as_ref().is_ok_and(helpers::Helpers::installs_hook);
     let settings = settings::Settings::capture(root, hook);
+    if settings.is_err() {
+        let result = settings::Settings::inspect_destinations(root, planned, errors);
+        errors.extend(result.err());
+    }
     let sdk = sdk::Plan::capture(root);
     installations(
         planned,

@@ -686,11 +686,15 @@ Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. T�
 nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
 Trong trường hợp đặc biệt này, tác vụ khởi động cả giọng nói, biểu cảm và
 thân máy cũ dù trước đó đang dừng. Trên đèn thật, Body phải chạy sau khi
-chuyển đổi và trong lúc cách ly. Chỉ khi `systemd-detect-virt --vm` xác
-nhận máy ảo, không có `/dev/ttyACM0` và trạng thái đã lưu cho thấy Health
-đang chạy còn Body không chạy, tác vụ mới xếp hàng khởi động Body mà
-không chờ. Nếu thiếu trạng thái đã lưu hoặc không xác nhận được máy ảo,
-vẫn cần đủ ba tiến trình. Trước khi ghi biên nhận tạm giữ, các tiến trình
+chuyển đổi. Chỉ khi `systemd-detect-virt --vm` xác nhận máy ảo, không có
+`/dev/ttyACM0` và trạng thái đã lưu cho thấy Health đang chạy còn Body
+không chạy, việc chuyển đổi mới được qua mà không cần Body. Nếu không xác
+nhận được máy ảo, yêu cầu đó vẫn giữ. Khi quay lại, đèn được trả về như
+cũ: tác vụ chỉ chờ Body nếu trạng thái đã lưu cho thấy Body đang chạy, còn
+không thì xếp hàng khởi động Body mà không chờ. Nhờ vậy, đèn có Body đã
+dừng từ trước khi chuyển đổi, ví dụ do rút bộ điều khiển, vẫn quay lại xong
+với giọng nói đang chạy và tiếp tục nhận bản cập nhật. Nếu thiếu trạng thái
+đã lưu, vẫn cần đủ ba tiến trình. Trước khi ghi biên nhận tạm giữ, các tiến trình
 bắt buộc phải giữ nguyên PID qua hai bản tin `light/state` còn hạn từ cùng
 nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
 mỗi 250 ms trong tối đa 20 giây. Đèn tắt vẫn hợp lệ. Phép kiểm tra không
