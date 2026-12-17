@@ -87,6 +87,35 @@ fn decide(records: &Records, name: &str) -> Result<(), String> {
         .map_err(|_| "cannot persist migration outcome".into())
 }
 
+/// How long automatic migration waits after a reversal before the fence.
+pub(super) const RETRY_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Whether automatic migration may try again after `migration-reversed.json`.
+/// Only a reversal recorded before the fence (Programs or Parking) can be
+/// retried. Nothing was stopped and no store moved: the staged programs were
+/// taken away, and the failure was a moment's (no quiet moment within the
+/// wait, a grant fetch, an agent switched on while staging). Such a reversal
+/// waits [`RETRY_AFTER`] from the record's time. A clock behind that time
+/// waits too. Any later reversal undid a real switch, and stays for a
+/// person.
+pub(super) fn retry_allowed(records: &Records, now: std::time::SystemTime) -> bool {
+    #[derive(Deserialize)]
+    struct Seen {
+        phase: Phase,
+    }
+    let path = record(records, "migration-reversed.json");
+    let Ok(modified) = fs::symlink_metadata(&path).and_then(|m| m.modified()) else {
+        return false;
+    };
+    regular_file::read(&path, MAX)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Seen>(&bytes).ok())
+        .is_some_and(|seen| seen.phase.before_fence())
+        && now
+            .duration_since(modified)
+            .is_ok_and(|waited| waited >= RETRY_AFTER)
+}
+
 /// Retry an interrupted cleanup under the same lock as the switch.
 pub fn cleanup_completed(records: &Records) -> Result<(), String> {
     if !super::reserve::present(records.folder()) {
@@ -1070,6 +1099,11 @@ mod tests {
         } else {
             prior.undo(&root, &build, &records, &mut manager).unwrap();
         }
+        // Only a reversal before the fence lets automatic migration retry,
+        // and only after the wait.
+        let now = std::time::SystemTime::now();
+        assert!(!retry_allowed(&records, now));
+        assert_eq!(retry_allowed(&records, now + RETRY_AFTER), !stopped);
         assert!(admission::settled(&root).is_ok());
         assert_eq!(records.legacy_state().unwrap(), old);
         assert!(host::programs::verify(&root, &build).is_err());
