@@ -507,7 +507,9 @@ export function mountMoments(link: Link) {
     if (!focusHere || root.hidden || player.hidden) return;
     const active = document.activeElement;
     // Focus on a control that just hid (Pause when a run ends) is about to be lost, so it counts as lost.
-    if (active && active !== document.body && root.contains(active) && (active as HTMLElement).checkVisibility()) return;
+    // checkVisibility is new (Safari 17.4): without it, an element that takes up no space counts as hidden.
+    const visible = (element: Element) => element.checkVisibility?.() ?? (element as HTMLElement).offsetParent !== null;
+    if (active && active !== document.body && root.contains(active) && visible(active)) return;
     const target = phase() === 'playing' ? play
       : card.querySelector<HTMLButtonElement>('.actions .primary') ?? card.querySelector<HTMLButtonElement>('.actions button');
     target?.focus({ preventScroll: true });
