@@ -271,6 +271,57 @@ mod tests {
     }
 
     #[test]
+    fn aged_guest_shape_with_older_unit_bytes_passes_without_writes() {
+        // The stock-byte aged guest: 17946 unit bytes, the 9980 voice slice,
+        // no Region watch, no lampos.slice and no robot profile.
+        for (sequence, commit) in [
+            (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+            (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d"),
+        ] {
+            let (tmp, mut state, _) = host::tests::stock();
+            let root = tmp.path().canonicalize().unwrap();
+            let dir = root.join("etc/systemd/system");
+            fs::create_dir(root.join("run")).unwrap();
+            state.installed = Some(crate::records::Build {
+                sequence,
+                commit: commit.into(),
+            });
+            Records::new(root.join("var/lib/lampos-update"))
+                .save_state(&state)
+                .unwrap();
+            for unit in ["lamp-body-port.service", "lamp-setup-change.socket"] {
+                fs::copy(
+                    format!("tests/fixtures/17946/product/{unit}.fixture"),
+                    dir.join(unit),
+                )
+                .unwrap();
+            }
+            for name in ["lamp-region.path", "lampos.slice"] {
+                fs::remove_file(dir.join(name)).unwrap();
+            }
+            let voice = dir.join("lampos-voice.slice");
+            let bytes = fs::read_to_string(&voice).unwrap();
+            fs::write(&voice, bytes.split_once("# The voice's memory").unwrap().0).unwrap();
+            assert!(!root.join("etc/lampOS/robot.toml").exists());
+            let before = image(&root);
+            let mut plan = std::collections::BTreeSet::new();
+            precheck(Some(&root), |path| {
+                assert!(plan.insert(path.to_owned()));
+            })
+            .unwrap();
+            for name in [
+                "/etc/pai/robot.toml",
+                "/etc/pai/ROBOT.md",
+                "/etc/systemd/system/pai.slice",
+                "/etc/systemd/system/pai-region.path",
+            ] {
+                assert!(plan.contains(name), "{sequence} {name}");
+            }
+            assert_eq!(before, image(&root));
+        }
+    }
+
+    #[test]
     fn incomplete_profile_does_not_hide_an_occupied_unit() {
         use std::os::unix::fs::PermissionsExt;
         let (tmp, state, _) = host::tests::profiled_stock();
