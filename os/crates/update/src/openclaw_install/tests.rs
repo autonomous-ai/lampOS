@@ -6696,4 +6696,73 @@ fn the_version_files_are_read_only_as_themselves() {
     assert_eq!(node_version(lamp.root()), None);
 }
 
+/// #11316: lamp-update's round before pai-tasks says the lamp's agent
+/// (both restarted together) starts no maintenance one-shot for an
+/// OpenClaw already there; the record stays as it is, and a round that
+/// knows the agent asks it.
+#[test]
+fn maintenance_waits_until_pai_tasks_says_the_agent() {
+    // Finn's shape: OpenClaw installed with the one run path, its
+    // allow-list entry owed again (maintenance, not setup).
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, TASKS_BYTES);
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    assert_eq!(
+        install(&lamp, &Runs::new(&lamp), 2).unwrap().install,
+        "installed"
+    );
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let said = record(&lamp.records()).unwrap();
+    let before = write(
+        &lamp.records(),
+        OpenclawInstall {
+            exec_allowlist: false,
+            ..said
+        },
+    );
+    let runs = Runs::new(&lamp);
+    let gateway_round = |gateway: Gateway, said: &mut Vec<String>| {
+        let mut systemd = Fake::default();
+        let done = after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            one_path(),
+            gateway,
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            10,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut |line: &str| said.push(line.to_owned()),
+        );
+        (done, systemd.asked)
+    };
+    let mut said = Vec::new();
+    let (done, asked) = gateway_round(Gateway::Unknown, &mut said);
+    assert_eq!(done, None, "{said:#?}");
+    assert!(!asked.contains(&"start"), "{asked:?}");
+    assert_eq!(record(&lamp.records()), Some(before));
+    assert!(
+        said.iter()
+            .any(|line| line.contains("waits until pai-tasks")),
+        "{said:#?}"
+    );
+    // A lamp with no app choice (no engine-default.json, Alex's shape):
+    // pai-tasks still says its order's first engine, `chosen_in_app`
+    // false, so the wait ends once pai-tasks answers.
+    let said = |reply: &str| gateway_wanted(true, default_of(reply));
+    assert_eq!(
+        said(r#"{"ok":true,"default":"openclaw","chosen_in_app":false,"gateway":"ready"}"#),
+        Gateway::Wanted
+    );
+    assert_eq!(
+        said(r#"{"ok":true,"default":"hermes","chosen_in_app":false,"gateway":"ready"}"#),
+        Gateway::NotWanted
+    );
+    let (done, asked) = gateway_round(Gateway::Wanted, &mut Vec::new());
+    assert!(asked.contains(&"start"), "{asked:?}");
+    assert_eq!(done.unwrap().install, "installing");
+}
+
 mod case9;
