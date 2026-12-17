@@ -69,4 +69,54 @@ Every topic, with its fields and an example: [topics.md](../../../reference/topi
 
 </details>
 
+## Reading a few topics
+
+The microphone, processed: one reading of the room's sound level.
+
+```sh
+pai echo ears/level --once
+```
+
+It prints:
+
+```text
+level_db: -58
+floor_db: -60
+own_voice: false
+---
+```
+
+The camera: how many frames come each second.
+
+```sh
+pai hz camera/jpeg --seconds 3
+```
+
+It prints:
+
+```text
+average rate: 2.00 a second (window: 2)
+average rate: 2.00 a second (window: 4)
+average rate: 2.00 a second (window: 6)
+```
+
+The microphone raw, then the words it heard (say "Good morning" to it). Both stay quiet on
+`pai sim` for now: use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker).
+
+```sh
+pai hz mic1/audio --seconds 3
+pai echo voice/heard --once --timeout 30
+```
+
+It prints:
+
+```text
+text: Good morning
+finished: true
+---
+```
+
+Watch the picture and the sound live in [Mirror](08-mirror.md). To save a frame or record
+sound, use a program: [Camera and microphone](../07-camera-and-mic.md).
+
 Next → [Call services](03-services.md)
