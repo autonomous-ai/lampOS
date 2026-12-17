@@ -8389,17 +8389,6 @@ fn conversation_with_gate_inner(
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
-            // The model stayed quiet on a due reminder (#10683): it waits
-            // for the talk to pause or for who is here to change.
-            if let ProviderOutput::StayedQuiet { request } = &event
-                && let Some(key) = reply
-                    .as_ref()
-                    .filter(|current| current.owner.turn() == *request)
-                    .and_then(|current| current.reminder.as_ref())
-                    .map(crate::reminders::Receipt::key)
-            {
-                chosen_quiet.chose(key, said_at_us);
-            }
             let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
@@ -12632,6 +12621,19 @@ fn conversation_with_gate_inner(
         // said late no longer waits for one (29e7, 2 Nov).
         if let Some(reminders) = reminders.as_mut() {
             reminders.heard(said_at_us);
+            // The reminder the model left for later, offered again once
+            // something it chose on changed (#10683).
+            offer_quiet_one_again(
+                &mut chosen_quiet,
+                reminders,
+                (said_at_us, present),
+                |since| {
+                    presence
+                        .as_ref()
+                        .is_some_and(|presence| presence.left_since(since, clock))
+                },
+                reminder_now_us,
+            );
         }
         // A late one also waits for a pause in the talk, a few minutes at
         // most: the person mid-conversation is not cut across by it.
@@ -12641,7 +12643,6 @@ fn conversation_with_gate_inner(
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
                     && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
-                    && chosen_quiet.may_begin(&offer, said_at_us, present, reminder_now_us)
             });
         if !overdue_may_begin {
             reminder_held = None;
@@ -15725,6 +15726,28 @@ fn for_skill_held(
         Some(None)
     } else {
         None
+    }
+}
+
+/// The voice loop's step for a reminder the model left for later (#10683):
+/// takes the model's `stay_quiet` on the reminder's turn
+/// ([`crate::reminders::Reminders::left_for_later`]) into `chosen`, and
+/// tells the consumer to offer it again once
+/// [`crate::reminders::ChosenQuiet::again`] says so. `heard` is when a
+/// person's line was last heard and whether someone is at the lamp, `left`
+/// whether the face there at a moment has stayed gone since.
+pub(crate) fn offer_quiet_one_again(
+    chosen: &mut crate::reminders::ChosenQuiet,
+    reminders: &mut crate::reminders::Reminders,
+    (said_at_us, present): (Option<u64>, bool),
+    left: impl Fn(u64) -> bool,
+    now_us: u64,
+) {
+    if let Some(due_at_us) = reminders.left_for_later() {
+        chosen.chose(now_us, due_at_us);
+    }
+    if chosen.again(said_at_us, present, left, now_us) {
+        reminders.quiet_over();
     }
 }
 

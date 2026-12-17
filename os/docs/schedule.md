@@ -1818,21 +1818,40 @@ reminder's turn is a moment, as a skill's own note is
 knows of the room now (`world_told`'s line in the same request: who is in
 view, whether people talk to each other or to it) and either says the
 reminder or calls `stay_quiet`, which only that turn and a moment's are
-offered. With none of its words out the turn ends unsaid: the skill's say is
-answered `unsaid` (`the brain chose to stay quiet`), and the attempt is
-dropped as a quiet abandon (`Abandon { quiet: true }`), which the consumer
-offers again after its pace and never counts toward a hold
-(`not said: the model chose a later moment, to be offered again`). The voice
-then does not ask the model about that item again until something it chose
-on has changed (`reminders::ChosenQuiet`): a person's line heard since and
-then the talk's pause (`TALK_PAUSE_US`, 20 s), or someone come to or gone
-from the lamp (`eyes/near`). No new timer: an empty room keeps it until
-someone comes. The journal says
-`pai-voice: the model chose to stay quiet on the reminder due: it is kept for when the talk pauses or someone comes or goes`
+offered. A timer is never a moment (`Asker::Reminder`'s `moment` is false
+for a line a timer leads): it is said when due, as before, since a timer
+late means nothing. With none of its words out the turn ends unsaid: the
+skill's say is answered `unsaid` (`the brain chose to stay quiet`), and the
+attempt is dropped as a quiet abandon (`Abandon { quiet: true }`). The
+consumer never counts it toward a hold and passes that one item over
+(`not said: the model chose a later moment, passed over until the voice offers it again`),
+so a later due item is still offered meanwhile. The voice tells it to offer
+the item again (`ToWorker::QuietOver`) once something the model chose on
+has changed (`reminders::ChosenQuiet`, `coordinator::offer_quiet_one_again`),
+by events already kept, never a timer of its own:
+
+- the talk's pause: no line for `TALK_PAUSE_US` (20 s) after the last one,
+  when that pause ends after the choice (so also when the talk had already
+  stopped as the model chose);
+- someone came to the lamp (`eyes/near`, a face there `THERE_FOR_US`);
+- the face there when it chose has stayed gone (`Presence::left_since`,
+  `LEFT_FOR_US`: a flicker is no leaving);
+- its last chance: `LAST_CHANCE_BEFORE_MS` (10 min, Schedule's
+  `SAID_LATE_MS`) before Schedule's cut for a reminder never said,
+  `REMINDER_TOO_LATE_MS` (two hours past due). Only when its lateness was
+  known and that moment had not passed when the model chose.
+
+Each change offers it once; the model may stay quiet again. It is not kept
+for ever: Schedule still drops a reminder never said two hours past due, or
+due on an earlier day in the lamp's zone, and the model's turn says so. An
+empty room with none of these changes keeps it until the cut. The journal
+says
+`pai-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance`
 and, when it is offered again,
 `pai-voice: the reminder the model stayed quiet on is offered to it again: the talk paused`
-(or `who is at the lamp changed`). The agent route and the Live route say
-reminders as before.
+(or `someone came to the lamp`, `the person at the lamp left`,
+`its last chance before Schedule drops it`). The agent route and the Live
+route say reminders as before.
 
 **Due while the microphones are off (#1545).** A muted lamp opens no
 session (`service_waiting_for_privacy`), so a reminder that comes due while

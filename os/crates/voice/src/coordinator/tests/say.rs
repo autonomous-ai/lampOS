@@ -556,12 +556,8 @@ fn a_reminder_the_model_stayed_quiet_on_is_unsaid_and_a_quiet_abandon() {
     let (receipt, probe) =
         crate::reminders::receipt_for_test(current.owner, test.snapshot.microphone_generation(), 1);
     current.reminder = Some(receipt);
-    observe_provider_output(
-        &mut test.cloud,
-        &mut test.reply,
-        &ProviderOutput::StayedQuiet { request },
-    )
-    .unwrap();
+    let quiet = ProviderOutput::StayedQuiet { request };
+    observe_provider_output(&mut test.cloud, &mut test.reply, &quiet).unwrap();
     test.provider_complete();
     assert!(test.finish_if_settled());
     assert_eq!(

@@ -6209,6 +6209,44 @@ async fn a_due_reminder_the_model_stays_quiet_on_ends_unsaid() {
     );
 }
 
+/// #10683 (pre-review P1 on #11306): a due timer is said when due, never a
+/// moment: asked with the plain note, not offered `stay_quiet`, and a
+/// `stay_quiet` it calls anyway ends nothing unsaid.
+#[tokio::test]
+async fn a_due_timer_is_no_moment() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [vec![
+                text("Your tea timer is done."),
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    crate::say::STAY_QUIET,
+                    json!({}),
+                )])),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    let mut timer = reminder(1, "tea");
+    if let ProviderInput::Reminder { timer: kind, .. } = &mut timer {
+        *kind = true;
+    }
+    engine.submit(timer);
+    let labels = turn(&mut engine).await;
+    assert!(!labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    let note = crate::provider_worker::reminder_note("tea", &[], false, None, false).unwrap();
+    assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
+    let withheld = script.withheld.lock().unwrap().clone();
+    assert!(
+        withheld[0].contains(&crate::say::STAY_QUIET),
+        "{withheld:?}"
+    );
+}
+
 /// `PAI_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
 /// on time, alone and not again is said as the lamp's own line, the offline
 /// ring's words, with no chat asked; a late one is still phrased by the

@@ -425,68 +425,97 @@ impl TalkPause {
     }
 }
 
-/// A due reminder the model chose to stay quiet on (#10683): it is offered
-/// again only once something it decided on has changed, never on a timer of
-/// its own: a person's line heard since and then the talk's pause
-/// ([`TALK_PAUSE_US`]), or someone come to or gone from the lamp. Until
-/// then the model is not asked again.
+/// Before Schedule's cut for a reminder never said
+/// ([`pai_schedule::engine::REMINDER_TOO_LATE_MS`], two hours past due),
+/// one the model left for later is offered to it once more this long ahead
+/// of the cut: Schedule's own late line ([`pai_schedule::engine::SAID_LATE_MS`]),
+/// so the last chance is still in time to be said.
+pub const LAST_CHANCE_BEFORE_MS: u64 = pai_schedule::engine::SAID_LATE_MS;
+
+/// A due reminder the model chose to stay quiet on (#10683). The consumer
+/// passes that one item over ([`ToWorker::QuietOver`] ends it), so later
+/// items still come; the model is asked about it again only when something
+/// it chose on has changed, by events already kept, never a timer of its
+/// own: the talk's pause ([`TALK_PAUSE_US`] after the last line, when that
+/// pause ends after the choice), someone come to the lamp, the face that
+/// was there gone for good (`speak_up::Presence::left_since`), or its last
+/// chance before Schedule's two-hour cut ([`LAST_CHANCE_BEFORE_MS`]).
 #[derive(Default)]
 pub(crate) struct ChosenQuiet {
-    /// The item, the last line heard when the model chose, and whether
-    /// someone was at the lamp (read at the next pass).
-    kept: Option<(
-        pai_schedule::delivery::DeliveryKey,
-        Option<u64>,
-        Option<bool>,
-    )>,
+    kept: Option<Kept>,
+}
+struct Kept {
+    chose_at_us: u64,
+    /// Whether someone was at the lamp, read at the first pass after.
+    here: Option<bool>,
+    /// When its last chance comes; none when the lateness is unknown or
+    /// that moment had passed already.
+    last_chance_at_us: Option<u64>,
 }
 impl ChosenQuiet {
-    /// The model stayed quiet on `key`, the last line heard at `said_at_us`.
-    pub(crate) fn chose(
-        &mut self,
-        key: pai_schedule::delivery::DeliveryKey,
-        said_at_us: Option<u64>,
-    ) {
+    /// The model stayed quiet at `now_us` on a reminder due at `due_at_us`
+    /// on the same clock (none when not known).
+    pub(crate) fn chose(&mut self, now_us: u64, due_at_us: Option<u64>) {
+        let last_chance_at_us = due_at_us
+            .map(|due| {
+                due.saturating_add(
+                    (pai_schedule::engine::REMINDER_TOO_LATE_MS - LAST_CHANCE_BEFORE_MS)
+                        .saturating_mul(1_000),
+                )
+            })
+            .filter(|at| *at > now_us);
         eprintln!(
-            "pai-voice: the model chose to stay quiet on the reminder due: it is kept for when the talk pauses or someone comes or goes"
+            "pai-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance{}",
+            if last_chance_at_us.is_some() {
+                ""
+            } else {
+                " has gone (Schedule drops it two hours past due)"
+            }
         );
-        self.kept = Some((key, said_at_us, None));
+        self.kept = Some(Kept {
+            chose_at_us: now_us,
+            here: None,
+            last_chance_at_us,
+        });
     }
-    /// Whether `offer` may begin now: `present` is whether someone is at
-    /// the lamp, `said_at_us` when a person's line was last heard.
-    pub(crate) fn may_begin(
+    /// Whether the reminder kept is to be offered to the model again now,
+    /// once: `said_at_us` is when a person's line was last heard, `present`
+    /// whether someone has been at the lamp a moment, `left(since)` whether
+    /// the face there at `since` has stayed gone (no flicker counts).
+    pub(crate) fn again(
         &mut self,
-        offer: &Offer,
         said_at_us: Option<u64>,
         present: bool,
+        left: impl Fn(u64) -> bool,
         now_us: u64,
     ) -> bool {
-        let Some((key, said_then, seen)) = &mut self.kept else {
-            return true;
+        let Some(kept) = &mut self.kept else {
+            return false;
         };
-        if *key != offer.token.key {
-            self.kept = None;
-            return true;
-        }
-        let seen = *seen.get_or_insert(present);
-        let talk_paused = said_at_us != *said_then
-            && said_at_us.is_some_and(|at| now_us.saturating_sub(at) >= TALK_PAUSE_US);
-        if seen != present || talk_paused {
-            eprintln!(
-                "pai-voice: the reminder the model stayed quiet on is offered to it again: {}",
-                if talk_paused {
-                    "the talk paused"
-                } else {
-                    "who is at the lamp changed"
-                }
-            );
-            self.kept = None;
-            return true;
-        }
-        false
+        let left = left(kept.chose_at_us);
+        let here = *kept.here.get_or_insert(present);
+        let paused = said_at_us.is_some_and(|at| {
+            let pause_ends = at.saturating_add(TALK_PAUSE_US);
+            pause_ends > kept.chose_at_us && now_us >= pause_ends
+        });
+        let why = if paused {
+            "the talk paused"
+        } else if !here && present {
+            "someone came to the lamp"
+        } else if here && left {
+            "the person at the lamp left"
+        } else if kept.last_chance_at_us.is_some_and(|at| now_us >= at) {
+            "its last chance before Schedule drops it"
+        } else {
+            return false;
+        };
+        eprintln!(
+            "pai-voice: the reminder the model stayed quiet on is offered to it again: {why}"
+        );
+        self.kept = None;
+        true
     }
 }
-
 /// Another late reminder said in the same line as the one offered
 /// ([`Offer::also`]): its own prepared attempt, completed with it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -625,9 +654,9 @@ pub(crate) enum ToWorker {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stopped: bool,
         /// The model chose to stay quiet on it, none of it played
-        /// ([`Receipt::stayed_quiet`], #10683): its moment is later, so it is
-        /// offered again and never counted toward a hold. Sent only when
-        /// true.
+        /// ([`Receipt::stayed_quiet`], #10683): never counted toward a hold,
+        /// and that item passed over until [`ToWorker::QuietOver`]. Sent only
+        /// when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quiet: bool,
     },
@@ -647,6 +676,10 @@ pub(crate) enum ToWorker {
     /// rings waiting for it are offered again, said in their words (the
     /// Reviewer-lead's P2 on #8800).
     LinkBack {},
+    /// The reminder the model stayed quiet on (`Abandon`'s `quiet`) is to
+    /// be offered again ([`ChosenQuiet::again`], #10683): the consumer stops
+    /// passing it over.
+    QuietOver {},
 }
 /// The soonest ring not yet due (`PAI_OFFLINE_RINGS`, #8632): its Schedule
 /// identity and when it is due on the machine's monotonic clock, as the
@@ -706,6 +739,11 @@ struct Progress {
     untold: bool,
     /// The model chose to stay quiet on it ([`Receipt::stayed_quiet`]).
     quiet: bool,
+    /// When it was due on the voice's clock, from the offer's lateness
+    /// (none when not known).
+    due_at_us: Option<u64>,
+    /// Its `quiet` was taken by [`Reminders::left_for_later`].
+    quiet_taken: bool,
     settlement: Option<ToWorker>,
 }
 impl Progress {
@@ -897,11 +935,6 @@ impl Receipt {
         self.0.borrow_mut().quiet = true;
     }
 
-    /// Which item and delivery this is.
-    pub fn key(&self) -> pai_schedule::delivery::DeliveryKey {
-        self.0.borrow().token.key.clone()
-    }
-
     pub fn interrupted_after_owner_fenced(&mut self, cut_by: Option<u64>) {
         let mut state = self.0.borrow_mut();
         if !state.live || !state.qualified || state.eligible_completion_cursor().is_some() {
@@ -963,6 +996,8 @@ pub(crate) fn receipt_for_test(owner: TurnOwner, privacy: u64, session: u64) -> 
         heard_share: false,
         untold: false,
         quiet: false,
+        due_at_us: None,
+        quiet_taken: false,
         settlement: None,
     }));
     (Receipt(Rc::clone(&state)), Probe(state))
@@ -1000,6 +1035,8 @@ pub(crate) struct Reminders {
     /// still to be sent.
     link_waits: bool,
     link_back_owed: bool,
+    /// [`ToWorker::QuietOver`] is to be sent ([`Self::quiet_over`]).
+    quiet_over_owed: bool,
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
@@ -1027,6 +1064,7 @@ impl Reminders {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            quiet_over_owed: false,
         }))
     }
 
@@ -1207,6 +1245,9 @@ impl Reminders {
         if self.link_back_owed && self.transport.send(&ToWorker::LinkBack {})? {
             self.link_back_owed = false;
         }
+        if self.quiet_over_owed && self.transport.send(&ToWorker::QuietOver {})? {
+            self.quiet_over_owed = false;
+        }
         Ok(())
     }
     /// `offer`, rung offline before from the generic line
@@ -1232,6 +1273,22 @@ impl Reminders {
         if std::mem::take(&mut self.link_waits) {
             self.link_back_owed = true;
         }
+    }
+    /// The reminder being said now, if the model just stayed quiet on it with
+    /// none of it played ([`Receipt::stayed_quiet`], #10683): when it was
+    /// due (`None` inside when not known). Once for each turn.
+    pub fn left_for_later(&mut self) -> Option<Option<u64>> {
+        let mut state = self.active.as_ref()?.borrow_mut();
+        if !state.quiet || state.had_audio || state.quiet_taken {
+            return None;
+        }
+        state.quiet_taken = true;
+        Some(state.due_at_us)
+    }
+    /// The reminder the model stayed quiet on is to be offered again
+    /// ([`ChosenQuiet::again`], #10683): the consumer is told, once.
+    pub fn quiet_over(&mut self) {
+        self.quiet_over_owed = true;
     }
     /// The soonest ring not yet due (`PAI_OFFLINE_RINGS`, #8632), none
     /// once the consumer failed.
@@ -1306,6 +1363,12 @@ impl Reminders {
             heard_share: false,
             untold: false,
             quiet: false,
+            due_at_us: offer.late_by_ms.map(|late_ms| {
+                offer
+                    .observed_at_us
+                    .saturating_sub(late_ms.saturating_mul(1_000))
+            }),
+            quiet_taken: false,
             settlement: None,
         }));
         self.active = Some(Rc::clone(&state));

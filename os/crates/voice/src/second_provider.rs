@@ -9532,6 +9532,9 @@ impl Engine {
                 timer,
                 ..
             } => {
+                // A timer is said when due, never a moment the model may
+                // leave for later (#10683): it means nothing late.
+                let moment = !timer;
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
@@ -9620,7 +9623,7 @@ impl Engine {
                         &shared,
                         (request, lease),
                         note,
-                        Asker::Reminder { timer },
+                        Asker::Reminder { timer, moment },
                         None,
                         None,
                         Vec::new(),
@@ -16449,8 +16452,10 @@ enum Asker {
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
-    /// alone, rung at the usage limit with its own line ([`limit_ring`]).
-    Reminder { timer: bool },
+    /// alone, rung at the usage limit with its own line ([`limit_ring`]);
+    /// `moment` for one the model picks the moment of (#10683): never a
+    /// line a timer leads.
+    Reminder { timer: bool, moment: bool },
 }
 
 /// A request's times for [`ProviderOutput::Stages`], from `from` (a spoken
@@ -21471,7 +21476,7 @@ async fn answer(
     // else ([`crate::say::moment_turn`]).
     // A due reminder is a moment too: the model picks when to say it, or
     // leaves it for a later one ([`crate::say::reminder_moment_turn`]).
-    let reminder_moment = matches!(asked, Asker::Reminder { .. });
+    let reminder_moment = matches!(asked, Asker::Reminder { moment: true, .. });
     let moment = moment::of_asker(asked) || reminder_moment;
     let said = if reminder_moment {
         crate::say::reminder_moment_turn(&said)
@@ -22911,7 +22916,7 @@ async fn answer(
         let limit_local = shared.limit_local && heard && !quoted;
         // And a due timer or reminder is rung with its own line (#7642).
         let limit_ring_timer = match asked {
-            Asker::Reminder { timer } if shared.limit_local => Some(timer),
+            Asker::Reminder { timer, .. } if shared.limit_local => Some(timer),
             _ => None,
         };
         // `PAI_LOOK_BEFORE_WORDS` ([`crate::look_first`]): in a spoken turn
