@@ -119,9 +119,11 @@ test('Share… hands the file to the share sheet, or saves it and opens a tagged
   await expect(record).toBeEnabled({timeout:45000});
   await roomDrawn(page);
   await page.evaluate(() => { document.body.dataset.sheet = 'yes'; });
-  await record.click();
+  // R starts and stops a recording, like T and F for the panes and full screen.
+  await page.keyboard.press('r');
+  await expect(record).toHaveText(/■ Stop/);
   await page.waitForTimeout(2500);
-  await record.click();
+  await page.keyboard.press('r');
   const panel = page.locator('#clip-panel');
   await panel.getByRole('button', {name:'Share…'}).click();
   await expect(page.locator('body')).toHaveAttribute('data-shared', /lamp-clip\.mp4 video\/mp4/, {timeout:30000});

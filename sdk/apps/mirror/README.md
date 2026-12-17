@@ -33,7 +33,7 @@ that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-scho
 
 [Record and share a clip](../../guide/share-a-clip.md) is the beginner guide.
 Nothing is recorded until the person presses ● Record or a moment's run
-plays. Record stops by itself at 60 seconds. A moment's run is captured from
+plays. R starts and stops it too. Record stops by itself at 60 seconds. A moment's run is captured from
 its first playing `sim/stage` update until 1.5 s after its last, then
 offered as "🎬 Clip this run?". With the moment player on screen, its result
 card's own 🎬 button offers the clip instead, by a cancelable `mirror:clip`
