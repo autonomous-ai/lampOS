@@ -296,3 +296,17 @@ body:not(.robot-link):not([data-place=live]) #devices button:not([data-device=sp
   #gallery h2 { grid-column: span 2; }
 }
 #gallery img { aspect-ratio: 16/9; object-fit: cover; }
+
+#gallery .picking { box-shadow: 0 0 0 3px var(--accent); }
+#gallery .picking::after { content: ""; position: absolute; top: 34%; left: calc(50% - 14px); width: 24px; height: 24px; border: 3px solid #fff6; border-top-color: white; border-radius: 50%; animation: spin-room .7s linear infinite; }
+@keyframes spin-room { to { transform: rotate(360deg); } }
+#room-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .32s, visibility .32s; }
+#room-loading.visible { opacity: 1; visibility: visible; transition: opacity .1s; }
+#room-loading img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: blur(4px) brightness(.8); }
+#room-loading div { position: relative; width: min(310px, 72vw); padding: 19px 22px; border-radius: 18px; background: #10151dd9; color: white; font-size: 14px; }
+#room-loading progress { display: block; width: 100%; height: 7px; margin-top: 12px; accent-color: var(--accent); }
+#room-loading progress[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  #gallery .picking::after { animation: none; }
+  #room-loading, #room-loading.visible { transition: none; }
+}
