@@ -20,29 +20,60 @@ mkdirSync(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
-// Smooth, area-weighted vertex normals over a welded, indexed mesh (shared vertices stay shared).
-function smoothNormals(doc) {
+// Normals for a welded, simplified mesh that keep its sharp edges: each corner averages the
+// faces round its vertex that turn less than CREASE from its own face, and a vertex splits
+// wherever its corners disagree (a box keeps flat sides, a round seat stays smooth).
+const CREASE = Math.cos((40 * Math.PI) / 180);
+function creasedNormals(doc) {
   for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
     const pos = prim.getAttribute('POSITION').getArray();
     const idx = prim.getIndices().getArray();
-    const n = new Float32Array(pos.length);
-    for (let i = 0; i < idx.length; i += 3) {
-      const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+    const faces = idx.length / 3;
+    const fn = new Float32Array(faces * 3);
+    const round = Array.from({ length: pos.length / 3 }, () => []);
+    for (let f = 0; f < faces; f++) {
+      const [a, b, c] = [idx[f * 3] * 3, idx[f * 3 + 1] * 3, idx[f * 3 + 2] * 3];
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
       const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-      for (const v of [a, b, c]) { n[v] += fx; n[v + 1] += fy; n[v + 2] += fz; }
+      fn.set([uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], f * 3);
+      for (let k = 0; k < 3; k++) round[idx[f * 3 + k]].push(f);
     }
-    for (let v = 0; v < n.length; v += 3) {
-      const len = Math.hypot(n[v], n[v + 1], n[v + 2]) || 1;
-      n[v] /= len; n[v + 1] /= len; n[v + 2] /= len;
+    const unit = f => { const l = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1; return [fn[f * 3] / l, fn[f * 3 + 1] / l, fn[f * 3 + 2] / l]; };
+    // One output vertex per (vertex, corner normal), rounded so equal normals share it.
+    const keys = new Map(), from = [], normal = [];
+    const out = new Uint32Array(idx.length);
+    for (let f = 0; f < faces; f++) {
+      const nf = unit(f);
+      for (let k = 0; k < 3; k++) {
+        const v = idx[f * 3 + k];
+        let x = 0, y = 0, z = 0;
+        for (const g of round[v]) {
+          const ng = unit(g);
+          if (nf[0] * ng[0] + nf[1] * ng[1] + nf[2] * ng[2] < CREASE) continue;
+          x += fn[g * 3]; y += fn[g * 3 + 1]; z += fn[g * 3 + 2];
+        }
+        const l = Math.hypot(x, y, z) || 1;
+        const n = [x / l, y / l, z / l];
+        const key = `${v}:${n.map(c => Math.round(c * 50)).join(',')}`;
+        let at = keys.get(key);
+        if (at === undefined) { at = from.length; keys.set(key, at); from.push(v); normal.push(...n); }
+        out[f * 3 + k] = at;
+      }
     }
-    prim.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(n).setBuffer(doc.getRoot().listBuffers()[0]));
+    for (const semantic of prim.listSemantics()) {
+      const accessor = prim.getAttribute(semantic);
+      const size = accessor.getElementSize(), old = accessor.getArray();
+      const next = new old.constructor(from.length * size);
+      from.forEach((v, i) => next.set(old.subarray(v * size, v * size + size), i * size));
+      prim.setAttribute(semantic, doc.createAccessor().setType(accessor.getType()).setArray(next).setNormalized(accessor.getNormalized()).setBuffer(accessor.getBuffer()));
+    }
+    prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(out).setBuffer(prim.getIndices().getBuffer()));
+    prim.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(normal)).setBuffer(prim.getAttribute('POSITION').getBuffer()));
   }
 }
 
 // Each prop: texture size, how much geometry to keep (and how far it may move: background props more),
-// and which parts of a set to keep. reshade: smooth the normals so a hard-edged mesh can simplify.
+// and which parts of a set to keep. reshade: rebuild the normals (sharp edges kept) so a hard-edged mesh can simplify.
 const PROPS = {
   modern_arm_chair_01: { size: 256, ratio: 0.5 },
   potted_plant_02: { size: 256, ratio: 0.15, error: 0.02 },
@@ -55,7 +86,7 @@ const PROPS = {
   wall_clock: { size: 192, ratio: 0.6, drop: /_glass$/ },
   CoffeeCart_01: { size: 256, ratio: 0.2, error: 0.02 },
   book_encyclopedia_set_01: { size: 192, ratio: 0.12, error: 0.01, keep: /book0[1-4]$/ },
-  modern_wooden_cabinet: { size: 256, ratio: 0.2, error: 0.01 },
+  modern_wooden_cabinet: { size: 256, ratio: 0.2, error: 0.01, reshade: true },
   wooden_cutting_board: { size: 256, ratio: 0.6 },
   yellow_onion: { size: 128, ratio: 0.3 },
   vintage_electric_kettle: { size: 256, ratio: 0.4, drop: /_glass$/ },
@@ -104,7 +135,7 @@ for (const [room, names] of Object.entries(ROOMS)) {
       else {
         prim.setAttribute('TANGENT', null);
         // Hard-edged normals split nearly every vertex, so the simplifier cannot collapse anything:
-        // drop them, simplify the welded shape, and compute smooth normals again.
+        // drop them, simplify the welded shape, and rebuild them with the sharp edges kept.
         if (spec.reshade) prim.setAttribute('NORMAL', null);
       }
     }
@@ -113,7 +144,7 @@ for (const [room, names] of Object.entries(ROOMS)) {
       mat.setOcclusionTexture(null).setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.7);
     }
     await doc.transform(prune(), weld(), ...(spec.ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: spec.ratio, error: spec.error ?? 0.004 })] : []));
-    if (spec.reshade) smoothNormals(doc);
+    if (spec.reshade) creasedNormals(doc);
     for (const texture of root.listTextures()) {
       const normal = root.listMaterials().some(m => m.getNormalTexture() === texture);
       const px = normal ? Math.min(spec.size, 128) : spec.size;
