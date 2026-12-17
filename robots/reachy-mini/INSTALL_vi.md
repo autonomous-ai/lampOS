@@ -106,9 +106,18 @@ và `pai hello` gật đầu từ máy tính. Các bước theo thứ tự:
    `curl -X POST http://127.0.0.1:8000/api/motors/set_mode/enabled`.
 7. **Cử chỉ.** Chép thư viện cảm xúc của Pollen vào bộ nhớ đệm của phần thân
    như trên, rồi chạy `sudo systemctl restart pai-body`.
-8. **Từ máy tính:** `pai hello <robot>` gật đầu và `pai say "…"` nói. Máy
-   Mac có thể chặn Python của agent truy cập mạng nội bộ: chuyển tiếp cổng
-   8765 của bridge qua SSH và dùng `127.0.0.1`.
+8. **Từ máy tính**, ghi cùng một robot trong cả hai lệnh:
+
+   ```sh
+   pai hello <robot>
+   pai say --robot <robot> "Hello, I am Reachy Mini, now on the new OS."
+   ```
+
+   Robot gật đầu rồi nói. Nếu không ghi tên, `pai` có thể chọn trình mô phỏng
+   hoặc một robot khác đã lưu. Máy Mac có thể chặn Python của agent truy cập
+   mạng nội bộ: chuyển tiếp cổng của bridge qua SSH
+   (`ssh -N -L 8765:127.0.0.1:8765 <user>@<robot>`) và dùng `127.0.0.1:8765`
+   làm `<robot>` trong cả hai lệnh.
 
 Các bản sửa trong #11440, đo trên robot đó:
 
