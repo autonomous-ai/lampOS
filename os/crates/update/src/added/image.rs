@@ -114,7 +114,8 @@ pub(crate) fn valid_addition(entry: &Switching) -> bool {
     let Some(added) = &entry.added else {
         return false;
     };
-    !entry.was_active
+    added.image_stage.as_deref().is_some_and(valid_stage)
+        && !entry.was_active
         && entry.link.is_none()
         && added.link.is_none()
         && wants(&entry.unit, contents).is_ok_and(|mut allowed| {
@@ -126,4 +127,111 @@ pub(crate) fn valid_addition(entry: &Switching) -> bool {
                 true
             })
         })
+}
+
+// Keep a second name for each published inode until the journal clears.
+// linkat without SYMLINK_FOLLOW links the symlink itself. It never replaces
+// a local winner and its inode cannot be recycled while the stage exists.
+const PREFIX: &str = ".lamp-update-image-";
+
+fn valid_stage(name: &str) -> bool {
+    name.strip_prefix(PREFIX).is_some_and(|suffix| {
+        suffix.len() == 12 && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
+pub(crate) fn stage(
+    config: &Config,
+    name: &str,
+    added: &mut crate::records::Added,
+) -> io::Result<tempfile::TempDir> {
+    use crate::records::{sync_folder, write_whole};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = config.on(UNITS);
+    let stage = tempfile::Builder::new()
+        .prefix(PREFIX)
+        .rand_bytes(12)
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in(&dir)?;
+    let contents = text(name).ok_or_else(|| io::Error::other("unknown image unit"))?;
+    write_whole(&stage.path().join("unit"), contents.as_bytes(), 0o644)?;
+    for i in 0..added.wants.len() {
+        std::os::unix::fs::symlink(
+            Path::new(UNITS).join(name),
+            stage.path().join(i.to_string()),
+        )?;
+    }
+    sync_folder(stage.path())?;
+    sync_folder(&dir)?;
+    added.image_stage = Some(
+        stage
+            .path()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+    );
+    Ok(stage)
+}
+
+fn directory(config: &Config, added: &crate::records::Added) -> Option<std::path::PathBuf> {
+    let name = added
+        .image_stage
+        .as_deref()
+        .filter(|name| valid_stage(name))?;
+    let dir = config.on(UNITS).join(name);
+    fs::symlink_metadata(&dir)
+        .is_ok_and(|m| m.is_dir())
+        .then_some(dir)
+}
+
+pub(crate) fn publish(
+    config: &Config,
+    name: &str,
+    added: &crate::records::Added,
+) -> io::Result<()> {
+    use rustix::fs::{AtFlags, CWD, linkat};
+    let stage = directory(config, added).ok_or_else(|| io::Error::other("missing image stage"))?;
+    let place = |source: &str, dest: &Path| -> io::Result<()> {
+        let folder = dest
+            .parent()
+            .ok_or_else(|| io::Error::other("missing unit folder"))?;
+        fs::create_dir_all(folder)?;
+        if !fs::symlink_metadata(folder)?.is_dir() {
+            return Err(io::Error::other("invalid unit folder"));
+        }
+        linkat(CWD, stage.join(source), CWD, dest, AtFlags::empty())?;
+        crate::records::sync_folder(folder)
+    };
+    for (i, link) in added.wants.iter().enumerate() {
+        place(&i.to_string(), &config.on(link))?;
+    }
+    place("unit", &config.on(UNITS).join(name))
+}
+
+pub(crate) fn owns(config: &Config, added: &crate::records::Added, path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Some(dir) = directory(config, added) else {
+        return false;
+    };
+    let key = added
+        .wants
+        .iter()
+        .position(|link| link == path)
+        .map_or_else(|| "unit".into(), |i| i.to_string());
+    let Ok(source) = fs::symlink_metadata(dir.join(key)) else {
+        return false;
+    };
+    fs::symlink_metadata(config.on(path))
+        .is_ok_and(|dest| (dest.dev(), dest.ino()) == (source.dev(), source.ino()))
+}
+
+pub(crate) fn clear(config: &Config, added: &crate::records::Added) {
+    if let Some(dir) = directory(config, added) {
+        for i in 0..added.wants.len() {
+            let _ = fs::remove_file(dir.join(i.to_string()));
+        }
+        let _ = fs::remove_file(dir.join("unit"));
+        let _ = fs::remove_dir(dir);
+    }
 }

@@ -345,6 +345,10 @@ pub struct Added {
     /// `/etc/systemd/system/lampos.target.wants/lamp-x.service`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wants: Vec<String>,
+    /// Private directory holding hard links to this addition until the
+    /// journal clears. Only an embedded path or slice can name one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_stage: Option<String>,
     /// The `current` link made for a part new to the lamp:
     /// `/opt/lampOS/x/current`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -421,7 +425,12 @@ impl Journal {
     /// a malformed list, nor replaced with the current installed graph.
     fn validate_rollback_order(&self) -> io::Result<()> {
         for entry in &self.units {
-            if (entry.unit.ends_with(".slice") || entry.unit.ends_with(".path"))
+            if (entry.unit.ends_with(".slice")
+                || entry.unit.ends_with(".path")
+                || entry
+                    .added
+                    .as_ref()
+                    .is_some_and(|a| a.image_stage.is_some()))
                 && (self.rollback_order.is_none() || !crate::added::image::valid_addition(entry))
             {
                 return Err(io::Error::other("invalid image unit addition"));
@@ -537,14 +546,6 @@ fn private_file(path: &Path, append: bool) -> io::Result<File> {
 
 /// Writes `bytes` to `path` whole: beside, synced, renamed, folder synced.
 pub fn write_whole(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
-    publish(path, bytes, mode, true)
-}
-
-pub(crate) fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
-    publish(path, bytes, mode, false)
-}
-
-fn publish(path: &Path, bytes: &[u8], mode: u32, replace: bool) -> io::Result<()> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::other("no file name"))?
@@ -569,15 +570,7 @@ fn publish(path: &Path, bytes: &[u8], mode: u32, replace: bool) -> io::Result<()
         file.write_all(bytes)?;
         file.sync_all()?;
     }
-    if replace {
-        fs::rename(&beside, path)?;
-    } else {
-        use rustix::fs::{CWD, RenameFlags, renameat_with};
-        if let Err(error) = renameat_with(CWD, &beside, CWD, path, RenameFlags::NOREPLACE) {
-            let _ = fs::remove_file(&beside);
-            return Err(error.into());
-        }
-    }
+    fs::rename(&beside, path)?;
     sync_folder(path.parent().unwrap_or(Path::new("/")))
 }
 

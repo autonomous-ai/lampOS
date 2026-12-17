@@ -2796,8 +2796,11 @@ same sequence and commit. It keeps the previous build and its unit backups.
 A path needs its target, follows the install enablement list and starts
 after the watch if the product is active. Existing files, masks and valid
 links stay in place. The round rechecks vacancies after waiting for quiet.
-Recovery removes only the recorded additions and never stops a slice,
-which may already contain running services.
+The journal names a private directory for each addition. Each new file
+or symlink is published with an exclusive hard link to the staged inode.
+Until the journal clears, recovery can distinguish the same inode from a
+local file with identical bytes or a link with the same target. Recovery
+never stops a slice, which may already contain running services.
 
 **A unit newer than the updater that runs the round.** A round runs under
 the updater the lamp already has, whose `install::PRODUCT` is as old as that

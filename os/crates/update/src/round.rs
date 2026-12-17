@@ -418,6 +418,7 @@ impl Adding {
     fn added(&self) -> Added {
         Added {
             wants: self.wants.clone(),
+            image_stage: None,
             link: self.link.as_ref().map(|(path, _)| path.clone()),
         }
     }
@@ -3002,12 +3003,7 @@ impl Run<'_, '_> {
     ) -> Result<(), String> {
         for (unit, text) in units {
             let path = self.config.on(&self.config.units).join(unit);
-            let write = if added::image::text(unit).is_some() {
-                records::write_new
-            } else {
-                write_whole
-            };
-            write(&path, text.as_bytes(), 0o644)
+            write_whole(&path, text.as_bytes(), 0o644)
                 .map_err(|error| format!("{unit} cannot be written: {error}"))?;
         }
         crate::developer::Paths::under(&self.config.root)
@@ -3179,7 +3175,24 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    fn write_changes(&mut self, changes: &[Change]) -> Result<(), String> {
+    fn clear_switch(&self, backs: &[Back]) -> io::Result<()> {
+        self.records.clear_journal()?;
+        for addition in backs.iter().filter_map(|back| back.added.as_ref()) {
+            added::image::clear(self.config, addition);
+        }
+        Ok(())
+    }
+
+    fn write_changes(&mut self, changes: &[Change], backs: &[Back]) -> Result<(), String> {
+        for back in backs {
+            if let Some(addition) = &back.added
+                && addition.image_stage.is_some()
+            {
+                self.say(&format!("adding {}", back.unit));
+                added::image::publish(self.config, &back.unit, addition)
+                    .map_err(|error| format!("{} cannot be added: {error}", back.unit))?;
+            }
+        }
         // An added unit's enabling links, and any exit note a unit lacks,
         // before the reload reads them.
         self.enable_added(changes)
@@ -3188,7 +3201,10 @@ impl Run<'_, '_> {
                 self.write_units(
                     changes
                         .iter()
-                        .filter(|change| change.link.is_none() || change.after != change.before)
+                        .filter(|change| {
+                            added::image::text(&change.unit).is_none()
+                                && (change.link.is_none() || change.after != change.before)
+                        })
                         .map(|change| (change.unit.as_str(), change.after.as_str())),
                 )
             })
@@ -3627,11 +3643,6 @@ impl Run<'_, '_> {
                 let path = self.config.on(link);
                 let to = Path::new(added::UNITS).join(&change.unit);
                 if added::image::text(&change.unit).is_some() {
-                    let folder = path.parent().ok_or("missing link folder")?;
-                    fs::create_dir_all(folder)
-                        .and_then(|()| std::os::unix::fs::symlink(&to, &path))
-                        .and_then(|()| records::sync_folder(folder))
-                        .map_err(|error| format!("{link} cannot be made: {error}"))?;
                     continue;
                 }
                 let made = path
@@ -3658,8 +3669,10 @@ impl Run<'_, '_> {
             // would stop every process below it, including unchanged parts.
             let unit = format!("{}/{}", added::UNITS, back.unit);
             let image = added::image::text(&back.unit);
-            let owned =
-                image.is_none_or(|text| added::image::installed(&self.config.on(&unit), text));
+            let owned = image.is_none_or(|text| {
+                added::image::owns(self.config, added, &unit)
+                    && added::image::installed(&self.config.on(&unit), text)
+            });
             if owned
                 && !back.unit.ends_with(".slice")
                 && let Err(why) = self.world.systemd.stop(&back.unit)
@@ -3671,7 +3684,8 @@ impl Run<'_, '_> {
                     && if path == &unit {
                         !owned
                     } else {
-                        !added::image::created_link(&self.config.on(path), &back.unit)
+                        !added::image::owns(self.config, added, path)
+                            || !added::image::created_link(&self.config.on(path), &back.unit)
                     }
                 {
                     continue;
@@ -3875,6 +3889,19 @@ impl Run<'_, '_> {
         {
             return Outcome::Failed(format!("cannot record the second attempt: {error}"));
         }
+        let mut stages = Vec::new();
+        for back in &mut backs {
+            if let Some(adding) = &mut back.added
+                && added::image::text(&back.unit).is_some()
+            {
+                match added::image::stage(self.config, &back.unit, adding) {
+                    Ok(stage) => stages.push(stage),
+                    Err(error) => {
+                        return Outcome::Failed(format!("cannot stage {}: {error}", back.unit));
+                    }
+                }
+            }
+        }
         let journal = Journal {
             startup: retry,
             build: build.clone(),
@@ -3904,6 +3931,9 @@ impl Run<'_, '_> {
         if let Err(error) = keep.and_then(|()| self.records.save_journal(&journal)) {
             return Outcome::Failed(format!("the journal cannot be written: {error}"));
         }
+        for stage in stages {
+            let _ = stage.keep();
+        }
         // The factory's acceleration drop-in out of the way of the build's
         // own lamp-body unit, which takes the servo's cap itself (#7946):
         // after the journal, so a put-back, or a round cut short, puts it
@@ -3924,7 +3954,7 @@ impl Run<'_, '_> {
             .setting_writes
             .iter()
             .any(|path| crate::head_touch::is_pins(path));
-        if head_pins && let Err(why) = self.write_changes(&changes) {
+        if head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         // Read the candidate units now installed on disk, before restarting
@@ -3952,7 +3982,7 @@ impl Run<'_, '_> {
         if let Err(why) = self.stand_in_back_unless_bt3(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
-        if !head_pins && let Err(why) = self.write_changes(&changes) {
+        if !head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         if let Err(why) = crate::head_touch::verify(
@@ -3977,11 +4007,9 @@ impl Run<'_, '_> {
                 .put_units_and_links_back(&backs, &state.models)
                 .and_then(|()| self.start_owed_stand_in().map_or(Ok(()), Err));
             self.settings_now(state);
-            if let Err(error) = restored.and_then(|()| {
-                self.records
-                    .clear_journal()
-                    .map_err(|error| error.to_string())
-            }) {
+            if let Err(error) =
+                restored.and_then(|()| self.clear_switch(&backs).map_err(|error| error.to_string()))
+            {
                 return Outcome::Failed(format!("the units could not be put back: {error}"));
             }
             return Outcome::NotQuiet(format!("someone spoke as the switch began: {why}"));
@@ -4146,7 +4174,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(&backs))
         {
             return Outcome::Failed(format!(
                 "switched, and the state cannot be written: {error}"
@@ -4592,7 +4620,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(backs))
         {
             return Outcome::Failed(format!(
                 "put back, and the state cannot be written: {error}"
@@ -4800,7 +4828,10 @@ impl Run<'_, '_> {
             if let Some(added) = &switching.added {
                 let unit = format!("{}/{}", added::UNITS, switching.unit);
                 let there = |path: &String| fs::symlink_metadata(self.config.on(path)).is_ok();
-                if !(there(&unit) || added.wants.iter().any(there) || added.link.iter().any(there))
+                if added.image_stage.is_none()
+                    && !(there(&unit)
+                        || added.wants.iter().any(there)
+                        || added.link.iter().any(there))
                 {
                     continue;
                 }
