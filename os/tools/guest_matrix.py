@@ -38,6 +38,50 @@ def check_product(sample, expected):
             "expected exactly one active product target")
 
 
+def recovery_labels():
+    # systemd-run --collect may already have removed the unit. Multiple
+    # attempts can share its name, so report observations, never a verdict.
+    unit = "physical-migration-recovery.service"
+    labels = set()
+    try:
+        log = subprocess.run(["journalctl", "--boot=0", "--no-pager", "--unit", unit,
+                              "-n", "32", "-o", "json",
+                              "--output-fields=_PID,UNIT,_SYSTEMD_UNIT,MESSAGE,UNIT_RESULT,EXIT_CODE"],
+                             capture_output=True, timeout=5, check=True)
+        for line in log.stdout.splitlines():
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                continue
+            if row.get("_PID") == "1" and row.get("UNIT") == unit:
+                if row.get("EXIT_CODE") == "exited":
+                    labels.add("exited")
+                if row.get("UNIT_RESULT") in ("exit-code", "timeout", "signal"):
+                    labels.add("failed")
+            msg = row.get("MESSAGE")
+            if row.get("_SYSTEMD_UNIT") != unit or not isinstance(msg, str):
+                continue
+            labels.add("unit-output")
+            _, marker, reason = msg.partition("legacy restart unconfirmed (")
+            if not marker:
+                continue
+            labels.add("restart-unconfirmed")
+            for prefix, category in (
+                    ("systemctl start ", "start"),
+                    ("required unit did not start:", "required"),
+                    ("unsettled activation state", "unsettled"),
+                    ("dormant unit unexpectedly started", "dormant"),
+                    ("held service not confirmed stopped", "held-service"),
+                    ("essential service not running:", "essential"),
+                    ("no advancing legacy ring evidence", "ring"),
+                    ("expected only the legacy target active", "targets")):
+                if reason.startswith(prefix):
+                    labels.add(category)
+                    break
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
+        return ["unavailable"]
+    return sorted(labels) or ["no-evidence"]
+
+
 def recovered(pin, prior, step):
     # A completed forward switch has no pending job. Exercise explicit undo
     # there only. Never manually fix an abandoned transaction.
@@ -56,7 +100,7 @@ def recovered(pin, prior, step):
             break
         time.sleep(1)
     else:
-        return dict(ok=False, product=cuts.product(), kept=kept)
+        return dict(ok=False, product=cuts.product(), kept=kept, recovery_labels=recovery_labels())
     if os.path.lexists(held):
         return dict(ok=False, product=cuts.product(), kept=kept)
     old = guest.outcome(cuts.UNDONE, pin)

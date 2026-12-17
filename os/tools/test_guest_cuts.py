@@ -360,11 +360,35 @@ class Cuts(unittest.TestCase):
             with patch.object(matrix.os.path, "lexists", side_effect=[False, True]):
                 self.assertFalse(matrix.recovered(PIN, 21233, "reacquired")["ok"])
 
+    def test_recovery_labels_never_relay_messages_or_mix_other_units(self):
+        unit = "physical-migration-recovery.service"
+        rows = [{"_PID": "1", "UNIT": unit, "EXIT_CODE": "exited", "UNIT_RESULT": "exit-code"},
+                {"_SYSTEMD_UNIT": unit, "MESSAGE": "private, legacy restart unconfirmed ("
+                 "systemctl start private.service: private)"},
+                {"_SYSTEMD_UNIT": unit, "MESSAGE": "legacy restart unconfirmed ("
+                 "no advancing legacy ring evidence)"},
+                {"_SYSTEMD_UNIT": "other", "MESSAGE": "legacy restart unconfirmed ("
+                 "required unit did not start: private)"},
+                {"_SYSTEMD_UNIT": unit, "MESSAGE": [1, 2]}]
+        with patch.object(matrix.subprocess, "run") as run:
+            run.return_value.stdout = b"\n".join(json.dumps(row).encode() for row in rows)
+            self.assertEqual(matrix.recovery_labels(),
+                             ["exited", "failed", "restart-unconfirmed", "ring", "start", "unit-output"])
+            self.assertIn("--boot=0", run.call_args.args[0])
+            run.return_value.stdout = b""
+            self.assertEqual(matrix.recovery_labels(), ["no-evidence"])
+            run.return_value.stdout = b"private"
+            self.assertEqual(matrix.recovery_labels(), ["unavailable"])
+            run.side_effect = subprocess.TimeoutExpired("journalctl", 5)
+            self.assertEqual(matrix.recovery_labels(), ["unavailable"])
+
     def test_unfinished_recovery_records_dark_guest(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
                 patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={
                     "pending": True, "legacy": "inactive", "candidate": "inactive"}):
-            result = matrix.recovered(PIN, 21233, "old-state")
+            with patch.object(matrix, "recovery_labels", return_value=["unavailable"]):
+                result = matrix.recovered(PIN, 21233, "old-state")
+            self.assertEqual(result["recovery_labels"], ["unavailable"])
             self.assertFalse(result["ok"])
             self.assertTrue(result["product"]["pending"])
 

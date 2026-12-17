@@ -171,6 +171,10 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
    và thử lại.
 2. `recover` khởi động lại chính đĩa đó, đợi tự khôi phục rồi tắt máy. Chỉ
    yêu cầu quay lại thủ công nếu đã hoàn tất chuyển và có biên nhận kept.
+   Khi hết thời gian, chỉ báo các nhãn cố định từ 32 mục nhật ký gần nhất
+   của dịch vụ khôi phục trong lần khởi động này. Các mục có thể thuộc nhiều
+   lần thử. Thiếu nhật ký hoặc lỗi chẩn đoán vẫn tính là không đạt. Không
+   xuất nội dung thông báo, tên dịch vụ hoặc biên nhận riêng tư.
 3. `audit` dùng máy quan sát Linux riêng. Gắn đĩa gốc và đĩa đã khôi phục
    chỉ đọc tại `/mnt/before` và `/mnt/after`, không phát lại nhật ký.
    Giữ ảnh đĩa đã khôi phục trước khi thử lại.

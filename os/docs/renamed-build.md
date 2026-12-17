@@ -169,6 +169,10 @@ For manual ISO preparation, use
    uncovered. A held receipt also blocks explicit return and retry.
 2. `recover` boots the same disk. Wait for automatic rollback. Only a
    completed kept switch uses explicit offline reversal. Power down.
+   On timeout, report only fixed labels from the last 32 journal entries
+   for the recovery unit on this boot. They can span multiple attempts.
+   Missing logs and diagnostic errors leave the row failed. Never export
+   messages, service names or private records.
 3. `audit` boots a separate Linux observer. Mount the original and recovered
    disks read-only at `/mnt/before` and `/mnt/after` with journal replay
    disabled. Preserve the recovered disk snapshot before retrying.
