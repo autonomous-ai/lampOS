@@ -1,4 +1,4 @@
-// The living room in the evening: the robot on a side table at the end of a sofa, a coffee table
+// The living room in the evening: the robot on a side table at the end of a low sofa, a coffee table
 // with popcorn, a lounge chair, a plant, dusk through the window and the TV's flickering glow
 // across the room. Metres, side table top at y = 0, floor at -0.55.
 import * as T from 'three';
@@ -136,11 +136,12 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // The side table with the robot, a framed photo and a small bowl; the sofa beside it.
   place(props, root, 'side_table_01', -0.4, FLOOR, -0.08, 1, 0);
   place(props, root, 'standing_picture_frame_02', -0.58, 0, -0.22, 0.85, 0.5);
-  place(props, root, 'sofa_03', 1.3, FLOOR, -0.25, 1, 0);
-  place(props, root, 'throw_pillows_01', 0.7, FLOOR + 0.42, -0.42, 0.75, 0.15);
+  // A low modern sofa right beside the side table: its seat and cushions stay in the default view.
+  place(props, root, 'sofa_02', 0.84, FLOOR, -0.33, 1, 0);
+  place(props, root, 'throw_pillows_01', 1.15, FLOOR + 0.4, -0.5, 0.7, 0.1);
   // The TV remote, lost between the sofa cushions on the left (Where's the remote?).
   const remote = new T.Group();
-  remote.position.set(0.42, FLOOR + 0.43, -0.12);
+  remote.position.set(0.3, FLOOR + 0.4, -0.2);
   remote.rotation.set(0.12, 0.5, 0.05);
   box(remote, surface('#1b1c1f', 0.5), 0.05, 0.022, 0.18, 0, 0.011, 0, 0.008);
   for (let i = 0; i < 6; i++) box(remote, surface(i ? '#55585e' : '#c0392b', 0.4), 0.012, 0.005, 0.012, (i % 2 ? 0.01 : -0.01), 0.024, -0.05 + Math.floor(i / 2) * 0.025, 0.002);
@@ -163,15 +164,15 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     }
   }
   place(props, root, 'mid_century_lounge_chair', -1.0, FLOOR, 1.15, 0.85, 0.75);
-  place(props, root, 'potted_plant_02', 3.05, FLOOR, -0.35, 1.5, 0.4);
+  place(props, root, 'potted_plant_02', 2.3, FLOOR, -0.42, 1.4, 0.4);
   const carpet = part(root, new T.PlaneGeometry(2.6, 1.9), new T.MeshPhysicalMaterial({ map: rug(), roughness: 1, sheen: 0.5 }), 1.2, FLOOR + 0.004, 1.1);
   carpet.rotation.x = -Math.PI / 2;
   carpet.castShadow = false;
 
   // Over the sofa, a framed print; the window on the left wall at dusk.
-  const art = part(root, new T.PlaneGeometry(0.62, 0.78), new T.MeshPhysicalMaterial({ map: abstract(), roughness: 0.7 }), 1.3, 1.15, WALL + 0.012);
+  const art = part(root, new T.PlaneGeometry(0.62, 0.78), new T.MeshPhysicalMaterial({ map: abstract(), roughness: 0.7 }), 0.84, 1.0, WALL + 0.012);
   art.castShadow = false;
-  box(root, surface('#2a2522', 0.5), 0.68, 0.84, 0.025, 1.3, 1.15, WALL + 0.002);
+  box(root, surface('#2a2522', 0.5), 0.68, 0.84, 0.025, 0.84, 1.0, WALL + 0.002);
   const wz = 0.75, ww = 1.2, wy = 0.95, wh = 1.45;
   const view = new T.MeshBasicMaterial({ map: dusk(), color: new T.Color(ctx.hdr ? 1.3 : 1, ctx.hdr ? 1.25 : 0.95, ctx.hdr ? 1.2 : 0.9) });
   const pane = part(root, new T.PlaneGeometry(ww, wh), view, -1.696, wy, wz);

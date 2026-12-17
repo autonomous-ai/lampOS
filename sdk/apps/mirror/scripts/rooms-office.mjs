@@ -49,7 +49,7 @@ const PROPS = {
   throw_pillows_01: { size: 256, ratio: 0.6 },
   standing_picture_frame_01: { size: 256, ratio: 1, drop: /_glass$/ },
   side_table_01: { size: 512, ratio: 1 },
-  sofa_03: { size: 512, ratio: 0.8 },
+  sofa_02: { size: 512, ratio: 1 },
   modern_coffee_table_02: { size: 384, ratio: 0.25, error: 0.01 },
   standing_picture_frame_02: { size: 192, ratio: 1, drop: /_glass$/ },
   wooden_bowl_02: { size: 128, ratio: 0.6 },
@@ -64,7 +64,7 @@ const ROOMS = {
     'strawberry_chocolate_cake', 'wine_bottles_01', 'wicker_basket_02', 'bar_chair_round_01', 'planter_pot_clay', 'potted_plant_04'],
   'bedside-table': ['ClassicNightstand_01', 'alarm_clock_01', 'throw_pillows_01', 'standing_picture_frame_01',
     'potted_plant_04'],
-  'living-room': ['side_table_01', 'sofa_03', 'modern_coffee_table_02', 'standing_picture_frame_02', 'wooden_bowl_02',
+  'living-room': ['side_table_01', 'sofa_02', 'modern_coffee_table_02', 'standing_picture_frame_02', 'wooden_bowl_02',
     'mid_century_lounge_chair', 'potted_plant_02', 'throw_pillows_01'],
 };
 
