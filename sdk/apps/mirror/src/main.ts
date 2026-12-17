@@ -905,9 +905,4 @@ window.mirror = {
   ring: () => lamp?.ringNow() ?? [],
 };
 // Last: a room asked for in the address is chosen at once, which needs everything above.
-window.addEventListener('mirror:room-error', event => {
-  const previous = (event as CustomEvent<string>).detail;
-  // A failed pack must never reopen a webcam.
-  chooseRoom(previous === 'live' ? HOME : previous);
-});
 mountGallery(link, chooseRoom, gallery);

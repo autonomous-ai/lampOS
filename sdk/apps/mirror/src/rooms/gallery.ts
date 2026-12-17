@@ -87,6 +87,14 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     simScene = name;
   });
 
+  // Office emits only for the current load. Restore the simulator too, in
+  // order behind any selection still in flight. Never reopen Live on failure.
+  window.addEventListener('mirror:room-error', event => {
+    const previous = (event as CustomEvent<string>).detail;
+    wanted = undefined;
+    choose(previous === 'live' ? HOME : previous);
+  });
+
   window.addEventListener('mirror:place', event => {
     const id = (event as CustomEvent<{ id: string }>).detail?.id;
     for (const button of form.querySelectorAll<HTMLButtonElement>('.place')) {
