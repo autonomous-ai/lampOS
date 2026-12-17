@@ -2,13 +2,14 @@
 // it loops the clip over the room with trim handles and a title card, then
 // Share…, Save or Discard. Nothing leaves this computer unless the person shares it.
 import { compose, score, SIZES, type Card, type Format } from './clip-card.ts';
-import { cueAt, runSpan, trim, type Run, type Span } from './clip-pick.ts';
+import { cueAt, runSpan, silentIn, trim, type Run, type Span } from './clip-pick.ts';
 import { copyRange, encoders, renderRange, type Snapshot } from './clip-render.ts';
 import './clip.css';
 
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
 
 const TAG = '#LampHackathon';
+const SILENT = 'No sound in this clip: no voice or microphone stream reached Mirror while it recorded.';
 const clock = (us: number) => {
   const s = Math.max(0, Math.round(us / 1e6));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -62,7 +63,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   for (const choice of panel.querySelectorAll<HTMLButtonElement>('button[data-format]')) {
     choice.onclick = () => {
       shape(choice.dataset.format as Format);
-      note.textContent = '';
+      note.textContent = resting();
       // Paint the new shape at once, even while the preview is paused.
       if (snap) paint(overlay, card(), snap.span.start + video.currentTime * 1e6, video);
       soon();
@@ -78,6 +79,9 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   const saveButton = $<HTMLButtonElement>('.clip-save');
   const discardButton = $<HTMLButtonElement>('.clip-discard');
   let kept = false;
+  // What the note says when nothing else needs saying.
+  // Judged on the selection: trimming away the only sound makes a silent clip too.
+  const resting = () => snap?.audible && silentIn(snap.audible, selected) ? SILENT : '';
   const shareButton = $<HTMLButtonElement>('.clip-share');
 
   let snap: Snapshot | undefined;
@@ -86,6 +90,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   let previewURL = '', downloadURL = '';
   let job: Job | undefined;
   let waiting = false, dragging = false, later = 0, toastTimer = 0;
+  // True only while the person waits on Save or Share…: a background render stays quiet.
+  let asked = false;
 
   function card(): Card {
     const name = document.getElementById('lamp-name')?.textContent?.trim() || 'Robot';
@@ -149,7 +155,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     const render = (config: VideoEncoderConfig) => renderRange(source, range,
       (ctx, picture, t) => paint(ctx, c, range.start + t * 1e6, picture, shapeOf), done => {
       current.progress = done;
-      if (waiting && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
+      if (asked && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
     }, controller.signal, config);
     current.promise = (async () => {
       for (const config of encoders(source.fps, SIZES[shapeOf])) {
@@ -204,6 +210,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     waiting = !job?.blob || job.key !== jobKey();
     saveButton.disabled = shareButton.disabled = true;
     if (waiting) note.textContent = 'Preparing your clip…';
+    asked = true;
     try {
       const blob = await prepare();
       return new File([blob], filename(), { type: 'video/mp4' });
@@ -211,6 +218,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
       if ((error as Error)?.name !== 'AbortError') note.textContent = 'Could not make the clip. Try again.';
       return undefined;
     } finally {
+      asked = false;
       saveButton.disabled = shareButton.disabled = false;
     }
   }
@@ -236,7 +244,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
         done();
         return;
       } catch (error) {
-        if ((error as Error)?.name === 'AbortError') { note.textContent = ''; return; }
+        if ((error as Error)?.name === 'AbortError') { note.textContent = resting(); return; }
         if ((error as Error)?.name === 'NotAllowedError') { note.textContent = 'Your clip is ready. Press Share… again.'; return; }
       }
     }
@@ -260,7 +268,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     if (!snap) return;
     selected = trim(snap.span, selected, edge, to);
     layout();
-    note.textContent = '';
+    note.textContent = resting();
     soon();
   }
   for (const [edge, handle] of Object.entries(handles) as ['start' | 'end', HTMLButtonElement][]) {
@@ -304,7 +312,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     selected = { ...range };
     run = chosen;
     pickLabel.textContent = run ? run.title + (score(card()) ? ' · ' + score(card()) : '') : '';
-    note.textContent = '';
+    // Say so before someone shares a clip that turns out to be silent.
+    note.textContent = resting();
     kept = false;
     discardButton.textContent = 'Discard';
     if (previewURL) URL.revokeObjectURL(previewURL);
@@ -388,9 +397,9 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     event.preventDefault();
     openOffer();
   });
-  function offer(taken: Snapshot, chosen: Run) {
+  function offer(taken: Snapshot, chosen: Run, announce = true) {
     offered = { snap: taken, run: chosen };
-    pending = true;
+    pending = announce;
     clearTimeout(keepTimer);
     keepTimer = window.setTimeout(dropOffer, 5 * 60_000);
     // Tell the moment player a clip of this run is ready, so its result card can offer it.
@@ -398,5 +407,10 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true, title: chosen.title } }));
     showToast();
   }
-  return { show, offer };
+  // A new run or room hides an earlier offer's toast. The clip stays for the player's 🎬 Clip.
+  function quiet() {
+    hideToast();
+  }
+  window.addEventListener('mirror:place', quiet);
+  return { show, offer, quiet };
 }

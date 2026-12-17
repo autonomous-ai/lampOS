@@ -18,6 +18,7 @@ const VIDEO = (fps: number): VideoEncoderConfig => ({
 });
 const AUDIO: AudioEncoderConfig = {codec:'mp4a.40.2',sampleRate:RATE,numberOfChannels:1,bitrate:96000};
 const now = () => Math.round(performance.now()*1000);
+const AUDIBLE_STEP_US = 250_000;
 export const RECORD_US = 60_000_000;
 // Keep capturing briefly after a moment ends, so its clip holds the reaction.
 const TAIL_US = 1_500_000;
@@ -29,8 +30,15 @@ export type Devices = Record<'camera' | Source,boolean>;
 /** Where finished captures go: the panel for a Record, the offer for a moment's run. */
 export type Clips = {
   show(snap: Snapshot, range: Span, run?: Run): void;
-  offer(snap: Snapshot, run: Run): void;
+  /** `announce` false keeps the clip for the player's card without a toast (a newer run began). */
+  offer(snap: Snapshot, run: Run, announce?: boolean): void;
+  /** A new run or room: an earlier offer's toast should not cover it. */
+  quiet?(): void;
 };
+
+// Room changes so far, so a late offer from an earlier room stays quiet.
+let rooms = 0;
+window.addEventListener('mirror:place', () => { rooms++; });
 
 export function makeReplay(link: Link, devices: Devices, picture: HTMLImageElement, changed: () => void) {
   const movie = document.createElement('canvas');
@@ -46,6 +54,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
   let cues: Cue[] = [];
   let ready = false, aac = false, sixty = false, failed = '';
+  // When sound reached the recording: one time per audible quarter second at most.
+  let audible: number[] = [];
   // The room's smoothed draw interval, measured even while nothing records.
   let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
   let syncSources: (() => void) | undefined;
@@ -54,6 +64,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   // Why the encoder runs: a Record from `recording`, and/or a moment's run.
   let recording: number | undefined, ticking = 0, autoStop = 0;
   let current: Run | undefined, tail = 0;
+  let runRooms = 0;
   const moments = new Map<string, Moment>();
 
   function label() {
@@ -87,6 +98,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     cues = [];
     pace = new ReplayClock();
     key = -Infinity;
+    audible = [];
     queueMicrotask(changed);
   }
 
@@ -151,8 +163,10 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
       let budget = 6 - audio.encodeQueueSize;
       while (budget-- > 0 && mix.cursor + 1024 <= end) {
         const timestamp = origin + Math.round(1e6*mix.cursor/RATE);
+        const samples = mix.take(1024);
+        if (!(audible.length && timestamp - audible.at(-1)! < AUDIBLE_STEP_US) && samples.some(x => Math.abs(x) > 1e-3)) audible.push(timestamp);
         const block = new AudioData({format:'f32',sampleRate:RATE,numberOfFrames:1024,numberOfChannels:1,
-          timestamp,data:mix.take(1024)});
+          timestamp,data:samples});
         try { audio.encode(block); } finally { block.close(); }
       }
     };
@@ -213,7 +227,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     const last = ring.video.at(-1)!;
     return {
       video: ring.video.slice(), audio: ring.audio.filter(c => c.timestamp >= first), videoMeta, audioMeta,
-      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps,
+      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps, audible: audible.filter(t => t >= first - AUDIBLE_STEP_US),
     };
   }
 
@@ -275,15 +289,19 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     if (current?.id === id) goals(current, stage);
     if (current && current.end === undefined && (current.id !== id || !stage.playing)) {
       const run = current;
+      const startedIn = runRooms;
       run.end = t;
       clearTimeout(tail);
       tail = window.setTimeout(async () => {
         tail = 0;
         const snap = await finish();
-        if (snap && run.end! > snap.span.start) clips?.offer(snap, run);
+        // Announce only in the room the run played in, and only if no newer run began.
+        if (snap && run.end! > snap.span.start) clips?.offer(snap, run, current === run && rooms === startedIn);
       }, TAIL_US/1000);
     }
     if (id && stage.playing && current?.id !== id) {
+      clips?.quiet?.();
+      runRooms = rooms;
       const elapsed = Math.max(0,Number(stage.elapsed_s) || 0) / Math.max(.25,Number(stage.speed) || 1);
       const moment = stage.moment!;
       current = {id, title: moments.get(`${stage.scene}/${moment}`)?.title ?? moment.replace(/[-_]/g,' ').replace(/^./,c => c.toUpperCase()),
