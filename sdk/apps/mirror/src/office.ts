@@ -480,7 +480,7 @@ export class Office implements StageView {
     this.key.map = sun.panes ? this.windows : null;
   }
 
-  render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
+  render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera, idleSkips = 0) {
     const start = performance.now();
     if (!this.live && !this.build) this.person?.update((start - this.personTime) / 1000);
     this.personTime = start;
@@ -510,7 +510,7 @@ export class Office implements StageView {
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;
-    const next = this.budget.sample(start, performance.now() - start, this.level);
+    const next = this.budget.sample(start, performance.now() - start, this.level, idleSkips);
     if (this.level !== next) this.quality(next);
   }
 
