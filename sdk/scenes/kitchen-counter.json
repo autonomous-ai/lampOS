@@ -4,6 +4,7 @@
   "title": "Kitchen counter",
   "place": {
     "desk": "counter",
+    "floor": -0.9,
     "room": {"size": [4.2, 2.6, 3.8], "wall": "#efe9df", "floor": "#9a8f82", "accent": "#5e7a62"},
     "light": {
       "exposure": 1,

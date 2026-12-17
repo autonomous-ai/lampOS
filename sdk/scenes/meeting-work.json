@@ -11,10 +11,10 @@
       "story": "A long planning meeting with the door shut. Four people breathe the same air for an hour.",
       "example": "fresh-air-break",
       "start": {
-        "you": {"at": "chair", "pose": "sit"},
-        "ana": {"at": "left", "pose": "sit"},
-        "ben": {"at": "right", "pose": "sit"},
-        "kim": {"at": "across", "pose": "sit"}
+        "you": {"at": "seat-near", "pose": "sit"},
+        "ana": {"at": "seat-near-right", "pose": "sit"},
+        "ben": {"at": "seat-end", "pose": "sit"},
+        "kim": {"at": "seat-far-left", "pose": "sit"}
       },
       "steps": [
         {"at": 0, "do": "air", "co2_ppm": 820, "caption": "The planning meeting starts. The door is shut."},
@@ -34,8 +34,8 @@
         {"at": 27, "do": "clock", "rate": 60, "caption": "Five minutes later."},
         {"at": 32, "do": "clock", "rate": 1},
         {"at": 32, "do": "air", "co2_ppm": 690, "caption": "Fresh air: CO2 is back under 800 ppm."},
-        {"at": 32, "do": "walk", "who": "ana", "to": "left", "takes": 2},
-        {"at": 32, "do": "walk", "who": "ben", "to": "right", "takes": 2},
+        {"at": 32, "do": "walk", "who": "ana", "to": "seat-near-right", "takes": 2},
+        {"at": 32, "do": "walk", "who": "ben", "to": "seat-end", "takes": 2},
         {"at": 34, "do": "sit", "who": "ana"},
         {"at": 34, "do": "sit", "who": "ben"},
         {"at": 34.5, "do": "door", "value": "closed"}
@@ -68,7 +68,7 @@
       "story": "You have a sales call tomorrow. The meeting room is free, so you rehearse with your robot.",
       "example": "pitch-practice",
       "start": {
-        "you": {"at": "chair", "pose": "sit"}
+        "you": {"at": "seat-near", "pose": "sit"}
       },
       "steps": [
         {"at": 0, "do": "look", "who": "you", "caption": "An empty meeting room. You rehearse tomorrow's pitch."},

@@ -90,7 +90,14 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   ceiling.castShadow = false;
   const back = -2.15;
   box(root, accent, 6.4, CEILING - FLOOR, 0.1, 0, (CEILING + FLOOR) / 2, back - 0.05).castShadow = false;
-  box(root, plaster, 0.1, CEILING - FLOOR, 7, 2.6, (CEILING + FLOOR) / 2, -0.5).castShadow = false;
+  // The right wall has a doorway onto the corridor (z -0.35 to 1.3): people leaving for the
+  // simulator's 'away' spot at [4, 1] walk out through it.
+  box(root, plaster, 0.1, CEILING - FLOOR, 1.8, 2.6, (CEILING + FLOOR) / 2, -1.25).castShadow = false;
+  box(root, plaster, 0.1, CEILING - FLOOR, 1.9, 2.6, (CEILING + FLOOR) / 2, 2.25).castShadow = false;
+  box(root, plaster, 0.1, CEILING - 1.35, 1.65, 2.6, (CEILING + 1.35) / 2, 0.475).castShadow = false;
+  for (const z of [-0.35, 1.3]) box(root, graphite, 0.14, 1.35 - FLOOR, 0.05, 2.6, (1.35 + FLOOR) / 2, z);
+  box(root, graphite, 0.14, 0.05, 1.7, 2.6, 1.35, 0.475);
+  box(root, plaster, 0.1, CEILING - FLOOR, 7, 4.4, (CEILING + FLOOR) / 2, -0.5).castShadow = false;
 
   // The far left: a window onto the city, then a glass wall with a frosted band onto the corridor.
   const view = new T.MeshBasicMaterial({ map: skyline(3), color: new T.Color(1.3, 1.33, 1.38) });
@@ -143,7 +150,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     }
   }
 
-  // Six chairs: three across, one at the far end, two on the near side.
+  // Six chairs, on the simulator's seat spots (meeting-room.json): three across, one at the end, two near.
   const seats: [number, number, number][] = [
     [-0.45, -1.42, 0.12], [0.45, -1.48, -0.05], [1.3, -1.4, -0.18],
     [2.15, -0.42, -Math.PI / 2 + 0.1],
@@ -165,11 +172,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, surface('#0d0e10', 0.35), 1.7, 0.98, 0.04, 0.25, 0.75, back + 0.03, 0.006);
   const screen = part(root, new T.PlaneGeometry(1.64, 0.92), display, 0.25, 0.75, back + 0.052);
   screen.castShadow = false;
-  const board = part(root, new T.PlaneGeometry(1.4, 0.9), new T.MeshPhysicalMaterial({ map: whiteboard(), roughness: 0.25, clearcoat: 0.7 }), 2.54, 0.7, -0.6);
+  const board = part(root, new T.PlaneGeometry(1.4, 0.9), new T.MeshPhysicalMaterial({ map: whiteboard(), roughness: 0.25, clearcoat: 0.7 }), 2.54, 0.7, -1.25);
   board.rotation.y = -Math.PI / 2;
   board.castShadow = false;
-  box(root, surface('#c7c9cc', 0.3, 0.8), 0.03, 0.94, 1.44, 2.56, 0.7, -0.6);
-  box(root, surface('#c7c9cc', 0.3, 0.8), 0.06, 0.03, 1.2, 2.51, 0.24, -0.6);
+  box(root, surface('#c7c9cc', 0.3, 0.8), 0.03, 0.94, 1.44, 2.56, 0.7, -1.25);
+  box(root, surface('#c7c9cc', 0.3, 0.8), 0.06, 0.03, 1.2, 2.51, 0.24, -1.25);
   place(props, root, 'potted_plant_01', -2.3, FLOOR, -1.75, 1.05, 0.4);
   place(props, root, 'wall_clock', 1.95, 1.4, back + 0.02, 0.9, 0);
   const clock = props.getObjectByName('wall_clock_prop');

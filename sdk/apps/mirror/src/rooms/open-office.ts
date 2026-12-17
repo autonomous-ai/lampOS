@@ -165,9 +165,9 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   for (let x = -6; x <= 6; x += 1.5) box(root, mullion, 0.06, CEILING - FLOOR, 0.08, x, (CEILING + FLOOR) / 2, back);
   box(root, mullion, 12, 0.08, 0.1, 0, FLOOR + 0.08, back);
   box(root, mullion, 12, 0.12, 0.1, 0, CEILING - 0.1, back);
-  box(root, plaster, 0.1, CEILING - FLOOR, 10, 4.6, (CEILING + FLOOR) / 2, -0.5).castShadow = false;
+  box(root, plaster, 0.1, CEILING - FLOOR, 10, 5.6, (CEILING + FLOOR) / 2, -0.5).castShadow = false;
   box(root, plaster, 0.1, CEILING - FLOOR, 10, -5.6, (CEILING + FLOOR) / 2, -0.5).castShadow = false;
-  const pillar = box(root, plaster, 0.5, CEILING - FLOOR, 0.5, 2.35, (CEILING + FLOOR) / 2, -2.6);
+  const pillar = box(root, plaster, 0.5, CEILING - FLOOR, 0.5, 3.1, (CEILING + FLOOR) / 2, -2.6);
   pillar.castShadow = false;
 
   // The robot's own desk, with the coding agent's terminal on its monitor.
@@ -175,20 +175,22 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const terminal = agentScreen();
   const screen = monitor(root, terminal.texture, 0.22, -0.2, -0.16, 0.6, ctx.hdr ? 1.5 : 0.9);
   footprint(screen.group, 0.24, 0.24, true, 0.35);
-  keyboard(root, 0.2, 0.1, -0.06);
+  keyboard(root, 0.3, 0.1, -0.1);
   mug(root, 0.62, -0.02, '#2f4858');
   place(props, root, 'office_notepads', -0.08, 0, 0.2, 0.6, 0.35);
   place(props, root, 'potted_plant_04', 0.66, 0, -0.26, 0.9, 1.1);
   place(props, root, 'binder_notebook', 0.52, 0, 0.22, 0.9, -0.25);
   place(props, root, 'book_encyclopedia_set_01', -0.6, 0, -0.32, 0.55, 0);
-  place(props, root, 'modern_arm_chair_01', 0.28, FLOOR, 0.78, 0.92, Math.PI + 0.25);
+  // The simulator's 'chair' spot: [0.5, 0.82] facing 194°, where its person sits.
+  place(props, root, 'modern_arm_chair_01', 0.5, FLOOR, 0.82, 0.92, T.MathUtils.degToRad(194));
 
-  // The team: the bench continues both ways, a facing row beyond the divider and one more row behind.
+  // The team: the bench continues both ways, and a second row stands beyond the aisle. The gap behind
+  // the divider is the simulator's 'across' spot, where visitors stop to talk over it, and the aisle
+  // at z = -1.7 stays clear for people walking through.
   const seats: [number, number, number][] = [];
   const team: [number, number, number, boolean][] = [
     [-1.62, 0, 0, true], [1.62, 0, 0, true],
-    [-1.62, -0.82, Math.PI, false], [0, -0.82, Math.PI, false], [1.62, -0.82, Math.PI, false],
-    [-1.62, -2.2, 0, true], [0, -2.2, 0, true], [1.62, -2.2, 0, true],
+    [-1.62, -3.0, 0, true], [0, -3.0, 0, true], [1.62, -3.0, 0, true],
   ];
   team.forEach(([x, z, turn, divider], i) => {
     benchDesk(root, oak, steel, divider ? (i % 2 ? feltBlue : felt) : null, x, z, turn);
@@ -209,14 +211,14 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // Plants, shelves, the coffee corner, the sprint board and a clock on the pillar.
   place(props, root, 'pachira_aquatica_01', -3.4, FLOOR, -3.1, 1.25, 0.6);
   place(props, root, 'potted_plant_02', 3.6, FLOOR, -1.1, 1.3, 2.2);
-  place(props, root, 'steel_frame_shelves_03', 4.15, FLOOR, -2.4, 0.8, -Math.PI / 2);
+  place(props, root, 'steel_frame_shelves_03', 5.15, FLOOR, -2.6, 0.8, -Math.PI / 2);
   place(props, root, 'CoffeeCart_01', -4.6, FLOOR, -1.6, 0.9, Math.PI / 2);
   const board = new T.MeshPhysicalMaterial({ map: sprintBoard(), roughness: 0.35, clearcoat: 0.6 });
-  const sprint = part(root, new T.PlaneGeometry(1.6, 1.0), board, 4.54, 0.75, -0.6);
+  const sprint = part(root, new T.PlaneGeometry(1.6, 1.0), board, 5.54, 0.75, -0.6);
   sprint.rotation.y = -Math.PI / 2;
   sprint.castShadow = false;
-  box(root, surface('#c7c9cc', 0.3, 0.8), 0.03, 1.04, 1.64, 4.56, 0.75, -0.6);
-  place(props, root, 'wall_clock', 2.35, 1.35, -2.35, 0.9, 0);
+  box(root, surface('#c7c9cc', 0.3, 0.8), 0.03, 1.04, 1.64, 5.56, 0.75, -0.6);
+  place(props, root, 'wall_clock', 3.1, 1.35, -2.34, 0.9, 0);
   const clock = props.getObjectByName('wall_clock_prop');
   if (clock) clock.rotation.x = Math.PI / 2;
 

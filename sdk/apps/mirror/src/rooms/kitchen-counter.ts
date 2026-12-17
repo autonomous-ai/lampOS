@@ -160,6 +160,16 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(seat);
   }
 
+  // A tall steel fridge on the left, where the simulator's 'fridge' spot is ([-1.7, 0.9], facing 120°).
+  const fridge = new T.Group();
+  fridge.position.set(-2.45, FLOOR, 0.75);
+  fridge.rotation.y = Math.PI / 2;
+  const steelDoor = new T.MeshPhysicalMaterial({ color: '#c9cdd1', roughness: 0.32, metalness: 0.9 });
+  box(fridge, steelDoor, 0.72, 1.86, 0.66, 0, 0.93, 0, 0.02);
+  box(fridge, surface('#2a2b2e', 0.6), 0.73, 0.012, 0.67, 0, 1.22, 0.001);
+  for (const y of [0.75, 1.55]) box(fridge, brass, 0.02, 0.32, 0.03, 0.28, y, 0.35, 0.008);
+  root.add(fridge);
+
   // The wall run: base cabinets, a quartz worktop, white tiles, open shelves and a window.
   const runZ = WALL + 0.32;
   box(root, sage, 5.2, -FLOOR - 0.1, 0.6, 0.4, (FLOOR - 0.04) / 2 + 0.05, runZ, 0.006);
