@@ -131,12 +131,22 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     { width: 0.3, height: 0.1, padding: 0.012 });
   panel(root, hall, 0.3, 0.1, -1.0, 0.32, BACK + 0.01, { transparent: true });
 
+  let closing = false, dim = 1;
   return {
     root,
     sky: '#2a2826',
     exposure: 1.0,
     environment: { url: 'rooms/museum-exhibit.hdr', intensity: 0.35, rotation: 1 },
     sun: { color: '#fff4e2', intensity: 12, position: [0.6, 2.6, 1.4], target: [-0.2, 0, -0.3], angle: 0.42, penumbra: 0.7 },
+    // When the museum closes (museum/closing), the picture light fades down.
+    topics: ['museum/closing'],
+    onTopic(_topic, message) {
+      closing = typeof (message as { in_min?: unknown })?.in_min === 'number';
+    },
+    update(_t, dt) {
+      dim += ((closing ? 0.25 : 1) - dim) * Math.min(1, dt * 0.8);
+      wash.intensity = (ctx.hdr ? 5 : 2.5) * dim;
+    },
     quality(level) {
       wash.visible = level !== 'low';
     },

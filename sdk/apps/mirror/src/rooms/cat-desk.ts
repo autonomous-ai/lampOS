@@ -173,26 +173,38 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   footprint(biscuit.group, 0.18, 0.22, true, 0.38);
 
   let blink = 3;
+  // What the moment says she is doing (pet/cat): she settles low with her eyes shut when asleep, and watches
+  // quickly when chasing.
+  let mood = 'sitting';
+  let settle = 0;
   return {
     root,
     sky: '#dfe8ee',
     exposure: 1.05,
     environment: { url: 'rooms/cat-desk.hdr', intensity: 0.5, rotation: 2.4 },
     sun: { color: '#ffe7c4', intensity: 22, position: [-3, 2.2, 1.2], target: [-0.1, 0, -0.1], angle: 0.25, penumbra: 0.3, panes: true },
+    topics: ['pet/cat'],
+    onTopic(_topic, message) {
+      const state = (message as { state?: unknown })?.state;
+      if (typeof state === 'string') mood = state;
+    },
     update(t, dt) {
+      settle += ((mood === 'asleep' || mood === 'tired' ? 1 : 0) - settle) * Math.min(1, dt * 1.5);
+      biscuit.group.scale.y = 0.85 * (1 - 0.22 * settle);
       // Breathing, a lazy tail, ears that twitch and a slow look around (toward the robot now and then).
       biscuit.body.scale.y = 1 + 0.012 * Math.sin(t * 2.1);
       biscuit.tail.forEach((joint, i) => {
         joint.rotation.y = (i ? 0.22 : 0.9) + 0.18 * Math.sin(t * 1.4 - i * 0.5);
         joint.rotation.x = i ? -0.05 : 0.25;
       });
-      biscuit.head.rotation.y = 0.5 * Math.sin(t * 0.23) + 0.25 * Math.sin(t * 0.61);
+      const quick = mood === 'chasing' || mood === 'bored' ? 4 : 1;
+      biscuit.head.rotation.y = (1 - settle) * (0.5 * Math.sin(t * 0.23 * quick) + 0.25 * Math.sin(t * 0.61 * quick));
       biscuit.head.rotation.x = 0.08 * Math.sin(t * 0.4);
       biscuit.ears.forEach((ear, i) => { ear.rotation.x = Math.max(0, Math.sin(t * 0.9 + i * 2.5) - 0.9) * 3; });
       blink -= dt;
       const shut = blink < 0.12;
       if (blink < 0) blink = 2.5 + 3 * T.MathUtils.seededRandom(Math.floor(t));
-      biscuit.eyes.forEach(eye => { eye.scale.y = shut ? 0.15 : 1; });
+      biscuit.eyes.forEach(eye => { eye.scale.y = shut || settle > 0.6 ? 0.15 : 1; });
     },
     dispose() {
       release(root);
