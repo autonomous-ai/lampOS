@@ -6283,6 +6283,82 @@ fn a_moved_lamp_is_given_the_product_voices_lines() {
 
 const PINS: &str = "/etc/pai/controls/controls-pins.json";
 
+/// #9865: a HAT v2 lamp's own pins (v2's slide, no button) gain HAT v2's
+/// `button_chip`, BT_2 the primary and BT_3 the reset on gpiochip1, and keep
+/// the rest; installing again changes nothing. A v1 lamp's pins, pins with
+/// a button already, and pins on a lamp with the kit's reset stand-in (which
+/// only a round moves aside), gain none.
+#[test]
+fn a_hat_v2_lamps_own_pins_gain_its_buttons_once() {
+    let v2 = r#"{
+  "chip": "/dev/gpiochip0",
+  "buttons": [],
+  "head_pads": [{"name": "head-4", "line": 98, "active_low": true, "pull": "up"}],
+  "every_ms": 5,
+  "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"}
+}
+"#;
+    let mut lamp = Lamp::new(188, &[]);
+    fs::create_dir_all(lamp.on(PINS).parent().unwrap()).unwrap();
+    fs::write(lamp.on(PINS), v2).unwrap();
+    let first = lamp.install().unwrap();
+    let pins: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(lamp.on(PINS)).unwrap()).unwrap();
+    assert_eq!(
+        pins["button_chip"],
+        pai_update::hatv2_buttons::button_chip()
+    );
+    let mut kept = pins.clone();
+    kept.as_object_mut().unwrap().remove("button_chip");
+    assert_eq!(kept, serde_json::from_str::<serde_json::Value>(v2).unwrap());
+    assert!(
+        first.changed.contains(&format!("wrote {PINS}")),
+        "{:?}",
+        first.changed
+    );
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line.starts_with("gave HAT v2's buttons") && line.contains(PINS)),
+        "{:?}",
+        lamp.said
+    );
+    let given = fs::read_to_string(lamp.on(PINS)).unwrap();
+    let again = lamp.install().unwrap();
+    assert_eq!(fs::read_to_string(lamp.on(PINS)).unwrap(), given);
+    assert!(
+        !again.changed.contains(&format!("wrote {PINS}")),
+        "{:?}",
+        again.changed
+    );
+    for other in [
+        v2.replace("\"active_low\": false", "\"active_low\": true"),
+        v2.replace(
+            "\"buttons\": []",
+            r#""buttons": [{"name": "primary", "line": 99, "active_low": true, "pull": "up"}]"#,
+        ),
+    ] {
+        let mut lamp = Lamp::new(188, &[]);
+        fs::create_dir_all(lamp.on(PINS).parent().unwrap()).unwrap();
+        fs::write(lamp.on(PINS), &other).unwrap();
+        lamp.install().unwrap();
+        let pins: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(lamp.on(PINS)).unwrap()).unwrap();
+        assert!(pins.get("button_chip").is_none(), "{other}");
+    }
+    // The kit's stand-in on the lamp keeps BT_3: install moves no unit aside.
+    let mut lamp = Lamp::new(188, &[]);
+    fs::create_dir_all(lamp.on(PINS).parent().unwrap()).unwrap();
+    fs::write(lamp.on(PINS), v2).unwrap();
+    let stand_in = lamp.on(pai_update::hatv2_buttons::STAND_IN_PATH);
+    fs::create_dir_all(stand_in.parent().unwrap()).unwrap();
+    fs::write(&stand_in, include_str!("fixtures/lamp-hatv2-reset.service")).unwrap();
+    lamp.install().unwrap();
+    let pins: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(lamp.on(PINS)).unwrap()).unwrap();
+    assert!(pins.get("button_chip").is_none());
+}
+
 /// The reviewer's P1 on #2143: a lamp whose pins are its own (the
 /// factory's head pads, before this build) keeps them, and gains the
 /// build's `privacy` section, which the product's units now select; without
