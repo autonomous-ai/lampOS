@@ -67,6 +67,38 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     }
   }
 
+  // Listen before the initial URL choice. A linked room can open before the simulator connects.
+  const cards = [...form.querySelectorAll<HTMLButtonElement>('.place')];
+  if (home) home.autofocus = true;
+  window.addEventListener('mirror:place', event => {
+    const id = (event as CustomEvent<{ id: string }>).detail.id;
+    for (const card of cards) {
+      card.autofocus = card.dataset.room === id;
+      card.setAttribute('aria-current', String(card.autofocus));
+    }
+  });
+
+  // Follow the actual grid as the window resizes. Only Enter, Space or a click enters a room.
+  form.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const visible = cards.filter(card => !card.disabled && card.getClientRects().length);
+    const index = visible.findIndex(card => card === event.target);
+    if (index < 0) return;
+    const columns = visible.filter(card => card.offsetTop === visible[0].offsetTop).length;
+    let next: number;
+    switch (event.key) {
+      case 'Home': next = 0; break;
+      case 'End': next = visible.length - 1; break;
+      case 'ArrowLeft': next = index - 1; break;
+      case 'ArrowRight': next = index + 1; break;
+      case 'ArrowUp': next = index - columns; break;
+      case 'ArrowDown': next = index + columns; break;
+      default: return;
+    }
+    event.preventDefault();
+    visible[next]?.focus();
+  });
+
   // A room asked for in the address (?room=hotel-front-desk) opens first, and is asked of the simulator once it is
   // here. After that only a change of the simulator's room is followed, so a reconnect never pulls anyone out of Live.
   let wanted = roomOf(new URLSearchParams(location.search).get('room'))?.id;
@@ -93,12 +125,5 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     const previous = (event as CustomEvent<string>).detail;
     wanted = undefined;
     choose(previous === 'live' ? HOME : previous);
-  });
-
-  window.addEventListener('mirror:place', event => {
-    const id = (event as CustomEvent<{ id: string }>).detail?.id;
-    for (const button of form.querySelectorAll<HTMLButtonElement>('.place')) {
-      button.setAttribute('aria-current', String(button.dataset.room === id));
-    }
   });
 }

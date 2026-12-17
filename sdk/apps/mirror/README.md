@@ -10,7 +10,7 @@ the panels. Camera, mic and speaker controls stay visible. Drag a pane by its ti
 its title and use Alt with an arrow key. Click the title to fold it. Use the menu to show or hide each pane. The browser remembers the layout.
 
 Hover over the robot's name to see its address, or edit it under **Switch robot** in the menu.
-**Change room** opens a gallery. In the simulator, click the robot's head to pat it.
+**Change room** opens the gallery on your current room. Use the arrow keys to browse, Home or End to jump to the first or last room, Enter to visit, and Escape to cancel. In the simulator, click the robot's head to pat it.
 
 The three top-right icons control camera, mic and speaker in Mirror.
 They start enabled and remember your choices in this browser. They leave
