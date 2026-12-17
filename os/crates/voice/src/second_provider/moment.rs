@@ -17,7 +17,6 @@ pub(super) fn of_asker(asked: Asker) -> bool {
             looking: false,
             search: false,
             quoted: false,
-            news: false,
         }
     )
 }
@@ -62,7 +61,6 @@ mod tests {
             looking: false,
             search: false,
             quoted,
-            news: false,
             moment,
         };
         assert!(of_asker(written(true, false)));

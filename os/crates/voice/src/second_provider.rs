@@ -22031,7 +22031,8 @@ async fn answer(
         Asker::Written {
             looking: false,
             search: false,
-            quoted: false
+            quoted: false,
+            ..
         }
     );
     let mut fixed = written
