@@ -16,7 +16,7 @@ test('Live mounts the contact plane just above the table at the robot housing', 
     group.updateMatrixWorld(true);
     const meshes = group.children.filter((node): node is Mesh => node instanceof Mesh);
     const table = meshes.find(node => node.geometry.type === 'RoundedBoxGeometry')!;
-    const contact = meshes.find(node => node.material.transparent)!;
+    const contact = meshes.find(node => !Array.isArray(node.material) && node.material.transparent)!;
     const surface = new Box3().setFromObject(table).max.y;
     assert.ok(Math.abs(surface - base.y - foot) < .00001);
     const centre = contact.getWorldPosition(new Vector3());
