@@ -4,7 +4,8 @@
 # step on the lamp's speaker and keeps its results on the lamp, so the Mac
 # can leave for the next lamp at once.
 #
-#   factory-run.sh unset ID      lamp not set up: checks (r2, 4b, 4e–4g), the
+#   factory-run.sh unset ID      lamp not set up: checks (r2, 4b, 4e–4g; 4i
+#                                the card, judged at the end), the
 #                                servos calibrated when any is new or
 #                                replaced (servo-calibrate.py, spoken; the
 #                                reset button ends it, every press recorded),
@@ -20,7 +21,7 @@
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
 #                                ring judged within 4 s, not checked allowed
 #                                only for touch_by_hand and storage (#3530);
-#                                with RESET=yes a
+#                                4i the card; with RESET=yes a
 #                                passed lamp is reset for packing, after its
 #                                record is written, as steps.sh resets it
 #   factory-run.sh note ID K=V…  set keys in the record (used before a reset)
@@ -100,6 +101,33 @@ rec() {
 fail() { rec "RESULT_${MODE^^}=FAIL: $*" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"; status "FAIL $MODE: $*"; speak factory_failed; exit 1; }
 # steps.sh under factory-voice: spoken, and each question answered after "Starting in five seconds".
 steps() { python3 "$HOME_DIR/factory-voice.py" --auto "$@" </dev/null; }
+# 4i, the card (kyle-aus, 17 Dec): lamp-1dd6's card held the image with 97 files
+# wrong (its eyes' and ears' models, lamp-phonon, two voice models, 92 system
+# files) and passed this run, whose camera check (4b) does not start the eyes.
+# card_start runs `dpkg --verify` in the background at idle priority (16 s on
+# lamp-3595); card_check fails the run on a file Debian's packages own outside
+# /etc that no longer matches its checksum (settings under /etc and the
+# image's missing *.dpkg-dist files are the image's own, the same on every
+# lamp), on a lampOS model that did not match its pinned SHA256 this boot, or
+# on the eyes or the ears failed. A check that could not run fails too.
+CARD_VERIFY=$DIR/card-verify.txt; CARD_PID=""
+card_start() {
+  ( ionice -c3 nice -n 19 dpkg --verify > "$CARD_VERIFY" 2>/dev/null; echo "rc=$?" >> "$CARD_VERIFY" ) &
+  CARD_PID=$!
+}
+card_check() {
+  local pin failed bad u
+  status "RUNNING 4i the card"
+  pin=$(journalctl -b --no-pager -o cat 2>/dev/null | grep -E "does not match the pinned SHA256|invalid_model" | sort -u | head -3)
+  [[ -z $pin ]] || fail "the card (4i): a lampOS model does not match its pinned SHA256: ${pin//$'\n'/; }"
+  failed=""; for u in lamp-eyes lamp-ears pai-eyes pai-ears; do systemctl is-failed -q "$u" 2>/dev/null && failed="$failed $u"; done
+  [[ -z $failed ]] || fail "the card (4i):$failed failed (journalctl -u for why)"
+  [[ -n $CARD_PID ]] && wait "$CARD_PID"
+  [[ $(tail -1 "$CARD_VERIFY" 2>/dev/null) == rc=0 ]] || fail "the card (4i): dpkg --verify did not run ($(tail -1 "$CARD_VERIFY" 2>/dev/null))"
+  bad=$(awk '$1 != "missing" && $NF ~ /^\/(usr|bin|sbin|lib)\// {print $NF}' "$CARD_VERIFY" | head -5)
+  [[ -z $bad ]] || fail "the card (4i): system files do not match their packages: ${bad//$'\n'/ }"
+  rec "CARD_4I=PASS models, eyes, ears and system files as installed"
+}
 
 if [[ $MODE == note ]]; then
   shift 2; rec "$@"; say "noted: $*"; exit 0
@@ -149,6 +177,7 @@ trap report EXIT
 if [[ $MODE == selftest ]]; then
   status "RUNNING 4c4 self-test"
   [[ -e /var/lib/lampos-setup/done ]] || fail "not set up from the app: step 4 runs on a set-up lamp"
+  card_start
   began=$(date +%s)
   # steps.sh's reset question is answered no: this decides the ring and
   # resets the lamp itself, the way steps.sh would.
@@ -177,6 +206,7 @@ if [[ $MODE == selftest ]]; then
   other=""; IFS=, read -ra seen_parts <<<"$unchecked"
   for part in ${seen_parts[@]+"${seen_parts[@]}"}; do [[ $allowed == *",$part,"* ]] || other="${other:+$other,}$part"; done
   [[ -z $other ]] || fail "not checked: $other (only ${ALLOWED_NOT_CHECKED:-touch_by_hand,storage} may be): let the lamp rest and run step 4 again"
+  card_check
   rec "FACTORY_4C4=PASS" "RESULT_SELFTEST=PASS" "RESULT_SELFTEST_AT=$(date '+%F %T %z')"
   if [[ ${RESET:-no} != yes ]]; then
     status "PASS selftest (not reset: RESET=yes resets it for packing)"; exit 0
@@ -268,6 +298,7 @@ else fail "no camera 01da:5875 on any USB port (4b)"; fi
 systemctl cat lamp-update | grep -Eq 'cdn\.autonomous\.ai/lampos/stable/|releases/download/lampos-stable/' && rec "UPDATE_CHANNEL_4F=PASS the stable feed" || fail "lamp-update is not on the stable feed (4f)"
 r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u"; done
 [[ -z $r ]] && rec "V1_UNITS_4G=PASS none running" || fail "V1 units running:$r (4g)"
+card_start
 
 # The main board (kyle-aus 7 Dec): HAT v1, or HAT v2 (PCB_Lamp_Main_v2,
 # robots/lamp/hardware/hat-v2), told by v2's slide switch end PL4
@@ -703,6 +734,7 @@ if [[ $HAT == v2 ]]; then
   [[ $rc == 0 ]] || fail "HAT v2 lampOS setup: $(sed -n 's/^RECORD HATV2_SETUP=FAIL: //p' <<<"$out")"
   v2_setup_done=yes
 fi
+card_check
 
 # A run that left a check out ends PARTLY TESTED: the record says which, the
 # Device Tests API gets it as partial, and the status starts with FAIL, so every
