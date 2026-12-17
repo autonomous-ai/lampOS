@@ -261,12 +261,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .unwrap_or_else(|| pai_control::services::SOCKET.to_owned());
     eprintln!("pai-control: a skill run's linked services go to {services}");
     door = door.with_skill_services(PathBuf::from(services));
-    // `pose` (#7415), asked of pai-npu on the bus's `npu/infer`; a unit
+    // `pose` (#7415), asked of pai-npu on the bus's `npu/app`; a unit
     // from before #10152 still passes `--npu-socket`, taken and ignored.
     if option(arguments, "--npu-socket").is_some() {
         eprintln!(
             "pai-control: --npu-socket is no longer used: poses are asked on the bus's {}",
-            pai_msgs::NpuInfer::NAME
+            pai_msgs::NpuApp::NAME
         );
     }
     let actions = option(arguments, "--actions-socket").map(PathBuf::from);
@@ -512,7 +512,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         microphone: hearing.is_some() && microphone,
         speaker: speaker_for_door.is_some() && speaker_switch,
     };
-    // `pose`, asked of pai-npu on the bus's npu/infer, only with a bus.
+    // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
@@ -535,7 +535,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(npu) = npu {
             eprintln!(
                 "pai-control: poses are asked of pai-npu on the bus's {}",
-                pai_msgs::NpuInfer::NAME
+                pai_msgs::NpuApp::NAME
             );
             lamp = lamp.posing(npu);
         }

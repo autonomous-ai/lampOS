@@ -13,14 +13,18 @@ use pai_bus::Writer;
 /// takes (`Client::new_private_from`).
 pub const NPU_SERVER: &[Writer] = &[Writer::new("pai-npu.service", "pai")];
 
-/// `npu/infer`: an app's `pose` (its JPEG attached) and `status`, asked by
+/// `npu/app`: an app's `pose` (its JPEG attached) and `status`, asked by
 /// pai-control alone, after its camera grant, local-only and privacy checks
-/// (`docs/npu.md`, "Ops and answers").
-pub struct NpuInfer;
+/// (`docs/npu.md`, "Ops and answers"). A name of its own, never `npu/infer`:
+/// released builds declare `npu/infer` public (#10823), and the bus refuses a
+/// public server on a call made private, so a rollback to one would find its
+/// `npu/infer` refused and its lamp-npu down until a reboot (lamp-9e5f,
+/// 17 Dec). Every private call here takes a name no released build declares.
+pub struct NpuApp;
 
-impl NpuInfer {
-    pub const NAME: &'static str = "npu/infer";
-    pub const STEM: &'static str = "pai_msgs/NpuInfer";
+impl NpuApp {
+    pub const NAME: &'static str = "npu/app";
+    pub const STEM: &'static str = "pai_msgs/NpuApp";
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-control.service", "pai")];
 }
 

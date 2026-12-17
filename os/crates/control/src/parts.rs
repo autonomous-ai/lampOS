@@ -517,7 +517,7 @@ impl Lamp {
         self
     }
 
-    /// `pose` through pai-npu's `npu/infer` on the bus.
+    /// `pose` through pai-npu's `npu/app` on the bus.
     pub fn posing(mut self, npu: crate::npu::Npu) -> Self {
         self.npu = Some(npu);
         self

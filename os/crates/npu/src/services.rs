@@ -1,4 +1,4 @@
-//! pai-npu's calls on the bus (#10152): `npu/infer`, pai-control's
+//! pai-npu's calls on the bus (#10152): `npu/app`, pai-control's
 //! private call for an app's `pose` (its JPEG attached, `docs/bus.md`,
 //! "Attachments") and `status`; and `npu/faces`. A `pose` or `faces` may
 //! instead reference the current published frame: the fixed reader path is
@@ -17,7 +17,7 @@ use pai_eyes::{
     npu,
     picture::Picture,
 };
-use pai_msgs::{ImageRef, NpuInfer};
+use pai_msgs::{ImageRef, NpuApp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -196,10 +196,10 @@ impl Endpoint {
     fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
         let (name, stem, private, callers, most) = match &self {
             Self::Infer(_) => (
-                NpuInfer::NAME,
-                NpuInfer::STEM,
+                NpuApp::NAME,
+                NpuApp::STEM,
                 true,
-                NpuInfer::CALLERS,
+                NpuApp::CALLERS,
                 MOST_JPEG_BYTES,
             ),
             Self::Faces(_) => ("npu/faces", "pai_msgs/NpuFaces", false, EYES, 0),
@@ -395,5 +395,96 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<Ask>(value).is_err());
         }
+    }
+
+    /// A service with no model, as `status` needs it.
+    fn service(root: &Path) -> Arc<Service> {
+        use crate::{
+            engine::{Fake, Input},
+            model::Store,
+            service::Config,
+        };
+        let fake = Fake::new(
+            Input {
+                width: 192,
+                height: 192,
+                planar: false,
+                half: false,
+                raw: None,
+            },
+            vec![],
+        );
+        Service::new(
+            Config::new("test", None),
+            Box::new(fake),
+            Store::new(root.join("models")),
+            Box::new(|| panic!("keys")),
+            Box::new(|| panic!("channel")),
+            Box::new(|_| panic!("job")),
+        )
+    }
+
+    fn open() -> Conditions {
+        Conditions {
+            private: false,
+            heat: pai_msgs::HeatLevel::Ok,
+        }
+    }
+
+    /// Whether `name` is served on `bus`: an ask from this test, which no
+    /// call allows, reaches a server (refused, or passed over where the
+    /// kernel names no caller), never "nobody there".
+    fn served(bus: &Bus, name: &str, stem: &str) -> bool {
+        let mut client = pai_bus::service::Client::new_private(bus, name, stem, "test").unwrap();
+        match client.call(
+            "served",
+            &json!({"op":"status"}),
+            Duration::from_millis(300),
+        ) {
+            Ok(_) => true,
+            Err(error) => error.kind() != io::ErrorKind::NotConnected,
+        }
+    }
+
+    /// A released build's public `npu/infer` (#10823), as it declares it.
+    fn released(bus: &Bus) -> io::Result<Server> {
+        Server::bind(
+            bus,
+            "npu/infer",
+            "pai_msgs/NpuInfer",
+            "npu",
+            &[Writer::new("pai-control.service", "pai")],
+        )
+    }
+
+    /// A released build's public `npu/infer`, still served or left behind
+    /// by one that stopped, never stops this build: `npu/app` is a name of
+    /// its own. And after a rollback the released build declares its public
+    /// `npu/infer` again, which a private `npu/infer` would have refused
+    /// (lamp-9e5f, 17 Dec), while this build's private call still refuses a
+    /// public server.
+    #[test]
+    fn a_released_builds_public_npu_infer_and_this_builds_npu_app_never_meet() {
+        for keep in [true, false] {
+            let root = tempfile::tempdir_in("/tmp").unwrap();
+            let bus = Bus::new(root.path()).unwrap();
+            let before = released(&bus).unwrap();
+            let before = keep.then_some(before);
+            start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
+            assert!(served(&bus, NpuApp::NAME, NpuApp::STEM), "kept: {keep}");
+            drop(before);
+        }
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
+        let after = released(&bus).expect("the released build's npu/infer after a rollback");
+        assert!(served(&bus, "npu/infer", "pai_msgs/NpuInfer"));
+        assert_eq!(
+            Server::bind(&bus, NpuApp::NAME, NpuApp::STEM, "npu", NpuApp::CALLERS)
+                .err()
+                .map(|error| error.kind()),
+            Some(io::ErrorKind::PermissionDenied)
+        );
+        drop(after);
     }
 }

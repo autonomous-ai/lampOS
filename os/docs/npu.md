@@ -56,9 +56,17 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 
 ## Ops and answers
 
-pai-control asks on the bus's private call `npu/infer`
-(`pai_msgs::NpuInfer`, `pai_msgs/NpuInferRequest` and `…Reply`;
+pai-control asks on the bus's private call `npu/app`
+(`pai_msgs::NpuApp`, `pai_msgs/NpuAppRequest` and `…Reply`;
 bus.md, "Private calls"), #10152's step for `npu.sock`, which is gone.
+Not `npu/infer`: released builds serve `npu/infer` public (#10823's
+by-reference `pose`, which no product part asks), and the bus refuses a
+public server on a call another build made private. A private
+`npu/infer` would leave a released lamp-npu, after a rollback, refused
+at start ("NPU bus services: permission denied") and down until a reboot
+cleared `/run` (lamp-9e5f, 17 Dec). So this build never declares
+`npu/infer`, and a released build finds it as it left it; its
+by-reference `pose` is asked on `npu/app` too.
 The call's body is the ask, and the app's JPEG goes beside it as an
 attachment: a sealed memory file, never base64 and never a path
 (bus.md, "Attachments"). The answer is the call's reply
@@ -75,7 +83,7 @@ attachment: a sealed memory file, never base64 and never a path
   is loaded, and the kept model's id, head and licence.
 - **Only pai-control asks, only pai-npu answers.** pai-npu takes a call
   only from `pai-control.service` run as `pai`, as the kernel names the
-  caller (`NpuInfer::CALLERS`; anyone else is answered `not allowed` and
+  caller (`NpuApp::CALLERS`; anyone else is answered `not allowed` and
   nothing of it runs), and pai-control takes the reply only from
   `pai-npu.service` run as `pai` (`pai_msgs::NPU_SERVER`). The request
   reaches only the service's own socket, and the reply only the caller's:
@@ -93,7 +101,7 @@ attachment: a sealed memory file, never base64 and never a path
 lamp's own shell, on the same call: as pai-control is its only caller, run
 them as `pai` in `pai-control.service`'s cgroup (for example
 `sudo sh -c 'echo $$ > /sys/fs/cgroup/pai.slice/pai-parts.slice/pai-control.service/cgroup.procs; exec setpriv --reuid=pai --regid=pai --init-groups pai-npu status'`);
-asked from anywhere else they say `no answer: npu/infer answers only
+asked from anywhere else they say `no answer: npu/app answers only
 pai-control.service run as pai`. `--socket`, which units from before
 #10152 pass, is taken and ignored.
 

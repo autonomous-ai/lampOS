@@ -3,14 +3,14 @@
 //! answer given back. The grant (`camera`), the local-only rule and the
 //! lamp's privacy are the door's, checked before anything is sent; the
 //! service's own rules (its rate, the board's heat, its model) answer in
-//! its words. It is asked on the bus's private call `npu/infer`
-//! (`pai_msgs::NpuInfer`), the JPEG's bytes attached as a sealed memory file
+//! its words. It is asked on the bus's private call `npu/app`
+//! (`pai_msgs::NpuApp`), the JPEG's bytes attached as a sealed memory file
 //! (docs/bus.md, "Attachments"), and its answer is taken only from
 //! pai-npu's own unit (`pai_msgs::NPU_SERVER`), as the kernel names it.
 use crate::protocol::{Error, ErrorCode};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_bus::{Bus, service::Calls};
-use pai_msgs::{NPU_SERVER, NpuInfer};
+use pai_msgs::{NPU_SERVER, NpuApp};
 use serde_json::{Map, Value, json};
 use std::{
     sync::atomic::{AtomicU64, Ordering},
@@ -25,7 +25,7 @@ pub const MOST_JPEG_BYTES: usize = 150 * 1024;
 /// What a `pose` is told on a lamp given no NPU.
 pub const OFF: &str = "this lamp has no NPU";
 
-/// Where poses are asked: `npu/infer` on the bus.
+/// Where poses are asked: `npu/app` on the bus.
 #[derive(Clone)]
 pub struct Npu {
     calls: Calls,
@@ -34,13 +34,7 @@ pub struct Npu {
 impl Npu {
     pub fn new(bus: &Bus) -> Self {
         Self {
-            calls: Calls::new_private_from(
-                bus,
-                NpuInfer::NAME,
-                NpuInfer::STEM,
-                "control",
-                NPU_SERVER,
-            ),
+            calls: Calls::new_private_from(bus, NpuApp::NAME, NpuApp::STEM, "control", NPU_SERVER),
         }
     }
 
@@ -193,15 +187,15 @@ pub(crate) mod tests {
     /// The stand-in's thread: what it was asked, each body with its JPEG.
     pub(crate) type StandIn = std::thread::JoinHandle<Vec<(Value, Vec<u8>)>>;
 
-    /// A bus with a stand-in pai-npu answering `npu/infer` with each of
+    /// A bus with a stand-in pai-npu answering `npu/app` with each of
     /// `answers` in turn, and the asks it took with their attachments.
     pub(crate) fn stand_in(answers: Vec<Value>) -> (Dir, Npu, StandIn) {
         let dir = Dir::new();
         let bus = Bus::new(&dir.0).unwrap();
         let mut server = Server::bind_private_for_test(
             &bus,
-            NpuInfer::NAME,
-            NpuInfer::STEM,
+            NpuApp::NAME,
+            NpuApp::STEM,
             "npu",
             CONTROL,
             Caller {
@@ -230,8 +224,8 @@ pub(crate) mod tests {
         });
         let calls = Calls::new_private_from_naming(
             &bus,
-            NpuInfer::NAME,
-            NpuInfer::STEM,
+            NpuApp::NAME,
+            NpuApp::STEM,
             "control",
             NPU,
             Arc::new(|| {

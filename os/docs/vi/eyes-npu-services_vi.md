@@ -8,7 +8,7 @@ xác nhận, cùng nội dung JSON của yêu cầu.
 |---|---|---|---|
 | eyes/who | EyesWho | pai-voice.service chạy bằng root | `{"who":true}` |
 | eyes/permit | EyesPermit | pai-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
-| npu/infer | NpuInfer | pai-control.service chạy bằng pai | `{"op":"status"}` hoặc `{"op":"pose","client":"app","image":REF}` |
+| npu/app | NpuApp | pai-control.service chạy bằng pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` với JPEG đính kèm, hoặc `{"op":"pose","client":"app","image":REF}` |
 | npu/faces | NpuFaces | pai-eyes.service chạy bằng pai | `{"op":"faces","image":REF}` |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện. Nếu
@@ -19,6 +19,17 @@ chung hạn 1,5 giây với `voice/camera_permit`. Dùng call_id mới mỗi l�
 lại khi thử lại cùng yêu cầu. Quyền cũ đến muộn không thể mở lại camera
 sau lệnh đóng mới hơn. Chấp nhận yêu cầu biên nhận chỉ đưa vào hàng đợi.
 Đợi thông báo camera đã đóng để xác nhận.
+
+`npu/app` là lệnh gọi riêng (bus.md, "Private calls"): yêu cầu chỉ đến
+pai-npu và câu trả lời chỉ đến bên gọi, bên gọi chỉ nhận nó từ
+`pai-npu.service` chạy bằng `pai`. `pose` của pai-control đính kèm JPEG
+của ứng dụng (bus.md, "Attachments"); pai-npu không có socket cho nó
+(#10152). Lệnh gọi có tên riêng: các bản đã phát hành phục vụ
+`npu/infer` công khai (#10823), và bus từ chối máy chủ công khai trên
+một lệnh gọi đã được đặt riêng, nên một `npu/infer` riêng sẽ khiến
+pai-npu của bản đã phát hành không khởi động được sau khi quay lại bản
+cũ. Bản này không phục vụ `npu/infer`; `pose` theo tham chiếu được hỏi
+trên `npu/app`.
 
 Khi NPU hoạt động, ví dụ REF là
 `{"topic":"camera/image","boot":"0123456789abcdef","seq":42}`. Lấy cả ba
