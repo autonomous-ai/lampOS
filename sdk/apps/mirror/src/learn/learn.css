@@ -49,6 +49,8 @@
 .clean #learn-tour { display: none; }
 button.learn-pin { position: fixed; left: -9px; top: -9px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--accent); background: #14191fb0; box-shadow: 0 2px 9px #0007; }
 button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
+/* A finger needs about 44 px: on a touch screen each marker takes taps from a ring around it. */
+@media (pointer: coarse) { button.learn-pin::before { content: ''; position: absolute; inset: -16px; border-radius: 50%; } }
 /* On a phone the robot fills the top of the screen: the card sits at the bottom, over the lower panels. */
 @media (max-width: 759px) { #learn-tour { bottom: max(10px, env(safe-area-inset-bottom)); padding: 13px 15px 11px; } #learn-tour p { margin-bottom: 10px; } }
 .learn-reading { color: #f8e0b1; margin: 4px 0; font-variant-numeric: tabular-nums; }

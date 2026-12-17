@@ -223,3 +223,19 @@ test('on a phone, the tour card sits below the robot and Learn\'s tabs', async (
   expect(new Set(borders).size).toBe(1);
   await context.close();
 });
+
+test('on a phone, a part marker takes a tap near it, not only on its 18 px dot', async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, baseURL: info.project.use.baseURL });
+  await context.addInitScript(() => localStorage.setItem('mirror.tour.1', 'seen'));
+  const page = await context.newPage();
+  await page.goto('/?quality=low');
+  // A marker on the base, which stays still while the head moves.
+  const pin = page.locator('button.learn-pin[aria-label="Speaker"]');
+  await expect(pin).toBeVisible({ timeout: 30000 });
+  const name = await pin.getAttribute('aria-label');
+  const spot = await pin.boundingBox();
+  // 14 px right of the dot's centre: outside the dot, inside a finger's reach.
+  await page.touchscreen.tap(spot!.x + spot!.width / 2 + 14, spot!.y + spot!.height / 2);
+  await expect(page.locator('#learn-body h3')).toHaveText(name!);
+  await context.close();
+});
