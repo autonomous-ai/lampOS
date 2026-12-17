@@ -243,6 +243,142 @@ async def _unpair(args: argparse.Namespace) -> int:
     return cli.OK
 
 
+@_door
+async def find_paired(args: argparse.Namespace) -> int:
+    """pai robots --paired: the robots on this network that take a pairing."""
+    from .discovery import find
+
+    found = await find()
+    lines = [f"{lamp.id}\t{lamp.name}\t{lamp.host}:{lamp.port}\tpin starts {lamp.fp}" for lamp in found]
+    _say(args, [vars(lamp) for lamp in found], "\n".join(lines) if lines else None)
+    return 0
+
+
+@_door
+async def hello_paired(args: argparse.Namespace) -> int:
+    """pai hello --paired [LAMP_ID]: connect to the paired robot and show its grants. It moves nothing."""
+    from .client import Lamp
+
+    async with await Lamp.connect(args.target) as lamp:
+        build = f"build {lamp.build}, " if lamp.build else ""
+        _say(args, {"id": lamp.info.get("id"), "build": lamp.build, "grants": lamp.grants},
+             f"{lamp.info.get('id')}: {build}grants {', '.join(lamp.grants)}")
+    return 0
+
+
+@_door
+async def say_wav(args: argparse.Namespace) -> int:
+    """pai say --wav FILE|-: a WAV, or raw mono S16LE from stdin, through the paired robot's speaker in real time."""
+    import wave
+
+    from .. import cli
+    from .client import Lamp
+
+    if len(args.text) > 1:
+        return cli._fail(cli.USAGE, "pai say --wav FILE takes no words: at most the paired robot's id after it", args.json)
+    robot = args.text[0] if args.text else None
+    if args.wav == "-":
+        rate, pcm = args.rate or 16_000, sys.stdin.buffer.read()
+    else:
+        try:
+            with wave.open(args.wav, "rb") as clip:
+                rate = clip.getframerate()
+        except (OSError, EOFError, wave.Error) as error:
+            return cli._fail(cli.USAGE, f"{args.wav}: not a WAV that can be read: {error}", args.json)
+        pcm = b""
+        if args.rate not in (None, rate):
+            return cli._fail(cli.USAGE, f"{args.wav} is {rate} Hz, not {args.rate}", args.json)
+    if rate not in (16_000, 24_000):
+        return cli._fail(cli.USAGE, f"{rate} Hz; a speaker stream takes 16000 or 24000 (--rate for stdin)", args.json)
+    async with await Lamp.connect(robot) as lamp:
+        async with lamp.speaker_stream(rate) as out:
+            if args.wav == "-":
+                await out.play_pcm(pcm)
+            else:
+                await out.play_wav(args.wav)
+        if out.ended not in (None, "finished"):
+            return cli._fail(cli.FAILED, f"the lamp ended the stream: {out.ended}", args.json)
+    return 0
+
+
+@_door
+async def _fake(args: argparse.Namespace) -> int:
+    """A fake robot's door on this computer, paired here at once, that says a person arrived, a phrase heard and
+    the person left every `--every` seconds, and prints what it is asked."""
+    import json
+
+    from . import schema
+    from .client import Lamp
+    from .keys import Keyring
+    from .testing import LAMP_CONTROL_REFUSES, FakeLamp, hand_track
+
+    refuses = {} if args.everything else dict(LAMP_CONTROL_REFUSES)
+    async with FakeLamp(grants=schema.grants(), name="Fake lamp (pai sim --door)", refuses=refuses) as fake:
+        pairing = await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring())
+        print(f"a fake lamp at {fake.host}:{fake.port}, paired as {pairing.client} in {Keyring().folder}", flush=True)
+        print("run an example in another terminal with the same LAMPOS_HOME; Ctrl-C ends this", flush=True)
+        shown = 0
+        cycle = 0
+        while args.cycles is None or cycle < args.cycles:
+            cycle += 1
+            for event, fields in (
+                ("person.arrived", {"count": 1, "near": 0.3}),
+                ("phrase.heard", {"phrase": "good night lamp"}),
+                ("person.left", {"count": 0}),
+            ):
+                await asyncio.sleep(args.every / 3)
+                await fake.emit(event, **fields)
+                print(f"said {event}", flush=True)
+                if args.hands and event == "person.arrived":
+                    await fake.emit_hand_track(hand_track("wave", seconds=3, seed=cycle), realtime=True)
+                    print("said a hand waving for 3 s, then gone", flush=True)
+                for request in fake.requests[shown:]:
+                    print("  asked", json.dumps({k: v for k, v in request.items() if k != "id"}), flush=True)
+                shown = len(fake.requests)
+    return 0
+
+
+@_door
+async def _studio(args: argparse.Namespace) -> int:
+    from .. import app_cli
+    from .studio import Studio
+
+    studio = Studio(app_cli._where(args), port=args.port)
+    print(f"the app studio is at {studio.url} (this computer only); Ctrl-C ends it", flush=True)
+    if not args.no_open:
+        import webbrowser
+
+        webbrowser.open(studio.url)
+    try:
+        await asyncio.to_thread(studio.serve_forever)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        studio.close()
+    return 0
+
+
+def check_offline(args: argparse.Namespace) -> int:
+    """pai skill check --offline FOLDER...: the skill format's check, here, with no robot."""
+    from .. import cli
+    from ..store.skillcheck import check
+
+    failed = 0
+    for folder in args.folders:
+        report = check(folder)
+        if args.json:
+            cli._print_json({"path": folder, "ok": report.ok, "errors": report.errors, "warnings": report.warnings})
+        else:
+            for line in report.errors:
+                print(f"{report.folder.name}: error: {line}")
+            for line in report.warnings:
+                print(f"{report.folder.name}: warning: {line}")
+            if report.ok:
+                print(f"{report.folder.name}: ok, format {report.format}")
+        failed += not report.ok
+    return cli.FAILED if failed else cli.OK
+
+
 def paired_here(args: argparse.Namespace) -> bool:
     """Whether `pai skill push` goes to a paired robot's door: a robot's id was given, or nothing names a robot
     with the kit on (--robot, ROBOT, pai use, a running simulator) and this computer is paired."""
@@ -270,6 +406,24 @@ def add_pair(command: Callable[[str, Run, str], argparse.ArgumentParser]) -> Non
     _lamp(unpair)
 
 
+def add_sim_door(sim: argparse.ArgumentParser) -> None:
+    """pai sim --door: the control door's fake, in the simulator's command."""
+    sim.add_argument("--door", action="store_true", help="simulate the robot's paired control door instead: paired here at once, saying an arrival now and then")
+    sim.add_argument("--every", type=float, default=10.0, help="with --door: seconds between arrivals (10)")
+    sim.add_argument("--cycles", type=int, help="with --door: stop after this many (default: until Ctrl-C)")
+    sim.add_argument("--everything", action="store_true", help="with --door: answer every op; by default it refuses what a robot doesn't route yet")
+    sim.add_argument("--hands", action="store_true", help="with --door: a hand waves for 3 s after each arrival")
+
+
+def sim_door(args: argparse.Namespace) -> int:
+    from ..cli import OK
+
+    try:
+        return _fake(args)
+    except KeyboardInterrupt:  # Ctrl-C is how it ends
+        return OK
+
+
 def _lamp(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("lamp", nargs="?", help="the paired robot's id; omit when only one is paired")
 
@@ -291,5 +445,8 @@ def add_app_verbs(verb: Callable[[str, Run, str], argparse.ArgumentParser], stor
     _lamp(remove)
     status = store_options(verb("status", _app_status, "your apps' reviews in the Store, or one's"))
     status.add_argument("id", nargs="?")
+    studio = store_options(verb("studio", _studio, "a page on this computer to check, submit and follow an app"))
+    studio.add_argument("--port", type=int, default=0, help="the port on 127.0.0.1 (any free one)")
+    studio.add_argument("--no-open", action="store_true", help="print the page's address, don't open a browser")
     public = store_options(verb("request-public", _app_request_public, "ask staff to make an approved app public"))
     public.add_argument("id")

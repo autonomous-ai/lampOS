@@ -41,7 +41,8 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     folder = "the skill's folder, named as the skill, with skill.toml and SKILL.md at its top"
     within = "seconds the robot's answer may take, once the files have gone out (default 60)"
     check = verb("check", _check, "check a skill folder on the robot as a push would; nothing goes on the robot")
-    check.add_argument("folder", help=folder)
+    check.add_argument("folders", nargs="+", metavar="folder", help=folder + "; several with --offline")
+    check.add_argument("--offline", action="store_true", help="check against the skill format here, with no robot")
     check.add_argument("--timeout", type=_seconds, default=60.0, help=within)
     push = verb("push", _push, "put a skill folder on the robot, where it runs on its own, and stays when the kit goes off")
     push.add_argument("folder", help=folder)
@@ -78,7 +79,13 @@ def _read(folder: str) -> tuple[str, dict[str, str]]:
 def _check(args: argparse.Namespace) -> int:
     from . import cli
 
-    name, files = _read(args.folder)
+    if args.offline:
+        from .door.cli import check_offline
+
+        return check_offline(args)
+    if len(args.folders) > 1:
+        raise cli._Usage("the robot checks one folder at a time: name one, or add --offline")
+    name, files = _read(args.folders[0])
     with cli._connect(args) as lamp:
         answer = skills._send(lamp, "skills/check", {"name": name, "files": files}, args.timeout, upload=True)
     if not answer["ok"]:  # not ready to push: the robot's words on why

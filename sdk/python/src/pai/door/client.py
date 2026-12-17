@@ -6,13 +6,19 @@ program on the robot itself uses)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import os
 import re
 import socket
 import ssl
 import sys
+import time
+import unicodedata
+import wave
 import warnings
+from collections import defaultdict
 from typing import Any
 
 from websockets.asyncio.client import ClientConnection, connect as ws_connect
@@ -24,6 +30,10 @@ from .keys import Keyring, Pairing, b64, is_pin, pin_of, proof, unb64
 
 KEEPALIVE_S = 20.0
 _log = logging.getLogger("pai.door")
+SPEAKER_EVENTS = ("speaker.stats", "speaker.ended")
+SPEAKER_RATES = (16_000, 24_000)
+SPEAKER_FRAME_MS = 100
+SPEAKER_LEAD_MS = 200
 
 
 def _tls() -> ssl.SSLContext:
@@ -156,11 +166,136 @@ def _check(op: str, fields: dict) -> None:
             raise LampError(f"no part {value!r}", code="bad_request")
 
 
+class SpeakerStream:
+    """A running `speaker.stream` (see `Lamp.speaker_stream`): write mono
+    S16LE sound with `speaker_write`, or play a WAV with `play_wav`. `info`
+    is the lamp's answer (`sample_rate`, `format`, `frame_ms`, `buffer_ms`,
+    `source`, `turn`); `stats` is the newest `speaker.stats` (every 2 s);
+    `ended` is the lamp's why once it ended the stream (`speaker.ended` of
+    this stream's `turn`), None while it runs."""
+
+    def __init__(self, lamp: "Lamp", info: dict):
+        self.lamp = lamp
+        self.info = info
+        self.sample_rate: int = info.get("sample_rate", 16_000)
+        self.turn = info.get("turn")
+        self.stats: dict | None = None
+        self.ended: str | None = None
+        self.sequence = 0
+        # An odd last byte of a write waits for the next one's first (a sample is two bytes).
+        self._rest = b""
+        # When the sound written so far has played, on the monotonic clock.
+        self._plays_until = 0.0
+        self._early: list[dict] = []
+
+    def _event(self, event: dict) -> None:
+        # Another stream's end (an old one this computer replaced, whose
+        # `turn` is not ours) is not this stream's. Until the answer gives
+        # our turn, events are kept and judged then.
+        if self.turn is None:
+            self._early.append(event)
+            return
+        if event.get("turn", self.turn) != self.turn:
+            return
+        if event["ev"] == "speaker.ended":
+            self.ended = str(event.get("why", "ended"))
+        else:
+            self.stats = event
+
+    @property
+    def frame_bytes(self) -> int:
+        return self.sample_rate * 2 * SPEAKER_FRAME_MS // 1000
+
+    async def speaker_write(self, pcm: bytes) -> None:
+        """Send `pcm` (mono signed 16-bit little-endian samples at this
+        stream's rate) in binary frames of 100 ms at most, each with its
+        `sequence`. It paces nothing: the lamp buffers 300 ms and drops what
+        a slow computer's queue can't hold, so a caller sending a clip waits
+        between writes (`drain`, or `play_wav`). Raises `closed` once the lamp
+        ended the stream (see `ended`)."""
+        data = self._rest + bytes(pcm)
+        whole = len(data) - len(data) % 2
+        data, self._rest = data[:whole], data[whole:]
+        for at in range(0, len(data), self.frame_bytes):
+            await self._send(data[at : at + self.frame_bytes])
+
+    write = speaker_write
+
+    async def _send(self, samples: bytes) -> None:
+        if self.ended is not None:
+            raise LampError(f"the speaker stream ended: {self.ended}", code="closed")
+        header = json.dumps({"ev": "speaker.audio", "sequence": self.sequence}, separators=(",", ":")).encode()
+        try:
+            await self.lamp._ws.send(len(header).to_bytes(4, "big") + header + samples)
+        except ConnectionClosed as error:
+            raise LampError("the connection to the lamp closed", code="closed") from error
+        self.sequence += 1
+        now = time.monotonic()
+        self._plays_until = max(self._plays_until, now) + len(samples) / (self.sample_rate * 2)
+
+    async def drain(self) -> None:
+        """Wait until the sound written so far has played, in real time (the
+        stream's own count of it, not the lamp's), so the next write or the
+        end of the stream doesn't cut it."""
+        wait = self._plays_until - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+    async def play_wav(self, path: str | os.PathLike) -> None:
+        """Play a WAV file of 16-bit mono PCM at this stream's rate, written
+        in real time, in 20 ms frames; returns when it has been played
+        (the lamp's own buffer too). Any other WAV is a `bad_request`."""
+        try:
+            clip = wave.open(str(path), "rb")
+        except (OSError, EOFError, wave.Error) as error:
+            raise LampError(f"{path}: not a WAV that can be read: {error}", code="bad_request") from error
+        with clip:
+            if clip.getnchannels() != 1 or clip.getsampwidth() != 2 or clip.getcomptype() != "NONE":
+                raise LampError(f"{path}: a WAV of 16-bit mono PCM is needed", code="bad_request")
+            rate = clip.getframerate()
+            if rate not in SPEAKER_RATES:
+                raise LampError(f"{path}: {rate} Hz; a speaker stream takes 16000 or 24000", code="bad_request")
+            if rate != self.sample_rate:
+                raise LampError(
+                    f"{path}: {rate} Hz, but this stream takes {self.sample_rate}: "
+                    f"open it with speaker_stream(sample_rate={rate})",
+                    code="bad_request",
+                )
+            pcm = clip.readframes(clip.getnframes())
+        await self.play_pcm(pcm)
+
+    async def play_pcm(self, pcm: bytes, lead_ms: int = SPEAKER_LEAD_MS) -> None:
+        """`pcm` written in real time as `play_wav` does, in 20 ms frames,
+        returning when it has been played. Each frame goes `lead_ms` before its
+        play time (200 ms unless given, at most 250): the lamp starts a stream
+        only once it holds 120 ms and keeps at most 300 ms of it, so a lead
+        over 120 ms is what adds to what it holds, and a late send is caught
+        up rather than added to. 0 paces each frame at its own play time. On
+        lamp-xxxx (23 Nov, 6 streams of 30 s each, one laptop over Wi-Fi):
+        underruns 8 at a lead of 0, 9 at 100 and 4 at 200 (#8373)."""
+        lead = max(0, min(int(lead_ms), 250)) / 1000
+        start = time.monotonic()
+        step = self.sample_rate * 2 * 20 // 1000
+        sent = 0
+        for at in range(0, len(pcm), step):
+            # A frame goes at its own time less the lead, so a slow send is caught up, not added to.
+            wait = start + sent / (self.sample_rate * 2) - lead - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            piece = pcm[at : at + step]
+            await self.speaker_write(piece)
+            sent += len(piece)
+        await self.drain()
+        await asyncio.sleep(self.info.get("buffer_ms", 0) / 1000)
+
+
 class Lamp:
     def __init__(self, ws: ClientConnection, welcome: dict, hello: dict):
         self._ws = ws
         self.info: dict = hello.get("lamp") or welcome.get("lamp", {})
         self.grants: list[str] = hello.get("grants", [])
+        self.build = self.info.get("build") or hello.get("build")
+        self._handlers: dict[str, list] = defaultdict(list)
         self._next_id = 1
         self._waiting: dict[int, asyncio.Future] = {}
         self._reader = asyncio.create_task(self._read())
@@ -288,6 +423,8 @@ class Lamp:
                     continue
                 frame = json.loads(text)
                 debug.frame("<-", frame)
+                for handler in list(self._handlers.get(frame.get("ev"), ())):
+                    handler(frame)
                 future = None
                 if "re" in frame and "ok" in frame and frame["re"] is not None:
                     future = self._waiting.pop(frame["re"], None)
@@ -303,6 +440,60 @@ class Lamp:
             for future in waiting.values():
                 if not future.done():
                     future.set_exception(LampError("the connection to the lamp closed", code="closed"))
+
+    async def speaker_stream_request(self, on: bool = True, sample_rate: int | None = None) -> dict:
+        """The plain `speaker.stream` request, as `microphone_stream` is:
+        `on` True opens it (replacing any stream of this lamp, whose
+        connection is told `speaker.ended` `replaced`), False ends it.
+        `sample_rate` is 16000 (the lamp's default) or 24000. Answers
+        `sample_rate`, `format` (`s16le`), `frame_ms`, `buffer_ms`, `source`
+        and `turn`. Prefer `speaker_stream`, which also sends the sound."""
+        fields: dict[str, Any] = {"on": on}
+        if sample_rate is not None:
+            fields["sample_rate"] = sample_rate
+        return await self.request("speaker.stream", **fields)
+
+    @contextlib.asynccontextmanager
+    async def speaker_stream(self, sample_rate: int = 16_000):
+        """Play sound of your own through the lamp's speaker:
+
+            async with lamp.speaker_stream() as out:
+                await out.speaker_write(pcm)   # mono S16LE, 16 kHz
+                await out.play_wav("clip.wav")
+
+        Needs the `speaker` grant, which the owner ticks at pairing and is
+        never pre-ticked: it lets a program sound like a person, so the
+        pairing screen says so. The lamp plays it through its own speaker
+        path (the person's volume; never while private or muted; words the
+        lamp speaks and a stream don't mix), shows the ring's mark, and ends
+        the stream after 2 s with no frame, 10 minutes, or when the lamp or
+        the person speaks: `out.ended` says why. `sample_rate` is 16000
+        (the default) or 24000. Leaving the block ends the stream."""
+        if sample_rate not in SPEAKER_RATES:
+            raise LampError(f"sample_rate: 16000 or 24000, not {sample_rate!r}", code="bad_request")
+        # Heard from before the request, so an end that comes with or right
+        # after the answer is not missed; its turn is known at the answer.
+        out = SpeakerStream(self, {})
+        for event in SPEAKER_EVENTS:
+            self._handlers[event].append(out._event)
+        try:
+            info = await self.speaker_stream_request(True, sample_rate)
+            out.info, out.sample_rate, out.turn = info, info.get("sample_rate", sample_rate), info.get("turn", 0)
+            early, out._early = out._early, []
+            for event in early:
+                out._event(event)
+            yield out
+        finally:
+            for event in SPEAKER_EVENTS:
+                handlers = self._handlers.get(event, [])
+                if out._event in handlers:
+                    handlers.remove(out._event)
+                if not handlers:
+                    self._handlers.pop(event, None)
+            # An end the lamp told is already over; and a closed connection has nothing to end.
+            if out.ended is None and out.turn is not None:
+                with contextlib.suppress(LampError):
+                    await self.speaker_stream_request(False)
 
     async def push_skill(self, folder) -> dict:
         """Check the skill folder as `pai skill check` does, pack it, and send

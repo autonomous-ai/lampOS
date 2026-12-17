@@ -243,13 +243,15 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         sub.set_defaults(run=run)
         return sub
 
-    command("robots", _robots, "list nearby robots with their kind and address")
+    nearby = command("robots", _robots, "list nearby robots with their kind and address")
+    nearby.add_argument("--paired", action="store_true", help="the robots here that take a pairing (pai pair), with the start of each one's pin")
     use = command("use", _use, "remember a verified robot for future commands")
     choice = use.add_mutually_exclusive_group(required=True)
     choice.add_argument("robot", nargs="?", metavar="NAME")
     choice.add_argument("--clear", action="store_true", help="forget the saved robot")
     hello = command("hello", _hello, "connect to a named robot and nod if supported; try a sole simulator before listing nearby robots")
     _robot_argument(hello)
+    hello.add_argument("--paired", action="store_true", help="connect to the robot this computer is paired with (its id, or the only one) and show its grants; it moves nothing")
     find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
     find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then a single local simulator)")
     find.add_argument(
@@ -284,6 +286,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
     sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the kit's own)")
+    from .door.cli import add_sim_door
+
+    add_sim_door(sim)
     mcp = command("mcp", _mcp, "your robot as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
     _robot_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
@@ -337,7 +342,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
     say = command("say", _say, "have the robot say a sentence: pai say 'Time for a walk'")
-    say.add_argument("text", nargs="+", help="the words, said as written (voice/say)")
+    say.add_argument("text", nargs="*", help="the words, said as written (voice/say); with --wav, the paired robot's id if you have several")
+    say.add_argument("--wav", metavar="FILE", help="play a WAV (16-bit mono, 16000 or 24000 Hz; - for raw samples on stdin) through your paired robot's speaker")
+    say.add_argument("--rate", type=int, choices=(16_000, 24_000), default=None, help="stdin's sample rate with --wav - (16000)")
     say.add_argument(
         "--timeout", type=_seconds, default=35.0,
         help="seconds to wait (default 35, past the 30 s after which the voice gives up a line)",
@@ -512,6 +519,10 @@ def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
 
 
 def _robots(args: argparse.Namespace) -> int:
+    if args.paired:
+        from .door.cli import find_paired
+
+        return find_paired(args)
     found = []
     seen = set()
     for name, address in _lamps_here():
@@ -586,6 +597,10 @@ def _destination(args: argparse.Namespace) -> str:
 def _hello(args: argparse.Namespace) -> int:
     """Nod on an explicitly named robot or the only simulator when nothing is selected.
     Without an explicit name, never move a saved or discovered physical robot."""
+    if args.paired:
+        from .door.cli import hello_paired
+
+        return hello_paired(args)
     target = args.target or robots.environment()
     if not target and not robots.selected():
         target = robots.simulator()
@@ -1152,6 +1167,10 @@ def _sim(args: argparse.Namespace) -> int:
     a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
+    if args.door:
+        from .door.cli import sim_door
+
+        return sim_door(args)
     if (args.check or args.example) and (args.what != "play" or not args.value or args.value=="stop"):
         raise _Usage("use --example and --check with pai sim play NAME")
     if args.speed is not None and (args.what != "play" or not args.value or not 0.1 <= args.speed <= 100):
@@ -1692,6 +1711,14 @@ def _call(args: argparse.Namespace) -> int:
 
 
 def _say(args: argparse.Namespace) -> int:
+    if args.wav is not None:
+        from .door.cli import say_wav
+
+        return say_wav(args)
+    if args.rate is not None:
+        raise _Usage("--rate goes with --wav -")
+    if not args.text:
+        raise _Usage("the following arguments are required: text")
     with _connect(args) as lamp:
         answer = lamp.call("voice/say", {"text": " ".join(args.text)}, timeout=args.timeout)
     _print_answer(answer, args)

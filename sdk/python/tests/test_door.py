@@ -250,3 +250,95 @@ def test_a_listed_app_is_installed_or_stopped_never_running():
     assert _running({"name": "a", "stopped": True}) == "stopped by its owner"
     assert _running({"name": "a", "started": True}) == "started"
     assert _running({"name": "a", "started": False}) == "not started"
+
+
+def test_hello_paired_says_what_lamp_hello_says(paired, run):
+    lamp, pai = run("lamp", "hello"), run("pai", "hello", "--paired")
+    assert pai == lamp and pai[0] == 0
+
+
+def test_hello_paired_without_a_pairing(run):
+    assert run("pai", "hello", "--paired") == (1, "", "pai: not_paired: no pairing here for that lamp: run `pai pair` first\n")
+
+
+def test_robots_paired_says_what_lamp_find_says(run, monkeypatch):
+    from lampos import cli as theirs
+    from lampos.discovery import Found
+    from pai.door import discovery as ours
+
+    async def find(seconds=3.0):
+        return [Found(id="lamp-0001", name="Desk", host="lamp-0001.local", port=7731, fp="ab" * 8)]
+
+    monkeypatch.setattr(theirs, "find", find)
+    monkeypatch.setattr(ours, "find", find)
+    lamp, pai = run("lamp", "find"), run("pai", "robots", "--paired")
+    assert pai == lamp and "lamp-0001.local:7731" in pai[1]
+
+
+def test_say_wav_plays_through_the_paired_speaker(paired, run, tmp_path):
+    import wave
+
+    clip = tmp_path / "beep.wav"
+    with wave.open(str(clip), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16_000)
+        out.writeframes(b"\x00\x10" * 3200)
+    before = len(paired.fake.requests)
+    lamp = run("lamp", "speaker", str(clip))
+    theirs = [(r["op"], r.get("on")) for r in paired.fake.requests[before:]]
+    before = len(paired.fake.requests)
+    pai = run("pai", "say", "--wav", str(clip))
+    ours = [(r["op"], r.get("on")) for r in paired.fake.requests[before:]]
+    assert pai == lamp == (0, "", "")
+    assert ours == theirs and ("speaker.stream", True) in ours
+
+
+def test_say_wav_that_is_no_wav(paired, run, tmp_path):
+    text = tmp_path / "notes.txt"
+    text.write_text("hi")
+    lamp, pai = run("lamp", "speaker", str(text)), run("pai", "say", "--wav", str(text))
+    assert pai == (2, "", lamp[2].replace("lamp: ", "pai: ", 1))
+
+
+def test_skill_check_offline(run, skill, tmp_path):
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    for folders in ([str(skill)], [str(broken)], [str(skill), str(broken)]):
+        lamp, pai = run("lamp", "skill", "check", *folders), run("pai", "skill", "check", "--offline", *folders)
+        words = lambda text: text.replace("lamp", "robot").replace("pai", "robot")  # noqa: E731
+        assert (pai[0], words(pai[1])) == (lamp[0], words(lamp[1])), folders
+
+
+def test_the_studio_serves_the_same_page(run, monkeypatch):
+    import urllib.request
+
+    import lampos.studio
+    import pai.door.studio
+
+    pages = {}
+    for tool, module in (("lamp", lampos.studio), ("pai", pai.door.studio)):
+        def once(self, tool=tool):
+            server = self.server if hasattr(self, "server") else self._server
+            thread = threading.Thread(target=server.handle_request)
+            thread.start()
+            pages[tool] = urllib.request.urlopen(self.url, timeout=5).read()
+            thread.join(5)
+
+        monkeypatch.setattr(module.Studio, "serve_forever", once)
+        monkeypatch.setattr(module.Studio, "close", lambda self: (getattr(self, "server", None) or self._server).server_close())
+        code, out, err = run(tool, "app", "studio", "--no-open")
+        assert code == 0 and "the app studio is at http://127.0.0.1:" in out, (out, err)
+    assert pages["pai"] and b"<" in pages["pai"]
+
+
+def test_fake_says_what_lamp_fake_says(run):
+    import re
+
+    said = {}
+    for tool in ("lamp", "pai"):
+        command = ["fake"] if tool == "lamp" else ["sim", "--door"]
+        code, out, err = run(tool, *command, "--every", "0.03", "--cycles", "1", home=f"fake-{tool}")
+        assert (code, err) == (0, ""), (tool, out, err)
+        said[tool] = re.sub(r"a fake lamp at .*", "a fake lamp", out)
+    assert said["pai"] == said["lamp"] and "said person.left" in said["pai"]

@@ -36,7 +36,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 pai = ["py.typed", "catalog.json"]
-"pai.door" = ["control.schema.json"]
+"pai.door" = ["control.schema.json", "lamp.hardware.json", "lamp.model.json"]
 "pai.store" = ["skill-format.schema.json"]
 
 [tool.pytest.ini_options]
