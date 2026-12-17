@@ -151,6 +151,11 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
             errors.push(why);
         }
     }
+    // A check that refuses several things says one per line: one each.
+    errors = errors
+        .iter()
+        .flat_map(|message| message.lines().map(str::to_owned))
+        .collect();
     // An unknown activation can contain a locally chosen name. It is
     // never part of a report shared with the release team.
     for message in &mut errors {
@@ -398,6 +403,48 @@ mod tests {
             .unwrap_or_else(|| panic!("{failure}"));
         assert!(line.ends_with(") in /var/lib/lampos-tasks"), "{failure}");
         assert!(!failure.contains("leftover") && !failure.contains("private-target"));
+        assert_eq!(before, image(&root));
+    }
+
+    #[test]
+    fn one_check_names_every_refused_store_and_kind() {
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        let tasks = root.join("var/lib/lampos-tasks/store");
+        fs::create_dir_all(&tasks).unwrap();
+        std::os::unix::fs::symlink("/opt/lampOS/voice/private-target", tasks.join(".leftover"))
+            .unwrap();
+        std::os::unix::fs::symlink("/var/lib/private-other", tasks.join("private-two")).unwrap();
+        let memory = root.join("var/lib/lampos-memory");
+        fs::create_dir_all(&memory).unwrap();
+        std::os::unix::fs::symlink("elsewhere", memory.join("private-name")).unwrap();
+        let before = image(&root);
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        let refused = |store: &str| {
+            failure
+                .lines()
+                .filter(|l| l.contains("cannot seal private store (") && l.ends_with(store))
+                .count()
+        };
+        assert_eq!(refused(") in /var/lib/lampos-memory"), 1, "{failure}");
+        assert!(
+            failure.contains("(symlink, Other; 2 entries) in /var/lib/lampos-tasks"),
+            "{failure}"
+        );
+        for private in [
+            "leftover",
+            "private-target",
+            "private-two",
+            "private-other",
+            "private-name",
+            "elsewhere",
+        ] {
+            assert!(!failure.contains(private), "{failure}");
+        }
         assert_eq!(before, image(&root));
     }
 
