@@ -218,8 +218,9 @@ class Player:
             # than standing on the away spot.
             if not p["away"] and p["at"] == spots.get("away"):
                 p["at"] = spots.get("desk") or spots.get("chair") or next(v for k, v in spots.items() if k != "away")
-                # Framed as the room's moments frame a visitor at the counter.
-                self.shot = "visit"
+                # Framed as the room's moments frame a visitor: the first shot they take other than the hero shot.
+                shots = (step.get("shot") for m in self.file.get("moments", []) for step in m.get("steps", []))
+                self.shot = next((shot for shot in shots if shot and shot != "hero"), "two")
         self.room.absent = self.seconds - 21
         self.room.readings(True)
         self.stage()

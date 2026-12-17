@@ -427,8 +427,10 @@ def test_someone_arrives_where_the_robot_can_see_them(room, scene, who, spot):
     people = {person["id"]: person for person in b.kept["sim/stage"]["people"]}
     assert list(people) == [who]
     assert people[who]["at"] == p.place["spots"][spot]
-    # A visitor at the counter gets the visit shot; the home office's own person keeps the hero shot.
-    assert (b.kept["sim/stage"]["shot"], b.kept["sim/stage"]["moment"]) == ("visit" if spot == "desk" else "hero", None)
+    # A visitor from away is framed as the room's moments frame one; the home office's own person keeps the hero shot.
+    shots = [step["shot"] for m in p.file["moments"] for step in m["steps"] if step.get("shot", "hero") != "hero"]
+    framed = shots[0] if spot == "desk" else "hero"
+    assert (b.kept["sim/stage"]["shot"], b.kept["sim/stage"]["moment"]) == (framed, None)
     p.set_people(False)
     assert b.kept["sim/stage"]["people"] == []
     assert b.kept["sim/stage"]["shot"] == "hero"
