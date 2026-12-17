@@ -2463,8 +2463,8 @@ fn make_with_by(
                     "pai-voice: a skill made here was changed while it was made: not put on, made again with the change (#7912)"
                 );
                 CHANGED_HERE.set(true);
-                // The judge of a made skill with no word of the ask
-                // (#7621) reads the change's line too.
+                // The judge of a voice make (#7621) reads the change's
+                // line too.
                 OWN_LINE.with(|own| {
                     if let Some(Some(line)) = own.borrow_mut().as_mut() {
                         line.clone_from(&again.heard);
@@ -5080,7 +5080,7 @@ fn made_and_journaled_by(
     // within one runs at night without quiet hours (Thirteen's HOLD on
     // #6103); and a write's words and recipients (#6066), with what is
     // linked now for their own address.
-    // The judge of a made skill with no word of the ask (#7621): the
+    // The judge of a voice make (#7621): the
     // person's own line ([`OwnLine`], or the line given for a make called
     // here directly), asked of the make's own chat in one short call.
     let own_line = OWN_LINE
@@ -6479,8 +6479,9 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
     }
 }
 
-/// The longest the judge of a made skill with no word of the ask is waited
-/// for (#7621): only on that path, the overlap's fast pass never waits.
+/// The longest the judge of a voice make is waited for (#7621): every
+/// voice make in English waits on it since #10680 removed the word-overlap
+/// pass that spared most makes the call.
 pub const JUDGE_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// The most bytes of the judge's answer read, about 300 tokens.
@@ -6488,7 +6489,9 @@ const JUDGE_MOST_BYTES: usize = 1_200;
 
 /// The judge's system prompt.
 const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked \
-                            for. Answer yes or no, one word.";
+                            for. The made skill is its name and its skill.toml: judge what it \
+                            does and when it runs, however its words differ from the ask (a \
+                            colour as a code, a time as a trigger). Answer yes or no, one word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8216,8 +8219,8 @@ light = { dim = 1 }
 
     /// #7621: what the judge adds to a make, printed: an answer at once
     /// costs one short call; one that never comes is cut at
-    /// [`JUDGE_WITHIN`] and read as a timeout. (The overlap's fast pass,
-    /// which never calls it, is timed in `made_skill`'s tests.)
+    /// [`JUDGE_WITHIN`] and read as a timeout. Every English voice make
+    /// waits on it since #10680.
     #[test]
     fn the_judges_added_latency_is_bounded() {
         let question = made_skill::judge_ask("look up the example page's title", "moon-time");
