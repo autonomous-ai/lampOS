@@ -8431,6 +8431,8 @@ light = { dim = 1 }
     /// helper again.
     #[test]
     fn a_cut_ask_carried_into_the_next_line_makes_one_skill() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         let (root, keeping) = keeping("one-ask");
         // The fixture's evening-dim shares no word with the blink ask, so
         // the make's judge is asked too (#7621, always on): its yes keeps it.
@@ -9085,6 +9087,8 @@ light = { dim = 1 }
     /// said: the model's words of it.
     #[test]
     fn a_change_only_request_keeps_the_first_ask_the_latest_word_winning() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         const FIRST: &str =
             "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
         for (name, line, made_in) in [
@@ -9173,6 +9177,8 @@ light = { dim = 1 }
     /// wording, and says the person's latest word, their line, wins.
     #[test]
     fn a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         const FIRST: &str =
             "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
         const NOW_ASKED: &str =

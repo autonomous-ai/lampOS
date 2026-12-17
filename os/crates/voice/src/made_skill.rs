@@ -505,7 +505,9 @@ impl MadeWith {
 fn unrelated_held() -> bool {
     let english = ENGLISH_HERE
         .with(std::cell::Cell::get)
-        .unwrap_or_else(|| crate::language::at_start().is_none());
+        // Tests judge only when they say so ([`set_english_here`]): a stub
+        // chat has no answer to spare for the judge's call.
+        .unwrap_or_else(|| !cfg!(test) && crate::language::at_start().is_none());
     if !english {
         eprintln!(
             "pai-voice: a made skill's words were not held to the heard line: the lamp's \
