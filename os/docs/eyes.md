@@ -3255,9 +3255,10 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
   4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
   or in the gestures kit's played stills)
-  and 13,967 hands of half the desk video below (nobody gesturing: 5,647
-  from AMI's ES2004a, 2,133 from HMDB51's clips, 6,187 from this lamp's own
-  recordings of people at its desk), all through the lamp's palm and
+  and 11,834 hands of half the desk video below (nobody gesturing: 5,647
+  from AMI's ES2004a, 6,187 from this lamp's own recordings of people at its
+  desk; none from HMDB51, whose licence is unclear and which only measures
+  it), all through the lamp's palm and
   landmark path; `export_rust.py` wrote its weights into
   `hands/pose_net/weights.rs`. Its weights are adapted from HaGRID and
   licensed CC BY-SA 4.0 (`models/hand-pose/SOURCE.md` and `LICENSE.md`: the
@@ -3335,7 +3336,7 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   recordings of people at its desk (seated, working, head down, in dim
   light, covering their face, arriving, an empty seat). The thumbs-up and
   the index up (the pose net, with `classifier.py score --lamp`, which
-  judges as this section says): said on 148 of 167 thumbs-ups (88.6%) and
+  judges as this section says): said on 146 of 167 thumbs-ups (87.4%) and
   141 of 157 index fingers up (89.8%) of HaGRID's test stills with a near
   face, the raised hand unchanged (306 of 330). On the half of the desk
   video the net never learnt from (2.3 hours: AMI's IS1009a 55 minutes,

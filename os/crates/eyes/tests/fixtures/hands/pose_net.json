@@ -1,6 +1,6 @@
 {
  "licence": "HaGRID test-split hands' landmarks and the pose net's chances: adapted from HaGRID (its licensor's reworking of CC BY-SA 4.0), offered under CC BY-SA 4.0 with HaGRID's attribution: models/hand-pose/LICENSE.md, SOURCE.md, HAGRID-LICENSE.txt",
- "made_by": "lamp-vision-evals/tools/gestures/export_rust.py on clf-v3.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
+ "made_by": "models/training/hand-pose/export_rust.py on clf-v3-nohmdb.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
  "cases": [
   {
    "id": "477750bf-f8b5-472c-b003-15ebaa727ec1",
@@ -113,9 +113,9 @@
     ]
    ],
    "chances": [
-    0.998751,
+    0.999848,
     0.0,
-    0.001249,
+    0.000152,
     0.0
    ]
   },
@@ -230,9 +230,9 @@
     ]
    ],
    "chances": [
-    0.999998,
+    1.0,
     0.0,
-    2e-06,
+    0.0,
     0.0
    ]
   },
@@ -464,8 +464,8 @@
     ]
    ],
    "chances": [
-    0.000115,
-    0.999885,
+    4.1e-05,
+    0.999959,
     0.0,
     0.0
    ]
@@ -698,8 +698,8 @@
     ]
    ],
    "chances": [
-    0.000921,
-    0.999079,
+    0.000378,
+    0.999622,
     0.0,
     0.0
    ]
@@ -815,9 +815,9 @@
     ]
    ],
    "chances": [
-    6.4e-05,
-    1.6e-05,
-    0.999921,
+    1.9e-05,
+    0.0,
+    0.999981,
     0.0
    ]
   },
@@ -1049,9 +1049,9 @@
     ]
    ],
    "chances": [
-    1e-06,
-    1e-06,
-    0.999999,
+    0.0,
+    0.0,
+    1.0,
     0.0
    ]
   },
@@ -1166,10 +1166,10 @@
     ]
    ],
    "chances": [
-    0.014396,
+    0.005219,
     0.0,
     0.0,
-    0.985604
+    0.994781
    ]
   },
   {
@@ -1283,10 +1283,10 @@
     ]
    ],
    "chances": [
-    0.001577,
+    0.000385,
     0.0,
     0.0,
-    0.998423
+    0.999615
    ]
   },
   {
@@ -1400,10 +1400,10 @@
     ]
    ],
    "chances": [
-    0.000514,
+    7e-06,
     0.0,
     0.0,
-    0.999486
+    0.999993
    ]
   }
  ]

@@ -9,7 +9,7 @@ published model. Its weights are generated Rust constants in `os/crates/eyes/src
 |---|---|
 | Shape | 63 numbers in (the 21 points from the wrist, x, y and depth, in palm lengths, the picture's up kept); two hidden layers of 64 and 32 (ReLU); 4 chances out (other, thumbs-up, index up, open palm). 6,208 multiply-adds |
 | Made by | `classifier.py train` in `lamp-vision-evals/tools/gestures`: scikit-learn's `MLPClassifier` (seed 15, each class repeated to the largest's count), then `export_rust.py` |
-| The weights it writes | `weights.rs`, SHA-256 `2303b5aee8576cb92ae4deee237fa2fb1676c4da3693c018acf4d39d6c71a41a` (with its licence header). They come from `clf-v3.npz` (51,915 bytes, SHA-256 `21639d0775a3bda1715d17040792cad49cc042aa983d2bb4a0d136b6a7b47a7e`) |
+| The weights it writes | `weights.rs`, SHA-256 `39d50caf8e3f5bee7912be6a0e08aa27b4ec8d820037a89730d8d922ca2f6b71` (with its licence header). They come from `clf-v3-nohmdb.npz` (51,915 bytes, SHA-256 `d9e21a565edee287996724e8ee3d11ca52c2bf4d1015f9d8aab854a268e72887`) |
 | Its bar | a thumbs-up or an index up at a chance of 0.95 or more (`LEAST_SURE`) |
 
 ## What it learnt from
@@ -22,12 +22,14 @@ is in the net or in this repository.
 |---|---|---|---|
 | HaGRID, its 30k sample at 384p (`cj-mills/hagrid-sample-30k-384p` on Hugging Face, the 18 gestures of HaGRID v1). 600 stills a class were drawn; dropped from them: every still of a person with any still in the offline test or dev rows or in the gestures kit's played stills, and any still also in those rows (`hagrid-train-ids-drop-v3.txt`, 5,980). Each hand is labelled by the box it falls in (`like` thumbs-up, `one` index up, `palm`, `stop` and `four` open palm, the rest other) | HaGRID's own: its licensor's reworking of CC BY-SA 4.0, commercial use allowed (`HAGRID-LICENSE.txt`) | all four classes | 4,687, from 4,820 stills: 197 thumbs-up, 201 index up, 660 open palm, 3,629 other |
 | AMI Meeting Corpus close-ups, ES2004a (people at a meeting table, nobody gesturing at a lamp) | CC BY 4.0 | other | 5,647 |
-| HMDB51 clips of people who talk, eat, drink, chew, smile, laugh or smoke (the even-numbered half) | CC BY 4.0 from its lab; the clips are cut from movies and YouTube | other | 2,133 |
+| HMDB51 clips of people who talk, eat, drink, chew, smile, laugh or smoke | unclear: its clips are cut from movies and YouTube, so the team uses it to evaluate only | not trained on (since 17 Dec; the net of 16 Dec learnt from 2,133 of its hands) | 0 |
 | Half of this lamp's own recordings of people at its desk | ours (people at the lamp's desk, recorded for its development) | other | 6,187 |
 
 The other half of the desk video and HaGRID's test stills are held out. The net's numbers in `os/docs/eyes.md` are
-measured on them: thumbs-up 148 of 167 (88.6%) and index up 141 of 157 (89.8%) of HaGRID's test stills with a near
-face, and none of either in 2.3 hours of the desk video's held-out half.
+measured on them: thumbs-up 146 of 167 (87.4%) and index up 141 of 157 (89.8%) of HaGRID's test stills with a near
+face, and none of either in 2.3 hours of the desk video's held-out half (AMI's IS1009a 55 minutes, half of HMDB51's
+clips 29, half of the lamp's recordings 53: HMDB51 only measured on). The same net trained with HMDB51's 2,133 hands
+(`clf-v3.npz`, 16 Dec) gave 148 (88.6%) and 141 (89.8%) on the same sets, at the same bar and chin zone.
 
 ## Licence of the weights
 
@@ -44,6 +46,21 @@ holds the notice and the attribution.
   - What was changed: the pictures were neither kept nor changed. The lamp's hand path read each hand's 21 landmarks
     from them, and a net was trained on those numbers.
 - **AMI Meeting Corpus** (CC BY 4.0), https://groups.inf.ed.ac.uk/ami/corpus/.
-- **HMDB51:** H. Kuehne, H. Jhuang, E. Garrote, T. Poggio and T. Serre, CC BY 4.0,
-  https://serre-lab.clps.brown.edu/resource/hmdb-a-large-human-motion-database/.
-- AMI and HMDB51 were both used the same way: landmarks read from frames, as the "other" class.
+- AMI was used as the "other" class: landmarks read from frames.
+- **HMDB51** (H. Kuehne, H. Jhuang, E. Garrote, T. Poggio and T. Serre,
+  https://serre-lab.clps.brown.edu/resource/hmdb-a-large-human-motion-database/) is not in the weights: only its
+  held-out half's landmarks were used, to measure false gestures.
+
+## The commands that made it
+
+From `lamp-vision-evals/tools/gestures`, Python 3.9 with scikit-learn 1.6.1, the inputs in
+`lamp-vision-evals/data/gestures-baseline-20261215` (`landmarks/`: numbers only):
+
+    python3 -I classifier.py train --hagrid landmarks/hagrid-train-crop.jsonl \
+        --drop-ids landmarks/hagrid-train-ids-drop-v3.txt \
+        --desk landmarks/features-ami.jsonl landmarks/features-lamp.jsonl --out clf-v3-nohmdb.npz
+    python3 -I export_rust.py --model clf-v3-nohmdb.npz --hagrid-test static-features-crop.jsonl \
+        --crates ../../../os/crates --bar 0.95
+
+The same command with `landmarks/features-hmdb.jsonl` added to `--desk` gives the net of 16 Dec (`clf-v3.npz`) bit
+for bit, checked on 17 Dec. `classifier.py score --lamp` gives the numbers above.

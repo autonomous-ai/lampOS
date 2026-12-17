@@ -16,8 +16,8 @@ the hand landmarks were read from HaGRID's pictures by the lamp's hand path,
 and a net was trained on those numbers; no picture is included.
 
 They also learnt from hand landmarks read from the AMI Meeting Corpus
-(CC BY 4.0) and HMDB51 by H. Kuehne, H. Jhuang, E. Garrote, T. Poggio and
-T. Serre (CC BY 4.0).
+(CC BY 4.0). They did not learn from HMDB51, whose licence is unclear: it is
+used only to measure them.
 
 The licensor gives no warranty: see section 5 of `HAGRID-LICENSE.txt` and of
 the CC BY-SA 4.0 legal code. `SOURCE.md` says how the weights were made.
