@@ -88,6 +88,8 @@ export const topics = Object.freeze({
   chat_in: new Topic("chat/in"),
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   chat_out: new Topic("chat/out"),
+  /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
+  consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   controls_gesture: new Topic("controls/gesture"),
   /** A pet on the head (#3997) */

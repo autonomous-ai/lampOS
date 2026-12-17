@@ -1,9 +1,10 @@
 //! The owner's opt-in to seen activity as `pai-seen` holds it
 //! (`seen/opt_in`, #6543, `docs/seen.md`, "The opt-in on the bus"): whether
 //! it stands now. The yes itself stays where it is kept
-//! (`seen-activity.json` in [`crate::consent::FOLDER`], read by `pai-seen`
-//! alone); the topic says only whether `pai-seen` takes it, with no name,
-//! time or word.
+//! (`seen-activity.json` in [`crate::consent::FOLDER`], the voice's and root's
+//! helper's own store), and `pai-seen` takes it on `consent/state`
+//! ([`crate::ConsentState`]); this topic says only whether `pai-seen` takes
+//! it, with no name, time or word.
 //!
 //! The eyes count visits (`humans/familiar`, #1670, `docs/eyes.md`) only
 //! while it says yes. Until it moved onto the bus (#10152, "everything over

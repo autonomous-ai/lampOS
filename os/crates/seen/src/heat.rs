@@ -12,7 +12,7 @@
 //!   30 s at ok and warm, one a minute at hot (never paused).
 //! - **Unchanged at every level:** the frames' spacing within a burst
 //!   ([`crate::activity::SPACING_US`]), a burst under way (it finishes),
-//!   the opt-in read every 2 s and every gate closing (a stop, a forget,
+//!   the opt-in asked at every step and every gate closing (a stop, a forget,
 //!   the privacy, sleep), so no yes or stop is ever missed.
 use pai_bus::{Bus, Message};
 use pai_msgs::{BoardHeat, HeatLevel};

@@ -8172,12 +8172,14 @@ the desk-noticing yes toggle covers these 4 too", như phán quyết của first
 builder ngày 18/11): `seen-drink`, `seen-eat`, `seen-tired` và
 `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), mỗi kỹ năng được nạp là lõi
 và không phải kỹ năng được đẩy, nghe chủ đề này như thể tên của nó có trong
-`seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó
-(`/var/lib/pai/consent/seen-activity.json`,
-`pai_skills::DESK_NOTICING_YES`, đọc theo quy tắc của
-`pai_msgs::consent::allowed` với mặc định của `PAI_NOTICING_BY_DEFAULT`,
-như pai-seen đọc), đọc lại mỗi 2 s cùng tệp off
-(`Engine::set_desk_noticing`). pai-seen chỉ phát chủ đề này khi câu bật có
+`seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó, nhận từ
+`consent/state` như pai-seen nhận (`seen_activity` của
+`pai_msgs::ConsentState`, chỉ từ `pai-voice.service` chạy dưới root,
+subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lời không
+đều là tắt), được hỏi lại ở mỗi vòng của vòng lặp chính
+(`Engine::set_desk_noticing`). Ở đây không bao giờ đọc thư mục đồng ý;
+danh sách kỹ năng của pai-cloud đọc tệp cho ứng dụng
+(`pai_skills::DESK_NOTICING_YES`) theo cùng quy tắc. pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
 ([seen.md](../seen.md)), nên không gì tới chúng trước khi người dùng nghe
 câu ấy. Rút lời đồng ý, hay một lần quên (xóa tệp), lấy lại ngay, như rút

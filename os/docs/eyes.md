@@ -3859,15 +3859,17 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   `NEVER_READ`). With no face near, nothing is said, and a reader treats
   no fresh value as not known.
 - **Only with the lamp's yes, for everyone it sees** (the reviewer-lead's
-  P2 on #2872), kept
-  as the ears keep the yes to room sounds: `seems::due` reads
-  `/var/lib/pai/consent/face-expressions.json` when a read is due, and
-  only a JSON object whose `face_expressions` is exactly `"yes"` counts
-  (`seems::face_expressions_yes`). Missing, unreadable, over 4096 bytes or
-  anything else is no: no face is read, by either reader, nothing goes on
-  `humans/seems`, and the ask comes again 2 s later. Detection and
-  tracking continue. Who writes the file:
-  privacy-switch.md, "Face reads stay off without a yes".
+  P2 on #2872), taken as the ears take the yes to room sounds: on
+  `consent/state` (`pai_msgs::ConsentState`'s `face_expressions`), from
+  `pai-voice.service` run as root alone, held by a thread of its own
+  (`pai_msgs::ConsentFollow`, subscriber `eyes_consent`, started only with
+  a seems reader). `seems::due` asks it when a read is due, one atomic read:
+  none heard, one run out (each message is good for 3 s) or a no, and no
+  face is read, by either reader, nothing goes on `humans/seems`, a
+  Blendshape V2 read done after the no is dropped, and the ask comes again
+  2 s later. The consent folder is never read. Detection and tracking
+  continue. Who writes the yes, and how it reaches the topic:
+  privacy-switch.md, "The yeses come on `consent/state`".
 - **The journal** says only how many reads there were in the last minute,
   how long one took on average and the longest, for the cost on a lamp.
   A read runs in the look loop, so it delays the look it comes with (one in
@@ -3979,8 +3981,9 @@ and is a short absolute path, given once (`main.rs`); `--seems` beside
 it runs both. A read says its reader, a message without `from` reads as
 FER+'s, and a read is a kind, a confidence and its reader only
 (`msgs/seems.rs`, `bus_out.rs`). No yes, no read; a yes, a read; before
-its time the file isn't asked; the yes file is read as the ears' room sounds
-yes is (`a_face_is_read_only_with_the_persons_kept_yes`, `seems.rs`). A
+its time the yes isn't asked; the yes is taken on `consent/state`, as the
+ears' room sounds yes is (`a_face_is_read_only_with_the_yes_on_the_topic`,
+`seems.rs`). A
 reader that takes 300 ms doesn't slow the offers, which stay under 50 ms,
 and of the crops offered while it reads only the newest is read
 (`a_busy_worker_never_holds_up_the_offer_and_reads_only_the_newest`,

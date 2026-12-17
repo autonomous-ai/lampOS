@@ -8,7 +8,9 @@ publish.workspace = true
 # What the lamp's first topics carry: one type for each, in one place, so
 # that a publisher and its subscribers cannot each have their own idea of a
 # message. A library and nothing else: no process, no socket, no clock. It
-# knows the bus only to say how each topic is declared (docs/msgs.md).
+# knows the bus only to say how each topic is declared (docs/msgs.md), with
+# one exception: `ConsentFollow` holds `consent/state` on a thread of its own
+# for every reader of a consent, as `consent::allowed` was their one rule.
 [dependencies]
 pai-env = { path = "../pai-env" }
 serde.workspace = true
@@ -24,3 +26,8 @@ rustix = { version = "=1.1.5", features = ["fs"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The kernel's naming of each sender stood in for, to test the consent
+# topic's writer check off a lamp (`consent_state.rs`).
+pai-bus = { path = "../bus", features = ["test-seam"] }

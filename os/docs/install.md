@@ -555,8 +555,10 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   eyes require) in place of lamp-4ace's lock folders under the board user's
   home; `/var/lib/pai/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/pai/consent`
-  (root:pai, 0750), where the voice keeps the room sounds yes for
-  pai-ears (#1722 item 1). The local agent's socket folder `/run/pai-agent`
+  (root:pai, 0750), where the voice and root's helper keep the yeses
+  (#1722 item 1, #5500), said to their readers on `consent/state`
+  ([onboarding.md](onboarding.md), "The yeses on the bus"); pai-cloud reads
+  it for the app. The local agent's socket folder `/run/pai-agent`
   (0755, `pai`'s) is made here too; the install step creates the group
   `lamp-agents` and the user `lampagent` in it when the lamp has none (a
   round carries the tmpfiles line but never makes a user or a group, so a

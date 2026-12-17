@@ -178,6 +178,8 @@ mod arbitration;
 pub use arbitration::*;
 mod privacy;
 pub use privacy::*;
+mod consent_state;
+pub use consent_state::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -747,18 +749,17 @@ impl Faces {
 
     /// A message on `topic` as skills may see it (#7442, the Reviewer-lead's
     /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`
-    /// are taken out unless the face-expressions yes is allowed at
-    /// `yes_file` ([`consent::allowed`]: a kept no or a file that can't be
-    /// read is no yes; a missing file is `by_default`, which callers take
-    /// from [`consent::noticing_by_default`], #7767). Where a face
+    /// are taken out unless `allowed`, the face-expressions yes as
+    /// `consent/state` holds it now ([`ConsentFollow::allowed`]: no message,
+    /// one run out, a kept no or a file the voice can't read is no yes), says
+    /// so; it is asked only for a payload that carries either. Where a face
     /// looks is for the lamp's own parts (the voice's said-to-me rule); a
     /// skill can send what it reads off the lamp. Any other topic, a payload
     /// with neither field, or not JSON, is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
-        yes_file: &std::path::Path,
-        by_default: bool,
+        allowed: impl FnOnce() -> bool,
     ) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
         if topic != Self::TOPIC {
@@ -777,7 +778,7 @@ impl Faces {
         {
             had |= face.remove("pitch").is_some() | face.remove("looking").is_some();
         }
-        if !had || consent::allowed(yes_file, consent::FACE_EXPRESSIONS, by_default) {
+        if !had || allowed() {
             return Cow::Borrowed(payload);
         }
         Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
@@ -3153,6 +3154,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(goals_topics())
         .chain(addon_topics())
         .chain(privacy_topics())
+        .chain(consent_topics())
         .chain(sound_class_topics())
         .chain(body_sound_topics())
         .chain(lamp_did_topics())
@@ -3500,147 +3502,99 @@ mod tests {
     }
 
     /// #7442: skills see no `pitch` or `looking` without the face-expressions
-    /// yes (missing, a "no" or unreadable all count as none); with it, the
-    /// payload passes whole. Other topics and payloads without them pass too.
+    /// yes (`consent/state` with none, run out, or a no all count as none);
+    /// with it, the payload passes whole. Other topics and payloads without
+    /// them pass too, and the yes is not asked for them.
     #[test]
     fn skills_see_where_a_face_looks_only_with_the_expressions_yes() {
-        let folder = std::env::temp_dir().join(format!("msgs-gaze-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
         let gaze = br#"{"faces":[{"id":"f1","xmin":0.2,"ymin":0.2,"xmax":0.4,"ymax":0.5,"confidence":0.9,"facing":true,"pitch":0.6,"looking":false}]}"#;
-        let seen = |payload: &[u8]| {
-            serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, payload, &yes, false))
+        let seen = |payload: &[u8], allowed: bool| {
+            serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, payload, || allowed))
                 .unwrap()
                 .faces
                 .remove(0)
         };
-        for kept in [None, Some(r#"{"face_expressions":"no"}"#), Some("not json")] {
-            match kept {
-                Some(text) => std::fs::write(&yes, text).unwrap(),
-                None => drop(std::fs::remove_file(&yes)),
-            }
-            let face = seen(gaze);
-            assert_eq!((face.pitch, face.looking), (None, None), "{kept:?}");
-            assert_eq!(face.facing, Some(true), "{kept:?}");
-        }
-        std::fs::write(
-            &yes,
-            consent::bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE),
-        )
-        .unwrap();
+        let face = seen(gaze, false);
+        assert_eq!((face.pitch, face.looking), (None, None));
+        assert_eq!(face.facing, Some(true));
         assert!(matches!(
-            Faces::for_skills(Faces::TOPIC, gaze, &yes, false),
+            Faces::for_skills(Faces::TOPIC, gaze, || true),
             std::borrow::Cow::Borrowed(_)
         ));
-        let face = seen(gaze);
+        let face = seen(gaze, true);
         assert_eq!((face.pitch, face.looking), (Some(0.6), Some(false)));
-        std::fs::remove_file(&yes).unwrap();
         let plain = br#"{"faces":[{"id":"f1","pitch":0.6}]}"#;
         assert_eq!(
-            &*Faces::for_skills("room/activity", plain, &yes, false),
+            &*Faces::for_skills("room/activity", plain, || panic!("asked")),
             plain
         );
         assert_eq!(
-            &*Faces::for_skills(Faces::TOPIC, b"[1]", &yes, false),
+            &*Faces::for_skills(Faces::TOPIC, b"[1]", || panic!("asked")),
             b"[1]"
         );
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing face-expressions
-    /// file lets skills see where a face looks; a kept no or a file that
-    /// can't be read still takes both out. Off, a missing file takes them
-    /// out, as before.
-    #[test]
-    fn skills_see_where_a_face_looks_by_default_only_with_the_switch() {
-        let folder = std::env::temp_dir().join(format!("msgs-gaze-default-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
-        let gaze = br#"{"faces":[{"id":"f1","pitch":0.6,"looking":false}]}"#;
-        let passes = |by_default| {
-            matches!(
-                Faces::for_skills(Faces::TOPIC, gaze, &yes, by_default),
-                std::borrow::Cow::Borrowed(_)
-            )
-        };
-        assert!(!passes(false), "missing, off");
-        assert!(!passes(true), "missing, on, before the old nos are done");
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"{}").unwrap();
-        assert!(!passes(false), "missing, off");
-        assert!(passes(true), "missing, on");
-        let no = consent::no_bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE);
-        for text in [no.as_slice(), b"not json"] {
-            std::fs::write(&yes, text).unwrap();
-            assert!(!passes(true), "{}", String::from_utf8_lossy(text));
-            assert!(!passes(false), "{}", String::from_utf8_lossy(text));
-        }
-        std::fs::remove_dir_all(&folder).unwrap();
+        let none = br#"{"faces":[{"id":"f1","facing":true}]}"#;
+        assert_eq!(
+            &*Faces::for_skills(Faces::TOPIC, none, || panic!("asked")),
+            none
+        );
+        // The yes as a reader of `consent/state` holds it: none heard is no.
+        let follow = ConsentFollow::default();
+        let face = serde_json::from_slice::<Faces>(&Faces::for_skills(Faces::TOPIC, gaze, || {
+            follow.allowed(consent::FACE_EXPRESSIONS)
+        }))
+        .unwrap()
+        .faces
+        .remove(0);
+        assert_eq!((face.pitch, face.looking), (None, None));
     }
 
     /// A skill sees what Mood felt only with the face-expressions yes, as it
     /// sees where a face looks (#1671): a skill can send what it reads off
     /// the lamp, and a smile or someone low starts the feeling. Without the
-    /// yes `felt` is taken out and the rest of the state kept; with it, or a
-    /// state with no feeling, or another topic, the message is as it came.
+    /// yes (`consent/state` with none, run out, or a no) `felt` is taken out
+    /// and the rest of the state kept; with it, or a state with no feeling,
+    /// or another topic, the message is as it came, and the yes is asked only
+    /// for a state that carries a feeling.
     #[test]
     fn skills_see_what_mood_felt_only_with_the_expressions_yes() {
-        let folder = std::env::temp_dir().join(format!("msgs-felt-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
-        let seen = |by_default| {
-            serde_json::from_slice::<Value>(&MoodState::for_skills(
-                MoodState::TOPIC,
-                felt,
-                &yes,
-                by_default,
-            ))
+        let seen = |allowed: bool| {
+            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
+                allowed
+            }))
             .unwrap()
         };
+        assert_eq!(seen(false), json!({"energy": 0.4, "warmth": 0.6}), "no yes");
         assert_eq!(
-            seen(false),
-            json!({"energy": 0.4, "warmth": 0.6}),
-            "missing"
-        );
-        assert_eq!(
-            seen(true),
-            json!({"energy": 0.4, "warmth": 0.6}),
-            "missing, before the old nos"
-        );
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"{}").unwrap();
-        assert!(seen(true).get("felt").is_some(), "missing, on by default");
-        let no = consent::no_bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE);
-        for text in [no.as_slice(), b"not json"] {
-            std::fs::write(&yes, text).unwrap();
-            assert!(
-                seen(true).get("felt").is_none(),
-                "{}",
-                String::from_utf8_lossy(text)
-            );
-        }
-        std::fs::write(&yes, br#"{"face_expressions":"yes"}"#).unwrap();
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, felt, &yes, false),
+            &*MoodState::for_skills(MoodState::TOPIC, felt, || true),
             felt,
             "a yes: as it came"
         );
-        std::fs::remove_file(&yes).unwrap();
+        assert!(matches!(
+            MoodState::for_skills(MoodState::TOPIC, felt, || true),
+            std::borrow::Cow::Borrowed(_)
+        ));
         let plain = br#"{"energy":0.4,"warmth":0.6}"#;
         assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, plain, &yes, false),
+            &*MoodState::for_skills(MoodState::TOPIC, plain, || panic!("asked")),
             plain
         );
         assert_eq!(
-            &*MoodState::for_skills("room/activity", felt, &yes, false),
+            &*MoodState::for_skills("room/activity", felt, || panic!("asked")),
             felt
         );
         assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", &yes, false),
+            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", || panic!("asked")),
             b"[1]"
         );
-        std::fs::remove_dir_all(&folder).unwrap();
+        // The yes as a reader of `consent/state` holds it: none heard is no.
+        let follow = ConsentFollow::default();
+        let state =
+            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
+                follow.allowed(consent::FACE_EXPRESSIONS)
+            }))
+            .unwrap();
+        assert!(state.get("felt").is_none(), "none heard");
     }
 
     #[test]

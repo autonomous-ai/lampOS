@@ -9,7 +9,7 @@
 //! `unsure`, with a confidence ([`judge`]). No picture, print or name is
 //! kept or said: only the kind and the confidence.
 use crate::who::SIDE as ALIGNED;
-use pai_msgs::{HumanSeems, SeemsKind, SeemsReader, consent};
+use pai_msgs::{HumanSeems, SeemsKind, SeemsReader};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path, sync::Arc, time::Duration};
 use tract_onnx::prelude::*;
@@ -36,51 +36,50 @@ pub const EXPRESSIONS: [&str; 8] = [
 /// A face is read at most this often.
 pub const READ_EVERY: Duration = Duration::from_secs(2);
 
-/// Where the lamp's yes to having faces' expressions read, covering everyone
-/// it sees, is kept,
-/// beside the room sounds' yes pai-ears reads
-/// (`pai_ears::classes::ROOM_SOUNDS_FILE`, the same folder and modes):
-/// `{"face_expressions":"yes", ...}`, present only while the yes stands
-/// (privacy-switch.md, "Face reads stay off without a yes").
-pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/pai/consent/face-expressions.json";
-
-/// Whether faces may be read by `path` (#7767), by `pai_msgs::consent`'s
-/// one rule ([`consent::allowed`]) with `PAI_NOTICING_BY_DEFAULT`'s default
-/// ([`consent::noticing_by_default`]): `face_expressions` exactly `"yes"`
-/// is a yes; exactly `"no"`, unreadable, over 4096 bytes, not JSON or
-/// anything else is no; a missing file is no with the switch off, as with
-/// the ears' `room_sounds_yes`, and a yes with it on.
-pub fn face_expressions_yes(path: &Path) -> bool {
-    face_expressions_allowed(path, consent::noticing_by_default())
-}
-
-/// [`face_expressions_yes`] with the default given: a missing file is
-/// `by_default`.
-pub fn face_expressions_allowed(path: &Path, by_default: bool) -> bool {
-    consent::allowed(path, consent::FACE_EXPRESSIONS, by_default)
-}
+/// The eyes' subscriber's name on `consent/state` (`pai_msgs::ConsentState`):
+/// the lamp's yes to having faces' expressions read, covering everyone it
+/// sees (privacy-switch.md, "Face reads stay off without a yes"), taken from
+/// the voice's service alone (`pai_msgs::ConsentFollow`), never from the
+/// consent folder.
+pub const CONSENT_SUBSCRIBER: &str = "eyes_consent";
 
 /// Whether a reader reads the near face now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Due {
     /// Less than [`READ_EVERY`] since its last read, or its last ask.
     NotYet,
-    /// Due, but no yes is kept at the consent file: no read, asked again
-    /// after [`READ_EVERY`].
+    /// Due, but no yes holds on `consent/state` (none heard, the last run
+    /// out, or a no): no read, asked again after [`READ_EVERY`].
     NoYes,
     /// Due, with the yes: read.
     Now,
 }
 
-/// [`Due`] for a reader last read (or last asked) at `read_at`; the yes in
-/// `consent` ([`face_expressions_yes`]) is read only once the time has come.
-pub fn due(read_at: Option<std::time::Instant>, consent: &Path) -> Due {
+/// [`Due`] for a reader last read (or last asked) at `read_at`; `yes`, the
+/// face expressions yes as `consent/state` holds it now
+/// (`pai_msgs::ConsentFollow::allowed`, one atomic read), is asked only
+/// once the time has come.
+pub fn due(read_at: Option<std::time::Instant>, yes: impl FnOnce() -> bool) -> Due {
     if read_at.is_some_and(|at| at.elapsed() < READ_EVERY) {
         Due::NotYet
-    } else if face_expressions_yes(consent) {
+    } else if yes() {
         Due::Now
     } else {
         Due::NoYes
+    }
+}
+
+/// The reads a reader's own thread has done since the last look, kept only
+/// while `yes` (the face expressions yes as `consent/state` holds it now)
+/// still holds: a read begun before a no and done after it is dropped, so
+/// nothing is said once the yes is gone. The yes is asked only for reads
+/// there are.
+pub fn done_while_yes<T>(done: impl IntoIterator<Item = T>, yes: impl FnOnce() -> bool) -> Vec<T> {
+    let reads: Vec<T> = done.into_iter().collect();
+    if reads.is_empty() || yes() {
+        reads
+    } else {
+        Vec::new()
     }
 }
 
@@ -309,103 +308,99 @@ mod tests {
         assert_eq!(face_to_read(&[face(0.12, 9.8)], 240.0, false), None);
     }
 
-    /// The yes to face reads is read as the ears read the yes to room
-    /// sounds: only a JSON object whose `face_expressions` is exactly
-    /// `"yes"`. With none, a due reader doesn't read (nothing goes on
-    /// `humans/seems`); with it, it does; before its time, the file isn't
-    /// asked.
+    /// A Blendshape V2 read done after a no is dropped; with the yes, every
+    /// read done is kept; with none done, the yes is not asked.
     #[test]
-    fn a_face_is_read_only_with_the_persons_kept_yes() {
-        let folder = std::env::temp_dir().join(format!("face-expressions-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("face-expressions.json");
-        let _ = std::fs::remove_file(&file);
-        assert!(!face_expressions_yes(&file), "missing");
-        assert_eq!(due(None, &file), Due::NoYes);
-        let read = |text: &str| {
-            std::fs::write(&file, text).unwrap();
-            face_expressions_yes(&file)
-        };
-        assert!(read(
-            r#"{"version":1,"face_expressions":"yes","at_unix_s":1792500000}"#
-        ));
-        // Byte for byte what the voice's onboarding writes (pai-voice's
-        // storage test asserts the same bytes).
-        assert!(read(
-            r#"{"at_unix_s":7,"face_expressions":"yes","version":1}"#
-        ));
-        // With who gave it (#5500): the voice's onboarding, and the owner's
-        // switch in the app through `pai-setup change`, byte for byte as
-        // `pai_msgs::consent::bytes` writes them.
-        for by in ["voice", "app"] {
-            assert!(read(&format!(
-                r#"{{"at_unix_s":7,"by":"{by}","face_expressions":"yes","version":1}}"#
-            )));
-        }
-        // With the revision every change keeps (#5500), as
-        // `pai_msgs::consent::bytes_with_rev` writes it: still a yes.
-        assert!(read(
-            r#"{"at_unix_s":7,"by":"app","face_expressions":"yes","rev":"0123456789abcdef0123456789abcdef","version":1}"#
-        ));
-        assert_eq!(due(None, &file), Due::Now);
-        let long_ago = std::time::Instant::now().checked_sub(READ_EVERY);
-        assert_eq!(due(long_ago, &file), Due::Now);
-        assert_eq!(due(Some(std::time::Instant::now()), &file), Due::NotYet);
-        let padded = format!(
-            r#"{{"face_expressions":"yes","pad":"{}"}}"#,
-            "x".repeat(4096)
+    fn a_read_done_after_a_no_is_dropped() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(1).unwrap();
+        tx.send(2).unwrap();
+        assert_eq!(done_while_yes(rx.try_iter(), || false), Vec::<i32>::new());
+        tx.send(3).unwrap();
+        assert_eq!(done_while_yes(rx.try_iter(), || true), vec![3]);
+        assert_eq!(
+            done_while_yes(rx.try_iter(), || panic!("asked")),
+            Vec::<i32>::new()
         );
-        for no in [
-            r#"{"face_expressions":"no"}"#,
-            r#"{"face_expressions":"Yes"}"#,
-            r#"{"face_expressions":true}"#,
-            r#"{"room_sounds":"yes"}"#,
-            r#"{"face_expressions":"yes""#,
-            padded.as_str(),
-        ] {
-            assert!(!read(no), "{no}");
-            assert_eq!(due(None, &file), Due::NoYes, "{no}");
-        }
-        std::fs::remove_dir_all(&folder).unwrap();
+        // As the eyes hold it: a follower that heard no yes drops the read.
+        let follow = pai_msgs::ConsentFollow::default();
+        tx.send(4).unwrap();
+        assert!(
+            done_while_yes(rx.try_iter(), || {
+                follow.allowed(pai_msgs::consent::FACE_EXPRESSIONS)
+            })
+            .is_empty()
+        );
     }
 
-    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing file is a yes
-    /// once the old nos are done (c7003588081), and no before; a kept no and a file that can't be read stay no either way. Off, a
-    /// missing file is no, as [`face_expressions_yes`] reads it today.
+    /// The face expressions yes as `consent/state` says it, from the voice's
+    /// service (here a test's publisher): no message, one said long ago (the
+    /// bus hands it over to nobody), a no, and a no after a yes all leave a
+    /// due reader unread; a yes reads it; before its time, the yes isn't
+    /// asked.
     #[test]
-    fn a_missing_yes_is_the_default_only_with_the_switch_and_a_no_stays_no() {
-        let folder =
-            std::env::temp_dir().join(format!("face-expressions-default-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("face-expressions.json");
-        assert!(!face_expressions_allowed(&file, false), "missing, off");
-        // The first builder's c7003588081: with the switch on, a missing
-        // file is no until the voice's migration of earlier nos is done.
-        assert!(
-            !face_expressions_allowed(&file, true),
-            "missing, on, no mark"
+    fn a_face_is_read_only_with_the_yes_on_the_topic() {
+        use pai_msgs::{Consent, ConsentFollow, ConsentState, consent};
+        let root = std::env::temp_dir().join(format!("seems-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root)
+            .unwrap()
+            .boot_id(Some("consent-test"));
+        let follow = ConsentFollow::hear(
+            bus.subscribe_typed(ConsentState::TOPIC, CONSENT_SUBSCRIBER, ConsentState::TYPE)
+                .unwrap(),
+        )
+        .unwrap();
+        let yes = || follow.allowed(consent::FACE_EXPRESSIONS);
+        assert_eq!(due(None, yes), Due::NoYes, "no message");
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        let given = ConsentState {
+            face_expressions: Consent {
+                allowed: true,
+                by: Some(consent::BY_APP.into()),
+                at_unix_s: Some(7),
+                ..Consent::default()
+            },
+            ..ConsentState::default()
+        };
+        // Said 5 s ago: run out before it is read.
+        out.publish_json(pai_bus::monotonic_us().saturating_sub(5_000_000), &given)
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(due(None, yes), Due::NoYes, "a stale message");
+        let until = |want: Due, state: &ConsentState, out: &mut pai_bus::Publisher| {
+            let began = std::time::Instant::now();
+            while due(None, yes) != want {
+                out.publish_json(pai_bus::monotonic_us(), state).unwrap();
+                assert!(
+                    began.elapsed() < std::time::Duration::from_secs(5),
+                    "{want:?}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        until(Due::Now, &given, &mut out);
+        assert_eq!(
+            due(Some(std::time::Instant::now()), || panic!("asked")),
+            Due::NotYet
         );
-        assert!(!face_expressions_yes(&file), "missing, no done mark");
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"{}").unwrap();
-        assert!(
-            !face_expressions_allowed(&file, false),
-            "missing, off, mark"
-        );
-        assert!(face_expressions_allowed(&file, true), "missing, on");
-        assert_eq!(face_expressions_yes(&file), consent::noticing_by_default());
-        for text in [
-            r#"{"version":1,"face_expressions":"no","at_unix_s":3,"by":"voice"}"#,
-            "not json",
-            r#"{"face_expressions":"yes""#,
-        ] {
-            std::fs::write(&file, text).unwrap();
-            assert!(!face_expressions_allowed(&file, true), "{text}");
-            assert!(!face_expressions_allowed(&file, false), "{text}");
-        }
-        std::fs::write(&file, r#"{"face_expressions":"yes"}"#).unwrap();
-        assert!(face_expressions_allowed(&file, false));
-        std::fs::remove_dir_all(&folder).unwrap();
+        let long_ago = std::time::Instant::now().checked_sub(READ_EVERY);
+        assert_eq!(due(long_ago, yes), Due::Now);
+        // A kept no, and a yes to everything else: no face read.
+        let no = ConsentState {
+            face_expressions: Consent {
+                no: true,
+                by: Some(consent::BY_VOICE.into()),
+                ..Consent::default()
+            },
+            room_sounds: given.face_expressions.clone(),
+            seen_activity: given.face_expressions.clone(),
+        };
+        until(Due::NoYes, &no, &mut out);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     fn even(value: f32) -> Vec<f32> {

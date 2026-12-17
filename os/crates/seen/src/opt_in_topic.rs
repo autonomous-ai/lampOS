@@ -1,7 +1,8 @@
 //! The opt-in on the bus (`seen/opt_in`, `pai_msgs::SeenOptIn`;
 //! docs/seen.md, "The opt-in on the bus"): whether the owner's opt-in stands
-//! as this part holds it ([`crate::opt_in::OptIn::on`]: the kept yes, read
-//! every 2 s, not undone by a forget since), said once a second and at once
+//! as this part holds it ([`crate::opt_in::OptIn::on`]: the kept yes, taken
+//! from `consent/state` and asked at every step, not undone by a forget
+//! since), said once a second and at once
 //! when it changes, and no once as `pai-seen` stops. Nothing of the yes
 //! itself: no time, no `by`, no name.
 //!

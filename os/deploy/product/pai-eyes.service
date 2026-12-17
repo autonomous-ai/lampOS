@@ -34,6 +34,8 @@ StateDirectoryMode=0700
 InaccessiblePaths=-/var/lib/pai-control
 # pai-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
 InaccessiblePaths=-/run/pai-apps
+# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
+InaccessiblePaths=-/var/lib/pai/consent
 # Looking is never worth a late word.
 Nice=10
 Environment=PAI_BUS=on
@@ -129,7 +131,7 @@ Environment=PAI_EYES_MESH_SMALL_SKIP=on
 # How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
-# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh
+# lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image

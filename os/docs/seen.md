@@ -173,7 +173,7 @@ lamp also says once when the opt-in is turned off.
 
   | Rule | Read from | Closed when |
   |---|---|---|
-  | The opt-in | the opt-in file (below) | no kept yes, or a forget came after it |
+  | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
@@ -269,21 +269,27 @@ lamp also says once when the opt-in is turned off.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
   expressions are ([cloud.md](cloud.md), #5500, #5884), in
-  `/var/lib/pai/consent/seen-activity.json` (the folder is
-  `--opt-in-folder`), present only while the yes stands:
+  `/var/lib/pai/consent/seen-activity.json`, present only while the yes
+  stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `pai_msgs::consent::bytes` writes it.
-  - **The read rule.** It is a yes only when `seen_activity` is exactly
-    `"yes"`. Missing, unreadable, over 4096 bytes, not JSON or anything
-    else is no. It is read with `pai_msgs::consent::read`, the rule
-    pai-ears keeps for `room-sounds.json`.
-  - **Read again every 2 s** (`opt_in::READ_EVERY`), as pai-ears asks its
-    yes again. Once the file is gone, the gate closes at the next read.
-  - **`pai-seen` never writes the consent folder.** The voice writes the
-    file (0640 `root:pai`, whole, through a temp file and a rename), as
-    onboarding's storage worker writes `room-sounds.json`; the app's yes
-    takes root's helper, as room sounds' does. Any forget and a redo of
-    setup remove it. `pai-seen` only reads it, in the `pai` group.
+  as `pai_msgs::consent::bytes` writes it. That folder is the voice's and
+  root's helper's own store: `pai-seen` neither reads nor writes it.
+  - **Taken on `consent/state`** (`opt_in::Topic`, subscriber
+    `seen_consent`): `pai_msgs::ConsentState`'s `seen_activity`, from
+    `pai-voice.service` run as root alone, said at each change and every
+    second, each message good for 3 s, as the voice reads the file by the
+    one rule (`pai_msgs::consent::read_or`: exactly `"yes"` is a yes;
+    missing, unreadable, over 4096 bytes, not JSON or anything else is no,
+    the default aside). It carries who kept it (`by`), when
+    (`at_unix_s`) and whether there is a file at all (`gone`), which the
+    line said back and the forget's latch need.
+  - **Asked at every step** (100 ms): a no closes the gate within a second
+    of the voice saying it. No good message (none heard yet, the last run
+    out, or one that can't be read) closes the gate too, but says nothing
+    back: the line said back waits on the last opt-in known, and on a
+    start on the first message, so a voice restarting is no person's off.
+  - `--opt-in-folder`, which units from before pass, is taken and ignored,
+    said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
   seventh line with the lead's addition, 1b). When the opt-in turns on, and
   again when it turns off, the lamp says one line, word for word, through
@@ -612,8 +618,8 @@ that one too, aborts a burst under way.
     desk-noticing yes covers them (the owner's call, 23 Nov on #7668,
     "make the desk-noticing yes toggle covers these 4 too"), so
     pai-skills gives `seen-drink`, `seen-eat`, `seen-tired` and
-    `seen-celebrate` the topic while `seen-activity.json` holds the yes,
-    read by `pai_msgs::consent::allowed`'s rule as here, with no
+    `seen-celebrate` the topic while `consent/state` holds the yes, taken
+    as here, with no
     `seen_more` line of their own (`pai_skills::SEEN_PRODUCT`,
     skills.md, "The owner's seen_more yes"). Any other skill still needs
     its own `seen_more` yes. The yes taken back or a forget takes it away.
@@ -1092,7 +1098,7 @@ the future or not valid is ok: full speed.
   burst back to a minute after the last.
 - **Unchanged at every level:** the frames 1.2 s apart within a burst
   (`SPACING_US`, the server's clip), a burst under way (it finishes), the
-  opt-in read every 2 s, and the gate closing on a stop, a forget, the
+  opt-in asked at every 100 ms step, and the gate closing on a stop, a forget, the
   privacy or sleep (`Sink::stopped`). So no yes or stop is ever missed.
 - **The journal:** one line per pace change, for example `pai-seen: board
   hot: bursts every 240 s, posture one a minute` and `pai-seen: board ok:
@@ -1160,16 +1166,18 @@ read on these sockets.
 `seen/opt_in` (`pai_msgs::SeenOptIn`, `opt_in_topic.rs`): whether the
 owner's opt-in stands as `pai-seen` holds it, the gate's first rule above
 (`opt_in::OptIn::on`: the kept yes, or with `PAI_NOTICING_BY_DEFAULT` no
-answer yet, and no forget since an explicit yes). Only `on`, yes or no: no
-time, no `by`, no name. The yes itself stays in the consent folder, which
-only `pai-seen` reads.
+answer yet, and no forget since an explicit yes), as `consent/state` says it
+now: no good message is no (`opt_in::Known::step`'s gate). Only `on`, yes or
+no: no time, no `by`, no name. The yes itself stays in the consent folder,
+the voice's and root's helper's own, which `pai-seen` never reads.
 
 - **When:** at once when it changes, and once a second
   (`SeenOptIn::EVERY`), each value good for 3 s (`SeenOptIn::LASTS`,
   `expires_ms`) and stamped with the boot's monotonic clock. A no as
-  `pai-seen` stops, at once. The kept yes is read every 2 s
-  (`opt_in::READ_EVERY`), so a yes given or taken back reaches the topic
-  within 2 s; a forget (`memory/forgot`) within the 100 ms tick.
+  `pai-seen` stops, at once. The opt-in comes on `consent/state` and is
+  asked at every 100 ms step, so a yes given or taken back reaches the
+  topic within a second of the voice saying it, a voice that stops is no
+  within 3 s, and a forget (`memory/forgot`) within the 100 ms tick.
 - **Who reads it:** the eyes, for visits (`humans/familiar`, #1670,
   [eyes.md](eyes.md#how-familiar-a-remembered-person-is-1670)): counted
   only while it says yes, from the first yes heard, and stopped at the
@@ -1199,8 +1207,10 @@ only `pai-seen` reads.
 Tests: `opt_in_topic.rs` (said first, then each second, a change at once;
 read back as the type, each value expiring), `main.rs`'s
 `the_opt_in_is_said_on_the_bus_as_it_is_given_and_taken_back` (`serve`
-running: no, then yes within a read of a kept yes, no within a read of its
-removal, yes again, and no as it stops), and the eyes' `visits.rs` (opting
+running, the voice's part played on `consent/state`: no first, no for a
+message with no yes, yes within a second of a yes, no within a second of a
+no, yes again, no within 3.5 s once the messages stop, yes again, and no as
+it stops), and the eyes' `visits.rs` (opting
 in and out while they run).
 
 ## The product unit
@@ -1240,10 +1250,10 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,
   `said-back.json`, passed as `--state-folder` (also its default). No
   runtime folder: `/run/pai-seen` held only the eyes' visits file, gone
-  ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is only read**, as a member of `pai`
-  (`root:pai` 0750, the file 0640): `ProtectSystem=strict` leaves it
-  read-only, so `pai-seen` never writes it (Fourteen's ruling). The reset
-  plan removes the yes, `seen-activity.json`, beside the other two.
+  ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is neither read nor written**:
+  the yes comes on `consent/state`, and the unit hides the folder
+  (`InaccessiblePaths=-/var/lib/pai/consent`, #11414). The reset plan
+  removes the yes, `seen-activity.json`, beside the other two.
 - **The account**: setup's `/etc/pai/setup/backend.json` and the
   voice's `/etc/pai/voice/credential`, as `pai-cloud` reads them,
   handed in by `LoadCredential=` and passed as paths (`--account
