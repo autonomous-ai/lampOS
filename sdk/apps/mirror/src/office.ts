@@ -563,6 +563,8 @@ export class Office implements StageView {
     this.furnished(false);
     this.disposed = true;
     this.headCamera?.dispose();
+    for (const one of [...this.people]) (one as { dispose?: () => void }).dispose?.();
+    (this.person as { dispose?: () => void } | undefined)?.dispose?.();
     this.lighting?.dispose();
     for (const map of this.environments.values()) void map.then(tex => tex.dispose(), () => {});
     this.ao?.gtaoMaterial.dispose();

@@ -123,6 +123,18 @@ export class Moves {
 
   get current() { return this.move; }
 
+  /** Free this person's own props and clip state (the clips themselves are shared). */
+  dispose() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.model);
+    for (const prop of Object.values(this.props)) {
+      prop.removeFromParent();
+      prop.traverse(node => {
+        if (node instanceof T.Mesh) { node.geometry.dispose(); (node.material as T.Material).dispose(); }
+      });
+    }
+  }
+
   /** Whether the move is driven by a whole-body clip (person.ts then only places the body). */
   get clipped() { return !!this.playing; }
 

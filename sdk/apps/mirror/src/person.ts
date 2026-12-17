@@ -28,6 +28,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   const motion: Motion = model.userData.motion;
   const bones = new Map<string,T.Object3D>();
   const faces: T.Mesh[] = [];
+  const registered: WornEntry[] = [];
   // Each frame starts from the bind pose, so clips and aimed moves never leak into the next pose.
   const bind = new Map<T.Object3D,T.Quaternion>();
   model.traverse(node => {
@@ -40,7 +41,9 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       if (material.isMeshPhysicalMaterial) {
         material.userData.sheen ??= material.sheen;
         material.userData.clearcoat ??= material.clearcoat;
-        worn.add({ material, sheen: material.userData.sheen, clearcoat: material.userData.clearcoat, mesh: node });
+        const entry = { material, sheen: material.userData.sheen, clearcoat: material.userData.clearcoat, mesh: node };
+        worn.add(entry);
+        registered.push(entry);
         if (lowQuality) { material.sheen = material.clearcoat = 0; node.castShadow = false; }
       }
       if (node.morphTargetDictionary) faces.push(node);
@@ -290,7 +293,13 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     for (const m of cards) m.opacity = k;
     model.visible = k > .02;
   }
-  return { play, update, setSpot, say, walkSpeed, fade, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
+  /** Unregister this person from the quality level and free their props (leave() calls it). */
+  function release() {
+    for (const entry of registered) worn.delete(entry);
+    registered.length = 0;
+    moves.dispose();
+  }
+  return { play, update, setSpot, say, walkSpeed, fade, release, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // The art direction's shading for three.js 0.187: physical skin with a soft
@@ -305,7 +314,18 @@ export function tint(wanted: T.ColorRepresentation, base: T.ColorRepresentation 
 }
 
 // Every person's materials and meshes, so the room's quality level can lighten them all at once.
-const worn = new Set<{ material: T.MeshPhysicalMaterial; sheen: number; clearcoat: number; mesh: T.Mesh }>();
+type WornEntry = { material: T.MeshPhysicalMaterial; sheen: number; clearcoat: number; mesh: T.Mesh };
+const worn = new Set<WornEntry>();
+/** How many people's materials the quality level reaches now (for tests: back to its baseline once people leave). */
+export const peopleRegistered = () => worn.size;
+
+/** A person leaves for good: out of the room, out of the quality registry, and their own materials and props
+    disposed. The textures and geometry shared with other people of the same look stay. */
+export function leave(person: { release(): void } | undefined, model: T.Object3D) {
+  model.removeFromParent();
+  person?.release();
+  model.traverse(node => { if (node instanceof T.Mesh) (node.material as T.Material).dispose(); });
+}
 let lowQuality = false;
 /** Low quality (an Intel Mac under load): people drop sheen, clearcoat and their sun shadows; medium and high restore them. */
 export function peopleQuality(level: 'low' | 'medium' | 'high') {
@@ -457,7 +477,7 @@ export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, op
   person.play(first);
   // Arrive already in that pose: settle two seconds of it before the first picture, so nobody rises from thin air.
   for (let i = 0; i < 20; i++) person.update(.1);
-  return Object.assign(person, { model, dispose: (): void => { model.removeFromParent(); } });
+  return Object.assign(person, { model, dispose: (): void => { leave(person, model); } });
 }
 
 export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
@@ -477,12 +497,12 @@ export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, 
   prop('mug').position.set(-.34,0,.17);
   prop('binder_notebook').position.set(.49,0,.12);
   await warm(renderer, model, scene);
-  if (disposed()) throw Error('Morning room closed');
+  if (disposed()) { leave(undefined, model); throw Error('Morning room closed'); }
   scene.add(model);
   const person = place(model,chair,new T.Vector3(-.42,.24,-.1),animations);
   const action = actions.find(a => a === requested) ?? 'type';
   person.play(action);
   person.update(0);
   renderer.domElement.dataset.person = action;
-  return person;
+  return Object.assign(person, { model, dispose: (): void => { leave(person, model); } });
 }

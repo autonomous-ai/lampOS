@@ -121,3 +121,38 @@ test('every look types, stands, squats and sits on its own legs', () => {
     }
   }
 });
+
+test('people who leave are gone for good: registry back to baseline, their own materials disposed', async () => {
+  const { leave, peopleRegistered } = await import('../../src/person.ts');
+  const { Mesh, BoxGeometry, MeshPhysicalMaterial } = await import('three');
+  const glb = readFileSync('public/person.glb');
+  const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  const build = () => {
+    const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+    const bones = nodes.map(n => { const b = new Bone(); b.name = n.name; if (n.translation) b.position.fromArray(n.translation); return b; });
+    nodes.forEach((n, i) => n.children?.forEach(c => bones[i].add(bones[c])));
+    const model = new Group().add(bones[0]);
+    model.userData = json.scenes[0].extras;
+    return model;
+  };
+  const baseline = peopleRegistered();
+  const shared = new BoxGeometry();   // a look's geometry, shared by everyone wearing it
+  let disposed = 0;
+  for (let i = 0; i < 10; i++) {
+    const model = build();
+    const material = new MeshPhysicalMaterial();
+    material.addEventListener('dispose', () => disposed++);
+    model.add(new Mesh(shared, material));
+    const room = new Group().add(model);
+    const chair = new Group();
+    const person = place(model, chair, new Vector3());
+    person.play('cards');                // props in hand too
+    person.update(1 / 60);
+    assert.equal(peopleRegistered(), baseline + 1);
+    leave(person, model);
+    assert.equal(room.children.length, 0);
+  }
+  assert.equal(peopleRegistered(), baseline, 'the registry is back where it started');
+  assert.equal(disposed, 10, 'each person\'s own material was disposed');
+  assert.ok(shared.attributes.position.array.length > 0, 'shared geometry stays');
+});
