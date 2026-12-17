@@ -279,6 +279,7 @@ export function mountMoments(link: Link) {
     const example = !!m.example;
     if (now === 'after') {
       lead.textContent = (mode === 'example' ? 'The example: ' : '') + `${met} of ${total} ✓` + (all ? ' Nice!' : '');
+      lead.classList.toggle('perfect', all);
       goals.replaceChildren(...list.map(item => {
         const li = document.createElement('li');
         li.dataset.status = item.status;
@@ -313,6 +314,7 @@ export function mountMoments(link: Link) {
       note.textContent = missing ? 'This run was not captured, so there is no clip of it.'
         : mode === 'example' ? 'Now run your own program and try it.' : '';
     } else {
+      lead.classList.remove('perfect');
       lead.textContent = list.length ? 'Your robot should:' : '';
       goals.replaceChildren(...list.map(item => {
         const li = document.createElement('li');
@@ -371,12 +373,15 @@ export function mountMoments(link: Link) {
     const list = phase() === 'playing' ? items() : [];
     const key = JSON.stringify(list.map(item => item.status === 'met'));
     if (key === lastLive) return;
+    const before: boolean[] = lastLive ? JSON.parse(lastLive) : [];
     lastLive = key;
     // While playing only ticks show: a miss stays open until the result card explains it.
-    live.replaceChildren(...list.map(item => {
+    live.replaceChildren(...list.map((item, index) => {
       const li = document.createElement('li');
       const met = item.status === 'met';
       li.dataset.status = met ? 'met' : 'open';
+      // A goal that has just been met pops once, so the learner sees the moment it happens.
+      if (met && before.length === list.length && !before[index]) li.classList.add('just');
       li.textContent = (met ? '✓ ' : '○ ') + item.say;
       li.ariaLabel = item.say + (met ? ', done' : ', not yet');
       return li;
