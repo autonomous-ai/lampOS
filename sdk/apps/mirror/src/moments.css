@@ -56,9 +56,7 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06);
   border-radius: 999px; padding: 6px 14px; font-weight: 600;
 }
-#moments .actions button:hover { background: rgba(255, 255, 255, .14); }
 #moments .actions .primary { background: var(--accent); border-color: var(--accent); color: #211809; }
-#moments .actions .primary:hover { background: #ffc56e; }
 #moments .card[data-phase=choose] .actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 #moments .actions .moment {
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;
@@ -88,7 +86,6 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 }
 #moments .bar > div button { width: 32px; font-size: 17px; }
 #moments .bar .play { background: var(--accent); color: #211809; font-size: 14px; }
-#moments .bar > div :enabled:is(button, select):hover { background: #ffffff25; color: white; }
 #moments .bar select:first-of-type { width: auto; max-width: min(320px, 55cqi); text-overflow: ellipsis; }
 #moments .timeline { flex: 1; font-size: 11px; font-variant-numeric: tabular-nums; }
 #moments .room-time { font-size: 11px; color: #c4bbad; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -141,3 +138,10 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   100% { text-shadow: 0 0 0 transparent; }
 }
 #moments .live li { display: inline-block; }
+
+/* Hover only where there is a real pointer: a tap on a phone leaves :hover on, which looked like a choice. */
+@media (hover: hover) {
+  #moments .actions button:hover { background: rgba(255, 255, 255, .14); }
+  #moments .actions .primary:hover { background: #ffc56e; }
+  #moments .bar > div :enabled:is(button, select):hover { background: #ffffff25; color: white; }
+}
