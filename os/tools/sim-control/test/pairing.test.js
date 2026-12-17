@@ -34,7 +34,7 @@ const freePort = () => new Promise((resolve) => {
 async function twin(t, extra) {
   const folder = mkdtempSync(join(tmpdir(), 'pairing-test-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  // A stand-in lamp-sim: `code DIR --grants G` prints the JSON a lamp-sim prints, and the arguments are written beside it.
+  // A stand-in pai-sim: `code DIR --grants G` prints the JSON a pai-sim prints, and the arguments are written beside it.
   const stub = join(folder, 'lamp-sim');
   writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${join(folder, 'argv')}"\nif [ "$1" = code ]; then printf '{"code":"%s","pin":"%s"}\\n' "$LAMP_STUB_CODE" "$LAMP_STUB_PIN"; fi\n`);
   chmodSync(stub, 0o755);
@@ -74,7 +74,7 @@ test('"add a computer" gives the page that asked a real lamp\'s command, and no 
   const got = asker.messages.find((m) => m.type === 'pairing');
   assert.equal(got.line, `lamp pair ${CODE} --pin ${PIN} --host 127.0.0.1 --port 7731 --name my-computer`);
   assert.equal(got.valid_ms, PAIR_VALID_MS);
-  // The lamp-sim was asked for the default grants and nothing more.
+  // The pai-sim was asked for the default grants and nothing more.
   const argv = readFileSync(join(folder, 'argv'), 'utf8').trim().split('\n');
   assert.equal(argv[0], 'code');
   assert.equal(argv[argv.indexOf('--grants') + 1], PAIR_GRANTS);

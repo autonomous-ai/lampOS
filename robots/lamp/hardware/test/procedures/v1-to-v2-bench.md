@@ -41,7 +41,7 @@ runs with `FLAGS="--tun=userspace-networking"` in `/etc/default/tailscaled`.
 ## 2. A channel on the builder's machine
 
 From a lampOS checkout at the commit of a green `lampOS on ARM64` run of
-`lamp-voice` (`B` its run id, `N` its run number, `SHA` its commit):
+`main` (`B` its run id, `N` its run number, `SHA` its commit):
 
 ```sh
 gh run download B -R autonomous-ai/physical-ai -n lampos-arm64-SHA -D ~/lampos-channel
@@ -124,7 +124,7 @@ from the channel folder:
 
 ```sh
 C=/var/tmp/lampos-channel
-sudo MEASURE_BIN=$C/lamp-body-measure MOOD_BIN=$C/lamp-body-mood \
+sudo MEASURE_BIN=$C/pai-body-measure MOOD_BIN=$C/pai-body-mood \
   bash steps.sh --unit-id <lamp> --to 3            # dry: reads, writes nothing
 ```
 
@@ -147,12 +147,12 @@ echo y > ctl        # only after the person says ready
 
 ## 8. Start V2
 
-A lamp set up under V1 has no setup marker, and `lampos.target` waits for it:
+A lamp set up under V1 has no setup marker, and `pai.target` waits for it:
 
 ```sh
-sudo mkdir -p /var/lib/lampos-setup && sudo touch /var/lib/lampos-setup/done && sudo sync
-sudo systemctl start lampos.target
-sudo lamp-health show            # /opt/lampOS/health/current/lamp-health
+sudo mkdir -p /var/lib/pai-setup && sudo touch /var/lib/pai-setup/done && sudo sync
+sudo systemctl start pai.target
+sudo pai-health show            # /opt/pai/health/current/pai-health
 ```
 
 Known on build 3309, each mended on the lamp with a drop-in (the product's
@@ -161,8 +161,8 @@ it (#1722):
 
 | Seen | Drop-in |
 |---|---|
-| body: `--gaze-socket and --gaze go together, and --gaze-reach needs them` (no `--gaze` before it is measured) | `lamp-body.service.d/no-gaze-yet.conf`: `ExecStart=` then the unit's line without `--gaze-socket` and `--gaze-reach` |
-| eyes: `camera did not open: ... stage: Identity` | `lamp-eyes.service.d/camera-port.conf`: the unit's line with `--usb 01da:5875@<this unit's port>`; the port is `basename` of the `/sys/bus/usb/devices/*` whose `idVendor` is `01da` |
+| body: `--gaze-socket and --gaze go together, and --gaze-reach needs them` (no `--gaze` before it is measured) | `pai-body.service.d/no-gaze-yet.conf`: `ExecStart=` then the unit's line without `--gaze-socket` and `--gaze-reach` |
+| eyes: `camera did not open: ... stage: Identity` | `pai-eyes.service.d/camera-port.conf`: the unit's line with `--usb 01da:5875@<this unit's port>`; the port is `basename` of the `/sys/bus/usb/devices/*` whose `idVendor` is `01da` |
 
 ## 9. Step 4, the factory self-test
 
@@ -180,12 +180,12 @@ For every check to be judged, not `not_checked`:
   press the button (the base strip is off on V2). Tell the person before
   sending `y`: an agent's message can reach them after the window closes.
 
-The report is `/var/lib/lampOS/selftest/<started>.json`; it goes to the fleet
+The report is `/var/lib/pai/selftest/<started>.json`; it goes to the fleet
 record, never this repository.
 
 ## 10. Back to V1
 
 ```sh
-sudo systemctl disable --now lampos.target lampos-setup-done.path
+sudo systemctl disable --now pai.target pai-setup-done.path
 sudo systemctl enable --now hal os-server led-boot
 ```

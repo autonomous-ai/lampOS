@@ -1,5 +1,5 @@
 // The try-it app's server (twin/server.js with --stim-dir): the token, the LAN origin, one stimulus per
-// button run as `lamp-sim <verb> ... DIR` with an argument array, and one SDK call per call button.
+// button run as `pai-sim <verb> ... DIR` with an argument array, and one SDK call per call button.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -54,7 +54,7 @@ process.on('exit', () => { if (process.uptime() > 30) process.stderr.write(`try.
 async function started(t, flags) {
   const folder = mkdtempSync(join(tmpdir(), 'try-test-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  // A stand-in lamp-sim: writes its arguments, one per line, and exits 0.
+  // A stand-in pai-sim: writes its arguments, one per line, and exits 0.
   const stub = join(folder, 'lamp-sim');
   writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${join(folder, 'argv')}"\necho run >> "${join(folder, 'runs')}"\n`);
   chmodSync(stub, 0o755);
@@ -102,7 +102,7 @@ test('a stimulus runs lamp-sim with an argument array and the lamp folder last; 
   socket.send(JSON.stringify({ type: 'stim', id: 2, name: 'air', args: { kind: 'stuffy' } }));
   await until(() => results.length >= 2);
   assert.deepEqual(readFileSync(join(folder, 'argv'), 'utf8').trimEnd().split('\n'), ['air', 'co2_ppm=1600', 'pm2_5=45', folder]);
-  // A refused value never reaches lamp-sim; the answer says why.
+  // A refused value never reaches pai-sim; the answer says why.
   socket.send(JSON.stringify({ type: 'stim', id: 3, name: 'touch', args: { kind: '; rm -rf /' } }));
   socket.send(JSON.stringify({ type: 'stim', id: 4, name: 'nothing' }));
   socket.send(JSON.stringify({ type: 'call', id: 5, name: 'light', args: { colour: 'green', level: 3, for_ms: 2000 } }));
@@ -156,7 +156,7 @@ test('the table: every control and stimulus has a label, its fields are checked,
   assert.throws(() => checked(light.fields, { level: 9 }), /level: a number from 1 to 5/);
   assert.throws(() => checked(CONTROLS.find((c) => c.id === 'say').fields, { text: '' }), /text: 1 to 200 characters/);
   for (const entry of [...CONTROLS, ...STIMULI]) assert.doesNotThrow(() => checked(entry.fields, {}), `${entry.id} defaults`);
-  // Each entry, pressed with its defaults against the SDK's fake lamp and a stand-in lamp-sim, answers: taken or
+  // Each entry, pressed with its defaults against the SDK's fake lamp and a stand-in pai-sim, answers: taken or
   // done, or the lamp's refusal in words, never a crash.
   const { port, token } = await started(t, (dir, stub) => ['--stim-dir', dir, '--lamp-sim', stub]);
   const { socket, results } = await talk(port, token);

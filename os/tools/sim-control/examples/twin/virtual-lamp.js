@@ -1,20 +1,20 @@
-// The virtual desktop lamp in one command: starts `lamp-sim` (the real
-// lamp-control and lamp-body on a simulated body, docs/simulator-lamp.md),
+// The virtual desktop lamp in one command: starts `pai-sim` (the real
+// pai-control and pai-body on a simulated body, docs/simulator-lamp.md),
 // pairs this computer with it in a keyring of its own, and opens the twin
 // on it. The twin, the SDK and lamp-mcp then see a lamp like any other.
 //
 //   node examples/twin/virtual-lamp.js [--lamp-sim PATH] [--bin-dir DIR] [--dir DIR]
 //        [--port N] [--twin-port N] [--glb PATH] [--camera|--camera=always] [--microphone] [--no-open] [--browser] [--try]
 //
-// --lamp-sim PATH   the lamp-sim binary (default: `pai-sim` on the PATH)
-// --bin-dir DIR     where lamp-body and lamp-control are (default: beside lamp-sim)
+// --lamp-sim PATH   the pai-sim binary (default: `pai-sim` on the PATH)
+// --bin-dir DIR     where pai-body and pai-control are (default: beside pai-sim)
 // --dir DIR         the lamp's folder, short and private (default ~/.lampsim/virtual)
 // --port N          the lamp's door, on 127.0.0.1 (default 7731)
 // --door-host ADDR  the address the door listens on (default 127.0.0.1; the container gives 0.0.0.0 and publishes the port on the host's loopback only)
 // --twin-port N     the twin's page (default 8737)
 // --glb PATH        the rigged CAD for the twin (default: the repository's, which needs `git lfs pull`)
 // --body mujoco     the lamp's body is MuJoCo (tools/mujoco): `python mujoco_body.py` starts first (physics, the head camera's pictures, the
-//                   person stand-in, DIR/world.sock), then lamp-sim takes it with --mujoco; the real lamp-body, lamp-control, skills and
+//                   person stand-in, DIR/world.sock), then pai-sim takes it with --mujoco; the real pai-body, pai-control, skills and
 //                   voice run on it unchanged. --mujoco-python PATH (default python3: needs tools/mujoco/requirements.txt), --mujoco-body
 //                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
 //                   --render-nice N (default 10): the body starts N nicer than the voice (0: not niced), so the render cannot starve the voice's microphone.
@@ -81,7 +81,7 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 /** The lamp folder's own note of where its door is and which lamp-sim minted it (no secret in it): what `pair` reads. */
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
-// Whether the real voice has the keys its route needs, from `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
+// Whether the real voice has the keys its route needs, from `pai-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
 // `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
 // `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
 export function voiceKeySet(text, route = 'second') {
@@ -90,7 +90,7 @@ export function voiceKeySet(text, route = 'second') {
   return set('relay.key') || (set('own.deepseek') && set('own.deepgram') && (set('own.elevenlabs') || set('own.openai')));
 }
 
-// The pairing code and pin, from what `lamp-sim code` printed.
+// The pairing code and pin, from what `pai-sim code` printed.
 export function pairingFrom(text) {
   const given = JSON.parse(text.trim().split('\n').pop());
   if (typeof given.code !== 'string' || typeof given.pin !== 'string') throw new Error('no pairing code in what lamp-sim printed');
@@ -170,13 +170,13 @@ export async function start(options, log = console.log) {
   const cad = options.glb ?? fileURLToPath(new URL('../../../../../robots/lamp/hardware/cad/glb/lamp.glb', import.meta.url));
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'pai-sim';
-  // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
+  // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else pai-sim says it needs one and goes on without): the page is told so.
   const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
   const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
-    // `--models DIR`: where lamp-sim keeps the models it fetches once (the same-voice check's, the faces'), so a run's own folder going does not lose them.
+    // `--models DIR`: where pai-sim keeps the models it fetches once (the same-voice check's, the faces'), so a run's own folder going does not lose them.
     const models = options.models ? ['--models', options.models] : [];
   // Both ports are taken before anything starts, so a busy one says so instead of ending in a stack.
   for (const [what, number] of [['the lamp\'s door', port], ['the twin\'s page', Number(options['twin-port'] ?? 8737)]]) {
@@ -186,7 +186,7 @@ export async function start(options, log = console.log) {
   chmodSync(dir, 0o700);
   const tryApp = options.flags.includes('--try');
   // The camera wall draws the picture the page asks the twin for, which the twin gives to a lamp that has the camera grant: with the MuJoCo body that
-  // camera is the body's own head camera (lamp-sim opens no host camera), so asking for it adds nothing a page could not see.
+  // camera is the body's own head camera (pai-sim opens no host camera), so asking for it adds nothing a page could not see.
   if (options.body === 'mujoco' && options['screen-camera'] && !options.flags.some((f) => f === '--camera' || f.startsWith('--camera='))) options.flags.push('--camera=always');
   const lanOn = options.flags.includes('--lan') || options['lan-address'] !== undefined;
   if (options.body !== undefined && options.body !== 'sim' && options.body !== 'mujoco') throw new Error(`--body is sim or mujoco, not ${options.body}`);
@@ -216,7 +216,7 @@ export async function start(options, log = console.log) {
       children.push(body);
       bodyEnded = new Promise((_, reject) => body.on('close', (code) => reject(new Error(`the MuJoCo body ended (${code})`))));
       bodyEnded.catch(() => {});
-      // It listens for lamp-sim on DIR/world.sock once its model is loaded and its renderers are warm.
+      // It listens for pai-sim on DIR/world.sock once its model is loaded and its renderers are warm.
       let late;
       try {
         await Promise.race([new Promise((resolve) => {
@@ -228,7 +228,7 @@ export async function start(options, log = console.log) {
     }
     const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...models, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
-    // The lamp's journal (lamp-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
+    // The lamp's journal (pai-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
     // line on its standard input, to show in the corner what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
     let toTwin = null;
     if (tryApp) {
@@ -244,7 +244,7 @@ export async function start(options, log = console.log) {
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
     await Promise.race([listening(port, 60_000), ended, bodyEnded]);
-    // lamp-control answers on its admin socket a moment after its door opens.
+    // pai-control answers on its admin socket a moment after its door opens.
     const grants = grantsFor(options.flags, tryApp);
     const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
     // The try-it app shows what OTHER programs ask of the lamp (agent-feed.js tells them from the viewer by the client id, the hash of a
@@ -261,7 +261,7 @@ export async function start(options, log = console.log) {
       await Lamp.pair(yours.code, '127.0.0.1', { pin: yours.pin, port, name: 'your programs', keyring: new Keyring(home) });
     }
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}, or pair them as with a real lamp (\`pair\` prints the command)`);
-    // From here a code can be asked for (`pair`): lamp-control keeps ONE pending code, so one asked for while the page pairs itself would undo the page's.
+    // From here a code can be asked for (`pair`): pai-control keeps ONE pending code, so one asked for while the page pairs itself would undo the page's.
     writePairInfo(dir, { port, lampSim, binDir: options['bin-dir'] ?? null });
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
       ...(screenSock ? ['--screen-camera', '--screen-sock', screenSock] : []),
@@ -270,7 +270,7 @@ export async function start(options, log = console.log) {
       // The page is for this computer only and needs no key, unless --lan (or --lan-address) puts it on the network: then it keeps its key.
       // In a container (--publish-on its own address) Docker's published port reaches the page there: the Host and Origin checks stay loopback's.
       ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key', ...(options['publish-on'] ? ['--publish-on', options['publish-on']] : [])]),
-      // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
+      // The lamp's own reach map, the file pai-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
       // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
       ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
       ...(tryApp ? ['--stim-dir', dir, '--agent-feed', pairing.client, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {

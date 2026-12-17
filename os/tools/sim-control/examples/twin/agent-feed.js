@@ -1,4 +1,4 @@
-// What a program asked of the lamp, from the lamp's own journal line (lamp-control's `journal.rs`): the computer's id, its
+// What a program asked of the lamp, from the lamp's own journal line (pai-control's `journal.rs`): the computer's id, its
 // paired name as the lamp writes it (a plain word, else "a name the door doesn't write"), the op and the lamp's answer.
 // The page shows it as a caption beside the lamp, so a team sees its agent (an OpenClaw, a script, lamp-mcp) move the lamp.
 // Only ACTIONS are shown: reads, subscriptions and lease renewals are noise, and the viewer's own panel is marked `own`
@@ -8,12 +8,12 @@
 // Ops that are not something done to the lamp.
 const QUIET = new Set(['get', 'subscribe', 'unsubscribe', 'hello', 'pair', 'lease.renew', 'sound.list', 'skill.list', 'app.list',
   'notes.get', 'notes.list', 'service.read', 'camera.snapshot', 'camera.stream', 'microphone.stream', 'speaker.stream']);
-// `lamp-control: c_ID (name): op (fields): TAIL`; the TAIL is how the lamp answered (session.rs `answered`, `journal_answer`):
+// `pai-control: c_ID (name): op (fields): TAIL`; the TAIL is how the lamp answered (session.rs `answered`, `journal_answer`):
 //   `ok, to the ring, 0.2 ms`           answered at once, ok
 //   `refused: no_grant`                 answered at once, refused with its code
 //   `handed to the skill helper`        taken, the answer comes later (listen.set, turn.end, service.write ...)
 //   `handed to the body, closing`
-//   and later, as its own line without the fields:  `lamp-control: c_ID (name): op: answered ok` / `answered refused: CODE`
+//   and later, as its own line without the fields:  `pai-control: c_ID (name): op: answered ok` / `answered refused: CODE`
 const LINE = /^(?:pai|lamp)-control: (c_[0-9a-f]+)(?: \(([^)]*)\))?: ([a-z][a-z.]*)(?: \((.*?)\))?: (.+)$/;
 
 /** The tail of a line as `{ phase, ok, why }`, or null when it is none of the lamp's answers. */

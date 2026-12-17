@@ -26,7 +26,7 @@ url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | hea
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$code" = 200 ] || fail "the plain page answered $code"
 bad=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$bad" = 403 ] || fail "a foreign Host was answered $bad"
 other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Origin: http://evil.example" "http://127.0.0.1:$PAGE/") ; [ "$other" = 403 ] || fail "a foreign Origin was answered $other"
-# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): lamp-voice, lamp-controls and the
+# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): pai-voice, pai-controls and the
 # systemctl stand-in are in the image, and pai-sim started the voice on the second route (the voice's own line about its model/speech).
 voice_up=""
 for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^pai-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
@@ -54,7 +54,7 @@ if out=$(pai slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "thi
 if out=$(pai call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
 case "$out" in *'relay key'*) ;; *) fail "the deploy refusal does not say why: $out";; esac
 echo "smoke: pai works with no pairing: $count topics, light/state, a /run socket; deploying a program is refused, saying why (this lamp has a dummy key)"
-# A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
+# A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: pai-control answers a moment after the page.)
 line=""
 for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done
 printf '%s' "$line" | grep -qE "^lamp pair [0-9]{8} --pin [0-9a-f]{64} --host 127\.0\.0\.1 --port $DOOR --name smoke\$" || fail "pair did not print the real lamp's command (got: ${line:0:30}...)"

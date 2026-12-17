@@ -1,7 +1,7 @@
 // The room's controls in place on the lamp's page: someone arrives, a hand waves, a line is said near the lamp, a sound, the air.
 // Plain HTML over the view (dock.css; the scene's look restyles it, and may draw its own hotspots instead). Every control calls the
 // scene-free door `window.twinHotspots` (hotspots.js) and shows the lamp's answer, or its refusal in its own words, in one line above
-// the bar. It sends nothing itself: no lamp-sim verb is named here.
+// the bar. It sends nothing itself: no pai-sim verb is named here.
 //
 // A control whose stimulus the lamp's grants do not allow (a phrase needs `hear`) is disabled with the reason as its title, from the
 // try-it table (`/try.json`, controls.js `describe`). On a real lamp there are no stimuli at all: the dock is not made.

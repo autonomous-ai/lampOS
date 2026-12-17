@@ -146,7 +146,7 @@ Cập nhật HAL trước khi upload JSON có các trường mới này.
 | **Giữ 5–10 s rồi nhả** | Shutdown OS (TTS báo → release servo → `sudo shutdown -h now`). LED nháy đỏ khi đã arm. | n/a — phần cứng TTP223 không hold đáng tin được (xem "FastMode" dưới) |
 | **Giữ 10 s+ rồi nhả** | Factory-reset: wipe state thiết bị + reboot vào AP setup (TTS báo → release servo → POST `/api/system/factory-reset` trên OS server). LED đỏ đứng khi đã arm. **Tắt trên Lamp** (`"factory_reset": false` ở nút chính): giữ 10 s+ vẫn chỉ shutdown vì nút reset riêng đảm nhiệm factory-reset. | n/a |
 
-Bảng trên mô tả nút GPIO chính và TTP223. Nút reset riêng ở pin 37 chỉ factory-reset khi nhả sau khi giữ ít nhất 5 s. Giữ ngắn hơn và single/triple tap đều không làm gì; nút này không gọi sleep hoặc shutdown. LED giữ nguyên dưới 5 s và dùng preset factory-reset đỏ đứng chung từ 5 s trở lên. Trên lampOS (V2), vòng đèn nháy đỏ từ 2 s và đỏ đứng từ 5 s, và đèn nói "Factory reset starting." trước khi reset dừng voice (`os/docs/setup.md`, #5929).
+Bảng trên mô tả nút GPIO chính và TTP223. Nút reset riêng ở pin 37 chỉ factory-reset khi nhả sau khi giữ ít nhất 5 s. Giữ ngắn hơn và single/triple tap đều không làm gì; nút này không gọi sleep hoặc shutdown. LED giữ nguyên dưới 5 s và dùng preset factory-reset đỏ đứng chung từ 5 s trở lên. Trên PhysicalAI (V2), vòng đèn nháy đỏ từ 2 s và đỏ đứng từ 5 s, và đèn nói "Factory reset starting." trước khi reset dừng voice (`os/docs/setup.md`, #5929).
 
 Khi Harness OFF, Lamp mặc định giữ MPR121 ít nhất 2 giây rồi nhả để đổi voice input mode. Binding đổi được qua cấu hình; giữ để sleep/shutdown vẫn tắt. Giữ GPIO thực hiện action riêng như trước.
 
@@ -219,7 +219,7 @@ Khi trong khung có nhiều mặt, mặt được tính là mặt **gần tâm k
 | `HAL_GAZE_REPOINT_SKIP_IF_FACE_S` | 3 | Từ chối reacquire do speech kích hoạt nếu vừa thấy mặt trong khoảng này. Sau khi leo tìm đã thấy mặt user *cao hơn* bearing, tuân theo bearing nghĩa là quay ngược xuống nhìn vào chỗ không có ai. |
 | `HAL_GAZE_WELL_FRAMED_EDGE` | 0.6 | Mặt được lệch khỏi tâm khung bao nhiêu mà vẫn tính là "có người ở đây, không cần quay". Mặt sát rìa là mặt sắp ra khỏi khung; coi nó là đã vào khung tử tế chính là thứ khiến bộ đếm vắng mặt reset mãi mãi trong khi user trôi dần ra khỏi tầm nhìn — đo được ở edge 0,71–0,75 mà đèn vẫn từ chối repoint. |
 
-Image của lamp chủ động override `HAL_GAZE_MAX_YAW_DEG` thành **60°**. Đây là calibration riêng cho thiết bị, không phải mặc định chung: trên lamp-0c89, YuNet đo user đang nhìn thẳng vào camera qua kính thành 55,7–59,1°. Ngưỡng tối thiểu hai mẫu hợp lệ và phiếu bầu 60% vẫn giữ nguyên, nên một frame đơn lẻ vẫn không đủ để mở gate.
+Image của lamp chủ động override `HAL_GAZE_MAX_YAW_DEG` thành **60°**. Đây là calibration riêng cho thiết bị, không phải mặc định chung: trên lamp-yyyy, YuNet đo user đang nhìn thẳng vào camera qua kính thành 55,7–59,1°. Ngưỡng tối thiểu hai mẫu hợp lệ và phiếu bầu 60% vẫn giữ nguyên, nên một frame đơn lẻ vẫn không đủ để mở gate.
 
 Hai tham số trong đó là **đo ra**, không phải chọn. `MIN_FACE_PX` có vì probe trên thiết bị bắt được ba đồng nghiệp ở nền cỡ 8–18 px cho ra yaw 49 / 20 / 29 — nhiễu thuần — bên cạnh người dùng ngồi tại bàn cỡ 78 px với yaw 90 hoàn toàn đúng; hai nhóm không chồng lấn nên ngưỡng này xoá cả một lớp rác chứ không phải chỉnh cho vừa. `MIN_FACING_RATIO` có vì trail của một người ngồi yên đọc ra `[10,15,8,25,36,1,-,90]`, mức dao động mà không cái đầu nào làm được, nên mọi luật đòi MỌI mẫu phải đạt đều sẽ loại oan họ.
 
@@ -300,7 +300,7 @@ Wiring MPR121 theo flow cấu hình GPIO do từng device quản lý: HAL đọc
 Lamp có phần cứng này; Intern v2 không có khai báo MPR121. Phải khai báo
 bus I²C đã xác minh; driver không quét bus hay đoán wiring. Cấu hình Lamp
 `orangepi_sun60` dùng bus **0**, địa chỉ **0x5A**. Đã xác minh khởi tạo và
-polling trên Lamp `lamp-0c4e` ngày 2026-09-11, gồm khởi động trong HAL thật.
+polling trên Lamp `lamp-vvvv` ngày 2026-09-11, gồm khởi động trong HAL thật.
 Ba phiên chạm rồi nhả cũng tạo tap ID riêng và hoàn tất action single-click
 thật trong service đó. Script phần cứng chỉ định chân header 3/5 (TWI0).
 Kiểm tra wiring và bật đúng controller I²C bên ngoài HAL
@@ -377,10 +377,10 @@ Bộ lọc mẫu của chip đặt trong `mpr121.json`: `ffi` (số lần lọc 
 cấp hai, `CONFIG2` `0x5D`; 4, 6, 10 hoặc 18) và `esi_ms` (chu kỳ lấy mẫu,
 `0x5D`; 1–128 ms, lũy thừa của 2). Mặc định `6 / 10 / 1`. Dữ liệu electrode cập
 nhật mỗi `sfi × esi_ms` ms; giữ gần chu kỳ poll 10 ms để vuốt vẫn nhạy. Thời
-gian nạp giữ 0,5 µs. Lamp đặt `ffi: 34, sfi: 10, esi_ms: 1`: trên `lamp-a0ae`
+gian nạp giữ 0,5 µs. Lamp đặt `ffi: 34, sfi: 10, esi_ms: 1`: trên `lamp-uuuu`
 (01/10/2026, dừng HAL, 7 s mỗi cấu hình, không chạm) delta dương cao nhất lúc
 không chạm giảm từ 4 count (mặc định) xuống 0, vẫn cập nhật mỗi 10 ms;
-`lamp-8e2c` từng có đỉnh nhiễu 8 so với ngưỡng chạm 6 ở mặc định, gây tự chạm.
+`lamp-tttt` từng có đỉnh nhiễu 8 so với ngưỡng chạm 6 ở mặc định, gây tự chạm.
 Bộ lọc không làm đổi độ lớn delta khi chạm. Debounce trên chip (`0x5B`) lấy từ
 `chip_debounce` (0–7, mặc định 0), ghi cho cả DR (nhả) và DT (chạm). Giá trị mã hóa N
 yêu cầu N+1 lần phát hiện chạm hoặc nhả liên tiếp trước khi đổi trạng thái:
@@ -517,7 +517,7 @@ mới bắt đầu cử chỉ mới. Contact chưa đủ điều kiện, vuốt 
 Harness ON và Automatic vẫn giữ cửa sổ nối 120 ms. Contact giữ từ lúc boot
 vẫn bị bỏ qua. Log ghi hướng, độ dịch chuyển,
 kết quả swipe và thực thi action. Test phát lại chuỗi mask đã đo cùng các ca
-cử chỉ/vòng đời giả lập. Runtime và JSON swipe đã deploy lên Lamp `lamp-0c4e`
+cử chỉ/vòng đời giả lập. Runtime và JSON swipe đã deploy lên Lamp `lamp-vvvv`
 ngày 2026-09-11; startup xác nhận MPR121 ready với trục cấu hình, GPIO và TTP223
 ready, mic switch Lamp ready trên chip1/line9 sau khi cài JSON. Chờ live test cử chỉ.
 

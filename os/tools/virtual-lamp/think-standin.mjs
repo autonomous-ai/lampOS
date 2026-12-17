@@ -1,7 +1,7 @@
 // The virtual lamp with no relay key has no chat model and no agent: this stands in for both, so a program that asks runs as on a lamp.
 //
-// - think fast: lamp-tasks' think socket (one JSON line in, one out) answers one fixed line, after 0.8 s as a model takes. The request and reply shapes and the refusals of a bad
-//   line are lamp-tasks' (crates/tasks/src/think.rs).
+// - think fast: pai-tasks' think socket (one JSON line in, one out) answers one fixed line, after 0.8 s as a model takes. The request and reply shapes and the refusals of a bad
+//   line are pai-tasks' (crates/tasks/src/think.rs).
 // - think slow: the two task sockets the kit's bridge asks (request.sock and voice.sock: status, prepare, confirm, get_task, get_observation, as
 //   sdk/bridge/src/slow.rs reads them) keep a task that is queued, starting, working and, after 3 s, answered with one fixed plan, so the REAL
 //   bridge publishes its own think/slow/events. Nothing is run and nothing is said, `say` included.

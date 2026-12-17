@@ -25,7 +25,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends l
 rm -f "$HOME/.lampsim/native/sight.jpg"
 run osmesa
 expect 'the servos follow the MuJoCo world'
-# As a developer's program sees it, with no --camera: it listens to camera/jpeg, and the head draws for as long as it does (into lamp-sim's
+# As a developer's program sees it, with no --camera: it listens to camera/jpeg, and the head draws for as long as it does (into pai-sim's
 # own sight.jpg, which its stand-in eyes say on camera/image, where the bridge reads it).
 PYTHONPATH="$tools/../../sdk/python/src:$tools/../../sdk/python/vendor" python3 - <<'PY' || { cat "$log"; echo "no head camera picture through the kit" >&2; exit 1; }
 import threading

@@ -98,7 +98,7 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
   resize();
 
   // The light: a glow where the head's light is, coloured as the ring draws
-  // each of its ten colours (lamp_msgs::Light::TINTS), its level 1 to 5.
+  // each of its ten colours (pai_msgs::Light::TINTS), its level 1 to 5.
   const TINTS = { yellow: [1, 0.8, 0], red: [1, 0, 0], green: [0, 1, 0.12], blue: [0, 0.22, 1], cyan: [0, 0.9, 1],
     purple: [0.62, 0, 1], orange: [1, 0.34, 0], pink: [1, 0.22, 0.42], white: [1, 0.88, 0.72], warm: [1, 0.55, 0] };
   // The ring's light leaves the shade forwards (the shade's axis is the head bone's y), as a cone: a lamp pointing at the desk lights the desk,

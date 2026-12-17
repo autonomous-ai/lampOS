@@ -6,7 +6,7 @@
 #   switch-drift.sh LAMP [--against product|LAMP2]
 #   switch-drift.sh --env-file FILE [--against-file FILE]     # offline
 #
-# The running side is `/proc/<pid>/environ` of lamp-voice's MainPID (through
+# The running side is `/proc/<pid>/environ` of pai-voice's MainPID (through
 # `sudo -n`), its PAI_* and LAMP_* names only. The product side is the `Environment=`
 # and `UnsetEnvironment=` lines of deploy/product/pai-voice.service at the
 # lamp's own build: the `installed.commit` of the updater's
