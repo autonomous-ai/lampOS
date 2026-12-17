@@ -162,7 +162,13 @@ impl Gaze {
                 if still && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
                         [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
-                    self.sights = self.sights.saturating_add(1);
+                    self.sights += 1;
+                    // The count is also the slot of the next sight, and sights go on
+                    // for as long as the lamp rests: it wraps, and stays enough to
+                    // turn on.
+                    if self.sights == 2 * SIGHTS {
+                        self.sights = SIGHTS;
+                    }
                 }
             }
             Some(Seen { face: None }) => self.forget(),
@@ -519,6 +525,35 @@ mod tests {
             gaze.step(None, Mood::Listening, true, 20_000, now),
             [0.0; 2]
         );
+    }
+
+    #[test]
+    fn after_a_long_rest_the_newest_looks_still_decide_the_turn() {
+        let face = |x| {
+            Some(Seen {
+                face: Some(Sight {
+                    x,
+                    y: 0.0,
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            })
+        };
+        // More looks than a u8 holds: a person at their desk for minutes,
+        // who then moves to the other side and begins to talk.
+        for rested in [10, 254, 255, 256, 300, 1000] {
+            let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+            for x in std::iter::repeat_n(0.6, rested).chain([-0.6; 3]) {
+                now += 250_000;
+                gaze.step(face(x), Mood::Resting, true, 5_000_000, now);
+            }
+            now += 20_000;
+            let offset = gaze.step(None, Mood::Listening, true, 5_000_000, now);
+            assert!(
+                (offset[0] + 342.0 * 0.6 * SHARE).abs() < 0.01,
+                "after {rested} looks at rest: {offset:?}"
+            );
+        }
     }
 
     #[test]
