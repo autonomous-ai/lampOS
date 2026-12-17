@@ -1,7 +1,7 @@
 import { Mesh, Raycaster, SkinnedMesh, Vector2, type Camera, type Group } from 'three';
 
 /** A tap on the moving model, ignoring the light halo, room and OrbitControls drags. */
-export function pickRobot(canvas: HTMLCanvasElement, model: Group, camera: Camera, open: () => void) {
+export function pickRobot(canvas: HTMLCanvasElement, model: Group, camera: Camera, open: (pointer: PointerEvent) => void) {
   const parts: Mesh[] = [];
   model.traverse(part => { if (part instanceof Mesh) parts.push(part); });
   let down: PointerEvent | undefined;
@@ -25,6 +25,6 @@ export function pickRobot(canvas: HTMLCanvasElement, model: Group, camera: Camer
     // Learn can claim a part in its own mode. A normal tap opens Customize.
     if (hit && canvas.dispatchEvent(new CustomEvent('mirror:lamp-pick', {
       cancelable: true, detail: { hit, pointer: e },
-    }))) open();
+    }))) open(e);
   });
 }

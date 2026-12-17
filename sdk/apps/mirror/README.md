@@ -25,7 +25,8 @@ panes does not mute devices. Use the icons to stop capture. With a voice
 relay, **Send recent speech** in the menu submits up to the last minute
 of buffered mic audio. Muting discards unsent speech.
 
-Click the robot or its name to personalize the 3D model in **Customize**.
+**Customize** opens below **Robot** on the right. Move, fold or close it like
+any pane. Click the robot or its name to bring it back.
 [Make and share a skin](SKINS.md) with one JSON file.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.

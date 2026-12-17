@@ -13,11 +13,11 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   panel.innerHTML = `
     <label for="display-name">Display name</label>
     <input id="display-name" maxlength="${maxName}" autocomplete="off" dir="auto" aria-describedby="name-help">
-    <small id="name-help">Shown here and in clips. Your wake word stays the same.</small>
+    <small id="name-help">Your wake word stays the same.</small>
     <div class="finish-label">Skin <button type="button">Original</button></div>
     <div class="finishes" role="group" aria-label="Robot skin"></div>
     <label class="match-ring"><input type="checkbox"> Match ring to skin</label>
-    <small role="status">Saved in this browser. Only the 3D robot changes.</small>`;
+    <small role="status">Saved here for the 3D robot only.</small>`;
   const input = panel.querySelector('input')!;
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
   const tiles = panel.querySelector('.finishes')!;
@@ -28,13 +28,14 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   const save = () => {
     try { localStorage.setItem(key, JSON.stringify(choice)); } catch { unavailable(); }
   };
-  const open = () => {
+  const open = (edit = true) => {
     openPanel();
+    if (!edit) return;
     input.focus();
     input.select();
   };
 
-  badge.onclick = open;
+  badge.onclick = () => open();
   badge.title = 'Customize your robot';
   badge.dir = 'auto';
   badge.textContent = input.value = choice.name;
@@ -86,7 +87,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   return (model: Group, camera: Camera) => {
     paint = painter(model, profile.skinSlots.shell);
     select(choice.skin);
-    pickRobot(canvas, model, camera, open);
+    // Leave the swatches visible instead of raising the keyboard on touchscreens.
+    pickRobot(canvas, model, camera, pointer => open(pointer.pointerType === 'mouse'));
     canvas.dispatchEvent(new CustomEvent('mirror:model', { detail: { model, camera } }));
   };
 }
