@@ -46,6 +46,7 @@ impl Test {
             link_back_owed: false,
             quiet_over_owed: false,
             quiet_over_after: None,
+            quiet_left: None,
         };
         Self {
             parent,
