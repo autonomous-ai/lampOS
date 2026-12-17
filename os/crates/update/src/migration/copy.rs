@@ -2,8 +2,8 @@
 //! parent and recovery journal. An interrupted destination is never reused or
 //! removed here. Only a completely verified tree may be published.
 //!
-//! Engine and tasks links must stay inside one store. Only Hermes may
-//! share regular files, and every alias must belong to the same store.
+//! Engine and Hermes links must stay inside one store. A shared regular
+//! file is valid only when the walk accounts for every alias in that store.
 //! App code permits only the installer’s links to sibling version directories.
 //! Ordinary stores still require directories and singly linked regular files.
 //! Neither the paths nor the transient tree hash leave this module.
@@ -88,7 +88,7 @@ impl Store {
     /// Create a new, independent copy and check both ends again from disk.
     pub(crate) fn duplicate(self, source: &Path, destination: &Path) -> Result<(), String> {
         distinct(source, destination)?;
-        if matches!(self, Self::Hermes) {
+        if matches!(self, Self::Engine | Self::Hermes) {
             // Establish that every alias is local before materializing any bytes.
             self.capacity(source)?;
         }
@@ -183,7 +183,7 @@ impl Store {
             links: (!matches!(self, Self::Strict)).then(|| {
                 Links::new(matches!(self, Self::Hermes) && path.ends_with("var/lib/lampos-hermes"))
             }),
-            hard: matches!(self, Self::Hermes | Self::Withdrawn)
+            hard: matches!(self, Self::Engine | Self::Hermes | Self::Withdrawn)
                 .then(|| links::Groups::new(destination, matches!(self, Self::Withdrawn))),
             space: 0,
             inodes: 0,

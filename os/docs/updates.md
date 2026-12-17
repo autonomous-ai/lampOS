@@ -4962,7 +4962,11 @@ graph and accounts, and checks each store against its receipt and both paths. Un
 hold their programs and service mount restrictions hide both paths from
 other readers. Memory and eyes share a person proof. With eyes held, voice
 runs in private-room mode without the owner voice print. Voice sessions
-use temporary storage if their store is held. Unverified required inputs
+use temporary storage if their store is held. The service mounts private
+0700 directories for sessions, mute and onboarding inside that temporary
+root. The released voice creates only the last session directory. Recovery
+waits up to 20 seconds for activating legacy workers before checking their
+running processes and ring progress. Unverified required inputs
 such as the voice provider configuration or body calibration block startup.
 
 Only after isolation is durable can the global barrier open. Recovery
@@ -5218,6 +5222,11 @@ and zero condition evaluation and start timestamps. A failed condition
 after an actual evaluation still blocks the comparison.
 
 ### Checks for moving stores (#10966)
+
+Engine and Hermes stores can contain several hard links to one regular
+file. The scan counts every name within a single store and checks that
+the count matches the inode's link count. The seal covers which names
+share the file. An alias outside that store blocks the move.
 
 Under the writer lock, the move plan records absolute links confined to the
 old Hermes folder. Before moving it, replace those links with relative links.
