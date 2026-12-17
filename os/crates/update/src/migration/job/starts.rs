@@ -218,7 +218,21 @@ fn activate(
         return Err(why);
     }
     // Queued jobs do not participate in the live-unit check.
-    let live = active(required, manager.states(required)?)?;
+    // A legacy worker can still be activating after the target starts,
+    // including during systemd's RestartSec delay. Never count it as live.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let live = loop {
+        let rows = manager.states(required)?;
+        if forward
+            || std::time::Instant::now() >= until
+            || !rows.iter().any(|row| {
+                super::essentials::UNITS.contains(&row.unit.as_str()) && row.active == "activating"
+            })
+        {
+            break active(required, rows)?;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    };
     if let Some(missing) = required.iter().find(|name| !live.contains(*name)) {
         return Err(format!("required unit did not start: {missing}"));
     }

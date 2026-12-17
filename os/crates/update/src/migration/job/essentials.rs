@@ -86,10 +86,11 @@ pub(super) fn ring(root: &Path) -> std::sync::mpsc::Sender<()> {
         .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
         .unwrap();
     publisher.expires_after(Some(Duration::from_secs(3)));
+    let off = Light::new(false, "warm", 1).unwrap();
+    publisher.publish_json(1, &off).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let off = Light::new(false, "warm", 1).unwrap();
-        let mut at = 1;
+        let mut at = 100_001;
         while rx.recv_timeout(Duration::from_millis(100))
             == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
         {

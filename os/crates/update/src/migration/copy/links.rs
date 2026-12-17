@@ -342,7 +342,37 @@ mod tests {
         );
         assert!(!root.join("copy").exists());
         assert!(Store::Withdrawn.capacity(&stage).is_err());
-        assert!(Store::Engine.capacity(&stage).is_err());
+        assert!(Store::Engine.capacity(&stage.join("0")).is_err());
+        assert!(
+            Store::Engine
+                .duplicate(&stage.join("0"), &root.join("copy"))
+                .is_err()
+        );
+        assert!(!root.join("copy").exists());
+    }
+
+    #[test]
+    fn engine_seals_group_topology_and_copies_only_complete_groups() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let source = root.join("source");
+        let copy = root.join("copy");
+        disk::create_dir(&source).unwrap();
+        disk::write(source.join("one"), b"live").unwrap();
+        for name in ["two", "three"] {
+            disk::hard_link(source.join("one"), source.join(name)).unwrap();
+        }
+        let key = &[3; 32];
+        let tag = Store::Engine.receipt(&source, key).unwrap();
+        Store::Engine.duplicate(&source, &copy).unwrap();
+        assert_eq!(Store::Engine.receipt(&copy, key).unwrap(), tag);
+        assert_eq!(disk::metadata(copy.join("two")).unwrap().nlink(), 3);
+        disk::remove_file(copy.join("two")).unwrap();
+        disk::write(copy.join("two"), b"live").unwrap();
+        assert_ne!(Store::Engine.receipt(&copy, key).unwrap(), tag);
+        disk::hard_link(source.join("one"), root.join("outside")).unwrap();
+        assert!(Store::Engine.receipt(&source, key).is_err());
+        assert!(Store::Apps.receipt(&copy, key).is_err());
     }
 
     #[test]

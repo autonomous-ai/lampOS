@@ -330,23 +330,22 @@ impl Job {
             }
             let mut running = self.running.clone();
             let mut units = self.baseline.independent();
+            let mut required = self.before.as_ref().map(|b| b.live.clone());
             // Exceptional recovery must bring the physical lamp back even
             // when a required service was dormant at initial capture.
             for name in essentials::UNITS {
                 units.insert(name.into());
                 running.insert(name.into());
+                // Otherwise replay queues dormant workers without waiting
+                // and the first fresh ring frame can race Voice startup.
+                if let Some(live) = &mut required {
+                    live.insert(name.into());
+                }
             }
             for name in &self.held_units {
                 running.remove(name);
             }
-            let result = starts::replay(
-                root,
-                &units,
-                &running,
-                self.before.as_ref().map(|b| &b.live),
-                false,
-                manager,
-            );
+            let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
             if self.isolating {
                 result?;
                 let stopped: Vec<_> = self
@@ -822,6 +821,15 @@ mod tests {
 
     #[test]
     fn unreadable_memory_keeps_only_live_data_and_restarts_verified_product() {
+        held_memory(false);
+    }
+
+    #[test]
+    fn unsealable_memory_waits_for_restarting_voice_and_keeps_data_fenced() {
+        held_memory(true);
+    }
+
+    fn held_memory(bad_link: bool) {
         use crate::migration::fence::tests::Manager;
         use std::os::unix::fs::symlink;
         let (tmp, mut state, build) = host::tests::stock();
@@ -854,7 +862,7 @@ mod tests {
             automatic_retry: true,
             isolating: false,
             isolated: None,
-            before: None,
+            before: bad_link.then(host::health::Before::default),
             running: ["lamp-memory.service".to_owned()].into_iter().collect(),
             parents: host::Parents::capture(&root).unwrap(),
             old: state.clone(),
@@ -872,12 +880,46 @@ mod tests {
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
         fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
+        if bad_link {
+            symlink("../outside", new.join("private")).unwrap();
+            // Exercise a broad isolation like the pressure cut. The
+            // temporary Voice layout is needed even when unrelated
+            // programs, timers and sockets also have to stay stopped.
+            for store in [
+                "pai/voice",
+                "pai-apps-state",
+                "pai-tasks",
+                "pai-schedule",
+                "pai-actions",
+            ] {
+                fs::create_dir_all(root.join("var/lib").join(store)).unwrap();
+            }
+            manager.fault = 14;
+        }
         let _ring = essentials::ring(&root);
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
         starts::legacy_only(&mut manager).unwrap();
         assert!(!old.exists());
         assert!(!new.join("kept").exists());
+        if bad_link {
+            assert!(why.contains("cannot seal private store (symlink,"), "{why}");
+            assert!(job.before.as_ref().unwrap().live.is_empty());
+            assert!(super::super::absent(&record(&records, ACTIVE)));
+            assert_eq!(manager.fault, 0);
+            assert_eq!(job.held_units.len(), 20, "{:?}", job.held_units);
+            let drop =
+                root.join("etc/systemd/system/lamp-voice.service.d/zzzz-lampos-store-held.conf");
+            let policy = fs::read_to_string(drop).unwrap();
+            assert!(
+                policy.contains("TemporaryFileSystem=/var/lib/lampOS/voice/sessions:mode=0700")
+            );
+            assert!(policy.contains("InaccessiblePaths=-/var/lib/pai/voice"));
+            assert_eq!(
+                fs::read_link(new.join("private")).unwrap().to_str(),
+                Some("../outside")
+            );
+        }
         assert_eq!(
             fs::read(new.join("memory-days.sqlite3")).unwrap(),
             b"unreadable"

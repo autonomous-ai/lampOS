@@ -159,8 +159,18 @@ pub(super) fn install(
             let mut text = String::from("[Service]\n");
             for path in &paths {
                 match (unit.as_str(), path.as_str()) {
-                    // The old voice still needs a writable session directory.
-                    ("lamp-voice.service", "var/lib/lampOS/voice" | "var/lib/lampOS/light") => {
+                    // The stock binary creates only sessions/$INVOCATION_ID.
+                    // tmpfiles ran outside this empty mount. Nested mounts
+                    // supply its private parents in the service namespace
+                    // (an ExecStartPre mount would vanish before ExecStart).
+                    ("lamp-voice.service", "var/lib/lampOS/voice") => {
+                        for suffix in ["", "/sessions", "/mute", "/onboarding"] {
+                            text.push_str(&format!(
+                                "TemporaryFileSystem=/{path}{suffix}:mode=0700\n"
+                            ));
+                        }
+                    }
+                    ("lamp-voice.service", "var/lib/lampOS/light") => {
                         text.push_str(&format!("TemporaryFileSystem=/{path}:mode=0700\n"))
                     }
                     ("lamp-body.service", "var/lib/lampos-body") => text.push_str(
@@ -218,7 +228,19 @@ mod tests {
         }
         // Keep the installed Voice policy. The hold only isolates its stores.
         assert!(!read("voice").contains("Environment="));
-        assert!(read("voice").contains("TemporaryFileSystem=/var/lib/lampOS/voice:"));
+        let voice = read("voice");
+        let stock = include_str!("../../../tests/fixtures/21233/lampos.conf.fixture");
+        let mut count = 0;
+        for line in stock
+            .lines()
+            .filter(|line| line.starts_with("d /var/lib/lampOS/voice"))
+        {
+            let path = line.split_whitespace().nth(1).unwrap();
+            assert!(voice.contains(&format!("TemporaryFileSystem={path}:mode=0700\n")));
+            count += 1;
+        }
+        assert_eq!(count, 4);
+        assert!(voice.contains("InaccessiblePaths=-/var/lib/pai/voice\n"));
         let path = dir.join("lamp-memory.service.d").join(DROP);
         fs::write(&path, "foreign").unwrap();
         assert!(install(root, &stores, &units).is_err());
