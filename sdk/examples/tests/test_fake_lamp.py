@@ -8,7 +8,7 @@ import pytest
 import fake_lamp
 
 
-def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, level_cost=None):
+def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, level_cost=None, clap_reports=None):
     """Run the real tick synchronously: no bridge constructor, sockets, threads or real waits.
 
     By default every emit costs 25 ms; level sends can have their own cost.
@@ -25,6 +25,8 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, lev
         clock.now += seconds
 
     def emit(topic, payload, **kwargs):
+        if topic == "ears/sudden" and clap_reports is not None:
+            clap_reports.append((clock.now, payload["ago_ms"]))
         cost = level_cost if topic == "ears/level" and level_cost is not None else emit_cost
         clock.now += cost + (stall if not emitted else 0.0)
         emitted.append((clock.now, topic))
@@ -41,10 +43,21 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, lev
     )}
     lamp.senses_quiet = quiet
     lamp.tenths = deque()
+    if clap_reports is not None:
+        lamp.loud_clap()
     lamp.music, lamp.music_scores = True, []
     lamp.floor_db, lamp.loud_db, lamp.beat_s = -55.0, 24.0, 0.5
     lamp._tick()
     return ticks, [(at, topic) for at, topic in emitted if at <= 8.0], waits
+
+
+@pytest.mark.parametrize("stall,age_ms", [(0.0, 300), (0.42, 620)])
+def test_loud_clap_reports_its_actual_age_once(monkeypatch, stall, age_ms):
+    reports = []
+    ticks, _, _ = tick_with_clock(monkeypatch, emit_cost=0, stall=stall, clap_reports=reports)
+    # A slow first level send can delay the following ticks. The onset stays at tick one.
+    assert reports == [(ticks[3], age_ms)]
+    assert ticks[3] - ticks[0] == pytest.approx(age_ms / 1000)
 
 
 def test_tick_keeps_sensor_cadence_despite_emit_work(monkeypatch):
