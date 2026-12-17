@@ -62,9 +62,13 @@ Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setu
 In a simulated room the robot sees the 3D room. Mirror renders a 320x240
 picture from the lamp's head twice a second and publishes it on `camera/jpeg`
 with `frame_id: "head"`, so programs, vision skills and the Camera pane see
-the desk and anyone at it. Before its first frame, Mirror claims the
-simulator's camera turn on `sim/camera` (`{on, id, source: "head"}`). It
-releases the turn when the camera icon is off, the tab is hidden, the bridge
+the desk and anyone at it. With its first ready frame, Mirror claims the
+simulator's camera turn on `sim/camera` (`{on, id, source: "head"}`). If the
+turn lapses (the simulator takes it back after 3 s without a frame, for
+example after a slow load or a busy tab), the next frame claims it again. If
+another tab takes the camera, this tab stops drawing head frames until that
+tab lets go or the person switches this tab's camera on again (`CameraTurn`
+in `src/headcam.ts`). Mirror releases the turn when the camera icon is off, the tab is hidden, the bridge
 is not the kit simulator, or the Live room is entered
 (`document.body.dataset.place === "live"` with a `mirror:place` window event).
 The Live room uses the computer's webcam, with `frame_id: "webcam"`. A real
