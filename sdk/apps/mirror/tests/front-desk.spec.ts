@@ -11,7 +11,8 @@ test('the hotel and office rooms load lazily and switch from the gallery', async
   await expect(stage).toHaveAttribute('data-place', 'hotel-front-desk', {timeout: 30_000});
   await expect(page.locator('#room span')).toHaveText('Hotel front desk');
   expect(fetched.some(path => path.endsWith('hotel-front-desk.glb'))).toBe(true);
-  expect(fetched.some(path => path.includes('office-reception'))).toBe(false);
+  // The gallery may show the office's picture early; its pack (model, light, textures) waits until it is chosen.
+  expect(fetched.some(path => path.includes('office-reception') && !path.endsWith('.jpg'))).toBe(false);
 
   await page.click('#room');
   await page.click('#gallery .place[data-room="office-reception"]');

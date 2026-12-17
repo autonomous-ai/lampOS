@@ -6,6 +6,11 @@ export class FrameBudget {
   private previous = 0;
   private slow = 0;
   private fast = 0;
+  /** A frame left out (the stage's pause at rest, a room settling): move the clock on without counting it, so the
+      next sample measures only its own gap, not the pause before it. */
+  skip(now: number) {
+    this.previous = now;
+  }
   sample(now: number, draw: number, level: Quality): Quality {
     const dt = now - this.previous;
     this.previous = now;

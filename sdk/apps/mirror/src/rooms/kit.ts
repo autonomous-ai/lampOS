@@ -158,8 +158,13 @@ export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
   root.traverse(child => {
     if (!(child instanceof T.Mesh) || Array.isArray(child.material) || child instanceof T.InstancedMesh || !still(child)) return;
     const geo = child.geometry;
-    const key = [child.material.uuid, child.castShadow, child.receiveShadow, geo.index ? 'i' : 'n',
-      Object.keys(geo.attributes).sort().join(',')].join('|');
+    // Only geometries whose attributes match in name, array type, size and normalization (and morphs) can be joined.
+    const layout = Object.keys(geo.attributes).sort().map(name => {
+      const at = geo.attributes[name];
+      return [name, at.array.constructor.name, at.itemSize, at.normalized, 'isInterleavedBufferAttribute' in at].join(':');
+    });
+    const key = [child.material.uuid, child.castShadow, child.receiveShadow, geo.index ? 'i' : 'n', ...layout,
+      Object.keys(geo.morphAttributes).sort().join(',')].join('|');
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(child);
   });
   for (const meshes of groups.values()) {

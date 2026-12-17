@@ -35,3 +35,24 @@ for (const [id, label] of [['poker-night', 'Poker night'], ['house-party', 'Hous
     expect(errors.filter(error => !/rooms\/(hotel-front-desk|office-reception)\.jpg$/.test(error))).toEqual([]);
   });
 }
+
+// Every room opens without a console error: a room's still meshes are joined at load, and three.js reports a failed
+// join only on the console (a page error alone misses it).
+test('each room opens without a console error', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', e => { if (e.type() === 'error' && !e.text().startsWith('Failed to load resource')) errors.push(e.text()); });
+  await page.goto('/');
+  await page.evaluate(() => window.mirror!.ready);
+  for (const id of ['poker-night', 'house-party', 'hotel-front-desk', 'office-reception', 'music-corner', 'photo-booth',
+    'cat-desk', 'shop-counter', 'museum-exhibit']) {
+    await page.locator('#room').click();
+    const picture = page.locator(`#gallery .place[data-room="${id}"]`);
+    await picture.scrollIntoViewIfNeeded();
+    await picture.click();
+    await expect(page.locator('#stage')).toHaveAttribute('data-place', id, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    expect(errors, id).toEqual([]);
+  }
+});

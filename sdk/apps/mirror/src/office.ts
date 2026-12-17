@@ -497,11 +497,11 @@ export class Office implements StageView {
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;
-    if (start < this.settleUntil) return;
+    if (start < this.settleUntil) return this.budget.skip(start);
     // At rest the stage draws about every 32 ms on purpose. A quick frame after such a gap is that pause, not a slow
     // computer: leave it out. Longer gaps and slow draws still count, so a struggling GPU still steps down.
     const draw = performance.now() - start;
-    if (idlePause(gap, draw)) return;
+    if (idlePause(gap, draw)) return this.budget.skip(start);
     const next = this.budget.sample(start, draw, this.level);
     if (this.level !== next) this.quality(next);
   }
