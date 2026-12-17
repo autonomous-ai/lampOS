@@ -20,6 +20,8 @@ class Request(unittest.TestCase):
         condition = gate.split("    if: >-")[1].split("    runs-on:")[0]
         self.assertNotIn("READ ASK", condition)
         self.assertIn("startsWith(github.event.comment.body, 'READ ASK ')", start)
+        for queue in (11258, 10592):
+            self.assertIn(f"github.event.issue.number == {queue}", start)
         for job in (condition, start):
             self.assertIn('["OWNER","MEMBER","COLLABORATOR"]', job)
             self.assertIn("github.event.issue.state == 'open'", job)
@@ -33,6 +35,7 @@ class Request(unittest.TestCase):
                 self.assertIn(f"startsWith(github.event.{field}, '{token}')", condition)
 
     def setUp(self):
+        self.queue = 11258
         self.run_info = dict(id=8, run_number=7, run_attempt=1, conclusion="success", head_sha=SHA,
                              head_repository=dict(id=2), head_branch="topic", pull_requests=[PR],
                              path=".github/workflows/lampos-arm64.yml")
@@ -48,8 +51,10 @@ class Request(unittest.TestCase):
             return [PR]
         if path.startswith("issues/7/comments"):
             return []
-        if path.startswith("issues/10592/comments"):
-            return [NOTE]
+        for queue in (11258, 10592):
+            if path.startswith(f"issues/{queue}/comments?"):
+                self.assertIn("&since=" + PR["created_at"], path)
+                return [NOTE] if queue == self.queue else []
         if "/runs?" in path:
             return dict(workflow_runs=[self.run_info])
         if "/jobs?" in path:
@@ -73,18 +78,28 @@ class Request(unittest.TestCase):
 
     def test_early(self):
         self.run_info["conclusion"] = None
-        ask["main"]("issue_comment", dict(issue=dict(number=10592), comment=NOTE))
+        ask["main"]("issue_comment", dict(issue=dict(number=self.queue), comment=NOTE))
         self.trigger.assert_not_called()
         self.run_info["conclusion"] = "success"
         ask["main"]("workflow_run", dict(workflow_run=self.run_info))
         self.trigger.assert_called_once()
 
     def test_late(self):
-        ask["main"]("issue_comment", dict(issue=dict(number=10592), comment=NOTE))
+        ask["main"]("issue_comment", dict(issue=dict(number=self.queue), comment=NOTE))
         self.trigger.assert_called_once()
         self.run_info["run_attempt"] = 2
         ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
         self.trigger.assert_called_once()
+
+    def test_previous_queue_request_survives_the_move(self):
+        self.queue = 10592
+        ask["main"]("workflow_run", dict(workflow_run=self.run_info))
+        self.trigger.assert_called_once()
+
+    def test_removed_queue_request_does_not_start_a_run(self):
+        self.queue = None
+        ask["main"]("issue_comment", dict(issue=dict(number=11258), comment=NOTE))
+        self.trigger.assert_not_called()
 
     def test_wrong_head_author_marker_or_completed_build(self):
         for note in (dict(NOTE, body="READ ASK " + "a" * 40), dict(NOTE, author_association="NONE"),
