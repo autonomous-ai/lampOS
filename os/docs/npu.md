@@ -185,17 +185,20 @@ on the NPU"). `serve` runs it in one of two ways (`faces::Settings`):
   `vip_destroy` pair on that one thread. Light-ASD's asks (`npu/asd`) and the eyes' body
   (`npu/body`, `pose`, below) are served on threads of their own, so a look
   is never read or run behind them.
-- **No slower than faces.sock.** A look's round trip with a fake NPU, the
-  same `Faces::ask` behind faces.sock's old stream and behind `npu/look`
+- **Against faces.sock, with a fake NPU.** A look's round trip, the same
+  `Faces::ask` behind faces.sock's old stream and behind `npu/look`
   (`cargo test -p pai-npu --release --test faces -- --ignored
-  a_looks_round_trip --nocapture`, 2,000 looks each, alternating; 16 Dec,
-  #11196): on Linux (x86, a shared build box) faces.sock p50 1.604 ms, p95
-  3.351 ms, `npu/look` p50 0.781 ms, p95 1.079 ms; on the Mac 1.095 / 1.781
-  ms against 1.037 / 1.790 ms. The transport alone is in
-  [bus.md](bus.md#attachments): about a quarter of a millisecond more than a
-  stream on Linux. On a lamp the kit (lamp-vision-evals
-  `data/npu-bus-20261216/`) measures the eyes' own NPU p50 and p95 against
-  the build before.
+  a_looks_round_trip --nocapture`, 2,000 looks each, alternating; 17 Dec,
+  #11196; the outputs are in
+  [verification/npu-look-bench-20261217](verification/npu-look-bench-20261217/README.md)).
+  On Linux (x86, a shared build box, `bench-npu-linux.txt`): faces.sock p50
+  1.314 ms, p95 1.743 ms; `npu/look` p50 0.753 ms, p95 0.876 ms. On the
+  development Mac under load (`bench-npu-mac.txt`): faces.sock 0.936 /
+  3.054 ms, `npu/look` 1.113 / 3.010 ms, 0.18 ms slower at p50 and level at
+  p95. The transport alone is in [bus.md](bus.md#attachments): about a
+  quarter of a millisecond more than a stream on Linux. No lamp has measured
+  it yet: on a lamp the kit (lamp-vision-evals `data/npu-bus-20261216/`)
+  measures the eyes' own NPU p50 and p95 against the build before.
 
 One ask per call:
 
