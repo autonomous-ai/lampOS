@@ -16,7 +16,7 @@ An app cannot `import pai` on the lamp because the launcher's one SDK folder hol
 
 ## The design
 
-**1. `pai`'s app mode: the same topics, by grant** (the person's word, 17 Dec 09:34 UTC: free publish, #11258 c7802134534). When `PAI_APP_SOCKET` is set (the launcher sets it, as it does for `lampos`), `pai.connect()` opens the app socket instead of the bridge. It speaks the socket's protocol as `lampos` does now: the WebSocket `/v1` on the unix socket, the lamp's `welcome`, a `hello` with no token, then `{"id","op"}` requests, `{"re","ok"}` replies and `{"ev"}` events. The lamp knows the app by its cgroup, never by what it says, so the app has only its manifest's grants.
+**1. `pai`'s app mode: the same topics, by grant** (the person's word, 17 Dec 09:34 UTC: free publish, #11258 c7802134534; for the owner's word through the PM). When `PAI_APP_SOCKET` is set (the launcher sets it, as it does for `lampos`), `pai.connect()` opens the app socket instead of the bridge. It speaks the socket's protocol as `lampos` does now: the WebSocket `/v1` on the unix socket, the lamp's `welcome`, a `hello` with no token, then `{"id","op"}` requests, `{"re","ok"}` replies and `{"ev"}` events. The lamp knows the app by its cgroup, never by what it says, so the app has only its manifest's grants.
 
 An app reaches the same topics a program uses, raw ones included (`camera/jpeg`, `mic1/audio`, `body/joint_states`), as far as its `app.json` allows:
 
@@ -39,9 +39,14 @@ An app reaches the same topics a program uses, raw ones included (`camera/jpeg`,
 - **Raw camera and microphone topics count as the `camera` and `microphone` grants do today.** The Store page names each read grant to the person in plain words ("reads your camera", "hears your room", "moves the arm"). The private switch ends them at once, as it ends `camera.stream` and `microphone.stream` today (`os/crates/tasks/script-helper/README.md`).
 - The rest of point 1 is unchanged: `lampos`'s app-only ops (`phrases.set`, `app.took`, `app.answer`, `app.settings.get`, `app.panel.set`) become `pai.app.*`. `pai.think_fast` and `pai.think_slow` have no op on the app socket yet. `lampos.testing.FakeLamp` becomes `pai.testing.FakeLamp`, serving the same protocol, topics included.
 
-**Decided: free publish, checked at each consumer** (the person's word, 09:34 UTC, #11258 c7802134534). The other options were the ops' gate on every publish (A), command topics never granted (B) and the op menu only (C).
+**Proposed (the person's word, 17 Dec): free publish**, checked at each consumer (#11258 c7802134534). It waits for the owner's confirmation through the PM. The options for the owner, instead of it:
+- **(A) The ops' gate on every publish.** pai-control applies the `move`, `gesture`, `light` and `say` ops' checks to each command-topic message: the move check, the refusal while the person is using the lamp, and the source and priority rewritten to `skill:<app>` at `skill`. Nothing is looser than today's ops, and the consumers need no change.
+- **(B) Command topics never granted.** Apps read and publish other topics by grant. `body/*`, `light/*` and `expression/*` are refused for publishing by the Store's reader and by pai-control, and an app moves and lights the lamp only through the ops.
+- **(C) The op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
 
-**Security review** (Reviewer 1, #11396 c7801008317 and c7803801412). Design feedback, not an approval. Its first recommendation, (B) for the first version, was advisory and is superseded by the decision. What stands:
+**Security review** (Reviewer 1, #11396 c7801008317 and c7803801412). Design feedback, not an approval.
+- **(B) is recommended for the first version**, voice included, as advice; like the other options it waits on the owner's choice.
+- **The app-identity contract** (c7803801412) is part of the proposed design: it makes free publish safer.
 - **Data topics are an explicit list**, resolved at install, so a new sensor needs new consent. Unknown topics are denied. System state, marks and acknowledgments stay reserved to their producers.
 - **Raw camera and microphone need both grants:** `camera` or `microphone`, and the topic. They fail closed on an unknown privacy state, and queued samples are dropped when the lamp turns private or a grant is revoked.
 - **`net` is described separately from sensor consent.**
@@ -74,6 +79,6 @@ From Monday 21 Dec (the PM, #11258).
 
 ## For the reviewers
 
-- **Owner:** the line is decided (free publish, checked at each consumer). Still open: whether the plain install carries pairing (`cryptography`, `zeroconf`), measured at +20 MB.
+- **Owner:** which line for apps? The proposed design: any declared topic, read and publish freely, with the app's identity stamped and safety at the consumers (the person's word). Or (A) the ops' gate on every publish, (B) command topics never granted, or (C) the op menu only. Also: whether the plain install carries pairing (`cryptography`, `zeroconf`), measured at +20 MB installed.
 - **Security:** the `topics` grant is a second filter on the same socket, and publishing is free. Please check the read list, what each consumer must check before apps publish to it (the body's reach, home and step limits, the ring's claimed priority, the voice's gates on a raw topic), and that no granted topic reaches the bridge or the LAN.
 - **Store:** the plain words the page shows for each topic grant.
