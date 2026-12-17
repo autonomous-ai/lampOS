@@ -148,7 +148,16 @@ impl Ears for Feed<'_> {
             *self.history.lock().unwrap() = run(monotonic_us() - 45_100_000);
         } else if self.clock.now_ms() > 45_000 && self.renew {
             self.renew = false;
-            let now = monotonic_us();
+            // confirm sampled its cutoff before calling listen. Advancing
+            // Time alone cannot advance the real bus timestamp.
+            let tick = monotonic_us();
+            let now = (0..100)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_micros(1));
+                    let now = monotonic_us();
+                    (now > tick).then_some(now)
+                })
+                .expect("bus clock did not advance");
             self.history
                 .lock()
                 .unwrap()
