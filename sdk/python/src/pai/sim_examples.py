@@ -335,7 +335,7 @@ class Example:
             self.seen.add("acted")
             self.once("stop", 0.3, "nod", "release")
         elif moment == "keep-it-down" and topic == "phone/message":
-            self.once("volume", 0.4, None, None, 0, None, None, ("music/volume", {"level": "low"}))
+            self.once("volume", 0.4, None, None, 0, None, None, ("music/volume", {"level": "low"}, "latest"))
             self.once("down", 0.6, "nod", "warm", 2, "Turning it down a little. The neighbours' baby is asleep.")
         elif moment == "dj" and "upbeat" in words.lower():
             self.once("pick", 0.6, "nod", None, 0, "Coming right up.")
@@ -371,9 +371,11 @@ class Example:
 def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None, yaw=None):
     if publish:
         # As a program publishes: on the bus, where the moment's goals observe it (and kept, for a scene's "if").
-        topic, message = publish
+        # A third item names the topic's kind, as the starter declares it: "latest" for a setting a scene's
+        # "if" reads, so the learner's own latest=True publish is still taken after the example.
+        topic, message, *kind = publish
         if not any(c["topic"] == topic for c in bridge.channels.values()):
-            bridge.add_topic(topic, kind="event")
+            bridge.add_topic(topic, kind=kind[0] if kind else "event")
         bridge.emit(topic, message, keep=True)
     if yaw is not None and getattr(bridge, "body", None):
         # Face someone at a yaw in degrees, as the eyes would point the gaze at them.
