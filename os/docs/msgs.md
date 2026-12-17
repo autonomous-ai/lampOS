@@ -5,7 +5,10 @@
 `pai-msgs` (`crates/msgs`) is what the first topics of [the bus](bus.md)
 carry: one Rust structure for each, in one crate, so that a publisher and its
 subscribers share a definition and not two copies of one. It is a library
-and nothing else: no process, no socket, no clock.
+and nothing else: no process, no socket, no clock, with one exception:
+`ConsentFollow` holds `consent/state` on a thread of its own, subscribed on
+the bus and timed by its clocks ("The consent contract" below), for the
+part that starts it.
 
 ## The rule
 
@@ -327,6 +330,26 @@ capture era. The muted ring requires denied microphone and camera authority
 plus fresh physical LOW; a software mute alone is not a physical indication.
 These are software permission contracts, not evidence of electrical power
 removal or measured handle-close/visible-light latency.
+
+### The consent contract (`consent/state`)
+
+`consent_topics()` declares one topic. Only the voice's service run as root
+writes it, and every reader takes it from nobody else
+(`ConsentState::WRITERS`, [bus.md](bus.md), "Writers checked"), through
+`ConsentFollow` ([onboarding.md](onboarding.md), "The yeses on the bus").
+
+| Type | Topic | Kind | Period / lifespan | Meaning |
+|---|---|---|---|---|
+| `ConsentState` | `consent/state` | latest | 1 s / 3 s | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes |
+
+Version 1 refuses a `Consent` that is both allowed and a kept no, a kept no
+with no file, and an empty or over-long `by` (`check()`). `ConsentFollow`
+holds the newest good message on a thread of its own: `allowed(key)` is one
+atomic read, `state()` the message while it lasts; an older message never
+replaces a newer one, and one that can't be read closes every yes at once,
+and one said before it does not open them again (two stamps on two clocks
+are ordered by when each was said here; the voice stamps every message on
+this boot's monotonic clock).
 
 ### Opt-in touch contracts (Task 33)
 

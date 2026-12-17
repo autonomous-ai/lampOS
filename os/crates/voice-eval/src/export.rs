@@ -726,6 +726,7 @@ const BUS_TOPICS: &[&str] = &[
     "character/energy",
     "chat/in",
     "chat/out",
+    "consent/state",
     "controls/gesture",
     "controls/pet",
     "controls/state",

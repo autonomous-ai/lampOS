@@ -582,39 +582,62 @@ with no slide has no switch to close, so a head tap looks up as on a lamp
 without the route, muted by software or not. The unknown lease, with the
 Controls word stale, still counts as closed.
 
+**The yeses come on `consent/state`.** No part that acts on a yes reads the
+consent folder (`/var/lib/pai/consent`): it is the store of its two
+writers, pai-voice (a spoken yes or no, setup's walk, a forget) and root's
+one-shot helper (`pai-setup change`, the app's `consent.set`). The voice,
+the one of them that always runs, says every yes there on the bus's
+`consent/state` (`pai_msgs::ConsentState`, [msgs.md](msgs.md)), each as
+`pai_msgs::consent::allowed` reads its file: at once on a change, again
+twice 10 ms later, and every second, each message good for 3 s. It sees
+the helper's changes by an inotify watch on the folder (`consent_out`, read
+again before each second's message too), so the helper asks nothing of the
+voice. The readers (the eyes' seems read, pai-ears' classes, pai-seen and
+pai-skills) take the topic only from `pai-voice.service` run as root, as
+the kernel names each datagram's sender, never from its kept file, and
+hold it on a thread of their own (`pai_msgs::ConsentFollow`: a look or the
+classes worker reads one atomic word, never the bus). They fail closed: no
+message yet, one that has run out, or one that can't be read is no to
+every yes. A no reaches them within a second (the change said at once, a
+reader's loop asking within 100 ms), a yes within two, and a stopped voice
+is no to every yes within 3 s of its last message. pai-cloud still reads
+the folder to answer the app's `consent.get` with its revisions (the
+compare-and-set), and its skills list, which is why it stays `root:pai`
+0750; no reader of a yes does, and the four readers' units hide it
+(`InaccessiblePaths=-/var/lib/pai/consent`). A voice restart (4 s) outlasts a
+message (3 s), so every gate closes for that moment and opens again with
+the new voice's first message ([onboarding.md](onboarding.md), "The yeses on
+the bus").
+
 **Classes stay off without a yes.** pai-ears' room sound classes (#1923)
 start on `on`, a lamp with a slide, as built. With
-`no-slide` they start only with the person's stored yes from setup, or
-from the app (#5500) (the
-lead's decision, #1711, 07:33 on #1722): `classes::start` reads
-`/var/lib/pai/consent/room-sounds.json` (Seventh's #2110, `root:pai`
-0640) as pai-ears starts, and only a JSON object whose `room_sounds` is
-exactly `"yes"` counts (`by`, who gave it, is not read). Missing, unreadable, over 4096 bytes or anything else
-is no; then no classifier runs, whatever the switch says, and the journal
-says so once. A yes from the app restarts pai-ears through root's change
-helper, since the classifier starts only with pai-ears. While it runs, the classifier reads the yes again every 2 s
-(`YES_EVERY_US`): once a forget or a redo of setup has removed it, the
-window is dropped, `ears/classes` says `privacy`, the journal says so once
-and the classifier stays stopped until pai-ears starts again.
+`no-slide` they run only while the person's yes to room sounds holds on
+`consent/state`, from setup or from the app (#5500) (the
+lead's decision, #1711, 07:33 on #1722, `classes::Start::OnYes`). With
+none, no model is loaded and capture's blocks are refused before anything
+is copied (`Intake::admit`), whatever the switch says, and the journal says
+so once. The classifier asks the yes again every 100 ms (`YES_EVERY_US`):
+a no (a forget, a redo of setup, the app's off) drops the window,
+`ears/classes` says `privacy` and the journal says so once; a later yes
+starts it again, the first loading the model, with no restart of
+pai-ears.
 
 **Face reads stay off without a yes.** pai-eyes' read of how the near
 face seems (`--seems-blendshapes` in the product's unit, `--seems` for our
 own lamps' measure; `humans/seems`, eyes.md) is gated the same way, on every
 lamp, slide or not (the reviewer-lead's P2 on #2872): when a read is due,
-`seems::due` reads `/var/lib/pai/consent/face-expressions.json`, beside
-the room sounds' yes and kept the same way (`root:pai` 0640 in the 0750
-folder pai-eyes, in group `pai`, can traverse), and only a JSON object
-whose `face_expressions` is exactly `"yes"` counts. Missing, unreadable,
-over 4096 bytes or anything else is no: no face is read and nothing goes on
-`humans/seems`. The yes is read again every 2 s while
-a face is near, so a removed yes stops the reads within that and the one read
-already running. The journal says once each time the yes comes or goes. The
+`seems::due` asks the face-expressions yes as `consent/state` holds it now.
+None heard, run out or a no: no face is read and nothing goes on
+`humans/seems`, and a Blendshape V2 read begun before the no and done after
+it is dropped. A due read asks again 2 s later, so a no stops the reads
+within a second of the voice saying it. The journal says once each time the
+yes comes or goes. The
 eyes still look: the camera, the gaze, presence, who is there and the
 speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `pai-skills` takes both out of `humans/faces/tracked`
-before any skill sees it unless the yes file holds a yes (missing or
-unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450).
+before any skill sees it unless `consent/state` holds the yes
+(`Faces::for_skills`, the Reviewer-lead's P2 on #7450).
 The lamp's own parts, such as the voice deciding whether a line was said
 to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
 expression question. The lamp still reads the choice saved by an earlier
@@ -625,10 +648,12 @@ the app"). Existing revocation and reset paths still apply.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
-one rule, `pai_msgs::consent::allowed`: exactly `"yes"` is on, exactly
+one rule, `pai_msgs::consent::allowed`, now by the voice alone for
+`consent/state` (and by pai-cloud for the app): exactly `"yes"` is on, exactly
 `"no"` is off, a file that can't be read, over 4096 bytes or not JSON is
 off, and a missing file is off unless `PAI_NOTICING_BY_DEFAULT=on`
-(switches.md, off unless set, on in the product units). Health and crash reports'
+(switches.md, off unless set, on in the product units; the voice's own
+reading is what every reader is told). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
 face-expressions or room-sounds file reads as a yes, so faces are read and room sounds

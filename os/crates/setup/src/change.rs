@@ -53,10 +53,9 @@
 //!   `root:lampos` 0640 (the folder's group; 0600 with none). Off removes
 //!   it, or keeps a no where a missing file is on (#7767, slice 6:
 //!   `PAI_NOTICING_BY_DEFAULT=on`, or the old nos kept, [`apply_or`]).
-//!   pai-eyes reads its yes every 2 s, so nothing restarts; pai-ears
-//!   reads room sounds' only at start, so a new yes there restarts it once
-//!   no update is at work ([`restart_ears_when_unlocked`]); an off is
-//!   followed within 2 s as it is. `pai-cloud` sends them only with
+//!   The voice says each change on `consent/state` and every reader follows
+//!   it there within a second (#11414), so nothing restarts, a new room
+//!   sounds yes included. `pai-cloud` sends them only with
 //!   the app's `consent.set`, room sounds only on a lamp with no slide. Each
 //!   is a compare-and-set: it names the key's revision the app last saw
 //!   (`if`, [`pai_msgs::consent::rev`]), and applies only while that is
@@ -129,8 +128,6 @@ pub const QUIET_MOST: Duration = Duration::from_secs(30 * 60);
 pub const KEY_CHANGE_QUIET: Duration = Duration::from_secs(1);
 /// The unit restarted after a zone change.
 pub const SCHEDULE_UNIT: &str = "pai-schedule.service";
-/// The unit restarted after a new room sounds yes from the app.
-pub const EARS_UNIT: &str = "pai-ears.service";
 /// The unit restarted after the owner's developer setting changed.
 pub const CONTROL_UNIT: &str = "pai-control.service";
 /// Optional On or Off override for the product's default-on listeners.
@@ -507,8 +504,6 @@ pub struct Done {
     pub restart_voice: bool,
     /// pai-control must follow its drop-in: it was written or removed.
     pub restart_control: bool,
-    /// pai-ears must take a new room sounds yes, read only at its start.
-    pub restart_ears: bool,
     /// pai-peek must follow its drop-in: the dev monitor was turned on.
     pub restart_peek: bool,
     /// The speaker's pin must be run again: the Loudness boost's drop-in
@@ -551,7 +546,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -567,7 +561,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: "the person's name was removed".into(),
@@ -580,7 +573,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -598,7 +590,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: before != after,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 // A zone is no one's name: said, as setup's own line says it.
@@ -616,7 +607,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: "the owner's place was set".into(),
@@ -631,7 +621,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: before != after,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!("the language is now {code}"),
@@ -649,7 +638,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: changed,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -683,7 +671,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: changed,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -705,7 +692,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: *on && changed,
                 restart_speaker: false,
                 said: format!(
@@ -722,7 +708,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -746,7 +731,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: changed,
                 said: format!(
@@ -764,7 +748,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -782,7 +765,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: changed,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 // A voice's name is no one's: said, as the language is.
@@ -831,7 +813,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: changed,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: match text {
@@ -863,7 +844,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!("the character's movement level was set to {level}"),
@@ -892,7 +872,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said,
@@ -940,7 +919,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: *yes && *key == consent::ROOM_SOUNDS,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -996,7 +974,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!(
@@ -1028,7 +1005,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: format!("the privacy light is now {}", kept.name()),
@@ -1039,7 +1015,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             restart_schedule: false,
             restart_voice: false,
             restart_control: false,
-            restart_ears: false,
             restart_peek: false,
             restart_speaker: false,
             said: "the privacy light was read".into(),
@@ -1051,7 +1026,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_schedule: false,
                 restart_voice: false,
                 restart_control: false,
-                restart_ears: false,
                 restart_peek: false,
                 restart_speaker: false,
                 said: "the owner's place was cleared".into(),
@@ -1858,7 +1832,6 @@ pub fn close_before_answer(
         restart_schedule: false,
         restart_voice: false,
         restart_control: false,
-        restart_ears: false,
         restart_peek: false,
         restart_speaker: false,
         said,
@@ -1945,32 +1918,6 @@ pub fn follow_speaker_boost_when_unlocked(
     {
         Ok(()) => "the speaker's level follows the Loudness boost".into(),
         Err(why) => format!("the speaker's pin failed: {why}"),
-    }
-}
-
-/// After a new room sounds yes from the app was kept and answered: pai-ears
-/// starts its classifier only at its start, so it is restarted, holding
-/// lamp-update's lock alone ([`unlocked`], every [`UPDATE_LOOK_EVERY`], at
-/// most [`QUIET_MOST`]), as pai-control is: its restart makes no sound, but
-/// a round's watch must never see it. `try-restart`: an ears not running
-/// reads the yes when it next starts. What happened, for the journal.
-pub fn restart_ears_when_unlocked(
-    ears: &mut impl Ears,
-    records: &pai_update::records::Records,
-    systemd: &mut impl Systemd,
-) -> String {
-    let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
-        Ok(lock) => lock,
-        Err(why) => {
-            return format!(
-                "no lock within {} min ({why}); pai-ears takes the room sounds yes when it next starts",
-                QUIET_MOST.as_secs() / 60
-            );
-        }
-    };
-    match systemd.systemctl(&["try-restart", EARS_UNIT]) {
-        Ok(()) => "pai-ears restarted on the room sounds yes".into(),
-        Err(why) => format!("pai-ears' restart failed: {why}"),
     }
 }
 

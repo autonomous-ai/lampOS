@@ -738,7 +738,6 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(done.said, "Loudness boost is on");
     assert_eq!(
@@ -807,7 +806,6 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(fs::read_to_string(mark).unwrap(), "off\n");
     assert_eq!(mode(mark), 0o644);
@@ -870,7 +868,6 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
             && !done.restart_control
             && !done.restart_peek
             && !done.restart_schedule
-            && !done.restart_ears
     );
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     assert_eq!(mode(file), 0o644);
@@ -1478,7 +1475,7 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
 /// as `{"desk_noticing": {"allow", "request_id"}}`): the voice's file but for
 /// `by`, in its mode; a spoken yes already there is left as it is; off
 /// removes the file whoever gave it, as the voice's `stop_looking_at_my_desk`
-/// does, and nothing restarts (pai-seen reads it every 2 s).
+/// does, and nothing restarts (pai-seen follows it on `consent/state`).
 #[test]
 fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let root = Root::new();
@@ -1496,7 +1493,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let (reply, done) = desk(true, 10);
     assert_eq!(reply, json!({"done": {"seen_activity": true}}));
     let done = done.unwrap();
-    assert!(!done.restart_ears && !done.restart_voice && !done.restart_control);
+    assert!(!done.restart_voice && !done.restart_control);
     assert_eq!(
         done.said,
         "the seen activity yes is on from the app's desk noticing"
@@ -1521,7 +1518,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let mark = pai_msgs::consent::mark_in(folder);
     assert_eq!(mode(&mark), mode(&file));
     let (_, done) = desk(false, 20);
-    assert!(!done.unwrap().restart_ears && !file.exists());
+    assert!(done.is_some() && !file.exists());
     // The voice's yes: kept by an app yes, removed by an app off.
     fs::write(
         &file,
@@ -1653,7 +1650,6 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         // On by default with no file: an off is the app's kept no.
         let done = set(key, false, true);
         assert!(!done.said.ends_with("already"), "{key}: {}", done.said);
-        assert!(!done.restart_ears);
         let text = fs::read_to_string(&file).unwrap();
         let kept = serde_json::from_str::<Value>(&text).unwrap();
         let at = kept["at_unix_s"].as_u64().unwrap();
@@ -1675,7 +1671,6 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         fs::remove_file(&file).unwrap();
         let done = set(key, true, true);
         assert!(done.said.ends_with("already"), "{key}: {}", done.said);
-        assert!(!done.restart_ears);
         assert!(!file.exists());
         // The switch since turned off, the old nos kept: still a no.
         set(key, false, false);
@@ -2003,7 +1998,7 @@ fn an_old_rev_stays_stale_after_any_number_of_other_sets() {
             json!({"stale": {"face_expressions": false},
                    "rev": {"face_expressions": format!("gone-{t1}")}})
         );
-        assert!(!done.unwrap().restart_ears);
+        assert!(done.is_some());
         assert!(!face.exists());
     }
 }
@@ -2295,7 +2290,7 @@ fn a_removed_state_never_lets_an_old_yes_apply() {
 /// #5500: the owner's yeses from the app, kept as the voice's onboarding
 /// keeps them with `"by":"app"` and the revision, 0640 and the folder's
 /// group (0600 where it is root's), as the state is; off removes the file;
-/// only a new room sounds yes asks for pai-ears' restart; anything but
+/// nothing asks for pai-ears' restart (it follows `consent/state`); anything but
 /// one known key as true or false with a fit `if` is refused with nothing
 /// written. The product's unit may write the folder, and the reset's plan
 /// wipes both files.
@@ -2321,7 +2316,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     let (reply, done) = set("face_expressions", true);
     assert_eq!(reply["done"], json!({"face_expressions": true}));
     let done = done.unwrap();
-    assert!(!done.restart_ears && !done.restart_voice && !done.restart_control);
+    assert!(!done.restart_voice && !done.restart_control);
     let kept: Value = serde_json::from_str(&fs::read_to_string(&face).unwrap()).unwrap();
     assert_eq!(kept["version"], 1);
     assert_eq!(kept["face_expressions"], "yes");
@@ -2348,22 +2343,23 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
         "the face expressions yes is on from the app already"
     );
     assert_eq!(fs::read(&face).unwrap(), before);
-    // A new room sounds yes restarts pai-ears; the same one again doesn't.
+    // A new room sounds yes restarts nothing: pai-ears follows it on
+    // `consent/state` (#11414). The same one again changes nothing.
     let (reply, done) = set("room_sounds", true);
     assert_eq!(reply["done"], json!({"room_sounds": true}));
-    assert!(done.unwrap().restart_ears);
+    assert!(done.is_some());
     assert_eq!(
         serde_json::from_str::<Value>(&fs::read_to_string(&room).unwrap()).unwrap()["room_sounds"],
         "yes"
     );
     let (_, done) = set("room_sounds", true);
-    assert!(!done.unwrap().restart_ears);
-    // Off removes it, and needs no restart: the readers look every 2 s.
+    assert!(done.is_some());
+    // Off removes it, and needs no restart: the readers follow consent/state.
     for key in ["face_expressions", "room_sounds"] {
         let (reply, done) = set(key, false);
         assert_eq!(reply["done"], json!({key: false}));
         assert!(rev_in(&reply, key).starts_with("gone-"));
-        assert!(!done.unwrap().restart_ears);
+        assert!(done.is_some());
     }
     assert!(!face.exists() && !room.exists());
     // Off again, with nothing there: no error.
@@ -2458,7 +2454,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
     assert_eq!(reply, json!({"done": {"look": "red"}}), "no file is red");
     assert!(!path.exists(), "a get writes nothing");
     let done = done.unwrap();
-    assert!(!done.restart_voice && !done.restart_schedule && !done.restart_ears);
+    assert!(!done.restart_voice && !done.restart_schedule);
     for look in ["dim", "off", "red", "dim"] {
         let (reply, done) = answer(&format!(r#"{{"privacy_light": "{look}"}}"#), &config, true);
         assert_eq!(reply, json!({"done": {"look": look}}), "{look}");
@@ -2467,7 +2463,6 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
             !done.restart_voice
                 && !done.restart_schedule
                 && !done.restart_control
-                && !done.restart_ears
                 && !done.restart_peek
         );
         assert_eq!(done.said, format!("the privacy light is now {look}"));

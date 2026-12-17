@@ -3007,6 +3007,10 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     }
     second::route_flags_from_environment()?;
     let termination = Termination::install()?;
+    // The lamp's yeses on `consent/state` for every reader of one, for as
+    // long as the service runs (`consent_out`): the voice is the consent
+    // folder's one always-running writer.
+    let _consent = crate::consent_out::ConsentOut::from_environment();
     let cues = options
         .cue_socket
         .as_deref()
