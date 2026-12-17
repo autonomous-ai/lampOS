@@ -78,23 +78,8 @@ def tutorial_bridge(monkeypatch):
     worker = threading.Thread(target=joints, daemon=True)
     worker.start()
     monkeypatch.setenv("ROBOT", f"127.0.0.1:{bridge.port}")
-    # Exercise find's rendering without mDNS or LAN access. Other calls reach loopback.
-    resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
-
-    class Reached:
-        def close(self):
-            pass
-
-    def getaddrinfo(host, port, *args, **kwargs):
-        if host == "lamp-1a2b.local":
-            return [(cli.socket.AF_INET, cli.socket.SOCK_STREAM, 6, "", (ADDRESS, port))]
-        return resolve(host, port, *args, **kwargs)
-
-    def create_connection(address, *args, **kwargs):
-        return Reached() if address[0] == ADDRESS else connect(address, *args, **kwargs)
-
-    monkeypatch.setattr(cli.socket, "getaddrinfo", getaddrinfo)
-    monkeypatch.setattr(cli.socket, "create_connection", create_connection)
+    # Discovery uses only the loopback fixture, never the test runner's LAN.
+    monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", f"127.0.0.1:{bridge.port}")])
     opened = []
     monkeypatch.setattr(cli.webbrowser, "open", lambda page: opened.append(page))
     try:
@@ -107,7 +92,7 @@ def tutorial_bridge(monkeypatch):
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_cli_lesson(name, tutorial_bridge, capsys, monkeypatch):
+def test_cli_lesson(name, tutorial_bridge, capsys):
     bridge, opened = tutorial_bridge
     page = PAGES / name
     text = page.read_text()
@@ -119,7 +104,6 @@ def test_cli_lesson(name, tutorial_bridge, capsys, monkeypatch):
     checker = doctest.OutputChecker()
     for argv, expected in steps:
         assert argv[0] == "pai"
-        monkeypatch.setenv("ROBOT", "lamp-1a2b.local" if argv[1] == "find" else f"127.0.0.1:{bridge.port}")
         # Subscribe before publishing the event; test that a listener actually sees it.
         if argv[1:3] == ["pub", "demo/team_event"]:
             with (
@@ -136,10 +120,14 @@ def test_cli_lesson(name, tutorial_bridge, capsys, monkeypatch):
         assert not err, f"{argv}: {err}"
         out = out.replace(f"127.0.0.1:{bridge.port}", f"{ADDRESS}:8765")
         out = re.sub(r"^step \d+: .*\n", "", out, flags=re.M)  # a robot, real or simulated, sends no steps
-        if argv[1] == "doctor":
-            assert "all good: pai ls lists what the robot has" in out
+        if argv[1] == "robots":
+            assert "lamp-1a2b" in out
+        elif argv[1] == "mirror" and not expected:
+            assert "http://" in out
+        elif argv[1] == "doctor":
+            assert "Explore topics and services:\n  pai ls" in out
         elif argv[1] == "ls":
-            assert all(part in out for part in ("topics:", "services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
+            assert all(part in out for part in ("Topics:", "Services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
         elif argv[1] == "hz":
             assert re.search(r"average rate: \d+\.\d{2} a second \(window: \d+\)", out)
         else:  # pai slow too: the page shows the whole run, states and answer

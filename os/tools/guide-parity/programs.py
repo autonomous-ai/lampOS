@@ -24,8 +24,8 @@ class Program:
         return self.path.startswith("guide/tutorials/cli/")
 
 
-# CLI lines not run: one finds a lamp by its name on the network, one opens a browser (its --no-open twin runs).
-NOT_RUN = ("pai find", "pai mirror")
+# Compare only the supplied virtual lamp. Skip network discovery and browser launch.
+NOT_RUN = ("pai find", "pai robots", "pai mirror")
 
 
 # Part 3: the lessons.

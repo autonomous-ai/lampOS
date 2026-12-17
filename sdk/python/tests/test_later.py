@@ -121,25 +121,25 @@ def test_features_are_what_the_bridge_says_or_unknown():
 def test_doctor_features_says_what_the_bridge_does_and_what_it_doesnt(capsys):
     for features, lines in (
         ("deploy.restart_policy,topics.lamp_kind,apps.logs", [
-            "ok    feature apps.logs",
-            "ok    feature deploy.restart_policy: a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
-            "ok    feature topics.lamp_kind: publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
+            "  feature apps.logs",
+            "  feature deploy.restart_policy: a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
+            "  feature topics.lamp_kind: publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
         ]),
         ("topics.lamp_kind", [
-            "ok    feature topics.lamp_kind: publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
-            "note  no deploy.restart_policy: this robot's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
-            "      fix: a newer bridge, from an update of the robot, does it",
+            "  feature topics.lamp_kind: publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
+            "  no deploy.restart_policy: this robot's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
+            "  a newer bridge, from an update of the robot, does it",
         ]),
         (None, [
-            "note  an older bridge: features unknown",
-            "      fix: what a page says of deploy restarts and kept topics may not hold here",
+            "  an older bridge: features unknown",
+            "  what a page says of deploy restarts and kept topics may not hold here",
         ]),
     ):
         bridge = lamp_bridge(fast=True, metadata={} if features is None else {"features": features})
         try:
             assert cli.main(["doctor", "--features", "--robot", f"127.0.0.1:{bridge.port}"]) == 0
             said = capsys.readouterr().out.splitlines()
-            start = next(i for i, line in enumerate(said) if line.startswith("ok    think fast")) + 1
+            start = next(i for i, line in enumerate(said) if line.startswith("  think fast")) + 1
             assert said[start:start + len(lines)] == lines, said
             assert cli.main(["doctor", "--robot", f"127.0.0.1:{bridge.port}"]) == 0
             assert "feature" not in capsys.readouterr().out  # only when asked

@@ -29,7 +29,7 @@ def bridge():
 
 
 async def call(client, tool, **args):
-    result = await client.call_tool("lamp_" + tool, args)
+    result = await client.call_tool("robot_" + tool, args)
     assert not result.isError, result.content
     return result.content[0]
 
@@ -57,9 +57,9 @@ async def test_cursor_wait_and_resources(bridge):
                 "robot://lease",
                 "robot://state/air",
             } <= resources
-            air = await client.read_resource(AnyUrl("lamp://state/air"))
+            air = await client.read_resource(AnyUrl("robot://state/air"))
             assert json.loads(air.contents[0].text)["co2_ppm"] == 500
-            uri = AnyUrl("lamp://events")
+            uri = AnyUrl("robot://events")
             await client.subscribe_resource(uri)
             await subscribed(bridge, "controls/touch")
             assert "voice/said" not in bridge.subscribed()
@@ -79,6 +79,38 @@ async def test_cursor_wait_and_resources(bridge):
                 "timed_out"
             ]
             await client.unsubscribe_resource(uri)
+
+
+async def test_old_names_for_one_release(bridge):
+    # Until 0.1.113 the tools were lamp_<x> and the resources lamp://: both still answer, unlisted,
+    # and a subscriber is told under the spelling it subscribed with.
+    bridge.add_topic("controls/touch", kind="event")
+    bridge.add_topic("air/state", kept={"co2_ppm": 500}, kind="latest")
+    updated = []
+    changed = asyncio.Event()
+
+    async def handle(message):
+        root = getattr(message, "root", None)
+        if getattr(root, "method", None) == "notifications/resources/updated":
+            updated.append(str(root.params.uri))
+            changed.set()
+
+    with pai.connect("127.0.0.1", bridge.port) as lamp:
+        async with session(build(lamp), message_handler=handle) as client:
+            listed = {str(r.uri) for r in (await client.list_resources()).resources}
+            assert not any(uri.startswith("lamp://") for uri in listed)
+            assert not any(t.name.startswith("lamp_") for t in (await client.list_tools()).tools)
+            air = await client.read_resource(AnyUrl("lamp://state/air"))
+            assert json.loads(air.contents[0].text)["co2_ppm"] == 500
+            old = await client.call_tool("lamp_state", {"which": ["air"]})
+            assert not old.isError and json.loads(old.content[0].text) == {"air": {"co2_ppm": 500}}
+            assert (await client.call_tool("lamp_state", {"extra": 1})).isError
+            await client.subscribe_resource(AnyUrl("lamp://events"))
+            await subscribed(bridge, "controls/touch")
+            bridge.emit("controls/touch", {"gesture": "tap"})
+            await asyncio.wait_for(changed.wait(), 3)
+            assert set(updated) == {"lamp://events"}
+            await client.unsubscribe_resource(AnyUrl("lamp://events"))
 
 
 async def test_wait_hears_next_event(bridge):
@@ -145,7 +177,7 @@ async def test_skill_root_and_kit_namespace(bridge, tmp_path):
     with pai.connect("127.0.0.1", bridge.port) as lamp:
         async with session(build(lamp, actions=True, skill_root=tmp_path)) as client:
             for path in ("..", "../outside", "linked", "/etc"):
-                assert (await client.call_tool("lamp_skill_push", {"folder": path})).isError
+                assert (await client.call_tool("robot_skill_push", {"folder": path})).isError
             assert not bridge.calls
             assert json.loads((await call(client, "skill_push", folder=folder.name)).text) == skill
             assert "hello-skill" in (await call(client, "skills")).text
@@ -174,7 +206,7 @@ async def test_move_uses_only_a_verified_push(bridge, tmp_path):
             await call(client, "play", name="wave", skill="hello")
             assert bridge.calls[-1][1]["move"]["frames"] == frames
             skill["sha256"] = "c" * 64
-            assert (await client.call_tool("lamp_play", {"name": "wave"})).isError
+            assert (await client.call_tool("robot_play", {"name": "wave"})).isError
             assert bridge.calls[-1][0] == "skills/list"
 
 

@@ -460,7 +460,7 @@ def test_the_tunnel_hint_keeps_the_lamps_own_port(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_on_macos", lambda: True)
     monkeypatch.setenv("TMUX", "set")
     code, out, _ = run_cli(capsys, "doctor", "192.0.2.10:9876")
-    assert code == 3 and "FAIL  192.0.2.10:9876 is out of reach: No route to host" in out, out
+    assert code == 3 and "  192.0.2.10:9876 is out of reach: No route to host" in out, out
     assert ("terminal run ssh -N -L 9876:127.0.0.1:9876 <user>@192.0.2.10, then here export ROBOT=127.0.0.1:9876 "
             "(or run pai forward from a terminal Local Network allows)") in out, out
     assert "8765" not in out

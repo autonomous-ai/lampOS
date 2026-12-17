@@ -5,26 +5,27 @@
 `pai` talks to your robot from the terminal.
 Topics carry messages. Services answer requests.
 
-In each new terminal, set `ROBOT` again (and activate `.venv` if you installed step by step), as in
-[Set up](../../../README.md#1-set-up).
-
-Use the name returned by `pai robots` or the address your simulator prints.
-Here `ROBOT` is already set. A lamp named `lamp-1a2b.local` is the example.
-With `pai sim`, expect a loopback address instead of a hostname and a separate IP.
-Keep the simulator running. In each client terminal, activate the same environment
-and copy the exact `export ROBOT=…` line it printed. The port can change if 8765 is busy.
+[Install the CLI](../../../../README.md#set-up-your-robot), then check which robots are nearby.
 
 ```sh
-pai find
+pai robots
 ```
 
-It prints:
+**Your own robot** — Match the name on its label. Replace `lamp-1a2b` in
+`pai use lamp-1a2b` to save your choice. Run `pai hello lamp-1a2b` with the
+same name to ask it to nod.
 
-```text
-lamp-1a2b.local  192.168.1.42
+**No robot** — Run `pai sim --background` to start a virtual lamp.
+If you previously selected a robot, run `pai use --clear` first. An existing
+`ROBOT` environment variable takes priority over both choices.
+
+Watch the robot in your browser.
+
+```sh
+pai mirror
 ```
 
-Check the connection. It ends with `all good: pai ls lists what the robot has`.
+Check the connection. In the rc5 checkout, look for `Checking your robot... done`.
 
 ```sh
 pai doctor

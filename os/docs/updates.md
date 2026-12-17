@@ -1538,7 +1538,7 @@ lamp-update sdk-refresh
 lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
-                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
+                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR]
 lamp-update sign --key-file PRIVATE --manifest FILE --out FILE
 lamp-update public-key --key-file PRIVATE
 lamp-update --help
@@ -3355,12 +3355,23 @@ written`) (`build N's image files are not written:
 LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
 
-**The journal's files, with the switch off (#7254).** A lamp in a home gets
-the journal's size and the clean-shutdown keep from a round, without the
+The release publisher omits both image options. Migrated lamps still use
+`lamp-journal-setup.timer` to clean up `/var/lib/lamp-journal`. Switching
+to the new timer alone would leave expired logs in that directory.
+
+For an offline manifest, `--journal-image robots/lamp` selects the six
+journal files below for every hardware variant. Use `--image` separately
+for the full image. The 20 MiB limit controls space. Retention time depends
+on log volume.
+
+**The journal's files, with the switch off (#7254).** When a build includes these files, a lamp can update
+the journal's size and the clean-shutdown keep without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
 `zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
-`/usr/local/libexec/pai-journal-keep` and the voice's fault keep
-`pai-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
+`/usr/local/libexec/pai-journal-keep`, the voice's fault keep
+`pai-fault-keep.conf` (#8713), and `pai-journal-setup.service` with its
+timer, which ramlog's drop-in wants and which deletes kept journal after
+72 hours (#5144, #5358), each one of `IMAGE_FILES`. When a
 build carries any of them and the switch is off, the round asks
 `lamp-update-apply` for them alone (`image_journal` in `request.json`,
 `image` off), and the writer takes the build's image files that are in that
