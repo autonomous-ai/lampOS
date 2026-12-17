@@ -74,7 +74,10 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   assert.ok(at('hand_l').y > -.05 && at('hand_l').y < .35, 'cards are held over the table');
   play('write', 60);
   assert.ok(at('hand_r').y > -.05 && at('hand_r').y < .2, 'the writing hand is at the desk');
-  for (const move of ['toast','dance','luggage','cook','gesture'] as const) play(move, 30);
+  play('read', 60);
+  assert.ok(at('hand_r').y > -.05 && at('hand_r').y < .2, 'the reading finger is on the page');
+  assert.ok(at('head').y < .5, 'the head is down over the book');
+  for (const move of ['toast','dance','luggage','cook','gesture','stroll'] as const) play(move, 30);
   const names = json.animations.map((a: { name: string }) => a.name);
   for (const clip of ['dance','gesture','drink','walk']) assert.ok(names.includes(clip), clip);
   assert.ok(json.scenes[0].extras.clips.walk.speed > .5);

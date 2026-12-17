@@ -19,7 +19,7 @@ export const FLOOR = -0.73;
 const CHAIR_SEAT = 0.45, STOOL_SEAT = 0.78;
 // The robot stands at about (-0.42, 0, -0.1) in every room; a person looking at it looks at its head.
 const ROBOT = new T.Vector3(-0.42, 0.3, -0.1);
-const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards']);
+const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards', 'read']);
 
 /** The person's action for a stage pose. Unknown poses stand. */
 export function actionOf(person: StagePerson, wasSeated: boolean): Action {
@@ -30,7 +30,7 @@ export function actionOf(person: StagePerson, wasSeated: boolean): Action {
     sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'talk',
     clap: 'gesture', laugh: 'gesture', stretch: 'gesture', yawn: 'gesture', pat: 'wave', push: 'wave', knock: 'wave',
     dance: 'dance', squat: 'squat', plank: 'plank', cook: 'cook', write: 'write', cards: 'cards', toast: 'toast',
-    luggage: 'luggage', gesture: 'gesture',
+    luggage: 'luggage', gesture: 'gesture', read: 'read',
   };
   const action = map[pose] ?? 'stand';
   // look and wave keep the posture they start in; a seated look stays seated.

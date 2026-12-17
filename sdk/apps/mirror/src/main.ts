@@ -169,7 +169,7 @@ try {
   lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
   if (asked.has('person')) {
     const action = asked.get('person') || 'type';
-    const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write'].includes(action);
+    const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'].includes(action);
     const office = lamp.office;
     // Seated moves at the desk, over the shoulder; standing scene moves on the open floor beside it, whole body in
     // the wide shot, as a scenario room would place them with addPerson.

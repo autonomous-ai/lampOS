@@ -20,7 +20,7 @@ Try any of these moves:
 
 | Move | What you see |
 |---|---|
-| `type`, `write`, `cards` | at the desk: typing, writing, holding a hand of cards |
+| `type`, `write`, `cards`, `read` | at the desk: typing, writing, holding a hand of cards, following a book's lines |
 | `squat`, `plank` | a workout: squats every 2.4 s, a plank on the forearms |
 | `dance`, `toast`, `gesture` | a party: dancing, raising a glass, talking with hands |
 | `cook`, `luggage` | stirring a pot at a counter, walking in with a bag |

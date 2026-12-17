@@ -4,10 +4,10 @@
 // pose in person.ts by bone directions, so they hold on any rig with the mannequin bone names.
 import * as T from 'three';
 
-export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll'] as const;
+export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll', 'read'] as const;
 export type SceneMove = typeof sceneMoves[number];
 /** Moves that sit (the rest stand). */
-export const seatedMoves: readonly SceneMove[] = ['cards', 'write'];
+export const seatedMoves: readonly SceneMove[] = ['cards', 'write', 'read'];
 // The retargeted clip each clip-driven move plays (scripts/person-clips.mjs names them).
 const CLIP: Partial<Record<SceneMove, string>> = { dance: 'dance', gesture: 'gesture', toast: 'drink', luggage: 'walk', stroll: 'walk' };
 const FADE = 0.25;
@@ -69,7 +69,18 @@ function props() {
   suitcase.add(body, handle);
   const pen = new T.Mesh(new T.CylinderGeometry(.004, .003, .14, 8), new T.MeshStandardMaterial({ color: '#1d2a44', roughness: .4 }));
   const spoon = new T.Mesh(new T.CylinderGeometry(.006, .004, .3, 8), new T.MeshStandardMaterial({ color: '#9c7148', roughness: .7 }));
-  const all = { cards, glass, suitcase, pen, spoon };
+  // An open book, lying on the table in front of a seated reader (the table at the rooms' 0.73 m).
+  const page = new T.MeshStandardMaterial({ color: '#f3eee2', roughness: .8, side: T.DoubleSide });
+  const cover = new T.MeshStandardMaterial({ color: '#3f5f73', roughness: .6 });
+  const book = new T.Group();
+  for (const s of [-1, 1]) {
+    const leaf = new T.Mesh(new T.BoxGeometry(.15, .012, .21), page);
+    leaf.position.set(s * .077, .006, 0);
+    leaf.rotation.z = -s * .05;
+    book.add(leaf);
+  }
+  book.add(new T.Mesh(new T.BoxGeometry(.32, .004, .225), cover));
+  const all = { cards, glass, suitcase, pen, spoon, book };
   for (const prop of Object.values(all)) {
     prop.visible = false;
     prop.traverse(node => { if (node instanceof T.Mesh) node.castShadow = true; });
@@ -102,6 +113,8 @@ export class Moves {
     hand('l').add(this.props.cards);
     hand('l').add(this.props.glass);
     hand('r').add(this.props.suitcase, this.props.pen, this.props.spoon);
+    this.props.book.position.set(0, .735, .4);
+    model.add(this.props.book);
   }
 
   get current() { return this.move; }
@@ -128,7 +141,7 @@ export class Moves {
     }
     for (const [key, prop] of Object.entries(this.props))
       prop.visible = (key === 'cards' && move === 'cards') || (key === 'glass' && move === 'toast')
-        || (key === 'suitcase' && move === 'luggage') || (key === 'pen' && move === 'write') || (key === 'spoon' && move === 'cook');
+        || (key === 'suitcase' && move === 'luggage') || (key === 'pen' && move === 'write') || (key === 'spoon' && move === 'cook') || (key === 'book' && move === 'read');
   }
 
   private capture() {
@@ -207,6 +220,16 @@ export class Moves {
         arms(s => forward.clone().multiplyScalar(.7).addScaledVector(up, -.8).addScaledVector(right, -s * .25),
           s => forward.clone().addScaledVector(right, s * .55).add(s < 0 ? loop.clone().multiplyScalar(8) : new T.Vector3()).addScaledVector(up, -.12));
         bone('head').rotateX(.35);
+        break;
+      }
+      case 'read': {
+        // Head down over the book; one finger follows the line, left to right, then back to the next line.
+        const line = (this.time / 4) % 1;
+        const follow = new T.Vector3().addScaledVector(right, .5 - 1.2 * line).addScaledVector(forward, -.15 * Math.floor(this.time / 4 % 6) / 6);
+        arms(s => forward.clone().multiplyScalar(.6).addScaledVector(up, -.85).addScaledVector(right, -s * .25),
+          s => forward.clone().addScaledVector(up, -.1).addScaledVector(right, s * .45).add(s < 0 ? follow.multiplyScalar(.6) : new T.Vector3()));
+        bone('spine_01').rotateX(.15);
+        bone('head').rotateX(.45);
         break;
       }
       case 'cook': {
