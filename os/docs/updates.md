@@ -3355,13 +3355,17 @@ written`) (`build N's image files are not written:
 LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
 
-The release publisher passes `--journal-image robots/lamp` to include just the
-six journal files below for every hardware variant. The full `--image` option
-remains available separately. The 20 MiB limit controls space. Retention time
-depends on log volume.
+The release publisher omits both image options. Migrated lamps still use
+`lamp-journal-setup.timer` to clean up `/var/lib/lamp-journal`. Switching
+to the new timer alone would leave expired logs in that directory.
 
-**The journal's files, with the switch off (#7254).** A lamp in a home gets
-the journal's size and the clean-shutdown keep from a round, without the
+For an offline manifest, `--journal-image robots/lamp` selects the six
+journal files below for every hardware variant. Use `--image` separately
+for the full image. The 20 MiB limit controls space. Retention time depends
+on log volume.
+
+**The journal's files, with the switch off (#7254).** When a build includes these files, a lamp can update
+the journal's size and the clean-shutdown keep without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
 `zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
 `/usr/local/libexec/pai-journal-keep`, the voice's fault keep

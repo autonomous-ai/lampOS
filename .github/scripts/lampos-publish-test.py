@@ -671,13 +671,13 @@ class PublicationTests(unittest.TestCase):
         released = self.fake.release_map[result["published"]]["assets"]
         assert_release_subset(self, self.artifact, released)
 
-    def test_manifest_carries_pinned_models_and_journal_only(self):
+    def test_manifest_carries_pinned_models_without_switching_journal_keepers(self):
         self.publish()
         made = [call for call in self.fake.updater_calls if call[1] == "manifest"]
         self.assertEqual(len(made), 1)
         options = dict(zip(made[0][2::2], made[0][3::2]))
         self.assertEqual(Path(options["--models"]), self.root.resolve() / "os/deploy/product/models.json")
-        self.assertEqual(Path(options["--journal-image"]), self.root.resolve() / "robots/lamp")
+        self.assertNotIn("--journal-image", made[0])
         self.assertNotIn("--image", options)
 
     def test_excluded_bytes_are_verified_before_any_updater_execution(self):

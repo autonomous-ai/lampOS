@@ -519,7 +519,11 @@ chờ, chưa khởi động lại, cả thời điểm xét điều kiện và t
 
 ## Nhật ký hệ thống (#7254)
 
-Khi tạo bản phát hành, `--journal-image robots/lamp` chỉ đưa sáu tệp nhật ký
+Quy trình phát hành không dùng `--image` hay `--journal-image`. Sau khi
+chuyển đổi, đèn vẫn cần `lamp-journal-setup.timer` để xoá nhật ký hết hạn
+trong `/var/lib/lamp-journal`. Nếu chỉ đổi bộ hẹn giờ, nhật ký cũ sẽ còn lại.
+
+Khi tạo bản kê ngoại tuyến, `--journal-image robots/lamp` chỉ đưa sáu tệp nhật ký
 trong `JOURNAL_FILES` (gồm cả bộ hẹn giờ xoá nhật ký đã giữ sau 72 giờ)
 vào bản kê cho từng cấu hình phần cứng. Tùy chọn
 `--image` dùng riêng cho toàn bộ ảnh hệ thống. Khi cập nhật, máy giữ lại
