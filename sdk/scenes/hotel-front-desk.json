@@ -201,7 +201,8 @@
         {
           "at": 5,
           "do": "door",
-          "value": "closed"
+          "value": "closed",
+          "caption": "The door closes."
         },
         {
           "at": 6.2,
@@ -407,7 +408,8 @@
         {
           "at": 30,
           "do": "door",
-          "value": "closed"
+          "value": "closed",
+          "caption": "The door closes."
         }
       ],
       "goals": [

@@ -23,9 +23,8 @@ const ROOMS = {
   },
   'office-reception': {
     props: {
-      modern_ceiling_lamp_01: 128, pachira_aquatica_01: 384, ceramic_vase_01: 128, ceramic_vase_03: 128,
-      standing_picture_frame_02: 192, Sofa_01: 256, modern_coffee_table_01: 256, mid_century_lounge_chair: 256,
-      vintage_stapler: 128, bar_chair_round_01: 192, cardboard_box_01: 192,
+      modern_ceiling_lamp_01: 128, pachira_aquatica_01: 256, ceramic_vase_01: 128, ceramic_vase_03: 128,
+      standing_picture_frame_02: 192, vintage_stapler: 128, cardboard_box_01: 192,
     },
     // One of the four trees laid out side by side in the original.
     keep: { pachira_aquatica_01: /_b$/ },

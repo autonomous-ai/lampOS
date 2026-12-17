@@ -23,6 +23,8 @@ For Physical Skills, use a real lamp or the
 
 [Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
 
+[Your robot at the front desk](front-desk.md) teaches it to check in a Japanese-speaking guest, recommend ramen, call a meeting's host and message the right person about a parcel.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

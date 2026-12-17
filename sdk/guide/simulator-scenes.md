@@ -92,6 +92,11 @@ pai sim scene ./my-desk.json
 pai sim play knock-at-the-desk --check
 ```
 
+A goal can also require `words`: any one of them in what the robot said or
+sent (case ignored), such as `"words": ["1204"]` for a room number. Give a
+`say` step a `locale`, such as `"ja-JP"`, and `voice/heard` carries it, so a
+program can answer in the speaker's language.
+
 The greeting goal needs a response from your program. A custom file only
 supplies data. Only bundled moments can run the kit's examples.
 

@@ -1,5 +1,5 @@
 // The reception of a small company's office. The robot greets visitors and takes deliveries at the front desk;
-// behind it are the company's backlit name and the floor directory, with a lounge and tall windows around.
+// behind it are the backlit company name, the floor directory and the day's meetings, tall windows to the left.
 // Metres, the counter's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
@@ -169,12 +169,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const cards = box(root, surface('#f6f1e7', 0.85), 0.09, 0.012, 0.055, -0.75, 0.006, 0.18, 0.002);
   cards.rotation.y = 0.2;
 
-  // The lounge on the right, a tree by the window, the receptionist's stool behind the counter.
-  place(props, root, 'Sofa_01', 1.75, FLOOR, BACK + 0.45, 1);
-  place(props, root, 'modern_coffee_table_01', 1.75, FLOOR, BACK + 1.25, 0.9, Math.PI / 2);
-  place(props, root, 'mid_century_lounge_chair', 2.95, FLOOR, BACK + 1.1, 0.95, -1.9);
+  // A tree by the window.
   place(props, root, 'pachira_aquatica_01', -1.35, FLOOR, BACK + 0.35, 1.0, 1.2);
-  place(props, root, 'bar_chair_round_01', 0.55, FLOOR, -0.75, 1, 0.4);
 
   // Two pendants over the counter with warm bulbs.
   const lights: T.PointLight[] = [];
