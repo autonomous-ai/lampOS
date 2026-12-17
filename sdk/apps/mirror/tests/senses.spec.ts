@@ -84,7 +84,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     change('air', 'fresh');
     await expect(body).toHaveAttribute('data-state', /612/);
 
-    await expect(page.locator('#devices button:visible')).toHaveCount(1);
+    await expect(page.locator('#devices button[data-device]:visible')).toHaveCount(1);
     await expect(page.locator('[data-device=speaker]')).toBeVisible();
     await page.click('#room');
     await expect(page.locator('#live-room .live-badge')).toBeVisible();
@@ -97,7 +97,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     await expect(page.locator('#camera-simulated')).toBeHidden();
     await page.keyboard.press('t');
     await expect(page.locator('#devices .live-badge')).toBeVisible();
-    await expect(page.locator('#devices button:visible')).toHaveCount(3);
+    await expect(page.locator('#devices button[data-device]:visible')).toHaveCount(3);
     expect(await body.getAttribute('data-stopped')).toBeNull();
     await page.keyboard.press('t');
     await page.click('#room');
@@ -105,7 +105,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     await expect(page.locator('#devices .live-badge')).toBeHidden();
     await expect(body).toHaveAttribute('data-stopped', /^(camera mic|mic camera) $/);
     await expect(page.locator('#camera-simulated')).toBeVisible({timeout:10000});
-    await expect(page.locator('#devices button:visible')).toHaveCount(1);
+    await expect(page.locator('#devices button[data-device]:visible')).toHaveCount(1);
     await page.click('#room');
     await page.click('#live-room');
     await page.click('#camera-toggle');
@@ -130,7 +130,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     sim.kill('SIGINT');
     await stopped;
     await expect(page.locator('#devices .live-badge')).toBeHidden();
-    await expect(page.locator('#devices button:visible')).toHaveCount(1);
+    await expect(page.locator('#devices button[data-device]:visible')).toHaveCount(1);
   } finally {
     lines.close();
     if (sim.exitCode === null && sim.signalCode === null) {

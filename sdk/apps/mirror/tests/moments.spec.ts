@@ -125,8 +125,11 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
-  await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="clip">Clip</button>'); });
-  await page.evaluate(() => window.fake.stage({}));
+  // The recorder can finish after the last stage update, without another message.
+  await page.evaluate(() => {
+    document.body.dataset.runClip = 'ready';
+    window.dispatchEvent(new CustomEvent('mirror:clip-ready'));
+  });
   await card.getByRole('button', { name: '🎬 Clip' }).click();
   expect(await page.evaluate(() => window.fake.clips)).toMatchObject([{ moment: 'build-light', title: 'Build light', score: '1/2' }]);
   await card.getByRole('button', { name: 'Try again' }).click();

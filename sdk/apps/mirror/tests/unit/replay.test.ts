@@ -1,29 +1,29 @@
 import { ReplayClock } from '../../src/replay-clock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mix, RATE, ReplayBuffer, WINDOW_US } from '../../src/replay-buffer.ts';
+import { BUDGET, Mix, RATE, ReplayBuffer, WINDOW_US } from '../../src/replay-buffer.ts';
 
 const sample = (timestamp: number, type = 'key', byteLength = 1000) => ({timestamp,type,byteLength});
 type Frame = ReturnType<typeof sample> & {duration?: number};
 
 test('replay begins on a decodable frame, never keeps a partial old GOP and aligns audio', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  for (let i=0;i<650;i++) {
+  for (let i=0;i<950;i++) {
     ring.pushVideo(sample(i*100000,i%10 ? 'delta':'key'));
     ring.pushAudio(sample(i*100000));
   }
-  assert.equal(ring.video[0].timestamp,35_000_000);
+  assert.equal(ring.video[0].timestamp,30_000_000);
   assert.equal(ring.video[0].type,'key');
   assert.equal(ring.audio[0].timestamp,ring.video[0].timestamp);
   assert.ok(ring.video.at(-1)!.timestamp-ring.video[0].timestamp < WINDOW_US);
-  ring.expire(100_000_000);
+  ring.expire(200_000_000);
   assert.deepEqual([ring.video.length,ring.audio.length,ring.bytes],[0,0,0]);
 });
 
 test('a memory limit drops whole groups and reset forgets both tracks', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  ring.pushVideo(sample(0,'key',9_000_000));
-  ring.pushVideo(sample(1,'delta',8_000_000));
+  ring.pushVideo(sample(0,'key',BUDGET/2+1));
+  ring.pushVideo(sample(1,'delta',BUDGET/2));
   assert.equal(ring.bytes,0);
   ring.pushVideo(sample(2));
   ring.pushAudio(sample(2));
@@ -43,21 +43,21 @@ test('mix resamples mic and speaker to the same clock, limits amplitude and canc
 test('budget eviction removes matching audio before considering the next keyframe', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
   ring.pushVideo(sample(0));
-  ring.pushAudio(sample(0,'key',15_998_000));
+  ring.pushAudio(sample(0,'key',BUDGET-2000));
   ring.pushVideo(sample(1_000_000));
   ring.pushVideo(sample(1_100_000,'delta'));
   assert.equal(ring.video[0].timestamp,1_000_000);
   assert.equal(ring.bytes,2000);
 });
 
-test('full frames stay inside 30 seconds even after many rollovers', () => {
+test('full frames stay inside the window even after many rollovers', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  for (let i=0;i<12000;i++) {
+  for (let i=0;i<20000;i++) {
     const timestamp = Math.round(i*1e6/30);
     ring.pushVideo({...sample(timestamp,i%30 ? 'delta':'key',11000),duration:33333});
     ring.pushAudio(sample(timestamp));
     assert.ok(timestamp+33333-ring.video[0].timestamp <= WINDOW_US);
-    assert.ok(ring.video.length <= 900 && ring.audio.length <= 900);
+    assert.ok(ring.video.length <= WINDOW_US*30/1e6 && ring.audio.length <= WINDOW_US*30/1e6);
     assert.equal(ring.video[0].type,'key');
   }
 });
@@ -99,9 +99,9 @@ test('pending AAC survives delayed video, trims to the first keyframe and clears
 
 test('pending audio respects both caps and old video cannot rewind them', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  ring.pushAudio(sample(0,'key',9000000));
-  ring.pushAudio(sample(1,'key',9000000));
-  assert.equal(ring.bytes,9000000);
+  ring.pushAudio(sample(0,'key',BUDGET/2+1));
+  ring.pushAudio(sample(1,'key',BUDGET/2+1));
+  assert.equal(ring.bytes,BUDGET/2+1);
   ring.pushAudio(sample(WINDOW_US+2));
   ring.pushVideo(sample(1));
   assert.equal(ring.bytes,1000);
@@ -120,4 +120,33 @@ test('slower room draws keep a steady cadence instead of skipping every other pi
     assert.equal(stamps.length,fps*10);
     for (let i=1;i<stamps.length;i++) assert.ok(Math.abs(stamps[i]-stamps[i-1]-1e6/fps)<1);
   }
+});
+
+test('a 60 fps clock follows a 60 Hz room with jitter and holds 60', () => {
+  const pace = new ReplayClock(60);
+  const stamps: number[] = [];
+  for (let i=0;i<600;i++) {
+    const frame = pace.next(i*1e6/60 + [0,1500,-1200,2400,-800][i%5],0);
+    if (frame) stamps.push(frame.timestamp);
+  }
+  assert.equal(pace.fps,60);
+  assert.ok(stamps.length >= 595, String(stamps.length));
+});
+
+test('a 60 fps clock settles at 30 on a room that draws 30 times a second', () => {
+  const pace = new ReplayClock(60);
+  for (let i=0;i<300;i++) pace.next(i*1e6/30,0);
+  assert.equal(pace.fps,30);
+});
+
+test('one long stall, such as an encoder starting, does not lower the rate', () => {
+  const pace = new ReplayClock();
+  pace.next(0,0);
+  pace.next(33_333,0);
+  pace.next(5_100_000,0);
+  for (let i=1;i<120;i++) pace.next(5_100_000+i*1e6/60,0);
+  assert.equal(pace.fps,30);
+  // A room that really slows down still steps the rate down.
+  for (let i=0;i<120;i++) pace.next(7_200_000+i*70_000,0);
+  assert.ok(pace.fps < 30);
 });
