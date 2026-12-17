@@ -515,3 +515,173 @@ fn launcher_return_after_short_write_or_sync_leaves_no_candidate() {
     assert!(baseline.launcher(&root, false).is_err());
     assert_eq!(fs::read(&scratch).unwrap(), b"unrelated");
 }
+
+// A Kept boot can enable a gateway after graph publication. The signed
+// guests had a late absolute wants link outside the graph's numbered slots.
+#[test]
+fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes() {
+    use crate::migration::fence::tests::Manager;
+    use std::path::PathBuf;
+    fn inventory(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut result = BTreeMap::new();
+        let mut stack = vec![
+            root.join("etc/systemd/system"),
+            root.join("opt"),
+            root.join("usr/local/lib"),
+        ];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path == root.join("etc/systemd/system/.lampos-units-22000") {
+                    continue;
+                }
+                let kind = entry.file_type().unwrap();
+                if kind.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let bytes = if kind.is_symlink() {
+                    fs::read_link(&path)
+                        .unwrap()
+                        .as_os_str()
+                        .as_encoded_bytes()
+                        .to_vec()
+                } else {
+                    fs::read(&path).unwrap()
+                };
+                result.insert(path, bytes);
+            }
+        }
+        result
+    }
+    let (tmp, mut state, mut build) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let (_payload, _, files, manifest) = programs::tests::fixture();
+    build.files = manifest.files;
+    fs::create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
+    // Indexed but initially disabled. Maintenance adds only its link.
+    let units = root.join("etc/systemd/system");
+    fs::copy(
+        format!("{OLD}/lamp-skill-start-dir.service.fixture"),
+        units.join("lamp-skill-start-dir.service"),
+    )
+    .unwrap();
+    use std::os::unix::fs::MetadataExt;
+    let legacy = include_bytes!("../../../tests/fixtures/21233/sysstat.conf.fixture");
+    let paths = install::SYSSTAT_DROPINS.map(|name| helpers::path(&root, name, true).unwrap());
+    let marker = root.join("etc/lampOS/sysstat-on");
+    fs::write(&marker, b"enabled").unwrap();
+    let inodes = paths.each_ref().map(|p| {
+        records::write_whole(p, legacy, 0o644).unwrap();
+        fs::metadata(p).unwrap().ino()
+    });
+    let old = inventory(&root);
+    let baseline = capture(&root, &state).unwrap();
+    let mut parents = Parents::capture(&root).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    let mut manager = Manager::default();
+    parents.record_units(&root, &graph).unwrap();
+    programs::stage(&root, &build, &files).unwrap();
+    parents.create(&root).unwrap();
+    graph
+        .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+        .unwrap();
+    baseline.install(&root, &build, &mut state).unwrap();
+    graph.finish(true, &mut manager).unwrap();
+    assert_eq!(
+        fs::read(root.join("etc/pai/sysstat-on")).unwrap(),
+        b"enabled"
+    );
+    // Model a Kept boot. Region writes only when the bytes differ.
+    for p in &paths {
+        if fs::read(p).unwrap() != install::SYSSTAT_DROPIN.as_bytes() {
+            records::write_whole(p, install::SYSSTAT_DROPIN.as_bytes(), 0o644).unwrap();
+        }
+    }
+    for variant in [
+        generated::Variant::OpenClaw,
+        generated::Variant::Hermes(true),
+        generated::Variant::Start,
+    ] {
+        let (_, name, text) = variant.unit();
+        let unit = units.join(name);
+        if variant != generated::Variant::Start {
+            records::write_whole(&unit, text.as_bytes(), 0o644).unwrap();
+        }
+        symlink(
+            format!("/etc/systemd/system/{name}"),
+            units.join("multi-user.target.wants").join(name),
+        )
+        .unwrap();
+        if variant == generated::Variant::OpenClaw {
+            fs::remove_file(unit).unwrap();
+        }
+    }
+    fs::write(root.join("var/lib/pai-memory/choice"), b"new choice").unwrap();
+    crate::writer_unit::write(&root).unwrap();
+    let writer = units.join(crate::writer_unit::UNIT);
+    let original = fs::read(&writer).unwrap();
+    fs::write(&writer, b"edited").unwrap();
+    assert!(graph.pending_units().is_err());
+    fs::write(&writer, original).unwrap();
+    graph.pending_units().unwrap();
+    assert!(writer.is_file());
+    let receipt = serde_json::to_vec(&baseline).unwrap();
+    let baseline: Baseline = serde_json::from_slice(&receipt).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    graph
+        .restore_with_runtime(
+            &mut manager,
+            || Ok(()),
+            Some(&mut || baseline.withdraw_boot(&root)),
+            || baseline.restore(&root, &build),
+        )
+        .unwrap();
+    programs::restore(&root, &build).unwrap();
+    parents.undo_units(&root, &graph).unwrap();
+    parents.undo(&root).unwrap();
+    assert_eq!(
+        fs::read(root.join("var/lib/lampos-memory/choice")).unwrap(),
+        b"new choice"
+    );
+    assert!(units.join(".lampos-units-22000/entries.json").is_file());
+    assert!(
+        root.join("var/lib/lampos-update/rename-data.json")
+            .is_file()
+    );
+    assert_eq!(fs::read(&marker).unwrap(), b"enabled");
+    assert!(!root.join("etc/pai/sysstat-on").exists());
+    assert!(crate::migration::updater_only(&root));
+    for (p, ino) in paths.iter().zip(inodes) {
+        assert_eq!(
+            fs::read_to_string(p).unwrap(),
+            std::str::from_utf8(legacy).unwrap()
+        );
+        assert_eq!(fs::metadata(p).unwrap().ino(), ino);
+    }
+    let after = inventory(&root);
+    let extra: Vec<_> = after.keys().filter(|p| !old.contains_key(*p)).collect();
+    assert!(extra.is_empty(), "candidate leftovers: {extra:?}");
+    assert_eq!(old, after);
+    baseline.verify_restored(&root).unwrap();
+}
+
+#[test]
+fn sysstat_conditions_are_independent_and_reject_foreign_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let paths = install::SYSSTAT_DROPINS.map(|name| helpers::path(root, name, true).unwrap());
+    let legacy = include_bytes!("../../../tests/fixtures/21233/sysstat.conf.fixture");
+    assert_eq!(sysstat(root).unwrap(), [false, false]);
+    for (index, p) in paths.iter().enumerate() {
+        records::write_whole(p, legacy, 0o644).unwrap();
+        assert_eq!(sysstat(root).unwrap(), [index == 0, index == 1]);
+        records::write_whole(p, b"[Unit]\nConditionPathExists=/foreign\n", 0o644).unwrap();
+        assert!(sysstat(root).is_err());
+        fs::remove_file(p).unwrap();
+        symlink("/foreign", p).unwrap();
+        assert!(sysstat(root).is_err());
+        fs::remove_file(p).unwrap();
+    }
+}

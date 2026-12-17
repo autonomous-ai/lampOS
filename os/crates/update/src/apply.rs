@@ -64,7 +64,7 @@ pub const UNIT: &str = "lamp-update-apply.service";
 // Same fixed executable and request protocol. Never expand the legacy
 // recovery unit's permissions to cover a second private tree.
 pub(crate) const PRODUCT_UNIT: &str = "pai-settings-stage.service";
-const PRODUCT_TEXT: &str = "[Unit]
+pub(crate) const PRODUCT_TEXT: &str = "[Unit]
 Description=Apply signed product settings
 ConditionPathExists=/etc/systemd/system/pai.target
 ConditionPathExists=!/etc/systemd/system/.lampos-rename-fence

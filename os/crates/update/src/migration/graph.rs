@@ -5,11 +5,11 @@
 mod dropins;
 use super::{
     fence::Fence,
-    host::sdk,
+    host::{late, sdk},
     inventory,
     transaction::{self, publish},
 };
-use crate::{manifest, records, regular_file, unit::activation, world::Systemd};
+use crate::{install, manifest, records, regular_file, unit::activation, world::Systemd};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -93,11 +93,52 @@ enum Action<'a> {
 pub struct Graph<'a> {
     fence: Fence,
     pub(super) sdk: Option<sdk::Plan>,
+    late: Option<late::Late>,
     work: PathBuf,
     actions: Vec<(String, Action<'a>)>,
 }
 
 impl<'a> Graph<'a> {
+    // Publish the new conditions before Region runs. Its idempotent write
+    // then leaves the indexed inodes in place for interrupted return.
+    pub(super) fn track_sysstat(&mut self, present: [bool; 2]) {
+        let mut steps = Vec::new();
+        for (path, existed) in install::SYSSTAT_DROPINS.into_iter().zip(present) {
+            let name = path.strip_prefix(install::UNITS).expect("sysstat drop-in");
+            if existed {
+                steps.push((name.to_owned(), Action::Save));
+            }
+            steps.push((name.to_owned(), Action::File(install::SYSSTAT_DROPIN)));
+        }
+        let grant = self.actions.len() - 1;
+        self.actions.splice(grant..grant, steps);
+    }
+
+    pub(super) fn track_late(&mut self, plan: late::Late) {
+        self.late = Some(plan);
+        self.fence.include_generated();
+        // Match the service writers so an already indexed wants link is
+        // not replaced with a new inode on the first maintenance pass.
+        for (path, action) in &mut self.actions {
+            if let Action::Link(target) = action
+                && let Some(name) = path.strip_prefix("multi-user.target.wants/")
+                && late::UNITS.contains(&name)
+            {
+                *target = format!("/etc/systemd/system/{name}");
+            }
+        }
+    }
+
+    pub(super) fn pending_units(&self) -> Result<Option<late::Pending>, String> {
+        self.late
+            .map(|plan| {
+                plan.inspect(&self.fence.root, |name| {
+                    self.actions.iter().any(|(path, _)| path == name)
+                })
+            })
+            .transpose()
+    }
+
     // Fence conditions and published activation links can both need parents.
     // Reconstruct this set from the reviewed graph on every recovery.
     pub(super) fn unit_dirs(&self) -> std::collections::BTreeSet<String> {
@@ -152,6 +193,7 @@ impl<'a> Graph<'a> {
             fence,
             work,
             sdk: None,
+            late: None,
             actions,
         })
     }
@@ -265,6 +307,18 @@ impl<'a> Graph<'a> {
             let slot = pending.join(i.to_string());
             let original = matches!(action, Action::Save);
             match action {
+                Action::Save
+                    if install::SYSSTAT_DROPINS
+                        .iter()
+                        .any(|path| path.strip_prefix(install::UNITS) == Some(name.as_str())) =>
+                {
+                    if regular_file::read(&live, manifest::MOST_UNIT_BYTES)
+                        .map_err(|_| invalid())?
+                        != super::host::legacy_sysstat().as_bytes()
+                    {
+                        return Err(invalid());
+                    }
+                }
                 Action::Save if name == dropins::OLD => {
                     if !dropins::stock(&live) {
                         return Err(invalid());
@@ -297,7 +351,8 @@ impl<'a> Graph<'a> {
                     }
                 }
                 Action::File(text) => {
-                    if identify(&live).map_err(|_| invalid())?.is_some() {
+                    let saved = matches!(self.actions[..i].last(), Some((previous, Action::Save)) if previous == name);
+                    if !saved && identify(&live).map_err(|_| invalid())?.is_some() {
                         return Err(invalid());
                     }
                     records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| invalid())?;
@@ -483,6 +538,9 @@ impl<'a> Graph<'a> {
         }
         self.archive_reversed()?;
         self.fence.prepare_with(reserve, manager, boundary)?;
+        if let Some(plan) = self.late {
+            plan.verify(&self.fence.root)?;
+        }
         self.stage(approved)?;
         self.stage_sdk()?;
         if self.needs_accounts() {
@@ -537,6 +595,9 @@ impl<'a> Graph<'a> {
             // A missing unit or an edited backup must not be repaired as a
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
+            if let Some(pending) = self.pending_units()? {
+                pending.withdraw(root)?;
+            }
         }
         if initial && let Some(prepare) = before_copy_back {
             if !copying {
@@ -1074,6 +1135,36 @@ mod tests {
             }
             assert!(job.fence.released().unwrap());
             assert_eq!(fs::read(original.join("original")).unwrap(), b"untouched");
+        }
+    }
+
+    #[test]
+    fn sysstat_return_can_resume_between_withdrawal_and_original_publication() {
+        let (_tmp, mut graph, approved, _) = fixture();
+        let [collect, summary] = install::SYSSTAT_DROPINS.map(|p| graph.fence.root.join(&p[1..]));
+        let old = super::super::host::legacy_sysstat();
+        fs::create_dir_all(collect.parent().unwrap()).unwrap();
+        records::write_whole(&collect, old.as_bytes(), 0o644).unwrap();
+        let inode = fs::metadata(&collect).unwrap().ino();
+        graph.track_sysstat([true, false]);
+        graph
+            .prepare(&approved, 0, &mut Manager::default())
+            .unwrap();
+        for file in [&collect, &summary] {
+            assert_eq!(fs::read_to_string(file).unwrap(), install::SYSSTAT_DROPIN);
+        }
+        let cut = graph.replay(false, || {
+            if !collect.exists() {
+                return Err("cut".into());
+            }
+            Ok(())
+        });
+        assert_eq!(cut.unwrap_err(), "cut");
+        for _ in 0..2 {
+            graph.replay(false, || Ok(())).unwrap();
+            assert_eq!(fs::metadata(&collect).unwrap().ino(), inode);
+            assert_eq!(fs::read_to_string(&collect).unwrap(), old);
+            assert!(!summary.exists());
         }
     }
 
