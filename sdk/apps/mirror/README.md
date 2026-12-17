@@ -65,15 +65,15 @@ draw the overlay on each picture and encode it again, preferring the hardware
 encoder. Share… uses the Web Share API with the file, or saves it and opens a
 ready X post. The 9:16 switch saves a vertical 720×1280 clip instead: the
 whole 16:9 picture in the middle over a blurred fill, the title above and the
-captions below. Discard forgets the clip. Leaving the page, hiding the tab or
+captions below. Discard forgets the clip.
+When no sound reached a recording, the panel says so before it is shared. Leaving the page, hiding the tab or
 losing the connection ends a Record and opens what was captured.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
 microphone and voice through the replay audio tap. Without the relay, the
 simulator supplies its test picture and no live sound. If AAC encoding is
-unavailable, the clip is silent. When no sound reached a recording, the clip panel says so
-before it is shared. The room and controls still work when
+unavailable, the clip is silent. The room and controls still work when
 the browser has no video encoder.
 
 ## The morning room
