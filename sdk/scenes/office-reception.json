@@ -4,6 +4,7 @@
   "title": "Office reception",
   "place": {
     "desk": "counter",
+    "floor": -1.02,
     "room": {
       "size": [
         6,
@@ -83,9 +84,9 @@
     ],
     "spots": {
       "desk": [
-        -0.3,
-        0.75,
-        188
+        0.35,
+        0.7,
+        224
       ],
       "door": [
         2.6,
@@ -116,7 +117,8 @@
         "known": "new",
         "colour": "#355c7d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "priya",
@@ -125,7 +127,8 @@
         "known": "regular",
         "colour": "#d9694f",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "kim"
       },
       {
         "id": "alex",
@@ -134,7 +137,8 @@
         "known": "new",
         "colour": "#f2b134",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "young"
       }
     ],
     "extras": [],

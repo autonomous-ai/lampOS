@@ -4,6 +4,7 @@
   "title": "Music corner",
   "place": {
     "desk": "wall",
+    "floor": -0.75,
     "time": "20:10",
     "room": {
       "size": [

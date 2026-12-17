@@ -4,6 +4,7 @@
   "title": "Cat on the desk",
   "place": {
     "desk": "wall",
+    "floor": -0.75,
     "time": "15:20",
     "room": {
       "size": [

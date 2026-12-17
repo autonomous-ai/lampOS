@@ -4,6 +4,7 @@
   "title": "Museum exhibit",
   "place": {
     "desk": "plinth",
+    "floor": -1.0,
     "time": "17:40",
     "room": {
       "size": [
@@ -108,7 +109,8 @@
         "known": "new",
         "colour": "#2f4858",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "ana"
       },
       {
         "id": "ben",
@@ -117,7 +119,8 @@
         "known": "new",
         "colour": "#b5485d",
         "at": "away",
-        "pose": "stand"
+        "pose": "stand",
+        "appearance": "elder"
       }
     ],
     "extras": [],
