@@ -6,13 +6,13 @@ to inspect a robot's pose, sensors and messages.
 
 Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
-the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
+the panels. The speaker icon stays visible in every room. Live keeps its red badge and input controls visible too. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it. Use the menu to show or hide each pane. The browser remembers the layout.
 
 Hover over the robot's name to see its address, or edit it under **Switch robot** in the menu.
 **Change room** opens a gallery. In the simulator, click the robot's head to pat it.
 
-The three top-right icons control camera, mic and speaker in Mirror.
+The speaker icon mutes the robot and the people in the room. Live adds camera and microphone icons.
 They start enabled and remember your choices in this browser. They leave
 robot-wide privacy settings alone. To monitor a robot audio topic, select
 it in the menu. Muting the speaker stops playback.
@@ -31,8 +31,10 @@ With a voice relay, **Send recent speech** in the menu submits up to
 the last minute of buffered mic audio. Muting or leaving Live discards
 unsent speech.
 
-**Customize** opens below **Robot** on the right. Move, fold or close it like
-any pane. Click the robot or its name to bring it back.
+**Learn** starts open on the left. Its markers appear only in Parts.
+**Customize** starts folded beneath it. Click the robot or its name to open it.
+The right side shows Camera and Sound with Robot, Topics and Publish and Call folded.
+Choose **Reset layout** from the menu to restore this arrangement.
 [Make and share a skin](SKINS.md) with one JSON file.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.

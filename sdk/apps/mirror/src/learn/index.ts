@@ -35,7 +35,7 @@ export function mountLearn(link: Link, id: string) {
     lines.clear();
     const visible = !panels.hidden && !pane.hidden && pane.open;
     const part = typeof selected === 'object' && graph.parts.includes(selected) ? selected : undefined;
-    highlight(visible ? graph.parts : [], part);
+    highlight(visible && !map ? graph.parts : [], part);
     if (!visible) return;
     const row = el('div', '', 'learn-row');
     row.append(button('Parts', () => show(false)), button('How it works', () => show(true)),

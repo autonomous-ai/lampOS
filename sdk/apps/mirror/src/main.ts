@@ -96,7 +96,6 @@ const showState = (state: LinkState) => {
   server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
 const simSpeech = $('#sim-speech');
-const simWords = $('#sim-speech p');
 const synth = window.speechSynthesis;
 let lastLine = '';
 const speak = () => {
@@ -183,7 +182,6 @@ link.onState = (state) => {
   if (lamp) lamp.stage.simulated = !simSpeech.hidden;
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
-    simWords.textContent = 'Waiting for the simulator to speak…';
     synth?.cancel();
   }
   showState(state);
@@ -442,21 +440,16 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
-  if (kind === 'heard' && !simSpeech.hidden) $('#heard').textContent = speech.text;
-  if (kind === 'said' && !simSpeech.hidden) {
-    simWords.textContent = speech.text;
-    simSpeech.scrollTop = 0;
-    if (finished) {
-      lastLine = speech.text;
-      speak();
-    }
+  if (kind === 'said' && !simSpeech.hidden && finished) {
+    lastLine = speech.text;
+    speak();
   }
   // (words still coming replace the line they continue: the same request, or the last unfinished line of that kind)
   let line = [...lines].reverse().find((one) => one.kind === kind && !one.finished && one.request === request);
   const stick = captions.scrollHeight - captions.scrollTop - captions.clientHeight < 24;
   if (!line) {
     const element = make('li', kind);
-    element.append(make('b', '', kind), make('span'), make('time', '', clock()));
+    element.append(make('b', '', kind === 'heard' ? 'Heard: ' : 'Said: '), make('span'));
     line = { kind, request, finished, element };
     lines.push(line);
     captions.append(element);

@@ -79,8 +79,7 @@ export function picking(canvas: HTMLCanvasElement, choose: (part: Part) => void)
     down = undefined; // Customize has already cast the ray.
     const part = meshes.get((event as CustomEvent).detail.hit.object);
     if (part) {
-      event.preventDefault();
-      choose(part);
+      choose(part); // The robot click also opens Customize.
     }
   });
   canvas.addEventListener('pointerdown', event => {

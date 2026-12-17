@@ -57,8 +57,12 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect(box.locator('h3')).toHaveText(/^(Yaw|Shoulder)$/);
   const tinted = () => page.evaluate(() => (window as unknown as { tinted(): boolean }).tinted());
   expect(await tinted()).toBe(true);
+  // Sound starts open and independently subscribes to the level meter.
+  await page.click('#fold-sound summary');
+  await expect.poll(() => page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(false);
   await box.getByText('How it works').click();
   expect(await tinted()).toBe(false);
+  await expect(page.locator('.learn-pin')).toHaveCount(0);
   const line = box.locator('.learn-edge span').filter({ hasText: 'body/joint_states' });
   await expect.poll(() => line.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
