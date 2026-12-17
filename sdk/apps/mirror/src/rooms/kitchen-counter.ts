@@ -335,6 +335,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
           // Another moment has no recipe: the tablet sleeps.
           if (stage?.moment && stage.moment !== 'recipe-steps') drawRecipe();
           prep.visible = true;
+          // A new run starts with a fresh onion in the pan, at once rather than un-browning on camera.
+          brown = brownTarget = 0;
+          onion.color.copy(raw);
+          onion.transmission = 0.25;
         }
         return;
       }
