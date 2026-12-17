@@ -1368,7 +1368,10 @@ def _sim_background(args: argparse.Namespace) -> int:
             for note in found.notes:
                 print(note, file=sys.stderr)
             if found.relay:  # without a key, a background start says nothing more; its log does
-                print(f"pai: relay key set (from {found.relay.where}): think fast and slow ask the relay", file=sys.stderr)
+                print(f"pai: relay key set (from {found.relay.where}): think fast and slow ask the relay", file=sys.stderr, flush=True)
+                trouble = found.relay.trouble()
+                if trouble:
+                    print(trouble, file=sys.stderr)
     except sim_background.SimFailed as error:
         if not args.json:
             if args.what:

@@ -52,7 +52,7 @@ def pcm(sound=b"\0\0" * 160):
     return {"pcm": base64.b64encode(sound).decode()}
 
 
-@pytest.mark.parametrize(("renders", "services"), [(False, ["sim/host_speaker"]), (True, ["sim/host_speaker", "sim/speaker", "sim/speech"])])
+@pytest.mark.parametrize(("renders", "services"), [(False, ["sim/host_speaker", "sim/lamp"]), (True, ["sim/host_speaker", "sim/lamp", "sim/speaker", "sim/speech"])])
 def test_without_a_relay_there_is_no_mic_and_a_speaker_only_if_this_computer_can_make_sound(bridge, monkeypatch, renders, services):
     monkeypatch.setattr(sim_browser, "can_render", lambda: renders)
     browser = sim_browser.install(bridge, None)
@@ -322,3 +322,4 @@ def test_silent_is_silent_with_a_page_holding_the_speaker(bridge, monkeypatch, w
     assert service(bridge, "sim/speaker")({"play": 1}) == {"play": False}
     time.sleep(0.2)
     assert made == [] and here == [] and not browser._offered
+
