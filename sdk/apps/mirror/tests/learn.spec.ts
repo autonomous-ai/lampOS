@@ -17,18 +17,33 @@ test('tour, internal markers, model picking, examples and live program map', asy
           const pt = mesh.localToWorld(mesh.geometry.boundingSphere!.center.clone()).project(camera);
           return { x: (1 + pt.x) * innerWidth / 2, y: (1 - pt.y) * innerHeight / 2 };
         },
-        tinted: () => [...original].some(([part, before]) =>
-          part.material !== before && (part.material as MeshStandardMaterial).emissiveIntensity === .65),
+        tinted: (level = .65) => [...original].some(([part, before]) =>
+          part.material !== before && (part.material as MeshStandardMaterial).emissiveIntensity === level),
+        outlines() {
+          let count = 0;
+          model.traverse(node => {
+            const material = (node as Mesh).material as MeshStandardMaterial | undefined;
+            if ((node as Mesh).isMesh && !original.has(node as Mesh) && material?.type === 'MeshBasicMaterial') count++;
+          });
+          return count;
+        },
       });
     }, true);
   });
   await page.goto('/?quality=low');
   const tour = page.locator('#learn-tour');
+  await expect(tour).toContainText('This is Lamp, live.');
+  await expect(tour.getByRole('button', { name: 'Back' })).toBeDisabled();
   for (let i = 1; i < 5; i++) {
-    await expect(tour).toContainText(i + ' / 5');
-    await tour.getByText('Next').click();
+    await expect(tour.locator('[aria-current=step]')).toHaveAttribute('aria-label', new RegExp(`^Step ${i} of 5`));
+    await tour.getByRole('button', { name: 'Next' }).click();
   }
-  await tour.getByText('Explore').click();
+  await tour.getByRole('button', { name: 'Step 2 of 5: It senses' }).click();
+  await expect(tour.locator('h4')).toHaveText('It senses');
+  await tour.getByRole('button', { name: 'Step 5 of 5: Now try it' }).click();
+  await tour.getByRole('button', { name: 'Start exploring' }).click();
+  // Sound's meter also reads ears/level; fold it so the map's own watch shows.
+  await page.click('#fold-sound > summary');
   const box = page.locator('#learn-body');
   await expect(page.locator('.learn-pin')).toHaveCount(3, { timeout: 30000 });
   await page.locator('.learn-pin[title="Speaker"]').click();
@@ -55,6 +70,15 @@ test('tour, internal markers, model picking, examples and live program map', asy
     canvas.addEventListener('click', () => performance.mark('pick'), true);
     canvas.addEventListener('click', () => performance.measure('card', 'pick'));
   });
+  type Probe = { tinted(level?: number): boolean; outlines(): number };
+  const probe = <T,>(fn: (w: Probe) => T) =>
+    page.evaluate(source => new Function('w', 'return (' + source + ')(w)')(window), fn.toString()) as Promise<T>;
+  // Hover gives a soft tint and a pointer before any click.
+  await box.getByText('Parts', { exact: true }).click();
+  expect(await probe(w => w.outlines())).toBe(0);
+  await page.mouse.move(x, y);
+  await expect.poll(() => probe(w => w.tinted(.3))).toBe(true);
+  await expect(page.locator('#stage')).toHaveCSS('cursor', 'pointer');
   await page.mouse.click(x, y);
   await page.mouse.click(x, y);
   console.log('Pick to card (ms)', await page.evaluate(() => performance.getEntriesByName('card').map(e => e.duration)));
@@ -62,8 +86,11 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect(box.locator('h3')).toHaveText(/^(Yaw|Shoulder)$/);
   const tinted = () => page.evaluate(() => (window as unknown as { tinted(): boolean }).tinted());
   expect(await tinted()).toBe(true);
+  expect(await probe(w => w.outlines())).toBeGreaterThan(0);
+  await page.mouse.move(2, 2);
   await box.getByText('How it works').click();
   expect(await tinted()).toBe(false);
+  expect(await probe(w => w.outlines())).toBe(0);
   const line = box.locator('.learn-edge span').filter({ hasText: 'body/joint_states' });
   await expect.poll(() => line.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);

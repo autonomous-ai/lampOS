@@ -77,10 +77,17 @@ export function mountLearn(link: Link, id: string) {
       if (changes.length) ports.services.push('sim/sense');
       box.append(list(ports));
     } else if (!map) {
-      box.append(el('p', graph.parts.length ? 'Pick a part on the robot or choose one here.' : 'See How it works for available programs.'));
+      box.append(el('p', graph.parts.length ? 'Click a part on the robot or choose one here.' : 'See How it works for available programs.'));
       const choices = el('div', '', 'learn-row');
       for (const item of graph.parts) choices.append(button(item.title, () => show(false, item)));
       box.append(choices);
+      // The room's own events, one click each. A part's card shows the reading they change.
+      const changes = graph.parts.flatMap(item => simulations(item, link.info?.name, services,
+        item.device && !devices[item.device] ? item.device : undefined));
+      if (changes.length) {
+        box.append(el('h4', 'Try in the simulator'));
+        stops.push(example(box, link, changes, undefined, false));
+      }
     } else if (typeof selected === 'string' && graph.programs.has(selected)) {
       box.append(button('← All programs', () => { query = ''; show(true); }),
         el('h3', selected), list(graph.programs.get(selected)!));
@@ -186,9 +193,9 @@ export function mountLearn(link: Link, id: string) {
   };
   const observer = new MutationObserver(draw);
   for (const node of [pane, panels]) observer.observe(node, { attributeFilter: ['hidden', 'open'] });
-  tour(() => { openPanel('learn'); show(false); });
+  tour(() => { openPanel('learn'); show(false); }, () => document.getElementById('lamp-name')?.textContent?.trim() || 'your robot');
   draw();
   return (key: Device) => {
-    if (map || (typeof selected === 'object' && selected.device === key)) draw();
+    if (map || !selected || (typeof selected === 'object' && selected.device === key)) draw();
   };
 }

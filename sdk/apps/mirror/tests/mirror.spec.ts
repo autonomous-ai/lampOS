@@ -260,7 +260,9 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
   await page.mouse.up();
   await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
   await page.click('#fold-topics summary');
-  await page.getByRole('button',{name:'Close Camera',exact:true}).click();
+  await expect(page.locator('#panels .dismiss')).toHaveCount(0);
+  await page.click('#menu');
+  await page.getByRole('checkbox',{name:'Camera',exact:true}).uncheck();
   await page.reload();
   await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
   await expect(page.locator('#fold-camera')).toBeHidden();
@@ -328,4 +330,21 @@ test('Change room opens a gallery and Escape dismisses only the gallery', async 
     await page.click('#gallery .place');
     await expect(page.locator('#gallery')).toBeHidden();
   }
+});
+
+test('Learn opens first in the left column, old hidden layouts migrate once and Reset layout restores it', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('mirror.layout.1',JSON.stringify([
+    {id:'camera',side:0,closed:false,folded:true},
+    {id:'lamp',side:1,closed:false,folded:false},
+    {id:'learn',side:1,closed:true,folded:true},
+  ])));
+  await page.goto('/');
+  await expect(page.locator('#side > #fold-learn[open]:first-child + #fold-camera:not([open])')).toBeVisible();
+  await page.click('#menu');
+  await page.getByRole('checkbox',{name:'Learn',exact:true}).uncheck();
+  await page.reload();
+  await expect(page.locator('#fold-learn')).toBeHidden();
+  await page.click('#menu');
+  await page.getByRole('button',{name:'Reset layout'}).click();
+  await expect(page.locator('#side > #fold-learn[open]:first-child + #fold-camera[open]')).toBeVisible();
 });

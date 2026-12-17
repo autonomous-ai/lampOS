@@ -44,7 +44,8 @@ export function connections(groups: Map<string, Ports>, names: string[]): Ports 
   return { topics: all('topics'), services: all('services'), actions: all('actions') };
 }
 
-export type Demo = { label: string; name: string; request?: object };
+// off names a device the person turned off; its Try waits until it is back on.
+export type Demo = { label: string; name: string; request?: object; off?: string; part?: string };
 export function demo(part: Part, ports: Ports, services: string[], profile: Profile): Demo | undefined {
   const name = part.try;
   const example = profile.calls[name];
@@ -56,9 +57,9 @@ export function demo(part: Part, ports: Ports, services: string[], profile: Prof
   return topic ? { name: topic, label: 'Read ' + topic } : undefined;
 }
 
-export function simulations(part: Part, server: string | undefined, services: string[]): Demo[] {
+export function simulations(part: Part, server: string | undefined, services: string[], off?: string): Demo[] {
   if (server !== 'simulated lamp-bridge' || !services.includes('sim/sense')) return [];
-  return Object.entries(part.simulation ?? {}).map(([label, request]) => ({ label, name: 'sim/sense', request }));
+  return Object.entries(part.simulation ?? {}).map(([label, request]) => ({ label, name: 'sim/sense', request, off, part: part.title }));
 }
 
 export function snippets({ name, request }: Demo) {

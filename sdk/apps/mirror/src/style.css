@@ -197,10 +197,8 @@ summary::marker { color: var(--accent); }
 /* Floating instrument panes */
 #side, #messages { width: min(260px, 24vw); }
 #panels details { min-width: 0; overflow: clip; color: #fcfaf6; border: 1px solid #ffffff32; background: rgba(18,24,30,.74); backdrop-filter: blur(18px) saturate(115%); border-radius: 13px; }
-#panels summary { font-weight: 650; padding: 9px 32px 9px 12px; position: relative; font-size: 13px; cursor: grab; touch-action: none; user-select: none; }
+#panels summary { font-weight: 650; padding: 9px 12px; position: relative; font-size: 13px; cursor: grab; touch-action: none; user-select: none; }
 #panels summary:active { cursor: grabbing; }
-#panels .dismiss { position: absolute; top: 3px; right: 3px; width: 28px; padding: 0; font: 18px/27px var(--sans); background: transparent; color: #c9cbd0; border: 0; }
-#panels .dismiss:hover { background: #fff2; color: white; }
 #panels .moving { opacity: .4; }
 .drop-before { box-shadow: inset 0 3px var(--accent); }
 .drop-end { border-bottom: 3px solid var(--accent); }
@@ -274,3 +272,12 @@ summary::marker { color: var(--accent); }
   #gallery .place, #gallery .soon { grid-column: 1 / -1; }
 }
 #media-note { max-width: 230px; overflow-wrap: anywhere; }
+#panel-menu .pane-switch input {
+  appearance: none; width: 32px; height: 19px; cursor: pointer; padding: 3px;
+  border: 0; border-radius: 20px; background: #ffffff36;
+}
+.pane-switch input::before {
+  content: ""; display: block; width: 13px; height: 13px; border-radius: 50%; background: white;
+}
+#panel-menu .pane-switch input:checked { background: var(--accent); }
+.pane-switch input:checked::before { transform: translateX(13px); background: #32240f; }

@@ -22,7 +22,7 @@ export function list(ports: Ports) {
   return box;
 }
 
-export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: string) {
+export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: string, code = true) {
   const status = el('output');
   const sample = el('pre');
   const languages = el('div', '', 'learn-row');
@@ -37,10 +37,16 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
     for (const [i, choice] of [...choices.children].entries()) choice.setAttribute('aria-pressed', String(demos[i] === active));
   }
   function busy(value: boolean) {
-    for (const option of choices.querySelectorAll('button')) option.disabled = value;
+    for (const [i, option] of [...choices.querySelectorAll('button')].entries()) {
+      option.disabled = value || !!demos[i].off;
+      option.title = demos[i].off ? 'Turn on the ' + demos[i].off + ' above to try this.' : '';
+    }
   }
   function finish(value: unknown) {
-    status.textContent = value instanceof Error ? value.message : (JSON.stringify(value) ?? 'Done').slice(0, 180);
+    // The overview speaks plainly; a part's card shows the raw reply next to its code.
+    status.textContent = value instanceof Error ? value.message
+      : !code ? '✓ ' + active.label + (active.part ? ' · see ' + active.part : '')
+      : (JSON.stringify(value) ?? 'Done').slice(0, 180);
     busy(false);
   }
   async function run(demo: Demo) {
@@ -57,10 +63,12 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
       cancel = () => { stop(); clearTimeout(timer); };
     }
   }
-  for (const item of demos) choices.append(button('Try · ' + item.label, () => run(item)));
-  if (blocked) {
-    busy(true);
-    status.textContent = 'Turn on the ' + blocked + ' above to try this.';
+  for (const item of demos) choices.append(button((code ? 'Try · ' : '') + item.label, () => run(item)));
+  busy(!!blocked);
+  if (blocked) status.textContent = 'Turn on the ' + blocked + ' above to try this.';
+  if (!code) {
+    box.append(choices, status);
+    return () => cancel();
   }
   for (const name of ['CLI', 'Python', 'JavaScript'] as const) {
     languages.append(button(name, () => { language = name; display(); }));
@@ -75,31 +83,57 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
   return () => cancel();
 }
 
+// {name} becomes the robot's own name.
 const steps = [
-  ['Your robot', 'Drag the room to look around. Open Learn and pick a part to see what it does.'],
-  ['Its senses', 'Camera shows the view. Sound shows what the robot hears and says. Dots mark parts inside.'],
-  ['Its programs', 'Open How it works to follow messages. Select a program to see its connections.'],
-  ['Topics and services', 'A topic carries messages. A service answers a request. An action asks the robot to do something.'],
-  ['Try it', 'Choose a part, then press Try. Copy the same example into your terminal or program.'],
+  ['This is your robot', 'This is {name}, live. It moves and lights up as the real one does. Drag to look around.'],
+  ['It senses', 'It sees, hears and feels. Click a part of it to see what that part senses.'],
+  ['It runs programs', 'Small programs each do one job, like seeing or moving. How it works shows them at work.'],
+  ['Topics and services', 'A topic is a stream of messages anyone can read. A service is a question with an answer.'],
+  ['Now try it', 'Press Try on any part to make it act, then copy the same line into your own program.'],
 ];
 
-export function tour(start: () => void) {
+// A dark card at the bottom: a title, one line, dots and arrows.
+export function tour(start: () => void, name: () => string) {
   const key = 'mirror.tour.1';
   const box = el('aside');
   box.id = 'learn-tour';
   box.setAttribute('aria-label', 'Robot tour');
   box.setAttribute('aria-live', 'polite');
   document.body.append(box);
+  let at = 0;
+  const close = () => { box.hidden = true; };
   function step(i: number) {
+    at = i;
     box.hidden = false;
     const [title, text] = steps[i];
-    const row = el('div', '', 'learn-row');
-    const close = () => { box.hidden = true; };
-    row.append(button('Skip', close), el('span', '', 'grow'));
-    if (i) row.append(button('Back', () => step(i-1)));
-    row.append(i === steps.length-1 ? button('Explore', () => { close(); start(); }) : button('Next', () => step(i+1)));
-    box.replaceChildren(el('h4', `${i+1} / 5 · ${title}`), el('p', text), row);
+    const arrow = (label: string, glyph: string, to: number) => {
+      const node = button(glyph, () => step(to));
+      node.className = 'tour-arrow';
+      node.setAttribute('aria-label', label);
+      node.disabled = to < 0 || to >= steps.length;
+      return node;
+    };
+    const dots = el('div', '', 'tour-dots');
+    steps.forEach(([label], n) => {
+      const dot = button('', () => step(n));
+      dot.setAttribute('aria-label', `Step ${n+1} of ${steps.length}: ${label}`);
+      if (n === i) dot.setAttribute('aria-current', 'step');
+      dots.append(dot);
+    });
+    const skip = button('Skip', close);
+    skip.className = 'tour-skip';
+    const row = el('div', '', 'tour-row');
+    row.append(arrow('Back', '‹', i-1), dots,
+      i === steps.length-1 ? button('Start exploring', () => { close(); start(); }) : arrow('Next', '›', i+1));
+    const head = el('div', '', 'tour-head');
+    head.append(el('h4', title), skip);
+    box.replaceChildren(head, el('p', text.replace('{name}', name())), row);
   }
+  box.addEventListener('keydown', event => {
+    if (event.key === 'Escape') close();
+    if (event.key === 'ArrowRight' && at < steps.length-1) step(at+1);
+    if (event.key === 'ArrowLeft' && at > 0) step(at-1);
+  });
   window.addEventListener('mirror:tour', () => step(0));
   box.hidden = true;
   try {

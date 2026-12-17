@@ -27,6 +27,9 @@ test('room controls require both the simulator identity and its service', () => 
     { sense: 'people', value: '1' }, { sense: 'people', value: '0' },
     { sense: 'hear', value: 'clap' }, { sense: 'air', value: 'stuffy' }, { sense: 'air', value: 'fresh' },
   ]);
+  const mic = parts.find(part => part.title === 'Microphones')!;
+  assert.deepEqual(simulations(mic, 'simulated lamp-bridge', ['sim/sense'], 'mic').map(item => [item.label, item.off]),
+    [['Clap', 'mic']]);
 });
 
 test('readings distinguish false, zero, absent and malformed measurements', () => {

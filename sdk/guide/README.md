@@ -94,6 +94,7 @@ try {
 
 ## Next steps
 
+[Learn your robot in Mirror](learn-your-robot.md): click its parts and try them.
 Follow the [tutorials](tutorials/README.md), try the [examples](../examples/README.md)
 or look up [Python setup](python-setup.md), [commands](cli.md), [concepts](concepts.md) and
 [topics and services](../reference/README.md).

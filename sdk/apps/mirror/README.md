@@ -7,8 +7,8 @@ to inspect a robot's pose, sensors and messages.
 Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
 the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
-its title and use Alt with an arrow key. Click the title to fold it and × to
-close it. The menu restores closed panes. The browser remembers the layout.
+its title and use Alt with an arrow key. Click the title to fold it. Use the menu to show or hide each pane,
+or Reset layout. Learn opens first in the left column. The browser remembers the layout.
 
 Hover over the robot's name to see its address, or edit it in the menu.
 **Change room** opens a gallery. In the simulator, click the robot's head to pat it.

@@ -5,6 +5,12 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 test('Try changes only the connected simulator using pai sim requests', async ({ page }, info) => {
+  // Exercise the simulator even on laptops without capture permissions.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      async getUserMedia() { throw new DOMException('Test card only', 'NotAllowedError'); },
+    } });
+  });
   const home = info.outputPath('home');
   const sim = spawn('.venv/bin/python', ['-m','pai','sim','--json','--port','0','--mirror','dist'], {
     env: { ...process.env, PYTHONPATH: resolve('../../python/src'), XDG_CONFIG_HOME: home, XDG_STATE_HOME: home },
@@ -16,17 +22,23 @@ test('Try changes only the connected simulator using pai sim requests', async ({
     if (first.done) throw new Error('pai sim did not start');
     await page.goto('http://' + JSON.parse(first.value).robot + '/?quality=low');
     await page.locator('#learn-tour').getByText('Skip').click();
-    await page.click('#menu');
-    await page.getByLabel('Learn', { exact: true }).check();
+    // Learn is open at the top of the left column without using the menu.
+    await expect(page.locator('#side > #fold-learn[open]:first-child')).toBeVisible();
     const box = page.locator('#learn-body');
     const readings: Record<string, string> = {
-      Clap: 'Last sudden sound -18 dBFS', 'Someone arrives': 'Someone is here', Leaves: 'Nobody here',
-      Stuffy: '1520 ppm', Fresh: '612 ppm',
+      Clap: 'Last sudden sound -18 dBFS', 'Someone arrives': 'Someone is here', 'Someone leaves': 'Nobody here',
+      'Stuffy air': '1520 ppm', 'Fresh air': '612 ppm',
     };
+    // The overview offers every room event without opening a part first.
+    await expect(box.getByRole('heading', { name: 'Try in the simulator' })).toBeVisible();
+    for (const label of Object.keys(readings)) await expect(box.getByRole('button', { name: label, exact: true })).toBeEnabled();
+    await box.getByRole('button', { name: 'Stuffy air', exact: true }).click();
+    await expect(box.locator('output')).toHaveText('✓ Stuffy air · see Air sensors');
+    await expect(box.locator('pre')).toHaveCount(0);
     for (const [part, labels] of [
       ['Microphones', ['Clap']],
-      ['Camera', ['Someone arrives', 'Leaves']],
-      ['Air sensors', ['Stuffy', 'Fresh']],
+      ['Camera', ['Someone arrives', 'Someone leaves']],
+      ['Air sensors', ['Fresh air', 'Stuffy air']],
     ] as const) {
       await box.getByText('Parts', { exact: true }).click();
       await box.getByText(part, { exact: true }).click();

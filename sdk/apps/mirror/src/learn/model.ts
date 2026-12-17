@@ -1,4 +1,4 @@
-import { Box3, Camera, Mesh, MeshStandardMaterial, Object3D, Raycaster, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { BackSide, Box3, Camera, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Raycaster, SkinnedMesh, Vector2, Vector3 } from 'three';
 import type { Part } from './catalog.ts';
 
 type View = { model: Object3D; camera: Camera };
@@ -12,13 +12,21 @@ export function picking(canvas: HTMLCanvasElement, choose: (part: Part) => void)
   canvas.after(pins);
   const restore: (() => void)[] = [];
   const meshes = new Map<Mesh, Part>();
+  let hovered: Part | undefined;
+  // One shared shell material: back faces pushed out along the normal draw an outline.
+  const outline = new MeshBasicMaterial({ color: 0xffbd65, side: BackSide });
+  outline.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n  transformed += normalize(normal) * 0.004;');
+  };
+  outline.customProgramCacheKey = () => 'learn-outline';
 
-  function paint(mesh: Mesh) {
+  function paint(mesh: Mesh, strength: number) {
     const original = mesh.material;
     if (!(original instanceof MeshStandardMaterial)) return;
     const tint = original.clone();
     tint.emissive.setHex(0xff9944);
-    tint.emissiveIntensity = .65;
+    tint.emissiveIntensity = strength;
     mesh.material = tint;
     restore.push(() => {
       if (mesh.material === tint) mesh.material = original;
@@ -26,11 +34,30 @@ export function picking(canvas: HTMLCanvasElement, choose: (part: Part) => void)
     });
   }
 
+  function outlined(mesh: Mesh) {
+    const shell = mesh instanceof SkinnedMesh ? new SkinnedMesh(mesh.geometry, outline) : new Mesh(mesh.geometry, outline);
+    if (shell instanceof SkinnedMesh && mesh instanceof SkinnedMesh) shell.bind(mesh.skeleton, mesh.bindMatrix);
+    shell.raycast = () => {};
+    shell.castShadow = shell.receiveShadow = false;
+    mesh.add(shell);
+    restore.push(() => shell.removeFromParent());
+  }
+
+  // Selected parts glow and carry an outline; a hovered part gets a softer tint.
+  function shade() {
+    for (const undo of restore.splice(0)) undo();
+    for (const [mesh, part] of meshes) {
+      if (part === selected) { paint(mesh, .65); outlined(mesh); }
+      else if (part === hovered) paint(mesh, .3);
+    }
+  }
+
   function update(next: Part[], active?: Part) {
     parts = next;
     selected = active;
     for (const undo of restore.splice(0)) undo();
     meshes.clear();
+    if (hovered && !next.includes(hovered)) hovered = undefined;
     pins.replaceChildren();
     cancelAnimationFrame(frame);
     if (!view || !parts.length) return;
@@ -60,9 +87,9 @@ export function picking(canvas: HTMLCanvasElement, choose: (part: Part) => void)
         if (!(mesh instanceof Mesh) || meshes.has(mesh)) return;
         if (part.materials && !part.materials.includes(mesh.material.name)) return;
         meshes.set(mesh, part);
-        if (active === part) paint(mesh);
       });
     }
+    shade();
     function project() {
       for (const move of place) move();
       frame = requestAnimationFrame(project);
@@ -87,15 +114,34 @@ export function picking(canvas: HTMLCanvasElement, choose: (part: Part) => void)
     down = event.isPrimary && event.button === 0 ? event : undefined;
   });
   canvas.addEventListener('pointercancel', () => { down = undefined; });
-  canvas.addEventListener('click', event => {
-    if (!view || !down || !meshes.size || Math.hypot(event.clientX-down.clientX, event.clientY-down.clientY) > 5) return;
+  const ray = new Raycaster();
+  function under(x: number, y: number) {
+    if (!view || !meshes.size) return undefined;
     const rect = canvas.getBoundingClientRect();
-    const ray = new Raycaster();
-    ray.setFromCamera(new Vector2(2*(event.clientX-rect.left)/rect.width-1, 1-2*(event.clientY-rect.top)/rect.height), view.camera);
+    ray.setFromCamera(new Vector2(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height), view.camera);
     // Bounds cached from an earlier pose can miss the moving head.
     for (const mesh of meshes.keys()) if (mesh instanceof SkinnedMesh) mesh.computeBoundingSphere();
     const hit = ray.intersectObjects([...meshes.keys()], false)[0];
-    if (hit) choose(meshes.get(hit.object as Mesh)!);
+    return hit && meshes.get(hit.object as Mesh);
+  }
+  function hover(part: Part | undefined) {
+    canvas.style.cursor = part ? 'pointer' : '';
+    if (part === hovered) return;
+    hovered = part;
+    shade();
+  }
+  let pending: PointerEvent | undefined;
+  canvas.addEventListener('pointermove', event => {
+    // No hover on touch, and none while the room is being dragged.
+    if (event.pointerType === 'touch' || event.buttons) return hover(undefined);
+    if (!pending) requestAnimationFrame(() => { const at = pending!; pending = undefined; hover(under(at.clientX, at.clientY)); });
+    pending = event;
+  });
+  canvas.addEventListener('pointerleave', () => hover(undefined));
+  canvas.addEventListener('click', event => {
+    if (!down || Math.hypot(event.clientX-down.clientX, event.clientY-down.clientY) > 5) return;
+    const part = under(event.clientX, event.clientY);
+    if (part) choose(part);
   });
   return update;
 }

@@ -2,7 +2,7 @@
   "lamp": {
     "parts": [
       {"title":"Light ring","about":"The LEDs set the colour and brightness around the face.","programs":["light"],"node":"5_wrist_pitch","materials":["Level 6","Level 47","Level 28"],"try":"light_colour"},
-      {"device":"camera","title":"Camera","about":"The lens sends pictures to programs that see the room.","programs":["camera","eyes"],"node":"5_wrist_pitch","materials":["Level 13","Level 80","Level 3"],"try":"camera/jpeg","readings":["room/presence"],"simulation":{"Someone arrives":{"sense":"people","value":"1"},"Leaves":{"sense":"people","value":"0"}}},
+      {"device":"camera","title":"Camera","about":"The lens sends pictures to programs that see the room.","programs":["camera","eyes"],"node":"5_wrist_pitch","materials":["Level 13","Level 80","Level 3"],"try":"camera/jpeg","readings":["room/presence"],"simulation":{"Someone arrives":{"sense":"people","value":"1"},"Someone leaves":{"sense":"people","value":"0"}}},
       {"title":"Touch pads","about":"A touch on the head becomes a control event.","programs":["controls"],"node":"5_wrist_pitch","materials":["Level 1"],"try":"controls/touch","readings":["controls/touch","controls/pet"]},
       {"title":"Pitch","about":"Tilts the head up and down.","programs":["body"],"node":"5_wrist_pitch","try":"body/mood"},
       {"title":"Roll","about":"Leans the head from side to side.","programs":["body"],"node":"4_wrist_roll","try":"body/mood"},
@@ -11,7 +11,7 @@
       {"title":"Yaw","about":"Turns the robot left and right at the base.","programs":["body"],"node":"1_base_yaw","try":"body/mood"},
       {"device":"mic","title":"Microphones","about":"Pick up speech and sudden sounds. Try a clap.","programs":["mic1","mic2","ears"],"node":"wrist_roll","offset":[0,-18],"try":"ears/level","readings":["ears/level","ears/sudden"],"simulation":{"Clap":{"sense":"hear","value":"clap"}}},
       {"device":"speaker","title":"Speaker","about":"Plays speech and other sounds.","programs":["voice","speaker","speaker1","volume"],"node":"0_base","offset":[-28,-12],"try":"voice/say"},
-      {"title":"Air sensors","about":"Measure the temperature and humidity around the robot.","programs":["air"],"node":"0_base","offset":[28,-12],"try":"air/state","readings":["air/state"],"simulation":{"Stuffy":{"sense":"air","value":"stuffy"},"Fresh":{"sense":"air","value":"fresh"}}}
+      {"title":"Air sensors","about":"Measure the temperature and humidity around the robot.","programs":["air"],"node":"0_base","offset":[28,-12],"try":"air/state","readings":["air/state"],"simulation":{"Stuffy air":{"sense":"air","value":"stuffy"},"Fresh air":{"sense":"air","value":"fresh"}}}
     ],
     "fields": {
       "room/presence":{"someone":{"true":"Someone is here","false":"Nobody here"}},
