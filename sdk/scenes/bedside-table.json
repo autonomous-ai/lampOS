@@ -1,0 +1,121 @@
+{
+  "scene": 1,
+  "name": "bedside-table",
+  "title": "Bedside table",
+  "place": {
+    "desk": "nightstand",
+    "floor": -0.7,
+    "room": {"size": [4, 2.6, 4], "wall": "#3b3f4a", "floor": "#7a6250", "accent": "#c9a46a"},
+    "light": {
+      "exposure": 1,
+      "luma": 20,
+      "key": {"kind": "window", "colour": "#9fb4d8", "strength": 0.6, "from": [-1.4, 1.6, -0.4], "to": [0, 0, 0], "panes": [2, 2]},
+      "box": {
+        "walls": [0.12, 0.13, 0.16],
+        "ceiling": [0.1, 0.1, 0.12],
+        "floor": [0.08, 0.07, 0.07],
+        "panels": [{"at": [-1.6, 1.1, -0.4], "size": [0.1, 1.2, 1.0], "light": [1.2, 1.4, 2]}]
+      }
+    },
+    "props": [
+      {"kind": "nightstand", "at": [-0.35, -0.7, -0.08]},
+      {"kind": "bed", "at": [0.85, -0.7, 0.6]},
+      {"kind": "window", "at": [-1.5, 0.6, 0.3]},
+      {"kind": "rug", "at": [0.6, -0.7, 1.6]}
+    ],
+    "spots": {
+      "bed": [0.55, 0.2, 256],
+      "door": [2.4, 1.8, 230],
+      "away": [3.6, 1.8, 270]
+    },
+    "people": [
+      {"id": "you", "name": "You", "role": "owner", "known": "close", "colour": "#6b7fa8", "at": "bed", "pose": "sit"}
+    ],
+    "extras": [],
+    "sound": {"floor_db": -68, "bed": ["room-tone", "far-traffic"]},
+    "air": {"co2_ppm": 700, "temperature": 21, "humidity": 48, "room_m3": 30},
+    "rest": [
+      {"at": 30, "do": "yawn", "who": "you"}
+    ]
+  },
+  "moments": [
+    {
+      "name": "candle-story",
+      "title": "Candle-light story",
+      "lasts": 40,
+      "promise": "Turns its ring into a soft candle, tells a short bedtime story and says goodnight.",
+      "story": "Bedtime. The house is quiet, and you ask your robot for a story before you sleep.",
+      "example": "candle-story",
+      "start": {
+        "you": {"at": "bed", "pose": "sit"}
+      },
+      "steps": [
+        {"at": 0, "do": "look", "who": "you", "to": "lamp", "caption": "Bedtime. The room is dark except for your robot."},
+        {"at": 2, "do": "say", "who": "you", "text": "Hey Lamp, can you tell me a bedtime story?", "takes": 2.4, "to": "lamp"},
+        {"at": 15, "do": "yawn", "who": "you", "caption": "Your eyes are getting heavy."},
+        {"at": 27, "do": "say", "who": "you", "text": "Goodnight, Lamp.", "takes": 1.4, "to": "lamp"},
+        {"at": 33, "do": "lean", "who": "you", "caption": "You lie down to sleep."}
+      ],
+      "goals": [
+        {"say": "Glow like a candle", "from": 4.4, "to": 12, "topic": "light/drawn", "is": {"colour": ["warm", "orange"], "level": [1, 2]}, "hint": "Call pai.light(\"warm\", 1) before you start the story: low and warm, like a candle."},
+        {"say": "Tell a short story", "from": 4.4, "to": 26, "topic": "voice/said", "hint": "When voice/heard asks for a story, pai.say one: a few calm sentences, or ask pai.think_fast for one."},
+        {"say": "Say goodnight", "from": 28.4, "to": 38, "topic": "voice/said", "mentions": ["good night", "goodnight", "sleep well", "sweet dreams"], "hint": "When you hear \"goodnight\", say it back, then let the light go."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "STORY = (\"Once, a small lamp lived on a windowsill. Every night\"",
+        "         \" it watched the moon cross the sky, and every night\"",
+        "         \" the moon winked back.\")",
+        "",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if not heard.get(\"finished\"):",
+        "            continue",
+        "        if \"story\" in heard[\"text\"].lower():",
+        "            # TODO: glow like a candle first: pai.light(...)",
+        "            pai.say(STORY)",
+        "        # TODO: when you hear goodnight, say it back."
+      ]
+    },
+    {
+      "name": "sunrise-wake",
+      "title": "Sunrise wake-up",
+      "lasts": 30,
+      "promise": "Wakes you with light: a slow sunrise before the alarm, daylight at seven, and a cheerful good morning.",
+      "story": "Your alarm is set for seven. Instead of a beep, your robot brings the sunrise to your bedside.",
+      "example": "sunrise-wake",
+      "start": {
+        "you": {"at": "bed", "pose": "lean"},
+        "home/alarm": {"state": "set", "time": "07:00", "in_s": 900}
+      },
+      "steps": [
+        {"at": 0, "do": "clock", "rate": 60, "caption": "Night. Your alarm is set for seven."},
+        {"at": 3, "do": "event", "topic": "home/alarm", "caption": "Ten minutes before the alarm.", "message": {"state": "soon", "time": "07:00", "in_s": 600}},
+        {"at": 9, "do": "clock", "rate": 1},
+        {"at": 9, "do": "event", "topic": "home/alarm", "caption": "Seven o'clock.", "message": {"state": "due", "time": "07:00", "in_s": 0}},
+        {"at": 15, "do": "stretch", "who": "you", "caption": "You stretch and open your eyes."},
+        {"at": 17, "do": "say", "who": "you", "text": "Mm. Morning, Lamp.", "takes": 1.4, "to": "lamp"},
+        {"at": 26, "do": "stand", "who": "you", "caption": "You get up."}
+      ],
+      "goals": [
+        {"say": "Start a gentle sunrise", "from": 3.5, "to": 9, "topic": "light/drawn", "is": {"colour": ["orange", "warm"]}, "hint": "When home/alarm says \"soon\", glow orange at a low level: the first light of day."},
+        {"say": "Brighten to daylight at seven", "from": 9.2, "to": 15, "topic": "light/drawn", "is": {"colour": ["white", "yellow"], "level": [4, 5]}, "hint": "When home/alarm says \"due\", turn the ring white or yellow at level 4 or 5."},
+        {"say": "Say good morning", "from": 18.5, "to": 28, "topic": "voice/said", "mentions": ["morning"], "hint": "When voice/heard says morning, greet them, and maybe tell them the time."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    for alarm in pai.listen(\"home/alarm\"):",
+        "        print(alarm[\"state\"], alarm[\"in_s\"])",
+        "        if alarm[\"state\"] == \"soon\":",
+        "            glow = pai.light(\"orange\", 1, wait=False)",
+        "        # TODO: at \"due\", go to daylight: white, level 5.",
+        "        # Then listen to voice/heard and say good morning."
+      ]
+    }
+  ]
+}

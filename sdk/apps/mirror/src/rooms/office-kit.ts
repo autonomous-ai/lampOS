@@ -7,7 +7,7 @@ import { box, part, surface } from './kit.ts';
 const textures = new T.TextureLoader();
 
 /** A tiling surface from the surface maps in public/rooms (surface-*.webp): colour, normal, one roughness. */
-export function tiled(name: 'oak' | 'carpet' | 'plaster' | 'tiles' | 'planks', repeat: [number, number], opts: { color?: string; roughness?: number; normal?: number } = {}) {
+export function tiled(name: 'oak' | 'carpet' | 'plaster' | 'tiles' | 'planks' | 'fabric', repeat: [number, number], opts: { color?: string; roughness?: number; normal?: number } = {}) {
   const map = textures.load(`rooms/surface-${name}.webp`);
   map.colorSpace = T.SRGBColorSpace;
   const normalMap = textures.load(`rooms/surface-${name}-normal.webp`);

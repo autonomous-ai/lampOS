@@ -79,6 +79,10 @@ export const ROOMS: Room[] = ([
     load: (ctx: RoomContext) => import('./kitchen-counter.ts').then(room => room.build(ctx)),
   },
   {
+    id: 'bedside-table', label: 'Bedside table · Night', picture: 'rooms/bedside-table.jpg', order: 13,
+    load: (ctx: RoomContext) => import('./bedside-table.ts').then(room => room.build(ctx)),
+  },
+  {
     id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,
     load: (ctx: RoomContext) => import('./hotel-front-desk.ts').then(room => room.build(ctx)),
   },

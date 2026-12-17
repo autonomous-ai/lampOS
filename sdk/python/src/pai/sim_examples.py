@@ -21,7 +21,15 @@ BUNDLED = {
     "recipe-steps",
     "onion-check",
     "calorie-coach",
+    "candle-story",
+    "sunrise-wake",
 }
+
+STORY = (
+    "Once, a small lamp lived on a windowsill. Every night it watched the moon cross the sky, "
+    "and every night the moon winked back. One night the moon came close and whispered: "
+    "thank you for keeping the light on."
+)
 
 CALORIES = {"salmon": 650, "cake": 350}
 
@@ -154,6 +162,21 @@ class Example:
             if left < 100 and left >= 0:
                 line = f"About {plate}. That brings you right to today's goal. Enjoy it."
             self.once(seen, 1.2, "nod", None, 0, line)
+        elif moment == "candle-story" and words:
+            if "story" in words.lower():
+                self.once("candle", 0.6, None, "warm", 1)
+                self.once("story", 1.2, None, None, 0, STORY)
+            if "night" in words.lower():
+                self.once("night", 0.8, "nod", None, 0, "Goodnight. Sweet dreams.")
+                self.once("dark", 4, None, "release")
+        elif moment == "sunrise-wake":
+            if topic == "home/alarm" and data.get("state") == "soon":
+                self.once("dawn", 0.8, None, "orange", 1)
+            if topic == "home/alarm" and data.get("state") == "due":
+                self.once("day", 0.4, None, "white", 5)
+            if "morning" in words.lower():
+                self.once("hello", 0.8, "greeting", None, 0, "Good morning! It's seven, and the sun is up.")
+                self.once("release", 6, None, "release")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

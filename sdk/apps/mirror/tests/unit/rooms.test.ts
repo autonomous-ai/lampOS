@@ -11,9 +11,9 @@ const places = new Set(readdirSync(scenes).filter(f => f.endsWith('.json'))
   .map(f => JSON.parse(readFileSync(new URL(f, scenes), 'utf8')))
   .filter(file => file.place).map(file => file.name));
 
-test('the team desk, meeting room and kitchen are simulator places with a picture and a pack', () => {
-  const packs = ROOMS.filter(room => ['open-office', 'meeting-room', 'kitchen-counter'].includes(room.id));
-  assert.equal(packs.length, 3);
+test('the team desk, meeting room, kitchen and bedside table are simulator places with a picture and a pack', () => {
+  const packs = ROOMS.filter(room => ['open-office', 'meeting-room', 'kitchen-counter', 'bedside-table'].includes(room.id));
+  assert.equal(packs.length, 4);
   for (const room of packs) {
     assert.ok(places.has(room.id), `${room.id} has a place in sdk/scenes`);
     assert.ok(existsSync(new URL('public/' + room.picture, here)), `${room.picture} exists`);
@@ -21,10 +21,11 @@ test('the team desk, meeting room and kitchen are simulator places with a pictur
   }
 });
 
-test('the team desk, meeting room and kitchen moments are in the player shape', () => {
+test('the team desk, meeting room, kitchen and bedside moments are in the player shape', () => {
   for (const [file, names] of [['team-desk.json', ['agent-check-in', 'ask-the-handbook']],
     ['meeting-work.json', ['fresh-air-break', 'pitch-practice']],
-    ['kitchen-counter.json', ['recipe-steps', 'onion-check', 'calorie-coach']]] as const) {
+    ['kitchen-counter.json', ['recipe-steps', 'onion-check', 'calorie-coach']],
+    ['bedside-table.json', ['candle-story', 'sunrise-wake']]] as const) {
     const moments = JSON.parse(readFileSync(new URL(file, scenes), 'utf8')).moments;
     assert.deepEqual(moments.map((m: { name: string }) => m.name), names);
     for (const m of moments) {

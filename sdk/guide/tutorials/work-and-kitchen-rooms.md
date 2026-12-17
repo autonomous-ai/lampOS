@@ -1,8 +1,8 @@
-# Rooms at work and in the kitchen
+# Rooms at work, in the kitchen and by the bed
 
 Your robot can do real jobs beside you: check on the team's coding agent, notice stale air in a
-long meeting, read a recipe aloud, look at the onion in the pan. This page shows you three
-rooms in Mirror, each with moments you can play, and how to make your own program pass them.
+long meeting, read a recipe aloud, look at the onion in the pan, tell a bedtime story. This page
+shows you four rooms in Mirror, each with moments you can play, and how to make your own program pass them.
 
 You need the kit installed and `pai sim` running, as in [Your first moment](your-first-moment.md).
 
@@ -24,6 +24,8 @@ In Mirror, click the room name at the top, then pick a room:
 | **Kitchen counter** | Recipe steps | Reads one step at a time and calls out when the timer ends. |
 | | Is the onion done? | Looks at the pan and answers honestly. |
 | | Calorie coach | Estimates a plate's calories and says what's left of today's goal. |
+| **Bedside table · Night** | Candle-light story | Glows like a candle, tells a short story and says goodnight. |
+| | Sunrise wake-up | Brightens like a sunrise before the alarm and says good morning. |
 
 From a terminal, `pai sim scene meeting-room` does the same.
 
@@ -48,6 +50,7 @@ These moments use sample world data that the simulator keeps up to date, so `pai
 | `kitchen/recipe` | Recipe steps | The `steps`; a step with `timer_s` needs a timer. |
 | `camera/caption` | Onion, calorie coach | What the simulated camera shows, in words. |
 | `health/today` | Calorie coach | `goal_kcal`, `eaten_kcal`, `weight_kg` and `target_kg`. |
+| `home/alarm` | Sunrise wake-up | The alarm's `state` (`set`, `soon`, `due`), `time` and `in_s`. |
 
 `camera/caption` exists only in the simulator. It stands in for a vision model: on a real robot,
 send `pai.latest("camera/jpeg")` to the model you use and ask it the same question.
@@ -73,7 +76,7 @@ pai sim play recipe-steps --check
 ## 5. Make it yours
 
 Every moment is a small JSON file in [the scene folder](../../scenes/): `team-desk.json`,
-`meeting-work.json` and `kitchen-counter.json`. Copy one, change the lines people say or the
+`meeting-work.json`, `kitchen-counter.json` and `bedside-table.json`. Copy one, change the lines people say or the
 recipe, and load it with `pai sim scene ./my-file.json`.
 [Play a moment on your virtual lamp](../simulator-scenes.md) explains the file.
 

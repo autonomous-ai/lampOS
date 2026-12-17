@@ -34,8 +34,10 @@ simulators open, add `--port` with the port from `pai sim status`.
 | `kitchen-counter` | `recipe-steps` | Cook a recipe one step at a time, with a timer. |
 | `kitchen-counter` | `onion-check` | Ask whether the onion is done, twice. |
 | `kitchen-counter` | `calorie-coach` | Sit down with dinner, then dessert, and hear what's left of today's goal. |
+| `bedside-table` | `candle-story` | Ask for a bedtime story by candle light, then say goodnight. |
+| `bedside-table` | `sunrise-wake` | A slow sunrise before a seven o'clock alarm, then good morning. |
 
-[Rooms at work and in the kitchen](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
+[Rooms at work, in the kitchen and by the bed](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
 
 ## Try one input
 
@@ -114,7 +116,7 @@ See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
 The simulator keeps the latest calendar, build, review, agent and handbook
 (`work/docs`) updates, the recipe (`kitchen/recipe`), the day's food goal
-(`health/today`) and `camera/caption`, which says in words what the simulated
+(`health/today`), the alarm (`home/alarm`) and `camera/caption`, which says in words what the simulated
 camera shows in place of a vision model. Each `work/mail` message is a one-time event.
 
 A goal with `"mentions": ["break", "fresh air"]` passes only when the robot's

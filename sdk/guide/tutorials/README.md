@@ -22,7 +22,7 @@ For Physical Skills, use a real lamp or the
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
 [Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
-[Rooms at work and in the kitchen](work-and-kitchen-rooms.md) adds a team desk, a meeting room and a kitchen with seven moments.
+[Rooms at work, in the kitchen and by the bed](work-and-kitchen-rooms.md) adds a team desk, a meeting room, a kitchen and a bedside table with nine moments.
 
 ## Part 2: Physical Skills
 
