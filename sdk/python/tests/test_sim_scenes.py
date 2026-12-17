@@ -454,6 +454,11 @@ def test_rooms_b_goals_refuse_wrong_answers(room):
     assert goals["Name the chord"] == goals["Play the bar"] == "missed"
     goals = _play(p, b, "music-corner", "keep-time", [(7, nod), (7.1, nod), (7.2, nod), (20, "You are rushing.")])
     assert goals["Nod on the bars"] == "missed" and goals["Say you're rushing"] == "met"
+    for nods in ((8.67, 9, 12), (8.67, 8.8, 11.33)):
+        goals = _play(p, b, "music-corner", "keep-time", [(t, nod) for t in nods] + [(20, "You're rushing.")])
+        assert goals["Nod on the bars"] == "missed", nods
+    goals = _play(p, b, "music-corner", "keep-time", [(t, nod) for t in (7, 9, 12, 15)] + [(20, "You're rushing.")])
+    assert goals["Nod on the bars"] == "met"
     for sends in ([{"to": "Mia"}, {"to": "Leo"}], [{"to": "Mia", "photo": "old.jpg"}, {"to": "Leo", "photo": "old.jpg"}]):
         goals = _play(p, b, "photo-booth", "share-photo", [(7, ("messages/send", sends[0])), (7.2, ("messages/send", sends[1])), (8, "Sent!")])
         assert goals["Send to Mia"] == goals["Send to Leo"] == "missed"
@@ -466,6 +471,16 @@ def test_rooms_b_goals_refuse_wrong_answers(room):
     goals = _play(p, b, "shop-counter", "phone-drop-off", [
         (12, "A screen costs 179 dollars, ready tomorrow."), (12.5, ("shop/ticket", {"item": "tablet", "repair": "screen", "price": 179}))])
     assert goals["Quote the price"] == goals["How long"] == goals["Open a ticket"] == "missed"
+    ticket = (12.5, ("shop/ticket", {"item": "phone", "repair": "screen", "price": 79}))
+    for wrong in ("A screen costs $0.79, ready in half an hour.", "A screen costs $79,000, ready in 60 minutes.",
+                  "A screen costs $179.79. It will be ready in an hour.", "A screen costs $79.99, ready in about an hour."):
+        goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, wrong), ticket])
+        assert goals["Quote the price"] == "missed", wrong
+    goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, "A new screen is $79, ready in half an hour."), ticket])
+    assert goals["Quote the price"] == "met" and goals["How long"] == "missed"
+    for right in ("A new screen is $79.00, ready in about an hour.", "Ready in about an hour. It's $79."):
+        goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, right), ticket])
+        assert set(goals.values()) == {"met"}, right
     goals = _play(p, b, "shop-counter", "precio-y-reparacion", [(12, "La cámara cuesta 1299 dólares. Sí, la reparamos.")])
     assert goals["The price"] == "missed" and goals["In Spanish"] == "met"
     goals = _play(p, b, "museum-exhibit", "closing-time", [(6, "It was painted in 1889."), (7, ("light/drawn", {"level": 1, "colour": "warm", "on": True}))])
@@ -477,6 +492,7 @@ def test_rooms_b_goals_refuse_wrong_answers(room):
 def test_words_match_whole_numbers_but_any_part_of_japanese():
     from pai.sim_goals import said
     assert said("79", "It's $79.") and not said("79", "It's 179.")
+    assert said("79", "It's $79.00.") and not any(said("79", t) for t in ("$0.79", "$179.79", "$79.99", "$79,000"))
     assert not said("18", "Painted in 1889.") and said("1889", "Painted in 1889.")
     assert said("です", "お部屋は1204号室です。") and said("1204", "お部屋は1204号室です。")
     assert said("red sail", "Look for the Red Sail!") and not said("rush", "rushing")

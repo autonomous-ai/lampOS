@@ -539,12 +539,15 @@
           "to": 20,
           "topic": "voice/said",
           "words": [
-            "hour",
-            "an hour",
+            "about an hour",
+            "in an hour",
+            "within an hour",
+            "one hour",
+            "1 hour",
             "60 minutes"
           ],
           "group": "Say how long it takes",
-          "hint": "Say the screen is ready in about an hour (REPAIRS in the starter)."
+          "hint": "Say the screen is ready in about an hour (REPAIRS in the starter), not half an hour or tomorrow."
         },
         {
           "say": "Open a ticket",

@@ -8,6 +8,11 @@ def said(word, text):
     the Latin alphabet ("79" is not in "179", "18" not in "1889"), and anywhere in a script without spaces ("です")."""
     edge = "(?<![0-9a-z])" if word[:1].isascii() and word[:1].isalnum() else ""
     tail = "(?![0-9a-z])" if word[-1:].isascii() and word[-1:].isalnum() else ""
+    # A number is the whole amount: not the cents of $179.79, not $79.99 or $79,000; $79.00 and a full stop are fine.
+    if word[:1].isdigit():
+        edge += "(?<![0-9][.,])"
+    if word[-1:].isdigit():
+        tail += "(?!,[0-9])(?!\\.(?!00(?![0-9]))[0-9])"
     return re.search(edge + re.escape(word.lower()) + tail, text.lower()) is not None
 
 
@@ -59,8 +64,9 @@ class Goal:
             self.broken = True
         if t <= self.end and good:
             self.count += 1
+            # Each window runs from its start up to, not including, its end: a shared boundary is the next window's.
             for i, (a, b) in enumerate(g.get("windows", [])):
-                if a <= t <= b:
+                if a <= t < b:
                     self.windows.add(i)
 
     def result(self, t, kept):
