@@ -15,14 +15,14 @@ test('every room has a unique simulator place, a gallery picture and its own laz
     assert.equal(scene.name, room.id);
     if (room.id === HOME) continue;
     assert.ok(room.load, room.id);
-    for (const file of [`${room.id}.glb`, `${room.id}.hdr`]) assert.ok(existsSync(here('public/rooms/' + file)), file);
+    assert.ok(existsSync(here(`public/rooms/${room.id}.hdr`)), room.id);
   }
   assert.equal(roomOf('live'), undefined);
   assert.equal(roomOf(null), undefined);
 });
 
 test('the rooms B moments use the player shape', () => {
-  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner', 'photo-booth', 'cat-desk', 'shop-counter']) {
+  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner', 'photo-booth', 'cat-desk', 'shop-counter', 'museum-exhibit']) {
     const scene = JSON.parse(readFileSync(here(`../../scenes/${id}.json`), 'utf8'));
     assert.equal(scene.moments.length, 3);
     for (const moment of scene.moments) {

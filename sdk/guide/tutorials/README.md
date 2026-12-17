@@ -31,6 +31,8 @@ For Physical Skills, use a real lamp or the
 
 [Your robot as a pet sitter](pet-sitter.md) plays light-spot chase with a cat, sends her owner a photo and keeps her off the keyboard.
 
+[Your robot as a guide](guide.md) answers a shop customer in Spanish, greets visitors, tells the story of a painting and closes the museum gently.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

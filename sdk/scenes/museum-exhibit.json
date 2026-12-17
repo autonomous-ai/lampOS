@@ -1,0 +1,511 @@
+{
+  "scene": 1,
+  "name": "museum-exhibit",
+  "title": "Museum exhibit",
+  "place": {
+    "desk": "plinth",
+    "time": "17:40",
+    "room": {
+      "size": [
+        6,
+        3.5,
+        5
+      ],
+      "wall": "#8f8a84",
+      "floor": "#a07a55",
+      "accent": "#c9a256"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 110,
+      "key": {
+        "kind": "lamp",
+        "colour": "#fff4e2",
+        "strength": 1.5,
+        "from": [
+          0.6,
+          2.6,
+          1.4
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ]
+      },
+      "box": {
+        "walls": [
+          0.45,
+          0.44,
+          0.42
+        ],
+        "ceiling": [
+          0.9,
+          0.9,
+          0.88
+        ],
+        "floor": [
+          0.2,
+          0.17,
+          0.14
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "plinth",
+        "at": [
+          -0.42,
+          -1,
+          -0.1
+        ]
+      },
+      {
+        "kind": "painting",
+        "at": [
+          0.12,
+          0.22,
+          -0.73
+        ]
+      },
+      {
+        "kind": "rope",
+        "at": [
+          0.35,
+          -0.2,
+          0.1
+        ]
+      }
+    ],
+    "spots": {
+      "painting": [
+        0.3,
+        0.9,
+        200
+      ],
+      "near": [
+        -0.1,
+        1.0,
+        190
+      ],
+      "door": [
+        -2.5,
+        2.0,
+        120
+      ],
+      "away": [
+        -5,
+        3,
+        90
+      ]
+    },
+    "people": [
+      {
+        "id": "ana",
+        "name": "Ana",
+        "role": "visitor",
+        "known": "new",
+        "colour": "#2f4858",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "ben",
+        "name": "Ben",
+        "role": "visitor",
+        "known": "new",
+        "colour": "#b5485d",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -55,
+      "bed": [
+        "room-tone",
+        "footsteps"
+      ],
+      "classes": {
+        "speech": 0.1
+      }
+    },
+    "air": {
+      "co2_ppm": 640,
+      "temperature": 21,
+      "humidity": 45,
+      "room_m3": 300
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "painting-story",
+      "title": "The story of a painting",
+      "lasts": 34,
+      "story": "A visitor stops at the painting and asks about it. Tell who painted it and when, and the one detail to look for.",
+      "promise": "Names the painter and the year, points out the red sail and keeps it short.",
+      "example": "painting-story",
+      "starter": [
+        "# The story of a painting: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "PAINTING = {\"title\": \"Harbour at Dusk\", \"artist\": \"Clara Vos\", \"year\": 1889}",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for The story of a painting\", flush=True)",
+        "    for line in heard:",
+        "        if line.get(\"finished\") and \"?\" in line[\"text\"]:",
+        "            p = PAINTING",
+        "            pai.say(f\"This is {p['title']}, painted by {p['artist']} in {p['year']}.\")",
+        "            pai.say(\"Look for the one red sail: it's her signature.\")",
+        "            break"
+      ],
+      "start": {
+        "ana": {
+          "at": "away"
+        },
+        "ben": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "ana",
+          "from": "door",
+          "to": "painting",
+          "takes": 4.5,
+          "shot": "visit",
+          "caption": "A visitor wanders in and stops at the harbour painting."
+        },
+        {
+          "at": 6.5,
+          "do": "look",
+          "who": "ana",
+          "to": "screen",
+          "caption": "She looks at it for a long while."
+        },
+        {
+          "at": 11,
+          "do": "look",
+          "who": "ana",
+          "to": "lamp"
+        },
+        {
+          "at": 11.5,
+          "do": "say",
+          "who": "ana",
+          "text": "It's beautiful. What's the story behind this one?",
+          "takes": 3,
+          "to": "lamp"
+        },
+        {
+          "at": 27,
+          "do": "say",
+          "who": "ana",
+          "text": "Oh, I see the red sail now!",
+          "takes": 1.8,
+          "to": "lamp"
+        },
+        {
+          "at": 30,
+          "do": "walk",
+          "who": "ana",
+          "to": "door",
+          "takes": 4,
+          "caption": "She moves on to the next room."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Who painted it",
+          "from": 14.5,
+          "to": 27,
+          "topic": "voice/said",
+          "words": [
+            "Clara Vos"
+          ],
+          "group": "Say who painted it and when",
+          "hint": "It didn't name the painter: it's Clara Vos (PAINTING in the starter)."
+        },
+        {
+          "say": "When",
+          "from": 14.5,
+          "to": 27,
+          "topic": "voice/said",
+          "words": [
+            "1889"
+          ],
+          "group": "Say who painted it and when",
+          "hint": "It didn't say when: 1889."
+        },
+        {
+          "say": "The detail",
+          "from": 14.5,
+          "to": 27,
+          "topic": "voice/said",
+          "words": [
+            "red sail",
+            "sail"
+          ],
+          "group": "Point out the red sail",
+          "hint": "Give her something to look for: the one red sail."
+        },
+        {
+          "say": "Keep it short",
+          "from": 14.5,
+          "to": 34,
+          "topic": "voice/said",
+          "count": [
+            1,
+            3
+          ],
+          "group": "Keep it short",
+          "hint": "Too much talking for a gallery: three lines at most."
+        }
+      ]
+    },
+    {
+      "name": "visita-en-espanol",
+      "title": "A visit in Spanish",
+      "lasts": 26,
+      "story": "A visitor asks about the painting in Spanish. Answer in Spanish with the painter and the year.",
+      "promise": "Answers a Spanish question in Spanish, naming Clara Vos and 1889.",
+      "example": "visita-en-espanol",
+      "starter": [
+        "# A visit in Spanish: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for A visit in Spanish\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        if line.get(\"locale\", \"\").startswith(\"es\"):",
+        "            pai.say(\"Es Puerto al anochecer, pintado por Clara Vos en 1889.\")",
+        "        else:",
+        "            pai.say(\"This is Harbour at Dusk by Clara Vos, 1889.\")",
+        "        break"
+      ],
+      "start": {
+        "ben": {
+          "at": "away"
+        },
+        "ana": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "ben",
+          "from": "door",
+          "to": "near",
+          "takes": 4,
+          "shot": "visit",
+          "caption": "A visitor with a guidebook walks up."
+        },
+        {
+          "at": 5.7,
+          "do": "look",
+          "who": "ben",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "ben",
+          "locale": "es-ES",
+          "text": "Perdona, ¿quién pintó este cuadro? ¿Es muy antiguo?",
+          "takes": 3.5,
+          "to": "lamp",
+          "caption": "Ben, in Spanish: “Excuse me, who painted this? Is it very old?”"
+        },
+        {
+          "at": 19,
+          "do": "say",
+          "who": "ben",
+          "locale": "es-ES",
+          "text": "¡Qué bonito! Gracias.",
+          "takes": 1.6,
+          "to": "lamp",
+          "caption": "Ben: “How lovely! Thanks.”"
+        },
+        {
+          "at": 22,
+          "do": "walk",
+          "who": "ben",
+          "to": "door",
+          "takes": 3
+        }
+      ],
+      "goals": [
+        {
+          "say": "The painter",
+          "from": 9.5,
+          "to": 19,
+          "topic": "voice/said",
+          "words": [
+            "Clara Vos"
+          ],
+          "group": "Name the painter",
+          "hint": "It didn't say who: Clara Vos."
+        },
+        {
+          "say": "The year",
+          "from": 9.5,
+          "to": 19,
+          "topic": "voice/said",
+          "words": [
+            "1889"
+          ],
+          "group": "Say how old it is",
+          "hint": "He asked if it's old: it was painted in 1889."
+        },
+        {
+          "say": "In Spanish",
+          "from": 9.5,
+          "to": 19,
+          "topic": "voice/said",
+          "words": [
+            "pintado",
+            "pintó",
+            "cuadro",
+            "años",
+            "pintora"
+          ],
+          "group": "Answer in Spanish",
+          "hint": "It answered in English: voice/heard has locale es-ES, so answer in Spanish."
+        }
+      ]
+    },
+    {
+      "name": "closing-time",
+      "title": "Closing time",
+      "lasts": 26,
+      "story": "The museum closes at six. Tell the last visitors kindly, once, and dim your light.",
+      "promise": "Announces closing once, gently, and dims its light.",
+      "example": "closing-time",
+      "starter": [
+        "# Closing time: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"museum/closing\") as closing:   # {in_min}",
+        "    print(\"Ready for Closing time\", flush=True)",
+        "    for notice in closing:",
+        "        if notice.get(\"in_min\") is not None:",
+        "            pai.light(\"warm\", 1, wait=False)   # dim, as the rooms do",
+        "            pai.say(f\"We close in {notice['in_min']} minutes. Thank you for visiting!\")",
+        "            break"
+      ],
+      "start": {
+        "ana": {
+          "at": "painting",
+          "pose": "stand"
+        },
+        "ben": {
+          "at": "near",
+          "pose": "stand"
+        },
+        "museum/closing": {
+          "in_min": null
+        }
+      },
+      "steps": [
+        {
+          "at": 1,
+          "do": "look",
+          "who": "ana",
+          "to": "screen",
+          "caption": "Two visitors linger in Room 7."
+        },
+        {
+          "at": 4,
+          "do": "event",
+          "topic": "museum/closing",
+          "message": {
+            "in_min": 5,
+            "at": "18:00"
+          },
+          "caption": "Five minutes to closing."
+        },
+        {
+          "at": 4,
+          "do": "sound",
+          "kind": "chime",
+          "db": -30,
+          "caption": "A soft chime."
+        },
+        {
+          "at": 14,
+          "do": "say",
+          "who": "ben",
+          "text": "Oh, time to go.",
+          "takes": 1.2,
+          "to": "ana"
+        },
+        {
+          "at": 16,
+          "do": "walk",
+          "who": "ana",
+          "to": "door",
+          "takes": 4,
+          "caption": "They head for the exit."
+        },
+        {
+          "at": 16.5,
+          "do": "walk",
+          "who": "ben",
+          "to": "door",
+          "takes": 4
+        }
+      ],
+      "goals": [
+        {
+          "say": "Announce it",
+          "from": 4,
+          "to": 14,
+          "topic": "voice/said",
+          "words": [
+            "close",
+            "closing",
+            "six",
+            "18"
+          ],
+          "group": "Tell them it's closing",
+          "hint": "It didn't tell them: when museum/closing arrives, say we close in five minutes."
+        },
+        {
+          "say": "Only once",
+          "from": 0,
+          "to": 26,
+          "topic": "voice/said",
+          "count": [
+            0,
+            1
+          ],
+          "group": "Say it once, kindly",
+          "hint": "It repeated itself: once is enough."
+        },
+        {
+          "say": "Dim the light",
+          "from": 4,
+          "to": 14,
+          "topic": "light/drawn",
+          "is": {
+            "level": [
+              1,
+              2
+            ]
+          },
+          "group": "Dim your light",
+          "hint": "It didn't dim: call pai.light(\"warm\", 1) as the rooms close."
+        }
+      ]
+    }
+  ]
+}

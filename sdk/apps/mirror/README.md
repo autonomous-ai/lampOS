@@ -121,11 +121,15 @@ walls and signs in code and returns its root, light and panorama
   bilingual price chalkboard. Moments: Price and repair, in Spanish; Welcome
   in; Phone drop-off.
 
+- **Museum exhibit** (`museum-exhibit`): the robot on a plinth beside "Harbour
+  at Dusk" by Clara Vos, an invented painter, painted stroke by stroke in code.
+  Moments: The story of a painting, A visit in Spanish and Closing time.
+
 [Your robot at the front desk](../../guide/tutorials/front-desk.md),
 [Your robot as a practice coach](../../guide/tutorials/practice-coach.md) and
-[Your robot runs the photo booth](../../guide/tutorials/photo-booth.md) and
-[Your robot as a pet sitter](../../guide/tutorials/pet-sitter.md) walk through
-them. The instruments, balloons, backdrop and cat are built in code.
+[Your robot runs the photo booth](../../guide/tutorials/photo-booth.md),
+[Your robot as a pet sitter](../../guide/tutorials/pet-sitter.md) and
+[Your robot as a guide](../../guide/tutorials/guide.md) walk through them. The instruments, balloons, backdrop and cat are built in code.
 
 The props are [Poly Haven](https://polyhaven.com/license) CC0 models at 1K:
 `alarm_clock_01`, `ceramic_vase_01`, `ceramic_vase_03`, `potted_plant_02`,
@@ -136,7 +140,8 @@ The props are [Poly Haven](https://polyhaven.com/license) CC0 models at 1K:
 `retro_multimeter`, `screwdrivers_02` and `magnifying_glass_01`. The surfaces are Poly Haven's
 `checkered_pavement_tiles`, `floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
 `grey_oak_veneer_01`. The panoramas are Poly Haven's `hotel_room`,
-`photo_studio_loft_hall` and `lebombo`. Download each model's 1K glTF into a folder named
+`photo_studio_loft_hall`, `lebombo` and
+`brown_photostudio_02`. Download each model's 1K glTF into a folder named
 after it, and the 1K diffuse JPEGs and 1K HDRs into another folder, then run
 `node scripts/rooms.mjs <models> <textures>`. The gallery pictures in
 `public/rooms/*.jpg` are screenshots of each room.

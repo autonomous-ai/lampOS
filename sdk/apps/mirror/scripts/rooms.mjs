@@ -57,6 +57,12 @@ const ROOMS = {
     surfaces: { floor: ['checkered_pavement_tiles.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
     environment: 'lebombo_1k.hdr',
   },
+  'museum-exhibit': {
+    // Everything here is built in code: only the floor and the panorama come from files.
+    props: {},
+    surfaces: { floor: ['herringbone_parquet.jpg', 512] },
+    environment: 'brown_photostudio_02_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -95,9 +101,11 @@ for (const [id, spec] of Object.entries(ROOMS)) {
     parent.setTranslation([-(min[0] + max[0]) / 2, -min[1], -(min[2] + max[2]) / 2]);
     scene.addChild(room.createNode(name + '_prop').addChild(parent));
   }
-  room.createExtension(ALL_EXTENSIONS.find(ext => ext.EXTENSION_NAME === 'EXT_texture_webp')).setRequired(true);
-  await room.transform(unpartition(), dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
-  await io.write(`public/rooms/${id}.glb`, room);
+  if (Object.keys(spec.props).length) {
+    room.createExtension(ALL_EXTENSIONS.find(ext => ext.EXTENSION_NAME === 'EXT_texture_webp')).setRequired(true);
+    await room.transform(unpartition(), dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+    await io.write(`public/rooms/${id}.glb`, room);
+  }
   for (const [surface, [file, size]] of Object.entries(spec.surfaces)) {
     await sharp(join(textures, file)).resize({ width: size, height: size, fit: 'inside' }).webp({ quality: 74 })
       .toFile(`public/rooms/${id}-${surface}.webp`);

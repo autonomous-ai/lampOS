@@ -30,6 +30,9 @@ BUNDLED = {
     "precio-y-reparacion",
     "welcome-in",
     "phone-drop-off",
+    "painting-story",
+    "visita-en-espanol",
+    "closing-time",
 }
 
 
@@ -203,6 +206,14 @@ class Example:
         elif moment == "phone-drop-off" and "screen" in words:
             self.once("ticket", 0.5, None, None, 0, None, None, ("shop/ticket", {"item": "phone", "repair": "screen", "price": 79}))
             self.once("quote", 0.8, "nod", None, 0, "A new screen is 79 dollars, ready in about an hour.")
+        elif moment == "painting-story" and "story" in words:
+            self.once("story", 0.8, "nod", None, 0, "This is Harbour at Dusk, painted by Clara Vos in 1889.")
+            self.once("detail", 4, None, None, 0, "Look for the one red sail: it's her signature.")
+        elif moment == "visita-en-espanol" and "pintó" in words:
+            self.once("answer", 0.6, "nod", None, 0, "Es Puerto al anochecer, pintado por Clara Vos en 1889.")
+        elif moment == "closing-time" and topic == "museum/closing" and data.get("in_min"):
+            self.once("dim", 0.4, None, "warm", 1)
+            self.once("say", 0.8, None, None, 0, "We close in five minutes. Thank you for visiting!")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
