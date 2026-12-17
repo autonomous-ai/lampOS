@@ -30,8 +30,28 @@ def handover(action):
             time.sleep(2)
 
 
+def wait_for_pollen():
+    # A release is idempotent, so a successful POST cannot tell us whether
+    # somebody else had already borrowed the devices before we started.
+    for attempt in range(5):
+        try:
+            state = request("status")
+        except (OSError, http.client.HTTPException, ValueError, RuntimeError):
+            if attempt == 4:
+                raise
+        else:
+            if not isinstance(state, dict) or state.get("released") is not False:
+                raise RuntimeError("Pollen media already released or ownership unknown")
+            if state.get("available") is True and state.get("no_media") is False:
+                return
+        if attempt < 4:
+            time.sleep(2)
+    raise RuntimeError("Pollen media unavailable")
+
+
 def main(args):
     if args == ["release"]:
+        wait_for_pollen()
         try:
             handover("release")
         except Exception:
