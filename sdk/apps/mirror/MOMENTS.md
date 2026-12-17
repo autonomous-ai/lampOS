@@ -1,0 +1,66 @@
+# Moments
+
+Use the normal simulator from #11335 with this checkout's `sdk/scenes`.
+The catalog loads `morning-work.json` alongside Focus timer. It adds the
+Build light and Rubber duck scripts to the morning office. Rebuild the SDK
+if running from an installed wheel. The player shows the moments of
+whichever room the simulator is in, so any robot's rooms use it.
+
+## The player
+
+Open **▶ Moments** and pick a moment. Picking only opens its card:
+
+- **Before:** the moment's one-line story, what your robot should do (three
+  lines at most), and three ways in. **Watch the example** plays the
+  bundled skill so you see success first. **Try my program** plays it for
+  your own connected program. Start your program first so it is listening.
+  **Starter code** shows and copies a short program with the right topics.
+- **While playing:** the story as one caption, and the goals as a checklist
+  that ticks ✓ live. Nothing turns red mid-play. The people's lines are
+  read aloud in their own local browser voice and shown in blue. The
+  speaker icon mutes them. The room clock sits beside the timeline, with
+  the room's own speed-ups.
+- **After:** a result card such as "2 of 3 ✓", one hint for each miss
+  naming the topic to publish or call, then **Try again** and **🎬 Clip**.
+
+1×, 2× or 4× apply to the next run. Changing speed while playing starts a
+new run because the simulator sets speed at launch. Pause and resume keep
+room time. Fold with − while playing, or choose **None: just the room** to
+stop. T hides the interface without stopping playback. A run started from
+a terminal (`pai sim play build-light`) opens here too.
+
+## Writing a moment for the player
+
+Mirror reads everything from the scene file through `sim/scene`, and the
+live results from `sim/stage`:
+
+| Field | Where | What the player does with it |
+|---|---|---|
+| `story` | moment | The card's one line and the first caption. Falls back to `promise` |
+| `starter` | moment | Starter code, as an array of lines. Scene strings cannot hold newlines or `://` |
+| `example` | moment | Shows **Watch the example** when the simulator has a bundled example for it |
+| `caption` | step | The story caption while playing. Give every `event`, `screen` and `sound` step one |
+| `group` | goal | The plain checklist line. Goals sharing a group tick as one; three groups at most |
+| `hint` | goal | Shown on the result card when this goal misses. Without one, Mirror names the goal's topic and window |
+
+## Clip
+
+**🎬 Clip** dispatches a cancelable `mirror:clip` event on `window` with
+`{ moment, title, score, since, until }` (`performance.now()` times of the
+run). The replay module claims it to open its clip panel on that run. If
+nothing claims it, Mirror presses the page's `#clip` or `#download` button.
+
+## Try your own program
+
+1. Pick **Build light**. With the SDK installed, set `ROBOT` to your
+   simulator's address and run `python dev/build-light.py` from this folder.
+   The [sample program](dev/build-light.py) listens on `work/build`.
+2. When the terminal says **Ready for Build light**, press **Try my program**.
+   The program turns the light red for a failure and green for a pass.
+   The result card shows 3 of 3 at 45 seconds. Stop it with Ctrl+C.
+
+The live browser test runs this same program in a separate process.
+After building Mirror and setting up the test bridge, run
+`npm run test:e2e -- tests/moments`. When testing before #11335 lands,
+point `MIRROR_SIM_SRC` at its `sdk/python/src` with the morning scripts
+installed in its `sdk/scenes`.

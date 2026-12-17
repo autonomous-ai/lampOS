@@ -1,0 +1,110 @@
+import type { Camera, Group, Mesh, MeshStandardMaterial } from 'three';
+import { expect, test } from '@playwright/test';
+
+test('tour, internal markers, model picking, examples and live program map', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('mirror:model', event => {
+      const { model, camera } = (event as CustomEvent<{ model: Group; camera: Camera }>).detail;
+      const base = model.getObjectByName('1_base_yaw')!;
+      const mesh = base.children.find(child => (child as Mesh).isMesh) as Mesh;
+      const original = new Map<Mesh, unknown>();
+      model.traverse(node => {
+        if ((node as Mesh).isMesh) original.set(node as Mesh, (node as Mesh).material);
+      });
+      Object.assign(window, {
+        aim() {
+          mesh.geometry.computeBoundingSphere();
+          const pt = mesh.localToWorld(mesh.geometry.boundingSphere!.center.clone()).project(camera);
+          return { x: (1 + pt.x) * innerWidth / 2, y: (1 - pt.y) * innerHeight / 2 };
+        },
+        tinted: (level = .65) => [...original].some(([part, before]) =>
+          part.material !== before && (part.material as MeshStandardMaterial).emissiveIntensity === level),
+        outlines() {
+          let count = 0;
+          model.traverse(node => {
+            const material = (node as Mesh).material as MeshStandardMaterial | undefined;
+            if ((node as Mesh).isMesh && !original.has(node as Mesh) && material?.type === 'MeshBasicMaterial') count++;
+          });
+          return count;
+        },
+      });
+    }, true);
+  });
+  await page.goto('/?quality=low');
+  const tour = page.locator('#learn-tour');
+  await expect(tour).toContainText('This is Lamp, live.');
+  await expect(tour.getByRole('button', { name: 'Back' })).toBeDisabled();
+  for (let i = 1; i < 5; i++) {
+    await expect(tour.locator('[aria-current=step]')).toHaveAttribute('aria-label', new RegExp(`^Step ${i} of 5`));
+    await tour.getByRole('button', { name: 'Next' }).click();
+  }
+  await tour.getByRole('button', { name: 'Step 2 of 5: It senses' }).click();
+  await expect(tour.locator('h4')).toHaveText('It senses');
+  await tour.getByRole('button', { name: 'Step 5 of 5: Now try it' }).click();
+  await tour.getByRole('button', { name: 'Start exploring' }).click();
+  // Sound's meter also reads ears/level; fold it so the map's own watch shows.
+  await page.click('#fold-sound > summary');
+  const box = page.locator('#learn-body');
+  await expect(page.locator('.learn-pin')).toHaveCount(3, { timeout: 30000 });
+  await page.locator('.learn-pin[title="Speaker"]').click();
+  await expect(box.locator('h3')).toHaveText('Speaker');
+  const speaker = page.locator('#devices [data-device=speaker]');
+  await speaker.click();
+  await expect(box.getByText('Try · Say hi')).toBeDisabled();
+  await speaker.click();
+  await box.getByText('Try · Say hi').click();
+  await expect(box.locator('output')).toContainText('spoken');
+  await box.getByText('JavaScript').click();
+  await expect(box.locator('pre')).toContainText('robot.call("voice/say"');
+  await box.getByText('Parts', { exact: true }).click();
+  await box.getByText('Camera', { exact: true }).click();
+  await expect(box).not.toContainText('Someone arrives');
+  const reading = box.locator('.learn-reading');
+  await expect(reading).toContainText(/Someone is here|Nobody here/);
+  await page.locator('#devices [data-device=camera]').click();
+  await expect(reading).toHaveCount(0);
+  expect(await page.evaluate(() => window.mirror!.link.reading('room/presence'))).toBe(false);
+  const { x, y } = await page.evaluate(() => (window as unknown as { aim(): { x: number; y: number } }).aim());
+  await page.evaluate(() => {
+    const canvas = document.getElementById('stage')!;
+    canvas.addEventListener('click', () => performance.mark('pick'), true);
+    canvas.addEventListener('click', () => performance.measure('card', 'pick'));
+  });
+  type Probe = { tinted(level?: number): boolean; outlines(): number };
+  const probe = <T,>(fn: (w: Probe) => T) =>
+    page.evaluate(source => new Function('w', 'return (' + source + ')(w)')(window), fn.toString()) as Promise<T>;
+  // Hover gives a soft tint and a pointer before any click.
+  await box.getByText('Parts', { exact: true }).click();
+  expect(await probe(w => w.outlines())).toBe(0);
+  await page.mouse.move(x, y);
+  await expect.poll(() => probe(w => w.tinted(.3))).toBe(true);
+  await expect(page.locator('#stage')).toHaveCSS('cursor', 'pointer');
+  await page.mouse.click(x, y);
+  await page.mouse.click(x, y);
+  console.log('Pick to card (ms)', await page.evaluate(() => performance.getEntriesByName('card').map(e => e.duration)));
+  // The shoulder can cover the base as the robot moves.
+  await expect(box.locator('h3')).toHaveText(/^(Yaw|Shoulder)$/);
+  const tinted = () => page.evaluate(() => (window as unknown as { tinted(): boolean }).tinted());
+  expect(await tinted()).toBe(true);
+  expect(await probe(w => w.outlines())).toBeGreaterThan(0);
+  await page.mouse.move(2, 2);
+  await box.getByText('How it works').click();
+  await expect(page.locator('.learn-pin')).toHaveCount(0);
+  expect(await tinted()).toBe(false);
+  expect(await probe(w => w.outlines())).toBe(0);
+  const line = box.locator('.learn-edge span').filter({ hasText: 'body/joint_states' });
+  await expect.poll(() => line.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
+  const search = box.getByRole('searchbox');
+  await search.fill('BODY/MOOD');
+  await expect(box.locator('.learn-group:visible')).toHaveCount(1);
+  await box.getByText('body', { exact: true }).first().click();
+  await expect(box).toContainText('body/mood');
+  expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(false);
+  await page.click('#fold-topics summary');
+  await page.fill('#filter', 'body/limits');
+  await expect(page.locator('.topic[data-program="body"]')).toHaveAttribute('data-topic', 'body/limits');
+  await expect(page.locator('.topic[data-program="body"]')).toContainText('How far each joint can turn');
+  await page.reload();
+  await expect(tour).toBeHidden();
+});

@@ -41,6 +41,7 @@ export class Sounds {
 
   /** The person's first press or key: from now on a sound can play. */
   private unlock = () => {
+    if (!this.on) return;
     try {
       if (!this.audio) {
         const Audio = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

@@ -1,0 +1,10 @@
+{
+  "id": "home-office-morning",
+  "label": "Home \u00b7 morning",
+  "order": 0,
+  "sky": "#cfc6b8",
+  "wall": "#e9e2d6",
+  "sun": "#ffe0b8",
+  "sunlight": 16,
+  "exposure": 1
+}

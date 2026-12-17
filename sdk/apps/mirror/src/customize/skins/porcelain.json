@@ -1,0 +1,5 @@
+{
+  "id": "porcelain", "name": "Porcelain", "pattern": "petals",
+  "colors": ["#fffaea", "#174b99", "#198787", "#f29c45"],
+  "metalness": 0.02, "roughness": 0.21, "seed": 11
+}

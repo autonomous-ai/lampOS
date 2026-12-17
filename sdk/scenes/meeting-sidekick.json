@@ -1,0 +1,274 @@
+{
+  "scene": 1,
+  "name": "meeting-sidekick",
+  "in": "meeting-room",
+  "moments": [
+    {
+      "name": "meeting-sidekick",
+      "title": "Meeting sidekick",
+      "lasts": 48,
+      "promise": "Glows amber five minutes before a call, then red while you're on it, so nobody walks in mid-meeting.",
+      "example": "meeting-sidekick",
+      "start": {
+        "work/calendar": {
+          "title": "Sprint review",
+          "with": 3,
+          "where": "video",
+          "event": "scheduled",
+          "starts_in_s": 420
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "screen",
+          "value": "laptop"
+        },
+        {
+          "at": 2,
+          "do": "clock",
+          "rate": 30
+        },
+        {
+          "at": 6,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 6,
+          "do": "event",
+          "topic": "work/calendar",
+          "message": {
+            "event": "starts_soon",
+            "starts_in_s": 300,
+            "title": "Sprint review",
+            "with": 3,
+            "where": "video"
+          }
+        },
+        {
+          "at": 10,
+          "do": "door",
+          "value": "open"
+        },
+        {
+          "at": 10,
+          "do": "walk",
+          "who": "ana",
+          "to": "left",
+          "takes": 2
+        },
+        {
+          "at": 10,
+          "do": "walk",
+          "who": "ben",
+          "to": "right",
+          "takes": 2
+        },
+        {
+          "at": 12,
+          "do": "sit",
+          "who": "ana"
+        },
+        {
+          "at": 12,
+          "do": "sit",
+          "who": "ben"
+        },
+        {
+          "at": 12,
+          "do": "door",
+          "value": "closed"
+        },
+        {
+          "at": 14,
+          "do": "say",
+          "who": "ana",
+          "text": "Did the build go green?",
+          "takes": 1.6,
+          "to": "ben"
+        },
+        {
+          "at": 15.8,
+          "do": "say",
+          "who": "ben",
+          "text": "Just now.",
+          "takes": 1,
+          "to": "ana"
+        },
+        {
+          "at": 18,
+          "do": "clock",
+          "rate": 60
+        },
+        {
+          "at": 23,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 23,
+          "do": "event",
+          "topic": "work/calendar",
+          "message": {
+            "event": "started",
+            "ends_in_s": 1500,
+            "title": "Sprint review",
+            "with": 3,
+            "where": "video"
+          }
+        },
+        {
+          "at": 23,
+          "do": "screen",
+          "value": "call"
+        },
+        {
+          "at": 23,
+          "do": "sound",
+          "kind": "speech",
+          "db": -30,
+          "takes": 18
+        },
+        {
+          "at": 30,
+          "do": "walk",
+          "who": "kim",
+          "to": "door",
+          "takes": 2,
+          "shot": "visit"
+        },
+        {
+          "at": 32,
+          "do": "if",
+          "topic": "light/drawn",
+          "is": {
+            "colour": "red"
+          },
+          "then": [
+            {
+              "at": 32,
+              "do": "walk",
+              "who": "kim",
+              "to": "away",
+              "takes": 2
+            }
+          ],
+          "else": [
+            {
+              "at": 32,
+              "do": "door",
+              "value": "open"
+            },
+            {
+              "at": 32,
+              "do": "walk",
+              "who": "kim",
+              "to": "chair",
+              "takes": 2
+            },
+            {
+              "at": 34,
+              "do": "say",
+              "who": "kim",
+              "text": "Oh, sorry!",
+              "takes": 1,
+              "to": "lamp"
+            }
+          ]
+        },
+        {
+          "at": 36,
+          "do": "clock",
+          "rate": 300
+        },
+        {
+          "at": 41,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 41,
+          "do": "event",
+          "topic": "work/calendar",
+          "message": {
+            "event": "ended",
+            "title": "Sprint review",
+            "with": 3,
+            "where": "video"
+          }
+        },
+        {
+          "at": 41,
+          "do": "screen",
+          "value": "off",
+          "shot": "hero"
+        },
+        {
+          "at": 41,
+          "do": "walk",
+          "who": "ana",
+          "to": "away",
+          "takes": 2
+        },
+        {
+          "at": 41,
+          "do": "walk",
+          "who": "ben",
+          "to": "away",
+          "takes": 2
+        }
+      ],
+      "goals": [
+        {
+          "say": "Show ['orange', 'yellow', 'warm']",
+          "from": 6,
+          "to": 11,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "orange",
+              "yellow",
+              "warm"
+            ]
+          }
+        },
+        {
+          "say": "Show red",
+          "from": 23,
+          "to": 26,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "red"
+          },
+          "hold": 41
+        },
+        {
+          "say": "Stay quiet",
+          "from": 14,
+          "to": 41,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Kim stays outside",
+          "from": 31,
+          "to": 36,
+          "never": [
+            "ears/sudden"
+          ]
+        },
+        {
+          "say": "Give the ring back",
+          "at": 47,
+          "same": [
+            "light/drawn",
+            "light/state"
+          ]
+        }
+      ]
+    }
+  ]
+}

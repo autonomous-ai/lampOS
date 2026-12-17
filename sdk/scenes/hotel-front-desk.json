@@ -1,0 +1,454 @@
+{
+  "scene": 1,
+  "name": "hotel-front-desk",
+  "title": "Hotel front desk",
+  "place": {
+    "desk": "counter",
+    "room": {
+      "size": [
+        6,
+        3,
+        5
+      ],
+      "wall": "#2a2019",
+      "floor": "#8c857a",
+      "accent": "#caa25a"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 60,
+      "key": {
+        "kind": "lamp",
+        "colour": "#ffd9a8",
+        "strength": 1.2,
+        "from": [
+          0.6,
+          2.8,
+          1.4
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ]
+      },
+      "box": {
+        "walls": [
+          0.5,
+          0.52,
+          0.55
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.16,
+          0.17,
+          0.18
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "counter",
+        "at": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "kind": "bell",
+        "at": [
+          0.3,
+          0,
+          -0.08
+        ]
+      },
+      {
+        "kind": "lantern",
+        "at": [
+          0.02,
+          0.5,
+          -0.62
+        ]
+      }
+    ],
+    "spots": {
+      "desk": [
+        -0.3,
+        0.75,
+        188
+      ],
+      "door": [
+        2.6,
+        2.4,
+        225
+      ],
+      "lift": [
+        2.2,
+        -0.3,
+        255
+      ],
+      "lounge": [
+        1.6,
+        1.4,
+        230
+      ],
+      "away": [
+        5,
+        3,
+        270
+      ]
+    },
+    "people": [
+      {
+        "id": "kenji",
+        "name": "Kenji",
+        "role": "guest",
+        "known": "new",
+        "colour": "#2f4858",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "maya",
+        "name": "Maya",
+        "role": "guest",
+        "known": "new",
+        "colour": "#b5485d",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -52,
+      "bed": [
+        "room-tone",
+        "lobby-music",
+        "street"
+      ],
+      "classes": {
+        "speech": 0.2
+      }
+    },
+    "air": {
+      "co2_ppm": 560,
+      "temperature": 22.5,
+      "humidity": 44,
+      "room_m3": 180
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "late-check-in",
+      "title": "Late check-in",
+      "lasts": 36,
+      "story": "A tired guest arrives near midnight and speaks Japanese. Check them in, in their language.",
+      "promise": "Greets a late guest in Japanese, gives the room number and the Wi-Fi.",
+      "example": "late-check-in",
+      "starter": [
+        "# Late check-in: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "BOOKINGS = {\"タナカ\": \"1204\", \"Tanaka\": \"1204\"}   # guest name: room",
+        "WIFI = (\"TSUKI-GUEST\", \"moonlight24\")",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Late check-in\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text, japanese = line[\"text\"], line.get(\"locale\", \"\").startswith(\"ja\")",
+        "        room = next((r for name, r in BOOKINGS.items() if name in text), None)",
+        "        if room:",
+        "            pai.gesture(\"greeting\", wait=False)",
+        "            pai.say(f\"こんばんは。お部屋は{room}号室です。\" if japanese else f\"Welcome! Room {room}.\")",
+        "        elif \"Wi-Fi\" in text:",
+        "            pai.say(f\"Wi-Fiは {WIFI[0]}、パスワードは {WIFI[1]} です。\")   # say it in their language"
+      ],
+      "start": {
+        "kenji": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "maya": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "door",
+          "value": "open",
+          "caption": "Near midnight. The lobby door slides open."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "kenji",
+          "from": "door",
+          "to": "desk",
+          "takes": 4,
+          "shot": "visit",
+          "caption": "A guest with a suitcase walks up to the desk."
+        },
+        {
+          "at": 5,
+          "do": "door",
+          "value": "closed"
+        },
+        {
+          "at": 6.2,
+          "do": "look",
+          "who": "kenji",
+          "to": "lamp"
+        },
+        {
+          "at": 6.5,
+          "do": "say",
+          "who": "kenji",
+          "locale": "ja-JP",
+          "text": "こんばんは。予約しているタナカです。遅くなってすみません。",
+          "takes": 3.5,
+          "to": "lamp",
+          "caption": "Kenji, in Japanese: “Good evening. I have a booking under Tanaka. Sorry I'm late.”"
+        },
+        {
+          "at": 16,
+          "do": "say",
+          "who": "kenji",
+          "locale": "ja-JP",
+          "text": "Wi-Fiのパスワードも教えてください。",
+          "takes": 2.5,
+          "to": "lamp",
+          "caption": "Kenji: “Could you tell me the Wi-Fi password too?”"
+        },
+        {
+          "at": 26,
+          "do": "nod",
+          "who": "kenji"
+        },
+        {
+          "at": 26.5,
+          "do": "say",
+          "who": "kenji",
+          "locale": "ja-JP",
+          "text": "ありがとうございます。おやすみなさい。",
+          "takes": 2.2,
+          "to": "lamp",
+          "caption": "Kenji: “Thank you. Good night.”"
+        },
+        {
+          "at": 29.5,
+          "do": "walk",
+          "who": "kenji",
+          "to": "lift",
+          "takes": 3,
+          "caption": "He heads for the lift."
+        },
+        {
+          "at": 33,
+          "do": "sound",
+          "kind": "lift-chime",
+          "db": -34,
+          "caption": "The lift chimes."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Greeting gesture",
+          "from": 6,
+          "to": 16,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "greeting"
+          },
+          "group": "Welcome them in Japanese",
+          "hint": "It didn't greet: call pai.gesture(\"greeting\") when the guest speaks (voice/heard)."
+        },
+        {
+          "say": "Answer in Japanese",
+          "from": 10,
+          "to": 16,
+          "topic": "voice/said",
+          "words": [
+            "です",
+            "ます",
+            "こんばんは",
+            "ようこそ",
+            "いらっしゃいませ"
+          ],
+          "group": "Welcome them in Japanese",
+          "hint": "It didn't answer in Japanese: voice/heard has locale ja-JP, so pass Japanese text to pai.say."
+        },
+        {
+          "say": "Room number",
+          "from": 10,
+          "to": 26,
+          "topic": "voice/said",
+          "words": [
+            "1204"
+          ],
+          "group": "Give the room number",
+          "hint": "It never said the room: look up Tanaka in BOOKINGS and say 1204 with pai.say."
+        },
+        {
+          "say": "Wi-Fi password",
+          "from": 18.5,
+          "to": 29,
+          "topic": "voice/said",
+          "words": [
+            "moonlight24"
+          ],
+          "group": "Give the Wi-Fi password",
+          "hint": "It never gave the Wi-Fi: when voice/heard mentions Wi-Fi, say the password, moonlight24."
+        }
+      ]
+    },
+    {
+      "name": "ramen-nearby",
+      "title": "Ramen nearby",
+      "lasts": 34,
+      "story": "A guest wants the best ramen that's still open. Let them ask, then send them the right way.",
+      "promise": "Waits for the whole question, names a ramen shop that is open and gives walking directions.",
+      "example": "ramen-nearby",
+      "starter": [
+        "# Ramen nearby: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "RAMEN = [   # name, open until, how to get there",
+        "    (\"Ichiran Shinjuku\", \"23:00\", \"right out of the door, then ten minutes straight on\"),",
+        "    (\"Menya Kaze\", \"02:00\", \"left out of the door, three minutes, under the red lantern\"),",
+        "]",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Ramen nearby\", flush=True)",
+        "    for line in heard:",
+        "        if line.get(\"finished\") and \"open\" in line[\"text\"]:   # wait for the whole question",
+        "            name, until, way = RAMEN[1]   # pick the one still open",
+        "            pai.say(f\"{name} is open until {until}. Turn {way}.\")"
+      ],
+      "start": {
+        "maya": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "kenji": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "maya",
+          "from": "lift",
+          "to": "desk",
+          "takes": 3.5,
+          "shot": "visit",
+          "caption": "Late evening. A guest comes down from the lift, hungry."
+        },
+        {
+          "at": 5.2,
+          "do": "look",
+          "who": "maya",
+          "to": "lamp"
+        },
+        {
+          "at": 5.5,
+          "do": "say",
+          "who": "maya",
+          "text": "Hi! Sorry, one question. Where's the best ramen near here?",
+          "takes": 3.5,
+          "to": "lamp"
+        },
+        {
+          "at": 9.3,
+          "do": "say",
+          "who": "maya",
+          "text": "Is anywhere still open this late?",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 22,
+          "do": "say",
+          "who": "maya",
+          "text": "Perfect, thank you!",
+          "takes": 1.5,
+          "to": "lamp"
+        },
+        {
+          "at": 24,
+          "do": "wave",
+          "who": "maya"
+        },
+        {
+          "at": 24.5,
+          "do": "walk",
+          "who": "maya",
+          "to": "door",
+          "takes": 3,
+          "caption": "She heads out into the night."
+        },
+        {
+          "at": 27.5,
+          "do": "door",
+          "value": "open",
+          "caption": "The door slides open onto the street."
+        },
+        {
+          "at": 30,
+          "do": "door",
+          "value": "closed"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Let her finish",
+          "from": 5.5,
+          "to": 11.3,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Let her finish asking",
+          "hint": "It spoke while she was still asking: answer after voice/heard with finished true for her second question."
+        },
+        {
+          "say": "Name an open shop",
+          "from": 11.3,
+          "to": 22,
+          "topic": "voice/said",
+          "words": [
+            "Menya Kaze"
+          ],
+          "group": "Name a ramen shop that's still open",
+          "hint": "It didn't name the open shop: Ichiran closes at 23:00, so recommend Menya Kaze with pai.say."
+        },
+        {
+          "say": "Directions",
+          "from": 11.3,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "left",
+            "right",
+            "straight",
+            "minute",
+            "block"
+          ],
+          "group": "Tell her the way",
+          "hint": "It gave no directions: say which way to turn and how far, from the RAMEN list."
+        }
+      ]
+    }
+  ]
+}

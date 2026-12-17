@@ -1,0 +1,237 @@
+{
+  "scene": 1,
+  "name": "meeting-room",
+  "title": "Meeting room",
+  "place": {
+    "desk": "table",
+    "room": {
+      "size": [
+        5,
+        2.7,
+        4.45
+      ],
+      "wall": "#f1ebe0",
+      "floor": "#ab957a",
+      "accent": "#486480"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 120,
+      "key": {
+        "kind": "panel",
+        "colour": "#fff3dc",
+        "strength": 2,
+        "from": [
+          -1,
+          2,
+          1
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          3,
+          2
+        ]
+      },
+      "box": {
+        "walls": [
+          0.5,
+          0.52,
+          0.55
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.16,
+          0.17,
+          0.18
+        ],
+        "panels": [
+          {
+            "at": [
+              0,
+              2.0,
+              -3.4
+            ],
+            "size": [
+              6,
+              1.6,
+              0.1
+            ],
+            "light": [
+              8,
+              9,
+              11
+            ]
+          },
+          {
+            "at": [
+              0,
+              2.3,
+              0
+            ],
+            "size": [
+              1.2,
+              0.05,
+              0.6
+            ],
+            "light": [
+              6,
+              6,
+              5.6
+            ]
+          }
+        ]
+      }
+    },
+    "props": [
+      {
+        "kind": "table",
+        "at": [
+          0,
+          -0.73,
+          0
+        ]
+      },
+      {
+        "kind": "screen",
+        "at": [
+          0,
+          1,
+          -2
+        ]
+      },
+      {
+        "kind": "glass-door",
+        "at": [
+          1.1,
+          0,
+          2
+        ]
+      },
+      {
+        "kind": "whiteboard",
+        "at": [
+          -1,
+          0.8,
+          -2
+        ]
+      },
+      {
+        "kind": "chair",
+        "at": [
+          0.5,
+          -0.73,
+          0.82
+        ],
+        "count": 6
+      }
+    ],
+    "spots": {
+      "chair": [
+        0.5,
+        0.82,
+        194
+      ],
+      "away": [
+        4,
+        1,
+        270
+      ],
+      "side": [
+        1.4,
+        0.6,
+        235
+      ],
+      "door": [
+        1.1,
+        2.5,
+        210
+      ],
+      "left": [
+        -0.55,
+        1.1,
+        170
+      ],
+      "right": [
+        0.97,
+        1.5,
+        212
+      ],
+      "across": [
+        -0.45,
+        -1.05,
+        9
+      ]
+    },
+    "people": [
+      {
+        "id": "you",
+        "name": "You",
+        "role": "owner",
+        "known": "close",
+        "colour": "#3d5a80",
+        "at": "chair",
+        "pose": "sit"
+      },
+      {
+        "id": "ana",
+        "name": "Ana",
+        "at": "away",
+        "pose": "stand",
+        "known": "new",
+        "colour": "#859348"
+      },
+      {
+        "id": "ben",
+        "name": "Ben",
+        "at": "away",
+        "pose": "stand",
+        "known": "new",
+        "colour": "#cd7858"
+      },
+      {
+        "id": "kim",
+        "name": "Kim",
+        "at": "away",
+        "pose": "stand",
+        "known": "new",
+        "colour": "#586890"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -54,
+      "bed": [
+        "chairs",
+        "voices"
+      ]
+    },
+    "air": {
+      "co2_ppm": 640,
+      "temperature": 24.5,
+      "humidity": 46,
+      "room_m3": 30
+    },
+    "rest": [
+      {
+        "at": 22,
+        "do": "look",
+        "who": "you",
+        "to": "screen"
+      },
+      {
+        "at": 28,
+        "do": "look",
+        "who": "you",
+        "to": "lamp"
+      }
+    ]
+  }
+}

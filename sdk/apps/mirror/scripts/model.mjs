@@ -9,9 +9,8 @@
 //   dropped  texture coordinates (no material has a texture) and the armature's one animation (the stage turns the
 //            bones itself)
 //   reduced  each part simplified to within ERROR_M of its own shape, its shading kept, and parts smaller than that
-//            left out (meshoptimizer, an absolute error in metres); normals and weights quantized (KHR_mesh_quantization,
-//            which three's GLTFLoader reads with no decoder: the stage makes its own loader, so a compressed
-//            model, which needs a decoder, would not load)
+//            left out (meshoptimizer, an absolute error in metres); normals and weights quantized. Mirror uses its own loader for lossless
+//            meshopt packing, keeping the skinned positions at full precision.
 // It writes public/lamp.glb, which is committed (Vite copies it into dist/). `npm run model` remakes it; the page's
 // build only reads it.
 
@@ -19,9 +18,9 @@ import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { compactPrimitive, dedup, prune, quantize, weld } from '@gltf-transform/functions';
-import { MeshoptSimplifier } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { MODEL, place } from '../../lamp-school/scripts/model.mjs';
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,9 +39,9 @@ const OUT = join(here, 'public', 'lamp.glb');
 
 mkdirSync(dirname(FULL), { recursive: true });
 await place({ target: FULL });
-await MeshoptSimplifier.ready;
+await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(FULL);
 const root = doc.getRoot();
 
@@ -90,6 +89,7 @@ await doc.transform(
 );
 
 mkdirSync(dirname(OUT), { recursive: true });
+doc.createExtension(EXTMeshoptCompression).setRequired(true);
 await io.write(OUT, doc);
 const triangles = (n) => Math.round(n).toLocaleString('en');
 console.log(`The lamp's model for Mirror: ${triangles(before)} triangles to ${triangles(after)}, ${dropped} small parts left out, ` +

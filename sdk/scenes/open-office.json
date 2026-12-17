@@ -1,0 +1,259 @@
+{
+  "scene": 1,
+  "name": "open-office",
+  "title": "Open-plan office",
+  "place": {
+    "desk": "freestanding",
+    "room": {
+      "size": [
+        9,
+        2.8,
+        7
+      ],
+      "wall": "#e6e8ea",
+      "floor": "#8d9299",
+      "accent": "#3d5a80"
+    },
+    "light": {
+      "exposure": 1.0,
+      "luma": 150,
+      "key": {
+        "kind": "window",
+        "colour": "#eaf2ff",
+        "strength": 2.2,
+        "from": [
+          -1.5,
+          2.6,
+          -3.4
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          5,
+          1
+        ]
+      },
+      "box": {
+        "walls": [
+          0.5,
+          0.52,
+          0.55
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.16,
+          0.17,
+          0.18
+        ],
+        "panels": [
+          {
+            "at": [
+              0,
+              2.0,
+              -3.4
+            ],
+            "size": [
+              6,
+              1.6,
+              0.1
+            ],
+            "light": [
+              8,
+              9,
+              11
+            ]
+          },
+          {
+            "at": [
+              0,
+              2.3,
+              0
+            ],
+            "size": [
+              1.2,
+              0.05,
+              0.6
+            ],
+            "light": [
+              6,
+              6,
+              5.6
+            ]
+          }
+        ]
+      }
+    },
+    "props": [
+      {
+        "kind": "window-row",
+        "at": [
+          0,
+          1.2,
+          -3.4
+        ],
+        "count": 5
+      },
+      {
+        "kind": "desk-row",
+        "at": [
+          0,
+          0,
+          -2.6
+        ],
+        "count": 4,
+        "screens": true
+      },
+      {
+        "kind": "laptop",
+        "at": [
+          0.42,
+          0,
+          0.06
+        ],
+        "turn": -10,
+        "screen": "code"
+      },
+      {
+        "kind": "mug",
+        "at": [
+          0.02,
+          0,
+          -0.2
+        ]
+      },
+      {
+        "kind": "headphones",
+        "on": "you"
+      },
+      {
+        "kind": "plant",
+        "at": [
+          2.1,
+          -0.73,
+          -1.2
+        ],
+        "tall": 1.1
+      },
+      {
+        "kind": "whiteboard",
+        "at": [
+          3.2,
+          0.6,
+          -3.3
+        ]
+      }
+    ],
+    "spots": {
+      "chair": [
+        0.5,
+        0.82,
+        194
+      ],
+      "across": [
+        -0.45,
+        -1.05,
+        9
+      ],
+      "aisle-left": [
+        -4,
+        -1.7,
+        90
+      ],
+      "aisle-right": [
+        4,
+        -1.7,
+        270
+      ],
+      "away": [
+        5,
+        -1.7,
+        0
+      ],
+      "door": [
+        3,
+        1,
+        270
+      ]
+    },
+    "people": [
+      {
+        "id": "you",
+        "name": "You",
+        "role": "owner",
+        "known": "close",
+        "colour": "#3d5a80",
+        "at": "chair",
+        "pose": "type"
+      },
+      {
+        "id": "mai",
+        "name": "Mai",
+        "known": "regular",
+        "colour": "#c0563f",
+        "at": "away"
+      },
+      {
+        "id": "sam",
+        "name": "Sam",
+        "at": "away",
+        "pose": "stand",
+        "known": "new",
+        "colour": "#859348"
+      },
+      {
+        "id": "walker",
+        "name": "Walker",
+        "at": "away",
+        "pose": "stand",
+        "known": "new",
+        "colour": "#938497",
+        "extra": true
+      }
+    ],
+    "extras": [
+      {
+        "kind": "seated",
+        "at": [
+          0,
+          0,
+          -2.6
+        ],
+        "count": 3
+      }
+    ],
+    "sound": {
+      "floor_db": -46,
+      "bed": [
+        "air-hum",
+        "far-chatter",
+        "keys"
+      ],
+      "classes": {
+        "speech": 0.35
+      }
+    },
+    "air": {
+      "co2_ppm": 720,
+      "temperature": 23.5,
+      "humidity": 42,
+      "room_m3": 450
+    },
+    "rest": [
+      {
+        "at": 4,
+        "who": "walker",
+        "do": "walk",
+        "from": "aisle-left",
+        "to": "aisle-right",
+        "every": 20
+      }
+    ]
+  }
+}
