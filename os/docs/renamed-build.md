@@ -184,6 +184,18 @@ No guest result follows from seed generation or simulator tests.
 
 ## First switch on an installed lamp
 
+The owner's Auto update decides when the migration starts. With Auto update
+off, the updater waits for the owner's Update now. Until the switch, the old
+product's cloud still answers the app. It marks the ask at
+`/var/lib/lampos-cloud/update-now` and says `update/check` with its old
+message name, which the bus maps to the new one. The updater takes an ask
+only with that mark, at most 5 s old, and each mark once. It then records the
+ask for that signed release only, in `migration-asked.json`. The job it starts
+honors the ask for at most 3 hours, and a later try needs a new tap. While it
+waits, the updater says the build on `update/status` as `not-quiet` with "Auto
+update is off: the new build waits for the owner's Update now", so the app
+offers Update now as it does for any other build.
+
 The updater's migration job owns the lock and authorization. Its host adapter
 accepts the reviewed 21233 and 21434 lamp profiles after setup. It records the
 enabled units and exact versions of installed gateway units and helper scripts.

@@ -145,7 +145,7 @@ fn approved(
     release: &[u8],
 ) -> Result<(), String> {
     if route == super::Route::Stable {
-        super::automatic::policy(config)?;
+        super::automatic::policy(config, Some(&crate::manifest::sha256_hex(release)))?;
     }
     rollout::authorize_for(config, records.folder(), channel, release, route.switch())
         .map_err(String::from)

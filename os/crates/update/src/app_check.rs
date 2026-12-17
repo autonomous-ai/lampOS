@@ -411,6 +411,62 @@ mod tests {
     }
 
     #[test]
+    fn the_old_products_update_now_is_heard_with_its_own_mark() {
+        use std::os::unix::fs::PermissionsExt;
+        // Audit R4: before the migration, the cloud is 21233's. It declares
+        // `lamp_msgs/UpdateCheck` and marks the ask at its old path.
+        let root = tempfile::tempdir().unwrap();
+        let lamp = root.path().join("lamp");
+        let mark = lamp.join(crate::update_now::LEGACY_MARK.trim_start_matches('/'));
+        let folder = mark.parent().unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut check = AppCheck::new(root.path(), &mut |_| {})
+            .with_now(crate::update_now::Marks::legacy_under(&lamp));
+        let old = pai_bus::Declaration::new("lamp_msgs/UpdateCheck", 1, pai_bus::Kind::Event);
+        let mut cloud = Bus::new(root.path())
+            .unwrap()
+            .publisher_declared(UpdateCheck::TOPIC, &old, "cloud")
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        let tap = |cloud: &mut Publisher| {
+            let at = crate::records::unix_ms();
+            std::fs::write(&mark, format!("{{\"at_unix_ms\":{at}}}")).unwrap();
+            std::fs::set_permissions(&mark, std::fs::Permissions::from_mode(0o600)).unwrap();
+            let sent = cloud
+                .publish_json(0, &serde_json::json!({"now": true}))
+                .unwrap();
+            assert_eq!(sent.delivered, 1, "the old cloud's ask reaches lamp-update");
+        };
+        tap(&mut cloud);
+        assert!(check.asked(Instant::now()));
+        assert!(
+            check.take_now(&mut |_| {}),
+            "vouched by the old cloud's mark"
+        );
+        assert!(!check.take_now(&mut |_| {}), "told once");
+        // The same mark again is a plain check, never a second Update now.
+        cloud
+            .publish_json(0, &serde_json::json!({"now": true}))
+            .unwrap();
+        let mut said = Vec::new();
+        assert!(
+            !check.asked(Instant::now()),
+            "a plain check within the minute"
+        );
+        assert!(!check.take_now(&mut |line| said.push(line.to_owned())));
+        assert!(
+            said.iter().any(|line| line.contains("taken already")),
+            "{said:?}"
+        );
+        // A new tap is taken.
+        std::thread::sleep(Duration::from_millis(5));
+        tap(&mut cloud);
+        assert!(check.asked(Instant::now()));
+        assert!(check.take_now(&mut |_| {}));
+    }
+
+    #[test]
     fn a_check_said_while_a_round_ran_is_dropped_not_kept_for_after_it() {
         let root = tempfile::tempdir().unwrap();
         let mut check = AppCheck::new(root.path(), &mut |_| {});

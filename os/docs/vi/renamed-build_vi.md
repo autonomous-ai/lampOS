@@ -180,6 +180,18 @@ Tạo đĩa mồi hay chạy mô phỏng chưa chứng minh máy ảo đạt.
 
 ## Lần chuyển đầu tiên trên đèn đã cài đặt
 
+Cài đặt Tự động cập nhật của chủ đèn quyết định khi nào việc di chuyển bắt
+đầu. Khi tắt Tự động cập nhật, trình cập nhật chờ chủ đèn bấm Cập nhật ngay.
+Trước khi chuyển, phần cloud của sản phẩm cũ vẫn trả lời ứng dụng. Nó đánh dấu
+yêu cầu tại `/var/lib/lampos-cloud/update-now` và gửi `update/check` với tên
+thông điệp cũ, được bus ánh xạ sang tên mới. Trình cập nhật chỉ nhận yêu cầu
+có dấu đó, không quá 5 giây tuổi, và mỗi dấu chỉ một lần. Sau đó nó ghi yêu
+cầu cho đúng bản phát hành đã ký đó vào `migration-asked.json`. Tác vụ mà nó
+khởi chạy tôn trọng yêu cầu này tối đa 3 giờ; lần thử sau cần một lần bấm mới.
+Trong lúc chờ, trình cập nhật báo bản dựng trên `update/status` là
+`not-quiet` với lý do "Auto update is off: the new build waits for the owner's
+Update now", để ứng dụng hiện nút Cập nhật ngay như với mọi bản dựng khác.
+
 Tác vụ di chuyển của trình cập nhật giữ khóa và kiểm tra quyền chuyển.
 Phần xử lý trên đèn nhận cấu hình đã được kiểm tra của bản 21233 và 21434
 sau khi thiết lập. Nó ghi lại các đơn vị đang bật, phiên bản chính xác của
