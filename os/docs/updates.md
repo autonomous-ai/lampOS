@@ -5460,6 +5460,12 @@ file. The scan counts every name within a single store and checks that
 the count matches the inode's link count. The seal covers which names
 share the file. An alias outside that store blocks the move.
 
+Sockets in an Engine or Hermes store are runtime files that the engines
+(Hermes, the Harness CLI daemon) leave in their homes, also after they stop.
+The scan leaves them out of the seal and the size, a copy leaves them
+behind, and a move carries them unchanged. Any other store still refuses a
+socket.
+
 Under the writer lock, the move plan records absolute links confined to the
 old Hermes folder. Before moving it, replace those links with relative links.
 On return, restore the original spelling only for surviving, unchanged links

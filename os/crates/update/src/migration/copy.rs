@@ -2,7 +2,8 @@
 //! parent and recovery journal. An interrupted destination is never reused or
 //! removed here. Only a completely verified tree may be published.
 //!
-//! Engine and Hermes links must stay inside one store. A shared regular
+//! Engine and Hermes links must stay inside one store. Sockets in an
+//! engine's home are runtime files and are left out. A shared regular
 //! file is valid only when the walk accounts for every alias in that store.
 //! App code permits only the installer’s links to sibling version directories.
 //! Ordinary stores still require directories and singly linked regular files.
@@ -33,6 +34,16 @@ pub(crate) enum Store {
     // Only for erasure. An archived stage can predate the current journal's
     // slot order. Validate confinement separately inside each numbered slot.
     Withdrawn,
+}
+
+impl Store {
+    // An engine's runtime (Hermes, the Harness CLI daemon) leaves its
+    // sockets in its home, and a stopped engine leaves the file behind.
+    // They hold no data: never sealed, sized or copied. Every other store
+    // still refuses a socket.
+    fn skips_sockets(self) -> bool {
+        matches!(self, Self::Engine | Self::Hermes)
+    }
 }
 
 pub(crate) fn store(old: &str) -> Store {
@@ -141,6 +152,7 @@ struct Tree {
 
 struct Walk {
     apps: bool,
+    skip_sockets: bool,
     links: Option<Links>,
     hard: Option<links::Groups>,
     space: u64,
@@ -180,6 +192,7 @@ impl Store {
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
             apps: matches!(self, Self::Apps),
+            skip_sockets: self.skips_sockets(),
             links: (!matches!(self, Self::Strict)).then(|| {
                 Links::new(matches!(self, Self::Hermes) && path.ends_with("var/lib/lampos-hermes"))
             }),
@@ -436,7 +449,13 @@ impl Walk {
             .map(|(p, n)| create(p, n, meta.is_dir()))
             .transpose()?;
         if meta.is_dir() {
-            let names = children(&file)?;
+            let mut names = children(&file)?;
+            if self.skip_sockets {
+                names.retain(|child| {
+                    !fs::statat(&file, child.as_os_str(), AtFlags::SYMLINK_NOFOLLOW)
+                        .is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::Socket)
+                });
+            }
             self.hash.update(&(names.len() as u64).to_le_bytes());
             for child in names {
                 self.field(child.as_bytes());
@@ -575,6 +594,32 @@ mod tests {
         let _socket = UnixListener::bind(old.join("sock")).unwrap();
         rejected("socket");
         assert!(footprint(&old).is_err());
+    }
+
+    /// lamp-dbda's Hermes and tasks homes hold sockets their runtimes left
+    /// (#9961). An engine store seals, sizes and copies as if they were not
+    /// there; an ordinary store still refuses one.
+    #[test]
+    fn engine_sockets_are_left_out_and_ordinary_stores_still_refuse_them() {
+        for policy in [Store::Engine, Store::Hermes] {
+            let (_tmp, old, new) = roots();
+            create_dir(old.join("run")).unwrap();
+            write(old.join("run/state"), b"kept").unwrap();
+            let key = &[5; 32];
+            let without = policy.receipt(&old, key).unwrap();
+            let size = policy.capacity(&old).unwrap();
+            let _socket = UnixListener::bind(old.join("run/daemon.sock")).unwrap();
+            let _top = UnixListener::bind(old.join("gateway.sock")).unwrap();
+            assert_eq!(policy.receipt(&old, key).unwrap(), without);
+            assert_eq!(policy.capacity(&old).unwrap(), size);
+            policy.duplicate(&old, &new).unwrap();
+            assert!(new.join("run/daemon.sock").symlink_metadata().is_err());
+            assert!(new.join("gateway.sock").symlink_metadata().is_err());
+            assert_eq!(disk::read(new.join("run/state")).unwrap(), b"kept");
+            assert_eq!(policy.receipt(&new, key).unwrap(), without);
+            assert!(Store::Strict.receipt(&old, key).is_err());
+            assert!(Store::Apps.capacity(&old).is_err());
+        }
     }
 
     #[cfg(target_os = "linux")]

@@ -1047,6 +1047,12 @@ Trình kiểm tra đếm mọi tên trong cùng một kho và đối chiếu v�
 của inode. Dấu xác minh ghi nhận những tên dùng chung một tệp. Nếu có liên
 kết cứng bên ngoài kho, quá trình di chuyển dừng lại.
 
+Socket trong kho Engine hoặc Hermes là tệp lúc chạy mà các engine (Hermes,
+tiến trình nền của Harness CLI) để lại trong thư mục nhà của chúng, kể cả sau
+khi dừng. Lần quét bỏ chúng khỏi niêm phong và kích thước; bản sao không
+mang chúng theo, còn khi di chuyển thì chúng đi theo nguyên vẹn. Mọi kho khác
+vẫn từ chối socket.
+
 Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
 nằm trong thư mục Hermes cũ và trỏ vào đó. Đổi chúng thành liên kết tương
 đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
