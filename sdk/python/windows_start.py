@@ -35,7 +35,7 @@ def test_first_program(tmp_path):
             assert response.read(1)
         run("pai", "say", "Hello, world")
         hello = run("pai", "hello")
-        assert "it nodded." in hello
+        assert hello.splitlines()[0] == "Saying hello to your virtual lamp... done"
         if sys.platform == "win32":
             assert "$env:ROBOT = '" + status[0]["robot"] + "'" in hello
         assert "stand-in answer" in run("pai", "fast", "Say good morning")
