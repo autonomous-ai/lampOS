@@ -152,6 +152,8 @@ class Player:
         self.last = self.clock()
         self.t = self.step = self.reaching = 0
         self.since = self.seconds
+        # A moment may start at its own time of day ("time": "23:35"), else at its place's.
+        self.time_of_day = (m or {}).get("time") or self.place.get("time")
         self.rate = 1
         self.shot = "hero"
         self.caption = ""
@@ -443,8 +445,9 @@ class Player:
             return self.stage()
 
     def stage(self):
-        # A place may set its own time of day ("time": "23:35"); each run starts there. Otherwise the day starts at 9:00.
-        at = self.place.get("time")
+        # A place or a moment may set its own time of day ("time": "23:35"); each run starts there. Otherwise the day
+        # starts at 9:00.
+        at = getattr(self, "time_of_day", None)
         if isinstance(at, str):
             hours, mins = at.split(":")
             minutes = int((self.seconds - self.since) / 60) + int(hours) * 60 + int(mins)

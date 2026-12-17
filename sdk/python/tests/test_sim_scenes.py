@@ -489,6 +489,24 @@ def test_a_place_sets_its_own_time_of_day(room):
         p.scene({"scene": 1, "like": "office-reception", "name": "late", "title": "Late", "place": {"time": "25:00"}})
 
 
+def test_a_moment_starts_at_its_own_time_of_day(room):
+    b, p = room
+    steps = [{"at": 1, "do": "clock", "rate": 1, "advance": 600}]
+    early = {"name": "early", "title": "Early", "lasts": 3, "time": "05:40", "steps": steps, "goals": []}
+    p.scene({"scene": 1, "like": "hotel-front-desk", "name": "night", "title": "Night", "place": {"time": "23:35"},
+             "moments": [early, {"name": "late", "title": "Late", "lasts": 3, "steps": [], "goals": []}]})
+    p.play({"moment": "early"})
+    assert b.kept["sim/clock"]["time"] == "05:40"
+    p.advance(p.last + 2)
+    assert b.kept["sim/clock"]["time"] == "05:50"
+    p.play({"moment": "early"})
+    assert b.kept["sim/clock"]["time"] == "05:40"
+    p.play({"moment": "late"})
+    assert b.kept["sim/clock"]["time"] == "23:35"
+    with pytest.raises(ValueError):
+        p.scene({"scene": 1, "in": "office-reception", "moments": [dict(early, time="5:40")]})
+
+
 def _play(p, b, scene, moment, actions):
     """Play `moment` and do each (seconds, what) in order: a str is said, (topic, message) is sent as a program
     would. Returns each goal's status by its name."""

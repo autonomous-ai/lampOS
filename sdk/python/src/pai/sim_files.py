@@ -148,6 +148,7 @@ def validate(file):
         check(valid_id(m["name"]) and m["name"] not in names and isinstance(m["title"], str))
         names.add(m["name"])
         check(number(m["lasts"], 0.1) and m["lasts"] <= 3600)
+        check(re.fullmatch("([01][0-9]|2[0-3]):[0-5][0-9]", m.get("time", "09:00")))
         check(isinstance(m["steps"], list) and isinstance(m.get("goals", []), list))
         for k, v in m.get("start", {}).items():
             check(isinstance(v, dict) and (k in people or "/" in k and not k.startswith("sim/")))

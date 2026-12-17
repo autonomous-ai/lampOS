@@ -125,7 +125,7 @@ To make a new place, copy [the morning office](../scenes/home-office-morning.jso
 and change its name and title. Spots specify x and z in metres and a facing
 angle in degrees. Steps use seconds from the start of playback, in time order.
 Keep each file within 64 KB, with up to 200 props and 12 people.
-A place's `"time": "23:35"` starts the room clock there on each run; without it the day starts at 9:00.
+A place's `"time": "23:35"` starts the room clock there on each run, and a moment's own `"time"` starts that moment at its own hour (a wake-up call at "05:40"); without either the day starts at 9:00.
 
 The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
 See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
