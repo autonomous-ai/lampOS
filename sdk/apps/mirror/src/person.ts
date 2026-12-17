@@ -344,38 +344,6 @@ export function peopleQuality(level: 'low' | 'medium' | 'high') {
   }
 }
 
-// Skin's fine grain: a tiling normal map of soft pores, made once in code and shared by everyone, so highlights
-// break up the way real skin does instead of sliding over plastic.
-let pores: T.DataTexture | undefined;
-function skinGrain() {
-  if (pores) return pores;
-  const size = 128, data = new Uint8Array(size * size * 4);
-  const height = new Float32Array(size * size);
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 900; i++) {           // small dimples of varied size
-    const cx = random() * size, cy = random() * size, r = 1 + random() * 2.2, depth = .4 + random() * .6;
-    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
-      const d = Math.hypot(x, y) / r;
-      if (d < 1) height[((Math.floor(cy) + y + size) % size) * size + (Math.floor(cx) + x + size) % size] -= depth * (1 - d * d);
-    }
-  }
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const h = (dx: number, dy: number) => height[((y + dy + size) % size) * size + (x + dx + size) % size];
-    const nx = h(-1, 0) - h(1, 0), ny = h(0, -1) - h(0, 1);
-    const len = Math.hypot(nx, ny, 1);
-    const i = (y * size + x) * 4;
-    data[i] = 128 + 127 * nx / len; data[i + 1] = 128 + 127 * ny / len; data[i + 2] = 255 / len; data[i + 3] = 255;
-  }
-  pores = new T.DataTexture(data, size, size);
-  pores.wrapS = pores.wrapT = T.RepeatWrapping;
-  pores.repeat.set(24, 24);
-  pores.generateMipmaps = true;
-  pores.minFilter = T.LinearMipmapLinearFilter;
-  pores.needsUpdate = true;
-  return pores;
-}
-
 export function dress(model: T.Object3D) {
   const base = model.userData.topBase as string | undefined;
   model.traverse(node => {
@@ -390,8 +358,7 @@ export function dress(model: T.Object3D) {
     // Hair cards smooth by multisampling; brows and lashes are too fine for that and keep a plain cutout.
     if (card && /eyebrow|eyelash/.test(name)) Object.assign(material, { alphaToCoverage: false, alphaTest: .3 });
     else if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
-    if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4'),
-      normalMap: material.normalMap ?? skinGrain(), normalScale: new T.Vector2(.07, .07) });
+    if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4') });
     else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
     else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5'),
       color: base ? tint(model.userData.topColor ?? SAGE, base) : old.color });
