@@ -81,7 +81,7 @@ In Python (3.10+), make a project environment and install the SDK ([other ways](
 
 ```sh
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-uv pip install physical-ai-sdk==0.1.113rc4
+uv pip install physical-ai-sdk==0.1.113rc6
 ```
 
 Save this as `hello.py`, run `python hello.py` and watch Mirror for the nod:
@@ -97,7 +97,7 @@ robot.gesture("nod")
 In JavaScript (Node.js 22+), install the SDK:
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.4
+npm install @autonomous-ai/physical-ai@0.1.113-rc.6
 ```
 
 Using a virtual lamp? Set `ROBOT` to the address shown by `pai sim status --json` before running `node first.mjs`. On macOS or Linux, `eval "$(pai sim --background)"` starts the lamp if needed and sets `ROBOT` for you.
@@ -192,7 +192,7 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
-10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs PhysicalAI SDK rc5, not published yet): speak when the air turns stuffy.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs PhysicalAI SDK rc6): speak when the air turns stuffy.
 
 ### Part 4: Build full programs
 

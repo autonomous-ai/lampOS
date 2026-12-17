@@ -28,7 +28,7 @@ main() {
     for arg; do
         if [ "$arg" = --js ]; then js=1; fi
     done
-    version=0.1.113rc4
+    version=0.1.113rc6
     kit=${LAMPOS_KIT:-physical-ai-sdk==$version}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
