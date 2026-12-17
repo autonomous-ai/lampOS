@@ -6695,3 +6695,5 @@ fn the_version_files_are_read_only_as_themselves() {
     symlink(&outside, &header).unwrap();
     assert_eq!(node_version(lamp.root()), None);
 }
+
+mod case9;
