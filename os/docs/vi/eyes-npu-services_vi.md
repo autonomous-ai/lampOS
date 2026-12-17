@@ -45,6 +45,6 @@ tệp cố định camera.jpg. Thiếu mã, đổi tệp, số thứ tự cũ ho
 đóng đều cần tham chiếu mới. Yêu cầu đã tham chiếu một khung hình thì
 không được gửi kèm đường dẫn tệp, dữ liệu ảnh hay ảnh cắt. Giới hạn riêng
 tư và nhiệt độ vẫn áp dụng. Pose trả lời như `npu.md` mô tả, `ok` là true
-hoặc false kèm mã của nó. Faces chỉ chạy cùng socket phát hiện mặt, trả score và
-x, y, width, height của mỗi khung trên ảnh 320 × 256. Tensor thô, lưới,
-đặc trưng nhận diện và âm thanh vẫn qua socket.
+hoặc false kèm mã của nó. Một `faces` theo tham chiếu chỉ chạy khi bộ
+phát hiện mặt đang được phục vụ, và trả `ok` true cùng score và x, y,
+width, height của mỗi khung trên ảnh 320 × 256 của bộ phát hiện.

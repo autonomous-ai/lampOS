@@ -778,7 +778,8 @@ a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
 files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
 was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
-passing are far slower than a memory file.
+passing are far slower than a memory file. The NPU's own bench, with
+pai-npu's answer behind each transport, is in [npu.md](npu.md) ("faces").
 
 ### Moving from sockets
 

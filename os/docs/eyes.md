@@ -933,7 +933,7 @@ and everything after them take them unchanged.
   (0.0075), both paths' p50 and p95, the faces under
   `MESH_LEAST_EYES_PX` kept on the CPU, and the NPU's failures by why.
 - **`on,mesh`:** the NPU's landmarks are used; a face the NPU gives none for
-  (a refusal, no socket, an answer later than 150 ms or of the wrong shape)
+  (a refusal, no pai-npu on the bus, an answer later than 150 ms or of the wrong shape)
   is meshed by the CPU instead, and every minute the journal says how many
   faces each meshed and why the NPU failed.
 - **What stays on the CPU:** the crop (the turn to the eye line and the
@@ -1006,7 +1006,7 @@ said.
   - the NPU's failures, by why.
 - **`print=on`:** the NPU's print decides, with two exceptions, each
   counted every minute.
-  - **A failure:** a refusal, no socket, or an answer later than 150 ms or
+  - **A failure:** a refusal, no pai-npu on the bus, or an answer later than 150 ms or
     of the wrong shape. The CPU prints that check.
   - **A likeness at a bar:** the CPU prints that check too, and its print
     decides, when any likeness the check decides by is within
