@@ -133,3 +133,16 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         else:  # pai slow too: the page shows the whole run, states and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)
+
+
+def test_the_topics_lesson_list_is_what_the_reference_says():
+    """The collapsed list in 02-topics.md is made from sdk/reference/topics.md; an edit to either alone fails."""
+    import importlib.util
+
+    source = PAGES.parents[2] / "reference" / "lesson_topics.py"
+    spec = importlib.util.spec_from_file_location("lesson_topics", source)
+    made = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(made)
+    page = made.LESSON.read_text()
+    assert made.lesson(page, made.REFERENCE.read_text()) == page, "run python3.12 sdk/reference/lesson_topics.py"
+    assert page.count(made.BEGIN) == 1 and page.count(made.END) == 1
