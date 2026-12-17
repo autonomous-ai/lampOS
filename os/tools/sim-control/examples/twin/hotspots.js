@@ -3,7 +3,7 @@
 // inputs make them, and sends them through the page's one link (`window.twinSend`, a `stim` message), and hands the
 // lamp's answer back. It draws nothing and owns no scene object, so the look can change without touching what a touch does.
 //
-//   spot      gesture                   stimulus (controls.js STIMULI -> `lamp-sim <verb>`)   the lamp's side
+//   spot      gesture                   stimulus (controls.js STIMULI -> `pai-sim <verb>`)   the lamp's side
 //   head      click / hold >= 0.6 s     touch tap / touch pet                                 controls/touch, controls/pet
 //   button    click / hold >= 2 s       button press / button long_press                      controls/gesture (tap = stop intent, 2 s = mute intent; the real voice's mute is not simulated)
 //   person    toggle                    arrive / leave                                        humans/faces/tracked

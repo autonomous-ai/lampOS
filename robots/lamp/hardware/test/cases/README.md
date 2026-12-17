@@ -7,7 +7,7 @@ hardware lead approves it.
 
 | File | What |
 |---|---|
-| `test-cases-v0.toml` | one `[[case]]` per test: the matrix checks it covers, preconditions, fixture, the agent's steps, the person's steps, the pass, the stop, the evidence, how the verdict reaches `lamp-station`'s answers, and what blocks it |
+| `test-cases-v0.toml` | one `[[case]]` per test: the matrix checks it covers, preconditions, fixture, the agent's steps, the person's steps, the pass, the stop, the evidence, how the verdict reaches `pai-station`'s answers, and what blocks it |
 | `rtm.py` | builds the traceability matrix from the matrix and the cases, and lists the gaps |
 | `traceability-v0.md` | its output: check → case → script, limit → ready or not. Generated; never edited by hand |
 
@@ -27,7 +27,7 @@ python3 rtm.py --matrix os/crates/station/production/matrix-v0.toml --out tracea
 4. On a `stop`, end the case at once and record `interrupted`.
 5. Write the verdict into the run's answers file as `answers` says, keep the
    `evidence` in the fleet record (never in this repository), and run
-   `lamp-station`.
+   `pai-station`.
 
 Cases run in `order`: the routine cases first (they must pass), then station
 and integrated, then qualification, the long soak last.

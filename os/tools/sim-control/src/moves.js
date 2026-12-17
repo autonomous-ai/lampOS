@@ -1,11 +1,11 @@
-// A move, as lamp-body's `moves::check` holds it (crates/body/src/moves.rs),
+// A move, as pai-body's `moves::check` holds it (crates/body/src/moves.rs),
 // and a move made from poses (`posesToFrames`, `Lamp.movePoses`). The Python
 // SDK's lampos/moves.py has the same.
 import { LampError } from './errors.js';
 
 export const MOVE_STEP_MS = [40, 1000];
 export const MOVE_LASTS_MS = [1500, 10000];
-// A computer's move: 2 frames at the least (lamp-control's protocol.rs
+// A computer's move: 2 frames at the least (pai-control's protocol.rs
 // FRAMES_MIN); its most are the body's check's (10 s at a 40 ms step, 251).
 export const MOVE_FRAMES_MIN = 2;
 // The most any lamp may take a joint either way (lamp_body::moves::CEILING: more than 90% of any lamp's
@@ -51,7 +51,7 @@ export function moveWhy(stepMs, frames, farthest = MOVE_FARTHEST) {
 // A move from poses: the joints by name, in a frame's order, and whether a
 // joint's degrees grow with its counts. The head looks up with fewer counts,
 // so up is positive for `pitch`, as `get` `body` and `joints` count it
-// (lamp-control's body_info.rs).
+// (pai-control's body_info.rs).
 export const POSE_JOINTS = Object.freeze(['pitch', 'roll', 'yaw', 'shoulder', 'elbow']);
 const POSE_SIGN = [-1, 1, 1, 1, 1];
 export const COUNTS_PER_DEGREE = 4096 / 360;

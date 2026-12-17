@@ -12,7 +12,7 @@ import { onFreePort } from './free-port.js';
 const server = fileURLToPath(new URL('../examples/twin/server.js', import.meta.url));
 const until = async (ready) => { for (let i = 0; i < 100 && !ready(); i++) await new Promise((r) => setTimeout(r, 50)); };
 
-// The try-it server on the SDK's fake lamp with a stand-in lamp-sim, and a ring file the test writes.
+// The try-it server on the SDK's fake lamp with a stand-in pai-sim, and a ring file the test writes.
 async function started(t) {
   const folder = mkdtempSync(join(tmpdir(), 'try-pixels-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

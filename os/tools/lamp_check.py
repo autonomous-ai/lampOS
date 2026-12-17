@@ -29,7 +29,7 @@ try:
 except Exception:
     out['people'] = None
 try:
-    out['runtime'] = module('lamp_runtime', runtime).capture(Path('/'), phase, key, previous)
+    out['runtime'] = module('lamp_runtime', runtime).capture(Path('/'), phase, key, previous, unit_map)
 except Exception as exc:
     out['runtime'] = None
     if bench:
@@ -61,6 +61,7 @@ def payload(phase, key, before, bench=False):
         "bench": bench,
         "key_hex": key.hex(),
         "previous": {"next": before.get("next", 1)} if before else None,
+        "unit_map": json.loads((HERE / "rename-installed.json").read_bytes())["unit"],
         "runtime": (HERE / "lamp_runtime.py").read_text(),
         "people": (HERE / "lamp_people.py").read_text(),
     }

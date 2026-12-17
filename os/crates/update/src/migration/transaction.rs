@@ -11,6 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(test)]
+#[path = "due_reminder.rs"]
+mod due_reminder;
 #[path = "held_stores.rs"]
 mod held;
 pub(super) use held::{held_graph, held_stores, restore_held_accounts};

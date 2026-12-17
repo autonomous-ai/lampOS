@@ -148,6 +148,10 @@ impl Baseline {
         Ok(graph)
     }
 
+    pub(super) fn check_return_controls(&self, root: &Path) -> Result<(), String> {
+        self.settings.controls_match(root, true)
+    }
+
     pub(super) fn legacy_boot(&self, root: &Path, park: bool) -> Result<(), String> {
         settings::legacy_boot(root, &self.rules, park)
     }

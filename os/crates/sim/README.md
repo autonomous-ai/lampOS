@@ -15,12 +15,12 @@ draws no real ring.
 
 For a published kit without a source checkout, use [the native installer](#without-a-build-or-docker).
 For a source build, start in the repository root. The Cargo package
-`lamp-bridge` produces the executable `pai-bridge`.
+`pai-bridge` produces the executable `pai-bridge`.
 
 ```sh
 cd os
 cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills \
-  -p pai-actions -p pai-expression -p lamp-bridge
+  -p pai-actions -p pai-expression -p pai-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/b --kit
 ```

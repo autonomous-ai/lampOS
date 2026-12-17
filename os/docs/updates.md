@@ -4525,6 +4525,16 @@ block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
 
+Before an optional return, the updater checks the presence and exact bytes
+of both the developer access and Local Agent flags under its lock. A change
+or a pending developer transition leaves the kept receipt, current product
+and owner settings in place. Recovery of an already active return still
+allows partially withdrawn files. Setup waits up to eight seconds for
+the same lock to enable Local Agent, even for an existing account. It
+rechecks developer access, prepares the account and writes the drop-in
+before releasing the lock. Control restarts separately after the reply.
+Turning Local Agent off takes the lock before checking whether its file exists, even when there is nothing to remove.
+
 ## Robot part conditions (#10751)
 
 The running updater has read-only access to `/etc/pai`. An ordinary
@@ -4742,6 +4752,12 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
+Factory reset keeps the Harness executable because it is installed software.
+The Tasks home moves as a unit, so the old launcher target and the new one
+refer to the same program. The reset plan wipes the owner's authentication,
+connections, computer ID, CLI data, messages, hook routes and logs under
+`/var/lib/pai-tasks/.harness`.
+
 The job reserves `.pai-migration-launcher` beside the script. Before
 sealing a return it clears only a checked partial or complete write at that
 name. The installer’s own `.harness.lampos-pin` stays untouched.
@@ -4917,13 +4933,19 @@ membership or a live legacy product service or trigger block acceptance.
 
 Before stopping the product, the job allocates 48 MiB and 256 spare inodes
 under the private updater records directory on the same volume as the
-systemd units and stores. A separate 8 KiB file can be released to restart
-the guard on a full volume. The reserve survives process interruption.
+systemd units and stores. Two separate 8 KiB files support guard
+restarts on a full volume. Each failed allocation can release one file.
+The first PID publication may consume the first inode, so the next
+daemon needs the second to replace it atomically. Neither attempt
+uses the 256 recovery inodes. The reserve survives process interruption.
 The job renames the active receipt and syncs the records directory before
 freeing the reserve on success. After a cut in cleanup, the daemon retries
 cleanup on startup under the updater lock only if a terminal receipt exists
 and there is no active job. Cleanup cannot reverse a kept decision.
-A failed undo frees the reserve before
+If undo fails with fewer than 256 free inodes or 48 MiB available and the
+reserve still exists, the job frees it and retries verified reversal once.
+This lets a failed journal write finish before the fence opens. An existing
+or required isolation decision skips that retry and frees the reserve before
 writing isolation decisions, service conditions and the held receipt.
 
 A requested reversal checks journal capacity before stopping the

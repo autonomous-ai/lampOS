@@ -74,7 +74,7 @@ test('a code run pairs as try-controller into a private folder, serves a real-la
   assert.equal(row('gesture').moves, true, 'a row that moves the body says so');
   assert.match(row('listen').hint, /real lamp's mute/);
   assert.equal(table.camera, false);
-  // A stimulus is refused: there is no lamp-sim.
+  // A stimulus is refused: there is no pai-sim.
   const { WebSocket } = await import('ws');
   const socket = new WebSocket(`ws://127.0.0.1:${new URL(real.base).port}/live?t=${real.token}`, { headers: { origin: real.base } });
   const messages = [];

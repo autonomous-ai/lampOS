@@ -324,6 +324,12 @@ lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn
 cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
 về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
 Tập lệnh đã xóa sẽ không được tạo lại.
+Đặt lại về trạng thái xuất xưởng giữ tệp thực thi Harness vì đây là phần
+mềm đã cài. Tác vụ di chuyển cả thư mục Tasks nên hai đường dẫn cũ và mới
+trỏ đến cùng chương trình. Kế hoạch đặt lại xóa dữ liệu xác thực, kết nối,
+mã máy tính, dữ liệu CLI, tin nhắn, tuyến hook và nhật ký của chủ cũ trong
+`/var/lib/pai-tasks/.harness`.
+
 Tác vụ dành riêng tên `.pai-migration-launcher` cạnh tập lệnh. Trước khi
 chốt dữ liệu chuyển về, tác vụ chỉ dọn tệp ghi dở hoặc đã ghi xong sau khi
 kiểm tra nội dung. Tệp `.harness.lampos-pin` của trình cài vẫn được giữ.
@@ -473,9 +479,17 @@ Connect SDK mặc định bật sau khi cài mới. Bản 21233 và 21434 xóa t
 thiết lập khi người dùng tắt quyền truy cập. Khi chuyển từ hai bản này,
 nếu không có tệp cũ, kể cả khi chưa từng bật, tác vụ ghi rõ trạng thái
 tắt và ghi quyền sở hữu tệp mới vào biên nhận. Tác vụ kiểm tra lựa chọn
-trước khi kích hoạt và khi kiểm tra sức khỏe. Khi hoàn tác, tác vụ chỉ
-gỡ tệp khớp với biên nhận và dừng nếu lựa chọn đã thay đổi. Tệp bật có
-sẵn được khôi phục với inode ban đầu.
+trước khi kích hoạt và khi kiểm tra sức khỏe. Trước khi người dùng hoàn tác,
+trình cập nhật giữ khóa và kiểm tra sự hiện diện cùng từng byte của cả
+hai tệp quyền nhà phát triển và Local Agent. Nếu lựa chọn đã đổi hoặc
+quyền đang được thay đổi, tác vụ giữ nguyên biên nhận, sản phẩm đang chạy
+và lựa chọn hiện tại. Khi tiếp tục hoàn tác bị gián đoạn, tác vụ vẫn chấp
+nhận tệp đã gỡ. Tệp bật có sẵn được khôi phục với inode ban đầu.
+Khi bật Local Agent, Setup chờ khóa này tối đa tám giây kể cả khi tài
+khoản đã có. Setup kiểm tra lại quyền nhà phát triển, chuẩn bị tài khoản
+và ghi tệp cấu hình trước khi nhả khóa. Control khởi động lại riêng sau
+khi gửi phản hồi.
+Khi tắt Local Agent, Setup giữ khóa trước khi kiểm tra tệp, kể cả khi không có tệp để xóa.
 
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
@@ -544,13 +558,19 @@ hoạt của sản phẩm cũ còn chạy đều chặn việc chấp nhận b�
 
 Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
 biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
-systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi
-động lại tiến trình bảo vệ khi hết chỗ. Phần dự trữ vẫn còn nếu tác vụ bị
+systemd và kho dữ liệu. Hai tệp riêng, mỗi tệp 8 KiB, giúp khởi
+động lại tiến trình bảo vệ khi hết chỗ. Mỗi lần cấp phát thất bại có thể
+giải phóng một tệp. Lần ghi PID đầu có thể dùng hết inode vừa giải phóng.
+Lần khởi động tiếp theo cần inode thứ hai để thay tệp một cách nguyên tử.
+Cả hai lần đều giữ nguyên 256 inode dành cho khôi phục. Phần dự trữ vẫn còn nếu tác vụ bị
 gián đoạn. Khi thành công, tác vụ đổi tên biên nhận đang hoạt động và đồng
 bộ thư mục trước khi giải phóng phần dự trữ. Nếu gián đoạn lúc dọn dẹp,
 khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp nếu có biên nhận
 kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ngược quyết định
-giữ bản mới. Khi hoàn tác lỗi, tác vụ giải phóng phần dự trữ
+giữ bản mới. Nếu hoàn tác lỗi khi còn dưới 256 inode trống hoặc dưới
+48 MiB và vẫn còn phần dự trữ, tác vụ giải phóng phần này rồi thử hoàn tác
+có kiểm tra thêm một lần để ghi xong nhật ký trước khi mở rào chắn. Nếu
+đã hoặc phải cách ly, tác vụ bỏ qua lần thử này và giải phóng phần dự trữ
 trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
 
 Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng ghi nhật ký trước

@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+trap 'systemctl poweroff --no-block' EXIT
+echo BENCH:started
+test "$(uname -m)" = aarch64
+test "$(ls /sys/class/net)" = lo
+test ! -e /sys/fs/selinux/enforce
+test "$(findmnt -n -o FSTYPE -T /var/lib)" = ext4
+test "$(findmnt -n -o SOURCE -T /var/lib)" = /dev/vda
+. /etc/os-release
+test "$VERSION_CODENAME" = bookworm
+test "$(systemctl --version | awk 'NR==1 {print $2}')" = 252
+echo BENCH:bookworm-252-ext4
+if [[ -e /run/bench-i2c ]]; then
+    test "$(cat /run/bench-i2c)" = loaded
+    test "$(cat /sys/class/i2c-adapter/i2c-0/name)" = "SMBus stub driver"
+    test -c /dev/i2c-0
+    echo BENCH:i2c-stub-0
+fi
+mkdir -p /media/seed
+mount -t iso9660 -o ro,nodev,nosuid /dev/vdb /media/seed
+bash /media/seed/check.sh
+echo BENCH:completed

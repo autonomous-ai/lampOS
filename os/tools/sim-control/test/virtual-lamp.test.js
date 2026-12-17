@@ -1,5 +1,5 @@
-// The launcher starts a lamp-sim, pairs with it and opens the twin on it; here
-// the lamp-sim is a stub (a script that runs the SDK's fake lamp behind the
+// The launcher starts a pai-sim, pairs with it and opens the twin on it; here
+// the pai-sim is a stub (a script that runs the SDK's fake lamp behind the
 // door's port and prints its pairing code), so no Rust binary is needed.
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ test('the launcher reads its arguments and the pairing code it is given', () => 
   assert.equal(options['lamp-sim'], '/x/lamp-sim');
   assert.equal(options.port, '7740');
   assert.deepEqual(options.flags, ['--no-open', '--camera=always', '--microphone']);
-  // The real voice and its controls go to lamp-sim run as flags, in the order given; any other --real-voice= value is not one.
+  // The real voice and its controls go to pai-sim run as flags, in the order given; any other --real-voice= value is not one.
   assert.deepEqual(parseArguments(['--page-audio', '--controls', '--real-voice=second']).flags, ['--page-audio', '--controls', '--real-voice=second']);
   assert.deepEqual(parseArguments(['--tasks-outside', '--services-outside']).flags, ['--tasks-outside', '--services-outside']);
   assert.throws(() => parseArguments(['--real-voice=first']), /unknown argument/);
@@ -124,7 +124,7 @@ test('--body mujoco starts the MuJoCo body first and gives lamp-sim its socket',
   const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const stub = join(folder, 'lamp-sim');
-  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  // The pai-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
   writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
   chmodSync(stub, 0o755);
   // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.
@@ -171,7 +171,7 @@ test('--body mujoco --screen-camera is off by default, and when given goes to th
   const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj4-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const stub = join(folder, 'lamp-sim');
-  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  // The pai-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
   writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
   chmodSync(stub, 0o755);
   // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.
@@ -208,7 +208,7 @@ test('--body mujoco ending is said as such: the closed promise rejects with it',
   const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj3-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const stub = join(folder, 'lamp-sim');
-  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  // The pai-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
   writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
   chmodSync(stub, 0o755);
   // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.

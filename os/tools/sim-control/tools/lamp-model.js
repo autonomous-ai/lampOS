@@ -10,10 +10,10 @@
 // What is not in the CAD is said as such: each joint's zero (the servo's
 // reading at the CAD's rest pose) and direction are "cad" until measured
 // on a lamp (MEASURED below holds what has been), and its reach is the
-// product's (`lamp-body --reach`).
+// product's (`pai-body --reach`).
 import { readFileSync } from 'node:fs';
 
-// The body's servos in their bus order (lamp-body's `bus_out::JOINTS`), the
+// The body's servos in their bus order (pai-body's `bus_out::JOINTS`), the
 // protocol's names for them, and each one's bone in lamp.glb.
 // Zero and direction measured from a lamp's own numbers. Shoulder and elbow: the
 // zero is the lamp-75c9's stand angle (stand counts less home counts, of 4096 a
@@ -42,7 +42,7 @@ const JOINTS = [
   { name: 'roll', bus: 'head_roll', servo: 4, bone: 'wrist_roll', mesh: '4_wrist_roll' },
   { name: 'pitch', bus: 'head_pitch', servo: 5, bone: 'wrist_pitch', mesh: '5_wrist_pitch' },
 ];
-// The product's reach around home, in counts (deploy/product/lamp-body.service,
+// The product's reach around home, in counts (deploy/product/pai-body.service,
 // `--reach UP,DOWN,ROLL,YAW`): the head's pitch up and down, its roll, the base's
 // yaw. The shoulder and the elbow are moved only between folded and the stand.
 const REACH = { pitch: { up: 150, down: 15 }, roll: { either_way: 1 }, yaw: { either_way: 250 } };

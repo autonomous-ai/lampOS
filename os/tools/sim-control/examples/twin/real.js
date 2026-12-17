@@ -9,7 +9,7 @@
 // The code (8 digits) and the pin (the lamp's certificate fingerprint, from the owner's app) come from the environment
 // or a prompt that does not echo: never from the command line, where `ps` shows them. A code run pairs as
 // `try-controller` into a private folder (0700) that is removed on exit, SIGINT and SIGTERM too, and prints the client id to
-// revoke when it is gone (the app, or `lamp-control revoke ID`). That line is said only on a clean end: a crash (SIGKILL)
+// revoke when it is gone (the app, or `pai-control revoke ID`). That line is said only on a clean end: a crash (SIGKILL)
 // leaves the private folder here and that one paired client on the lamp, and the twin, finding its parent gone, takes this
 // run's scratch off the lamp and ends by itself.
 // The camera and the microphone rows work only with `--camera` / `--microphone` (and the lamp's grant): the page is on

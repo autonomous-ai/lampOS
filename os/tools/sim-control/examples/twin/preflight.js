@@ -87,10 +87,10 @@ export function grantRefusal(answer, grants) {
   return named.length === 0 || named.some((grant) => !grants.includes(grant));
 }
 
-// The lamp's words for an op or a field its build does not know (lamp-control's parser: serde's `unknown variant ...` for an
+// The lamp's words for an op or a field its build does not know (pai-control's parser: serde's `unknown variant ...` for an
 // op, `unknown field ...` for a field of a newer SDK, `not routed yet` for a feature the build has not wired): not a failure of
 // the row, a lamp from before the feature.
-// A part the build has not wired yet says `not routed yet` (a `play` on lamp-sim, whose lamp-control waits for client packages).
+// A part the build has not wired yet says `not routed yet` (a `play` on pai-sim, whose pai-control waits for client packages).
 export const NOT_ON_THIS_BUILD = /^(bad_request: .*(unknown variant|unknown field)|refused: not routed yet)/s;
 export const notOnBuild = (answer) => NOT_ON_THIS_BUILD.test(String(answer ?? ''));
 

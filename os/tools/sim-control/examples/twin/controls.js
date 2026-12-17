@@ -429,7 +429,7 @@ export const CONTROLS = [
     run: async ({ lamp }, a) => answered(`lamp.agentTask(${q(a.text)})`, await lamp.agentTask(a.text)) },
 ];
 
-// The world, not the SDK: `lamp-sim <verb> ... DIR` writes what the lamp's stand-ins read. `argv` is an array,
+// The world, not the SDK: `pai-sim <verb> ... DIR` writes what the lamp's stand-ins read. `argv` is an array,
 // never a shell string; the lamp's folder is added last.
 export const STIMULI = [
   { id: 'arrive', group: 'People', shows: ['person.arrived', 'person.facing'], label: 'Someone arrives', fields: [], argv: () => ['people', '1'] },
@@ -451,7 +451,7 @@ export const STIMULI = [
 // What the page needs to draw the buttons: the entries without their code.
 // `grants` (the lamp's, from hello) and `flags` (`{ camera, microphone }`, the run's, only in real mode) make a row's
 // `disabled`: why the lamp or the run cannot do it. Without `grants` the table is static, as before. In real mode there
-// are no stimuli (they are lamp-sim verbs).
+// are no stimuli (they are pai-sim verbs).
 // The grants another grant holds too, as lamp-control's `Grant::held_in`: `speak` holds `volume` (#8610), so a client
 // granted `speak` alone, as before `volume` was its own grant, still sets the volume.
 export const HELD_BY = { volume: ['speak'] };

@@ -6,7 +6,7 @@ Conversational lighting requires a
 render only a dim red breath under fresh denied authority and a matching
 physical switch observation. Neither path manufactures listening readiness.
 
-The `lamp-voice` program from `pai-voice` supplies an optional supervised
+The `pai-voice` program from `pai-voice` supplies an optional supervised
 writer and a phase policy for directed qualification. See [conversation/ring ownership](../../docs/ring-choreography.md)
 for its option, bounded scheduling, cancellation and remaining physical checks.
 
@@ -44,7 +44,7 @@ expires it without new messages. The post-write check also blanks a frame whose
 lease expired in I/O.
 
 Voice selects this separate quiescent worker only with
-`LAMP_PRIVACY_CONTROLS=on`; unset preserves the previous ring behavior. Its
+`PAI_PRIVACY_CONTROLS=on`; unset preserves the previous ring behavior. Its
 shutdown black receipt and process exit must precede the next ring writer.
 Shutdown itself does not release the SPI handle: destruction does. The same
 exclusive SPI lock protects both workers. A red frame asserts only fresh
