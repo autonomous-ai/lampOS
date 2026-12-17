@@ -287,7 +287,7 @@ try {
     // &floor previews any move on the open floor, facing the camera (a seated one as on an invisible chair).
     const placed = !asked.has('floor') && (seated || ['stand', 'walk'].includes(action)) ? office.placePerson(action)
       : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
-        : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never })
+        : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never, look: (asked.get('look') ?? undefined) as never })
         .then(person => {
           $<HTMLCanvasElement>('#stage').dataset.person = action;
           // ?say=… has the preview person speak that line every few seconds, to see the mouth follow the words.

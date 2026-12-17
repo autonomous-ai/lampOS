@@ -55,10 +55,10 @@ example `[0.25, 0.72, 190, 0.78]` for a bar stool. A place whose floor isn't
 73 cm below the work surface sets `"floor"` in its `place` (the kitchen's is
 -0.9).
 
-People come in seven looks: `owner`, `ana`, `ben`, `kim`, `elder`, `young` and `ren`.
+People come in eight looks: `owner`, `ana`, `ben`, `kim`, `elder`, `young`, `ren` and `teen`.
 Add `"appearance": "elder"` to a person to choose one. Without it, `you` is the
 owner, common first names get a fitting look, and the others get one picked from their id. A person's `"colour"`
-sets their top. Open `/?people=lineup` to see all seven.
+sets their top. Open `/?people=lineup` to see them, or `/?person=read&floor&look=teen` for one.
 
 ## 4. For room builders
 

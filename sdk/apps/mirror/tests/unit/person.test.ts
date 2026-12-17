@@ -91,7 +91,7 @@ test('the offline decoder ships with its license', () => {
 });
 
 test('every look types, stands, squats and sits on its own legs', () => {
-  for (const look of ['ana', 'ben', 'kim', 'elder', 'young', 'ren']) {
+  for (const look of ['ana', 'ben', 'kim', 'elder', 'young', 'ren', 'teen']) {
     const glb = readFileSync(`public/people/${look}.glb`);
     assert.ok(glb.length < 1_100_000, look + ' is small');
     const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
@@ -117,7 +117,7 @@ test('every look types, stands, squats and sits on its own legs', () => {
       assert.ok(bones.every(b => b.quaternion.toArray().every(Number.isFinite)), `${look} ${action} is finite`);
       for (const side of ['l', 'r']) assert.ok(at('foot_' + side).y - chair.position.y < .2, `${look} ${action}: feet down`);
       if (action === 'type') assert.ok(Math.abs(at('index_03_r').y) < .12, `${look} reaches the keys`);
-      if (action === 'stand') assert.ok(at('head').y - chair.position.y > 1.3, `${look} stands up`);
+      if (action === 'stand') assert.ok(at('head').y - chair.position.y > (look === 'teen' ? 1.05 : 1.3), `${look} stands up`);
     }
   }
 });

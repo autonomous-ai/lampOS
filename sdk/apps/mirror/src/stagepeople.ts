@@ -41,17 +41,19 @@ export function actionOf(person: StagePerson, wasSeated: boolean): Action {
 }
 
 const OTHERS = ['ana', 'ben', 'kim', 'elder', 'young', 'ren'] as const;
+// Chosen only by name or appearance, never at random for an adult's name.
+const NAMED_ONLY = ['teen'] as const;
 // The scenes' people by first name, so a look fits a name when the scene names no appearance (Kenji isn't drawn as
 // a young woman). Anyone else keeps a look chosen by their id.
-const BY_NAME: Record<string, typeof OTHERS[number]> = {
+const BY_NAME: Record<string, typeof OTHERS[number] | typeof NAMED_ONLY[number]> = {
   ana: 'ana', ben: 'ben', kim: 'kim', kenji: 'ren', mai: 'kim', priya: 'ana', lucia: 'young', maya: 'young',
-  mia: 'young', dana: 'kim', leo: 'ben', tom: 'elder', lee: 'elder',
+  mia: 'teen', dana: 'kim', leo: 'ben', tom: 'elder', lee: 'elder',
 };
 /** Who a scene person looks like: their own `appearance` if the scene names one, the owner for 'you', otherwise a look
     chosen by their id, the same on every run. */
 export function lookOf(person: StagePerson): import('./person.ts').Look {
   const own = person.appearance;
-  if (own && (own === 'owner' || (OTHERS as readonly string[]).includes(own))) return own as never;
+  if (own && (own === 'owner' || ([...OTHERS, ...NAMED_ONLY] as readonly string[]).includes(own))) return own as never;
   if (person.id === 'you') return 'owner';
   const first = (person.name ?? person.id).split(/\s/)[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const named = BY_NAME[first] ?? BY_NAME[person.id.toLowerCase()] ?? OTHERS.find(look => look === person.id.toLowerCase());
