@@ -158,5 +158,15 @@ export class StagePeople {
     return best && /stool|bar/i.test(best.name) ? STOOL_SEAT : CHAIR_SEAT;
   }
 
+  /** A voice started (or, with null, ended) a person's line: the mouth follows it for `seconds`. `who` is an id or a
+      name. Later stage updates keep this line until the person stops speaking. */
+  say(who: string, text: string | null, seconds?: number) {
+    for (const one of this.people.values()) {
+      if (one.data.id !== who && one.data.name !== who) continue;
+      one.person?.say(text, seconds);
+      one.said = text ? (lineOf(this.lines, one.data.name ?? one.data.id) || text) : '';
+    }
+  }
+
   clear() { this.show([]); }
 }

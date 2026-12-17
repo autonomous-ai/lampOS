@@ -116,7 +116,10 @@ The brows rise on a question or an exclamation. The pose doesn't change.
 `src/speech.ts` makes the track. Talking with no words known babbles. On the simulator, a
 `sim/stage` speaker says their caption line, keeps their posture (seated people
 talk with their hands, standing ones gesture) and looks at the person their
-`look` names. Add `&say=Hello` to a standing preview to watch it.
+`look` names. A voice that speaks the line can set its exact length with
+`window.dispatchEvent(new CustomEvent('mirror:say', { detail: { who, text, seconds } }))`,
+sent when the utterance starts, with `text: null` when it ends.
+Add `&say=Hello` to a standing preview to watch it.
 
 There are six looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
 `elder` (about 70, grey hair and glasses) and `young` (about 19), each in

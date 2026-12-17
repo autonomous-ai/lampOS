@@ -256,6 +256,12 @@ window.addEventListener('mirror:place', syncHeadCamera);
 // that has someone in it. The ?person= preview places its own person instead.
 let stagePeople: import('./stagepeople.ts').StagePeople | undefined;
 let stageLoading: Promise<unknown> | undefined;
+// A voice speaking a scene person's line (moments, speechSynthesis) tells their mouth how long it takes:
+// window.dispatchEvent(new CustomEvent('mirror:say', { detail: { who, text, seconds } })), text null at its end.
+window.addEventListener('mirror:say', event => {
+  const { who, text, seconds } = (event as CustomEvent).detail ?? {};
+  if (typeof who === 'string') stagePeople?.say(who, typeof text === 'string' ? text : null, typeof seconds === 'number' ? seconds : undefined);
+});
 let stageFloor: number | undefined;
 link.subscribe('sim/scene', message => {
   const floor = (message as { place?: { floor?: unknown } })?.place?.floor;
