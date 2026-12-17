@@ -72,6 +72,12 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   border: 1px solid rgba(255, 255, 255, .18); background: transparent; border-radius: 999px; padding: 3px 11px; font-size: 12px;
 }
 #moments .languages [aria-checked=true] { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .4); }
+#moments .starter .code { position: relative; }
+#moments .starter .copy {
+  position: absolute; top: 6px; right: 6px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px;
+  background: rgba(18, 16, 14, .85); padding: 3px 10px; font-size: 12px; font-weight: 600;
+}
+@media (pointer: coarse) { #moments .starter .copy { min-height: 36px; } }
 #moments .starter pre {
   margin: 10px 0 0; padding: 10px 12px; max-height: 30vh; overflow: auto; border-radius: 10px;
   background: rgba(0, 0, 0, .35); font: 12px/1.45 ui-monospace, monospace; white-space: pre; user-select: all;

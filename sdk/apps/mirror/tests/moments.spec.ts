@@ -118,6 +118,9 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(player.getByRole('button', { name: 'Restart' })).toBeHidden();
   await card.getByRole('button', { name: 'Starter code' }).click();
   await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
+  // Copy sits in the code box's corner and copies again any time.
+  await card.locator('.starter .copy').click();
+  await expect(card.locator('.starter .copy')).toHaveText(/Copied|Select to copy/);
   await card.getByRole('radio', { name: 'JavaScript' }).click();
   await expect(card.locator('pre')).toHaveText('import * as pai from "@autonomous-ai/physical-ai";\n');
   await expect(card.locator('.starter .note')).toContainText('build-light.mjs');

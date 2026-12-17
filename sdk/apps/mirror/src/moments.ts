@@ -64,7 +64,10 @@ export function mountMoments(link: Link) {
             <button type="button" role="radio" data-language="python">Python</button>
             <button type="button" role="radio" data-language="js">JavaScript</button>
           </div>
-          <pre tabindex="0" aria-label="Starter code"><code></code></pre>
+          <div class="code">
+            <pre tabindex="0" aria-label="Starter code"><code></code></pre>
+            <button type="button" class="copy">Copy</button>
+          </div>
           <p class="note" role="status"></p>
         </div>
       </article>
@@ -225,6 +228,18 @@ export function mountMoments(link: Link) {
       render();
     };
   }
+
+  // Copy in the code box's corner, as on code sites and in Learn: copy again any time.
+  const copyButton = starter.querySelector<HTMLButtonElement>('.copy')!;
+  copyButton.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(starter.querySelector('code')!.textContent ?? '');
+      copyButton.textContent = 'Copied';
+    } catch {
+      copyButton.textContent = 'Select to copy';
+    }
+    window.setTimeout(() => { copyButton.textContent = 'Copy'; }, 1500);
+  };
 
   async function copyStarter(kind: 'starter' | 'answer' = 'starter') {
     const m = moment();
