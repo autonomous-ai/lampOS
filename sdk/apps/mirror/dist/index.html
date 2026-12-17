@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="dark">
   <title>Mirror</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffb547'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%230b0e17'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/mirror.js?v=9f6fa65d139d"></script>
-  <link rel="stylesheet" crossorigin href="./assets/mirror.css?v=12b7027cd9b0">
+  <script type="module" crossorigin src="./assets/mirror.js?v=81df59e6dc30"></script>
+  <link rel="stylesheet" crossorigin href="./assets/mirror.css?v=f1c460dc3d8a">
 </head>
 <body>
   <!-- Mirror: the robot's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
@@ -31,7 +31,7 @@
     <button id="menu" popovertarget="panel-menu" aria-label="Pane menu">☰</button>
     <div id="panel-menu" popover>
     <small id="buffer" role="status">Replay waiting</small>
-    <details id="switch-robot"><summary>Switch robot</summary><label>Address <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label></details>
+    <details id="switch-robot"><summary>Robot address</summary><label>Host and port <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label></details>
     <label>Listen to the robot's microphone <select id="audio-topic" aria-label="Listen to the robot's microphone" ></select></label>
     <span id="audio-note" class="muted"></span>
     <button id="send-speech" hidden disabled>Send recent speech</button>

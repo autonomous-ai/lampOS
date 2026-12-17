@@ -53,3 +53,13 @@ export function foreignTo(page: { protocol: string; host: string; hostname: stri
   if (!own || !wanted || wanted === own) return null;
   return `${wanted} takes only its own page and pages on this computer, not ${own}'s`;
 }
+
+/** The explicit robot link also works through a loopback tunnel. Keep legacy simulator URLs working. */
+export function destination(page: Parameters<typeof servingLamp>[0], params: URLSearchParams) {
+  const explicit = params.get('robot')?.trim();
+  const requested = explicit || params.get('lamp')?.trim();
+  const address = requested ? hostPort(requested) : page.host || '127.0.0.1:8765';
+  const refused = !address ? 'Enter a valid robot address' : foreignTo(page, requested);
+  const remote = address && !isLoopback(address.slice(0, address.lastIndexOf(':')));
+  return { address: address || '', robot: !!(explicit || servingLamp(page) || (requested && remote)), refused };
+}

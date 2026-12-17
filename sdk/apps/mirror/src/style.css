@@ -296,3 +296,4 @@ body:not(.robot-link):not([data-place=live]) #devices button:not([data-device=sp
   #gallery h2 { grid-column: span 2; }
 }
 #gallery img { aspect-ratio: 16/9; object-fit: cover; }
+#room[hidden], #replay-actions[hidden], #buffer[hidden] { display: none; }

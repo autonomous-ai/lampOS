@@ -33,6 +33,17 @@ Programs connected to the simulator can read webcam images on `camera/jpeg`.
 Switch to a simulated room to release both inputs and clear the replay.
 Reloading also opens a simulated room.
 
+## Watch a physical robot
+
+On the same network, open **☰ → Robot address** in your local Mirror, enter
+the robot’s address (for example, `my-robot.local:8765`) and press Enter.
+You can also append `?robot=my-robot.local:8765` to the local Mirror URL.
+
+The studio shows the robot’s actual pose. **See** uses its camera, **Hear**
+shows its microphone level, and **Say** follows speech on its speaker.
+**Body** lists the joint angles and light. This view has no room picker,
+Moments or replay. It never requests your computer’s camera or microphone.
+
 ## Make space
 
 Click a pane title to fold it. Drag the title to either side, or focus it and

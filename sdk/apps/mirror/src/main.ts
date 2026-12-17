@@ -27,7 +27,7 @@ import { mountLearn } from './learn/index.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
-import { isLoopback, foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
+import { isLoopback, destination, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -45,12 +45,8 @@ const clock = () => new Date().toLocaleTimeString('en-GB', { hour12: false });
 // ------------------------------------------------------------------ where the lamp is
 
 const asked = new URLSearchParams(window.location.search);
-const served = window.location.protocol.startsWith('http') && window.location.host;
-const address = asked.get('lamp')?.trim() || (served ? window.location.host : '127.0.0.1:8765');
-const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${address}/`;
-// A page served by a lamp reads that lamp only: another lamp turns a page of another address down (#9502), so a
-// ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
-const foreign = foreignTo(window.location, asked.get('lamp'));
+const { address, robot: physical, refused: foreign } = destination(window.location, asked);
+const url = (window.location.protocol === 'https:' || /^wss:/i.test(asked.get('lamp') ?? '') ? 'wss' : 'ws') + '://' + address + '/';
 const link = new Link(url, { refused: foreign ?? undefined });
 $('#lamp-name').textContent = profile.name;
 const panels = $('#panels');
@@ -73,7 +69,9 @@ addressBox.addEventListener('keydown', (event) => {
     return;
   }
   const params = new URLSearchParams(window.location.search);
-  params.set('lamp', to.lamp);
+  params.delete('lamp');
+  params.delete('room');
+  params.set('robot', to.lamp);
   window.location.search = params.toString();
 });
 const ownMirror = $<HTMLAnchorElement>('#lamp-mirror');
@@ -115,7 +113,12 @@ let mediaServices = '';
 let live = false;
 let place = HOME;
 const liveRoom = $<HTMLButtonElement>('#live-room');
-document.body.dataset.place = HOME;
+document.body.dataset.place = physical ? 'robot' : HOME;
+if (physical) {
+  $('#room').hidden = true;
+  $('#replay-actions').hidden = true;
+  $('#buffer').hidden = true;
+}
 /** Go to a room by its place id: one from src/rooms/index.ts, or 'live'. */
 function chooseRoom(id: string) {
   const room = roomOf(id);
@@ -152,7 +155,7 @@ function hostSpeaker() {
 }
 window.setInterval(() => { if (!devices.speaker) hostSpeaker(); }, 2000);
 function syncRelay() {
-  const local = isLoopback(location.hostname) && address === location.host && window.top === window;
+  const local = !physical && isLoopback(location.hostname) && address === location.host && window.top === window;
   const names = local && !simSpeech.hidden ? [...link.services.values()].map(s => s.name)
     .filter(name => ['sim/sense', 'sim/host_speaker', 'sim/listen', 'sim/speech', 'sim/speaker'].includes(name)).sort().join(',') : '';
   if (names === mediaServices) return;
@@ -175,8 +178,11 @@ function connectMedia() {
 }
 
 link.onState = (state) => {
-  if (state.phase !== 'open') source.disconnected();
-  simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
+  if (state.phase !== 'open') {
+    source.disconnected();
+    roomLevel = 0;
+  }
+  simSpeech.hidden = physical || state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
   syncRelay();
   const robot = state.phase === 'open' && simSpeech.hidden;
   document.body.classList.toggle('robot-link', robot);
@@ -223,12 +229,16 @@ try {
   const canvas = $<HTMLCanvasElement>('#stage');
   const attach = customize(canvas, () => openPanel('customize'), color => lamp && profile.matchRing(lamp, color));
   lamp = profile.create(canvas, showModelFailed, attach);
-  if (asked.has('person')) {
+  if (physical) {
+    // Share the studio geometry only. Live owns computer capture and is never entered here.
+    lamp.stage.setPlace('live');
+    lamp.stage.shot('hero');
+  } else if (asked.has('person')) {
     void lamp.office.placePerson(asked.get('person') || 'type').catch(error => console.warn('Could not load the person', error));
     lamp.stage.shot('two');
   }
   lamp.office.headBone = profile.head;
-  headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
+  if (!physical) headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
     showModelFailed(`The robot could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
@@ -643,7 +653,9 @@ function setPanels(open: boolean) {
   $('#panel-menu').hidePopover();
   $('#menu').focus({ preventScroll: true });
 }
-const replay = makeReplay(link, devices, camera, syncPanels);
+const replay = physical ? {
+  restart() {}, channels() {}, active: () => false, frame: undefined,
+} : makeReplay(link, devices, camera, syncPanels);
 if (lamp) lamp.office.afterDraw = replay.frame;
 mountDevices(key => {
   replay.restart();
@@ -836,7 +848,7 @@ callService.addEventListener('change', () => {
   if (!edited) callBody.value = example(chosenService);
   syncServices();
 });
-const syncMoments = mountMoments(link);
+const syncMoments = physical ? () => {} : mountMoments(link);
 function syncServices() {
   syncMoments(live);
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
@@ -851,7 +863,7 @@ function syncServices() {
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
 link.onServices = () => { syncServices(); syncRelay(); };
-const updateLearn = mountLearn(link, profile.id);
+const updateLearn = mountLearn(link, profile.id, !physical);
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
@@ -904,4 +916,4 @@ window.mirror = {
   ring: () => lamp?.ringNow() ?? [],
 };
 // Last: a room asked for in the address is chosen at once, which needs everything above.
-mountGallery(link, chooseRoom, gallery);
+if (!physical) mountGallery(link, chooseRoom, gallery);
