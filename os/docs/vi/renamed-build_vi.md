@@ -85,6 +85,16 @@ Bốn lượt cách ly khi hết dung lượng được tính riêng. Dùng đĩ
 tối đa 16 GiB khi thử hết khối hoặc tối đa 65.536 inode trống và ít nhất
 128 MiB khi thử hết inode.
 
+Sau khi chạy đủ các lượt thử dung lượng của một bản gốc, dùng
+`python3 guest_pressure_review.py BASELINE PIN SEQUENCE BATCH...`.
+Mỗi thư mục cha của một đợt chỉ được liệt kê một lần. Công cụ chỉ đọc
+biên nhận, yêu cầu 65 đĩa và 65 nonce khác nhau cho mỗi bản gốc. Nó kiểm
+tra 62 lượt khôi phục, đối chiếu và thử lại, hai lượt cách ly khi hết
+tài nguyên qua lần khởi động mới và một lượt cách ly khi còn ít chỗ.
+Thiếu hoặc trùng lượt, đổi ảnh đĩa, sai dữ liệu hoặc thử lại chưa xong
+đều không đạt. Dùng mã băm của gói đã ký và số thứ tự ban đầu. Việc
+kiểm tra không khởi động máy khách.
+
 Phân biệt Reversed còn dữ liệu và đã dọn. Switch ghi nhận quyền sở hữu tệp tạm.
 Sau Committed là Switch bỏ quyền, trạng thái mới và kept. Khi hoàn tác, phân biệt
 việc công bố lại và lấy lại quyền trước khi khôi phục kỹ năng và ghi Restoring.

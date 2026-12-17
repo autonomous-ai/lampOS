@@ -89,6 +89,15 @@ The final target sample must explicitly report pending=false. Keep the four held
 Use a disposable root with at most 16 GiB free for block exhaustion or
 at most 65,536 free inodes and at least 128 MiB free for inode exhaustion.
 
+After all pressure runs, check the saved case directories for one baseline
+with `python3 guest_pressure_review.py BASELINE PIN SEQUENCE BATCH...`.
+Supply each batch parent once. The read-only check requires 65 distinct
+disks and nonces per baseline across launches. It checks 62 recovery,
+audit and retry sequences, both exhaustion holds across a new boot and
+the low-space hold. Missing rows, duplicate cases, changed snapshots,
+inventory drift and an unfinished retry fail the check. Use the original
+signed envelope hash and sequence. No guest starts during review.
+
 The observer inventories both names of every fixed pair and scans both
 DynamicUser prefixes. Every present pair must occur exactly once with the
 pinned identity. Both paths of each planned absence must be vacant. A deleted app must have no public
