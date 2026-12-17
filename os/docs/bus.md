@@ -736,7 +736,8 @@ on Linux only one sealed so: the sender can change nothing after the send.
   other programs and nothing outlives the call.
 - **Only the two ends.** A request goes only to the service's own socket,
   and a reply only to the caller's (above). A public call takes no
-  attachment (`InvalidInput`): its request is observed and its reply
+  attachment: `Client::call_attached` and `Server::reply_attached` refuse a
+  public one (`InvalidInput`), since its request is observed and its reply
   published. A refusal carries none.
 - **Never kept for a retry.** A reply with an attachment is not saved: a
   retry of the same `call_id` is told `attachment not kept`. The work is
@@ -761,7 +762,9 @@ on Linux only one sealed so: the sender can change nothing after the send.
 
 Measured with `cargo test -p pai-bus --release --lib -- --ignored
 a_looks_round_trip --nocapture` (2,000 asks of 245,760 bytes, each answered
-at once with 53,760; 16 Dec, #11188):
+at once with 53,760; 16 Dec, #11188). The two runs' output is in
+[verification/bus-attach-bench-20261216](verification/bus-attach-bench-20261216/README.md):
+`bench-bus-linux.txt` for the Linux column, `bench-bus-mac.txt` for the Mac's.
 
 | | Linux (x86, a shared build box) | Mac (M-series, development) |
 |---|---|---|
@@ -771,10 +774,11 @@ at once with 53,760; 16 Dec, #11188):
 | the two files alone, made, sealed, read | p50 0.160 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
 
 On Linux a look's transport costs about a quarter of a millisecond more than
-a stream, nearly all of it the two memory files. A Mac number says nothing
-about a lamp: its temporary files and its descriptor passing are far slower
-than a memory file. The NPU's own bench, with pai-npu's answer behind each
-transport, is in [npu.md](npu.md).
+a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
+files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
+was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
+Mac number says nothing about a lamp: its temporary files and its descriptor
+passing are far slower than a memory file.
 
 ### Moving from sockets
 

@@ -1,0 +1,10 @@
+$ cargo test -q --locked --release -p pai-bus --lib -- --ignored a_looks_round_trip --nocapture
+build-slot: u4gpu2 after 61 s waiting (priority 2)
+
+running 1 test
+look round trip, 2000 asks of 245760 bytes, answers of 53760: stream (faces.sock) p50 0.164 ms p95 0.238 ms max 0.816 ms; bus call with attachments p50 0.428 ms p95 0.592 ms max 4.080 ms
+  of which: the call with nothing attached p50 0.106 ms p95 0.119 ms max 0.358 ms; the two files alone, made, sealed and read, p50 0.160 ms p95 0.180 ms max 0.393 ms
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 154 filtered out; finished in 1.80s
+
+exit 0
