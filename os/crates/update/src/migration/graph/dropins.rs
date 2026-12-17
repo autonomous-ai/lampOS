@@ -17,7 +17,7 @@ pub(super) fn stock(path: &Path) -> bool {
 
 // A drop-in the image laid down, by exact path and bytes in any variant's
 // catalog. Changed bytes are a local override.
-fn image_dropin(path: &str, file: &Path) -> bool {
+pub(crate) fn image_dropin(path: &str, file: &Path) -> bool {
     static SHIPPED: std::sync::OnceLock<Option<crate::image::Shipped>> = std::sync::OnceLock::new();
     let Some(shipped) = SHIPPED
         .get_or_init(|| crate::image::shipped_from(crate::image::SHIPPED).ok())
