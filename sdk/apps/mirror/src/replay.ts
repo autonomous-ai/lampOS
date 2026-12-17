@@ -8,6 +8,7 @@ import { setReplaySink, type Source } from './replay-audio.ts';
 import { HEIGHT, WIDTH } from './clip-card.ts';
 import type { Cue, Run, Span } from './clip-pick.ts';
 import type { Snapshot } from './clip-render.ts';
+import { checklist, score, type Rule, type Status } from './moment-text.ts';
 import type { Link } from './link.ts';
 
 // Level 3.1 carries 720p at 30 fps, level 4.0 at 60.
@@ -21,7 +22,8 @@ export const RECORD_US = 60_000_000;
 // Keep capturing briefly after a moment ends, so its clip holds the reaction.
 const TAIL_US = 1_500_000;
 type Stage = { scene?: string; moment?: string | null; run?: number; playing?: boolean; elapsed_s?: number; speed?: number;
-  goals?: { status?: string }[] };
+  duration_s?: number; goals?: { say: string; status: Status }[] };
+type Moment = { name: string; title?: string; lasts?: number; goals?: Rule[] };
 
 export type Devices = Record<'camera' | Source,boolean>;
 /** Where finished captures go: the panel for a Record, the offer for a moment's run. */
@@ -52,7 +54,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   // Why the encoder runs: a Record from `recording`, and/or a moment's run.
   let recording: number | undefined, ticking = 0, autoStop = 0;
   let current: Run | undefined, tail = 0;
-  const titles = new Map<string,string>();
+  const moments = new Map<string, Moment>();
 
   function label() {
     const available = ready && link.state.phase === 'open';
@@ -246,12 +248,23 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
 
   // Moment runs come from the simulator's stage, whichever page or CLI starts them.
   link.subscribe('sim/scene', msg => {
-    const moments = (msg as {moments?:{name?:string;title?:string}[]})?.moments;
-    if (Array.isArray(moments)) for (const m of moments) if (m?.name && m.title) titles.set(m.name,m.title);
+    const scene = msg as {name?: string; moments?: Moment[]};
+    if (!Array.isArray(scene?.moments)) return;
+    moments.clear();
+    for (const m of scene.moments) if (m?.name) moments.set(`${scene.name}/${m.name}`, m);
   });
   link.subscribe('sim/stage', msg => follow(msg as Stage));
   function goals(run: Run, stage: Stage) {
     if (!Array.isArray(stage.goals)) return;
+    const moment = moments.get(`${stage.scene}/${stage.moment}`);
+    if (Array.isArray(moment?.goals)) {
+      // The card, toast, video and share text all score the same visible goals.
+      const result = score(checklist(moment.goals, stage.goals, moment.lasts ?? stage.duration_s ?? 0));
+      run.total = result.total;
+      run.met = result.met;
+      return;
+    }
+    // Older simulators may supply only the stage results.
     run.total = stage.goals.length;
     run.met = stage.goals.filter(g => g?.status === 'met').length;
   }
@@ -273,7 +286,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     if (id && stage.playing && current?.id !== id) {
       const elapsed = Math.max(0,Number(stage.elapsed_s) || 0) / Math.max(.25,Number(stage.speed) || 1);
       const moment = stage.moment!;
-      current = {id, title: titles.get(moment) ?? moment.replace(/[-_]/g,' ').replace(/^./,c => c.toUpperCase()),
+      current = {id, title: moments.get(`${stage.scene}/${moment}`)?.title ?? moment.replace(/[-_]/g,' ').replace(/^./,c => c.toUpperCase()),
         start: t - Math.round(elapsed*1e6), met: 0, total: 0};
       goals(current, stage);
       begin();
