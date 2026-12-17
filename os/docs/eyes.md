@@ -3348,12 +3348,13 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   no index up, no raised hand. The 0.95 was chosen on that same half, and so
   few hours bound little: with none seen, the true rate is under 1.3 an hour
   (95%); the lamp's own runs and longer desk recordings are the real check. The CPU around the asks
-  (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules
-  and the net) took 1.4 to 1.6 ms a searching look on the office Mac, about
-  0.6% of a core at four looks a second; nothing with nobody near. The net
-  alone (`examples/pose_net_cost.rs`) takes 0.4 to 0.5 µs a hand on the Mac;
-  6,208 multiply-adds would take a few µs on one of the A733's little cores,
-  under 0.01% of a core at two hands a look and four looks a second. While the hands are on,
+  (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules)
+  took 1.0 ms a searching look at the median (1.4 ms at p99) on the office
+  Mac before the net (`lampos-rows-10791`), about 0.4% of a core at four
+  looks a second; nothing with nobody near. The net adds 6,208
+  multiply-adds a hand, which would take a few µs on one of the A733's
+  little cores: under 0.01% of a core at two hands a look and four looks a
+  second (from the count; `examples/pose_net_cost.rs` times it). While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
   as the gaze already does: the product's eyes have the gaze on
   (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
