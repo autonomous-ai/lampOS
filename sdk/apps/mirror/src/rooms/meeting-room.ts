@@ -3,6 +3,7 @@
 // light. Window light enters from the far left. Metres, table top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
+import { runWatcher } from './runs.ts';
 import { box, footprint, pack, part, place, release, surface } from './kit.ts';
 import { FONT, canvasTexture, mug, skyline, tiled } from './office-kit.ts';
 
@@ -187,7 +188,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   place(props, root, 'modern_wooden_cabinet', 0.25, FLOOR, back + 0.3, 0.8, 0);
   const slide = agenda();
   let shownMinutes = -1;
-  let lastRun: unknown;
+  const newRun = runWatcher();
   const display = new T.MeshPhysicalMaterial({
     color: '#05070a', roughness: 0.15, clearcoat: 1, emissive: 0xffffff, emissiveMap: slide, emissiveIntensity: ctx.hdr ? 1.4 : 0.85,
   });
@@ -284,11 +285,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     topics: ['air/state', 'work/calendar', 'sim/stage'],
     onTopic(topic, message) {
       if (topic === 'sim/stage') {
-        const run = (message as { run?: unknown })?.run;
-        // The first stage only says which run is on: the room may open in the middle of one.
-        if (lastRun === undefined) { lastRun = run; return; }
-        if (run !== lastRun) {
-          lastRun = run;
+        if (newRun(message)) {
           if (meetingLeft !== undefined || shownMinutes !== -1) {
             meetingLeft = undefined;
             shownMinutes = -1;

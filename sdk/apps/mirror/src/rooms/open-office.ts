@@ -3,6 +3,7 @@
 // the windows is the key light; LED panels and a desk pendant fill. Metres, desk top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
+import { runWatcher } from './runs.ts';
 import { box, footprint, pack, part, place, release, surface } from './kit.ts';
 import { FONT, MONO, canvasTexture, ceilingPanel, keyboard, monitor, mug, skyline, tiled } from './office-kit.ts';
 
@@ -279,7 +280,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   root.add(bounce);
 
   let blinkAt = 0;
-  let lastRun: unknown;
+  const newRun = runWatcher();
   return {
     root,
     sky: '#cfdbe6',
@@ -296,10 +297,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       if (topic === 'work/review' && m?.state === 'requested') {
         terminal.notify([`${m.by ?? 'Someone'} requested a review`, `#${m.number ?? ''} ${m.title ?? ''}`.trim()]);
       }
-      // The first stage only says which run is on: the room may open in the middle of one.
-      if (topic === 'sim/stage' && lastRun === undefined) lastRun = m?.run;
-      else if (topic === 'sim/stage' && m?.run !== lastRun) {
-        lastRun = m?.run;
+      if (topic === 'sim/stage' && newRun(m)) {
         terminal.finish(false);
         terminal.notify(null);
       }

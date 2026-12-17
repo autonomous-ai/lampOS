@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoomBuild, RoomContext } from './index.ts';
+import { runWatcher } from './runs.ts';
 import { box, footprint, pack, part, pendant, place, release, surface } from './kit.ts';
 import { FONT, canvasTexture, mug, tiled } from './office-kit.ts';
 
@@ -201,7 +202,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     plate.visible = false;
     root.add(plate);
   }
-  let lastRun: unknown;
+  const newRun = runWatcher();
 
   // A recipe tablet on a stand: it shows the recipe the moment gives (kitchen/recipe), dark otherwise.
   const recipeScreen = canvasTexture(600, 800, () => {});
@@ -326,10 +327,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     onTopic(topic, message) {
       if (topic === 'sim/stage') {
         const stage = message as { run?: unknown; moment?: string | null };
-        // The first stage only says which run is on: the room may open in the middle of one.
-        if (lastRun === undefined) { lastRun = stage?.run; return; }
-        if (stage?.run !== lastRun) {
-          lastRun = stage?.run;
+        if (newRun(stage)) {
           dinnerPlate.visible = dessert.visible = false;
           // Another moment has no recipe: the tablet sleeps.
           if (stage?.moment && stage.moment !== 'recipe-steps') drawRecipe();
