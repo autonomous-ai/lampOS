@@ -2,7 +2,7 @@
 // it loops the clip over the room with trim handles and a title card, then
 // Share…, Save or Discard. Nothing leaves this computer unless the person shares it.
 import { compose, score, SIZES, type Card, type Format } from './clip-card.ts';
-import { cueAt, runSpan, trim, type Run, type Span } from './clip-pick.ts';
+import { cueAt, runSpan, silentIn, trim, type Run, type Span } from './clip-pick.ts';
 import { copyRange, encoders, renderRange, type Snapshot } from './clip-render.ts';
 import './clip.css';
 
@@ -80,7 +80,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   const discardButton = $<HTMLButtonElement>('.clip-discard');
   let kept = false;
   // What the note says when nothing else needs saying.
-  const resting = () => snap?.silent ? SILENT : '';
+  // Judged on the selection: trimming away the only sound makes a silent clip too.
+  const resting = () => snap?.audible && silentIn(snap.audible, selected) ? SILENT : '';
   const shareButton = $<HTMLButtonElement>('.clip-share');
 
   let snap: Snapshot | undefined;
@@ -308,7 +309,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     run = chosen;
     pickLabel.textContent = run ? run.title + (score(card()) ? ' · ' + score(card()) : '') : '';
     // Say so before someone shares a clip that turns out to be silent.
-    note.textContent = next.silent ? SILENT : '';
+    note.textContent = resting();
     kept = false;
     discardButton.textContent = 'Discard';
     if (previewURL) URL.revokeObjectURL(previewURL);

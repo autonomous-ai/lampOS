@@ -66,7 +66,8 @@ encoder. Share… uses the Web Share API with the file, or saves it and opens a
 ready X post. The 9:16 switch saves a vertical 720×1280 clip instead: the
 whole 16:9 picture in the middle over a blurred fill, the title above and the
 captions below. Discard forgets the clip.
-When no sound reached a recording, the panel says so before it is shared. Leaving the page, hiding the tab or
+When no sound falls inside the selected part, the panel says so before it is shared,
+so trimming away the only sound warns too. Leaving the page, hiding the tab or
 losing the connection ends a Record and opens what was captured.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
