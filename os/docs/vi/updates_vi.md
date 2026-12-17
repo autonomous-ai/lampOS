@@ -204,12 +204,15 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
-Trình cập nhật kiểm tra 61 tệp dịch vụ gốc theo mã băm trong
-`migration/original-units.txt`. Eyes, Schedule và Peek có hai phiên bản
-được chấp nhận. Nếu thiếu hoặc sửa tệp, cấu hình này dừng lại. Bản kê
-phải khớp với trình cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm.
-Các tệp target và slice lấy từ cùng chương trình đó. Dịch vụ cập nhật
-gốc và hai slice của nó vẫn giữ nguyên.
+Trình cập nhật đối chiếu 61 tên unit tĩnh trong `migration/original-units.txt`.
+Các ảnh xuất xưởng có thể chứa các phiên bản khác nhau của cùng một unit.
+Tác vụ chỉ đọc tệp thường thuộc root, từ 1 đến 65.536 byte, không cho phép
+nhóm hay người khác ghi. Tác vụ lưu tên và mã băm SHA-256 vào biên nhận,
+kiểm tra lại sau khi chờ yên lặng và trước khi chuẩn bị tệp, rồi giữ tệp
+gốc để hoàn tác. Các unit mới chỉ lấy từ gói cài đặt. Gateway được sinh
+tự động vẫn có bước kiểm tra nội dung riêng. Bản kê phải khớp với trình
+cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm. Target và slice lấy từ
+cùng chương trình đó. Trình cập nhật gốc và cây slice của nó vẫn giữ nguyên.
 
 Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
 bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
@@ -570,6 +573,25 @@ Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra h�
 `/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` nếu nội dung
 khớp từng byte với bản 21233 và 21434. Tệp bị sửa hoặc liên kết tượng trưng
 đều bị từ chối. Khi chuyển đổi, tác vụ giữ nguyên tệp này trên máy.
+
+Nếu một tệp thường thay đổi trước khi dừng dịch vụ, tác vụ hủy chuyển đổi,
+khôi phục quy tắc khởi động đã cất và giữ nguyên thay đổi. Biên nhận ghi
+riêng giai đoạn có thể dừng dịch vụ và di chuyển kho nhưng chưa được phép
+đưa unit mới vào sử dụng. Khi hủy, tác vụ trả kho về chỗ cũ, kiểm tra lại
+chủ sở hữu, quyền, tên và liên kết kích hoạt rồi khởi động lại dịch vụ cũ.
+Nếu liên kết kích hoạt thay đổi, liên kết phải phù hợp với quy tắc trong
+gói cài đặt. Khi hủy, tác vụ giữ liên kết và khởi động lại dịch vụ theo
+danh sách đã ghi trước đó.
+Kể từ lúc được phép đưa unit mới vào sử dụng, khi hoàn tác phải kiểm tra
+đúng mã băm ban đầu.
+
+Một số ảnh xuất xưởng thiếu `lampos.slice`, `lamp-region.path` hoặc cả hai.
+Khi chuyển đổi, tác vụ cài đủ các unit mới, kể cả `pai.slice`. Nếu trước đó
+chưa có unit theo dõi vùng, tác vụ bật và khởi chạy `pai-region.path` rồi
+kiểm tra unit đang hoạt động. Nếu unit cũ đã có nhưng bị tắt, unit mới vẫn
+tắt. Liên kết kích hoạt bị đứt hoặc unit bị che bằng mask vẫn chặn chuyển đổi.
+Khi quay lại, tác vụ gỡ các mục đã thêm rồi đối chiếu tệp và liên kết với
+danh sách ban đầu của chính đèn đó.
 
 Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các unit đã
 hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
