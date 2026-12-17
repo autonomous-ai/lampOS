@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cueAt, MIN_US, runSpan, trim, type Run } from '../../src/clip-pick.ts';
 import { cardAlpha, score } from '../../src/clip-card.ts';
+import { silentIn } from '../../src/clip-pick.ts';
 
 const span = { start: 0, end: 60_000_000 };
 
@@ -24,6 +25,17 @@ test('trim handles stay inside the replay and keep a second selected', () => {
   assert.equal(picked.end, span.end);
 });
 
+test('a selection is silent when no sound fell inside it, even if the recording had some', () => {
+  const audible = [1_000_000, 1_250_000, 1_500_000];
+  assert.equal(silentIn([], { start: 0, end: 10_000_000 }), true);
+  assert.equal(silentIn(audible, { start: 0, end: 10_000_000 }), false);
+  // Trimmed past the only sound: silent.
+  assert.equal(silentIn(audible, { start: 2_000_000, end: 10_000_000 }), true);
+  // A quarter second of sound that starts just before the selection still counts.
+  assert.equal(silentIn(audible, { start: 1_600_000, end: 3_000_000 }), false);
+  assert.equal(silentIn(audible, { start: 0, end: 1_000_000 }), true);
+});
+
 test('a caption shows its latest words for a few seconds, then clears', () => {
   const cues = [
     { t: 1_000_000, text: 'Twenty', who: 'robot' as const },
@@ -38,7 +50,8 @@ test('a caption shows its latest words for a few seconds, then clears', () => {
 });
 
 test('the title card opens the clip, leaves, and returns for the result on longer clips', () => {
-  assert.equal(cardAlpha(0, 20), 0);
+  // The first picture is the thumbnail: the card is already there.
+  assert.equal(cardAlpha(0, 20), 1);
   assert.equal(cardAlpha(1, 20), 1);
   assert.equal(cardAlpha(6, 20), 0);
   assert.equal(cardAlpha(19.5, 20), 1);

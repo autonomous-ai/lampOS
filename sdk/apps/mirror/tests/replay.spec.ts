@@ -72,6 +72,8 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   const panel = page.locator('#clip-panel');
   await expect(panel, await record.getAttribute('title') ?? '').toBeVisible();
   await expect(panel.locator('.clip-length')).toHaveText(/0:0[45]/);
+  // The fake bridge's microphone tone reached the clip, so nothing warns about sound.
+  if (await aacSupported(page)) await expect(panel.locator('.clip-note')).toHaveText('');
   await expect.poll(() => panel.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2), {timeout:10000}).toBe(true);
 
   const saved = page.waitForEvent('download');
@@ -86,6 +88,24 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(seconds).toBeGreaterThan(3.6);
   expect(seconds).toBeLessThan(5);
   await expect(panel.locator('.clip-note')).toHaveText('Saved lamp-clip.mp4 to your Downloads.');
+  // The first picture, which X and Messages show as the thumbnail, already carries
+  // the title card: its amber accent bar sits at the card's left edge.
+  const accent = await page.evaluate(async source => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = source;
+    await new Promise(resolve => { video.onloadeddata = resolve; });
+    video.currentTime = 0;
+    await new Promise(resolve => { video.onseeked = resolve; });
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(video, 0, 0);
+    return [...ctx.getImageData(60, 80, 1, 1).data];
+  }, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(accent[0]).toBeGreaterThan(200);
+  expect(accent[2]).toBeLessThan(140);
 
   // Trim the start by a second with the keyboard; the next save is a second shorter.
   await panel.getByRole('slider', {name:'Clip start'}).focus();
@@ -98,6 +118,11 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(Math.abs(seconds - 1 - shorter)).toBeLessThan(.2);
 
   await expect(panel.getByRole('button', {name:'Done'})).toBeVisible();
+  // A later background render (here for a new shape) does not show progress nobody asked for.
+  await panel.getByRole('button', {name:'9:16'}).click();
+  await page.waitForTimeout(1500);
+  await expect(panel.locator('.clip-note')).not.toHaveText(/Preparing/);
+  await panel.getByRole('button', {name:'16:9'}).click();
   // 9:16 saves a vertical 720×1280 clip of the same selection.
   await panel.getByRole('button', {name:'9:16'}).click();
   await expect(panel.getByRole('button', {name:'9:16'})).toHaveAttribute('aria-pressed','true');
@@ -119,6 +144,26 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   await expect(panel).toBeHidden();
   await expect(record).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('a clip that heard nothing says so before it is shared', async ({page}) => {
+  // Without an AAC encoder no sound can reach the clip, as with a simulator without its relay.
+  await page.addInitScript(() => Object.defineProperty(window, 'AudioEncoder', {value: undefined}));
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record');
+  await record.click();
+  await page.waitForTimeout(2000);
+  await record.click();
+  const panel = page.locator('#clip-panel');
+  await expect(panel.locator('.clip-note')).toHaveText(/^No sound in this clip/);
+  // It stays after a trim, and Save still works.
+  await panel.getByRole('slider', {name:'Clip end'}).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(panel.locator('.clip-note')).toHaveText(/^No sound in this clip/);
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  expect((await saved).suggestedFilename()).toBe('lamp-clip.mp4');
 });
 
 test('Share… hands the file to the share sheet, or saves it and opens a tagged X post', async ({page}) => {
@@ -231,6 +276,56 @@ for (const missed of [false, true]) {
       missed ? 'Focus timer · 2/3' : 'Focus timer · ✓ 3/3');
   });
 }
+
+test("an earlier run's offer steps aside for a new run or room, and its clip stays reachable", async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const toast = page.locator('#clip-toast');
+  // Play `run`, ending after `seconds`, on the simulator's stage.
+  const play = (run: number, seconds: number, end = true) => page.evaluate(async ({run, seconds, end}) => {
+    const link = window.mirror!.link;
+    link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    const stage = (elapsed: number, playing: boolean) => link.publish('sim/stage', {
+      scene:'home-office-morning', moment:'focus-timer', run, step:1, playing, paused:false, speed:1,
+      elapsed_s:elapsed, duration_s:seconds, caption:'', people:[], goals:[{say:'Goal', status: playing ? 'pending' : 'met'}]});
+    for (let i = 0; i <= seconds; i++) { stage(i, true); await new Promise(r => setTimeout(r, 1000)); }
+    if (end) stage(seconds, false);
+  }, {run, seconds, end});
+  await play(21, 2);
+  await expect(toast).toBeVisible({timeout:10000});
+  // The next run starts: the old toast must not cover it, but run 21 can still be clipped.
+  await play(22, 1, false);
+  await expect(toast).toBeHidden();
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{since:0, until:performance.now()}})))).toBe(true);
+  await expect(page.locator('#clip-panel')).toBeVisible();
+  await page.locator('#clip-panel').getByRole('button', {name:'Discard'}).click();
+  // A run that ends, then another that starts before its offer arrives: no toast at all.
+  await page.evaluate(() => {
+    const link = window.mirror!.link;
+    const stage = (run: number, playing: boolean) => link.publish('sim/stage', {scene:'home-office-morning', moment:'focus-timer', run,
+      step:1, playing, paused:false, speed:1, elapsed_s:1, duration_s:2, caption:'', people:[], goals:[{say:'Goal', status:'met'}]});
+    stage(22, false);
+    setTimeout(() => stage(23, true), 300);
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  await page.waitForTimeout(500);
+  await expect(toast).toBeHidden();
+  // A room change hides an offer too.
+  await play(24, 1);
+  await expect(toast).toBeVisible({timeout:10000});
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id:'living-room'}})));
+  await expect(toast).toBeHidden();
+  // A room change while the run's capture is still finishing: its offer arrives quietly.
+  await page.evaluate(() => { delete document.body.dataset.runClip; });
+  await play(25, 1);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id:'open-office'}})));
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  await page.waitForTimeout(500);
+  await expect(toast).toBeHidden();
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{since:0, until:performance.now()}})))).toBe(true);
+});
 
 test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({page}) => {
   await page.route('**/codec-check', route => route.fulfill({contentType:'text/html',body:'<!doctype html>'}));

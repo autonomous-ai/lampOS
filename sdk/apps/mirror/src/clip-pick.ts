@@ -15,6 +15,12 @@ export function runSpan(span: Span, run: Run): Span {
   return { start: Math.max(span.start, run.start - LEAD_US), end: Math.min(span.end, (run.end ?? span.end) + TAIL_US) };
 }
 
+/** Whether `span` of a recording heard nothing, given when sound reached it (at most one
+    time per `step`, each covering the step after it). */
+export function silentIn(audible: number[], span: Span, step = 250_000) {
+  return !audible.some(t => t + step > span.start && t < span.end);
+}
+
 /** Move one handle, keeping at least MIN_US selected inside `span`. */
 export function trim(span: Span, selected: Span, edge: 'start' | 'end', to: number): Span {
   const shortest = Math.min(MIN_US, span.end - span.start);
