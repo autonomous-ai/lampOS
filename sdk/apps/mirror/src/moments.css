@@ -4,6 +4,8 @@
   color: #f4efe6; font-size: 13px; pointer-events: none;
 }
 .clean #moments, #moments :is([hidden], p:empty, ul:empty) { display: none; }
+/* The first-visit tour takes the same bottom centre: the player waits until it closes. */
+body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments :where(.card, .bar, .pill, .caption) {
   background: rgba(18, 16, 14, .78); border: 1px solid rgba(255, 255, 255, .14);
   backdrop-filter: blur(20px) saturate(1.3); box-shadow: 0 8px 28px rgba(20, 12, 4, .28);

@@ -22,6 +22,8 @@ async function fake(page: Page) {
   await page.goto('/');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(page.locator('#moments')).toBeHidden();
+  const tour = page.locator('#learn-tour');
+  if (await tour.isVisible()) await tour.getByText('Skip').click();
   await page.evaluate(({ scene, goals }) => {
     const link = window.mirror!.link;
     const messages = new Map<string, (data: unknown) => void>();
