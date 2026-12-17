@@ -96,6 +96,17 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #11298 deliberately rewrote the wellbeing skills' when line (posture and
+    // sit-back are the installed ones). Allow only this exact change.
+    if name == "lamp-product-skills" {
+        expected = String::from_utf8(expected)
+            .unwrap()
+            .replace(
+                r#"when = \"When asked to snooze, turn off or on again an installed wellbeing nudge, or told they already did what it suggested. Use cancel_reminder for reminders the person set.\""#,
+                r#"when = \"When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders.\""#,
+            )
+            .into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()
