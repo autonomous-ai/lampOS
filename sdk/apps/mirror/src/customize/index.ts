@@ -22,7 +22,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     <div class="finish-label">Colour <span class="picked" id="picked-colour"></span><button type="button">Original</button></div>
     <div class="colours" role="group" aria-label="Robot colour"></div>
     <div class="finish-label">Finish <span class="picked" id="picked-finish"></span></div>
-    <div class="coats" role="group" aria-label="Robot finish"></div>
+    <div class="colours coats" role="group" aria-label="Robot finish"></div>
     <button type="button" class="finish-label more" aria-expanded="false" aria-controls="patterns">Pattern <span class="picked" id="picked-pattern"></span></button>
     <div id="patterns" hidden>
       <div class="finishes" role="group" aria-label="Robot pattern"></div>
@@ -163,7 +163,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     }, false);
   }
   for (const f of finishes) {
-    add(panel.querySelector('.coats')!, 'finish:' + f.id, f.name, chip(document.createElement('canvas'), f.id), () => { choice.finish = f.id; });
+    add(panel.querySelector('.coats')!, 'finish:' + f.id, f.name, chip(document.createElement('canvas'), f.id), () => { choice.finish = f.id; }, false);
   }
   for (const r of rings) {
     const swatch = drawRing(r.stops, 64);
