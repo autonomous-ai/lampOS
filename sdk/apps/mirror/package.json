@@ -14,8 +14,7 @@
     "fake": ".venv/bin/python dev/fake_bridge.py",
     "test:e2e": "playwright test",
     "lint": "tsc --noEmit && node --check scripts/person.mjs",
-    "person": "node scripts/person.mjs",
-    "test:person": "node --test tests/person.test.ts"
+    "person": "node scripts/person.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

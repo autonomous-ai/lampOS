@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Bone, Group, Vector3 } from 'three';
-import { place, type Action } from '../src/person.ts';
+import { place, type Action } from '../../src/person.ts';
 
 // Test the actual exported skeleton without a graphics context or texture decoder.
 test('morning person reaches the keyboard, sits, stands and gestures', () => {

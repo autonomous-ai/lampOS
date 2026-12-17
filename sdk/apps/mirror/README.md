@@ -47,3 +47,34 @@ internet access and does not run these scripts at startup.
 
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.
+
+## A person for moments
+
+Open `/?person=type` for the seated morning preview. Drag left or right to see
+the keyboard. The default room loads no character, motion code or texture
+decoder. The preview runs entirely in the scene and uses no camera or audio.
+
+Call `const person = await office.placePerson()` once the stage exists. This
+waits for the furniture, adjusts the chair and desk props and returns the
+same rig on subsequent calls. The office advances it on its own render loop.
+Use `person.play(action)` with `sit`, `type`, `lean`, `stand`, `walk`, `wave`,
+`talk` or `look`. Walk enters from the right and stops beside the chair.
+Wave, talk and look preserve the current seated or standing posture and face
+the robot. Call `person.lookAt(worldPosition)` after play to follow a Three.js
+Vector3 in metres until the next action, or pass null to release the gaze.
+
+The [MakeHuman asset list and credits](https://github.com/ffunch/vrm-avatar-maker/blob/1435345c66da752e0e7a3b6cbae2c09bb1766c98/ASSETS.md)
+cover the CC0 skin, eyes, hair, shoes and casual clothes. The GLB retains
+the recipe, rig and expression shapes. All motion is authored in person.ts.
+Three.js supplies the [Apache-2.0 Basis Universal decoder](https://github.com/BinomialLLC/basis_universal).
+
+The checked-in GLB requires no download at build time. To regenerate it with
+Git and Chrome installed, run these commands from this directory.
+
+```sh
+npm ci
+npm install --prefix .model @gpu-tex-enc/basis@1.16.4
+npm run person
+npm test
+npm run build
+```
