@@ -69,6 +69,7 @@ export class Link {
   /** The bridge's services, by id, on this connection. */
   readonly services = new Map<number, Service>();
   onState: (state: LinkState) => void = () => {};
+  onCall: (name: string) => void = () => {};
   onChannels: () => void = () => {};
   onServices: () => void = () => {};
   onStatus: (level: number, message: string) => void = () => {};
@@ -223,6 +224,7 @@ export class Link {
         }, waitMs);
         this.pending.set(id, { resolve, reject, timer });
         socket.send(frame);
+        this.onCall(name);
       });
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));

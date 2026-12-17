@@ -10,6 +10,8 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { mountLearn } from './learn/index.ts';
+import { describe, program } from './learn/catalog.ts';
 import { customize } from './customize/index.ts';
 import { mountPanels, openPanel } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
@@ -125,7 +127,7 @@ link.onState = (state) => {
 };
 /** The lamp's clock, from every message's sending time but the camera's own frames, which carry the capture time. */
 const lampClock = new LampClock();
-link.onMessage = (topic, sentNs) => { if (topic !== 'camera/jpeg') lampClock.note(sentNs); };
+link.onMessage = (topic, sentNs) => { if (topic !== 'camera/jpeg') lampClock.note(sentNs); learn.pulse(topic); };
 link.onStatus = (level, message) => {
   server.textContent = `${link.info?.name ?? ''}${message ? ` · ${message}` : ''}`;
   server.dataset.level = String(level);
@@ -448,7 +450,7 @@ function rowFor(channel: Channel): Row {
   names.append(make('span', 'name', channel.topic), type);
   const rate = make('span', 'rate', '–');
   const preview = make('span', 'preview');
-  head.append(names, rate, preview);
+  head.append(names, rate, make('span', 'topic-meaning', describe(channel.topic, channel.schemaName)), preview);
   const body = make('pre', 'json');
   body.hidden = true;
   element.append(head, body);
@@ -539,6 +541,8 @@ function setPanels(open: boolean) {
   $('#menu').focus({ preventScroll: true });
 }
 mountPanels(syncPanels);
+const learn = mountLearn(link, profile.id);
+link.onCall = name => learn.pulse(name, true);
 $('#fold-sim').addEventListener('toggle', syncPanels);
 inspect.onclick = () => setPanels(panels.hidden);
 window.addEventListener('resize', fitPanels);
@@ -613,10 +617,15 @@ function draw(row: Row) {
 function applyFilter() {
   const words = filter.value.trim().toLowerCase();
   let shown = 0;
-  for (const row of rows.values()) {
+  const seen = new Set<string>();
+  for (const element of topicsBox.querySelectorAll<HTMLElement>('.topic')) {
+    const row = rows.get(element.dataset.topic!)!;
     const hidden = words !== '' && !row.topic.toLowerCase().includes(words) && !row.channel.schemaName.toLowerCase().includes(words);
     row.element.hidden = hidden;
-    if (!hidden) shown += 1;
+    const key = program(row.topic);
+    if (!hidden && !seen.has(key)) element.dataset.program = key;
+    else delete element.dataset.program;
+    if (!hidden) { shown += 1; seen.add(key); }
   }
   const live = [...rows.values()].filter((row) => !row.gone).length;
   topicsNote.textContent = words ? `${shown} of ${rows.size}` : `${live}${live !== rows.size ? ` (and ${rows.size - live} gone)` : ''}`;
@@ -646,7 +655,7 @@ function syncTopics() {
   syncSoundTopics();
   counts.textContent = `${now.size} topics · ${link.services.size} services`;
 }
-link.onChannels = syncTopics;
+link.onChannels = () => { syncTopics(); learn.refresh(); };
 filter.addEventListener('input', applyFilter);
 // (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
 window.setInterval(() => {
@@ -731,7 +740,7 @@ function syncServices() {
   callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
-link.onServices = syncServices;
+link.onServices = () => { syncServices(); learn.refresh(); };
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
