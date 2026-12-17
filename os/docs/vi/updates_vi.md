@@ -65,6 +65,12 @@ systemd vẫn chạy cùng các lệnh. Một số chú thích, tham chiếu tro
 và mã định danh lược đồ vẫn dùng đường dẫn cũ của bản 21233, commit
 `0fc31b4f00`.
 
+Báo cáo trên PR so sánh kết quả gộp với hai bản có chữ ký, bản ổn định
+và bản mới nhất của `main` đã phát hành trên `lampos-lamp-voice`. Cột PR
+so sánh với commit cha thứ nhất của bản gộp. Các thay đổi do PR tạo ra
+đứng trước những khác biệt đã có trên nhánh đích. Dấu sao chỉ tệp nguồn
+nằm ngoài danh sách có chữ ký của bản tương ứng.
+
 Từ `os/`, chạy `cargo test --locked -p pai-update --test stable_writes` và
 `cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
 Các mẫu trong `crates/update/tests/fixtures/21233` lấy từ bảng cài đặt,

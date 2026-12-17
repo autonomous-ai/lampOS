@@ -44,6 +44,12 @@ the same commands. Some installed comments, skill references and schema IDs
 still use historical paths for this reason. Resolve those references against
 the source tree of build 21233, commit `0fc31b4f00`.
 
+The PR report compares the proposed merge with two signed builds, stable
+and the latest published `main` build on `lampos-lamp-voice`. The PR column
+compares it with the merge commit’s first parent. Changes introduced by
+this PR appear first, followed by differences already on the base branch.
+An asterisk marks a source outside that build’s signed inventory.
+
 From `os/`, run `cargo test --locked -p pai-update --test stable_writes` and
 `cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
 The fixtures in `crates/update/tests/fixtures/21233` come from the stable

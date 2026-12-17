@@ -22,7 +22,13 @@ class Request(unittest.TestCase):
         self.assertIn("startsWith(github.event.comment.body, 'READ ASK ')", start)
         for job in (condition, start):
             self.assertIn('["OWNER","MEMBER","COLLABORATOR"]', job)
+            self.assertIn("github.event.issue.state == 'open'", job)
+        self.assertIn("github.event.issue.pull_request &&", condition)
+        self.assertNotIn("contains(github.event.", condition)
+        self.assertIn("github.event_name != 'issue_comment' ||", condition)
         for field in ("comment.body", "changes.body.from"):
+            for prefix in ("*", "Pipeline:", " "):
+                self.assertIn(f"startsWith(github.event.{field}, '{prefix}')", condition)
             for token in ("READ-OK", "HOLD", "PM-LIFT", "PM-HOLD-STANDS"):
                 self.assertIn(f"startsWith(github.event.{field}, '{token}')", condition)
 

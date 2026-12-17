@@ -51,40 +51,83 @@ jobs:
     name: review gate (sets the "lampOS review gate" status)
     # READ ASK belongs to start alone. For edits and deletions, always
     # check the previous body too: editing away a verdict must revoke it.
-    # Keep ambiguous Markdown, Pipeline and whitespace prefixes for the
-    # Python parser, which reads the first nonblank line and verifies authors.
+    # Keep ambiguous Pipeline, emphasis and whitespace starts on both bodies.
+    # Actions has no trim or regex. Include every Python isspace character
+    # (checked by lampos-review-gate-test.py). Python decides the verdict.
     if: >-
       github.event_name != 'issue_comment' ||
-      (github.event.issue.pull_request &&
+      (github.event.issue.pull_request && github.event.issue.state == 'open' &&
        (github.event.action != 'created' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
        (startsWith(github.event.comment.body, 'READ-OK') ||
-       startsWith(github.event.comment.body, 'HOLD') ||
-       startsWith(github.event.comment.body, 'PM-LIFT') ||
-       startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
-       ((startsWith(github.event.comment.body, 'Pipeline:') ||
-         startsWith(github.event.comment.body, '*') ||
-         startsWith(github.event.comment.body, ' ') ||
-         startsWith(toJSON(github.event.comment.body), '"\n') ||
-         startsWith(toJSON(github.event.comment.body), '"\r') ||
-         startsWith(toJSON(github.event.comment.body), '"\t') ||
-         startsWith(toJSON(github.event.comment.body), '"\u')) &&
-        (contains(github.event.comment.body, 'READ-OK') ||
-         contains(github.event.comment.body, 'HOLD') ||
-         contains(github.event.comment.body, 'PM-LIFT'))) ||
-       startsWith(github.event.changes.body.from, 'READ-OK') ||
-       startsWith(github.event.changes.body.from, 'HOLD') ||
-       startsWith(github.event.changes.body.from, 'PM-LIFT') ||
-       startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
-       ((startsWith(github.event.changes.body.from, 'Pipeline:') ||
-         startsWith(github.event.changes.body.from, '*') ||
-         startsWith(github.event.changes.body.from, ' ') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\n') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\r') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\t') ||
-         startsWith(toJSON(github.event.changes.body.from), '"\u')) &&
-        (contains(github.event.changes.body.from, 'READ-OK') ||
-         contains(github.event.changes.body.from, 'HOLD') ||
-         contains(github.event.changes.body.from, 'PM-LIFT')))))
+        startsWith(github.event.comment.body, 'HOLD') ||
+        startsWith(github.event.comment.body, 'PM-LIFT') ||
+        startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, 'Pipeline:') ||
+        startsWith(github.event.comment.body, '*') ||
+        startsWith(github.event.comment.body, ' ') ||
+        startsWith(github.event.comment.body, fromJSON('"\u0009"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000a"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000b"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000c"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u000d"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001c"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001d"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001e"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u001f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u0085"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u00a0"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u1680"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2000"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2001"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2002"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2003"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2004"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2005"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2006"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2007"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2008"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2009"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u200a"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2028"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u2029"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u202f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u205f"')) ||
+        startsWith(github.event.comment.body, fromJSON('"\u3000"')) ||
+        startsWith(github.event.changes.body.from, 'READ-OK') ||
+        startsWith(github.event.changes.body.from, 'HOLD') ||
+        startsWith(github.event.changes.body.from, 'PM-LIFT') ||
+        startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, 'Pipeline:') ||
+        startsWith(github.event.changes.body.from, '*') ||
+        startsWith(github.event.changes.body.from, ' ') ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u0009"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000a"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000b"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000c"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u000d"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001c"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001d"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001e"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u001f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u0085"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u00a0"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u1680"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2000"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2001"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2002"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2003"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2004"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2005"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2006"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2007"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2008"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2009"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u200a"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2028"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u2029"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u202f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u205f"')) ||
+        startsWith(github.event.changes.body.from, fromJSON('"\u3000"'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -131,6 +174,7 @@ jobs:
       issues: read
     if: >-
       github.event_name == 'issue_comment' && github.event.action != 'deleted' &&
+      github.event.issue.state == 'open' &&
       (github.event.issue.pull_request || github.event.issue.number == 10592) &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       startsWith(github.event.comment.body, 'READ ASK ')
