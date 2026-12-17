@@ -22,7 +22,8 @@ To prefer compatible binary wheels, use `python -m pip install --prefer-binary .
 ### Test without a configured MCP host
 
 In one terminal, activate the environment and run `pai sim`. In a second terminal,
-activate the same environment and copy the simulator’s printed `export ROBOT=…` line.
+activate the same environment and run `pai sim status --json`. Set `ROBOT` to the simulator’s
+`robot` value, for example `export ROBOT=127.0.0.1:51234` with your actual port.
 The following client starts its own read-only server over stdio. It lists the tools,
 reads light and air from the simulator, then closes the server.
 

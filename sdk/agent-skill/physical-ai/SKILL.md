@@ -23,8 +23,8 @@ The runner starts `pai sim`, sets `ROBOT` for the child and cleans up.
 Use `pai.connect()` without a fixed host so the runner can select the target.
 
 For an interactive session run `pai sim` in one terminal. Activate the same
-environment in a second terminal and copy the simulator's printed
-`export ROBOT=127.0.0.1:…` line there. Keep the first terminal open.
+environment in a second terminal. Run `pai sim status --json` and set
+`ROBOT` to the simulator's `robot` value. Keep the first terminal open.
 
 ```sh
 pai doctor

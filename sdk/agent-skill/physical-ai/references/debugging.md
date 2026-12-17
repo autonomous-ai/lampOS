@@ -5,7 +5,7 @@
 2. Confirm the target. `pai --robot HOST:PORT doctor` overrides `ROBOT`,
    which overrides the CLI's saved selection. Python only uses an explicit
    host or `ROBOT`. A long-lived process needs a new connection after a change.
-3. For a simulation, copy the current process's exported address. Avoid
+3. For a simulation, read the `robot` address from `pai sim status --json`. Avoid
    guessing 8765. For hardware, check the robot's label, network and Connect
    SDK setting with the owner. Use `pai robots` for requested discovery.
    `pai hello` can move a named robot. Diagnose with `pai doctor` first.

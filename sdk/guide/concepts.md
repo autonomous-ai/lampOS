@@ -254,7 +254,7 @@ It can't tell you about real sensing, motion or timing: try those on a lamp. Mor
 [what is in it](../../os/crates/sim/README.md#without-a-build-or-docker).
 
 For tests with no browser or download, `pai sim` is a lighter stand-in in the kit: you publish its
-senses yourself, in a second terminal with its printed `export ROBOT=…` line
+senses yourself in a second terminal. Set `ROBOT` to the simulator address from `pai sim status --json`
 ([cli.md](cli.md#sim--a-simulated-lamp-with-no-lamp)):
 
 ```sh
@@ -264,7 +264,7 @@ pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 
 ### Play the room yourself
 
-Use only the address printed by `pai sim`. Start one program at a time. In another terminal with
+Use the simulator’s `robot` value from `pai sim status --json`. Start one program at a time. In another terminal with
 the same environment and `ROBOT`, run the matching block. Watch the simulator terminal for the result.
 Press Ctrl-C in the program terminal before trying the next one.
 

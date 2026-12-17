@@ -10,15 +10,17 @@ Python package. Keep the same terminal open for the steps below.
 
 ### Use the simulator
 
-On macOS or Linux, start a simulated desk lamp.
+Start a simulated desk lamp. The rc5 kit supports macOS, Linux and Windows.
 
 ```sh
 pai sim --background
 ```
 
-The simulator prints an `export ROBOT=…` line. **Run that line** if you
-already selected a robot, have several simulators or use an older kit.
-Otherwise the kit finds the only local simulator automatically.
+The kit finds a single local simulator automatically if you have no saved
+robot or `ROBOT` setting. To override either, run `pai sim status --json`
+and use the `robot` value for your simulator. For example, if it shows
+`127.0.0.1:51234`, run `export ROBOT=127.0.0.1:51234` in a POSIX shell
+or `$env:ROBOT = '127.0.0.1:51234'` in PowerShell.
 
 ```sh
 pai doctor

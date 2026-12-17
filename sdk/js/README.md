@@ -124,7 +124,7 @@ pai pub room/presence '{"someone": true, "nobody_s": 0}'
 
 Browsers need an explicit host. Save the following as `page.html` beside
 `node_modules`. Replace `lamp-1a2b.local`
-with your robot’s address or just the host and port from `pai sim`, such as
+with your robot’s address or just the host and port from `pai sim status --json`, such as
 `127.0.0.1:8765`.
 
 ```html

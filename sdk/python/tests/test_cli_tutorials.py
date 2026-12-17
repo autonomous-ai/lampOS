@@ -9,12 +9,13 @@ from __future__ import annotations
 import doctest
 import re
 import shlex
+import sys
 import threading
 from pathlib import Path
 
 import pai
 import pytest
-from pai import cli
+from pai import cli, sim_background
 from pai.testing import LIMITS_WITH_REACH, STANDING, FakeAgent, FakeBody, lamp_bridge
 from conftest import STALL
 
@@ -23,7 +24,6 @@ NAMES = (
     "01-at-a-glance.md", "02-topics.md", "03-services.md", "04-your-topic.md",
     "05-move-and-light.md", "06-think-fast.md", "07-think-slow.md", "08-mirror.md",
 )
-ADDRESS = "192.168.1.42"
 
 
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
@@ -48,7 +48,11 @@ def commands(page):
 
 
 @pytest.fixture
-def tutorial_bridge(monkeypatch):
+def tutorial_bridge(monkeypatch, capsys):
+    # The guide shows an interactive terminal. Redirected Mirror output is just a URL.
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.setattr(type(sys.stdout), "isatty", lambda self: True)
     bridge = lamp_bridge(metadata={"library": "physical-ai-sdk", "library_version": pai.__version__}, rescan=0.05)
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
     FakeAgent(bridge)  # pai sim's agent: its states, three progress steps, then its answer
@@ -81,7 +85,12 @@ def tutorial_bridge(monkeypatch):
     # Discovery uses only the loopback fixture, never the test runner's LAN.
     monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", f"127.0.0.1:{bridge.port}")])
     opened = []
-    monkeypatch.setattr(cli.webbrowser, "open", lambda page: opened.append(page))
+
+    def open_page(page):
+        opened.append(page)
+        return True
+
+    monkeypatch.setattr(cli.webbrowser, "open", open_page)
     try:
         yield bridge, opened
     finally:
@@ -118,11 +127,9 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         out, err = capsys.readouterr()
         assert code == 0, f"{argv}: {out}\n{err}"
         assert not err, f"{argv}: {err}"
-        out = out.replace(f"127.0.0.1:{bridge.port}", f"{ADDRESS}:8765")
+        out = out.replace(f"127.0.0.1:{bridge.port}", "127.0.0.1:8765")
         out = re.sub(r"^step \d+: .*\n", "", out, flags=re.M)  # a robot, real or simulated, sends no steps
-        if argv[1] == "robots":
-            assert "lamp-1a2b" in out
-        elif argv[1] == "mirror" and not expected:
+        if argv[1] == "mirror" and not expected:
             assert "http://" in out
         elif argv[1] == "doctor":
             assert "Explore topics and services:\n  pai ls" in out
@@ -133,3 +140,28 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         else:  # pai slow too: the page shows the whole run, states and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)
+
+
+def test_first_run_terminal_examples(tutorial_bridge, monkeypatch, capsys):
+    bridge, _ = tutorial_bridge
+    page = (PAGES / NAMES[0]).read_text()
+    reference = (PAGES.parents[1] / "cli.md").read_text()
+    address = f"127.0.0.1:{bridge.port}"
+    monkeypatch.delenv("ROBOT")
+    monkeypatch.setattr(cli.robots, "selected", lambda: "")
+    monkeypatch.setattr(cli.robots, "simulator", lambda: address)
+
+    monkeypatch.setattr(sim_background, "start", lambda _: ({"robot": address}, True))
+    for args in (["sim", "--background"], ["hello"], ["mirror"], ["mirror", "--no-open"], ["ls"]):
+        assert cli.main(args) == 0
+        out, err = capsys.readouterr()
+        assert not err
+        if args == ["ls"]:
+            assert out.startswith("Listing topics and services... done\n\nTopics:\n")
+            assert "\n\nServices:\n" in out
+            continue
+        sample = "```text\n" + out.replace(address, "127.0.0.1:8765") + "```"
+        if args[0] in ("sim", "hello"):
+            assert sample in page
+        if args[0] in ("sim", "mirror"):
+            assert sample in reference

@@ -1,7 +1,8 @@
 # The `pai` command
 
-[Install physical-ai-sdk](../README.md#1-set-up), then run `pai robots`. Each row gives the network
-name, robot kind and address. A bridge without profile metadata shows `unknown`.
+[Install physical-ai-sdk](../README.md#1-set-up), then run `pai robots`. The rc5 terminal shows
+the names it finds and suggests `pai use`. Run `pai robots --json` for each
+robot's network name, kind and address. A bridge without profile metadata shows `unknown` for its kind.
 If discovery is unavailable, use the address directly.
 
 ```sh
@@ -17,15 +18,23 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
 over the environment. Without an explicit address or `ROBOT`, both the CLI and Python
-try the saved name, then a single local simulator on macOS or Linux.
-For Windows support, use the rc5 checkout.
+try the saved name, then a single local simulator. The rc5 checkout supports Windows too.
 
-The remaining examples use the lamp profile in `pai sim`. Keep one simulator running.
+With no `ROBOT` override, `pai use lamp-1a2b` confirms the selection.
+
+```text
+Selecting lamp-1a2b... done
+
+Watch it in your browser:
+  pai mirror
+```
+
+The simulator examples use the lamp profile in `pai sim`. Keep one simulator running.
 To override a saved robot on macOS or Linux, run `eval "$(pai sim --background)"`.
 
 ## `--version` · Check your installed kit
 
-Prints the kit's version here, without a robot. `pai doctor` compares it with the robot's.
+Prints the installed kit version. These examples use rc5. `pai doctor` compares your kit with the robot's.
 [Versions](../CHANGELOG.md): which version has what.
 
 ```sh
@@ -35,7 +44,7 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc4 (physical-ai-sdk)
+pai 0.1.113rc5 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -87,7 +96,7 @@ A successful check means the robot is reachable. Check sensors and motors separa
 pai doctor
 ```
 
-In the rc5 checkout the checks look like this.
+The rc5 checkout shows the following checks. Your port, versions and counts may differ.
 
 ```text
 Checking your robot... done
@@ -112,14 +121,20 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-The `physical-ai-sdk` 0.1.113rc4 simulator printed these two entries.
-That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
-the same types.
+The rc5 simulator starts both lists like this. The example shows two entries from each.
 
 ```text
-topics:
-  air/state                 lamp_msgs/AirState
-  body/gesture              lamp_msgs/BodyGesture
+Listing topics and services... done
+
+Topics:
+  account/state             pai_msgs/AccountState
+  actions/coverage          pai_msgs/ActionCoverage
+  …
+
+Services:
+  actions/call
+  actions/tools
+  …
 ```
 
 ## `info` · What a topic or service is
@@ -232,7 +247,7 @@ pai fast 'Give me one short desk-break tip.'
 It prints:
 
 ```text
-This is a stand-in answer: no model runs on the simulated lamp.
+This is a stand-in answer: no model runs on the simulated robot.
 ```
 
 ## `slow` · Follow an agent task
@@ -292,8 +307,8 @@ played team-turn
 
 ## `mirror` · Open the robot's page
 
-Prints the address of Mirror, the robot's live page, and opens it in your browser. `--no-open`
-only prints it. On a Mac, the browser needs Local Network access too.
+Opens the robot's live page in your browser. This example uses a simulator on port 8765.
+On a Mac, the browser needs Local Network access too.
 
 ```sh
 pai mirror
@@ -302,8 +317,20 @@ pai mirror
 It prints:
 
 ```text
-http://192.168.1.42:8765/
+Opening Mirror for your virtual lamp... done
+
+If your browser didn't open, go to:
+  http://127.0.0.1:8765/
 ```
+
+Run `pai mirror --no-open` to skip launching the browser. In the terminal you'll see this.
+
+```text
+Open Mirror in your browser:
+  http://127.0.0.1:8765/
+```
+
+Redirecting the output gives scripts just the URL.
 
 ## `forward` · Reach the robot through this computer
 
@@ -353,9 +380,9 @@ pai doctor
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
-**Change the room (rc5 checkout, macOS and Linux).** Open `pai mirror` and run these
+**Change the room (rc5 checkout).** Open `pai mirror` and run these
 in another terminal. Only the local simulator changes. If several are running, use
-`pai sim status` and add the port, for example `pai sim air stuffy --port 51234`.
+`pai sim status --json` and add the port, for example `pai sim air stuffy --port 51234`.
 
 ```sh
 pai sim people 0
@@ -425,8 +452,11 @@ Stop it:
 
 A second `--background` uses the same lamp. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
 running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
-`pai sim status` names yours that run, and where (kit 0.1.85). In a script,
-`eval "$(pai sim --background)"` sets `ROBOT` to it, whatever its port.
+`pai sim status` shows which simulators are running. Use `pai sim status --json`
+for their addresses. In a terminal, rc5 shows the next steps above. When
+redirected, `pai sim --background` writes the shell assignment to standard output
+and the guidance to standard error. In a POSIX shell,
+`eval "$(pai sim --background)"` sets `ROBOT` to the simulator's address.
 
 ## `mcp` · Your robot as tools for an agent (0.1.58)
 

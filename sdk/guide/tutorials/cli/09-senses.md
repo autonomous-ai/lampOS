@@ -8,8 +8,12 @@ Start listening before it happens.
 ## Before you start
 
 Simulator controls need kit 0.1.113rc5 or later.
-[Start the simulator](../../../../README.md#set-up-your-robot). Run its printed
-`export ROBOT=…` line in both terminals. On hardware, skip missing parts (`pai ls --topics`).
+[Start the simulator](../../../../README.md#set-up-your-robot). Run `pai doctor` in both terminals
+and check that they show the same `127.0.0.1` address and port. With several
+simulators, find yours with `pai sim status --json`, set `ROBOT` to its
+`robot` value in both terminals and add `--port` to each simulator control,
+for example `pai sim touch pet --port 51234`. Use your own port.
+On hardware, skip missing parts (`pai ls --topics`).
 
 ## Read the room
 

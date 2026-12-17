@@ -1,7 +1,8 @@
 # Test the virtual lamp
 
 Use the same active environment in each terminal. For manual tests run
-`pai sim` in the first and copy its printed export into the others.
+`pai sim` in the first. In the others, run `pai sim status --json` and set
+`ROBOT` to the simulator’s `robot` value.
 `pai mirror` opens the view. Ctrl-C in the first terminal ends that sim.
 
 Run the [return example](patterns.md) in a second terminal. After
