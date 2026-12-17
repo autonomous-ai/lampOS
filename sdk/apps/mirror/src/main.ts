@@ -471,7 +471,7 @@ function clearPicture(label: string) {
   arrived = frames = 0;
   captured = null;
 }
-const source = cameraSource(link, label => clearPicture(live && !label.startsWith('Webcam') ? 'Waiting for webcam' : label));
+const source = cameraSource(link, label => clearPicture(live && !label.startsWith('Webcam') ? 'Waiting for webcam' : label), id => headTurn.owns(id));
 const takePicture = (message: unknown) => {
   const image = message as { frame_id?: unknown; data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;

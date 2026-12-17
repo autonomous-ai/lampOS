@@ -7,6 +7,9 @@ type Publish = (topic: string, message: unknown) => boolean;
     So: claim only when a frame is ready to go; if our own turn lapsed (a slow first frame, a pause in rendering),
     claim again with the next frame; if another tab took the camera, let it keep it until it lets go or `reset`
     (the person switched this tab's camera on again, or the link reconnected). */
+/** The start of every head camera claim's id. */
+export const HEAD_ID = 'head:';
+
 export class CameraTurn {
   private turn = '';
   private mine = new Set<string>();
@@ -14,13 +17,17 @@ export class CameraTurn {
   private publish: Publish;
   private newId: () => string;
 
-  constructor(publish: Publish, newId: () => string = () => crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)) {
+  // Ids start with HEAD_ID so any tab can tell the robot's own camera from someone's webcam: the simulator announces
+  // every claim as 'webcam' with the claimer's id (cameraSource.ts labels it).
+  constructor(publish: Publish, newId: () => string = () => HEAD_ID + (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36))) {
     this.publish = publish;
     this.newId = newId;
   }
 
   /** Whether another tab has the camera, so this one keeps quiet. */
   get away() { return this.yielded; }
+  /** Whether a claim's id is one of this tab's head camera turns. */
+  owns(id: string) { return this.mine.has(id); }
   get held() { return this.turn !== ''; }
 
   /** A frame is ready: claim the turn first if this tab doesn't hold it, then send. False if it wasn't sent. */

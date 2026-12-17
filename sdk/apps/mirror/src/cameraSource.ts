@@ -1,7 +1,8 @@
 import type { Link } from './link.ts';
 
 /** The id labels a capture, never grants access. The simulator checks the socket. */
-export function cameraSource(link: Pick<Link, 'subscribe' | 'publish' | 'state'>, show: (label: string) => void) {
+export function cameraSource(link: Pick<Link, 'subscribe' | 'publish' | 'state'>, show: (label: string) => void,
+  ownHead: (id: string) => boolean = () => false) {
   let turn: { id: string; active: boolean; stop: () => void } | undefined;
   function release() {
     if (!turn) return;
@@ -24,7 +25,10 @@ export function cameraSource(link: Pick<Link, 'subscribe' | 'publish' | 'state'>
     } else {
       // A retained or earlier announcement may precede our own acknowledgement.
       if (turn?.active) revoke();
-      show(source === 'webcam' ? 'Webcam · other tab (hidden)' : source === 'test-card' ? 'Simulator test card' : 'Camera off');
+      // A robot camera claim (its ids start with 'head:', cameraturn.ts) is the room seen from the robot's head:
+      // this tab's own, or another tab's.
+      show(source === 'webcam' ? (id && ownHead(id) ? "Robot's camera" : id?.startsWith('head:') ? "Robot's camera · in another tab" : 'Webcam · other tab (hidden)')
+        : source === 'test-card' ? 'Simulator test card' : 'Camera off');
     }
   });
   return {

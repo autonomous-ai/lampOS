@@ -114,7 +114,8 @@ turn lapses (the simulator takes it back after 3 s without a frame, for
 example after a slow load or a busy tab), the next frame claims it again. If
 another tab takes the camera, this tab stops drawing head frames until that
 tab lets go or the person switches this tab's camera on again (`CameraTurn`
-in `src/headcam.ts`). Mirror releases the turn when the tab is hidden, the bridge is not the kit
+in `src/headcam.ts`). Its claims' ids start with `head:`, so the See pane says
+"Robot's camera · in another tab" rather than calling it someone's webcam. Mirror releases the turn when the tab is hidden, the bridge is not the kit
 simulator, or the Live room is entered (the camera icon is this computer's webcam, in Live)
 (`document.body.dataset.place === "live"` with a `mirror:place` window event).
 The Live room uses the computer's webcam, with `frame_id: "webcam"`. A real
