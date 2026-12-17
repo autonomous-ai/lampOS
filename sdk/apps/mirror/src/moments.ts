@@ -1,6 +1,7 @@
 import { devices } from './devices.ts';
 import type { Link } from './link.ts';
-import { checklist, momentCaption, sayStep, score, voiceFor, type Item, type Rule, type Say, type Status } from './moment-text.ts';
+import { checklist, momentCaption, pcmSamples, sayStep, score, simVoiceName, voiceFor, type Item, type Rule, type Say, type Status } from './moment-text.ts';
+import { replayAudio } from './replay-audio.ts';
 import './moments.css';
 
 // One player for every room: before a run a card with the story, at most three goals and
@@ -431,28 +432,73 @@ export function mountMoments(link: Link) {
   function silence() {
     if (speaking) window.speechSynthesis.cancel();
     speaking = undefined;
+    for (const node of voices) node.stop();
+    voices.clear();
   }
 
-  // Each person speaks in their own local voice, in their line's language, while the robot hears the same words.
-  function speak(line: Say, who: string, index: number, speed: number) {
+  // The person's mouth (Mirror human) follows the voice: start with its length, end with null.
+  const mouth = (who: string, text: string | null, seconds = 0) =>
+    window.dispatchEvent(new CustomEvent('mirror:say', { detail: { who, text, seconds } }));
+
+  // Each person speaks in their own voice, in their line's language, while the robot hears the same words.
+  // The simulator's rendering comes first: played through Web Audio, it is in a clip as what the
+  // robot's microphones hear. Browser speech, which a page cannot record, is the fallback.
+  async function speak(line: Say, who: string, index: number, speed: number) {
+    if (!devices.speaker) return;
+    if (await speakFromSimulator(line, who, index)) return;
     if (!devices.speaker || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const voice = new SpeechSynthesisUtterance(line.text);
     const chosenVoice = voiceFor(index, window.speechSynthesis.getVoices(), line.locale ?? navigator.language);
     voice.lang = line.locale ?? chosenVoice?.lang ?? navigator.language;
     if (chosenVoice) voice.voice = chosenVoice;
     voice.rate = Math.min(2, speed);
-    // The person's mouth (Mirror human) follows this voice: start with an estimate, end with null.
-    const mouth = (text: string | null) => window.dispatchEvent(new CustomEvent('mirror:say',
-      { detail: { who, text, seconds: text ? (line.takes ?? 1) / voice.rate : 0 } }));
-    voice.onstart = () => mouth(line.text);
+    voice.onstart = () => mouth(who, line.text, (line.takes ?? 1) / voice.rate);
     voice.onend = voice.onerror = () => {
-      mouth(null);
+      mouth(who, null);
       if (speaking === voice) speaking = undefined;
     };
     speaking = voice;
     // Queue rather than cancel: the robot's own reply may still be playing.
     window.speechSynthesis.speak(voice);
   }
+
+  let audio: AudioContext | undefined;
+  const voices = new Set<AudioBufferSourceNode>();
+  async function speakFromSimulator(line: Say, who: string, index: number) {
+    if (![...link.services.values()].some(service => service.name === 'sim/speech')) return false;
+    const name = simVoiceName(index, window.speechSynthesis?.getVoices() ?? [], line.locale ?? navigator.language);
+    if (!name) return false;
+    const run = stage?.run;
+    try {
+      const reply = await link.call('sim/speech', { text: line.text, voice: name }) as
+        { pcm?: string; rate?: number; voice?: string } | undefined;
+      // An older simulator ignores the voice and answers in the robot's: only an echo of ours counts.
+      if (typeof reply?.pcm !== 'string' || typeof reply.rate !== 'number' || reply.voice !== name) return false;
+      if (!devices.speaker || stage?.run !== run || !stage?.playing || stage.paused) return true;
+      const samples = pcmSamples(reply.pcm);
+      audio ??= new AudioContext();
+      const buffer = audio.createBuffer(1, samples.length, reply.rate);
+      buffer.copyToChannel(samples, 0);
+      const node = audio.createBufferSource();
+      node.buffer = buffer;
+      node.connect(audio.destination);
+      // The mouth closes when the line ends, or after its length if the page never got to play it.
+      const close = window.setTimeout(() => mouth(who, null), samples.length / reply.rate * 1000 + 250);
+      node.onended = () => {
+        clearTimeout(close);
+        voices.delete(node);
+        mouth(who, null);
+      };
+      voices.add(node);
+      replayAudio('mic', samples, reply.rate);
+      mouth(who, line.text, samples.length / reply.rate);
+      node.start();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
 
   function said(text: string) {
     if (!mine() || !stage?.playing || !text.trim()) return;
@@ -506,7 +552,7 @@ export function mountMoments(link: Link) {
       const who = person.name ?? id;
       dialogue.push({ text: line.caption ?? `${who}: ${line.text}`, kind: 'heard',
         until: performance.now() + (line.takes ?? 1) / (next.speed || 1) * 1000 + LINGER_MS });
-      if (!next.paused) speak(line, id, Math.max(0, people.findIndex(p => p.id === id)), next.speed);
+      if (!next.paused) void speak(line, id, Math.max(0, people.findIndex(p => p.id === id)), next.speed);
     }
     if (step && next.caption && !spoke) story = momentCaption(next.caption) || story;
     if (next.moment && speed.value !== String(next.speed)) {
@@ -563,6 +609,11 @@ export function mountMoments(link: Link) {
   }
 
   function start(mode: Mode = lastMode) {
+    // The learner's click is the gesture a page needs before it may play sound later.
+    try {
+      audio ??= new AudioContext();
+      void audio.resume();
+    } catch { /* no Web Audio: browser speech still speaks */ }
     const name = chosen || scene?.moments[0]?.name;
     if (!name) return;
     chosen = name;

@@ -9,6 +9,9 @@ type Fake = {
   clips: unknown[];
   claim: boolean;
   listening: Record<string, number>;
+  speech: unknown[];
+  mouths: unknown[];
+  spoken: string[];
   subscriptions: () => number;
   remove: () => void;
 };
@@ -43,6 +46,11 @@ async function fake(page: Page) {
     link.call = async (service, request) => {
       // The info call: who listens. A program is connected unless the test says otherwise.
       if (service === 'sim/play' && !Object.keys(request ?? {}).length) return { listening: window.fake.listening };
+      // The simulator renders a person's line in the voice asked for, and says which.
+      if (service === 'sim/speech') {
+        window.fake.speech.push(request);
+        return { pcm: btoa('\0\0'.repeat(2400)), rate: 24000, voice: (request as { voice?: string }).voice };
+      }
       calls.push([service, request]);
       return new Promise(resolve => { release = resolve as typeof release; });
     };
@@ -51,6 +59,10 @@ async function fake(page: Page) {
       if (window.fake.claim) event.preventDefault();
     });
     link.services.set(-1, { id: -1, type: 'json', name: 'sim/play' });
+    link.services.set(-2, { id: -2, type: 'json', name: 'sim/speech' });
+    speechSynthesis.getVoices = () => [{ name: 'Daniel', lang: 'en-GB', localService: true }] as SpeechSynthesisVoice[];
+    speechSynthesis.speak = utterance => { window.fake.spoken.push(utterance.text); };
+    window.addEventListener('mirror:say', event => window.fake.mouths.push((event as CustomEvent).detail));
     link.onServices();
     messages.get('sim/scene')!({ name: scene, place: { people: [{ id: 'you', name: 'You' }] }, moments: [
       { name: 'build-light', title: 'Build light', level: 'normal', lasts: 45, example: 'build-light', goals,
@@ -65,12 +77,12 @@ async function fake(page: Page) {
     const send = (next: object) => messages.get('sim/stage')!(Object.assign(stage, next) && { ...stage });
     send({});
     window.fake = {
-      stage: send, calls, clips, claim: true, listening: { 'work/build': 1 },
+      stage: send, calls, clips, claim: true, listening: { 'work/build': 1 }, speech: [], mouths: [], spoken: [],
       said: (text: string) => messages.get('voice/said')!({ text, finished: true }),
       send: (topic: string, data: unknown) => messages.get(topic)!(data),
       release: result => release(result),
       subscriptions: () => messages.size,
-      remove: () => { link.services.delete(-1); link.onServices(); },
+      remove: () => { link.services.delete(-1); link.services.delete(-2); link.onServices(); },
     };
   }, { scene, goals });
 }
@@ -132,6 +144,10 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await page.evaluate(() => window.fake.stage({ step: 7, elapsed_s: 33.5, caption: 'You says: Yes!',
     people: [{ id: 'you', name: 'You', speaking: true, request: 1 }] }));
   await expect(player.locator('.caption .heard')).toHaveText('Example · You: Yes!');
+  // The line is the simulator's rendering in the person's own voice, so a clip hears it; no browser speech.
+  await expect.poll(() => page.evaluate(() => window.fake.mouths)).toContainEqual({ who: 'you', text: 'Yes!', seconds: 0.1 });
+  expect(await page.evaluate(() => [window.fake.speech, window.fake.spoken]))
+    .toEqual([[{ text: 'Yes!', voice: 'Daniel' }], []]);
   await page.evaluate(() => window.fake.said('Great job!'));
   await expect(player.locator('.caption .said')).toHaveText('Lamp: Great job!');
   await page.evaluate(() => window.fake.stage({}));

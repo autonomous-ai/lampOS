@@ -90,6 +90,24 @@ export function voiceFor<T extends Voice>(index: number, voices: T[], locale = '
   return pool.length ? pool[Math.max(0, index) % pool.length] : undefined;
 }
 
+// The simulator renders a person's line with this computer's own voice by name (say -v, espeak -v).
+// Only plain local voice names reach it: the simulator checks each against its tool's own list.
+const VOICE_NAME = /^[A-Za-z][A-Za-z0-9 ._-]{0,39}$/;
+export function simVoiceName<T extends Voice>(index: number, voices: T[], locale = 'en') {
+  const names = rankVoices(voices.filter(voice => voice.localService && VOICE_NAME.test(voice.name)), locale)
+    .map(voice => voice.name);
+  return names.length ? names[Math.max(0, index) % names.length] : undefined;
+}
+
+/** Base64 signed 16-bit little-endian mono samples, as numbers from -1 to 1. */
+export function pcmSamples(base64: string) {
+  const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const samples = new Float32Array(bytes.length >> 1);
+  for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+  return samples;
+}
+
 export type Say = { at: number; who: string; text: string; takes?: number; locale?: string; caption?: string };
 type Step = Partial<Say> & { do?: string; then?: Step[]; else?: Step[] };
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checklist, describeGoal, momentCaption, rankVoices, sayStep, score, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
+import { checklist, describeGoal, momentCaption, pcmSamples, rankVoices, sayStep, score, simVoiceName, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
 
 test('the visitor "You" reads in the second person and quoted words stay as spoken', () => {
   assert.equal(momentCaption('You walks to the chair'), 'You walk to the chair');
@@ -103,4 +103,23 @@ test('a line comes from the scene step, with its own locale and caption', () => 
   assert.equal(sayStep(steps, 'kenji', 2)?.locale, 'ja-JP');
   assert.equal(sayStep(steps, 'kenji', 9.01)?.text, 'Thanks');
   assert.equal(sayStep(steps, 'maya', 3), undefined);
+});
+
+test('the simulator gets a plain local voice name per person, never a remote or unnamed one', () => {
+  const voices = [
+    { name: 'Samantha', lang: 'en-US', localService: true, default: true },
+    { name: 'Daniel', lang: 'en-GB', localService: true },
+    { name: 'Eddy (English (United States))', lang: 'en-US', localService: true },
+    { name: 'Google US English', lang: 'en-US', localService: false },
+    { name: 'Kyoko', lang: 'ja-JP', localService: true }, { name: 'Google 日本語', lang: 'ja-JP', localService: false }];
+  assert.equal(simVoiceName(0, voices), 'Daniel');
+  assert.equal(simVoiceName(1, voices), 'Daniel');
+  assert.equal(simVoiceName(0, voices, 'ja-JP'), 'Kyoko');
+  assert.equal(simVoiceName(0, voices, 'ko-KR'), undefined);
+});
+
+test('16-bit little-endian samples decode to -1..1', () => {
+  const bytes = new Uint8Array([0x00, 0x80, 0xff, 0x7f, 0x00, 0x00]);
+  const samples = pcmSamples(Buffer.from(bytes).toString('base64'));
+  assert.deepEqual([...samples].map(x => Math.round(x * 1000) / 1000), [-1, 1, 0]);
 });
