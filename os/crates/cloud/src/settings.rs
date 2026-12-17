@@ -139,6 +139,24 @@ pub const KEYS_ENVIRONMENT: &str = "PAI_OWN_KEYS";
 /// removed (`{"service"[, "request_id"]}`), or whose each service uses.
 pub const KEYS_KINDS: [&str; 3] = ["keys.set", "keys.remove", "keys.get"];
 
+/// `on`, beside [`KEYS_ENVIRONMENT`] and its switches, takes
+/// [`AGENT_MODEL_KINDS`]: the reasoning agents' own model (#10758, the
+/// contract on #10762), kept by the same keys helper.
+pub const AGENT_MODEL_ENVIRONMENT: &str = "PAI_AGENT_MODEL";
+
+/// The reasoning agents' model set (`{"for": "agents", "auth": "api_key",
+/// "service", "key", "model"?, "base_url"?, "request_id"?}`), removed
+/// (`{"for": "agents", "request_id"?}`, back to shared) and read.
+pub const AGENT_MODEL_KINDS: [&str; 3] = [
+    "agents.model.set",
+    "agents.model.remove",
+    "agents.model.get",
+];
+
+/// `system.info`'s `agent_model_version` while [`AGENT_MODEL_KINDS`] are
+/// taken, and `agents.model.get`'s `version`.
+pub const AGENT_MODEL_VERSION: u32 = 1;
+
 /// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`PLACE_KINDS`]: the
 /// owner's approximate place, for "near me" (#4333, `docs/owner-place.md`).
 pub const PLACE_ENVIRONMENT: &str = "PAI_OWNER_PLACE";
@@ -511,6 +529,13 @@ pub fn keys_on_from_environment() -> bool {
     )
 }
 
+/// Whether [`AGENT_MODEL_KINDS`] are taken, as the environment says:
+/// [`keys_on_from_environment`] and `PAI_AGENT_MODEL=on` too (#10758).
+pub fn agent_model_on_from_environment() -> bool {
+    keys_on_from_environment()
+        && pai_env::var(AGENT_MODEL_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
 /// Whether [`PLACE_KINDS`] are taken: [`gates`] and `PAI_OWNER_PLACE=on` too.
 pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str>) -> bool {
     gates(cloud, change) && place == Some("on")
@@ -642,6 +667,67 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
         _ => return Err(crate::wire::not_here(kind)),
     };
     Ok((line.to_string(), request_id))
+}
+
+/// The keys helper's request line for one of [`AGENT_MODEL_KINDS`] with the
+/// app's `data` (#10758), or why not with its `data.code`. Only `for:
+/// "agents"` with `auth: "api_key"` for now; one engine's model and a
+/// subscription are `auth_not_supported`. A set is `keys.set`'s line, with
+/// its checks, for a model service alone, marked `"for": "agents"` so the
+/// helper keeps it apart from the fast brain's key. No error holds a value.
+pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'static str)> {
+    let bad = |why: &str| (why.to_owned(), "bad_field");
+    request_id(data).map_err(|why| bad(&why))?;
+    if kind == AGENT_MODEL_KINDS[2] {
+        return Ok(json!({"for": "agents", "which": true}).to_string());
+    }
+    match data.get("for").and_then(Value::as_str) {
+        Some("agents") => {}
+        Some(_) => {
+            return Err((
+                "not yet: one agent's own model".into(),
+                "auth_not_supported",
+            ));
+        }
+        None => return Err(bad("for must be agents or an agent's name")),
+    }
+    match (kind, data.get("auth").and_then(Value::as_str)) {
+        ("agents.model.remove", _) => {
+            return Ok(json!({"for": "agents", "remove": true}).to_string());
+        }
+        ("agents.model.set", Some("api_key")) => {}
+        ("agents.model.set", Some("subscription")) => {
+            return Err((
+                "not yet: a subscription sign-in".into(),
+                "auth_not_supported",
+            ));
+        }
+        ("agents.model.set", _) => return Err(bad("auth must be api_key or subscription")),
+        _ => return Err((crate::wire::not_here(kind), "bad_field")),
+    }
+    let model_service = data
+        .get("service")
+        .and_then(Value::as_str)
+        .is_some_and(|s| {
+            matches!(
+                s,
+                "openai_compatible" | "openrouter" | "gemini" | "anthropic" | "deepseek"
+            )
+        });
+    if !model_service {
+        return Err(bad(
+            "service must be openai_compatible, openrouter, gemini, anthropic or deepseek",
+        ));
+    }
+    let mut asked = data.clone();
+    if let Some(asked) = asked.as_object_mut() {
+        asked.remove("for");
+        asked.remove("auth");
+    }
+    let (line, _) = keys_line("keys.set", &asked).map_err(|why| bad(&why))?;
+    let mut line: Value = serde_json::from_str(&line).map_err(|_| bad("not a request"))?;
+    line["for"] = json!("agents");
+    Ok(line.to_string())
 }
 
 /// [`wifi_gates`] as the environment says.
@@ -1191,6 +1277,8 @@ pub struct Changes {
     place: bool,
     /// [`VOICE_KINDS`] are taken, with `PAI_CHOSEN_VOICE=on` (#5394).
     voice: bool,
+    /// [`AGENT_MODEL_KINDS`] are taken, with `PAI_AGENT_MODEL=on` (#10758).
+    agent_model: bool,
     /// The voice's say socket, for [`PREVIEW_KIND`] (#7485).
     say_socket: PathBuf,
     /// A preview is under way: a second fails `busy`.
@@ -1234,6 +1322,7 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
+            agent_model: false,
             say_socket: pai_env::var_os("PAI_SAY_SOCKET")
                 .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
             preview_busy: Arc::default(),
@@ -1296,6 +1385,20 @@ impl Changes {
         self.voice
     }
 
+    /// The same, taking [`AGENT_MODEL_KINDS`] too when `on`, as
+    /// [`Changes::taking_the_place`].
+    pub fn taking_the_agent_model(mut self: Arc<Self>, on: bool) -> Arc<Self> {
+        if let Some(changes) = Arc::get_mut(&mut self) {
+            changes.agent_model = on;
+        }
+        self
+    }
+
+    /// Whether [`AGENT_MODEL_KINDS`] are taken: with the keys helper only.
+    pub fn agent_model_on(&self) -> bool {
+        self.agent_model && self.keys_on()
+    }
+
     /// Previews go to the say socket at `socket`, as
     /// [`Changes::taking_the_place`].
     pub fn previewing_through(mut self: Arc<Self>, socket: impl Into<PathBuf>) -> Arc<Self> {
@@ -1345,10 +1448,14 @@ impl Changes {
     /// follows, a failure with its code (#2094, the contract on #2094 at
     /// 11:1x): `bad_field` and `busy` at once, the helper's after. The key
     /// goes into the helper's line, nowhere else.
+    /// [`AGENT_MODEL_KINDS`] go the same way (#10758), only while
+    /// [`Changes::agent_model_on`].
     pub fn start_keys(&self, kind: &str, data: &Value) -> Result<(), String> {
+        let agents = AGENT_MODEL_KINDS.contains(&kind);
         let (socket, wait) = self
             .keys
             .clone()
+            .filter(|_| !agents || self.agent_model_on())
             .ok_or_else(|| crate::wire::not_here(kind))?;
         let request_id = request_id(data).ok().flatten();
         let fail = |why: String, code: &str| {
@@ -1361,10 +1468,17 @@ impl Changes {
                 });
             }
         };
-        let line = match keys_line(kind, data) {
-            Ok((line, _)) => line,
-            Err(why) => {
-                fail(why, "bad_field");
+        let line = if agents {
+            agent_model_line(kind, data)
+        } else {
+            keys_line(kind, data)
+                .map(|(line, _)| line)
+                .map_err(|why| (why, "bad_field"))
+        };
+        let line = match line {
+            Ok(line) => line,
+            Err((why, code)) => {
+                fail(why, code);
                 return Ok(());
             }
         };
@@ -1824,6 +1938,83 @@ mod tests {
         ] {
             let why = keys_line("keys.set", &data).unwrap_err();
             assert_eq!(why, "model must be text", "{data}");
+        }
+    }
+
+    /// #10758: the agents' model kinds only with `PAI_AGENT_MODEL=on` and
+    /// the keys helper; off, each says "not on this lamp", as an older lamp.
+    /// On, a set is `keys.set`'s line marked `for: agents`; one engine, a
+    /// subscription and a hearing or voice service are refused at once with
+    /// their code; no refusal or result holds the key.
+    #[test]
+    fn the_agents_model_needs_its_switch_and_its_lines_hold_the_key_for_the_helper_alone() {
+        let keys = Some((PathBuf::from("/nowhere/keys.sock"), Duration::from_secs(1)));
+        let set = json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "openai/gpt-5", "request_id": "a-1"});
+        for off in [
+            Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys.clone()),
+            Changes::new("/nowhere.sock", Duration::from_secs(1)).taking_the_agent_model(true),
+        ] {
+            assert!(!off.agent_model_on());
+            for kind in AGENT_MODEL_KINDS {
+                assert_eq!(
+                    off.start_keys(kind, &set),
+                    Err(format!("not on this lamp: {kind}"))
+                );
+            }
+        }
+        let on = Changes::with_helpers("/nowhere.sock", Duration::from_secs(1), None, keys)
+            .taking_the_agent_model(true);
+        assert!(on.agent_model_on());
+        assert_eq!(
+            serde_json::from_str::<Value>(&agent_model_line("agents.model.set", &set).unwrap())
+                .unwrap(),
+            json!({"for": "agents", "set": "openrouter", "key": "sk-planted-10758", "model": "openai/gpt-5"})
+        );
+        assert_eq!(
+            agent_model_line("agents.model.remove", &json!({"for": "agents"})).unwrap(),
+            r#"{"for":"agents","remove":true}"#
+        );
+        assert_eq!(
+            agent_model_line("agents.model.get", &json!({})).unwrap(),
+            r#"{"for":"agents","which":true}"#
+        );
+        let identity = identity();
+        for (data, code) in [
+            (
+                json!({"for": "codex", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"}),
+                "auth_not_supported",
+            ),
+            (
+                json!({"for": "claude", "auth": "subscription", "token": "sk-planted-10758"}),
+                "auth_not_supported",
+            ),
+            (
+                json!({"for": "agents", "auth": "subscription", "token": "sk-planted-10758"}),
+                "auth_not_supported",
+            ),
+            (
+                json!({"for": "agents", "auth": "api_key", "service": "deepgram", "key": "sk-planted-10758"}),
+                "bad_field",
+            ),
+            (
+                json!({"for": "agents", "auth": "api_key", "service": "openrouter", "key": 7}),
+                "bad_field",
+            ),
+            (
+                json!({"auth": "api_key", "service": "openrouter", "key": "sk-planted-10758"}),
+                "bad_field",
+            ),
+        ] {
+            assert_eq!(
+                agent_model_line("agents.model.set", &data).unwrap_err().1,
+                code,
+                "{data}"
+            );
+            on.start_keys("agents.model.set", &data).unwrap();
+            let reply = on.take()[0].reply(&identity, "t");
+            assert_eq!(reply["status"], "failure");
+            assert_eq!(reply["data"]["code"], code);
+            assert!(!reply.to_string().contains("sk-planted"), "{reply}");
         }
     }
 

@@ -2003,3 +2003,129 @@ fn a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone()
     assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
     assert!(!store.has(Service::GeminiVoice));
 }
+
+/// #10758: `agents.model.set` keeps a model key for the reasoning agents in
+/// `agents/agents/`, apart from the fast brain's, whose keys stay as they
+/// were; only pai-cloud restarts. `agents.model.get` says both brains'
+/// models and `version: 1`; remove is back to shared. No reply or journal
+/// line holds the key.
+#[test]
+fn the_agents_own_model_is_kept_apart_and_never_said() {
+    let store = Store(folder("agents"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let line = r#"{"for":"agents","which":true}"#;
+    let (reply, done) = keys::answer(line, &store, &mut works, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"version": 1,
+            "fast": {"uses": "relay", "service": null, "model": "deepseek-flash", "host": null},
+            "agents": {"uses": "relay", "service": null, "model": "deepseek-flash", "host": null, "mode": "shared", "auth": "relay", "why": null}}})
+    );
+    assert!(done.is_none());
+    let set = format!(
+        r#"{{"for":"agents","set":"openrouter","key":"{PLANTED}","model":"openai/gpt-5"}}"#
+    );
+    let (reply, done) = keys::answer(&set, &store, &mut works, true);
+    never_said(&reply, &done);
+    let done = done.unwrap();
+    assert!(done.restart_cloud && !done.restart_voice && !done.restart_phonon);
+    let ack = &reply["done"];
+    assert_eq!(
+        (
+            &ack["for"],
+            &ack["uses"],
+            &ack["auth"],
+            &ack["service"],
+            &ack["model"],
+            &ack["host"],
+            &ack["code"]
+        ),
+        (
+            &json!("agents"),
+            &json!("own"),
+            &json!("api_key"),
+            &json!("openrouter"),
+            &json!("openai/gpt-5"),
+            &json!("openrouter.ai"),
+            &json!("works")
+        )
+    );
+    let agents = store.0.join(keys::AGENTS_SUBFOLDER);
+    assert_eq!(
+        fs::read_to_string(agents.join("openrouter.key")).unwrap(),
+        PLANTED
+    );
+    assert_eq!(
+        fs::metadata(agents.join("openrouter.key"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    assert_eq!(
+        fs::metadata(&agents).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    // The fast brain's keys are untouched: `keys.get` says the lamp's own.
+    assert!(!store.0.join("openrouter.key").exists());
+    let (which, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    assert_eq!(which["done"]["in_use"]["model"], Value::Null);
+    let (reply, done) = keys::answer(line, &store, &mut works, true);
+    never_said(&reply, &done);
+    assert_eq!(
+        reply["done"]["agents"],
+        json!({"uses": "own", "service": "openrouter", "model": "openai/gpt-5", "host": "openrouter.ai", "mode": "own", "auth": "api_key", "why": null})
+    );
+    assert_eq!(reply["done"]["fast"]["uses"], "relay");
+    // Only a model service, and only for: agents, are taken.
+    for line in [
+        format!(r#"{{"for":"agents","set":"deepgram","key":"{PLANTED}"}}"#),
+        format!(r#"{{"for":"codex","set":"openrouter","key":"{PLANTED}","model":"m"}}"#),
+    ] {
+        let (reply, done) = keys::answer(&line, &store, &mut works, true);
+        never_said(&reply, &done);
+        assert_eq!(reply["code"], "bad_field", "{reply}");
+        assert!(done.is_none());
+    }
+    let (reply, done) = keys::answer(
+        r#"{"for":"agents","remove":true}"#,
+        &store,
+        &mut works,
+        true,
+    );
+    assert_eq!(reply, json!({"done": {"for": "agents", "mode": "shared"}}));
+    assert!(done.unwrap().restart_cloud);
+    assert!(!agents.join("openrouter.key").exists());
+}
+
+/// #10758: a model that makes no tool call is refused for the agents
+/// (`no_tool_calls`), where the fast brain keeps it (`works_no_tools`):
+/// nothing is kept and nothing restarts.
+#[test]
+fn a_model_with_no_tool_calls_is_refused_for_the_agents() {
+    let store = Store(folder("agents-no-tools"));
+    let mut no_tools = Told(Verdict::WorksNoTools, vec![]);
+    let agents = format!(
+        r#"{{"for":"agents","set":"openrouter","key":"{PLANTED}","model":"openai/gpt-5"}}"#
+    );
+    let (reply, done) = keys::answer(&agents, &store, &mut no_tools, true);
+    never_said(&reply, &done);
+    assert_eq!(reply["code"], "no_tool_calls", "{reply}");
+    assert!(done.is_none());
+    assert!(
+        !store
+            .0
+            .join(keys::AGENTS_SUBFOLDER)
+            .join("openrouter.key")
+            .exists()
+    );
+    // The fast brain's `keys.set` keeps the same model, as before.
+    let (reply, _) = keys::answer(
+        &set("openrouter", r#","model":"openai/gpt-5""#),
+        &store,
+        &mut no_tools,
+        true,
+    );
+    assert_eq!(reply["done"]["code"], "works_no_tools");
+}

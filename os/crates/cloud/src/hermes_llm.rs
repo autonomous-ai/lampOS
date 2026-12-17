@@ -54,6 +54,11 @@
 //! relay, said once. The route is read and said once, at pai-cloud's
 //! start; never a key.
 //!
+//! With `PAI_AGENT_MODEL=on` too, the reasoning agents' own model (#10758,
+//! `agents.model.set`, credentials `own_agents_<file>`) takes every chat but
+//! a think-fast one; a think-fast chat keeps the route above. None set: the
+//! agents share it. Said once at the start too; never a key.
+//!
 //! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
 //! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
 //! (including a relay fallback); own non-DeepSeek bodies stay plain. The
@@ -295,7 +300,20 @@ pub const OWN_FOLDER: &str = "/etc/pai/voice/own";
 #[derive(Debug, Clone)]
 pub struct OwnKeys {
     dir: PathBuf,
+    /// The credentials' prefix: `own_`, or [`AGENTS_PREFIX`] for the
+    /// reasoning agents' own model (#10758).
+    prefix: &'static str,
+    /// The reasoning agents' own model is read too, with
+    /// `PAI_AGENT_MODEL=on` (#10758).
+    agents: bool,
 }
+
+/// The reasoning agents' own model (#10758): the keys helper keeps it in
+/// this subfolder of [`OWN_FOLDER`], with the same file names, and
+/// pai-cloud's unit hands each file in as `own_agents_<file>`.
+pub const AGENTS_SUBFOLDER: &str = "agents/agents";
+/// Its credentials' prefix.
+pub const AGENTS_PREFIX: &str = "own_agents_";
 
 /// The files of each model service pai-cloud's unit hands in, each the
 /// credential `own_<file>` ([`OwnKeys`]).
@@ -321,13 +339,31 @@ impl OwnKeys {
     pub fn credentials(dir: &Path) -> Self {
         Self {
             dir: dir.to_path_buf(),
+            prefix: "own_",
+            agents: false,
         }
+    }
+
+    /// The same, the reasoning agents' own model read too when `on`
+    /// (`PAI_AGENT_MODEL=on`, #10758).
+    pub fn with_agents(mut self, on: bool) -> Self {
+        self.agents = on;
+        self
+    }
+
+    /// The reasoning agents' own model's files, when they are read.
+    fn agents(&self) -> Option<Self> {
+        self.agents.then(|| Self {
+            dir: self.dir.clone(),
+            prefix: AGENTS_PREFIX,
+            agents: false,
+        })
     }
 
     /// One file's text, trimmed; `None` when there is none, or it is the
     /// unit's blank fallback.
     fn read(&self, name: &str) -> Result<Option<String>, ()> {
-        match std::fs::read_to_string(self.dir.join(format!("own_{name}"))) {
+        match std::fs::read_to_string(self.dir.join(format!("{}{name}", self.prefix))) {
             Ok(text) if text.trim().is_empty() => Ok(None),
             Ok(text) => Ok(Some(text.trim().to_owned())),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -434,6 +470,10 @@ pub struct Forwarder {
     /// The person's own model, read at the start with `PAI_OWN_KEYS=on`
     /// (#8735); `None`: the relay.
     own: Option<OwnRoute>,
+    /// The reasoning agents' own model (#10758), read at the start with
+    /// `PAI_AGENT_MODEL=on` too; `None`: they share [`Forwarder::own`]'s
+    /// route. Every chat but a think-fast one takes it.
+    agents: Option<OwnRoute>,
     /// The own route's refusal was said.
     said_refused: Mutex<String>,
     /// The chats in flight, by number, and when each began; and set once a
@@ -744,6 +784,7 @@ impl Forwarder {
             started: Mutex::new(Started::chat()),
             meter: None,
             own: None,
+            agents: None,
             said_refused: Mutex::default(),
             flights: Arc::default(),
             next_flight: Default::default(),
@@ -778,7 +819,29 @@ impl Forwarder {
         };
         eprintln!("pai-cloud: the Hermes forwarder: the agent's model: {line}");
         self.own = route.ok();
+        // The reasoning agents' own (#10758): said once too, never a key.
+        if let Some(agents) = own.agents() {
+            let route = agents.route();
+            let line = match &route {
+                Ok(route) => route.told(),
+                Err(why) => format!("shared ({why})"),
+            };
+            eprintln!("pai-cloud: the Hermes forwarder: the reasoning agents' model: {line}");
+            self.agents = route.ok();
+        }
         self
+    }
+
+    /// The route a chat takes: a think-fast one (`x-lamp-think-fast: 1`,
+    /// the lamp's own quick judge, never an agent) the fast brain's,
+    /// [`Forwarder::own`]; every other, an agent's, the reasoning agents'
+    /// own model when one is set, else the same (#10758).
+    fn route(&self, think_fast: bool) -> Option<&OwnRoute> {
+        if think_fast {
+            self.own.as_ref()
+        } else {
+            self.agents.as_ref().or(self.own.as_ref())
+        }
     }
 
     /// A chat sent to the person's own model, `model` made theirs. `None`
@@ -1182,7 +1245,7 @@ impl Forwarder {
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
-        if let Some(route) = &self.own {
+        if let Some(route) = self.route(request.think_fast) {
             if !chat {
                 return Self::models_here(&mut stream).await;
             }
