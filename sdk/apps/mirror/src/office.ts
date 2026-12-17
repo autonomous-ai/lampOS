@@ -181,6 +181,8 @@ export class Office implements StageView {
   private personTime = 0;
 
   private people: { update(seconds: number): void }[] = [];
+  /** Everyone added with addPerson: their own group, so they stay in whichever room is shown. */
+  private crowd = new T.Group();
   /** The room's scene, for things placed in it from outside (stagepeople.ts pulls chairs to seated people). */
   get roomScene(): T.Scene | undefined { return this.scene; }
 
@@ -188,7 +190,7 @@ export class Office implements StageView {
   async addPerson(options: import('./person.ts').PersonOptions) {
     if (!await this.roomReady || this.disposed) throw Error('Room unavailable');
     const { addPerson } = await import('./person.ts');
-    const person = await addPerson(this.scenery, this.renderer, options);
+    const person = await addPerson(this.crowd, this.renderer, options);
     this.people.push(person);
     (await import('./person.ts')).peopleQuality(this.level);
     const dispose = person.dispose;
@@ -313,7 +315,7 @@ export class Office implements StageView {
     scene.add(fill);
     Object.assign(this.key.shadow.camera, { near: 2, far: 10 });
     Object.assign(this.key.shadow, { bias: -0.0004, normalBias: 0.02, radius: 3 });
-    scene.add(this.key, this.key.target);
+    scene.add(this.key, this.key.target, this.crowd);
     this.scenery.add(this.motes);
     if (this.hdr) {
       this.air = new Morning(camera);
@@ -347,6 +349,7 @@ export class Office implements StageView {
     if (id !== morning.id && id !== 'live') return;
     this.live = id === 'live';
     this.scenery.visible = !this.live;
+    this.crowd.visible = !this.live; // people stay in every room but Live
     this.studio.visible = this.live;
     this.key.map = this.live ? null : this.windows;
     this.renderer.domElement.dataset.place = id;
