@@ -553,6 +553,50 @@ fn a_caller_takes_replies_only_from_the_server_it_names() {
     assert_eq!(task.join().unwrap().unwrap(), json!("real"));
 }
 
+/// A caller that names its servers sends only to a service socket one of
+/// their users owns. The bus root is the bus group's to write, so another
+/// program of the group could make the request folder on a fresh bus and
+/// bind first: that squatter (here this test's uid, the server named being
+/// root's) is sent nothing, its attachment least of all, and the call is
+/// `PermissionDenied`. A caller whose server owns the socket (a test names
+/// its own) is sent to as before.
+#[test]
+fn a_caller_naming_its_server_never_sends_to_a_squatters_socket() {
+    if rustix::process::geteuid().as_raw() == 0 {
+        // The squatter must be another uid than the server named.
+        return;
+    }
+    const SERVER: &[Writer] = &[Writer::new("pai-npu.service", "root")];
+    let root = Root::new();
+    let mut squatter = root.server(true);
+    let mut client = Client::new_private_from(&root.0, NAME, TY, "eyes", SERVER).unwrap();
+    let error = client
+        .call_attached(
+            "a",
+            &json!({"op":"faces"}),
+            Some(&frame(4096)),
+            1 << 20,
+            WAIT,
+        )
+        .unwrap_err();
+    assert_eq!(error.kind(), E::PermissionDenied, "{error}");
+    assert!(error.to_string().contains("not its server's"), "{error}");
+    assert!(squatter.recv(Duration::from_millis(100)).unwrap().is_none());
+    let namer: crate::Namer = Box::new(|_| {
+        Some(Caller {
+            uid: 0,
+            pid: 1,
+            unit: Some("pai-npu.service".into()),
+        })
+    });
+    let mut client =
+        Client::new_private_from_naming(&root.0, NAME, TY, "eyes", SERVER, namer).unwrap();
+    let task = thread::spawn(move || client.call("b", &Value::Null, WAIT));
+    let req = squatter.recv(WAIT).unwrap().unwrap();
+    squatter.reply(req, Ok(json!("sent"))).unwrap();
+    assert_eq!(task.join().unwrap().unwrap(), json!("sent"));
+}
+
 /// p50, p95 and the most of `times`, in ms.
 fn spread(times: &mut [Duration]) -> (f64, f64, f64) {
     times.sort();

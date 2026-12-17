@@ -745,6 +745,13 @@ on Linux only one sealed so: the sender can change nothing after the send.
   only from the units it names, as the kernel names each reply's sender
   ([writers checked](#writers-checked)): anyone else's is passed over before
   it is parsed, counted (`Client::refused`) and said once. Linux only.
+- **Who is sent to.** The same caller sends only to a `service.sock` one of
+  `servers`' users owns (its `st_uid`, checked on the socket it connected).
+  The bus root is the bus group's to write, so another program of the group
+  could make a call's request folder on a fresh bus and bind first; such a
+  squatter is sent nothing, attachments least of all, and the call is
+  `PermissionDenied`. A private socket's folder was already its owner's
+  alone (`check_service`); this also names whose it must be.
 - **A late reply is passed over.** A caller that stopped waiting at its
   deadline finds the late reply in its queue at its next call, sees it is
   addressed to the call before, and closes its file unread.

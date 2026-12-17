@@ -113,6 +113,17 @@ impl Writers {
         self.listed
     }
 
+    /// The uids a caller sends to: the listed writers' (a name with no uid
+    /// here gives none), or with a test's namer, the test's own, since its
+    /// servers are bound by the test itself.
+    pub(crate) fn owners(&self) -> Vec<u32> {
+        if self.namer.is_some() {
+            vec![rustix::process::geteuid().as_raw()]
+        } else {
+            self.uids.iter().flatten().copied().collect()
+        }
+    }
+
     pub(crate) fn refused(&self) -> u64 {
         self.refused
     }

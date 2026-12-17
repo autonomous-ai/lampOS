@@ -150,6 +150,8 @@ pub struct Client {
     replies: Subscriber,
     private: bool,
     answer_type: String,
+    /// With servers named, the uids whose service socket alone is sent to.
+    owners: Option<Vec<u32>>,
 }
 
 /// A reply's body and the bytes of its attachment, if one came
@@ -166,7 +168,9 @@ impl Client {
     /// A private caller that takes replies only from `servers`, as the
     /// kernel names each reply's sender (`docs/bus.md`, "Writers checked"):
     /// a reply from anyone else is passed over before it is parsed, counted
-    /// and said once. Linux only: elsewhere no reply is taken.
+    /// and said once. Linux only: elsewhere no reply is taken. It sends only
+    /// to a service socket one of `servers`' users owns; any other is
+    /// `PermissionDenied`, nothing sent.
     pub fn new_private_from(
         bus: &Bus,
         name: &str,
@@ -205,6 +209,7 @@ impl Client {
         requests.stamp_monotonic_clock();
         let endpoint =
             private.then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
+        let owners = servers.as_ref().map(crate::writers::Writers::owners);
         let replies = Subscriber::bind(
             &bus,
             &p.reply,
@@ -219,6 +224,7 @@ impl Client {
             replies,
             private,
             answer_type: p.answer.type_name.clone(),
+            owners,
         })
     }
 
@@ -281,6 +287,24 @@ impl Client {
                 let server = socket()?;
                 let id = dir.connect(&server, "service.sock")?;
                 dir.check_service(id, self.private)?;
+                // With its servers named, only a socket one of them owns: the
+                // request folder is the bus group's to make, so another
+                // program of the group could bind first and read what is
+                // sent, attachments too.
+                if let Some(owners) = &self.owners
+                    && !owners
+                        .iter()
+                        .any(|&uid| dir.owned_by("service.sock", id, uid).unwrap_or(false))
+                {
+                    return Err(io::Error::new(
+                        E::PermissionDenied,
+                        format!(
+                            "{}: its service.sock is not its server's ({})",
+                            self.requests.topic(),
+                            crate::writers::listed(self.replies.writers().unwrap_or(&[]))
+                        ),
+                    ));
+                }
                 Ok(server)
             })
             .map_err(|e| {
