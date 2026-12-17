@@ -407,7 +407,8 @@
        "who": "maya",
        "from": "bar",
        "to": "dance-2",
-       "takes": 2
+       "takes": 2,
+       "caption": "Maya dances out into the room."
       },
       {
        "at": 13,
@@ -673,14 +674,16 @@
      "do": "walk",
      "who": "maya",
      "to": "door",
-     "takes": 4
+     "takes": 4,
+     "caption": "Maya heads for the door."
     },
     {
      "at": 31,
      "do": "walk",
      "who": "leo",
      "to": "door",
-     "takes": 4
+     "takes": 4,
+     "caption": "Leo follows her out."
     },
     {
      "at": 38,
@@ -905,7 +908,8 @@
        "do": "walk",
        "who": "maya",
        "to": "bar",
-       "takes": 3
+       "takes": 3,
+       "caption": "Maya goes back to the drinks."
       },
       {
        "at": 24,
