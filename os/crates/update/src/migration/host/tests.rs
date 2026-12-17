@@ -39,14 +39,7 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
         "/etc/systemd/system/lamp-body.service.d/exit-note.conf",
         &fs::read(format!("{OLD}/exit-note.conf.fixture")).unwrap(),
     );
-    for folder in ["lampOS", "pai"] {
-        for name in ["robot.toml", "ROBOT.md"] {
-            put(
-                &format!("/etc/{folder}/{name}"),
-                &fs::read(format!("../../deploy/robots/lamp/{name}")).unwrap(),
-            );
-        }
-    }
+    fs::create_dir(root.join("etc/lampOS")).unwrap();
     let state = State {
         installed: Some(Build {
             sequence: 21233,
@@ -116,7 +109,9 @@ fn boot_rules_cannot_recreate_moved_roots_before_or_during_return() {
         old.publish_boot(root).unwrap();
         assert!(!legacy.exists() && new.exists());
         reboot();
+        old.withdraw_profile(root).unwrap();
         old.withdraw_boot(root).unwrap();
+        old.withdraw_profile(root).unwrap();
         old.withdraw_boot(root).unwrap();
         assert!(!legacy.exists() && !new.exists());
         for (source, dest, _) in roots.iter().rev() {
@@ -136,7 +131,7 @@ fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     let root = tmp.path();
     use std::os::unix::fs::MetadataExt;
     let controls = root.join("etc/pai/controls");
-    fs::create_dir(&controls).unwrap();
+    fs::create_dir_all(&controls).unwrap();
     let kept = fs::metadata(&controls).unwrap().ino();
     let created = ["etc/pai/parts", "etc/systemd/system/pai-body.service.d"];
     let old = capture(root, &state).unwrap();
@@ -154,6 +149,7 @@ fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     assert!(created.iter().all(|dir| root.join(dir).is_dir()));
     assert!(!root.join("etc/tmpfiles.d/lampos.conf").exists());
     old.publish_boot(root).unwrap();
+    old.withdraw_profile(root).unwrap();
     fs::remove_file(root.join("etc/tmpfiles.d/pai.conf")).unwrap();
     for _ in 0..2 {
         old.restore(root, &build).unwrap();
@@ -240,15 +236,28 @@ fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
     }
 }
 
+// Only tests of an existing, device-owned profile opt into this pair.
+pub(in crate::migration) fn profiled_stock() -> (tempfile::TempDir, State, Manifest) {
+    let stock = stock();
+    for name in ["robot.toml", "ROBOT.md"] {
+        records::write_whole(
+            &stock.0.path().join("etc/lampOS").join(name),
+            &fs::read(format!("../../deploy/robots/lamp/{name}")).unwrap(),
+            0o644,
+        )
+        .unwrap();
+    }
+    stock
+}
+
 pub(in crate::migration) fn stock() -> (tempfile::TempDir, State, Manifest) {
     use std::os::unix::fs::PermissionsExt;
     let (tmp, state, build) = fixture();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
-    for name in ["ROBOT.md", "robot.toml"] {
-        fs::remove_file(etc.join("pai").join(name)).unwrap();
-    }
-    fs::remove_dir(etc.join("pai")).unwrap();
+    assert!(!etc.join("pai").exists());
+    assert!(!etc.join("lampOS/robot.toml").exists());
+    assert!(!etc.join("lampOS/ROBOT.md").exists());
     for name in [
         "opt/pai",
         "usr/local/lib",
@@ -469,7 +478,12 @@ fn image_round_trip(on: bool, older: bool) {
     baseline.install(&root, &build, &mut state).unwrap();
     assert_eq!(mode(&control.join("developer.conf")), 0o644);
     assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
-    graph.finish(true, &mut manager).unwrap();
+    graph
+        .finish_with(true, &mut manager, || baseline.publish_boot(&root))
+        .unwrap();
+    baseline.check_return_controls(&root).unwrap();
+    assert!(root.join("etc/pai/robot.toml").is_file());
+    assert!(root.join("etc/pai/ROBOT.md").is_file());
     assert!(dir.join("pai.slice").is_file());
     assert!(dir.join("pai-region.path").is_file());
     assert_eq!(fs::read_link(&watch).unwrap(), Path::new("pai-region.path"));
@@ -484,7 +498,15 @@ fn image_round_trip(on: bool, older: bool) {
     let graph = baseline.graph(&root, build.sequence).unwrap();
     assert!(root.join("var/lib/pai-setup/done").is_file());
     graph
-        .restore_verified(&mut manager, || baseline.restore(&root, &build))
+        .restore_with_runtime(
+            &mut manager,
+            || Ok(()),
+            Some(&mut || {
+                baseline.withdraw_profile(&root)?;
+                baseline.withdraw_boot(&root)
+            }),
+            || baseline.restore(&root, &build),
+        )
         .unwrap();
     assert!(before().len() > original_dirs.len());
     parents.undo_units(&root, &graph).unwrap();
@@ -503,6 +525,8 @@ fn image_round_trip(on: bool, older: bool) {
     for file in [watch, slice] {
         assert_eq!(fs::symlink_metadata(file).is_ok(), !older);
     }
+    assert!(!etc.join("lampOS/robot.toml").exists());
+    assert!(!etc.join("lampOS/ROBOT.md").exists());
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
     assert!(!shared.exists());
@@ -619,6 +643,7 @@ fn launcher_return(invoked: bool) {
     baseline.save_launcher(&root).unwrap();
     let receipt = serde_json::to_vec(&baseline).unwrap();
     let result = graph.finish_with(true, &mut manager, || {
+        baseline.publish_boot(&root)?;
         baseline.launcher(&root, true)?;
         if invoked { Ok(()) } else { Err("cut".into()) }
     });
@@ -640,6 +665,8 @@ fn launcher_return(invoked: bool) {
             &mut manager,
             || baseline.restore(&root, &build),
             Some(&mut || {
+                baseline.withdraw_profile(&root)?;
+                baseline.withdraw_boot(&root)?;
                 baseline.launcher(&root, false)?;
                 baseline.launcher(&root, false)
             }),
@@ -769,7 +796,12 @@ fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes
         .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
         .unwrap();
     baseline.install(&root, &build, &mut state).unwrap();
-    graph.finish(true, &mut manager).unwrap();
+    graph
+        .finish_with(true, &mut manager, || baseline.publish_boot(&root))
+        .unwrap();
+    baseline.check_return_controls(&root).unwrap();
+    assert!(root.join("etc/pai/robot.toml").is_file());
+    assert!(root.join("etc/pai/ROBOT.md").is_file());
     assert_eq!(
         fs::read(root.join("etc/pai/sysstat-on")).unwrap(),
         b"enabled"
@@ -815,7 +847,10 @@ fn explicit_return_withdraws_late_units_links_and_programs_but_keeps_live_writes
         .restore_with_runtime(
             &mut manager,
             || Ok(()),
-            Some(&mut || baseline.withdraw_boot(&root)),
+            Some(&mut || {
+                baseline.withdraw_profile(&root)?;
+                baseline.withdraw_boot(&root)
+            }),
             || baseline.restore(&root, &build),
         )
         .unwrap();

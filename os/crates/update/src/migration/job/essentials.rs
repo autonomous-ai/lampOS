@@ -1,30 +1,82 @@
 //! A held job has a stronger availability requirement than normal replay.
 //! The ring reports even when the person has chosen to leave the light off.
-use crate::world::Systemd;
+use crate::{
+    migration::host::health::Before,
+    round::BODY_UNIT,
+    world::{Systemd, output_within},
+};
 use pai_bus::Bus;
 use pai_msgs::Light;
 use std::{
+    collections::BTreeSet,
     path::Path,
     time::{Duration, Instant},
 };
 
-pub(super) const UNITS: [&str; 3] = [
-    "lamp-voice.service",
-    "lamp-expression.service",
-    "lamp-body.service",
-];
+pub(super) const UNITS: [&str; 3] = ["lamp-voice.service", "lamp-expression.service", BODY_UNIT];
 
-fn workers(manager: &mut dyn Systemd) -> Result<[u32; 3], String> {
-    let units = UNITS.map(String::from);
+// Missing hardware alone never identifies a guest. A lamp with an unplugged
+// controller and a guest that previously ran Body both require a live worker.
+pub(super) fn require_body(before: Option<&Before>) -> bool {
+    body_required(before, || {
+        super::absent(Path::new("/dev/ttyACM0"))
+            && output_within(
+                std::process::Command::new("/usr/bin/systemd-detect-virt")
+                    .args(["--vm", "--quiet"]),
+                Duration::from_secs(3),
+            )
+            .is_some()
+    })
+}
+
+fn body_required(before: Option<&Before>, motorless_vm: impl FnOnce() -> bool) -> bool {
+    !before.is_some_and(|b| {
+        b.live.contains("lamp-health.service") && !b.live.contains(BODY_UNIT) && motorless_vm()
+    })
+}
+
+// Only the candidate proof requires a previously degraded physical Body
+// to come up. Preserve the actual baseline in the receipt for reversal.
+pub(super) fn candidate(before: &Before, running: &BTreeSet<String>) -> Result<Before, String> {
+    let mut proof = before.clone();
+    if require_body(Some(before)) {
+        if !running.contains(BODY_UNIT) {
+            return Err("required Body missing from activation plan".into());
+        }
+        proof.live.insert(BODY_UNIT.into());
+    }
+    Ok(proof)
+}
+
+// A return gives back the lamp as it was. A Body that was not live before
+// the switch is queued, never waited for: a dead controller must not hold
+// the return and with it Voice and every later update.
+pub(super) fn return_requires_body(before: Option<&Before>) -> bool {
+    before.is_none_or(|b| b.live.contains(BODY_UNIT))
+}
+
+pub(super) fn required(require_body: bool) -> impl Iterator<Item = &'static str> {
+    UNITS
+        .into_iter()
+        .filter(move |&name| require_body || name != BODY_UNIT)
+}
+
+fn workers(manager: &mut dyn Systemd, require_body: bool) -> Result<Vec<u32>, String> {
+    let units: Vec<_> = required(require_body).map(String::from).collect();
     let rows = manager.states(&units)?;
-    let mut pids = [0; 3];
-    for (i, name) in units.iter().enumerate() {
+    let mut pids = Vec::with_capacity(units.len());
+    for name in &units {
         let mut found = rows.iter().filter(|s| &s.unit == name);
         let s = found.next().ok_or("essential legacy service missing")?;
-        if found.next().is_some() || s.active != "active" || s.sub != "running" || s.pid <= 1 {
+        if found.next().is_some()
+            || s.active != "active"
+            || s.sub != "running"
+            || s.pid <= 1
+            || s.held().is_some()
+        {
             return Err(format!("essential service not running: {name}"));
         }
-        pids[i] = s.pid;
+        pids.push(s.pid);
     }
     Ok(pids)
 }
@@ -57,13 +109,17 @@ fn advancing(first: &Sample, next: &Sample) -> bool {
     first.publisher == next.publisher && first.sequence < next.sequence && first.at < next.at
 }
 
-pub(super) fn verify(root: &Path, manager: &mut dyn Systemd) -> Result<(), String> {
+pub(super) fn verify(
+    root: &Path,
+    manager: &mut dyn Systemd,
+    require_body: bool,
+) -> Result<(), String> {
     let bus = Bus::new(root.join("run/lampos-bus")).map_err(|_| "legacy light bus unavailable")?;
     let until = Instant::now() + Duration::from_secs(20);
     let mut prior = None;
     loop {
         if let Some(next) = sample(&bus) {
-            let live = workers(manager)?;
+            let live = workers(manager, require_body)?;
             if let Some((pids, first)) = &prior
                 && *pids == live
                 && advancing(first, &next)
@@ -106,6 +162,62 @@ pub(super) fn ring(root: &Path) -> std::sync::mpsc::Sender<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_motorless_guest_with_a_valid_degraded_baseline_can_omit_body() {
+        let mut before = Before::default();
+        assert!(body_required(None, || true));
+        assert!(body_required(Some(&before), || true));
+        before.live.insert("lamp-health.service".into());
+        assert!(body_required(Some(&before), || false));
+        assert!(!body_required(Some(&before), || true));
+        before.live.insert(BODY_UNIT.into());
+        assert!(body_required(Some(&before), || true));
+    }
+
+    #[test]
+    fn the_return_waits_for_body_only_when_it_was_live_before() {
+        let mut before = Before::default();
+        assert!(return_requires_body(None));
+        assert!(!return_requires_body(Some(&before)));
+        before.live.insert("lamp-health.service".into());
+        // The forward proof still requires Body on a physical lamp.
+        assert!(body_required(Some(&before), || false));
+        assert!(!return_requires_body(Some(&before)));
+        before.live.insert(BODY_UNIT.into());
+        assert!(return_requires_body(Some(&before)));
+    }
+
+    #[test]
+    fn proof_never_downgrades_an_incomplete_receipt_or_rewrites_the_baseline() {
+        let before = Before::default();
+        let mut running = BTreeSet::new();
+        assert!(candidate(&before, &running).is_err());
+        running.insert(BODY_UNIT.to_owned());
+        assert!(
+            candidate(&before, &running)
+                .unwrap()
+                .live
+                .contains(BODY_UNIT)
+        );
+        assert!(!before.live.contains(BODY_UNIT));
+    }
+
+    #[test]
+    fn motorless_guest_still_needs_both_workers_across_ring_frames() {
+        use crate::migration::fence::tests::Manager;
+        let root = tempfile::tempdir().unwrap();
+        let mut manager = Manager::default();
+        let _ring = ring(root.path());
+        for name in required(false) {
+            assert!(workers(&mut manager, false).is_err());
+            manager.start_unit(name).unwrap();
+        }
+        verify(root.path(), &mut manager, false).unwrap();
+        assert!(verify(root.path(), &mut manager, true).is_err());
+        manager.start_unit(BODY_UNIT).unwrap();
+        verify(root.path(), &mut manager, true).unwrap();
+    }
+
     #[test]
     fn a_cached_frame_or_another_publisher_cannot_prove_progress() {
         let value = |publisher: &str, sequence, at| Sample {

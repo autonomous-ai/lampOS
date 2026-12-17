@@ -5,7 +5,9 @@ pub mod health;
 mod helpers;
 pub(super) mod late;
 mod parents;
+mod precheck;
 pub(super) use parents::Parents;
+pub(super) use precheck::check_files;
 pub mod programs;
 pub(super) mod sdk;
 mod settings;
@@ -137,6 +139,11 @@ impl Inventory {
 
 /// Before staging anything. Persist this with the verified release and previous state.
 pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
+    reviewed(state)?;
+    capture_files(root)
+}
+
+fn reviewed(state: &State) -> Result<(), String> {
     let old = state.installed.as_ref().ok_or("no installed product")?;
     if !matches!(
         (old.sequence, old.commit.as_str()),
@@ -145,6 +152,10 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
     ) {
         return Err("unreviewed migration baseline".into());
     }
+    Ok(())
+}
+
+fn capture_files(root: &Path) -> Result<Baseline, String> {
     let (approved, enabled, variants) = inspect(root)?;
     let helpers = helpers::Helpers::capture(root)?;
     let (settings, rules) = settings::Settings::capture(root, helpers.installs_hook())?;
@@ -256,6 +267,12 @@ impl Baseline {
         Ok(units)
     }
 
+    pub(super) fn check_dropins(&self, graph: &Graph<'_>) -> Result<(), String> {
+        graph
+            .scan_dropins(|path| self.settings.parks(path))
+            .map(drop)
+    }
+
     pub fn graph(&self, root: &Path, sequence: u64) -> Result<Graph<'static>, String> {
         let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
         let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
@@ -274,6 +291,7 @@ impl Baseline {
     }
 
     pub(super) fn check_return_controls(&self, root: &Path) -> Result<(), String> {
+        self.settings.check_profile(root)?;
         self.settings.controls_match(root, true)
     }
 
@@ -282,7 +300,12 @@ impl Baseline {
     }
 
     pub(super) fn publish_boot(&self, root: &Path) -> Result<(), String> {
+        self.settings.publish_profile(root)?;
         settings::publish_boot(root)
+    }
+
+    pub(super) fn withdraw_profile(&self, root: &Path) -> Result<(), String> {
+        self.settings.withdraw_profile(root)
     }
 
     pub(super) fn withdraw_boot(&self, root: &Path) -> Result<(), String> {

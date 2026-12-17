@@ -1,0 +1,362 @@
+//! Pre-grant inspection, independent of the signed gate and of any writer.
+//! Only the live form may consult the local manager, bus and mount namespace.
+use super::*;
+use crate::migration::{accounts, host, inventory};
+
+pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> Result<(), String> {
+    let image = snapshot
+        .map(fs::canonicalize)
+        .transpose()
+        .map_err(|_| "cannot open snapshot root")?;
+    if image.as_deref() == Some(Path::new("/")) {
+        return Err("omit --root to check the live host".into());
+    }
+    let root = image.as_deref().unwrap_or(Path::new("/"));
+    let records = Records::new(root.join(crate::install::RECORDS.trim_start_matches('/')));
+    let mut errors = Vec::new();
+    let mut planned = std::collections::BTreeSet::new();
+    planned.insert(crate::install::TMPFILES_PATH.to_owned());
+    match crate::install::models() {
+        Ok(models) => planned.extend(models.into_iter().map(|model| model.path)),
+        Err(why) => errors.push(why),
+    }
+    let state = records
+        .legacy_state()
+        .map_err(|why| errors.push(why.into()))
+        .ok();
+    if let Err(why) = ready(root, &records) {
+        errors.push(why);
+    }
+    for (name, reason) in [
+        (HELD, "migration held for review"),
+        (ACTIVE, "migration job in progress"),
+        (switch::KEPT, "migration already kept"),
+        ("self.json", "updater handover pending"),
+        ("journal.json", "ordinary update pending"),
+    ] {
+        if !absent(&records.folder().join(name)) {
+            errors.push(reason.into());
+        }
+    }
+    if !absent(&root.join("etc/systemd/system/pai.target")) {
+        errors.push("candidate target already present".into());
+    }
+    if let Some(state) = &state {
+        if state.startup.is_some() {
+            errors.push("startup confirmation pending".into());
+        }
+        if state.systemd_owed {
+            errors.push("systemd reload pending".into());
+        }
+        if !state.settings_writing.is_empty() {
+            errors.push("settings write pending".into());
+        }
+    }
+    if !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file()) {
+        errors.push("missing completed setup marker".into());
+    }
+    for part in crate::install::parts() {
+        if part.binary == crate::own::BINARY {
+            continue;
+        }
+        planned.insert(format!("{}current/{}", part.folder, part.binary));
+        for (_, names) in crate::install::BESIDE
+            .iter()
+            .filter(|(binary, _)| *binary == part.binary)
+        {
+            planned.extend(
+                names
+                    .iter()
+                    .map(|name| format!("{}current/{name}", part.folder)),
+            );
+        }
+        if !absent(&root.join(part.folder.trim_matches('/'))) {
+            errors.push(format!("occupied program destination {}", part.folder));
+        }
+    }
+    let baseline = host::check_files(root, state.as_ref(), &mut errors, &mut planned);
+    let mut parents = host::Parents::capture(root)
+        .map_err(|why| errors.push(why))
+        .ok();
+    if let Some(baseline) = &baseline {
+        // The graph needs a nonzero sequence. No work directory or release
+        // is opened by this structural check.
+        match baseline.graph(root, 1) {
+            Ok(graph) => {
+                if let Some(plan) = &mut parents
+                    && let Err(why) = plan.record_units(root, &graph)
+                {
+                    errors.push(why);
+                }
+                planned.extend(graph.installed_files());
+                errors.extend(graph.conflicts());
+                errors.extend(baseline.check_dropins(&graph).err());
+            }
+            Err(why) => errors.push(why),
+        }
+    }
+    errors.extend(
+        [
+            crate::migration::setting_paths::check_originals(root, records.folder()).err(),
+            runtime::check_paths(root).err(),
+            accounts::files::Locked::inspect(root).err(),
+            inventory::check_store(root, true).err(),
+            crate::private_stores::empty_destination(root).err(),
+            inventory::preflight(root, &[0; 32]).err(),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+
+    if image.is_none() {
+        let mut manager = crate::world::Systemctl::default();
+        errors.extend(
+            [
+                own::recovery_ready(root, &mut manager).err(),
+                starts::admit(&mut manager).err(),
+                mounts::verify(false).err(),
+            ]
+            .into_iter()
+            .flatten(),
+        );
+        if let Some(baseline) = baseline
+            && let Err(why) = baseline
+                .originals(root)
+                .and_then(|units| host::health::capture(&baseline, &units))
+                .and_then(|(running, before)| essentials::candidate(&before, &running))
+        {
+            errors.push(why);
+        }
+    }
+    // An unknown activation can contain a locally chosen name. It is
+    // never part of a report shared with the release team.
+    for message in &mut errors {
+        if message.starts_with("unknown product activation ") {
+            *message = "unknown product activation".into();
+        }
+    }
+    for path in planned {
+        if absent(&root.join(path.trim_start_matches('/'))) {
+            will_install(&path);
+        }
+    }
+    errors.sort();
+    errors.dedup();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} migration checks failed\n- {}",
+            errors.len(),
+            errors.join("\n- ")
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::BTreeMap, os::unix::fs::MetadataExt, path::PathBuf};
+
+    fn image(root: &Path) -> BTreeMap<PathBuf, (u64, u32, i64, i64)> {
+        let mut files = BTreeMap::new();
+        let mut dirs = vec![root.to_owned()];
+        while let Some(dir) = dirs.pop() {
+            for item in fs::read_dir(dir).unwrap() {
+                let path = item.unwrap().path();
+                let meta = fs::symlink_metadata(&path).unwrap();
+                if meta.is_dir() {
+                    dirs.push(path.clone());
+                }
+                files.insert(
+                    path,
+                    (meta.ino(), meta.mode(), meta.ctime(), meta.ctime_nsec()),
+                );
+            }
+        }
+        files
+    }
+
+    #[test]
+    fn stock_and_aged_layouts_accept_both_profile_shapes_without_writes() {
+        for (sequence, commit) in [
+            (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+            (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d"),
+        ] {
+            for aged in [false, true] {
+                let (tmp, mut state, _) = host::tests::stock();
+                let root = tmp.path().canonicalize().unwrap();
+                fs::create_dir(root.join("run")).unwrap();
+                state.installed = Some(crate::records::Build {
+                    sequence,
+                    commit: commit.into(),
+                });
+                let records = Records::new(root.join("var/lib/lampos-update"));
+                records.save_state(&state).unwrap();
+                if aged {
+                    for name in ["lamp-region.path", "lampos.slice"] {
+                        fs::remove_file(root.join("etc/systemd/system").join(name)).unwrap();
+                    }
+                }
+                for missing in [true, false] {
+                    if !missing {
+                        fs::create_dir_all(root.join("etc/lampOS")).unwrap();
+                        for name in ["robot.toml", "ROBOT.md"] {
+                            fs::copy(
+                                format!("../../deploy/robots/lamp/{name}"),
+                                root.join("etc/lampOS").join(name),
+                            )
+                            .unwrap();
+                        }
+                    }
+                    let before = image(&root);
+                    let mut plan = std::collections::BTreeSet::new();
+                    precheck(Some(&root), |path| {
+                        assert!(plan.insert(path.to_owned()));
+                    })
+                    .unwrap();
+                    for name in ["/etc/pai/robot.toml", "/etc/pai/ROBOT.md"] {
+                        assert_eq!(plan.contains(name), missing);
+                    }
+                    for name in [
+                        "/etc/pai/parts/body",
+                        "/etc/systemd/system/pai.slice",
+                        "/etc/systemd/system/pai-region.path",
+                        "/opt/pai/voice/current/pai-voice",
+                    ] {
+                        assert!(plan.contains(name), "{name}");
+                    }
+                    assert_eq!(before, image(&root));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_occupied_marker_is_named_regardless_of_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        let parts = root.join("etc/pai/parts");
+        fs::create_dir_all(&parts).unwrap();
+        for mode in [0o600, 0o644] {
+            for part in ["body", "voice"] {
+                let file = parts.join(part);
+                fs::write(&file, b"private marker contents").unwrap();
+                fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+            }
+            let before = image(&root);
+            let mut plan = std::collections::BTreeSet::new();
+            let failure = precheck(Some(&root), |name| {
+                plan.insert(name.to_owned());
+            })
+            .unwrap_err();
+            for part in ["body", "voice"] {
+                let name = format!("/etc/pai/parts/{part}");
+                assert_eq!(
+                    failure.matches(&format!("occupied setting {name}")).count(),
+                    1,
+                    "{failure}"
+                );
+                assert!(!plan.contains(&name));
+            }
+            assert!(plan.contains("/etc/pai/robot.toml"));
+            assert!(!failure.contains("private marker contents"));
+            assert_eq!(before, image(&root));
+        }
+    }
+
+    #[test]
+    fn incomplete_profile_does_not_hide_an_occupied_unit() {
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, state, _) = host::tests::profiled_stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        fs::write(root.join("etc/systemd/system/pai-body.service"), b"foreign").unwrap();
+        fs::remove_file(root.join("etc/lampOS/ROBOT.md")).unwrap();
+        // The same pass also names each occupied part marker, unreadable
+        // to this updater's ordinary read.
+        let parts = root.join("etc/pai/parts");
+        fs::create_dir_all(&parts).unwrap();
+        for part in ["body", "voice"] {
+            let file = parts.join(part);
+            fs::write(&file, b"private marker contents").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let before = image(&root);
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        assert!(
+            failure.contains("incomplete robot profile pair"),
+            "{failure}"
+        );
+        for part in ["body", "voice"] {
+            let name = format!("occupied setting /etc/pai/parts/{part}");
+            assert_eq!(failure.matches(&name).count(), 1, "{failure}");
+        }
+        assert!(!failure.contains("private marker contents"));
+        assert_eq!(
+            failure
+                .matches("occupied migration destination /etc/systemd/system/pai-body.service")
+                .count(),
+            1,
+            "{failure}"
+        );
+        assert_eq!(before, image(&root));
+    }
+
+    #[test]
+    fn collects_independent_failures_without_repair_or_lock_creation() {
+        let (tmp, _, _) = host::tests::profiled_stock();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = root.join("var/lib/lampos-update");
+        fs::write(records.join("state.json"), b"bad receipt").unwrap();
+        fs::write(records.join("self.json"), b"pending").unwrap();
+        fs::write(records.join("journal.json"), b"pending").unwrap();
+        for file in [
+            "etc/lampOS/ROBOT.md",
+            "etc/systemd/system/lamp-voice.service",
+            "etc/systemd/system/lamp-body.service",
+        ] {
+            fs::remove_file(root.join(file)).unwrap();
+        }
+        let before = image(&root);
+        let failure = precheck(Some(&root), |_| {}).unwrap_err();
+        for reason in [
+            "invalid legacy product receipt",
+            "updater handover pending",
+            "ordinary update pending",
+            "profile",
+            "lamp-voice.service",
+            "lamp-body.service",
+        ] {
+            assert!(failure.contains(reason), "{failure}");
+        }
+        assert_eq!(before, image(&root));
+        assert!(!failure.contains("bad receipt"));
+
+        fs::remove_file(root.join("etc/lampOS/robot.toml")).unwrap();
+        let before = image(&root);
+        let mut plan = std::collections::BTreeSet::new();
+        let failure = precheck(Some(&root), |name| {
+            plan.insert(name.to_owned());
+        })
+        .unwrap_err();
+        assert!(failure.contains("lamp-body.service"));
+        assert!(!failure.contains("profile"));
+        for name in [
+            "/etc/pai/robot.toml",
+            "/etc/pai/ROBOT.md",
+            "/etc/systemd/system/pai.slice",
+        ] {
+            assert!(plan.contains(name));
+        }
+        assert_eq!(before, image(&root));
+    }
+}

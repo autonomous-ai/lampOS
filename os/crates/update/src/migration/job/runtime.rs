@@ -104,6 +104,10 @@ fn alias(path: &Path, target: &str, action: Action, uid: u32) -> Result<(), Stri
 // conflict must not first surface when undo needs that same legacy name.
 pub(super) fn admit(root: &Path, manager: &mut dyn crate::world::Systemd) -> Result<(), String> {
     super::starts::admit(manager)?;
+    check_paths(root)
+}
+
+pub(super) fn check_paths(root: &Path) -> Result<(), String> {
     let legacy = regular_file::read(
         &root.join("etc/tmpfiles.d/lampos.conf"),
         crate::manifest::MOST_SETTINGS_BYTES as u64,

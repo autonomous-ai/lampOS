@@ -345,11 +345,23 @@ pub struct Helpers {
 }
 impl Helpers {
     pub fn capture(root: &Path) -> Result<Self, String> {
+        let mut errors = Vec::new();
+        let result = Self::inspect(root, &mut errors);
+        match errors.into_iter().next() {
+            Some(why) => Err(why),
+            None => result,
+        }
+    }
+
+    pub(super) fn inspect(root: &Path, errors: &mut Vec<String>) -> Result<Self, String> {
         let mut installed = BTreeMap::new();
         for &(name, dest) in FILES {
-            let slot = Slot::new(root, name, dest, false)?;
-            if let Some(old) = slot.original()? {
-                installed.insert(name.to_owned(), old);
+            match Slot::new(root, name, dest, false).and_then(|slot| slot.original()) {
+                Ok(Some(old)) => {
+                    installed.insert(name.to_owned(), old);
+                }
+                Ok(None) => (),
+                Err(why) => errors.push(format!("{name} entry point: {why}")),
             }
         }
         // A wrapper alone is not an installation. The generic command and
@@ -363,7 +375,7 @@ impl Helpers {
                     format!("{name}-ns")
                 };
                 if !installed.contains_key(&namespace) {
-                    return Err(format!("missing agent namespace {namespace}"));
+                    errors.push(format!("missing agent namespace {namespace}"));
                 }
             }
         }
@@ -371,6 +383,12 @@ impl Helpers {
             installed,
             harness: harness::capture(root)?,
         })
+    }
+    pub(super) fn destinations(&self) -> impl Iterator<Item = String> + '_ {
+        FILES
+            .iter()
+            .filter(|(name, _)| self.installed.contains_key(*name))
+            .map(|(_, dest)| dest.to_string())
     }
     pub(super) fn installs_hook(&self) -> bool {
         self.installed.contains_key("harness-hook")

@@ -32,6 +32,9 @@ pub(super) struct Settings {
     // Off. Older receipts never owned a flag for an absent legacy file.
     #[serde(default)]
     kit_off: bool,
+    // Only a captured absence authorizes withdrawing the build's pair.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    build_profile: bool,
 }
 
 fn bytes(root: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -91,11 +94,39 @@ fn overrides() -> BTreeMap<String, String> {
     pins
 }
 
-fn parts(root: &Path, folder: &str) -> Result<BTreeSet<String>, String> {
-    let robot =
+const FACTS: &str = include_str!("../../../../../deploy/robots/lamp/robot.toml");
+const WORDS: &str = include_str!("../../../../../deploy/robots/lamp/ROBOT.md");
+const PAIR: [&str; 2] = [pai_robot_file::WORDS_PATH, pai_robot_file::ROBOT_PATH];
+
+fn missing_pair(root: &Path, folder: &str) -> Result<bool, String> {
+    let mut missing = 0;
+    for name in ["robot.toml", "ROBOT.md"] {
+        let file = path(root, &format!("/etc/{folder}/{name}"), false)?;
+        match std::fs::symlink_metadata(file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing += 1,
+            Ok(m) if m.is_file() => (),
+            _ => return Err("invalid robot profile pair".into()),
+        }
+    }
+    match missing {
+        0 => Ok(false),
+        2 => Ok(true),
+        _ => Err("incomplete robot profile pair".into()),
+    }
+}
+
+pub(super) fn check_pair(root: &Path) -> Result<(), String> {
+    parts(root, "lampOS", missing_pair(root, "lampOS")?).map(drop)
+}
+
+fn parts(root: &Path, folder: &str, from_build: bool) -> Result<BTreeSet<String>, String> {
+    let robot = if from_build {
+        pai_robot_file::RobotFile::parse(FACTS, WORDS)
+    } else {
         pai_robot_file::RobotFile::read(&path(root, &format!("/etc/{folder}/robot.toml"), false)?)
-            .map_err(|_| "missing robot profile")?;
-    if robot.id != "lamp" {
+    }
+    .map_err(|_| "invalid robot profile")?;
+    if robot.id != "lamp" || !pai_robot_file::Part::ALL.into_iter().all(|p| robot.has(p)) {
         return Err("unsupported robot profile".into());
     }
     Ok(robot.parts().map(|p| p.as_str().to_owned()).collect())
@@ -130,6 +161,11 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
     }
 }
 impl Settings {
+    pub(super) fn parks(&self, path: &str) -> bool {
+        self.retired
+            .contains_key(&format!("/etc/systemd/system/{path}"))
+    }
+
     pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
         let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
         let sha = manifest::sha256_hex(&rules);
@@ -151,11 +187,13 @@ impl Settings {
                 retired.insert(name, pin);
             }
         }
+        let build_profile = missing_pair(root, "lampOS")?;
         let mut this = Self {
             missing: BTreeSet::new(),
             kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
             retired,
-            parts: parts(root, "lampOS")?,
+            parts: parts(root, "lampOS", build_profile)?,
+            build_profile,
         };
         for dir in parents(this.files()?) {
             if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
@@ -168,7 +206,20 @@ impl Settings {
 
     // Reconstruct destinations from the running signed updater, not paths
     // supplied by a receipt. No guessed optional parts or old service flags.
-    fn files(&self) -> Result<BTreeMap<String, String>, String> {
+    pub(super) fn files(&self) -> Result<BTreeMap<String, String>, String> {
+        let mut files = Self::fixed_files(&self.parts)?;
+        for (old, new, text) in controls() {
+            if self.retired.contains_key(&old) {
+                files.insert(new.into(), text.into());
+            }
+        }
+        if self.kit_off {
+            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
+        }
+        Ok(files)
+    }
+
+    fn fixed_files(parts: &BTreeSet<String>) -> Result<BTreeMap<String, String>, String> {
         let mut files = BTreeMap::new();
         for item in install::product_settings()
             .into_iter()
@@ -189,14 +240,6 @@ impl Settings {
                 files.insert(name.into(), text.into());
             }
         }
-        for (old, new, text) in controls() {
-            if self.retired.contains_key(&old) {
-                files.insert(new.into(), text.into());
-            }
-        }
-        if self.kit_off {
-            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
-        }
         for name in install::EXIT_NOTE_UNITS
             .iter()
             .filter(|n| n.starts_with("pai-"))
@@ -206,7 +249,7 @@ impl Settings {
                 install::EXIT_NOTE.into(),
             );
         }
-        for part in &self.parts {
+        for part in parts {
             if part.is_empty()
                 || !part
                     .bytes()
@@ -264,13 +307,12 @@ impl Settings {
             || self.parts
                 != parts(
                     root,
-                    if std::fs::symlink_metadata(root.join("etc/lampOS/robot.toml"))
-                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-                    {
+                    if missing_pair(root, "lampOS")? {
                         "pai"
                     } else {
                         "lampOS"
                     },
+                    self.build_profile,
                 )?
         {
             return Err(BAD.into());
@@ -290,23 +332,65 @@ impl Settings {
             }
         }
         let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
-        // Even when absent on the old system, a stray drop-in would enable
-        // access after activation. Scratch names also belong to this job.
-        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
-        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
-        for name in names {
-            let stage = format!("{name}.pai-stage");
-            let temp = scratch(&path(root, &stage, false)?);
-            if bytes(root, &name)?.is_some()
-                || bytes(root, &stage)?.is_some()
-                || !std::fs::symlink_metadata(&temp)
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-            {
-                return Err(format!("occupied setting {name}"));
+        if self.build_profile {
+            if !missing_pair(root, "lampOS")? {
+                return Err("legacy profile appeared".into());
             }
+            names.extend(PAIR.map(String::from));
+        }
+        Self::include_controls(&mut names);
+        for name in names {
+            Self::vacant(root, &name)?;
         }
         Ok(())
     }
+
+    fn include_controls(names: &mut BTreeSet<String>) {
+        names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
+        names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
+    }
+
+    // No file can be adopted here, even if its bytes match the build.
+    // Check the slot without opening it, including wrong-mode files.
+    fn vacant(root: &Path, name: &str) -> Result<(), String> {
+        let file = path(root, name, false).map_err(|_| format!("unsafe setting path {name}"))?;
+        let stage = file.with_file_name(format!(
+            "{}.pai-stage",
+            file.file_name().ok_or(BAD)?.to_string_lossy()
+        ));
+        if [&file, &stage, &scratch(&stage)]
+            .into_iter()
+            .all(|p| crate::migration::job::absent(p))
+        {
+            Ok(())
+        } else {
+            Err(format!("occupied setting {name}"))
+        }
+    }
+
+    // A valid lamp always needs every part. Reconstruct only the fixed
+    // destinations when a failed capture cannot supply a Settings receipt.
+    pub(super) fn inspect_destinations(
+        root: &Path,
+        planned: &mut BTreeSet<String>,
+        errors: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let mut names: BTreeSet<_> = Self::fixed_files(&parts(root, "lampOS", true)?)?
+            .into_keys()
+            .collect();
+        if missing_pair(root, "lampOS") == Ok(true) {
+            names.extend(PAIR.map(String::from));
+        }
+        planned.extend(names.iter().cloned());
+        Self::include_controls(&mut names);
+        errors.extend(
+            names
+                .iter()
+                .filter_map(|name| Self::vacant(root, name).err()),
+        );
+        Ok(())
+    }
+
     pub(super) fn verify_kit(&self, root: &Path) -> Result<bool, String> {
         Self::controls_settled(root)?;
         let on = self
@@ -344,7 +428,10 @@ impl Settings {
         {
             return Err("missing developer access receipt".into());
         }
-        if parts(root, "pai")? != self.parts
+        if self.build_profile && (!missing_pair(root, "pai")? || !missing_pair(root, "lampOS")?) {
+            return Err("unexpected robot profile before commit".into());
+        }
+        if parts(root, "pai", self.build_profile)? != self.parts
             || build.reset_plan.as_deref() != Some(&install::reset_plan_setting())
         {
             return Err("incomplete product settings".into());
@@ -381,6 +468,53 @@ impl Settings {
         }
         Ok(())
     }
+    // Both stores must be vacant when the transaction verifies the move.
+    // Publish after Committed and withdraw before the live reverse inventory.
+    pub(super) fn generated(&self) -> Result<Vec<(&'static str, String)>, String> {
+        if !self.build_profile {
+            return Ok(vec![]);
+        }
+        let facts = crate::migration::setting_paths::profile(FACTS, true).map_err(|_| BAD)?;
+        Ok(vec![(PAIR[0], WORDS.into()), (PAIR[1], facts)])
+    }
+
+    pub(super) fn check_profile(&self, root: &Path) -> Result<(), String> {
+        if self.build_profile && !missing_pair(root, "lampOS")? {
+            return Err("legacy profile appeared".into());
+        }
+        for (name, text) in self.generated()? {
+            let stage = format!("{name}.pai-stage");
+            if bytes(root, name)?.as_deref() != Some(text.as_bytes())
+                || bytes(root, &stage)?.is_some()
+                || !std::fs::symlink_metadata(scratch(&path(root, &stage, false)?))
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                return Err("changed generated robot profile".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn publish_profile(&self, root: &Path) -> Result<(), String> {
+        for (name, text) in self.generated()? {
+            put(root, name, text.as_bytes())?;
+        }
+        self.check_profile(root)
+    }
+
+    pub(super) fn withdraw_profile(&self, root: &Path) -> Result<(), String> {
+        let pair = self.generated()?;
+        for (name, text) in &pair {
+            if bytes(root, name)?.is_some_and(|b| b != text.as_bytes()) {
+                return Err("changed generated robot profile".into());
+            }
+        }
+        for (name, text) in pair.into_iter().rev() {
+            withdraw(root, name, text.as_bytes())?;
+        }
+        Ok(())
+    }
+
     pub(super) fn restore(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
         self.validate(root, rules)?;
         for (name, text) in self.files()? {
@@ -475,6 +609,112 @@ mod tests {
         fs,
         os::unix::fs::{MetadataExt, symlink},
     };
+
+    #[test]
+    fn absent_profile_is_installed_after_commit_and_never_moves_back() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        for (sequence, commit) in [
+            (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+            (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d"),
+        ] {
+            let (tmp, mut state, build) = host::tests::stock();
+            let root = tmp.path().canonicalize().unwrap();
+            assert!(missing_pair(&root, "lampOS").unwrap());
+            assert!(missing_pair(&root, "pai").unwrap());
+            state.installed = Some(records::Build {
+                sequence,
+                commit: commit.into(),
+            });
+            let baseline = host::capture(&root, &state).unwrap();
+            let mut parents = host::Parents::capture(&root).unwrap();
+            let mut manager = Manager::default();
+            let graph = baseline.graph(&root, build.sequence).unwrap();
+            parents.record_units(&root, &graph).unwrap();
+            parents.create(&root).unwrap();
+            graph
+                .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+                .unwrap();
+            baseline.install(&root, &build, &mut state).unwrap();
+            assert!(missing_pair(&root, "pai").unwrap());
+            let records = root.join("var/lib/lampos-update");
+            graph
+                .finish_with(true, &mut manager, || {
+                    baseline.publish_boot(&root)?;
+                    setting_paths::apply(&root, &records, true)
+                })
+                .unwrap();
+            let baseline: host::Baseline =
+                serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+            baseline.check_return_controls(&root).unwrap();
+            let robot = pai_robot_file::RobotFile::read(&root.join("etc/pai/robot.toml")).unwrap();
+            assert_eq!(robot.words, WORDS);
+            assert_eq!(robot.parts().count(), 8);
+            for part in robot.parts() {
+                assert!(root.join("etc/pai/parts").join(part.as_str()).is_file());
+            }
+            assert_eq!(
+                robot.controls.unwrap().pins.as_deref(),
+                Some("/etc/pai/controls/controls-pins.json")
+            );
+            let words = root.join("etc/pai/ROBOT.md");
+            fs::write(&words, "edited").unwrap();
+            assert!(baseline.check_return_controls(&root).is_err());
+            assert!(baseline.withdraw_profile(&root).is_err());
+            assert_eq!(fs::read_to_string(&words).unwrap(), "edited");
+            assert!(root.join("etc/pai/robot.toml").is_file());
+            fs::write(words, WORDS).unwrap();
+            graph
+                .restore_with_runtime(
+                    &mut manager,
+                    || Ok(()),
+                    Some(&mut || {
+                        baseline.withdraw_profile(&root)?;
+                        baseline.withdraw_profile(&root)?;
+                        setting_paths::apply(&root, &records, false)?;
+                        baseline.withdraw_boot(&root)
+                    }),
+                    || baseline.restore(&root, &build),
+                )
+                .unwrap();
+            parents.undo_units(&root, &graph).unwrap();
+            parents.undo(&root).unwrap();
+            baseline.verify_restored(&root).unwrap();
+            assert!(missing_pair(&root, "lampOS").unwrap());
+            assert!(!root.join("etc/pai").exists());
+        }
+    }
+
+    #[test]
+    fn partial_profiles_are_never_filled_and_generated_files_replay_after_a_cut() {
+        let (tmp, _, _) = super::super::tests::profiled_stock();
+        let root = tmp.path();
+        let facts = root.join("etc/lampOS/robot.toml");
+        let words = root.join("etc/lampOS/ROBOT.md");
+        fs::remove_file(&facts).unwrap();
+        assert!(Settings::capture(root, false).is_err());
+        fs::write(&facts, "bad").unwrap();
+        assert!(Settings::capture(root, false).is_err());
+        fs::remove_file(&words).unwrap();
+        fs::write(&facts, FACTS).unwrap();
+        assert!(Settings::capture(root, false).is_err());
+        fs::remove_file(&facts).unwrap();
+        symlink("absent", &facts).unwrap();
+        assert!(Settings::capture(root, false).is_err());
+        fs::remove_file(&facts).unwrap();
+        let (settings, _) = Settings::capture(root, false).unwrap();
+        put(root, PAIR[0], WORDS.as_bytes()).unwrap();
+        assert!(Settings::capture(root, false).is_err());
+        assert!(settings.check_profile(root).is_err());
+        settings.withdraw_profile(root).unwrap();
+        assert!(missing_pair(root, "pai").unwrap());
+        settings.publish_profile(root).unwrap();
+        settings.publish_profile(root).unwrap();
+        fs::write(&facts, FACTS).unwrap();
+        assert!(settings.check_profile(root).is_err());
+        fs::remove_file(&facts).unwrap();
+        settings.withdraw_profile(root).unwrap();
+        assert!(missing_pair(root, "pai").unwrap());
+    }
 
     #[test]
     fn legacy_kit_off_survives_interrupted_install_reboot_return_and_retry() {
