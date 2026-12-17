@@ -2,7 +2,7 @@
 
 You write Python that drives a desk lamp with a body (five joints), a light ring, a voice,
 senses and two brains. Programs reach it through its bridge (WebSocket, port 8765), from a
-laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc4 on
+laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc6 on
 `pai sim`. The guide for people is [README.md](README.md).
 
 ## Choose an agent integration
@@ -19,7 +19,7 @@ Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install
 brew install python@3.12
 python3.12 -m venv .venv
 . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc4
+pip install physical-ai-sdk==0.1.113rc6
 ```
 
 On another system, use its Python 3.10 or newer to make the venv.

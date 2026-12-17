@@ -7,8 +7,7 @@ A reading left over from startup shouldn't make it speak.
 
 ## Before you start
 
-Needs kit 0.1.113rc5, not published yet: rc4's `pai sim` has no `touch`, `hear`, `people` or `air`.
-When rc5 is out, install it and restart the simulator.
+Needs the PhysicalAI SDK 0.1.113rc6 or later: rc4's `pai sim` has no `touch`, `hear`, `people` or `air`.
 [Start the simulator](../../../README.md#set-up-your-robot). Run its printed
 `export ROBOT=…` line in both terminals. Use the simulator if a sensor is missing.
 

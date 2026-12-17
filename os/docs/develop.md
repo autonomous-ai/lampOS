@@ -53,7 +53,7 @@ Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc4
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=physical-ai-sdk-0.1.113rc6
 # in another terminal:
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
