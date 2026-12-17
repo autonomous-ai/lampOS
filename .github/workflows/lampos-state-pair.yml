@@ -4,6 +4,7 @@ name: lampOS published state compatibility
 # substitutes. The ordinary ARM64 and Clippy gates remain separate requirements.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main']
     paths:
       - 'os/crates/schedule/tests/release_pair*'
@@ -24,6 +25,7 @@ concurrency:
 
 jobs:
   published-pair:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: published 6408 and 6498 state readers on ARM64
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 35

@@ -9,6 +9,7 @@ name: lampOS guide parity
 # with a real lamp's recording. Its only pytest is the tool's own.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'sdk/guide/tutorials/**'
@@ -43,6 +44,7 @@ concurrency:
 
 jobs:
   parity:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: lampOS guide parity — the guide's programs on the virtual lamp
     runs-on: ubuntu-24.04
     timeout-minutes: 35

@@ -2,6 +2,7 @@ name: lampOS robots beyond the lamp
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
     paths:
       - '.github/workflows/lampos-virtual-robot.yml'
@@ -27,6 +28,7 @@ concurrency:
 
 jobs:
   voice-ears:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Virtual robot (voice and ears only)
     runs-on: ubuntu-24.04
     timeout-minutes: 40

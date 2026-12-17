@@ -119,6 +119,7 @@ on:
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
@@ -317,7 +318,8 @@ jobs:
     needs: [route, reuse, ask]
     # Also when route was skipped (not asked) or failed: then GitHub-hosted.
     # Not when lamp-voice's push reuses the train's tested build (#6556).
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (build)
@@ -510,7 +512,8 @@ jobs:
   arm64-release:
     needs: [route, reuse, ask]
     # Not when lamp-voice's push reuses the train's tested build, as the build job.
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''
       && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' && needs.ask.outputs.ready == 'yes')) }}
     # lampos-promote and merge-when-green.sh read these jobs by this name's start.
     name: lampOS — build and test on Linux ARM64 (release)
@@ -715,7 +718,8 @@ jobs:
   # Runs the build job's nextest archive, its share of it on each runner: no compile here.
   arm64-test:
     needs: [route, reuse, arm64]
-    if: ${{ !cancelled() && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+      && !inputs.promote_sequence && needs.arm64.result == 'success' && needs.reuse.outputs.run_id == '' }}
     name: lampOS — build and test on Linux ARM64 (${{ matrix.shard }}/${{ strategy.job-total }})
     # As the build job: the route's runner on the first attempt, GitHub-hosted after.
     runs-on: ${{ github.run_attempt == '1' && fromJSON(needs.route.outputs.runner || '"ubuntu-22.04-arm"') || 'ubuntu-22.04-arm' }}

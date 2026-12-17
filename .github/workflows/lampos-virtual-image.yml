@@ -9,6 +9,7 @@ name: lampOS virtual lamp image
 # Nothing else publishes: not a pull request (those build their own image), not a tag, not a manual run.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
@@ -43,6 +44,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: lampOS virtual lamp image (${{ matrix.arch }})
     strategy:
       fail-fast: false

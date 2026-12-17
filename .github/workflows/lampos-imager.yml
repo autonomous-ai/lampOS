@@ -4,6 +4,7 @@ name: V2 image builder
 # temporary files, without building an OS image, attaching a disk or publishing.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'robots/lamp/imager/**'
       - '.github/workflows/lampos-imager.yml'
@@ -16,8 +17,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lampos-imager-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   imager:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Image builder — signatures · bootstrap · output
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -13,6 +13,7 @@ name: lampOS virtual lamp
 # no ffmpeg: lamp-sim opens neither unless asked.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
@@ -77,6 +78,7 @@ concurrency:
 
 jobs:
   sim:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: lampOS virtual lamp — SDK tour, Python round trip, every example
     runs-on: ubuntu-24.04
     timeout-minutes: 40

@@ -42,6 +42,9 @@ def asked(number, sha):
 def start(number, data):
     pr = api(f"pulls/{number}")
     sha = pr["head"]["sha"]
+    # A rerun keeps its original draft payload. Ready-for-review gets a fresh run.
+    if pr.get("draft"):
+        return
     if pr["state"] != "open" or pr["base"]["ref"] not in ("lamp-voice", "main") or pr["head"]["ref"].startswith("first/train-"):
         return
     if "comment" in data and not matches(data["comment"], sha):

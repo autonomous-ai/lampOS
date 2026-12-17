@@ -65,6 +65,12 @@ class Request(unittest.TestCase):
         ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
         self.trigger.assert_not_called()
 
+    def test_read_ask_cannot_restart_a_draft(self):
+        ask["api"] = Mock(return_value=dict(PR, draft=True))
+        ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
+        ask["main"]("workflow_run", dict(workflow_run=self.run_info))
+        self.trigger.assert_not_called()
+
     def test_early(self):
         self.run_info["conclusion"] = None
         ask["main"]("issue_comment", dict(issue=dict(number=10592), comment=NOTE))

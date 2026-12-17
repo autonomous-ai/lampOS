@@ -2,6 +2,7 @@ name: lampOS developer kit
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'README.md'
@@ -43,6 +44,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Windows — install the kit and run the first program
     runs-on: windows-latest
     timeout-minutes: 12
@@ -60,7 +62,7 @@ jobs:
         run: python -m pytest -vs sdk/python/windows_start.py sdk/python/tests/test_sim_background.py
 
   kit:
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -226,7 +228,7 @@ jobs:
           PY
 
   kit-js:
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
