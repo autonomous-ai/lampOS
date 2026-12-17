@@ -36,13 +36,13 @@ def lamp(bridge):
 
 
 async def call(client, tool, **args):
-    answer = await client.call_tool("lamp_" + tool, args)
+    answer = await client.call_tool("robot_" + tool, args)
     assert not answer.isError, answer.content
     return answer.content[0].text
 
 
 async def refusal(client, tool, **args):
-    answer = await client.call_tool("lamp_" + tool, args)
+    answer = await client.call_tool("robot_" + tool, args)
     assert answer.isError, answer.content
     return answer.content[0].text
 
@@ -125,6 +125,21 @@ async def test_read_only_by_default(bridge, lamp):
         await refusal(client, "state", which=["voice/heard"])
         assert "voice/heard" not in bridge.subscribed()
         assert bridge.calls == [] and bridge.published == []
+
+
+async def test_an_old_tool_name_runs_once_with_the_same_checks(bridge):
+    FakeBody(bridge)
+    with pai.connect("127.0.0.1", bridge.port) as robot:
+        async with session(build(robot)) as client:
+            old = await client.call_tool("lamp_say", {"text": "hello"})
+            assert old.isError and "--allow-actions" in old.content[0].text
+        async with session(build(robot, actions=True)) as client:
+            assert (await client.call_tool("lamp_gesture", {"name": "nod", "extra": 1})).isError
+            assert (await client.call_tool("lamp_gesture", {"name": 7})).isError
+            assert bridge.calls == []
+            answer = await client.call_tool("lamp_gesture", {"name": "nod"})
+            assert not answer.isError and json.loads(answer.content[0].text)["state"] == "over"
+    assert len(bridge.calls) == 1
 
 
 async def test_voice_and_volume(bridge):
