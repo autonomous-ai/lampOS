@@ -217,9 +217,24 @@ trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập 
 định danh và mã băm trước mỗi lần đổi tên. Nếu chỉ mục hỏng hoặc hướng
 khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm dịch vụ vẫn dừng.
 
-Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
-danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
-dịch vụ và chỉ di chuyển khi đã xác nhận tất cả đều dừng. Có thể hủy trước
+Trước lần chuyển đầu tiên, `migrate` theo dõi Voice cũ trên
+`/run/lampos-bus` tối đa một giờ. Như khi cập nhật thông thường, Voice cần
+báo trạng thái nghỉ còn hiệu lực và không nghe, nói hay tham gia hội thoại
+trong 45 giây. Khi có tín hiệu mới cho biết mic đã tắt hoặc nắp riêng tư
+đã đóng, tác vụ có thể chuyển ngay nếu Voice không báo đang hội thoại.
+Không được dừng Voice đang chạy nếu thiếu tín hiệu hoặc tín hiệu đã cũ.
+Có thể tiếp tục nếu Voice đã dừng hoặc lỗi, không còn tiến trình và không
+chờ tự khởi động lại. Hết thời gian chờ, sản phẩm cũ vẫn chạy. Khi khôi phục
+hoặc quay về bản cũ, tác vụ không chờ yên tĩnh.
+
+Sau khi chờ, tác vụ kiểm tra lại quyền và tình trạng hoạt động, chặn cả
+tên cũ và tên mới của từng đơn vị sản phẩm kể cả sau khi khởi động lại,
+rồi nạp lại cấu hình systemd. Tác vụ kiểm tra lại Voice trước khi dừng bất kỳ
+dịch vụ nào. Nếu vừa bắt đầu hội thoại, tác vụ hoàn tác mà không dừng sản
+phẩm. Nếu vẫn yên tĩnh, tác vụ dừng Voice trước vì dừng `lampos.target`
+cũng dừng Voice. Sau đó tác vụ dừng nguồn kích hoạt trước các dịch vụ còn
+lại và chỉ di chuyển khi đã xác nhận tất cả đều dừng.
+Có thể hủy trước
 lần di chuyển đầu tiên. Khi đã bắt đầu di chuyển, phải hoàn tất hoặc hoàn tác giao
 dịch trước khi gỡ chặn. Trình cập nhật và trình dự phòng vẫn hoạt động.
 
