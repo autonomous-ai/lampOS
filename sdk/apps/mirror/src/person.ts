@@ -359,7 +359,7 @@ export type PersonOptions = {
 
 /** A person anywhere in any room: `play(action)`, `lookAt(point)`, and call `update(seconds)` each frame (or let
     Office.addPerson do it). Seated actions sit at `at` as on a chair of ordinary height. */
-export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, options: PersonOptions) {
+export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, options: PersonOptions) {
   const { model: original, animations } = await loadSource(renderer, looks.includes(options.look!) ? options.look : 'owner');
   const model = clone(original) as T.Group;
   model.userData = { ...original.userData };
@@ -385,7 +385,7 @@ export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, optio
   return Object.assign(person, { model, dispose: (): void => { model.removeFromParent(); } });
 }
 
-export async function morningPerson(scene:T.Scene, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
+export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
   const { model: original, animations } = await loadSource(renderer);
   if (disposed()) throw Error('Morning room closed');
   const model = clone(original) as T.Group;
