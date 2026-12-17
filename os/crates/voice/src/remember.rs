@@ -17549,6 +17549,7 @@ impl DaysClient {
         }
         let scope = guest_scope(BOTH_SCOPE, &found);
         let mut told = json!({"found":found,"untrusted":true,"scope":scope});
+        agent_tasks_follow_up(&mut told);
         // Their service records that the words fit, whatever their age
         // (`PAI_SERVICE_RECORDS_TOLD`).
         let taken = told_bytes(&told, partial);
@@ -19482,6 +19483,7 @@ fn days_answer(
     if sources.is_empty() {
         told["note"] = json!("Nothing about that in what I remember.");
     }
+    agent_tasks_follow_up(&mut told);
     recall_dates_note(&mut told, dated_words);
     Some((told, sources))
 }
@@ -19499,39 +19501,62 @@ fn mark_own_none(told: &mut Value) {
     }
 }
 
-/// What a recall tells of an agent task whose agent can be asked again
-/// (#10738): its kept Harness agent id is the session a follow-up names
-/// (`agent_tasks::START`'s `session`, reopened with `harness resume`).
-const AGENT_TASK_SESSION: &str = "For more about this task than you_said, hand their question to the agent that did it: start_agent_task with session set to this session exactly. Never say the id aloud.";
-/// What a recall tells of an agent task no agent can be asked about again
-/// (#10738): its engine keeps no session that can be reopened yet.
-const AGENT_TASK_NO_SESSION: &str = "The agent that did this task can't be asked about it again. If they want more than you_said, say that is all you kept, never add to it, and offer to start a new task for it.";
+/// How a deeper follow-up about a recalled agent task goes (#10738), told
+/// once an answer: into the agent's own session when the memory kept its
+/// Harness agent id (`agent_tasks::START`'s `session`, reopened with
+/// `harness resume`), else what was kept is all there is.
+const AGENT_TASK_SESSION: &str = "For more about an agent task with a session than you_said, hand their question to that agent: start_agent_task with session set to it exactly. Never say the id aloud.";
+const AGENT_TASK_NO_SESSION: &str = "An agent task with no session can't be asked about again: if they want more than you_said, say that is all you kept, never add to it, and offer to start a new task for it.";
 
 /// The tasks an agent's news line tells (#10738, the memory's
-/// `agent_tasks`), for the model: what was asked, how it ended, and how a
-/// deeper follow-up goes: into the agent's own session when the memory
-/// kept its Harness agent id, else what was kept is all there is. None for
-/// any other line.
+/// `agent_tasks`), for the model: what was asked, how it ended, and the
+/// session a deeper follow-up goes into when the memory kept its Harness
+/// agent id. None for any other line.
 fn agent_tasks_told(entry: &Value) -> Option<Value> {
     let tasks: Vec<Value> = entry["agent_tasks"]
         .as_array()?
         .iter()
         .filter_map(|task| {
             let mut told = json!({"asked":task["asked"].as_str()?,"ended":task["state"].as_str()?});
-            match task["agent_id"]
+            if let Some(id) = task["agent_id"]
                 .as_str()
                 .filter(|id| pai_msgs::harness_agent_id(id))
             {
-                Some(id) => {
-                    told["session"] = json!(id);
-                    told["follow_up"] = json!(AGENT_TASK_SESSION);
-                }
-                None => told["follow_up"] = json!(AGENT_TASK_NO_SESSION),
+                told["session"] = json!(id);
             }
             Some(told)
         })
         .collect();
     (!tasks.is_empty()).then(|| json!(tasks))
+}
+
+/// A recall answer with agent tasks in it (#10738) says once how a
+/// follow-up about them goes: [`AGENT_TASK_SESSION`] when one has a
+/// session, [`AGENT_TASK_NO_SESSION`] when one has none.
+fn agent_tasks_follow_up(told: &mut Value) {
+    let tasks: Vec<&Value> = told["found"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["agent_tasks"].as_array())
+        .flatten()
+        .collect();
+    let lines: Vec<&str> = [
+        tasks
+            .iter()
+            .any(|task| task.get("session").is_some())
+            .then_some(AGENT_TASK_SESSION),
+        tasks
+            .iter()
+            .any(|task| task.get("session").is_none())
+            .then_some(AGENT_TASK_NO_SESSION),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !lines.is_empty() {
+        told["agent_tasks_follow_up"] = json!(lines.join(" "));
+    }
 }
 
 /// A recall answer's `scope`, with W1's rule when any item `found` says
@@ -32313,28 +32338,26 @@ mod tests {
     }
 
     /// #10738: an agent's task news line found by recall tells each task's
-    /// ask and end, and how a deeper follow-up goes: one whose Harness
-    /// agent the memory kept names it as the session to hand the question
-    /// to; one with none (the lamp's own engines, Devin's cloud, a Codex or
-    /// Claude Code run with no resume kept) says what was said is all that
-    /// was kept and offers a new task, with nothing else of the task told.
-    /// A line with no tasks is told as before.
+    /// ask and end, and a task whose Harness agent the memory kept names it
+    /// as its session; one with none (the lamp's own engines, Devin's
+    /// cloud, a Codex or Claude Code run with no resume kept) has no
+    /// session, and nothing else of the task is told. How a follow-up goes
+    /// is said once an answer, never once a task. A line with no tasks is
+    /// told as before.
     #[test]
     fn a_recalled_agent_task_names_its_session_or_says_only_what_was_kept() {
         const AGENT: &str = "11111111-1111-4111-8111-111111111111";
         let said = "Claude Code finished your inbox summary.";
-        let entry = |tasks: Value| {
-            json!({"ok":true,"entries":[{"id":7,"kind":"exchange","at_unix_ms":NOW,
-                "heard":"","said":said,"agent_tasks":tasks}]})
-        };
+        let entry = |id: u64, tasks: Value| json!({"id":id,"kind":"exchange","at_unix_ms":NOW,"heard":"","said":said,"agent_tasks":tasks});
         let told = days_answer(
-            &entry(json!([
-                {"asked":"Claude Code: sum up my inbox","state":"idle","engine":"claude",
-                    "machine":"0123456789abcdef0123456789abcdef","agent_id":AGENT},
-                {"asked":"Codex: fix the build","state":"failed","engine":"codex",
-                    "engine_session":"thread-1"},
-                {"asked":"Hermes: tidy notes","state":"idle","engine":"hermes","agent_id":"x"}
-            ])),
+            &json!({"ok":true,"entries":[
+                entry(7, json!([
+                    {"asked":"Claude Code: sum up my inbox","state":"idle","agent_id":AGENT},
+                    {"asked":"Codex: fix the build","state":"failed","engine_session":"thread-1"},
+                    {"asked":"Hermes: tidy notes","state":"idle","agent_id":"x"}
+                ])),
+                entry(8, json!([{"asked":"Codex: plan the trip","state":"idle","agent_id":AGENT}]))
+            ]}),
             NOW,
             Some(&EAST),
             None,
@@ -32346,20 +32369,31 @@ mod tests {
         assert_eq!(
             item["agent_tasks"],
             json!([
-                {"asked":"Claude Code: sum up my inbox","ended":"idle","session":AGENT,
-                    "follow_up":AGENT_TASK_SESSION},
-                {"asked":"Codex: fix the build","ended":"failed","follow_up":AGENT_TASK_NO_SESSION},
-                {"asked":"Hermes: tidy notes","ended":"idle","follow_up":AGENT_TASK_NO_SESSION}
+                {"asked":"Claude Code: sum up my inbox","ended":"idle","session":AGENT},
+                {"asked":"Codex: fix the build","ended":"failed"},
+                {"asked":"Hermes: tidy notes","ended":"idle"}
             ])
         );
+        assert_eq!(
+            told["agent_tasks_follow_up"],
+            format!("{AGENT_TASK_SESSION} {AGENT_TASK_NO_SESSION}")
+        );
+        let text = told.to_string();
+        assert_eq!(text.matches(AGENT_TASK_SESSION).count(), 1, "{text}");
         assert!(AGENT_TASK_SESSION.contains("start_agent_task with session"));
         assert!(AGENT_TASK_NO_SESSION.contains("never add to it"));
         assert!(AGENT_TASK_NO_SESSION.contains("offer to start a new task"));
         for plain in [json!(null), json!([])] {
-            let told = days_answer(&entry(plain), NOW, Some(&EAST), None)
-                .unwrap()
-                .0;
+            let told = days_answer(
+                &json!({"ok":true,"entries":[entry(7, plain)]}),
+                NOW,
+                Some(&EAST),
+                None,
+            )
+            .unwrap()
+            .0;
             assert!(told["found"][0].get("agent_tasks").is_none(), "{told}");
+            assert!(told.get("agent_tasks_follow_up").is_none(), "{told}");
         }
     }
 

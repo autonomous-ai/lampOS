@@ -6117,13 +6117,18 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
   giao câu hỏi qua `start_agent_task` với `session` là đúng mã đó. Một mã
   (`harness_agent_id` trong `pai_msgs`, phép kiểm duy nhất mà phần tasks và
   giọng nói dùng chung) chỉ khớp dòng có đúng mã đó (`harness::by_name`),
-  trong `ps --all` hay trong chỉ mục phiên, trên đèn hay máy tính, không bao
-  giờ khớp theo tên hay theo việc đã làm, và không đọc lời nhờ cuối của
-  phiên đã dừng nào cho nó (`names_work`); phiên đã đóng thì được mở lại
-  bằng `harness resume` như trên rồi gõ câu hỏi vào. Câu đọc lại của giọng
-  nói gọi nó là "the session of that earlier task", không bao giờ đọc mã. Mã
-  không có dòng nào là `session_not_found`. Test:
-  `a_kept_agent_id_finds_its_own_session_and_reopens_it`.
+  trong `ps --all` hay trong chỉ mục phiên, không bao giờ khớp theo tên hay
+  theo việc đã làm, và không đọc lời nhờ cuối của phiên đã dừng nào cho nó
+  (`names_work`). Mã được tìm trên máy của target trước, rồi trên mọi máy
+  tính khác mà phần tasks biết (trừ máy đã biết là offline), dù target là
+  gì, nên câu hỏi tới đúng máy đã chạy việc đó dù agent mặc định bây giờ là
+  ai (`Cli::find_named`); phiên gọi bằng lời tới target của một máy tính thì
+  vẫn chỉ tìm trên máy đó. Phiên đã đóng thì được mở lại bằng `harness
+  resume` như trên rồi gõ câu hỏi vào. Câu đọc lại của giọng nói, và lời của
+  một lần xem phiên, gọi nó là "the session of that earlier task", không bao
+  giờ đọc mã. Mã không có dòng nào là `session_not_found`. Test:
+  `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
+  `a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`.
 - **Tên nói gần đúng.** Chỉ khi xem một phiên (không bao giờ khi giao việc
   gõ vào phiên), một từ bị nghe nhầm hoặc viết sai vẫn tìm ra phiên gần
   nhất (`near_session`, `near_name`), ví dụ "costumer survey" hay "survay"

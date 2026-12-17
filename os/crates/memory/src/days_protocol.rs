@@ -800,14 +800,22 @@ fn state_word(word: &str) -> bool {
 
 /// #10738: an agent's task news line, in a recall's or search's answer,
 /// with the tasks it tells (`agent_tasks`, [`Days::agent_tasks`]): what was
-/// asked, how it ended, which agent did it and how it can be asked again.
+/// asked, how it ended, and the Harness agent it can be asked again by.
+/// Counted in the request's `max_bytes` (`room`, what the records left), as
+/// `changed_by` and `next` are: tasks that do not fit are left out.
 fn with_agent_tasks(
     entry: &mut Value,
     tasks: &std::collections::HashMap<u64, Vec<Value>>,
     id: u64,
+    room: &mut usize,
 ) {
     if let Some(tasks) = tasks.get(&id) {
-        entry["agent_tasks"] = json!(tasks);
+        let tasks = json!(tasks);
+        let bytes = tasks.to_string().len();
+        if bytes <= *room {
+            *room -= bytes;
+            entry["agent_tasks"] = tasks;
+        }
     }
 }
 
@@ -821,6 +829,7 @@ fn recalled_with_days(
     person: &Person,
     entries: &[Entry],
     strength: bool,
+    max_bytes: usize,
 ) -> Result<Value> {
     let mut answer = value(Response::Recalled {
         entries: entries.to_vec(),
@@ -829,10 +838,11 @@ fn recalled_with_days(
     let said = store.last_said(person)?;
     let guests = store.guest_ids(person)?;
     let tasks = store.agent_tasks(person)?;
+    let mut room = max_bytes.saturating_sub(entries.iter().map(Entry::bytes).sum());
     if let Some(told) = answer["entries"].as_array_mut() {
         for (told, entry) in told.iter_mut().zip(entries) {
             said_by_guest(told, &guests, entry.id());
-            with_agent_tasks(told, &tasks, entry.id());
+            with_agent_tasks(told, &tasks, entry.id(), &mut room);
             if let (Entry::Kept(_), Some(day)) = (entry, days.get(&entry.id())) {
                 told["on"] = json!(day);
             }
@@ -1091,11 +1101,9 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
             max_bytes,
         } => {
             let person = one(person)?;
-            let entries = store.recall(
-                &person,
-                &ask(query.as_deref(), day.as_deref(), limit, max_bytes)?,
-            )?;
-            recalled_with_days(store, &person, &entries, false)?
+            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let entries = store.recall(&person, &asked)?;
+            recalled_with_days(store, &person, &entries, false, asked.max_bytes)?
         }
         Request::ForgetLast { person, kind } => value(Response::Forgot {
             removed: store.forget_last(&one(person)?, kind)?,
@@ -1258,7 +1266,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             if let Some(entries) = entries.as_array_mut() {
                 for (entry, record) in entries.iter_mut().zip(&records) {
                     said_by_guest(entry, &guests, record.id);
-                    with_agent_tasks(entry, &tasks, record.id);
                     if meant && meant_only.contains(&record.id) {
                         entry["meant"] = json!(true);
                     }
@@ -1291,6 +1298,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                         entry["next"] =
                             serde_json::to_value(&next).expect("records are JSON values only");
                     }
+                    // #10738: its tasks, from what the records and the
+                    // lines above left.
+                    with_agent_tasks(entry, &tasks, record.id, &mut link_room);
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
                     }
@@ -1400,12 +1410,10 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 alias,
                 aliases: None,
             };
-            let (entries, more) = store.recall_wider_more(
-                &person,
-                &ask(query.as_deref(), day.as_deref(), limit, max_bytes)?,
-                wider,
-            )?;
-            let mut recalled = recalled_with_days(store, &person, &entries, strength)?;
+            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
+            let mut recalled =
+                recalled_with_days(store, &person, &entries, strength, asked.max_bytes)?;
             // `newer_first`: as search. A recall's entries stay in time
             // order, so only the flag says it.
             if newer_first && let Some(told) = recalled["entries"].as_array_mut() {

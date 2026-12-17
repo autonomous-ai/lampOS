@@ -1810,17 +1810,23 @@ impl Cli {
         // computers each answering DISCONNECTED after about 2.2 s and the
         // person's Mac listing in about 4 s, all after the lamp's own list.
         // A person who named a machine has a computer's target here, and
-        // only that machine is looked at.
+        // only that machine is looked at. A Harness agent id the memory kept
+        // for a past task (#10738) is looked for on every computer, the
+        // target's first, whichever agent is the default now: the id is
+        // one session's alone.
         let mut machines: Vec<(String, Option<JoinedOn>)> = vec![(target.machine_id.clone(), None)];
         let mut offline: BTreeSet<String> = BTreeSet::new();
         if let Some(shared) = &self.config.session_machines
             && let Ok(known) = shared.lock()
-            // The lamp's own target, whatever its engine (#6492).
             && !target.engine.cloud()
-            && known.lamp.as_ref() == Some(&target.machine_id)
+            // The lamp's own target, whatever its engine (#6492).
+            && (known.lamp.as_ref() == Some(&target.machine_id) || agent_id(session.trim()))
         {
             offline = known.offline.clone();
             for (alias, machine_id, engine) in &known.computers {
+                if *machine_id == target.machine_id {
+                    continue;
+                }
                 machines.push((
                     machine_id.clone(),
                     Some(JoinedOn {

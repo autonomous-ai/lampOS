@@ -1705,9 +1705,9 @@ impl Days {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
     /// #10738: each of `person`'s agent task news lines, by id, with the
-    /// tasks it tells: what was asked, how it ended, the engine, and the
-    /// handles it can be asked again by (`agent_id` with `machine`,
-    /// `engine_session`) when kept. In one query, as [`Self::event_days`];
+    /// tasks it tells: what was asked, how it ended, and the Harness agent
+    /// id it can be asked again by, when kept (the voice reads no other
+    /// handle: `engine`, `machine` and `engine_session` stay in the table). In one query, as [`Self::event_days`];
     /// none for the room's scope, which keeps no task news.
     pub fn agent_tasks(
         &self,
@@ -1719,15 +1719,13 @@ impl Days {
             return Ok(tasks);
         }
         let mut statement = self.db.prepare(
-            "SELECT e.id,a.asked,a.state,a.engine,a.machine,a.agent_id,a.engine_session FROM agent_asks a JOIN entries e ON e.rid=a.rid WHERE e.person=?1 ORDER BY a.rowid",
+            "SELECT e.id,a.asked,a.state,a.agent_id FROM agent_asks a JOIN entries e ON e.rid=a.rid WHERE e.person=?1 ORDER BY a.rowid",
         )?;
         let rows = statement.query_map(params![person.as_str()], |row| {
-            let mut task = serde_json::json!({"asked":row.get::<_, String>(1)?,"state":row.get::<_, String>(2)?,"engine":row.get::<_, String>(3)?});
-            for (at, field) in [(4, "machine"), (5, "agent_id"), (6, "engine_session")] {
-                let handle: String = row.get(at)?;
-                if !handle.is_empty() {
-                    task[field] = handle.into();
-                }
+            let mut task = serde_json::json!({"asked":row.get::<_, String>(1)?,"state":row.get::<_, String>(2)?});
+            let agent_id: String = row.get(3)?;
+            if !agent_id.is_empty() {
+                task["agent_id"] = agent_id.into();
             }
             Ok((row.get::<_, u64>(0)?, task))
         })?;

@@ -2142,6 +2142,75 @@ fn a_kept_agent_id_finds_its_own_session_and_reopens_it() {
     assert!(!rig.calls().iter().any(|call| call["args"][0] == "show"));
 }
 
+/// #10738: a kept agent id is looked for on every computer, whichever
+/// agent is the default now: the follow-up goes to the default computer
+/// ("office"), the task ran on another ("mac-mini"), and it is found,
+/// reopened and typed into there. A name said in words to a computer's
+/// target is still looked for on that computer alone.
+#[test]
+fn a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default() {
+    const LAMP: &str = "fedcba9876543210fedcba9876543210";
+    const MINI: &str = "abababababababababababababababab";
+    let rig = || {
+        let mut rig = Rig::new();
+        rig.config.reply_named = true;
+        rig.config.resume_closed = true;
+        rig.config.session_machines = Some(Arc::new(Mutex::new(SessionMachines {
+            lamp: Some(LAMP.into()),
+            computers: vec![
+                ("office".into(), MACHINE.into(), EngineKind::Claude),
+                ("mac-mini".into(), MINI.into(), EngineKind::Codex),
+            ],
+            offline: Default::default(),
+        })));
+        rig.plan(json!({
+            "machines":{"default":true},
+            "ps":{"by_arg":{
+                MACHINE: step(json!({"you":null,"machine":"m","harnesses":[],"next":[]})),
+                MINI: step(json!({"you":null,"machine":"m","harnesses":[
+                    stopped_row(AGENT, "lamp-4e5f6a7b", "2026-12-14T05:00:00.000Z")
+                ],"next":[]})),
+            }},
+            "--help":{"stdout":"Commands:\n  resume   Reopen a closed harness\n"},
+            "resume":step(json!({"ok":true,"name":"lamp-4e5f6a7b","id":AGENT,"state":"idle","resumed":true,"effect":"x","next":[]})),
+            "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"})),
+        }));
+        rig
+    };
+    let rig_kept = rig();
+    let mut request = launch();
+    request.target.engine = EngineKind::Claude;
+    request.session = Some(AGENT.into());
+    let outcome = rig_kept.cli().launch(&request);
+    assert!(
+        matches!(&outcome, LaunchOutcome::JoinedOn { agent_id, on, .. }
+            if agent_id == AGENT && on.alias == "mac-mini" && on.machine_id == MINI),
+        "{outcome:?}"
+    );
+    let calls = rig_kept.calls();
+    let resumed = calls
+        .iter()
+        .find(|call| call["args"][0] == "resume")
+        .unwrap();
+    assert_eq!(
+        resumed["args"],
+        json!(["resume", "--machine", MINI, AGENT, "--json"])
+    );
+    // In words: that computer's list alone.
+    let rig_words = rig();
+    request.session = Some("docs update".into());
+    assert_eq!(
+        rig_words.cli().launch(&request),
+        not_sent("session_not_found")
+    );
+    assert!(
+        !rig_words
+            .calls()
+            .iter()
+            .any(|call| call["args"][0] == "ps" && call["args"][2] == MINI)
+    );
+}
+
 /// #5978, lamp-c0a4 on 10 Nov: a named hand-over to the lamp does not list
 /// a computer the last `harness machines` look said is offline (each such
 /// list only came back DISCONNECTED after about 2.2 s). Nowhere fitting is

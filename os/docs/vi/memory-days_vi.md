@@ -2797,9 +2797,13 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   trước đó được thêm cột bằng `ALTER TABLE` lúc mở). `engine` sai dạng, hoặc
   mã quá giới hạn hay có dấu cách, ký tự điều khiển: `bad_request`, không ghi
   gì. `recall` hay `search` trong phạm vi riêng của người đã biết trả mỗi
-  lượt tin việc kèm `agent_tasks:[{asked,state,engine,machine?,agent_id?,engine_session?},…]`,
-  mỗi việc một, theo thứ tự đã gửi, mã chỉ có khi đã giữ (`Days::agent_tasks`);
-  phạm vi của phòng thì không bao giờ (phòng không giữ tin việc). Đêm không
+  lượt tin việc kèm `agent_tasks:[{asked,state,agent_id?},…]`, mỗi việc
+  một, theo thứ tự đã gửi, `agent_id` chỉ có khi đã giữ (`Days::agent_tasks`;
+  `engine`, `machine`, `engine_session` chỉ nằm trong bảng, voice không đọc
+  chúng); phạm vi của phòng thì không bao giờ (phòng không giữ tin việc).
+  `agent_tasks` của mỗi lượt được tính vào `max_bytes` của yêu cầu, từ phần
+  các bản ghi để lại (sau `changed_by` và `next` khi `search`), và bị bỏ khi
+  không vừa, nên câu trả lời vẫn bị chặn như khi không có nó. Đêm không
   nhận các trường này: đầu vào vẫn chỉ là `{asked,state}` (#10672). Câu trả
   lời không có tin việc thì như cũ.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại

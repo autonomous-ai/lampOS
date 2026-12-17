@@ -6213,32 +6213,43 @@ default agent is now:
   but stays empty until the tasks part keeps one (agent-builder's engine
   PRs). The night is given none of them.
 - A recall that finds the news line tells it with `agent_tasks`: each
-  task's `asked` and `ended`, and a `follow_up` line for the model
-  (`remember::agent_tasks_told`). A task with a kept Harness agent id has
-  it as `session`, and the line says to hand a question beyond what was said
-  to that agent, `start_agent_task` with that `session` exactly, never
-  saying the id aloud (`AGENT_TASK_SESSION`). The tasks part finds the
-  session by that id alone (`harness::by_name`, `docs/tasks.md`) and, closed,
-  reopens it with `harness resume` before typing the question in
-  (`serve --reply-named`, `resume_named`). The read-back calls it the
-  session of that earlier task, never the id. A task with none says that
-  agent can't be asked about it again: say what was said is all that was
-  kept, add nothing, and offer to start a new task
-  (`AGENT_TASK_NO_SESSION`). This is the tool result's own text, never a
-  rule over the person's words (#10529).
+  task's `asked` and `ended`, and, with a kept Harness agent id, that id as
+  its `session` (`remember::agent_tasks_told`). The memory counts these in
+  the recall's `max_bytes`, so a day of many tasks never makes the answer
+  too long to read. Once an answer, `agent_tasks_follow_up` says how a
+  deeper question goes: to a task with a session, `start_agent_task` with
+  that `session` exactly, never saying the id aloud
+  (`AGENT_TASK_SESSION`); a task with none can't be asked about again, so
+  what was said is all that was kept: add nothing, and offer to start a new
+  task (`AGENT_TASK_NO_SESSION`). This is the tool result's own text, never
+  a rule over the person's words (#10529).
+- The tasks part finds the session by that id alone (`harness::by_name`,
+  `docs/tasks.md`), on the hand-over's target computer first and then on
+  every other computer it knows (not one it knows is offline), so the
+  follow-up reaches the computer the task ran on whichever agent is the
+  default now; the kept `machine` itself is not sent (the id is one
+  session's alone). Closed, the session is reopened with `harness resume`
+  before the question is typed in (`serve --reply-named`, `resume_named`).
+  The read-back, and a look's not-found, ambiguous or fallback words, call
+  it the session of that earlier task, never the id (`agent_tasks::kept_id`).
 - Still open (agent-builder, #10738 part 3): a per-task resume for the
   lamp's own engines (Codex `exec resume`, Claude `--resume`, a Hermes or
   OpenClaw per-task session), and a session kept resumable as long as the
   memory points at it; until then those tasks get the honest line above.
   A Harness session gone from Harness (past what `ps --all` and the
-  sessions index reach) is said as not found.
+  sessions index reach) ends the hand-over `session_not_found`, told as any
+  hand-over that never reached its agent (the plain failed note,
+  `task_news::note_failed`); that note does not yet offer a new task.
 
 No switch. Tests:
 `nightly::tests::a_task_keeps_its_agent_and_resume_handle_and_recall_tells_them`,
+`nightly::tests::many_agent_tasks_stay_within_an_answers_bytes`,
 `nightly::tests::an_agent_asks_table_without_state_takes_it_on_open`,
+`agent_tasks::tests::a_kept_agent_id_is_sent_and_never_put_in_words_to_say`,
 `task_news::tests::each_task_keeps_its_engine_and_a_computer_hand_off_its_harness_agent`,
 `remember::tests::a_recalled_agent_task_names_its_session_or_says_only_what_was_kept`
-and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it`
+and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it` and
+`a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`
 (`crates/tasks/tests/harness.rs`).
 
 Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting

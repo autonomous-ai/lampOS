@@ -4770,10 +4770,21 @@ mod tests {
         );
         assert_eq!(told["ok"], true, "{told}");
         let id = told["id"].as_u64().unwrap();
+        // Told: the ask, its end and the Harness agent; the other handles
+        // stay in the table.
         let want = json!([
-            {"asked":ASKED,"state":"idle","engine":"claude","machine":MACHINE,"agent_id":AGENT},
-            {"asked":"Hermes: tidy my notes","state":"failed","engine":"hermes"}
+            {"asked":ASKED,"state":"idle","agent_id":AGENT},
+            {"asked":"Hermes: tidy my notes","state":"failed"}
         ]);
+        let kept: (String, String) =
+            s.1.db
+                .query_row(
+                    "SELECT engine,machine FROM agent_asks WHERE agent_id=?1",
+                    [AGENT],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+        assert_eq!(kept, ("claude".to_owned(), MACHINE.to_owned()));
         let day = Day::at(NOW - DAY_MS, &crate::store::LocalTime::Offset(0))
             .unwrap()
             .to_string();
@@ -4795,6 +4806,72 @@ mod tests {
             assert!(
                 asked.is_none_or(|asked| asked.get("agent_tasks").is_none()),
                 "{ask}"
+            );
+        }
+    }
+
+    /// #10738: an answer with many agent task news lines stays within its
+    /// `max_bytes`: each line's tasks are counted in what the records left,
+    /// and those that do not fit are left out, never the answer, so the
+    /// voice's bounded read (8,192 bytes) still takes it.
+    #[test]
+    fn many_agent_tasks_stay_within_an_answers_bytes() {
+        const AGENT: &str = "11111111-1111-4111-8111-111111111111";
+        const MOST: usize = 2_400;
+        let mut s = Scratch::new("agent-task-bytes");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        for line in 0..20u64 {
+            let asks: Vec<Value> = (0..8)
+                .map(|n| json!({"asked":format!("Claude Code: sum up inbox folder {line}-{n} for the week"),
+                    "handoff_id":handoff,"state":"idle","engine":"claude",
+                    "machine":"0123456789abcdef0123456789abcdef","agent_id":AGENT}))
+                .collect();
+            let told = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 1 + line,
+                    "said":format!("Claude Code finished inbox folder {line}."),"source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,"asks":asks}),
+                NOW,
+            );
+            assert_eq!(told["ok"], true, "{told}");
+        }
+        let day = Day::at(NOW - DAY_MS, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        for ask in [
+            json!({"op":"recall","person":MAI,"query":null,"day":day,"limit":32,"max_bytes":MOST}),
+            json!({"op":"search","person":MAI,"query":"inbox folder","limit":32,"max_bytes":MOST}),
+        ] {
+            let answer = s.ask(ask.clone(), NOW);
+            let entries = answer["entries"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{answer}"));
+            let text: usize = entries
+                .iter()
+                .map(|entry| {
+                    ["heard", "said", "text"]
+                        .iter()
+                        .map(|field| entry[field].as_str().map_or(0, str::len))
+                        .sum::<usize>()
+                })
+                .sum();
+            let tasks: usize = entries
+                .iter()
+                .filter_map(|entry| entry.get("agent_tasks"))
+                .map(|tasks| tasks.to_string().len())
+                .sum();
+            assert!(tasks > 0, "{ask}: {answer}");
+            assert!(text + tasks <= MOST, "{ask}: {text} + {tasks}");
+            assert!(
+                entries.iter().any(|entry| entry["said"]
+                    .as_str()
+                    .is_some_and(|said| said.starts_with("Claude Code finished"))
+                    && entry.get("agent_tasks").is_none()),
+                "{ask}: some left out"
+            );
+            assert!(
+                answer.to_string().len() < 8_192,
+                "{ask}: {}",
+                answer.to_string().len()
             );
         }
     }

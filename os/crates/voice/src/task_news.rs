@@ -700,6 +700,15 @@ static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
 const ENDED_MOST: usize = 64;
 static ENDED: Mutex<VecDeque<(String, String, Handle)>> = Mutex::new(VecDeque::new());
 
+/// A task's end state or engine as the memory takes it (#10672, #10738,
+/// lamp-memory's `state_word`): 1 to 32 of `a-z`, `-`, `_`.
+fn memory_word(word: &str) -> bool {
+    (1..=32).contains(&word.len())
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+}
+
 /// Which agent did a task and how it can be asked again (#10738), as the
 /// memory keeps it beside the task's news (`agent_asks`): the engine, and,
 /// for a hand-off to a computer through Harness, the machine and the
@@ -717,6 +726,9 @@ pub struct Handle {
 /// The [`Handle`] of a `get_task` answer.
 fn handle_of(task: &Value) -> Handle {
     let engine = engine_of(task).as_str().unwrap_or_default();
+    // An engine name the memory would refuse is not kept: one would lose
+    // the whole mark.
+    let engine = if memory_word(engine) { engine } else { "" };
     let computer = !on_the_lamp(task) && engine != "devin-cloud";
     let agent_id = task["task"]["dispatch"]["agent_id"]
         .as_str()
@@ -727,12 +739,14 @@ fn handle_of(task: &Value) -> Handle {
     } else {
         &task["target"]["machine_id"]
     };
+    // A machine id the memory would refuse is not kept either (real ones
+    // are 32 hex digits): one would lose the whole mark.
+    let machine = machine
+        .as_str()
+        .filter(|machine| machine.len() <= 128 && machine.bytes().all(|b| b.is_ascii_graphic()));
     Handle {
         engine: engine.to_owned(),
-        machine: agent_id
-            .and(machine.as_str())
-            .unwrap_or_default()
-            .to_owned(),
+        machine: agent_id.and(machine).unwrap_or_default().to_owned(),
         agent_id: agent_id.unwrap_or_default().to_owned(),
     }
 }
@@ -742,12 +756,7 @@ fn handle_of(task: &Value) -> Handle {
 /// untagged and kept short-term. With it, which agent did it (#10738,
 /// [`handle_of`] its `get_task` answer).
 fn keep_ended(key: &str, state: Option<&str>, task: &Value) {
-    let Some(state) = state.filter(|state| {
-        (1..=32).contains(&state.len())
-            && state
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
-    }) else {
+    let Some(state) = state.filter(|state| memory_word(state)) else {
         return;
     };
     if let Ok(mut ended) = ENDED.lock() {
@@ -8523,6 +8532,20 @@ mod tests {
                 "{engine}"
             );
         }
+        // An engine name the memory would refuse: not kept, the id still is.
+        assert_eq!(
+            handle_of(&task("office", "Claude Code", json!({"agent_id":AGENT}))),
+            Handle {
+                engine: String::new(),
+                machine: OFFICE.into(),
+                agent_id: AGENT.into()
+            }
+        );
+        // A machine id the memory would refuse: not kept, the id still is.
+        let mut odd = task("office", "claude", json!({"agent_id":AGENT}));
+        odd["target"]["machine_id"] = json!("an odd machine");
+        assert_eq!(handle_of(&odd).machine, "");
+        assert_eq!(handle_of(&odd).agent_id, AGENT);
         // Not a Harness agent id: none kept.
         assert_eq!(
             handle_of(&task("office", "codex", json!({"agent_id":"lamp-1"}))).agent_id,
