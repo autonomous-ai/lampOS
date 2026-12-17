@@ -8240,10 +8240,9 @@ cho hàm chung duy nhất của nhóm wellbeing, `wellbeing_nudges`, cách thứ
 `just_drank`, mà mô hình được dặn nghĩa là "they say they already had a
 drink (water, tea, anything), not a question or plan ("not yet", "later"):
 no water nudge for 30 minutes, the others as before". `when` chung
-của các kỹ năng wellbeing, điều mô hình thấy trước tiên, cũng nêu nó: "When asked to snooze, turn off or on
-again the lamp's wellbeing nudges (water, eyes, stand up, a break, a meal,
-sit back, wind down), or told they just had a drink. Not for reminders:
-cancel_reminder." Khi được gọi như vậy, Uống ngụm nước không tự bắt đầu gì
+của các kỹ năng wellbeing, điều mô hình thấy trước tiên, phân biệt tạm hoãn (nghỉ
+lúc này hoặc hôm nay) với tắt (hẳn) (#10682: "a break from the posture hints
+today" bị tắt hẳn): "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders." Khi được gọi như vậy, Uống ngụm nước không tự bắt đầu gì
 trong 30 phút, một lần tạm hoãn như của `snooze`, trong bộ nhớ, được giữ qua
 một lần khởi động lại ngắn bên cạnh các lần giữ và quên khi khởi động lại
 máy. Một cơ hội đến trong lúc nghỉ được giữ lại, như trong giờ yên lặng,
