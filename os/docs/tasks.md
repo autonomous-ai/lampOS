@@ -1077,11 +1077,11 @@ before each invocation. When they differ (#11288: lamp-update rewrote the
 wrapper two seconds after lamp-tasks started on Nova, 17 Dec, and every call
 was `executable_changed` until a restart), the file is read once more and
 followed only when it is still a valid executable as above, of the same owner
-and mode as the one held, and the same at both reads; the journal then says
-`harness: the executable changed (ino=… bytes=… mtime=… → ino=… …); following
-it` and the call goes on. A file gone, unsafe, of another owner or mode, or
-still changing between the two reads is refused with `executable_changed`, as
-before. This is not a signature check or a sandbox for an untrusted
+and mode as the one held, and with the same identity at two back-to-back
+reads; the journal then says `tasks: harness: the executable changed (ino=…
+bytes=… mtime=… → ino=… …); following it` and the call goes on. A file gone,
+unsafe, of another owner or mode, or with a different identity at those two
+back-to-back reads is refused with `executable_changed`, as before. This is not a signature check or a sandbox for an untrusted
 executable.
 
 The child gets `AI_AGENT=lampos` and `HARNESS_AGENT_SESSION=<persistent store

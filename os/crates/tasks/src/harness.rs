@@ -1337,8 +1337,9 @@ fn executable_identity(path: &Path) -> io::Result<ExecutableIdentity> {
 /// ([`executable_identity`]: a regular, executable file of root or the
 /// service user, no group/other write, no set-ID), of the same owner and
 /// mode as the one held (lamp-update writes each the same way), and the
-/// same at the second read. A file still changing between the two reads,
-/// gone, unsafe, or of another owner or mode is refused, as before.
+/// same at two back-to-back reads. A file whose identity differs between
+/// those two reads, gone, unsafe, or of another owner or mode is refused,
+/// as before.
 fn follow_executable(
     held: &mut ExecutableIdentity,
     mut read: impl FnMut() -> io::Result<ExecutableIdentity>,
@@ -1357,7 +1358,7 @@ fn follow_executable(
         )
     };
     let line = format!(
-        "harness: the executable changed ({} → {}); following it",
+        "tasks: harness: the executable changed ({} → {}); following it",
         shown(held),
         shown(&now)
     );
@@ -7429,7 +7430,7 @@ mod follow_executable_tests {
             .unwrap();
         assert_eq!(held, new);
         assert!(
-            line.starts_with("harness: the executable changed (ino=1 "),
+            line.starts_with("tasks: harness: the executable changed (ino=1 "),
             "{line}"
         );
         assert!(line.contains(" → ino=2 "), "{line}");

@@ -3649,7 +3649,7 @@ fn a_program_replaced_after_start_is_followed_with_its_line() {
             .lock()
             .unwrap()
             .iter()
-            .filter(|line| line.starts_with("harness: the executable changed ("))
+            .filter(|line| line.starts_with("tasks: harness: the executable changed ("))
             .count()
     };
     reinstall("0700");
