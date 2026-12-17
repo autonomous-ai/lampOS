@@ -467,12 +467,22 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
+        self.prepare_with(approved, reserve, manager, None)
+    }
+
+    pub(super) fn prepare_with(
+        &self,
+        approved: &BTreeMap<String, String>,
+        reserve: u64,
+        manager: &mut dyn Systemd,
+        boundary: Option<&mut super::boundary::Boundary<'_>>,
+    ) -> Result<(), String> {
         self.recheck_dropins()?;
         if let Some(sdk) = self.sdk {
             sdk.verify(&self.fence.root)?;
         }
         self.archive_reversed()?;
-        self.fence.prepare(reserve, manager)?;
+        self.fence.prepare_with(reserve, manager, boundary)?;
         self.stage(approved)?;
         self.stage_sdk()?;
         if self.needs_accounts() {

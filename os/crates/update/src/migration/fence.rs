@@ -1,7 +1,10 @@
 //! The first renamed switch holds both graphs behind one persistent condition.
 //! The update lock spans this operation. A crash never releases the barrier.
 //! Recovery supplies the same reviewed graph and sequence from its own journal.
-use super::transaction;
+use super::{
+    boundary::{Boundary, VOICE},
+    transaction,
+};
 use crate::{records, regular_file, world::Systemd};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -160,19 +163,31 @@ impl Fence {
         Ok(())
     }
 
-    /// Stop activation sources before writers. A successful stop call alone
-    /// does not prove inactivity. Never treat a missing status as stopped.
+    #[cfg(test)]
     fn hold(&self, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.stop_both(manager, false)
+        self.stop_both(manager, false, None)
     }
 
     pub(super) fn rearm(&self, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.stop_both(manager, true)
+        self.stop_both(manager, true, None)
     }
 
-    fn stop_both(&self, manager: &mut dyn Systemd, restoring: bool) -> Result<(), String> {
+    fn stop_both(
+        &self,
+        manager: &mut dyn Systemd,
+        restoring: bool,
+        boundary: Option<&mut Boundary<'_>>,
+    ) -> Result<(), String> {
         self.install()?;
         manager.reload()?;
+        // Stopping lampos.target also stops Voice through PartOf. Check
+        // before *any* stop, then stop Voice immediately under the barrier
+        // so socket, app and service shutdown cannot consume the quiet gap.
+        let stop_voice = boundary.is_some();
+        if let Some(boundary) = boundary {
+            boundary.confirm(manager)?;
+            manager.stop(VOICE)?;
+        }
         let concrete: Vec<_> = self
             .units
             .iter()
@@ -189,7 +204,10 @@ impl Fence {
                 manager.stop(unit).map_err(|_| INSTANCE)?;
             }
         }
-        for unit in concrete.iter().filter(|u| !trigger(u)) {
+        for unit in concrete
+            .iter()
+            .filter(|u| !(trigger(u) || stop_voice && u.as_str() == VOICE))
+        {
             manager.stop(unit)?;
         }
         for unit in instances.keys() {
@@ -332,7 +350,16 @@ impl Fence {
     }
 
     pub fn prepare(&self, reserve: u64, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.hold(manager)?;
+        self.prepare_with(reserve, manager, None)
+    }
+
+    pub(super) fn prepare_with(
+        &self,
+        reserve: u64,
+        manager: &mut dyn Systemd,
+        boundary: Option<&mut Boundary<'_>>,
+    ) -> Result<(), String> {
+        self.stop_both(manager, false, boundary)?;
         transaction::prepare(&self.root, self.sequence, reserve)
     }
 
@@ -423,6 +450,7 @@ impl Fence {
 
 #[cfg(test)]
 pub(super) mod tests {
+    mod turn;
     use super::*;
     use crate::judge::UnitState;
     #[derive(Default)]
@@ -598,7 +626,7 @@ pub(super) mod tests {
             ));
             m.inventories
                 .push_back(format!("{other}\n{app} loaded inactive dead"));
-            job.stop_both(&mut m, restoring).unwrap();
+            job.stop_both(&mut m, restoring, None).unwrap();
             assert!(m.stops[..2].iter().all(|name| name.ends_with(".socket")));
             assert_eq!(&m.stops[2..5], &[app, "pai-app@exit.service", skill]);
             assert_eq!(m.stops.len(), 7);
