@@ -140,6 +140,11 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
    qua cổng nối tiếp. Với lỗi khác, cấp phát tạm trên đĩa gốc tới ENOSPC
    (tối đa 16 GiB), phủ tệp bộ nhớ hỏng chỉ đọc hoặc gây lỗi trước khi dịch
    vụ bộ nhớ chạy. Không sửa biên nhận. Phải thấy tác vụ thất bại.
+   Khi hoàn tác thông thường trên đĩa hết khối hoặc inode, `outcome_order`
+   ghi thứ tự xóa phần dự trữ và công bố biên nhận hoàn tác. Xóa trước
+   khi công bố cho thấy tác vụ dùng phần dự trữ để khôi phục. Thứ tự
+   ngược lại là dọn dẹp bình thường. Đây chỉ là dữ liệu chẩn đoán.
+   Mã thoát 0 vẫn không được tính là đã kiểm thử lỗi.
 2. `recover` khởi động lại chính đĩa đó, đợi tự khôi phục rồi tắt máy. Chỉ
    yêu cầu quay lại thủ công nếu đã hoàn tất chuyển và có biên nhận kept.
 3. `audit` dùng máy quan sát Linux riêng. Gắn đĩa gốc và đĩa đã khôi phục

@@ -141,6 +141,10 @@ For manual ISO preparation, use
    (16 GiB cap, confirm ENOSPC), a read-only invalid memory file overlay,
    or a runtime memory service pre-start failure. No fixture edits a receipt.
    An injection without an observed job failure cannot pass.
+   For ordinary explicit undo under block or inode pressure, `outcome_order`
+   records reserve deletion and reversed receipt publication. A release before
+   publication indicates recovery used the reserve. The opposite order means
+   normal cleanup. This is diagnostic only. A zero exit remains uncovered.
 2. `recover` boots the same disk. Wait for automatic rollback. Only a
    completed kept switch uses explicit offline reversal. Power down.
 3. `audit` boots a separate Linux observer. Mount the original and recovered

@@ -579,6 +579,45 @@ class Cuts(unittest.TestCase):
         with self.assertRaises(ValueError):
             classify(c.STATE, dict(installed=NEW, previous=NEW))
 
+    def test_reserve_reclaim_is_distinct_from_success_cleanup(self):
+        def event(name, mask):
+            data = name.encode() + bytes(1)
+            return struct.pack("=iIII", 1, mask, 0, len(data)) + data
+
+        release = event(".migration-reserve", 0x40000200)
+        decision = event(c.UNDONE, 0x80)
+        noise = event(c.DATA, 0x80) + event(".migration-reserve", 0x200) + event(c.UNDONE, 0x40000080)
+        for first, last, expected in [(release, decision, ["release", "reversed"]),
+                                      (decision, release, ["reversed", "release"])]:
+            with patch.object(c.os, "read", side_effect=[first, noise + last, BlockingIOError()]):
+                self.assertEqual(c.changes(1, outcomes=True), expected)
+        with self.assertRaises(ValueError):
+            c.moved(release)
+        with self.assertRaises(ValueError):
+            c.moved(struct.pack("=iIII", -1, 0x4000, 0, 0), outcomes=True)
+
+    def test_reclaimed_success_is_saved_but_does_not_pass_the_failure_gate(self):
+        case = "21233-abort-old-state-inodes"
+        order = ["release", "reversed"]
+
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            self.assertEqual(stage, "cut")
+            fields = matrix.key(name, pin, nonce)
+            rows = [dict(event="boundary", sequence=21660),
+                    dict(event="injected", sequence=21660, status=0, outcome_order=order,
+                         product=dict(legacy="active", candidate="inactive", pending=False),
+                         pressure=dict(enospc="inodes", blocks=12, inodes=0)),
+                    dict(event="host", stage="cut", disk=DISK, offline=True, fresh=True, power_cut=False)]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **fields)) + "\n" for item in rows)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+            path = Path(tmp) / case
+            with self.assertRaisesRegex(ValueError, "no job failure"):
+                matrix.run_row(case, PIN, path, "driver", set())
+            self.assertEqual(c.entry.read(path / "cut.json")[1]["outcome_order"], order)
+
     def test_event_loss_or_coalescing_cannot_be_credited(self):
         def record(name):
             return struct.pack("=iIII", 1, 128, 1, len(name) + 1) + name.encode() + b"\0"

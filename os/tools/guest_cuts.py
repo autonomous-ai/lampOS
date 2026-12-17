@@ -121,33 +121,40 @@ def classify(name, obj, pin, prior, target, back):
     return "pinned" if accounts is None else "accounts"
 
 
-def moved(buf):
+def moved(buf, *, outcomes=False):
     # inotify_event, including padding at the end of the filename.
     result = []
     while buf:
         wd, mask, _, size = struct.unpack_from("=iIII", buf)
-        require(wd > 0 and mask in (0x80, 0x40000080) and 0 < size <= len(buf) - 16, "lost journal event")
+        masks = (0x80, 0x40000080, 0x200, 0x40000200) if outcomes else (0x80, 0x40000080)
+        require(wd > 0 and mask in masks and 0 < size <= len(buf) - 16, "lost journal event")
         name = os.fsdecode(buf[16:16 + size].split(b"\0", 1)[0])
-        if name in FILES:
+        if outcomes:
+            if mask == 0x40000200 and name == ".migration-reserve":
+                result.append("release")
+            elif mask == 0x80 and name == UNDONE:
+                result.append("reversed")
+        elif name in FILES:
             result.append(name)
         buf = buf[16 + size:]
     return result
 
 
 @contextlib.contextmanager
-def notifications():
+def notifications(*, outcomes=False):
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
     require(fd >= 0, "no inotify")
     try:
-        require(libc.inotify_add_watch(fd, os.fsencode(entry.RECORDS), 0x80) > 0,
+        mask = 0x80 | 0x200 if outcomes else 0x80  # IN_MOVED_TO, optionally IN_DELETE
+        require(libc.inotify_add_watch(fd, os.fsencode(entry.RECORDS), mask) > 0,
                 "cannot watch records")
         yield fd
     finally:
         os.close(fd)
 
 
-def changes(fd):
+def changes(fd, *, outcomes=False):
     found = []
     while True:
         try:
@@ -155,7 +162,7 @@ def changes(fd):
         except BlockingIOError:
             return found
         require(buf, "lost watcher")
-        found.extend(moved(buf))
+        found.extend(moved(buf, outcomes=outcomes))
 
 
 # Bench inventory, independent of the transaction it is auditing.
@@ -419,8 +426,15 @@ def attempt(case, pin, nonce):
             if fault in ("full", "inodes"):
                 fields["pressure"] = pressure(fault, os.statvfs(entry.RECORDS))
                 require(not changes(fd), "job advanced before exhaustion")
-            proc.send_signal(signal.SIGCONT)
-            status = proc.wait(timeout=1800)
+            # An explicit undo can finish after reclaiming the reserve.
+            # Observe deletion and terminal rename on one ordered queue.
+            # Keep this separate from the exact journal boundary watcher.
+            watch = bool(prefix) and route != "incomplete" and fault in ("full", "inodes")
+            with notifications(outcomes=True) if watch else contextlib.nullcontext() as outcome_fd:
+                proc.send_signal(signal.SIGCONT)
+                status = proc.wait(timeout=1800)
+                if watch:
+                    fields["outcome_order"] = changes(outcome_fd, outcomes=True)
             verify()
             if route != "incomplete":
                 event("injected", status=status, product=product(), **fields)
