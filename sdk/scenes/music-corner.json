@@ -1,0 +1,614 @@
+{
+  "scene": 1,
+  "name": "music-corner",
+  "title": "Music corner",
+  "place": {
+    "desk": "wall",
+    "time": "20:10",
+    "room": {
+      "size": [
+        4,
+        2.6,
+        3.6
+      ],
+      "wall": "#283046",
+      "floor": "#a07a55",
+      "accent": "#c7624b"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 70,
+      "key": {
+        "kind": "lamp",
+        "colour": "#ffd2a1",
+        "strength": 1.2,
+        "from": [
+          1.6,
+          2.4,
+          1.6
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ]
+      },
+      "box": {
+        "walls": [
+          0.3,
+          0.32,
+          0.4
+        ],
+        "ceiling": [
+          0.8,
+          0.8,
+          0.78
+        ],
+        "floor": [
+          0.16,
+          0.14,
+          0.12
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "keyboard",
+        "at": [
+          0.5,
+          0,
+          -0.02
+        ]
+      },
+      {
+        "kind": "metronome",
+        "at": [
+          -0.08,
+          0,
+          -0.18
+        ]
+      },
+      {
+        "kind": "guitar",
+        "at": [
+          -0.95,
+          0.12,
+          -0.86
+        ]
+      }
+    ],
+    "spots": {
+      "chair": [
+        0.45,
+        0.72,
+        195
+      ],
+      "away": [
+        3,
+        1.5,
+        270
+      ],
+      "door": [
+        1.8,
+        1.4,
+        250
+      ]
+    },
+    "people": [
+      {
+        "id": "you",
+        "name": "You",
+        "role": "owner",
+        "known": "close",
+        "colour": "#3d5a80",
+        "at": "chair",
+        "pose": "sit"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -58,
+      "bed": [
+        "room-tone",
+        "rain"
+      ],
+      "classes": {
+        "music": 0.6
+      }
+    },
+    "air": {
+      "co2_ppm": 680,
+      "temperature": 22,
+      "humidity": 48,
+      "room_m3": 36
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "keep-time",
+      "title": "Keep time",
+      "lasts": 34,
+      "story": "You practise at 90 beats a minute. Nod on every bar, and tell me when I rush.",
+      "promise": "Nods on each bar while you play, stays quiet while it's steady and says when you speed up.",
+      "example": "keep-time",
+      "starter": [
+        "# Keep time: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "BAR = 4 * 60 / 90   # seconds in a bar at 90 beats a minute",
+        "",
+        "with pai.connect(), pai.listen(\"music/tempo\") as tempo:",
+        "    print(\"Ready for Keep time\", flush=True)",
+        "    playing = pai.listen(\"music/playing\")",
+        "    next(m for m in playing if m[\"state\"] == \"started\")",
+        "    for _ in range(4):                 # nod on the first beat of each bar",
+        "        pai.gesture(\"nod\", wait=False)",
+        "        pai.sleep(BAR)",
+        "    for reading in tempo:",
+        "        if reading.get(\"rushing\"):",
+        "            pai.say(\"You're rushing. Back to ninety.\")",
+        "            break"
+      ],
+      "start": {
+        "you": {
+          "at": "chair",
+          "pose": "sit"
+        },
+        "music/playing": {
+          "state": "ready",
+          "bpm": 90,
+          "piece": "Étude in A minor"
+        },
+        "music/tempo": {
+          "bpm": 90,
+          "steady": true,
+          "rushing": false
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, keep time for me. Ninety, please.",
+          "takes": 2.4,
+          "to": "lamp"
+        },
+        {
+          "at": 5,
+          "do": "look",
+          "who": "you",
+          "to": "screen"
+        },
+        {
+          "at": 6,
+          "do": "event",
+          "topic": "music/playing",
+          "message": {
+            "state": "started",
+            "bpm": 90,
+            "piece": "Étude in A minor"
+          },
+          "caption": "You start the étude at 90 beats a minute."
+        },
+        {
+          "at": 6,
+          "do": "sound",
+          "kind": "music",
+          "db": -24,
+          "takes": 24,
+          "caption": "Piano."
+        },
+        {
+          "at": 12,
+          "do": "event",
+          "topic": "music/tempo",
+          "message": {
+            "bpm": 91,
+            "steady": true,
+            "rushing": false
+          },
+          "caption": "Steady: 91 beats a minute."
+        },
+        {
+          "at": 18.5,
+          "do": "event",
+          "topic": "music/tempo",
+          "message": {
+            "bpm": 99,
+            "steady": false,
+            "rushing": true
+          },
+          "caption": "You speed up: 99 beats a minute."
+        },
+        {
+          "at": 26,
+          "do": "event",
+          "topic": "music/tempo",
+          "message": {
+            "bpm": 90,
+            "steady": true,
+            "rushing": false
+          },
+          "caption": "Back on the beat."
+        },
+        {
+          "at": 30,
+          "do": "event",
+          "topic": "music/playing",
+          "message": {
+            "state": "stopped"
+          },
+          "caption": "You finish the étude."
+        },
+        {
+          "at": 31,
+          "do": "laugh",
+          "who": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Nod on the bars",
+          "from": 6,
+          "to": 18,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "nod"
+          },
+          "count": [
+            3,
+            99
+          ],
+          "group": "Nod on every bar",
+          "hint": "It didn't keep the beat: after music/playing says started, call pai.gesture(\"nod\") every 2.7 s (one bar at 90)."
+        },
+        {
+          "say": "Quiet while steady",
+          "from": 6,
+          "to": 18.5,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Stay quiet while it's steady",
+          "hint": "It talked while you played in time: speak only when music/tempo says rushing."
+        },
+        {
+          "say": "Say you're rushing",
+          "from": 18.5,
+          "to": 26,
+          "topic": "voice/said",
+          "words": [
+            "rush",
+            "slow",
+            "fast",
+            "ahead",
+            "tempo",
+            "ninety",
+            "90"
+          ],
+          "group": "Say when you rush",
+          "hint": "It never said you sped up: when music/tempo has rushing true, say so with pai.say."
+        }
+      ]
+    },
+    {
+      "name": "wrong-chord",
+      "title": "Wrong chord",
+      "lasts": 30,
+      "story": "You play four bars from the sheet. Hear the one wrong chord, name it and play that bar back.",
+      "promise": "Listens through the right chords, names the wrong one and plays the bar back.",
+      "example": "wrong-chord",
+      "starter": [
+        "# Wrong chord: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "NAMES = {\"Am\": \"A minor\", \"F\": \"F major\", \"C\": \"C major\", \"G\": \"G major\", \"Em\": \"E minor\"}",
+        "",
+        "with pai.connect(), pai.listen(\"music/chord\") as chords:",
+        "    print(\"Ready for Wrong chord\", flush=True)",
+        "    for chord in chords:              # {bar, chord, expected}",
+        "        if chord[\"chord\"] != chord[\"expected\"]:",
+        "            right = NAMES[chord[\"expected\"]]",
+        "            pai.say(f\"Bar {chord['bar']} should be {right}. Listen.\")",
+        "            pai.publish(\"music/play\", {\"bar\": chord[\"bar\"], \"chord\": chord[\"expected\"]})",
+        "            break"
+      ],
+      "start": {
+        "you": {
+          "at": "chair",
+          "pose": "sit"
+        },
+        "music/chord": {
+          "bar": 0,
+          "chord": "",
+          "expected": ""
+        },
+        "music/playing": {
+          "state": "ready"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "say",
+          "who": "you",
+          "text": "Listen to these four bars. Tell me if I get a chord wrong.",
+          "takes": 3,
+          "to": "lamp"
+        },
+        {
+          "at": 5.5,
+          "do": "look",
+          "who": "you",
+          "to": "screen"
+        },
+        {
+          "at": 6,
+          "do": "sound",
+          "kind": "music",
+          "db": -24,
+          "takes": 10.67,
+          "caption": "Piano: A minor, F, C, G."
+        },
+        {
+          "at": 6,
+          "do": "event",
+          "topic": "music/chord",
+          "message": {
+            "bar": 1,
+            "chord": "Am",
+            "expected": "Am"
+          },
+          "caption": "Bar 1: A minor."
+        },
+        {
+          "at": 8.67,
+          "do": "event",
+          "topic": "music/chord",
+          "message": {
+            "bar": 2,
+            "chord": "F",
+            "expected": "F"
+          },
+          "caption": "Bar 2: F major."
+        },
+        {
+          "at": 11.33,
+          "do": "event",
+          "topic": "music/chord",
+          "message": {
+            "bar": 3,
+            "chord": "Em",
+            "expected": "C"
+          },
+          "caption": "Bar 3: E minor. The sheet says C major."
+        },
+        {
+          "at": 14.0,
+          "do": "event",
+          "topic": "music/chord",
+          "message": {
+            "bar": 4,
+            "chord": "G",
+            "expected": "G"
+          },
+          "caption": "Bar 4: G major."
+        },
+        {
+          "at": 16.67,
+          "do": "event",
+          "topic": "music/playing",
+          "message": {
+            "state": "stopped"
+          },
+          "caption": "You stop and wait."
+        },
+        {
+          "at": 24,
+          "do": "say",
+          "who": "you",
+          "text": "Oh, the C. Got it, thanks!",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 26.5,
+          "do": "laugh",
+          "who": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Quiet on the right chords",
+          "from": 6,
+          "to": 11.33,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Stay quiet on the right chords",
+          "hint": "It spoke on a right chord: wait for a music/chord whose chord differs from expected."
+        },
+        {
+          "say": "Name the chord",
+          "from": 11.33,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "C major",
+            "bar 3",
+            "bar three",
+            "third bar"
+          ],
+          "group": "Name the wrong chord",
+          "hint": "It didn't name it: say which bar was wrong and the chord it should be (bar 3, C major)."
+        },
+        {
+          "say": "Play the bar",
+          "from": 11.33,
+          "to": 24,
+          "topic": "music/play",
+          "is": {
+            "bar": 3
+          },
+          "group": "Play that bar back",
+          "hint": "It didn't play the bar: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
+        }
+      ]
+    },
+    {
+      "name": "tune-up",
+      "title": "Tune up",
+      "lasts": 28,
+      "story": "Your guitar's A string is flat. Show red while it's off, say which way to turn, and go green when it's right.",
+      "promise": "Lights red while the string is out of tune, says to tighten it, and turns green when it's in tune.",
+      "example": "tune-up",
+      "starter": [
+        "# Tune up: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"music/pitch\") as pitch:   # {string, cents}",
+        "    print(\"Ready for Tune up\", flush=True)",
+        "    told = False",
+        "    for note in pitch:",
+        "        cents = note.get(\"cents\")",
+        "        if cents is None:",
+        "            continue",
+        "        if abs(cents) <= 5:",
+        "            pai.light(\"green\", 4, 3, wait=False)",
+        "            pai.say(\"In tune!\")",
+        "            break",
+        "        pai.light(\"red\", 3, 2, wait=False)",
+        "        if not told:",
+        "            pai.say(\"A bit flat. Tighten the A string.\" if cents < 0 else \"A bit sharp. Loosen it.\")",
+        "            told = True"
+      ],
+      "start": {
+        "you": {
+          "at": "chair",
+          "pose": "sit"
+        },
+        "music/pitch": {
+          "string": "A",
+          "cents": null
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, help me tune. Here's the A string.",
+          "takes": 2.6,
+          "to": "lamp"
+        },
+        {
+          "at": 5,
+          "do": "sound",
+          "kind": "music",
+          "db": -26,
+          "takes": 14,
+          "caption": "You pluck the A string."
+        },
+        {
+          "at": 5,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 105.2,
+            "cents": -78
+          },
+          "caption": "The A string is flat: 78 cents low."
+        },
+        {
+          "at": 9,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 107.8,
+            "cents": -36
+          },
+          "caption": "Closer: 36 cents low."
+        },
+        {
+          "at": 13,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 109.4,
+            "cents": -11
+          },
+          "caption": "Almost: 11 cents low."
+        },
+        {
+          "at": 17,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 110.0,
+            "cents": 1
+          },
+          "caption": "In tune: 110 Hz."
+        },
+        {
+          "at": 22,
+          "do": "say",
+          "who": "you",
+          "text": "Perfect, thanks.",
+          "takes": 1.2,
+          "to": "lamp"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Red while off",
+          "from": 5,
+          "to": 13,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "red",
+              "orange"
+            ]
+          },
+          "group": "Show red while it's off",
+          "hint": "It never turned red: when music/pitch is more than 5 cents off, call pai.light(\"red\", 3)."
+        },
+        {
+          "say": "Say which way",
+          "from": 5,
+          "to": 17,
+          "topic": "voice/said",
+          "words": [
+            "tighten",
+            "flat",
+            "up",
+            "higher"
+          ],
+          "group": "Say which way to turn",
+          "hint": "It didn't say: negative cents is flat, so tell them to tighten the string."
+        },
+        {
+          "say": "Green when right",
+          "from": 17,
+          "to": 22,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "green"
+          },
+          "group": "Go green when it's in tune",
+          "hint": "It never turned green: when cents is within 5, call pai.light(\"green\", 4)."
+        }
+      ]
+    }
+  ]
+}

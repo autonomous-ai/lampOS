@@ -35,8 +35,8 @@ class Goal:
         text = str(data.get("text", "")) if isinstance(data, dict) else ""
         if g.get("question") and not text.rstrip().endswith("?"):
             good = False
-        # Spoken answers pass when they name any one of the expected words, in any case.
-        if "mentions" in g and not any(word.lower() in text.lower() for word in g["mentions"]):
+        # Any of these words in what was said or sent (case ignored): a room number, a name, a language's greeting.
+        if g.get("words") and not any(w.lower() in str(data.get("text", "")).lower() for w in g["words"]):
             good = False
         if self.count and t < g.get("hold", 0) and not good:
             self.broken = True

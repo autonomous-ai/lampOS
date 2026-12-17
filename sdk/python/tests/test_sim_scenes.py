@@ -341,7 +341,7 @@ def test_team_desk_and_meeting_moments_judge_what_was_said(room):
 
 def test_goal_words_must_be_strings(room):
     _, p = room
-    moment = {"name": "x", "title": "X", "lasts": 2, "steps": [], "goals": [{"say": "S", "topic": "voice/said", "mentions": [3]}]}
+    moment = {"name": "x", "title": "X", "lasts": 2, "steps": [], "goals": [{"say": "S", "topic": "voice/said", "words": [3]}]}
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "in": "meeting-room", "moments": [moment]})
 
@@ -394,3 +394,45 @@ def test_rooms_a_starters_compile_and_wait_for_words_before_reading_the_world():
             before = source.split("pai.listen(", 1)[0]
             assert "pai.latest(" not in before, m["name"]
             assert max(map(len, m["starter"])) <= 66, m["name"]
+def test_front_desk_goals_check_words_language_and_one_message(room):
+    b, p = room
+    heard = []
+    b.on_emit.append(lambda topic, data: topic == "voice/heard" and data.get("finished") and heard.append(data))
+    p.scene({"scene": "hotel-front-desk"})
+    p.play({"moment": "late-check-in"})
+    p.advance(11)
+    assert heard[-1]["locale"] == "ja-JP" and "タナカ" in heard[-1]["text"]
+    testing._say(b, {"text": "Welcome! Room 1204."}, wait=False)
+    p.advance(36)
+    goals = {g["say"]: g["status"] for g in p.stage()["goals"]}
+    assert goals["Room number"] == "met"
+    assert goals["Answer in Japanese"] == "missed"
+    assert goals["Wi-Fi password"] == "missed"
+
+    p.scene({"scene": "office-reception"})
+    p.play({"moment": "delivery"})
+    p.advance(12)
+    b.emit("messages/send", {"to": "Marco Rossi", "text": "Parcel"})
+    b.emit("messages/send", {"to": "Priya Shah", "text": "Parcel"})
+    p.advance(34)
+    goals = {g["say"]: g["status"] for g in p.stage()["goals"]}
+    assert goals["Message Marco"] == "met" and goals["One message"] == "missed"
+
+
+def test_words_must_be_strings_and_topics_valid_names(room):
+    _b, p = room
+    for goal in ({"say": "G", "topic": "voice/said", "words": [3]}, {"say": "G", "topic": "hotel/wake-up"}):
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_a_place_sets_its_own_time_of_day(room):
+    b, p = room
+    p.scene({"scene": "hotel-front-desk"})
+    p.play({"moment": "late-check-in"})
+    assert b.kept["sim/clock"]["time"] == "23:35"
+    p.scene({"scene": "home-office-morning"})
+    assert b.kept["sim/clock"]["time"].startswith("09:")
+    with pytest.raises(ValueError):
+        p.scene({"scene": 1, "like": "office-reception", "name": "late", "title": "Late", "place": {"time": "25:00"}})

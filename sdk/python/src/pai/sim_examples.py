@@ -14,6 +14,21 @@ BUNDLED = {
     "do-not-disturb",
     "build-light",
     "meeting-sidekick",
+    "late-check-in",
+    "ramen-nearby",
+    "visitor-host",
+    "delivery",
+    "keep-time",
+    "wrong-chord",
+    "wake-up-call",
+    "find-the-way",
+    "tune-up",
+    "group-photo",
+    "share-photo",
+    "everyone-smiles",
+    "light-chase",
+    "cat-photo",
+    "off-the-keyboard",
     "agent-check-in",
     "ask-the-handbook",
     "fresh-air-break",
@@ -191,6 +206,105 @@ class Example:
             if who and "cake" in seen.lower():
                 line = f"It's {who} from next door, with a cake!"
             self.once(seen, 0.8, None, None, 0, line)
+        elif moment == "late-check-in" and words:
+            if "タナカ" in words:
+                self.once("greet", 0.5, "greeting", "warm", 3, "こんばんは、タナカ様。お部屋は1204号室です。エレベーターは右手です。")
+            if "Wi-Fi" in words:
+                self.once("wifi", 0.5, "nod", None, 0, "Wi-Fiは TSUKI-GUEST、パスワードは moonlight24 です。")
+            if "おやすみ" in words:
+                self.once("night", 0.3, "nod", "release")
+        elif moment == "ramen-nearby" and words:
+            if "open" in words:
+                self.once(
+                    "ramen",
+                    0.6,
+                    "nod",
+                    None,
+                    0,
+                    "Menya Kaze is open until two. Turn left out of the door and walk three minutes. "
+                    "It's on the right, under the red lantern.",
+                )
+            if "thank" in words.lower():
+                self.once("bye", 0.3, "greeting")
+        elif moment == "visitor-host" and words:
+            if "Priya" in words:
+                self.once("greet", 0.4, "greeting", "warm", 3)
+                self.once("call", 1.2, None, None, 0, None, None, ("phone/call", {"to": "Priya Shah", "about": "Dana Ruiz is at reception"}))
+                self.once("tell", 2.5, None, None, 0, "Welcome, Dana. Priya is on her way. Please have a seat on the sofa.")
+            if "thanks" in words.lower():
+                self.once("release", 1, None, "release")
+        elif moment == "delivery" and words:
+            if "Marco" in words:
+                self.once("thanks", 0.5, "nod", None, 0, "Thank you! I'll let Marco know.")
+                self.once(
+                    "message",
+                    1.2,
+                    None,
+                    None,
+                    0,
+                    None,
+                    None,
+                    ("messages/send", {"to": "Marco Rossi", "text": "A parcel from Lumen Labs is at reception. Keep it upright."}),
+                )
+            if "leave" in words:
+                self.once("leave", 0.5, "nod", None, 0, "Yes, please leave it here on the desk.")
+        elif moment == "keep-time":
+            if topic == "music/playing" and data.get("state") == "started":
+                for bar in range(4):
+                    self.once(("bar", bar), 0.2 + bar * 240 / 90, "nod")
+            if topic == "music/tempo" and data.get("rushing"):
+                self.once("rushing", 0.6, None, None, 0, "You're rushing a little. Back to ninety.")
+        elif moment == "wrong-chord" and topic == "music/chord" and data.get("chord") != data.get("expected"):
+            self.once("name", 0.6, None, None, 0, "Bar 3 should be C major. Listen.")
+            self.once("play", 1.4, "nod", None, 0, None, None, ("music/play", {"bar": data.get("bar"), "chord": data.get("expected")}))
+        elif moment == "wake-up-call" and words:
+            if "wake-up" in words:
+                self.once("book", 0.5, None, None, 0, None, None, ("hotel/wake_up", {"room": "815", "at": "05:45"}))
+                self.once("confirm", 0.9, "nod", None, 0, "Done. A wake-up call for room 815 at 5:45.")
+            if "breakfast" in words:
+                self.once("breakfast", 0.5, None, None, 0, "Breakfast is from 6:30 to 10:00 on the second floor.")
+        elif moment == "find-the-way" and words:
+            if "design" in words:
+                self.once("way", 0.5, "greeting", "warm", 3, "Welcome! Design is on the 2nd floor. Take the lift on your left.")
+            if "Thank" in words:
+                self.once("release", 0.5, None, "release")
+        elif moment == "tune-up" and topic == "music/pitch" and isinstance(data.get("cents"), (int, float)):
+            if abs(data["cents"]) > 5:
+                self.once("red", 0.3, None, "red", 3)
+                self.once("say", 0.6, None, None, 0, "A bit flat. Tighten the A string.")
+            else:
+                self.once("green", 0.3, "nod", "green", 4, "In tune!")
+                self.once("release", 4, None, "release")
+        elif moment == "group-photo" and "picture" in words:
+            for i, n in enumerate(("Three.", "Two.", "One.")):
+                self.once(("count", i), 0.4 + i, None, "warm", 2, n)
+            self.once("flash", 3.5, None, "white", 5)
+            self.once("snap", 3.7, None, None, 0, None, None, ("photo/take", {"people": 3}))
+            self.once("release", 5, "laugh", "release")
+        elif moment == "share-photo" and "Send it" in words and "Leo" in words:
+            self.once("mia", 0.5, None, None, 0, None, None, ("messages/send", {"to": "Mia", "photo": "booth-0421.jpg"}))
+            self.once("leo", 0.7, None, None, 0, None, None, ("messages/send", {"to": "Leo", "photo": "booth-0421.jpg"}))
+            self.once("sent", 1, "nod", None, 0, "Sent to Mia and Leo!")
+        elif moment == "everyone-smiles" and topic == "photo/faces" and data.get("people"):
+            if data.get("smiling") == data.get("people"):
+                self.once("flash", 0.3, None, "white", 5)
+                self.once("snap", 0.5, "laugh", None, 0, None, None, ("photo/take", {"people": data["people"]}))
+            else:
+                self.once("ask", 0.5, None, None, 0, "Big smiles, everyone! Say cheese!")
+        elif moment == "light-chase" and topic == "pet/cat":
+            if data.get("state") == "bored":
+                self.once("spot", 0.5, None, "red", 5)
+                for i in range(3):
+                    self.once(("sweep", i), 1 + i * 3, "headshake")
+            if data.get("state") == "tired":
+                self.once("rest", 0.3, None, "release")
+        elif moment == "cat-photo" and topic == "pet/cat" and data.get("state") == "asleep":
+            self.once("photo", 0.6, None, None, 0, None, None, ("photo/take", {"of": "Biscuit"}))
+            self.once("send", 1, None, None, 0, None, None, ("messages/send", {"to": "Jo", "text": "Biscuit is napping in her basket.", "photo": "biscuit.jpg"}))
+        elif moment == "off-the-keyboard" and topic == "pet/cat" and data.get("where") == "keyboard":
+            self.once("notice", 0.4, "headshake")
+            self.once("lock", 0.6, None, None, 0, None, None, ("laptop/lock", {"why": "cat"}))
+            self.once("ask", 1, None, None, 0, "Biscuit, off you get.")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
@@ -206,6 +320,12 @@ class Example:
 
 
 def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None):
+    if publish:
+        # As a program publishes: on the bus, where the moment's goals observe it.
+        topic, message = publish
+        if not any(c["topic"] == topic for c in bridge.channels.values()):
+            bridge.add_topic(topic, kind="event")
+        bridge.emit(topic, message)
     if mood and getattr(bridge, "body", None):
         bridge.body._mood({"mood": mood, "level": 180})
         if mood == "listening":
@@ -224,8 +344,5 @@ def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, pu
         }
         for listener in bridge.on_publish:
             listener("light/request", request)
-    if publish:
-        # As a program's pai.publish would: on the bus, kept, and seen by the moment's goals.
-        bridge.emit(*publish, keep=True)
     if text:
         testing._say(bridge, {"text": text}, wait=False)

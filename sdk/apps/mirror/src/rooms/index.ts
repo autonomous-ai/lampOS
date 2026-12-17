@@ -47,6 +47,10 @@ export type RoomBuild = {
   environment?: { url: string; intensity?: number; rotation?: number };
   /** Called every frame with seconds since the room opened (0 under reduced motion) and the frame's seconds. */
   update?(t: number, dt: number): void;
+  /** Bus topics the room reacts to while it is shown (a moment's events: the cat's state, a doorbell, a scene). */
+  topics?: string[];
+  /** Each message on one of `topics`, while the room is shown. */
+  onTopic?(topic: string, message: unknown): void;
   /** The stage changed its quality level: drop or restore costly parts. */
   quality?(level: Quality): void;
   dispose(): void;
@@ -93,6 +97,18 @@ export const ROOMS: Room[] = ([
   {
     id: 'office-reception', label: 'Office reception', picture: 'rooms/office-reception.jpg', order: 50,
     load: (ctx: RoomContext) => import('./office-reception.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'music-corner', label: 'Music corner', picture: 'rooms/music-corner.jpg', order: 60,
+    load: (ctx: RoomContext) => import('./music-corner.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'photo-booth', label: 'Photo booth', picture: 'rooms/photo-booth.jpg', order: 70,
+    load: (ctx: RoomContext) => import('./photo-booth.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'cat-desk', label: 'Cat on the desk', picture: 'rooms/cat-desk.jpg', order: 80,
+    load: (ctx: RoomContext) => import('./cat-desk.ts').then(room => room.build(ctx)),
   },
 ] as Room[]).sort((a, b) => a.order - b.order);
 

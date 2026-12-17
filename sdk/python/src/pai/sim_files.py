@@ -63,6 +63,14 @@ def clean(value, depth=0):
     return value
 
 
+TOPIC = re.compile("[a-z][a-z0-9_]{0,31}(/[a-z][a-z0-9_]{0,31})*")
+
+
+def topic(t):
+    """A name the bridge takes for a topic (pai's own rule): a goal or event on another could never be met."""
+    return isinstance(t, str) and len(t) <= 96 and TOPIC.fullmatch(t)
+
+
 def number(x, low=0):
     return type(x) in (float, int) and x >= low
 
@@ -103,6 +111,7 @@ def validate(file):
     ]:
         obj[k] = max(lo, min(hi, obj[k]))
     check(isinstance(p["sound"].get("classes", {}), dict))
+    check(re.fullmatch("([01][0-9]|2[0-3]):[0-5][0-9]", p.get("time", "09:00")))
 
     def steps(items, end, start=0):
         for s in items:
@@ -117,6 +126,7 @@ def validate(file):
                 check(s["to"] in spots and s.get("from", "away") in spots)
             if op == "say":
                 check(isinstance(s["text"], str) and s["text"].strip() and len(s["text"]) <= 2048)
+                check(isinstance(s.get("locale", "en-US"), str))
             if op == "clock":
                 check(number(s["rate"], 0.01) and s["rate"] <= 300 and number(s.get("advance", 0)))
             if op == "sound":
@@ -124,7 +134,7 @@ def validate(file):
             if op == "air":
                 check(number(s["co2_ppm"]))
             if op in ("if", "event"):
-                check(isinstance(s["topic"], str) and not s["topic"].startswith("sim/"))
+                check(topic(s["topic"]) and not s["topic"].startswith("sim/"))
                 if op == "if":
                     check(isinstance(s["is"], dict))
                     for branch in ("then", "else"):
@@ -159,8 +169,9 @@ def validate(file):
             if "same" in g:
                 check(len(g["same"]) == 2 and all(isinstance(x, str) for x in g["same"]))
             check(any(k in g for k in ("topic", "same", "never")))
+            check(all(topic(t) for t in [g.get("topic", "voice/said")] + g.get("never", []) if not isinstance(t, list)))
             check(isinstance(g.get("never", []), list))
-            check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
+            check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))
 
 
 def load(data, places):

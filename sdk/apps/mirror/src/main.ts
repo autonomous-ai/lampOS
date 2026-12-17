@@ -229,6 +229,7 @@ try {
     lamp.stage.shot('two');
   }
   lamp.office.headBone = profile.head;
+  lamp.office.subscribe = (topic, on) => link.subscribe(topic, on);
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {

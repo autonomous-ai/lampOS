@@ -91,6 +91,51 @@ internet access and does not run these scripts at startup.
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.
 
+## More rooms
+
+Each room besides the morning office is a lazy pack in `public/rooms/`: a glTF
+of CC0 props, two WebP surfaces and a small panorama, loaded only when someone
+opens that room. The gallery, `?room=<id>` and `pai sim scene <id>` choose
+rooms by the simulator's place id. A room module in `src/rooms/` builds the
+walls and signs in code and returns its root, light and panorama
+(`src/rooms/index.ts` describes the shape; `src/rooms/kit.ts` holds helpers).
+
+- **Hotel front desk** (`hotel-front-desk`): late evening, paper lanterns, key
+  cubbies, the Wi-Fi card. Moments: Late check-in (Japanese) and Ramen nearby.
+- **Office reception** (`office-reception`): the day's meetings on a screen, a
+  desk phone, a parcel. Moments: Visitor for a meeting and A delivery.
+
+- **Music corner** (`music-corner`): an evening practice corner with a keyboard,
+  a guitar on felt panels, records, string lights and a metronome ticking at 90.
+  Moments: Keep time and Wrong chord.
+
+- **Photo booth** (`photo-booth`): a party booth with a sequin backdrop,
+  balloons, a ring light and the night's photo strip. Moments: Group photo,
+  Share it and Wait for every smile.
+
+- **Cat on the desk** (`cat-desk`): a sunny home desk and Biscuit, a ginger cat
+  built in code who breathes, blinks, twitches her ears and swishes her tail.
+  Moments: Light-spot chase, A photo for Jo and Off the keyboard.
+
+[Your robot at the front desk](../../guide/tutorials/front-desk.md),
+[Your robot as a practice coach](../../guide/tutorials/practice-coach.md) and
+[Your robot runs the photo booth](../../guide/tutorials/photo-booth.md) and
+[Your robot as a pet sitter](../../guide/tutorials/pet-sitter.md) walk through
+them. The instruments, balloons, backdrop and cat are built in code.
+
+The props are [Poly Haven](https://polyhaven.com/license) CC0 models at 1K:
+`alarm_clock_01`, `ceramic_vase_01`, `ceramic_vase_03`, `potted_plant_02`,
+`vintage_stapler`, `standing_picture_frame_02`, `modern_ceiling_lamp_01`,
+`pachira_aquatica_01`, `cardboard_box_01`, `book_encyclopedia_set_01`,
+`portable_cassette_player`, `Camera_01`, `classic_laptop`, `potted_plant_04` and
+`wicker_basket_01`. The surfaces are Poly Haven's
+`floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
+`grey_oak_veneer_01`. The panoramas are Poly Haven's `hotel_room`,
+`photo_studio_loft_hall` and `lebombo`. Download each model's 1K glTF into a folder named
+after it, and the 1K diffuse JPEGs and 1K HDRs into another folder, then run
+`node scripts/rooms.mjs <models> <textures>`. The gallery pictures in
+`public/rooms/*.jpg` are screenshots of each room.
+
 ## A person for moments
 
 Open `/?person=type` for the seated morning preview. Drag left or right to see

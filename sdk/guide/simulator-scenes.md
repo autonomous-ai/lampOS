@@ -105,6 +105,11 @@ pai sim scene ./my-desk.json
 pai sim play knock-at-the-desk --check
 ```
 
+A goal can also require `words`: any one of them in what the robot said or
+sent (case ignored), such as `"words": ["1204"]` for a room number. Give a
+`say` step a `locale`, such as `"ja-JP"`, and `voice/heard` carries it, so a
+program can answer in the speaker's language.
+
 The greeting goal needs a response from your program. A custom file only
 supplies data. Only bundled moments can run the kit's examples.
 
@@ -112,6 +117,7 @@ To make a new place, copy [the morning office](../scenes/home-office-morning.jso
 and change its name and title. Spots specify x and z in metres and a facing
 angle in degrees. Steps use seconds from the start of playback, in time order.
 Keep each file within 64 KB, with up to 200 props and 12 people.
+A place's `"time": "23:35"` starts the room clock there on each run; without it the day starts at 9:00.
 
 The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
 See [the meeting](../scenes/meeting-sidekick.json) for a branch based on

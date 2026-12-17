@@ -150,6 +150,7 @@ class Player:
         self.speed = speed
         self.last = self.clock()
         self.t = self.step = 0
+        self.since = self.seconds
         self.rate = 1
         self.shot = "hero"
         self.caption = ""
@@ -322,6 +323,7 @@ class Player:
                             (who, request, " ".join(words[: max(1, int(len(words) * n * 0.6 / takes))]), False),
                         )
             self.schedule(self.t + takes, "heard", (who, request, s["text"], True))
+            p["locale"] = s.get("locale", "en-US")
         elif op == "push":
             self.hands.add(who)
             self.hand()
@@ -382,7 +384,8 @@ class Player:
                     p["speaking"] = False
                 if distance(p) <= 3 and not p["away"]:
                     self.send(
-                        "voice/heard", {"request": request, "text": text, "finished": finished, "locale": "en-US"}
+                        "voice/heard",
+                        {"request": request, "text": text, "finished": finished, "locale": p.get("locale", "en-US")},
                     )
         elif kind == "example":
             sim_examples.respond(self.bridge, *data)
@@ -434,7 +437,13 @@ class Player:
             return self.stage()
 
     def stage(self):
-        minutes = int(self.seconds / 60) + 540
+        # A place may set its own time of day ("time": "23:35"); each run starts there. Otherwise the day starts at 9:00.
+        at = self.place.get("time")
+        if isinstance(at, str):
+            hours, mins = at.split(":")
+            minutes = int((self.seconds - self.since) / 60) + int(hours) * 60 + int(mins)
+        else:
+            minutes = int(self.seconds / 60) + 540
         rate = 0 if self.paused else self.speed * self.rate if self.playing else 1
         self.keep(
             "sim/clock",

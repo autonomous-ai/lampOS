@@ -24,6 +24,14 @@ For Physical Skills, use a real lamp or the
 [Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
 [Rooms at work and at home](work-and-kitchen-rooms.md) adds a team desk, a meeting room, a kitchen, a bedside table and a living room with eleven moments.
 
+[Your robot at the front desk](front-desk.md) teaches it to check in a Japanese-speaking guest, recommend ramen, call a meeting's host and message the right person about a parcel.
+
+[Your robot as a practice coach](practice-coach.md) keeps time with nods, says when you rush and catches a wrong chord.
+
+[Your robot runs the photo booth](photo-booth.md) counts a group in with its ring, flashes, waits for every smile and sends the photo to the right people.
+
+[Your robot as a pet sitter](pet-sitter.md) plays light-spot chase with a cat, sends her owner a photo and keeps her off the keyboard.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

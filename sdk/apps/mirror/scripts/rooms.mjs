@@ -23,14 +23,31 @@ const ROOMS = {
   },
   'office-reception': {
     props: {
-      modern_ceiling_lamp_01: 128, pachira_aquatica_01: 384, ceramic_vase_01: 128, ceramic_vase_03: 128,
-      standing_picture_frame_02: 192, Sofa_01: 256, modern_coffee_table_01: 256, mid_century_lounge_chair: 256,
-      vintage_stapler: 128, bar_chair_round_01: 192, cardboard_box_01: 192,
+      modern_ceiling_lamp_01: 128, pachira_aquatica_01: 256, ceramic_vase_01: 128, ceramic_vase_03: 128,
+      standing_picture_frame_02: 192, vintage_stapler: 128, cardboard_box_01: 192,
     },
     // One of the four trees laid out side by side in the original.
     keep: { pachira_aquatica_01: /_b$/ },
     surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
     environment: 'photo_studio_loft_hall_1k.hdr',
+  },
+  'music-corner': {
+    props: { potted_plant_02: 192, book_encyclopedia_set_01: 192, portable_cassette_player: 192 },
+    // Three of the twenty books.
+    keep: { book_encyclopedia_set_01: /book0[1-3]$/ },
+    surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
+    environment: 'lebombo_1k.hdr',
+  },
+  'photo-booth': {
+    props: { Camera_01: 192, standing_picture_frame_02: 128 },
+    surfaces: { floor: ['floor_tiles_06.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
+    environment: 'photo_studio_loft_hall_1k.hdr',
+  },
+  'cat-desk': {
+    props: { classic_laptop: 256, potted_plant_04: 192, wicker_basket_01: 192, book_encyclopedia_set_01: 192 },
+    keep: { book_encyclopedia_set_01: /book0[1-3]$/ },
+    surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
+    environment: 'lebombo_1k.hdr',
   },
 };
 

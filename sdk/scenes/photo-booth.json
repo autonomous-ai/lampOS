@@ -1,0 +1,620 @@
+{
+  "scene": 1,
+  "name": "photo-booth",
+  "title": "Photo booth",
+  "place": {
+    "desk": "round",
+    "time": "22:15",
+    "room": {
+      "size": [
+        5,
+        3,
+        4
+      ],
+      "wall": "#2b2230",
+      "floor": "#8c857a",
+      "accent": "#ffc75f"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 90,
+      "key": {
+        "kind": "lamp",
+        "colour": "#ffe6c4",
+        "strength": 1.4,
+        "from": [
+          1.8,
+          2.2,
+          1.8
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ]
+      },
+      "box": {
+        "walls": [
+          0.3,
+          0.3,
+          0.34
+        ],
+        "ceiling": [
+          0.8,
+          0.8,
+          0.78
+        ],
+        "floor": [
+          0.16,
+          0.15,
+          0.14
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "table",
+        "at": [
+          -0.2,
+          0,
+          -0.05
+        ]
+      },
+      {
+        "kind": "backdrop",
+        "at": [
+          -0.3,
+          0.5,
+          -0.9
+        ]
+      },
+      {
+        "kind": "ring-light",
+        "at": [
+          0.95,
+          0.3,
+          -0.25
+        ]
+      }
+    ],
+    "spots": {
+      "left": [
+        -0.85,
+        0.95,
+        172
+      ],
+      "middle": [
+        -0.4,
+        1.05,
+        180
+      ],
+      "right": [
+        0.05,
+        0.95,
+        190
+      ],
+      "bar": [
+        2.4,
+        1.2,
+        250
+      ],
+      "away": [
+        4,
+        2,
+        270
+      ]
+    },
+    "people": [
+      {
+        "id": "mia",
+        "name": "Mia",
+        "known": "new",
+        "colour": "#d9694f",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "leo",
+        "name": "Leo",
+        "known": "new",
+        "colour": "#355c7d",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "sam",
+        "name": "Sam",
+        "known": "new",
+        "colour": "#f2b134",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -38,
+      "bed": [
+        "party-chatter",
+        "music"
+      ],
+      "classes": {
+        "music": 0.5,
+        "speech": 0.4
+      }
+    },
+    "air": {
+      "co2_ppm": 900,
+      "temperature": 24,
+      "humidity": 46,
+      "room_m3": 120
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "group-photo",
+      "title": "Group photo",
+      "lasts": 24,
+      "story": "Three friends want a picture. Count them in with your ring, flash, and take it.",
+      "promise": "Counts down three, two, one, flashes white and takes the photo.",
+      "example": "group-photo",
+      "starter": [
+        "# Group photo: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Group photo\", flush=True)",
+        "    for line in heard:",
+        "        if line.get(\"finished\") and \"picture\" in line[\"text\"]:",
+        "            for n in (\"Three\", \"Two\", \"One\"):",
+        "                pai.light(\"warm\", 2, wait=False)",
+        "                pai.say(n)",
+        "            pai.light(\"white\", 5, 0.5, wait=False)   # the flash",
+        "            pai.publish(\"photo/take\", {\"people\": 3})",
+        "            break"
+      ],
+      "start": {
+        "mia": {
+          "at": "away"
+        },
+        "leo": {
+          "at": "away"
+        },
+        "sam": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "mia",
+          "from": "bar",
+          "to": "left",
+          "takes": 3,
+          "shot": "visit",
+          "caption": "Three friends step up to the booth."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "leo",
+          "from": "bar",
+          "to": "middle",
+          "takes": 3
+        },
+        {
+          "at": 2.5,
+          "do": "walk",
+          "who": "sam",
+          "from": "bar",
+          "to": "right",
+          "takes": 3
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "mia",
+          "to": "lamp"
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "leo",
+          "to": "lamp"
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "sam",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "mia",
+          "text": "Hey Lamp, take our picture!",
+          "takes": 1.8,
+          "to": "lamp"
+        },
+        {
+          "at": 17,
+          "do": "laugh",
+          "who": "leo"
+        },
+        {
+          "at": 17.5,
+          "do": "say",
+          "who": "sam",
+          "text": "Let me see!",
+          "takes": 1,
+          "to": "lamp"
+        },
+        {
+          "at": 20,
+          "do": "walk",
+          "who": "mia",
+          "to": "bar",
+          "takes": 3,
+          "caption": "Back to the party."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Count down",
+          "from": 7.8,
+          "to": 16,
+          "topic": "voice/said",
+          "words": [
+            "three",
+            "3"
+          ],
+          "group": "Count them in",
+          "hint": "It didn't count down: say three, two, one with pai.say before the photo."
+        },
+        {
+          "say": "Flash",
+          "from": 7.8,
+          "to": 17,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "white"
+          },
+          "group": "Flash",
+          "hint": "No flash: call pai.light(\"white\", 5, 0.5) just before the photo."
+        },
+        {
+          "say": "Take the photo",
+          "from": 7.8,
+          "to": 17,
+          "topic": "photo/take",
+          "group": "Take the photo",
+          "hint": "No photo was taken: pai.publish(\"photo/take\", {}) after the count."
+        }
+      ]
+    },
+    {
+      "name": "share-photo",
+      "title": "Share it",
+      "lasts": 22,
+      "story": "Sam wants the photo sent to Mia and Leo. Send it to those two, nobody else, and say it's sent.",
+      "promise": "Sends the photo to exactly the two people asked for and confirms.",
+      "example": "share-photo",
+      "starter": [
+        "# Share it: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "FRIENDS = [\"Mia\", \"Leo\", \"Sam\"]",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Share it\", flush=True)",
+        "    for line in heard:",
+        "        if line.get(\"finished\") and \"send\" in line[\"text\"].lower():",
+        "            asked = [f for f in FRIENDS if f in line[\"text\"]] or [\"Mia\"]",
+        "            for name in asked:",
+        "                pai.publish(\"messages/send\", {\"to\": name, \"photo\": \"booth-0421.jpg\"})",
+        "            pai.say(\"Sent to \" + \" and \".join(asked) + \"!\")",
+        "            break"
+      ],
+      "start": {
+        "mia": {
+          "at": "left",
+          "pose": "stand"
+        },
+        "leo": {
+          "at": "middle",
+          "pose": "stand"
+        },
+        "sam": {
+          "at": "right",
+          "pose": "stand"
+        },
+        "photo/taken": {
+          "photo": "booth-0421.jpg",
+          "people": 3
+        }
+      },
+      "steps": [
+        {
+          "at": 1,
+          "do": "event",
+          "topic": "photo/taken",
+          "message": {
+            "photo": "booth-0421.jpg",
+            "people": 3
+          },
+          "caption": "The photo pops up: everyone is laughing."
+        },
+        {
+          "at": 1.5,
+          "do": "look",
+          "who": "sam",
+          "to": "lamp"
+        },
+        {
+          "at": 2,
+          "do": "say",
+          "who": "sam",
+          "text": "That's so good! Send it to Mia and Leo, they're in it.",
+          "takes": 3.2,
+          "to": "lamp"
+        },
+        {
+          "at": 14,
+          "do": "say",
+          "who": "leo",
+          "text": "Got it, thanks!",
+          "takes": 1.2,
+          "to": "lamp"
+        },
+        {
+          "at": 16,
+          "do": "walk",
+          "who": "mia",
+          "to": "bar",
+          "takes": 3,
+          "caption": "They head back to the party."
+        },
+        {
+          "at": 16.5,
+          "do": "walk",
+          "who": "leo",
+          "to": "bar",
+          "takes": 3
+        },
+        {
+          "at": 17,
+          "do": "walk",
+          "who": "sam",
+          "to": "bar",
+          "takes": 3
+        }
+      ],
+      "goals": [
+        {
+          "say": "Send to Mia",
+          "from": 5,
+          "to": 14,
+          "topic": "messages/send",
+          "is": {
+            "to": [
+              "Mia",
+              "mia"
+            ]
+          },
+          "group": "Send it to Mia and Leo",
+          "hint": "Mia didn't get it: pai.publish(\"messages/send\", {\"to\": \"Mia\", \"photo\": ...})."
+        },
+        {
+          "say": "Send to Leo",
+          "from": 5,
+          "to": 14,
+          "topic": "messages/send",
+          "is": {
+            "to": [
+              "Leo",
+              "leo"
+            ]
+          },
+          "group": "Send it to Mia and Leo",
+          "hint": "Leo didn't get it: send one message to each name asked for."
+        },
+        {
+          "say": "Only those two",
+          "from": 0,
+          "to": 22,
+          "topic": "messages/send",
+          "count": [
+            0,
+            2
+          ],
+          "group": "Nobody else",
+          "hint": "It sent too many: only the two people asked for get the photo."
+        },
+        {
+          "say": "Say it's sent",
+          "from": 5,
+          "to": 14,
+          "topic": "voice/said",
+          "words": [
+            "sent",
+            "done",
+            "on its way"
+          ],
+          "group": "Say it's sent",
+          "hint": "They don't know it worked: say it's sent with pai.say."
+        }
+      ]
+    },
+    {
+      "name": "everyone-smiles",
+      "title": "Wait for every smile",
+      "lasts": 26,
+      "story": "Someone always blinks. Ask for a smile and only take the photo when all three are smiling.",
+      "promise": "Asks the group to smile, waits until the camera sees three smiles, then takes the photo.",
+      "example": "everyone-smiles",
+      "starter": [
+        "# Wait for every smile: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"photo/faces\") as faces:   # {people, smiling}",
+        "    print(\"Ready for Wait for every smile\", flush=True)",
+        "    asked = False",
+        "    for seen in faces:",
+        "        if seen[\"people\"] and seen[\"smiling\"] == seen[\"people\"]:",
+        "            pai.light(\"white\", 5, 0.5, wait=False)",
+        "            pai.publish(\"photo/take\", {\"people\": seen[\"people\"]})",
+        "            break",
+        "        if seen[\"people\"] and not asked:",
+        "            pai.say(\"Big smiles, everyone! Say cheese!\")",
+        "            asked = True"
+      ],
+      "start": {
+        "mia": {
+          "at": "away"
+        },
+        "leo": {
+          "at": "away"
+        },
+        "sam": {
+          "at": "away"
+        },
+        "photo/faces": {
+          "people": 0,
+          "smiling": 0
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "mia",
+          "from": "bar",
+          "to": "left",
+          "takes": 3,
+          "shot": "visit",
+          "caption": "Three friends step up to the booth."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "leo",
+          "from": "bar",
+          "to": "middle",
+          "takes": 3
+        },
+        {
+          "at": 2.5,
+          "do": "walk",
+          "who": "sam",
+          "from": "bar",
+          "to": "right",
+          "takes": 3
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "mia",
+          "to": "lamp"
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "leo",
+          "to": "lamp"
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "sam",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "event",
+          "topic": "photo/faces",
+          "message": {
+            "people": 3,
+            "smiling": 1
+          },
+          "caption": "The camera sees three faces. One is smiling."
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "leo",
+          "text": "Okay, photo time!",
+          "takes": 1.2,
+          "to": "lamp"
+        },
+        {
+          "at": 11,
+          "do": "event",
+          "topic": "photo/faces",
+          "message": {
+            "people": 3,
+            "smiling": 2
+          },
+          "caption": "Two smiles. Sam is looking at his phone."
+        },
+        {
+          "at": 15,
+          "do": "event",
+          "topic": "photo/faces",
+          "message": {
+            "people": 3,
+            "smiling": 3
+          },
+          "caption": "Three smiles!"
+        },
+        {
+          "at": 21,
+          "do": "laugh",
+          "who": "mia"
+        },
+        {
+          "at": 22,
+          "do": "walk",
+          "who": "sam",
+          "to": "bar",
+          "takes": 3,
+          "caption": "Sam goes back for a drink."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Ask for a smile",
+          "from": 6,
+          "to": 15,
+          "topic": "voice/said",
+          "words": [
+            "smile",
+            "cheese"
+          ],
+          "group": "Ask for a smile",
+          "hint": "It never asked: when photo/faces sees people, say \"Big smiles!\" with pai.say."
+        },
+        {
+          "say": "Not too early",
+          "from": 0,
+          "to": 15,
+          "topic": "photo/take",
+          "never": [
+            "photo/take"
+          ],
+          "group": "Wait for every smile",
+          "hint": "It took the photo before everyone smiled: wait until smiling equals people."
+        },
+        {
+          "say": "Take it then",
+          "from": 15,
+          "to": 21,
+          "topic": "photo/take",
+          "group": "Take it when all three smile",
+          "hint": "It missed the moment: publish photo/take when photo/faces has smiling == people."
+        }
+      ]
+    }
+  ]
+}

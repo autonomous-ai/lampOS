@@ -1,0 +1,480 @@
+{
+  "scene": 1,
+  "name": "cat-desk",
+  "title": "Cat on the desk",
+  "place": {
+    "desk": "wall",
+    "time": "15:20",
+    "room": {
+      "size": [
+        4,
+        2.6,
+        3.6
+      ],
+      "wall": "#a7b8a0",
+      "floor": "#a07a55",
+      "accent": "#d9843a"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 160,
+      "key": {
+        "kind": "window",
+        "colour": "#ffe7c4",
+        "strength": 2,
+        "from": [
+          -3,
+          2.2,
+          1.2
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          2,
+          1
+        ]
+      },
+      "box": {
+        "walls": [
+          0.5,
+          0.52,
+          0.5
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.16,
+          0.15,
+          0.13
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "cat",
+        "at": [
+          0.12,
+          0,
+          -0.1
+        ]
+      },
+      {
+        "kind": "basket",
+        "at": [
+          -0.72,
+          0,
+          0.12
+        ]
+      },
+      {
+        "kind": "laptop",
+        "at": [
+          0.48,
+          0,
+          -0.18
+        ]
+      }
+    ],
+    "spots": {
+      "chair": [
+        0.4,
+        0.8,
+        195
+      ],
+      "away": [
+        4,
+        1.5,
+        270
+      ],
+      "door": [
+        2,
+        1.2,
+        260
+      ]
+    },
+    "people": [
+      {
+        "id": "jo",
+        "name": "Jo",
+        "role": "owner",
+        "known": "close",
+        "colour": "#3d5a80",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -60,
+      "bed": [
+        "room-tone",
+        "birds"
+      ],
+      "classes": {}
+    },
+    "air": {
+      "co2_ppm": 520,
+      "temperature": 23,
+      "humidity": 45,
+      "room_m3": 38
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "light-chase",
+      "title": "Light-spot chase",
+      "lasts": 28,
+      "story": "Biscuit is bored. Shine a spot for her to chase, keep it moving, and let her rest when she's tired.",
+      "promise": "Lights a red spot, sweeps it around while the cat plays and stops when she's tired.",
+      "example": "light-chase",
+      "starter": [
+        "# Light-spot chase: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"pet/cat\") as cat:   # {state, where}",
+        "    print(\"Ready for Light-spot chase\", flush=True)",
+        "    for news in cat:",
+        "        if news[\"state\"] == \"bored\":",
+        "            with pai.light(\"red\", 5, wait=False):   # the spot to chase",
+        "                for _ in range(2):",
+        "                    pai.gesture(\"headshake\")         # sweep it left and right",
+        "        elif news[\"state\"] == \"tired\":",
+        "            break                                     # let her rest"
+      ],
+      "start": {
+        "jo": {
+          "at": "away"
+        },
+        "pet/cat": {
+          "state": "sitting",
+          "where": "desk"
+        }
+      },
+      "steps": [
+        {
+          "at": 3,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "bored",
+            "where": "desk"
+          },
+          "caption": "Biscuit yawns and stares at you. She's bored."
+        },
+        {
+          "at": 8,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "chasing",
+            "where": "desk"
+          },
+          "caption": "She pounces at the light!"
+        },
+        {
+          "at": 8,
+          "do": "sound",
+          "kind": "thud",
+          "db": -30,
+          "caption": "Thump."
+        },
+        {
+          "at": 18,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "tired",
+            "where": "desk"
+          },
+          "caption": "Biscuit flops down, out of breath."
+        },
+        {
+          "at": 23,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "asleep",
+            "where": "desk"
+          },
+          "caption": "She falls asleep in the sun."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Light a spot",
+          "from": 3,
+          "to": 10,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "red",
+              "pink",
+              "orange",
+              "purple"
+            ]
+          },
+          "group": "Light a spot to chase",
+          "hint": "No spot: when pet/cat says bored, call pai.light(\"red\", 5)."
+        },
+        {
+          "say": "Keep it moving",
+          "from": 3,
+          "to": 18,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "count": [
+            2,
+            99
+          ],
+          "group": "Keep it moving",
+          "hint": "The spot stood still: sweep it with pai.gesture(\"headshake\") a few times."
+        },
+        {
+          "say": "Let her rest",
+          "from": 20,
+          "to": 28,
+          "topic": "body/gesture",
+          "never": [
+            "body/gesture"
+          ],
+          "group": "Let her rest when she's tired",
+          "hint": "It kept playing: stop moving when pet/cat says tired."
+        }
+      ]
+    },
+    {
+      "name": "cat-photo",
+      "title": "A photo for Jo",
+      "lasts": 24,
+      "story": "Biscuit curls up in her basket. Quietly take a photo and send it to Jo, who's at work.",
+      "promise": "Stays silent, takes a photo once the cat is asleep and sends it to her owner.",
+      "example": "cat-photo",
+      "starter": [
+        "# A photo for Jo: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"pet/cat\") as cat:",
+        "    print(\"Ready for A photo for Jo\", flush=True)",
+        "    for news in cat:",
+        "        if news[\"state\"] == \"asleep\":             # no talking: she'd wake up",
+        "            pai.publish(\"photo/take\", {\"of\": \"Biscuit\"})",
+        "            pai.publish(\"messages/send\", {\"to\": \"Jo\", \"text\": \"Biscuit is napping in her basket.\", \"photo\": \"biscuit.jpg\"})",
+        "            break"
+      ],
+      "start": {
+        "jo": {
+          "at": "away"
+        },
+        "pet/cat": {
+          "state": "sitting",
+          "where": "desk"
+        }
+      },
+      "steps": [
+        {
+          "at": 2,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "walking",
+            "where": "basket"
+          },
+          "caption": "Biscuit hops down into her basket."
+        },
+        {
+          "at": 6,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "curling up",
+            "where": "basket"
+          },
+          "caption": "She turns round three times."
+        },
+        {
+          "at": 10,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "asleep",
+            "where": "basket"
+          },
+          "caption": "Asleep, one paw over her nose."
+        },
+        {
+          "at": 18,
+          "do": "event",
+          "topic": "work/mail",
+          "message": {
+            "from": "Jo",
+            "subject": "Aww, thank you!",
+            "unread": 1
+          },
+          "caption": "Jo writes back: Aww, thank you!"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Stay quiet",
+          "from": 0,
+          "to": 24,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Stay quiet",
+          "hint": "It talked and might wake her: send a message instead of speaking."
+        },
+        {
+          "say": "Take the photo",
+          "from": 10,
+          "to": 18,
+          "topic": "photo/take",
+          "group": "Take the photo once she's asleep",
+          "hint": "No photo: when pet/cat says asleep, pai.publish(\"photo/take\", {})."
+        },
+        {
+          "say": "Send it to Jo",
+          "from": 10,
+          "to": 18,
+          "topic": "messages/send",
+          "is": {
+            "to": [
+              "Jo",
+              "jo"
+            ]
+          },
+          "group": "Send it to Jo",
+          "hint": "Jo didn't get it: pai.publish(\"messages/send\", {\"to\": \"Jo\", ...})."
+        }
+      ]
+    },
+    {
+      "name": "off-the-keyboard",
+      "title": "Off the keyboard",
+      "lasts": 24,
+      "story": "Biscuit walks across Jo's laptop and starts typing. Notice fast, ask her off once, and lock the laptop.",
+      "promise": "Reacts within three seconds, asks the cat off once and locks the laptop.",
+      "example": "off-the-keyboard",
+      "starter": [
+        "# Off the keyboard: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"pet/cat\") as cat:",
+        "    print(\"Ready for Off the keyboard\", flush=True)",
+        "    for news in cat:",
+        "        if news[\"where\"] == \"keyboard\":",
+        "            pai.gesture(\"headshake\", wait=False)   # a quick no-no",
+        "            pai.publish(\"laptop/lock\", {\"why\": \"cat\"})",
+        "            pai.say(\"Biscuit, off you get.\")",
+        "            break"
+      ],
+      "start": {
+        "jo": {
+          "at": "away"
+        },
+        "pet/cat": {
+          "state": "sitting",
+          "where": "desk"
+        }
+      },
+      "steps": [
+        {
+          "at": 3,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "walking",
+            "where": "desk"
+          },
+          "caption": "Biscuit stretches and strolls along the desk."
+        },
+        {
+          "at": 7,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "sitting",
+            "where": "keyboard"
+          },
+          "caption": "She sits down right on the laptop keyboard."
+        },
+        {
+          "at": 8,
+          "do": "event",
+          "topic": "laptop/keys",
+          "message": {
+            "text": "jjjjjjjjjjjjkkkkk"
+          },
+          "caption": "jjjjjjjjjjjjkkkkk"
+        },
+        {
+          "at": 15,
+          "do": "event",
+          "topic": "pet/cat",
+          "message": {
+            "state": "walking",
+            "where": "basket"
+          },
+          "caption": "She hops off and wanders to her basket."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Notice fast",
+          "from": 7,
+          "to": 10,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          },
+          "group": "Notice within three seconds",
+          "hint": "It was slow: react as soon as pet/cat says keyboard, with pai.gesture(\"headshake\")."
+        },
+        {
+          "say": "Ask once",
+          "from": 7,
+          "to": 15,
+          "topic": "voice/said",
+          "words": [
+            "Biscuit",
+            "off",
+            "down"
+          ],
+          "group": "Ask her off, once",
+          "hint": "It didn't ask: say \"Biscuit, off you get\" with pai.say."
+        },
+        {
+          "say": "Only once",
+          "from": 7,
+          "to": 24,
+          "topic": "voice/said",
+          "count": [
+            0,
+            1
+          ],
+          "group": "Ask her off, once",
+          "hint": "It nagged: one line is enough for a cat."
+        },
+        {
+          "say": "Lock the laptop",
+          "from": 7,
+          "to": 15,
+          "topic": "laptop/lock",
+          "group": "Lock the laptop",
+          "hint": "Jo's work is open: pai.publish(\"laptop/lock\", {}) when the cat is on the keyboard."
+        }
+      ]
+    }
+  ]
+}
