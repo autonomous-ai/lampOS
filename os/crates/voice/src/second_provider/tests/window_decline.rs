@@ -78,7 +78,12 @@ async fn without_the_simple_call_nothing_is_withheld() {
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     turn(&mut engine).await;
-    assert_eq!(*script.withheld.lock().unwrap(), [&[] as &[&str]]);
+    // Art 1217b joins #11306: a turn that is no moment withholds only
+    // `stay_quiet` (#10683), never the decline.
+    assert_eq!(
+        *script.withheld.lock().unwrap(),
+        [&[crate::say::STAY_QUIET] as &[&str]]
+    );
 }
 
 /// An early-words chat begun before its line is judged is asked as a turn
