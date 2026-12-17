@@ -8,7 +8,8 @@ Read one of each.
 ## Before you start
 
 Finish [Topics](02-topics.md). On `pai sim`, success is a positive JPEG byte count, then
-`No microphone samples. Check your input or use the full virtual lamp.`: it sends a still image and no sound.
+`No microphone samples. Check your input or use the full virtual lamp.`: it sends its test picture, or your webcam
+with Live on in Mirror, and no sound. Mirror's Mic is heard as words on `voice/heard` (with a relay key), not on `mic1/audio`.
 For sound, use a robot with a microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker),
 and enable both inputs on its browser page.
 
