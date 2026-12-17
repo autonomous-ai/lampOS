@@ -382,6 +382,26 @@ class Cuts(unittest.TestCase):
             run.side_effect = subprocess.TimeoutExpired("journalctl", 5)
             self.assertEqual(matrix.recovery_labels(), ["unavailable"])
 
+    def test_failed_start_reports_fixed_categories_without_unit_or_stderr(self):
+        for args, labels in (
+                ("lamp-voice.service did not finish within 30 s)",
+                 {"start-blocking", "start-voice", "start-timeout"}),
+                ("--no-block -- private@42.socket: exit status: 5: Unit private not found.)",
+                 {"start-queued", "start-socket", "start-exit", "start-missing"}),
+                ("lampos.target: exit status: 1: A dependency job for private failed.)",
+                 {"start-blocking", "start-target", "start-exit", "start-dependency"}),
+                ("lamp-private.service: exit status: 1: private)",
+                 {"start-blocking", "start-other-service", "start-exit"}),
+                ("private.service: malformed private)", set())):
+            with self.subTest(args=args), patch.object(matrix.subprocess, "run") as run:
+                run.return_value.stdout = json.dumps({
+                    "_SYSTEMD_UNIT": "physical-migration-recovery.service",
+                    "MESSAGE": "private, legacy restart unconfirmed (systemctl start " + args,
+                }).encode()
+                self.assertEqual(matrix.recovery_labels(),
+                                 sorted({"start", "unit-output", "restart-unconfirmed"} | labels))
+                run.assert_called_once()
+
     def test_unfinished_recovery_records_dark_guest(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
                 patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={

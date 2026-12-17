@@ -38,6 +38,39 @@ def check_product(sample, expected):
             "expected exactly one active product target")
 
 
+def start_labels(reason):
+    # Match world::run_program's two start forms. Never use journal text
+    # as command input or return a unit name, status string or stderr.
+    match = re.match(r"systemctl start (--no-block -- )?([a-zA-Z0-9@_.-]+)"
+                     r"( did not finish within [0-9]+ s|: exit status: [0-9]+: )", reason)
+    if not match:
+        return set()
+    queued, unit, result = match.groups()
+    component = {
+        "lampos.target": "target", "lamp-voice.service": "voice",
+        "lamp-expression.service": "expression", "lamp-body.service": "body",
+        "lamp-bridge.service": "bridge", "lamp-control.service": "control",
+        "lamp-health.service": "health", "lamp-setup.service": "setup",
+        "lamp-memory.service": "memory", "lamp-schedule.service": "schedule",
+        "lamp-openclaw-gateway.service": "gateway", "lamp-hermes-gateway.service": "gateway",
+    }.get(unit)
+    if not component:
+        component = {"socket": "socket", "timer": "timer", "path": "path",
+                     "service": "other-service"}.get(unit.rpartition(".")[2], "other")
+    labels = {"start-" + component, "start-queued" if queued else "start-blocking"}
+    if result.startswith(" did not finish"):
+        return labels | {"start-timeout"}
+    labels.add("start-exit")
+    detail = reason[match.end():].lower()
+    for needle, label in (("not found", "start-missing"), ("is masked", "start-masked"),
+                          ("dependency", "start-dependency"), ("condition", "start-condition"),
+                          ("timed out", "start-job-timeout"), ("failed", "start-job-failed")):
+        if needle in detail:
+            labels.add(label)
+            break
+    return labels
+
+
 def recovery_labels():
     # systemd-run --collect may already have removed the unit. Multiple
     # attempts can share its name, so report observations, never a verdict.
@@ -76,6 +109,8 @@ def recovery_labels():
                     ("expected only the legacy target active", "targets")):
                 if reason.startswith(prefix):
                     labels.add(category)
+                    if category == "start":
+                        labels.update(start_labels(reason))
                     break
     except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
         return ["unavailable"]

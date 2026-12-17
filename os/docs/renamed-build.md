@@ -171,6 +171,9 @@ For manual ISO preparation, use
    completed kept switch uses explicit offline reversal. Power down.
    On timeout, report only fixed labels from the last 32 journal entries
    for the recovery unit on this boot. They can span multiple attempts.
+   For a failed start, labels describe the component group, blocking or
+   queued start, and timeout or exit. Detail labels reflect words in the
+   error only. They cannot establish service state or identify one attempt.
    Missing logs and diagnostic errors leave the row failed. Never export
    messages, service names or private records.
 3. `audit` boots a separate Linux observer. Mount the original and recovered
