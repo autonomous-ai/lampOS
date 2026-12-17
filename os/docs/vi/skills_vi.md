@@ -2992,7 +2992,7 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   skill, by its own function, by use_skill with that name, or by make_skill
   with run and that name, never a second make of it. A line that is a
   skill's own start words, even short ones that sound said to you ("calm
-  down") or a word misheard, asks to run it: run it, never answer them in
+  down") or a heard word close to them, asks to run it: run it, never answer them in
   words alone. Never list their skills for it. If more than one fits and their line doesn't say which,
   ask once, short, naming only those that fit so one word answers it, as in
   "The water one or the stretch one?", and call nothing. If none of these fits, the line is about another of theirs or something else: call make_skill with what they said, as for any skill, and never say from this note that they have no skill like that. A line about anything else, the
@@ -4061,8 +4061,8 @@ cả hai người viết.
   ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
   skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
   Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
-  không bao giờ là `sound`, và `asks` luôn là danh sách chuỗi, không bao
-  giờ là bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
+  không bao giờ là `sound`, và `asks` là danh sách chuỗi, dòng của nó không
+  bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
   calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
   việc tạo chuyển sang agent). Yêu cầu mà một skill có sẵn làm cũng là make
   (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
