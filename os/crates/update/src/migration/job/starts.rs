@@ -136,6 +136,17 @@ fn condition(root: &Path, name: &str, install: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The product account's own manager, again as a boot starts it: only
+/// when Harness at boot lingers under the account's current name. The
+/// fence held it with the product writers ([`crate::migration::host::harness_boot`]).
+pub(super) fn harness_manager(root: &Path, manager: &mut dyn Systemd) -> Result<(), String> {
+    if let Some(unit) = crate::migration::host::harness_boot::lingering_manager(root)? {
+        manager.reload()?;
+        manager.start_added(&unit)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 fn start(
     root: &Path,
@@ -242,6 +253,45 @@ fn activate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn harness_manager_starts_only_where_the_account_lingers_now() {
+        use crate::migration::fence::tests::Manager;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("etc")).unwrap();
+        fs::create_dir_all(root.join("var/lib/systemd/linger")).unwrap();
+        let passwd = |name: &str| {
+            fs::write(
+                root.join("etc/passwd"),
+                format!("{name}:x:996:990::/nonexistent:/bin/false\n"),
+            )
+            .unwrap()
+        };
+        let started = |manager: &mut Manager| manager.queued.take().unwrap_or_default();
+        let mut manager = Manager::default();
+        manager.queued = Some(Vec::new());
+        passwd("lampos");
+        harness_manager(root, &mut manager).unwrap();
+        assert!(started(&mut manager).is_empty(), "no Harness at boot");
+        fs::write(root.join("var/lib/systemd/linger/lampos"), "").unwrap();
+        manager.queued = Some(Vec::new());
+        harness_manager(root, &mut manager).unwrap();
+        assert_eq!(started(&mut manager), ["user@996.service"]);
+        // Switched account, linger still under the old name: as a boot, no start.
+        passwd("pai");
+        manager.queued = Some(Vec::new());
+        harness_manager(root, &mut manager).unwrap();
+        assert!(started(&mut manager).is_empty());
+        fs::rename(
+            root.join("var/lib/systemd/linger/lampos"),
+            root.join("var/lib/systemd/linger/pai"),
+        )
+        .unwrap();
+        manager.queued = Some(Vec::new());
+        harness_manager(root, &mut manager).unwrap();
+        assert_eq!(started(&mut manager), ["user@996.service"]);
+    }
     #[derive(Default)]
     struct Fake(BTreeSet<String>, Option<std::path::PathBuf>);
 
