@@ -53,14 +53,16 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     lines = out.splitlines()
     assert code == 0
-    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", physical-ai-sdk {pai.__version__}" in lines[0]
+    assert lines[:3] == ["Checking your robot... done", "", "Connection details:"]
+    lines = lines[3:]
+    assert lines[0].startswith("  python ") and ", websockets " in lines[0] and f", physical-ai-sdk {pai.__version__}" in lines[0]
     assert lines[1:] == [
-        f"ok    the robot: {at}",
-        "ok    the address is 127.0.0.1",
-        f"ok    {at} takes connections",
-        "ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
-        "ok    think fast is on: pai fast, pai.think_fast",
-        "all good: pai ls lists what the robot has",
+        f"  the robot: {at}",
+        "  the address is 127.0.0.1",
+        f"  {at} takes connections",
+        "  the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
+        "  think fast is on: pai fast, pai.think_fast",
+        "", "Explore topics and services:", "  pai ls",
     ]
     code, out, _ = run_cli(capsys, "doctor", "--json", "--robot", at)
     assert code == 0 and all(each["ok"] for each in json.loads(out))
@@ -76,8 +78,8 @@ def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):
     monkeypatch.setattr(cli.socket, "getaddrinfo", nowhere)
     code, out, _ = run_cli(capsys, "doctor", "--robot", "lamp-0000.local")
     assert code == 3
-    assert "FAIL  lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)" in out
-    assert "      fix: check the name on the robot's label; or use its IP address" in out
+    assert "  lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)" in out
+    assert "  check the name on the robot's label\n  or use its IP address" in out
 
 
 def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
@@ -88,8 +90,8 @@ def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
     monkeypatch.setattr(cli, "_on_macos", lambda: True)
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 3
-    assert f"FAIL  {at} is out of reach: No route to host" in out
-    assert "fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
+    assert f"  {at} is out of reach: No route to host" in out
+    assert "  allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
 
 
 def test_doctor_checks_address_and_network_for_a_closed_port(capsys):
@@ -98,8 +100,8 @@ def test_doctor_checks_address_and_network_for_a_closed_port(capsys):
         closed = probe.getsockname()[1]
     code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{closed}")
     assert code == 3
-    assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: check the address and make sure both devices are on the same network. For pai sim or pai forward, keep it running and copy its export ROBOT line" in out
+    assert f"  127.0.0.1:{closed} refuses connections: nothing listens there" in out
+    assert "  Check the address and Wi-Fi.\n  If you use a virtual lamp, make sure it is running." in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -109,15 +111,15 @@ def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
     finally:
         other.close()
     assert code == 3
-    assert "FAIL  the bridge doesn't answer:" in out and "foxglove.websocket.v1" in out
-    assert "fix: port 8765 must be the robot's bridge: pai mirror opens its page" in out
+    assert "  the bridge doesn't answer:" in out and "foxglove.websocket.v1" in out
+    assert "  port 8765 must be the robot's bridge: pai mirror opens its page" in out
 
 
 def test_doctor_without_a_lamp_says_lm_find(capsys, monkeypatch):
     monkeypatch.delenv("ROBOT", raising=False)
     code, out, _ = run_cli(capsys, "doctor")
     assert code == 2
-    assert "FAIL  no robot given\n      fix: your robot's name is on its label: --robot lamp-xxxx.local" in out
+    assert "  no robot given\n\nTry:\n  pai robots" in out
 
 
 def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(capsys):
@@ -129,21 +131,21 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
     finally:
         older.close()
     assert code == 1
-    assert f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
-    assert "      fix: pip install physical-ai-sdk==0.1.999" in out
+    assert f"  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
+    assert "Try:\n  pip install physical-ai-sdk==0.1.999" in out
     page = '<a href="/pip/physical_ai_sdk-0.1.1-py3-none-any.whl#sha256=00">physical_ai_sdk-0.1.1-py3-none-any.whl</a>'
     serving = FakeBridge(fast=True, pip_page=page)
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{serving.port}")
     finally:
         serving.close()
-    assert code == 0 and f"note  physical-ai-sdk {pai.__version__} here is newer than your robot's 0.1.1: pai deploy takes it along" in out
+    assert code == 0 and f"  physical-ai-sdk {pai.__version__} here is newer than your robot's 0.1.1: pai deploy takes it along" in out
     same = FakeBridge(fast=True, metadata={"lamp_library": pai.__version__})
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{same.port}")
     finally:
         same.close()
-    assert code == 0 and f"ok    physical-ai-sdk {pai.__version__} here, as on your robot" in out
+    assert code == 0 and f"  physical-ai-sdk {pai.__version__} here, as on your robot" in out
 
 
 def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
@@ -152,11 +154,11 @@ def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
     bridge.add_topic("body/stand_asked", "pai_msgs/StandAsked", kept={"share": 30}, kind="latest")
     bridge.kept["body/joint_states"] = dict(STANDING, position=[0.0, 0.01, 0.0, 0.0, -0.2])  # shoulder by its fold
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
-    assert code == 0 and out.splitlines()[-4:] == [
-        "note  your robot was asked to stand at 30% of its height: its moves play low, and it may drop some",
-        "      fix: ask it to stand up tall again, by voice",
-        "note  your robot is folded: it stands up for its first gesture or move, which takes a moment",
-        "all good: pai ls lists what the robot has",
+    assert code == 0 and out.splitlines()[-6:] == [
+        "  your robot was asked to stand at 30% of its height: its moves play low, and it may drop some",
+        "  ask it to stand up tall again, by voice",
+        "  your robot is folded: it stands up for its first gesture or move, which takes a moment",
+        "", "Explore topics and services:", "  pai ls",
     ]
 
 
@@ -165,10 +167,10 @@ def test_doctor_says_the_lamp_is_asleep_without_failing(capsys, bridge, at):
     FakeBody(bridge, asleep=True)
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 0
-    assert out.splitlines()[-3:] == [
-        "note  the robot is asleep (night-sleep holds the body): it drops gestures and moves until it wakes",
-        '      fix: say "Hey Lamp" to wake it',
-        "all good: pai ls lists what the robot has",
+    assert out.splitlines()[-5:] == [
+        "  the robot is asleep (night-sleep holds the body): it drops gestures and moves until it wakes",
+        '  say "Hey Lamp" to wake it',
+        "", "Explore topics and services:", "  pai ls",
     ]
 
 
@@ -187,8 +189,8 @@ def at(bridge):
 def test_ls_lists_topics_with_their_types_and_services(capsys, at):
     code, out, _ = run_cli(capsys, "ls", "--robot", at)
     assert code == 0
-    assert out.splitlines()[:2] == ["topics:", "  air/state          pai_msgs/AirState"]
-    assert "services:\n  body/mood\n  think/fast\n  voice/say\n" in out
+    assert out.splitlines()[:4] == ["Listing topics and services... done", "", "Topics:", "  air/state          pai_msgs/AirState"]
+    assert "\nServices:\n  body/mood\n  think/fast\n  voice/say\n" in out
     code, out, _ = run_cli(capsys, "--robot", at, "ls", "--topics", "--json")  # --robot before the command too
     assert code == 0 and {"topic": "room/presence", "type": "pai_msgs/RoomPresence"} in json.loads(out)
     code, out, _ = run_cli(capsys, "ls", "--services", "--robot", at)
@@ -529,22 +531,20 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
         probe.bind(("127.0.0.1", 0))
         closed = probe.getsockname()[1]
     code, out, err = run_cli(capsys, "ls", "--robot", f"127.0.0.1:{closed}")
-    assert (code, out) == (3, "") and err.startswith("pai: could not connect to the robot's bridge at ws://127.0.0.1:")
-    assert err.count("\n") == 1  # one sentence
+    assert (code, out) == (3, "") and err.startswith("Listing topics and services... failed\n\n  Could not reach your robot.")
+    assert err.endswith(f"\n\nTry:\n  pai doctor 127.0.0.1:{closed}\n")
     # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
     assert run_cli(capsys, "mirror", "--no-open", "--robot", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
-        f"pai: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
-        "browser may still open the page\n      fix: check the address and make sure both devices are on the same network. "
-        "For pai sim or pai forward, keep it running and copy its export ROBOT line\n"
+        f"Connecting to your robot... failed\n\n  Could not reach 127.0.0.1:{closed} from this terminal.\n  Your browser may still connect.\n"
+        f"\nTry:\n  pai doctor 127.0.0.1:{closed}\n"
     ))
     monkeypatch.delenv("ROBOT", raising=False)
     code, _, err = run_cli(capsys, "ls")
-    assert code == 2 and err == ("pai: which robot? Use --robot NAME, set ROBOT or run pai use NAME; "
-                                     "with none, start the simulated one: pai sim --background\n")
+    assert code == 2 and err == "Listing topics and services... failed\n\n  No robot selected.\n\nTry:\n  pai sim --background\n"
     # RD-7: a --robot that is no address is usage (2), not "can't connect" (3).
     for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
         code, out, err = run_cli(capsys, "ls", "--robot", wrong)
-        assert (code, out) == (2, "") and err == f"pai: {wrong!r} is not a robot's address: use a name or an IP, with :port if it has its own\n"
+        assert (code, out) == (2, "") and err == f"Listing topics and services... failed\n\n  {wrong!r} is not a robot's address: use a name or an IP, with :port if it has its own\n\nTry:\n  pai robots\n"
 
 
 def test_with_json_a_failure_is_json_too(capsys, bridge, at):
@@ -774,7 +774,7 @@ def test_find_and_doctor_try_every_address_a_name_has(capsys, bridge, monkeypatc
     assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "127.0.0.1", "port": bridge.port}])
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 0
-    assert f"ok    lamp-1a2b.local is ::1 or 127.0.0.1\nok    127.0.0.1:{bridge.port} takes connections\n" in out
+    assert f"  lamp-1a2b.local is ::1 or 127.0.0.1\n  127.0.0.1:{bridge.port} takes connections\n" in out
 
 
 def test_ctrl_c_before_a_one_shot_command_finished_is_never_success(capsys, bridge, at, monkeypatch):
@@ -869,8 +869,8 @@ def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys,
     code, out, _ = run_cli(capsys, "doctor", "--robot", f"lamp-1a2b.local:{bridge.port}")
     assert code == 0
     # The 1.1 s is the least it takes; a busy runner adds to it.
-    assert re.search(r"note  lamp-1a2b\.local is 127\.0\.0\.1, but looking it up took 1\.[1-9] s\n", out), out
-    assert f"      fix: export ROBOT=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
+    assert re.search(r"  lamp-1a2b\.local is 127\.0\.0\.1, but looking it up took 1\.[1-9] s\n", out), out
+    assert f"  export ROBOT=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
 
 
 def test_doctor_reads_the_library_version_the_bridge_says(capsys):
@@ -883,13 +883,13 @@ def test_doctor_reads_the_library_version_the_bridge_says(capsys):
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{older.port}")
     finally:
         older.close()
-    assert code == 1 and f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
+    assert code == 1 and f"  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
     same = FakeBridge(fast=True, metadata=dict(said, library_version=pai.__version__))
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{same.port}")
     finally:
         same.close()
-    assert code == 0 and f"ok    physical-ai-sdk {pai.__version__} here, as on your robot" in out
+    assert code == 0 and f"  physical-ai-sdk {pai.__version__} here, as on your robot" in out
 
 
 def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(capsys, monkeypatch):
@@ -915,7 +915,7 @@ def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(
         code, out, _ = run_cli(capsys, "find", at, "--json")
         assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "::1", "port": bridge6.port}])
         code, out, _ = run_cli(capsys, "doctor", "--robot", at)
-        assert code == 0 and f"ok    [::1]:{bridge6.port} takes connections" in out, out
+        assert code == 0 and f"  [::1]:{bridge6.port} takes connections" in out, out
         assert run_cli(capsys, "mirror", "--no-open", "--robot", at) == (0, f"http://[::1]:{bridge6.port}/\n", "")
     finally:
         bridge6.close()
@@ -967,7 +967,7 @@ def test_doctor_says_a_name_doesnt_resolve_though_its_lookup_took_all_the_time(c
     monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(3.2))
     code, out, _ = run_cli(capsys, "doctor", "--robot", "lamp-zzzz.local")
     assert code == 3
-    assert f"FAIL  lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the robot's label" in out
+    assert f"  lamp-zzzz.local doesn't resolve ({UNKNOWN})\n  check the name on the robot's label" in out
     assert "doesn't answer" not in out
 
 
@@ -978,7 +978,7 @@ def test_find_and_mirror_say_a_name_doesnt_resolve_though_its_lookup_took_all_th
     assert err.startswith(f"pai: lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the robot's label")
     monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
     code, out, err = run_cli(capsys, "mirror", "--no-open", "--robot", "lamp-zzzz.local")
-    assert (code, out, err) == (3, "", f"pai: can't find the robot lamp-zzzz.local: it doesn't resolve ({UNKNOWN}); {cli._UNRESOLVED_FIX}\n")
+    assert (code, out, err) == (3, "", f"Opening Mirror... failed\n\n  can't find the robot lamp-zzzz.local: it doesn't resolve ({UNKNOWN})\n\nTry:\n  pai doctor lamp-zzzz.local\n")
 
 
 def test_an_address_found_once_the_time_is_spent_is_said_never_tried(capsys, monkeypatch):
@@ -994,9 +994,9 @@ def test_an_address_found_once_the_time_is_spent_is_said_never_tried(capsys, mon
     assert (code, out) == (3, "") and re.fullmatch(f"pai: {slow}\n      fix: {fix}\n", err), err
     monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
     code, out, _ = run_cli(capsys, "doctor", "--robot", "lamp-1a2b.local")
-    assert code == 3 and re.search(f"FAIL  {slow}\n      fix: {fix}\n", out), out
+    assert code == 3 and re.search(f"  {slow}\n  {fix}\n", out), out
     code, out, err = run_cli(capsys, "mirror", "--no-open", "--robot", "lamp-1a2b.local")  # the name resolves: its page
-    assert (code, out) == (0, "http://10.9.9.1:8765/\n") and re.fullmatch(f"pai: {slow}\n      fix: {fix}\n", err), err
+    assert (code, out) == (0, "http://10.9.9.1:8765/\n") and re.fullmatch(f"Connecting to your robot... failed\n\n  {slow}\n  {fix}\n\nTry:\n  pai doctor lamp-1a2b.local:8765\n", err), err
     assert tried == []  # nothing was asked of the robot
 
 
@@ -1086,9 +1086,9 @@ def test_mirror_gives_the_page_by_address_where_python_cant_reach_the_lamp(capsy
     code, out, err = run_cli(capsys, "mirror", "--robot", "lamp-dbda.local")
     assert (code, out, opened) == (0, "http://192.0.2.10:8765/\n", ["http://192.0.2.10:8765/"])
     assert err == (
-        "pai: Python here couldn't reach 192.0.2.10:8765: it is out of reach: No route to host; your browser may "
-        "still open the page\n      fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local "
-        "Network, then quit the app and open it again; a new tab or window isn't enough\n"
+        "Connecting to your robot... failed\n\n  Could not reach 192.0.2.10:8765 from this terminal.\n  Your browser may still connect.\n"
+        "  allow your terminal (or IDE) in System Settings > Privacy & Security > Local "
+        "Network, then quit the app and open it again\n  a new tab or window isn't enough\n\nTry:\n  pai doctor lamp-dbda.local:8765\n"
     )
     code, out, _ = run_cli(capsys, "mirror", "--json", "--robot", "lamp-dbda.local")
     said = json.loads(out)
@@ -1116,13 +1116,13 @@ def test_doctor_says_a_hand_holds_the_lamp_and_whether_think_fast_runs(capsys, b
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 0
     assert (
-        "note  think fast is off: the robot's think socket isn't there, so pai fast and pai.think_fast fail\n"
-        "      fix: think slow still answers: pai slow, pai.think_slow\n"
+        "  think fast is off: the robot's think socket isn't there, so pai fast and pai.think_fast fail\n"
+        "  think slow still answers: pai slow, pai.think_slow\n"
     ) in out
-    assert out.splitlines()[-3:] == [
-        "note  the body thinks a hand holds it: moves will be dropped until it lets go",
-        "      fix: let go of the robot; if nobody holds it, move it gently back to standing",
-        "all good: pai ls lists what the robot has",
+    assert out.splitlines()[-6:] == [
+        "  the body thinks a hand holds it: moves will be dropped until it lets go",
+        "  let go of the robot", "  if nobody holds it, move it gently back to standing",
+        "", "Explore topics and services:", "  pai ls",
     ]
     assert ("think/fast", {}) in bridge.calls  # asked nothing of the model: no prompt
 
@@ -1202,7 +1202,7 @@ def test_connection_failure_has_a_recovery_step(capsys):
 def test_busy_sim_port_says_how_to_start_another(capsys, at):
     code, out, err = run_cli(capsys, 'sim', '--port', at.rsplit(':', 1)[1])
     assert (code, out) == (1, '')
-    assert 'run pai sim without --port to choose a free port' in err
+    assert err.startswith('Starting your virtual lamp... failed\n\n  Port') and err.endswith('Try:\n  pai sim\n')
 
 
 @pytest.mark.parametrize('command,what', [('pub', 'message'), ('call', 'request')])

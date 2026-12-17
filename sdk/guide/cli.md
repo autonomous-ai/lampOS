@@ -20,8 +20,8 @@ over the environment. Without an explicit address or `ROBOT`, both the CLI and P
 try the saved name, then a single local simulator on macOS or Linux.
 For Windows support, use the rc5 checkout.
 
-The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
-and copy its `export ROBOT=…` line before following along.
+The remaining examples use the lamp profile in `pai sim`. Keep one simulator running.
+To override a saved robot on macOS or Linux, run `eval "$(pai sim --background)"`.
 
 ## `--version` · Check your installed kit
 
@@ -49,7 +49,16 @@ pai hello lamp-1a2b
 With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
 Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
-`start.sh` beside this page installs the kit and runs it, one command from nothing.
+The [installer](../start.sh) runs only `pai robots --json` after installation. It lists names and suggests commands. You choose whether to connect or start a simulator.
+
+A successful nod in the rc5 checkout looks like this.
+
+```text
+Saying hello to lamp-1a2b... done
+
+Watch it in your browser:
+  pai mirror lamp-1a2b
+```
 
 ## `find` · Find your robot
 
@@ -71,23 +80,28 @@ lamp-1a2b.local  192.168.1.42
 
 Checks Python, the robot's address, its port and its bridge, and says how to fix what fails;
 `pai doctor lamp-1a2b` checks that robot.
-All `ok` means the robot is reachable. Check sensors and motors separately.
+A successful check means the robot is reachable. Check sensors and motors separately.
 `--features` also lists what the bridge can do.
 
 ```sh
 pai doctor
 ```
 
-It prints:
+In the rc5 checkout the checks look like this.
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc4
-ok    the robot: 127.0.0.1:64522
-ok    the address is 127.0.0.1
-ok    127.0.0.1:64522 takes connections
-ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 154 topics, 24 services
-ok    think fast is on: pai fast, pai.think_fast
-all good: pai ls lists what the robot has
+Checking your robot... done
+
+Connection details:
+  python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc5
+  the robot: 127.0.0.1:64522
+  the address is 127.0.0.1
+  127.0.0.1:64522 takes connections
+  the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 158 topics, 25 services
+  think fast is on: pai fast, pai.think_fast
+
+Explore topics and services:
+  pai ls
 ```
 
 ## `ls` · See what is available
@@ -324,20 +338,13 @@ A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `pai doctor
 
 ## `sim` · A simulated lamp, with no lamp
 
-Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `pai` and
-your programs at it. A test stand-in: the [simulated lamp](../README.md#1-set-up) is closer. Run:
+Runs a virtual lamp on this computer until Ctrl-C. A test stand-in: the [simulated lamp](../README.md#1-set-up) is closer. Run:
 
 ```sh
 pai sim --port 51234
 ```
 
-It prints:
-
-```text
-export ROBOT=127.0.0.1:51234
-```
-
-In a second terminal, paste that line, then try it. The last line is a clap, for a program
+In a second terminal, select that port and try it. The last line is a clap, for a program
 listening for one:
 
 ```sh
@@ -403,9 +410,20 @@ pai sim --background
 pai sim stop
 ```
 
-The first prints the address (`$env:ROBOT` in Windows PowerShell) and returns; the lamp stays up after the terminal
-or SSH session ends. One runs in the background at a time: a second `--background` says where it
-is. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
+The first command leaves the lamp running after the terminal or SSH session ends.
+In the rc5 checkout it shows the next two commands.
+
+```text
+Starting your virtual lamp... done
+
+Watch it in your browser:
+  pai mirror
+
+Stop it:
+  pai sim stop
+```
+
+A second `--background` uses the same lamp. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
 running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
 `pai sim status` names yours that run, and where (kit 0.1.85). In a script,
 `eval "$(pai sim --background)"` sets `ROBOT` to it, whatever its port.
@@ -461,8 +479,8 @@ lock: the robot's door asks no password, and a program you let the agent deploy 
 ## `deploy` · Put a program on the lamp
 
 Deploy a single Python file or a folder with `main.py` (up to 5 MiB) to your robot or
-to `pai sim`. For the simulator, keep it running and copy its `export ROBOT=…` line
-into the terminal you use below. The full virtual lamp bundle does not host programs.
+to `pai sim`. To deploy to a virtual lamp on macOS or Linux, run
+`eval "$(pai sim --background)"` in the terminal you use below. The full virtual lamp bundle does not host programs.
 
 On the robot, your program can use Python’s standard library and `pai`.
 Packages installed on your laptop are not copied.

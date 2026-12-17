@@ -6,10 +6,19 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
-test('the kit simulator shows the four changes and leaves real bridges alone', async ({ page }) => {
+test('a head click pats the kit simulator, drags and other surfaces do not', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      async getUserMedia() {
+        document.body.dataset.asked = 'camera';
+        throw new DOMException('Test card only', 'NotAllowedError');
+      },
+    }});
+  });
   await page.goto('/');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
-  await expect(page.locator('#sim-room')).toBeHidden();
+  await expect(page.locator('#sim-room')).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-asked', 'camera');
 
   const home = mkdtempSync(join(tmpdir(), 'mirror-room-'));
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: resolve('../../python/src') };
@@ -23,22 +32,41 @@ test('the kit simulator shows the four changes and leaves real bridges alone', a
     const { robot } = JSON.parse(first.value);
     const change = (...args: string[]) => execFileSync(python, ['-m', 'pai', 'sim', ...args], { env });
     await page.goto(`http://${robot}/`);
-    await page.click('#fold-sim summary');
-    const room = page.locator('#sim-room');
-    await expect(room).toContainText('612 ppm');
+    await expect(page.locator('#stage')).toHaveAttribute('data-room','ready',{timeout:30000});
+    await expect(page.locator('body')).toHaveAttribute('data-asked', 'camera');
+    await expect(page.locator('#camera-simulated')).toHaveText('Test card');
+    await expect(page.locator('#camera-toggle')).toHaveAttribute('title',/test card/);
+    await expect(page.locator('#fold-sim')).toHaveCount(0);
+    await page.evaluate(() => {
+      for (const topic of ['controls/pet','room/presence','air/state','ears/sudden']) {
+        window.mirror!.link.subscribe(topic, data => {
+          const root = document.body;
+          root.setAttribute('data-' + topic.split('/')[1], JSON.stringify(data));
+          if (topic === 'controls/pet') root.dataset.pats = String(Number(root.dataset.pats || 0) + 1);
+        });
+      }
+    });
+    const body = page.locator('body');
+    await expect(body).toHaveAttribute('data-state', /612/);
+    await page.mouse.click(622, 300);
+    await expect(body).toHaveAttribute('data-pats', '1', {timeout:10000});
+    await page.mouse.click(775, 520);
+    await page.mouse.move(622, 300);
+    await page.mouse.down();
+    await page.mouse.move(650, 320, {steps:4});
+    await page.mouse.up();
     change('people', '0');
-    await expect(room).toContainText('Nobody here');
+    await expect(body).toHaveAttribute('data-presence', /"someone":false/);
     change('people', '1');
-    await expect(room).toContainText('Someone is here');
+    await expect(body).toHaveAttribute('data-presence', /"someone":true/);
     change('touch', 'pet');
-    await expect(room).toContainText('pet on the head');
+    await expect(body).toHaveAttribute('data-pats', '2');
     change('hear', 'clap');
-    await expect(room).toContainText('Last sudden sound: -18 dBFS');
-    await expect(room).toContainText('-58 dBFS');
+    await expect(body).toHaveAttribute('data-sudden', /"peak_db":-18/);
     change('air', 'stuffy');
-    await expect(room).toContainText('stuffy · CO₂ 1520 ppm');
+    await expect(body).toHaveAttribute('data-state', /1520/);
     change('air', 'fresh');
-    await expect(room).toContainText('fresh · CO₂ 612 ppm');
+    await expect(body).toHaveAttribute('data-state', /612/);
   } finally {
     lines.close();
     if (sim.exitCode === null && sim.signalCode === null) {
