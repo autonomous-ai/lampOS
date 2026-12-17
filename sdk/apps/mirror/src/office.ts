@@ -206,8 +206,9 @@ export class Office implements StageView {
   /** Another person anywhere in this room (person.ts PersonOptions), advanced by this room's own frame. */
   async addPerson(options: import('./person.ts').PersonOptions) {
     if (!await this.roomReady || this.disposed) throw Error('Room unavailable');
-    const { addPerson } = await import('./person.ts');
-    const person = await addPerson(this.crowd, this.renderer, options);
+    const { addPerson, unlessClosed } = await import('./person.ts');
+    // The room may close while this person compiles: then they leave at once instead of joining a closed room.
+    const person = await unlessClosed(() => this.disposed, addPerson(this.crowd, this.renderer, options));
     this.people.push(person);
     const dispose = person.dispose;
     person.dispose = () => { dispose(); this.people = this.people.filter(one => one !== person); };
@@ -220,8 +221,9 @@ export class Office implements StageView {
     const { morningPerson } = await import('./person.ts');
     this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed);
     try {
-      this.person = await this.loadingPerson;
-      (await import('./person.ts')).peopleQuality(this.level);
+      const { unlessClosed, peopleQuality } = await import('./person.ts');
+      this.person = await unlessClosed(() => this.disposed, this.loadingPerson);
+      peopleQuality(this.level);
       return this.person;
     } catch (error) {
       this.loadingPerson = undefined;

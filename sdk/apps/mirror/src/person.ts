@@ -319,6 +319,13 @@ const worn = new Set<WornEntry>();
 /** How many people's materials the quality level reaches now (for tests: back to its baseline once people leave). */
 export const peopleRegistered = () => worn.size;
 
+/** Wait for someone still arriving; if their room closed meanwhile, they leave at once and the arrival fails. */
+export async function unlessClosed<P extends { dispose(): void }>(closed: () => boolean, arriving: Promise<P>): Promise<P> {
+  const person = await arriving;
+  if (closed()) { person.dispose(); throw Error('Room closed'); }
+  return person;
+}
+
 /** A person leaves for good: out of the room, out of the quality registry, and their own materials and props
     disposed. The textures and geometry shared with other people of the same look stay. */
 export function leave(person: { release(): void } | undefined, model: T.Object3D) {

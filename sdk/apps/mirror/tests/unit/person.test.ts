@@ -156,3 +156,23 @@ test('people who leave are gone for good: registry back to baseline, their own m
   assert.equal(disposed, 10, 'each person\'s own material was disposed');
   assert.ok(shared.attributes.position.array.length > 0, 'shared geometry stays');
 });
+
+test('someone still arriving when their room closes leaves at once instead of joining it', async () => {
+  const { unlessClosed } = await import('../../src/person.ts');
+  let closed = false, disposed = 0, finish: (p: { dispose(): void }) => void = () => {};
+  const arriving = new Promise<{ dispose(): void }>(done => { finish = done; });
+  const joined = unlessClosed(() => closed, arriving);
+  closed = true;                                    // the office closes while the person compiles
+  finish({ dispose: () => { disposed++; } });
+  await assert.rejects(joined, /Room closed/);
+  assert.equal(disposed, 1);
+  // Still open: the person joins and nothing is disposed.
+  const open = await unlessClosed(() => false, Promise.resolve({ dispose: () => { disposed++; } }));
+  assert.equal(typeof open.dispose, 'function');
+  assert.equal(disposed, 1);
+  // And the office uses it for both arrivals, after the await and before anyone is kept.
+  const office = readFileSync('src/office.ts', 'utf8');
+  assert.match(office, /await unlessClosed\(\(\) => this\.disposed, addPerson\(/);
+  assert.match(office, /await unlessClosed\(\(\) => this\.disposed, this\.loadingPerson\)/);
+  assert.ok(office.indexOf('await unlessClosed(() => this.disposed, addPerson(') < office.indexOf('this.people.push(person);'));
+});
