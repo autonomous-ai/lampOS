@@ -52,6 +52,13 @@ fn wants(name: &str) -> String {
     format!("multi-user.target.wants/{name}")
 }
 
+fn vacant_scratch(root: &Path) -> Result<(), String> {
+    if !absent(&helpers::scratch(&path(root, harness_install::UNIT)?)) {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
 impl Late {
     pub(super) fn capture(root: &Path) -> Result<Self, String> {
         let plan = Self {
@@ -73,9 +80,7 @@ impl Late {
                 return Err(BAD.into());
             }
         }
-        if !absent(&helpers::scratch(&path(root, harness_install::UNIT)?)) {
-            return Err(BAD.into());
-        }
+        vacant_scratch(root)?;
         if !self.harness_absent
             && helpers::read(
                 root,
@@ -176,10 +181,17 @@ pub(in crate::migration) struct Pending {
 }
 
 impl Pending {
+    // Before Kept becomes Active no partial write can belong to this return.
+    pub(in crate::migration) fn check_fresh(&self, root: &Path) -> Result<(), String> {
+        vacant_scratch(root)
+    }
+
     pub(in crate::migration) fn withdraw(self, root: &Path) -> Result<(), String> {
         if let Some((p, old)) = self.restore {
             helpers::clear_partial(root, &p, old.as_bytes(), 0o644)?;
             records::write_whole(&p, old.as_bytes(), 0o644).map_err(|_| BAD)?;
+        } else {
+            vacant_scratch(root)?;
         }
         for p in self.remove {
             fs::remove_file(&p)
@@ -275,6 +287,13 @@ mod tests {
         );
         assert_eq!(fs::read(&scratch).unwrap(), b"foreign");
         records::write_whole(&scratch, &before_harness().as_bytes()[..17], 0o644).unwrap();
+        let pending = plan
+            .inspect(root, |name| name == openclaw_install::UNIT)
+            .unwrap();
+        assert!(pending.check_fresh(root).is_err());
+        assert!(late.is_symlink());
+        assert!(scratch.exists());
+        // Active replay under the fence can finish this exact partial write.
         for _ in 0..2 {
             plan.withdraw(root, |name| name == openclaw_install::UNIT)
                 .unwrap();

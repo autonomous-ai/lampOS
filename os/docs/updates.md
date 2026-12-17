@@ -5050,7 +5050,9 @@ Hermes and skill-start services and their exact enablement links, even
 dangling links added after commit. The original graph handles indexed
 entries. Return removes newly installed settings, SDK, writer and Harness
 services and restores the prior Harness unit if replaced. An unexpected
-unit or link blocks cleanup. Older receipts grant no extra removal rights.
+unit or link blocks cleanup. A fresh return refuses an occupied Harness
+unit scratch path before stopping services. Only interrupted recovery can
+resume a verified partial restore. Older receipts grant no extra removal rights.
 The verified recovery archive and personal stores, including the Tasks
 home, survive return.
 

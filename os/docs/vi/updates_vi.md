@@ -672,7 +672,10 @@ xác, kể cả liên kết mất đích được thêm sau khi xác nhận. Cá
 trong danh mục được hoàn tác theo danh mục đó. Tác vụ gỡ các dịch vụ mới
 cài cho cấu hình, SDK, trình ghi và Harness, đồng thời khôi phục dịch vụ
 Harness cũ nếu đã bị thay thế. Dịch vụ hoặc liên kết không khớp sẽ chặn
-việc dọn dẹp. Biên nhận cũ không cấp thêm quyền xóa. Tác vụ giữ lại hồ
+việc dọn dẹp. Nếu đường dẫn tạm của dịch vụ Harness đã có tệp, yêu cầu
+hoàn tác mới bị từ chối trước khi dừng dịch vụ. Chỉ khi tiếp tục khôi phục
+bị gián đoạn mới được xử lý tệp ghi dở đã xác minh.
+Biên nhận cũ không cấp thêm quyền xóa. Tác vụ giữ lại hồ
 sơ khôi phục đã xác minh và các kho dữ liệu cá nhân, kể cả thư mục nhà
 của Tasks.
 
