@@ -6,30 +6,29 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[derive(Default)]
 pub(super) struct Links {
     pub(super) path: PathBuf,
-    old_hermes: bool,
+    own: Option<&'static str>,
     pub(super) targets: BTreeMap<PathBuf, PathBuf>,
 }
 
 impl Links {
-    pub(super) fn new(old_hermes: bool) -> Self {
+    pub(super) fn new(own: Option<&'static str>) -> Self {
         Self {
-            old_hermes,
+            own,
             ..Default::default()
         }
     }
 
-    // Convert a stock absolute Hermes link to a relative spelling in
-    // both the source seal and the copy. A link back into the backup
-    // on the destination side is never normalized or accepted.
+    // Convert a stock absolute link naming the store's own original root
+    // to a relative spelling in both the source seal and the copy. A link
+    // back into the backup on the destination side is never normalized or
+    // accepted, nor one naming any other root.
     fn confined(&self, path: &Path) -> io::Result<PathBuf> {
         if !path.is_absolute() {
             return Ok(path.to_owned());
         }
-        if !self.old_hermes {
-            return Err(invalid());
-        }
+        let own = self.own.ok_or_else(invalid)?;
         let suffix = path
-            .strip_prefix("/var/lib/lampos-hermes")
+            .strip_prefix(Path::new("/").join(own))
             .map_err(|_| invalid())?;
         let mut relative = PathBuf::new();
         for _ in self.path.parent().ok_or_else(invalid)?.components() {
