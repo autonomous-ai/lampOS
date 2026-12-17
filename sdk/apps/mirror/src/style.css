@@ -241,16 +241,6 @@ summary::marker { color: var(--accent); }
 #devices [aria-pressed=false]::after { content:''; position:absolute; width: 22px; height: 2px; background: currentColor; transform: rotate(45deg); box-shadow: 0 1px #151b21; }
 .clean #devices { visibility: visible; position: fixed; right: 18px; top: 16px; }
 @media (max-width: 1190px) { #room { position: static; transform: none; } }
-
-#replay-actions { position: fixed; bottom: 16px; right: 18px; display: flex; gap: 6px; pointer-events: auto; }
-#download, #share { background: #171c23dd; padding: 9px 13px; border: 1px solid #fff4; border-radius: 22px; color: white; }
-#replay-seconds:not(:empty) { margin-left: 7px; padding-left: 7px; border-left: 1px solid #281d1344; font-variant-numeric: tabular-nums; }
-#download:enabled { background: var(--accent); color: #281d13; font-weight: 600; }
-#buffer { display: block; max-width: 210px; margin: 5px 0 10px; }
-/* Keep the replay actions reachable in the clean view and clear of scrollable panes. */
-.clean #replay-actions { visibility: visible; }
-@media (min-width: 760px) { #messages { max-height: calc(100% - 52px); } }
-@media (max-width: 759px) { #panels { bottom: 62px; } }
 #link-state b:empty { display: none; }
 #link-state b { font-size: 12px; }
 #bar #link-state { gap: 9px; min-height: 36px; }

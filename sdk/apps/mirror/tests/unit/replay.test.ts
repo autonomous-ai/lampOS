@@ -1,29 +1,29 @@
 import { ReplayClock } from '../../src/replay-clock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mix, RATE, ReplayBuffer, WINDOW_US } from '../../src/replay-buffer.ts';
+import { BUDGET, Mix, RATE, ReplayBuffer, WINDOW_US } from '../../src/replay-buffer.ts';
 
 const sample = (timestamp: number, type = 'key', byteLength = 1000) => ({timestamp,type,byteLength});
 type Frame = ReturnType<typeof sample> & {duration?: number};
 
 test('replay begins on a decodable frame, never keeps a partial old GOP and aligns audio', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  for (let i=0;i<650;i++) {
+  for (let i=0;i<950;i++) {
     ring.pushVideo(sample(i*100000,i%10 ? 'delta':'key'));
     ring.pushAudio(sample(i*100000));
   }
-  assert.equal(ring.video[0].timestamp,35_000_000);
+  assert.equal(ring.video[0].timestamp,30_000_000);
   assert.equal(ring.video[0].type,'key');
   assert.equal(ring.audio[0].timestamp,ring.video[0].timestamp);
   assert.ok(ring.video.at(-1)!.timestamp-ring.video[0].timestamp < WINDOW_US);
-  ring.expire(100_000_000);
+  ring.expire(200_000_000);
   assert.deepEqual([ring.video.length,ring.audio.length,ring.bytes],[0,0,0]);
 });
 
 test('a memory limit drops whole groups and reset forgets both tracks', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  ring.pushVideo(sample(0,'key',9_000_000));
-  ring.pushVideo(sample(1,'delta',8_000_000));
+  ring.pushVideo(sample(0,'key',BUDGET/2+1));
+  ring.pushVideo(sample(1,'delta',BUDGET/2));
   assert.equal(ring.bytes,0);
   ring.pushVideo(sample(2));
   ring.pushAudio(sample(2));
@@ -43,21 +43,21 @@ test('mix resamples mic and speaker to the same clock, limits amplitude and canc
 test('budget eviction removes matching audio before considering the next keyframe', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
   ring.pushVideo(sample(0));
-  ring.pushAudio(sample(0,'key',15_998_000));
+  ring.pushAudio(sample(0,'key',BUDGET-2000));
   ring.pushVideo(sample(1_000_000));
   ring.pushVideo(sample(1_100_000,'delta'));
   assert.equal(ring.video[0].timestamp,1_000_000);
   assert.equal(ring.bytes,2000);
 });
 
-test('full frames stay inside 30 seconds even after many rollovers', () => {
+test('full frames stay inside the window even after many rollovers', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  for (let i=0;i<12000;i++) {
+  for (let i=0;i<20000;i++) {
     const timestamp = Math.round(i*1e6/30);
     ring.pushVideo({...sample(timestamp,i%30 ? 'delta':'key',11000),duration:33333});
     ring.pushAudio(sample(timestamp));
     assert.ok(timestamp+33333-ring.video[0].timestamp <= WINDOW_US);
-    assert.ok(ring.video.length <= 900 && ring.audio.length <= 900);
+    assert.ok(ring.video.length <= WINDOW_US*30/1e6 && ring.audio.length <= WINDOW_US*30/1e6);
     assert.equal(ring.video[0].type,'key');
   }
 });
@@ -99,9 +99,9 @@ test('pending AAC survives delayed video, trims to the first keyframe and clears
 
 test('pending audio respects both caps and old video cannot rewind them', () => {
   const ring = new ReplayBuffer<Frame,Frame>();
-  ring.pushAudio(sample(0,'key',9000000));
-  ring.pushAudio(sample(1,'key',9000000));
-  assert.equal(ring.bytes,9000000);
+  ring.pushAudio(sample(0,'key',BUDGET/2+1));
+  ring.pushAudio(sample(1,'key',BUDGET/2+1));
+  assert.equal(ring.bytes,BUDGET/2+1);
   ring.pushAudio(sample(WINDOW_US+2));
   ring.pushVideo(sample(1));
   assert.equal(ring.bytes,1000);

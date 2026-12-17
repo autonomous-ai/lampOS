@@ -14,6 +14,7 @@ import { mountPanels } from './panels.ts';
 import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { makeReplay } from './replay.ts';
+import { mountClip } from './clip.ts';
 import { browserSenses } from './browser.ts';
 import { bindRelay, devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
@@ -265,7 +266,7 @@ window.setInterval(() => {
   camera.src = newestPicture;
   newestPicture = '';
 }, 200);
-// Replay and the pane share one subscription, both gated by the camera control.
+// A recording and the open pane share one subscription, both gated by the camera control.
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
 const setCamera = (open: boolean) => {
@@ -554,10 +555,14 @@ function setPanels(open: boolean) {
   $('#panel-menu').hidePopover();
   $('#menu').focus({ preventScroll: true });
 }
-const replay = makeReplay(link, devices, camera, syncPanels);
+// While the clip panel covers the room, the room rests unless something is recording it.
+let clipOpen = false;
+const rest = () => { if (lamp) lamp.office.resting = clipOpen && !replay.active(); };
+const replay = makeReplay(link, devices, camera, () => { syncPanels(); rest(); });
 if (lamp) lamp.office.afterDraw = replay.frame;
+replay.connect(mountClip(open => { clipOpen = open; rest(); }));
 mountDevices(key => {
-  replay.restart();
+  replay.devices();
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
@@ -580,7 +585,7 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)';
 });
 document.addEventListener('keydown', event => {
-  if (gallery.open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (event.key === 'Escape' && document.fullscreenElement) { void document.exitFullscreen(); return; }
   if (event.key === 'Escape' && $('#panel-menu').matches(':popover-open')) return;
   if (event.key === 'Escape' && document.body.classList.contains('clean')) {

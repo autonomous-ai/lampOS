@@ -186,6 +186,8 @@ export class Office implements StageView {
   private plume = steam();
   private drift = true;
   afterDraw?: (canvas: HTMLCanvasElement) => void;
+  /** Skip drawing: the last picture stays on screen (the clip panel covers it). */
+  resting = false;
   private lightStarted = performance.now();
   private head?: T.Object3D;
   headBone = "";
@@ -311,6 +313,7 @@ export class Office implements StageView {
   }
 
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
+    if (this.resting) return;
     const start = performance.now();
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;

@@ -1,6 +1,9 @@
 // WebCodecs timestamps are microseconds. Expire whole groups of pictures,
 // never starting an exported movie with a frame that needs an older one.
-export const WINDOW_US = 30_000_000;
+// A minute's Record plus the keyframe group before it.
+export const WINDOW_US = 65_000_000;
+// About 60 s of a busy 720p room at 2.5 Mb/s plus AAC, with headroom.
+export const BUDGET = 24_000_000;
 type Sample = {timestamp: number; duration?: number | null; type: string; byteLength: number};
 export class ReplayBuffer<V extends Sample, A extends Sample> {
   video: V[] = [];
@@ -21,10 +24,10 @@ export class ReplayBuffer<V extends Sample, A extends Sample> {
       }
       // Keep pending AAC until we know which keyframe will open the movie.
       const start = this.video[0]?.timestamp ?? cutoff;
-      while (this.audio.length && (this.audio[0].timestamp < start || (!this.video.length && this.bytes > 16_000_000))) {
+      while (this.audio.length && (this.audio[0].timestamp < start || (!this.video.length && this.bytes > BUDGET))) {
         this.bytes -= this.audio.shift()!.byteLength;
       }
-      if (this.bytes <= 16_000_000 || !this.video.length) break;
+      if (this.bytes <= BUDGET || !this.video.length) break;
       this.bytes -= this.video.shift()!.byteLength;
     }
   }
