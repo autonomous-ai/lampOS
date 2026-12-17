@@ -155,6 +155,16 @@
         "you": {
           "at": "chair",
           "pose": "sit"
+        },
+        "music/playing": {
+          "state": "ready",
+          "bpm": 90,
+          "piece": "Étude in A minor"
+        },
+        "music/tempo": {
+          "bpm": 90,
+          "steady": true,
+          "rushing": false
         }
       },
       "steps": [
@@ -312,6 +322,14 @@
         "you": {
           "at": "chair",
           "pose": "sit"
+        },
+        "music/chord": {
+          "bar": 0,
+          "chord": "",
+          "expected": ""
+        },
+        "music/playing": {
+          "state": "ready"
         }
       },
       "steps": [
