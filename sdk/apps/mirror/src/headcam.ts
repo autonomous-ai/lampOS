@@ -59,8 +59,10 @@ export class HeadCamera {
     if (mount && this.camera.parent !== mount) mount.add(this.camera);
   }
 
-  start() { this.running = true; this.last = 0; }
-  stop() { this.running = false; }
+  /** Counts starts and stops: a picture finishing after a stop (or a stop and a new start) belongs to no one. */
+  private run = 0;
+  start() { this.running = true; this.last = 0; this.run++; }
+  stop() { this.running = false; this.run++; }
 
   /** Call right after the room's own frame. Cheap when no picture is due. */
   render(renderer: T.WebGLRenderer, scene: T.Scene, now = performance.now()) {
@@ -99,21 +101,26 @@ export class HeadCamera {
       renderer.shadowMap.autoUpdate = autoUpdate;
       for (const node of hidden) node.visible = true;
     }
+    const run = this.run;
     void renderer.readRenderTargetPixelsAsync(this.ldr, 0, 0, width, height, this.pixels)
-      .then(() => this.encode(() => !canvas.dataset.loading && canvas.dataset.place === place))
+      .then(() => this.encode(() => !canvas.dataset.loading && canvas.dataset.place === place, run))
       .catch(error => console.warn('Head camera frame failed', error))
       .finally(() => { this.busy = false; });
   }
 
-  /** `still` says whether the room the picture was drawn in is still the one shown; if not, it is dropped. */
-  private async encode(still: () => boolean = () => true) {
-    if (!this.running || !still()) return;
+  /** `still` says whether the room the picture was drawn in is still the one shown, and `run` which start it
+      belongs to. Every await comes first; the last check and the send happen together, so a stop or a room change
+      during encoding always drops the picture. */
+  private async encode(still: () => boolean = () => true, run = this.run) {
+    const current = () => this.running && this.run === run && still();
+    if (!current()) return;
     const { width, height, quality } = HEAD_FRAME;
     this.canvas ??= new OffscreenCanvas(width, height);
     this.canvas.getContext('2d')!.putImageData(new ImageData(flipRows(this.pixels, width, height), width, height), 0, 0);
     const blob = await this.canvas.convertToBlob({ type: 'image/jpeg', quality });
-    if (!this.running || !still()) return;
-    this.send(cameraMessage(base64(new Uint8Array(await blob.arrayBuffer()))));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!current()) return;
+    this.send(cameraMessage(base64(bytes)));
     this.frames += 1;
     if (this.element) this.element.dataset.headFrames = String(this.frames);
   }

@@ -144,3 +144,57 @@ test('an announcement that comes before the first frame still counts, then the c
   assert.equal(turn.frame({ n: 2 }), true);              // the next frame claims and sends
   assert.deepEqual(sent, ['sim/camera{"on":true,"id":"mine","source":"head"}', 'camera/jpeg{"n":2}']);
 });
+
+test('a picture still encoding when the camera stops or the room changes is dropped, and never reclaims', async () => {
+  // Node has no canvas: stand-ins whose JPEG bytes arrive only when the test says so.
+  let release = () => {};
+  const g = globalThis as Record<string, unknown>;
+  const saved = [g.OffscreenCanvas, g.ImageData];
+  g.ImageData = class { constructor(..._: unknown[]) {} };
+  g.OffscreenCanvas = class {
+    getContext() { return { putImageData() {} }; }
+    async convertToBlob() {
+      return { arrayBuffer: () => new Promise<ArrayBuffer>(done => { release = () => done(new Uint8Array([1, 2, 3]).buffer); }) };
+    }
+  };
+  try {
+    const sent: string[] = [];
+    const turn = new CameraTurn(topic => { sent.push(topic); return true; }, () => 'mine');
+    const head = new HeadCamera(frame => { turn.frame(frame); });
+    const encode = (still: () => boolean, run: number) =>
+      (head as unknown as { encode(still: () => boolean, run: number): Promise<void> }).encode(still, run);
+    const run = () => (head as unknown as { run: number }).run;
+    const wait = () => new Promise(done => setTimeout(done, 0));
+
+    // Stopped while the bytes are read: nothing sent, the turn not taken.
+    head.start();
+    let pending = encode(() => true, run());
+    await wait();
+    turn.stop();
+    head.stop();
+    release();
+    await pending;
+    assert.deepEqual(sent, []);
+    assert.equal(turn.held, false);
+
+    // The room changed while the bytes are read: dropped too.
+    head.start();
+    let place = 'home-office-morning';
+    const drawnIn = place;
+    pending = encode(() => place === drawnIn, run());
+    await wait();
+    place = 'meeting-room';
+    release();
+    await pending;
+    assert.deepEqual(sent, []);
+
+    // Unchanged: sent, claiming first.
+    pending = encode(() => true, run());
+    await wait();
+    release();
+    await pending;
+    assert.deepEqual(sent, ['sim/camera', 'camera/jpeg']);
+  } finally {
+    [g.OffscreenCanvas, g.ImageData] = saved;
+  }
+});
