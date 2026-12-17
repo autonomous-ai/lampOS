@@ -298,7 +298,11 @@ export function mountMoments(link: Link) {
     lastCard = key;
     // A new card closes the code box; Clip becoming ready does not.
     const view = JSON.stringify([chosen, now, stage?.run]);
-    if (view !== lastView) starter.hidden = true;
+    if (view !== lastView) {
+      starter.hidden = true;
+      // A new card starts at its top: on a short screen it scrolls, and kept the last card's place.
+      card.scrollTop = 0;
+    }
     lastView = view;
     if (!m) return renderChooser();
     card.dataset.phase = now;

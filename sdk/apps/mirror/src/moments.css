@@ -145,3 +145,11 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
   #moments .actions .primary:hover { background: #ffc56e; }
   #moments .bar > div :enabled:is(button, select):hover { background: #ffffff25; color: white; }
 }
+
+/* Finger-sized on touch screens: at least 44 px to tap, as on phones. A mouse keeps the compact sizes. */
+@media (pointer: coarse) {
+  #moments .bar > div :is(button, select) { min-height: 44px; }
+  #moments .bar > div button { min-width: 44px; }
+  #moments .actions button, #moments .languages button, #moments .pill { min-height: 44px; }
+  #moments .did summary { padding: 10px 0; }
+}
