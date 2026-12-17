@@ -218,6 +218,32 @@ fn invalid() -> io::Error {
 // A walk that recorded its refusals ends with this, and says them itself.
 const COLLECTED: &str = "private store refusals recorded";
 
+// An entry replaced between its first look and its opening: a live write.
+const REPLACED: &str = "private store entry replaced";
+
+/// Whether a seal's refusal says only that the store changed while it was
+/// read: an entry changed or replaced, gone, or cut short. A live check
+/// reads such a store again, and if it still changes says so, never as a
+/// refusal: a lamp's agents write their stores while they run. Every other
+/// refusal is the store's own shape, which no second read can change.
+pub(crate) fn only_live_writes(why: &str) -> bool {
+    !why.is_empty()
+        && why.lines().all(|line| {
+            let Some(found) = line
+                .strip_prefix("cannot seal private store (")
+                .and_then(|rest| rest.split([')', ';']).next())
+            else {
+                return false;
+            };
+            match found.split_once(", ") {
+                Some(("entry changed", _)) => true,
+                Some(("root", _)) => false,
+                Some((_, kind)) => matches!(kind, "NotFound" | "UnexpectedEof"),
+                None => false,
+            }
+        })
+}
+
 impl Store {
     /// Return only links from a complete, confinement-checked tree walk.
     pub(super) fn link_targets(
@@ -367,7 +393,7 @@ fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
         || (FileType::from_raw_mode(held.st_mode) == FileType::RegularFile
             && before.st_nlink != held.st_nlink)
     {
-        return Err(invalid());
+        return Err(io::Error::other(REPLACED));
     }
     Ok(file)
 }
@@ -493,7 +519,11 @@ impl Walk {
         {
             return Err(invalid());
         }
-        let mut file = source(parent, name, &before)?;
+        let mut file = source(parent, name, &before).inspect_err(|err| {
+            if err.to_string() == REPLACED {
+                *stage = "entry changed";
+            }
+        })?;
         let meta = file.metadata()?;
         if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
             return Err(invalid());
@@ -634,6 +664,80 @@ mod tests {
         disk::remove_file(old.join("first-private")).unwrap();
         disk::remove_file(old.join("inner/second-private")).unwrap();
         disk::remove_file(old.join("inner/socket-private")).unwrap();
+        assert!(Store::Strict.seal(&old, &key).is_ok());
+    }
+
+    #[test]
+    fn only_a_store_changing_while_read_counts_as_live_writes() {
+        for live in [
+            "cannot seal private store (entry changed, Other)",
+            "cannot seal private store (entry metadata, NotFound)",
+            "cannot seal private store (file, NotFound)",
+            "cannot seal private store (file, UnexpectedEof)",
+            "cannot seal private store (entry changed, Other; 2 entries)",
+        ] {
+            assert!(only_live_writes(live), "{live}");
+        }
+        for shape in [
+            "",
+            "cannot seal private store (symlink, Other)",
+            "cannot seal private store (socket, Other)",
+            "cannot seal private store (hard link, Other)",
+            "cannot seal private store (file, PermissionDenied)",
+            "cannot seal private store (root, NotFound)",
+            "cannot seal private store (link confinement, Other)",
+            "cannot seal private store (entry changed, Other)\ncannot seal private store (symlink, Other)",
+            "private store copy failed",
+        ] {
+            assert!(!only_live_writes(shape), "{shape}");
+        }
+    }
+
+    #[test]
+    fn a_store_written_while_it_is_read_fails_only_as_live_writes() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let (_tmp, old, _) = roots();
+        create_dir(old.join("sessions")).unwrap();
+        write(old.join("sessions/state.json"), vec![1; 300_000]).unwrap();
+        write(old.join("log"), b"start").unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let writer = {
+            let (old, stop) = (old.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut round = 0usize;
+                while !stop.load(Ordering::Relaxed) {
+                    round += 1;
+                    // The ways an agent writes: replace by rename, append,
+                    // rewrite shorter, and a short-lived file.
+                    let next = old.join("sessions/.state.json.tmp");
+                    write(&next, vec![round as u8; 300_000 + round % 4096]).unwrap();
+                    disk::rename(&next, old.join("sessions/state.json")).unwrap();
+                    let mut log = disk::OpenOptions::new()
+                        .append(true)
+                        .open(old.join("log"))
+                        .unwrap();
+                    log.write_all(&[b'.'; 512]).unwrap();
+                    if round.is_multiple_of(7) {
+                        write(old.join("log"), b"rotated").unwrap();
+                    }
+                }
+            })
+        };
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
+        let mut refused = 0;
+        for _ in 0..200 {
+            if let Err(why) = Store::Strict.seal(&old, &key) {
+                assert!(only_live_writes(&why), "{why}");
+                refused += 1;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        assert!(refused > 0, "the writer never overlapped a read");
+        disk::remove_file(old.join("sessions/.state.json.tmp")).ok();
         assert!(Store::Strict.seal(&old, &key).is_ok());
     }
 

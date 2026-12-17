@@ -47,6 +47,13 @@ fn safe(name: &str) -> bool {
         && !name.contains("..")
 }
 
+/// Whether the switch's fence stops `unit` (one of the system's manager,
+/// as a process's cgroup names it): the product's own units. A lingering
+/// user's manager, and what runs in it, is not one of them.
+pub(crate) fn stops(unit: &str) -> bool {
+    safe(unit)
+}
+
 fn exists(path: &Path, bytes: &[u8]) -> Result<bool, String> {
     match regular_file::read(path, bytes.len() as u64) {
         Ok(found) if found == bytes => Ok(true),

@@ -19,7 +19,33 @@ fn preflight(_: &[crate::manifest::Model]) -> Vec<crate::manifest::Model> {
     PREFLIGHT.with(|models| models.borrow().clone())
 }
 
-pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> Result<(), String> {
+pub fn precheck(snapshot: Option<&Path>, will_install: impl FnMut(&str)) -> Result<(), String> {
+    precheck_with(snapshot, will_install, |_| {})
+}
+
+/// [`precheck`], with each store still being written while it was read,
+/// only by processes the switch stops, said through `live_writes`, a line
+/// each, never as a refusal: the switch seals every store again after
+/// stopping them. On the live host the writers are read from `/proc`
+/// ([`crate::migration::writers`]); a snapshot that changes is refused.
+pub fn precheck_with(
+    snapshot: Option<&Path>,
+    will_install: impl FnMut(&str),
+    live_writes: impl FnMut(&str),
+) -> Result<(), String> {
+    let outside = |store: &Path| match snapshot {
+        Some(_) => Some(""),
+        None => crate::migration::writers::outside_fence(Path::new("/proc"), store),
+    };
+    precheck_in(snapshot, will_install, live_writes, &outside)
+}
+
+fn precheck_in(
+    snapshot: Option<&Path>,
+    mut will_install: impl FnMut(&str),
+    mut live_writes: impl FnMut(&str),
+    outside: &dyn Fn(&Path) -> Option<&'static str>,
+) -> Result<(), String> {
     let image = snapshot
         .map(fs::canonicalize)
         .transpose()
@@ -116,6 +142,7 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
             Err(why) => errors.push(why),
         }
     }
+    let mut writing = Vec::new();
     errors.extend(
         [
             crate::migration::setting_paths::check_originals(root, records.folder()).err(),
@@ -123,7 +150,15 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
             accounts::files::Locked::inspect(root).err(),
             inventory::check_store(root, true).err(),
             crate::private_stores::empty_destination(root).err(),
-            inventory::preflight(root, &[0; 32]).err(),
+            inventory::preflight_live(
+                root,
+                &[0; 32],
+                crate::private_stores::Live {
+                    writing: &mut writing,
+                    outside,
+                },
+            )
+            .err(),
         ]
         .into_iter()
         .flatten(),
@@ -162,6 +197,9 @@ pub fn precheck(snapshot: Option<&Path>, mut will_install: impl FnMut(&str)) -> 
         if message.starts_with("unknown product activation ") {
             *message = "unknown product activation".into();
         }
+    }
+    for line in &writing {
+        live_writes(line);
     }
     for path in planned {
         if absent(&root.join(path.trim_start_matches('/'))) {
@@ -445,6 +483,58 @@ mod tests {
         ] {
             assert!(!failure.contains(private), "{failure}");
         }
+        assert_eq!(before, image(&root));
+    }
+
+    #[test]
+    fn a_live_check_says_only_stores_written_by_what_the_switch_stops() {
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("run")).unwrap();
+        Records::new(root.join("var/lib/lampos-update"))
+            .save_state(&state)
+            .unwrap();
+        fs::create_dir_all(root.join("var/lib/lampos-hermes")).unwrap();
+        fs::write(root.join("var/lib/lampos-hermes/state.db"), b"agent").unwrap();
+        let check = |reads: usize, outside: &dyn Fn(&Path) -> Option<&'static str>| {
+            crate::private_stores::WRITING
+                .with(|w| *w.borrow_mut() = vec![("var/lib/lampos-hermes", reads)]);
+            let mut said = Vec::new();
+            let result = precheck_in(
+                Some(&root),
+                |_| {},
+                |line| said.push(line.to_owned()),
+                outside,
+            );
+            (result, said)
+        };
+        let fenced = |_: &Path| None;
+        let clean = check(0, &fenced);
+        assert!(clean.1.is_empty(), "{:?}", clean.1);
+        let before = image(&root);
+        // Only the product's own services write it: said, not refused.
+        let (result, said) = check(crate::private_stores::LIVE_READS, &fenced);
+        assert_eq!(result, clean.0, "the same check, with nothing refused");
+        assert_eq!(
+            said,
+            [
+                "live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers"
+            ]
+        );
+        // Settled on its last read: nothing said.
+        let (result, said) = check(crate::private_stores::LIVE_READS - 1, &fenced);
+        assert_eq!(result, clean.0);
+        assert!(said.is_empty(), "{said:?}");
+        // Written from the lingering user's manager, which the fence does
+        // not stop: a refusal that says so.
+        let manager = |_: &Path| Some("the user manager");
+        let (result, said) = check(crate::private_stores::LIVE_READS, &manager);
+        let failure = result.unwrap_err();
+        assert!(
+            failure.contains("cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"),
+            "{failure}"
+        );
+        assert!(said.is_empty(), "{said:?}");
         assert_eq!(before, image(&root));
     }
 

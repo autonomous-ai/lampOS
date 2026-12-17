@@ -8,7 +8,7 @@ mod held;
 mod mounts;
 mod payload;
 mod precheck;
-pub use precheck::precheck;
+pub use precheck::{precheck, precheck_with};
 mod reserve;
 mod runtime;
 mod skills;

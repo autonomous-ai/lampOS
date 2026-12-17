@@ -3,7 +3,18 @@ use crate::private_stores::{self, Plan};
 use std::{fs, path::Path};
 
 pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
-    let plan = Plan::inspect(root, secret)?;
+    inspect_with(root, secret, None)
+}
+
+fn inspect_with(
+    root: &Path,
+    secret: &[u8; 32],
+    live: Option<private_stores::Live<'_>>,
+) -> Result<Plan, String> {
+    let plan = match live {
+        Some(live) => Plan::inspect_live(root, secret, live)?,
+        None => Plan::inspect(root, secret)?,
+    };
     let bad = "unclassified private store";
     for prefix in ["var/lib", "var/lib/lampOS"] {
         let entries = match fs::read_dir(root.join(prefix)) {
@@ -107,7 +118,27 @@ pub fn verify_store_override(root: &Path, loaded: bool) -> Result<(), String> {
 }
 
 pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
-    let plan = inspect(root, secret)?;
+    preflight_with(root, secret, None)
+}
+
+/// [`preflight`] as a live check reads it: a store still being written
+/// only by processes the switch stops is said, not refused
+/// ([`Plan::inspect_live`]). Never the switch's: its plan has no seal for
+/// those stores.
+pub(crate) fn preflight_live(
+    root: &Path,
+    secret: &[u8; 32],
+    live: private_stores::Live<'_>,
+) -> Result<Plan, String> {
+    preflight_with(root, secret, Some(live))
+}
+
+fn preflight_with(
+    root: &Path,
+    secret: &[u8; 32],
+    live: Option<private_stores::Live<'_>>,
+) -> Result<Plan, String> {
+    let plan = inspect_with(root, secret, live)?;
     check_store(root, true)?;
     for (old, _) in plan.paths() {
         match old {

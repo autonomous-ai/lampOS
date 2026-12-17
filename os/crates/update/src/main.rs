@@ -203,9 +203,11 @@ fn main() -> ExitCode {
             [flag, dir] if flag == "--root" && !dir.is_empty() => Some(Path::new(dir)),
             _ => return usage(),
         };
-        return match pai_update::migration::job::precheck(root, |path| {
-            println!("will install {path}")
-        }) {
+        return match pai_update::migration::job::precheck_with(
+            root,
+            |path| println!("will install {path}"),
+            |line| println!("{line}"),
+        ) {
             Ok(()) => {
                 println!(
                     "migration {} checks passed, no grant checked or changes made",
