@@ -121,6 +121,40 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(errors).toEqual([]);
 });
 
+test('a discarded clip can come back with Undo for a few seconds', async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record');
+  await record.click();
+  await page.waitForTimeout(3000);
+  await record.click();
+  const panel = page.locator('#clip-panel');
+  await expect(panel).toBeVisible();
+  const length = await panel.locator('.clip-length').textContent();
+  // Esc closes the panel, as a dialog should, but the clip is not lost yet.
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  const undo = page.locator('#clip-undo');
+  await expect(undo).toBeVisible();
+  await undo.getByRole('button', {name:'Undo'}).click();
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.clip-length')).toHaveText(length!);
+  // Discard, then let the offer pass: it goes away with its pictures.
+  await panel.getByRole('button', {name:'Discard'}).click();
+  await expect(undo).toBeVisible();
+  await expect(undo).toBeHidden({timeout:10000});
+  // Saving first means nothing was lost: Done closes without an Undo.
+  await record.click();
+  await page.waitForTimeout(2000);
+  await record.click();
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  await saved;
+  await panel.getByRole('button', {name:'Done'}).click();
+  await expect(panel).toBeHidden();
+  await expect(undo).toBeHidden();
+});
+
 test('Share… hands the file to the share sheet, or saves it and opens a tagged X post', async ({page}) => {
   await page.addInitScript(() => {
     const shared: string[] = [];

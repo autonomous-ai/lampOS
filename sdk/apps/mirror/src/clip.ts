@@ -9,6 +9,7 @@ import './clip.css';
 type Job = { key: string; controller: AbortController; promise: Promise<Blob>; blob?: Blob; progress: number };
 
 const TAG = '#LampHackathon';
+const UNDO_MS = 8000;
 const clock = (us: number) => {
   const s = Math.max(0, Math.round(us / 1e6));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -43,6 +44,13 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   toast.hidden = true;
   toast.innerHTML = '<span></span><button type="button" class="clip-toast-open">🎬 Clip this run?</button><button type="button" aria-label="Dismiss">×</button>';
   document.body.append(toast);
+  // Esc and Discard are one key or click away: a discarded clip can come back for a moment.
+  const undoToast = document.createElement('div');
+  undoToast.id = 'clip-undo';
+  undoToast.hidden = true;
+  undoToast.setAttribute('role', 'status');
+  undoToast.innerHTML = '<span>Clip discarded.</span><button type="button">Undo</button>';
+  document.body.append(undoToast);
 
   const $ = <T extends Element>(selector: string, root: ParentNode = panel) => root.querySelector<T>(selector)!;
   const video = $<HTMLVideoElement>('video');
@@ -298,6 +306,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   /** Open the panel on `range` of `next`, playing at once. */
   function show(next: Snapshot, range: Span, chosen?: Run) {
     hideToast();
+    if (undoable && undoable.snap !== next) { clearTimeout(undoTimer); undoable = undefined; undoToast.hidden = true; }
     job?.controller.abort();
     job = undefined;
     snap = next;
@@ -328,12 +337,32 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     video.load();
     if (previewURL) URL.revokeObjectURL(previewURL);
     previewURL = '';
+    const dropped = !kept && snap ? { snap, range: { ...selected }, run } : undefined;
     if (!kept && offered && snap === offered.snap) dropOffer();
     snap = undefined;
     run = undefined;
     button.focus({ preventScroll: true });
-    showToast();
+    if (dropped) offerUndo(dropped); else showToast();
   });
+  // Kept for a few seconds after Discard or Esc, then let go with its pictures.
+  let undoable: { snap: Snapshot; range: Span; run?: Run } | undefined, undoTimer = 0;
+  function offerUndo(dropped: NonNullable<typeof undoable>) {
+    undoable = dropped;
+    undoToast.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = window.setTimeout(endUndo, UNDO_MS);
+  }
+  function endUndo() {
+    clearTimeout(undoTimer);
+    undoable = undefined;
+    undoToast.hidden = true;
+    showToast();
+  }
+  undoToast.querySelector('button')!.onclick = () => {
+    const back = undoable;
+    endUndo();
+    if (back) show(back.snap, back.range, back.run);
+  };
   // Once saved or shared, Discard becomes Done. Esc or Discard drops the clip;
   // a stray click on the room does nothing.
   function done() {

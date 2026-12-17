@@ -34,7 +34,8 @@ with a small PhysicalAI mark in the corner.
   Mirror saves the video and opens a ready X post. Attach the video you just
   saved.
 - **Save** puts the MP4 in your Downloads folder.
-- **Discard** throws the clip away. After you save or share, it says **Done**.
+- **Discard** throws the clip away; **Undo** brings it back for a few seconds.
+  After you save or share, it says **Done**.
 
 In Live, use the camera and microphone icons to turn off either input before
 recording. The speaker icon is available in every room.
