@@ -35,6 +35,10 @@ pub const GIVE_WAY_QUIET: Duration = Duration::from_secs(3);
 /// switches anyway (the first builder's "the switch within 10 s").
 pub const GIVE_WAY_MOST: Duration = Duration::from_secs(10);
 
+/// Where the product before the rename marks the owner's Update now, as
+/// 21233's `lamp_msgs::UPDATE_NOW_FILE` says.
+pub const LEGACY_MARK: &str = "/var/lib/lampos-cloud/update-now";
+
 /// The most bytes of the mark read: it is one small JSON object.
 const MOST_MARK: u64 = 256;
 
@@ -55,6 +59,13 @@ impl Marks {
     /// The mark at [`pai_msgs::UPDATE_NOW_FILE`] under `root`.
     pub fn under(root: &Path) -> Self {
         Self::at(root.join(pai_msgs::UPDATE_NOW_FILE.trim_start_matches('/')))
+    }
+
+    /// The mark the product before the rename (21233's cloud) writes, at
+    /// [`LEGACY_MARK`] under `root`: read only while the migration has not
+    /// switched the lamp (audit R4).
+    pub fn legacy_under(root: &Path) -> Self {
+        Self::at(root.join(LEGACY_MARK.trim_start_matches('/')))
     }
 
     /// The mark at `file`.
