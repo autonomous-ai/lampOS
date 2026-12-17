@@ -88,6 +88,6 @@ export const ROOMS: Room[] = ([
     id: 'office-reception', label: 'Office reception', picture: 'rooms/office-reception.jpg', order: 50,
     load: () => import('./office-reception.ts'),
   },
-] as Room[]).sort((a, b) => a.order - b.order);
+] satisfies Room[]).sort((a, b) => a.order - b.order);
 
 export const roomOf = (id: string | undefined | null) => ROOMS.find(room => room.id === id);
