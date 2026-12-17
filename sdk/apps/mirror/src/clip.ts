@@ -435,9 +435,9 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     event.preventDefault();
     openOffer();
   });
-  function offer(taken: Snapshot, chosen: Run) {
+  function offer(taken: Snapshot, chosen: Run, announce = true) {
     offered = { snap: taken, run: chosen };
-    pending = true;
+    pending = announce;
     clearTimeout(keepTimer);
     keepTimer = window.setTimeout(dropOffer, 5 * 60_000);
     // Tell the moment player a clip of this run is ready, so its result card can offer it.
@@ -445,5 +445,10 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true, title: chosen.title } }));
     showToast();
   }
-  return { show, offer };
+  // A new run or room hides an earlier offer's toast. The clip stays for the player's 🎬 Clip.
+  function quiet() {
+    hideToast();
+  }
+  window.addEventListener('mirror:place', quiet);
+  return { show, offer, quiet };
 }

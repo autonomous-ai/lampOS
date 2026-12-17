@@ -300,6 +300,47 @@ for (const missed of [false, true]) {
   });
 }
 
+test("an earlier run's offer steps aside for a new run or room, and its clip stays reachable", async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const toast = page.locator('#clip-toast');
+  // Play `run`, ending after `seconds`, on the simulator's stage.
+  const play = (run: number, seconds: number, end = true) => page.evaluate(async ({run, seconds, end}) => {
+    const link = window.mirror!.link;
+    link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    const stage = (elapsed: number, playing: boolean) => link.publish('sim/stage', {
+      scene:'home-office-morning', moment:'focus-timer', run, step:1, playing, paused:false, speed:1,
+      elapsed_s:elapsed, duration_s:seconds, caption:'', people:[], goals:[{say:'Goal', status: playing ? 'pending' : 'met'}]});
+    for (let i = 0; i <= seconds; i++) { stage(i, true); await new Promise(r => setTimeout(r, 1000)); }
+    if (end) stage(seconds, false);
+  }, {run, seconds, end});
+  await play(21, 2);
+  await expect(toast).toBeVisible({timeout:10000});
+  // The next run starts: the old toast must not cover it, but run 21 can still be clipped.
+  await play(22, 1, false);
+  await expect(toast).toBeHidden();
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{since:0, until:performance.now()}})))).toBe(true);
+  await expect(page.locator('#clip-panel')).toBeVisible();
+  await page.locator('#clip-panel').getByRole('button', {name:'Discard'}).click();
+  // A run that ends, then another that starts before its offer arrives: no toast at all.
+  await page.evaluate(() => {
+    const link = window.mirror!.link;
+    const stage = (run: number, playing: boolean) => link.publish('sim/stage', {scene:'home-office-morning', moment:'focus-timer', run,
+      step:1, playing, paused:false, speed:1, elapsed_s:1, duration_s:2, caption:'', people:[], goals:[{say:'Goal', status:'met'}]});
+    stage(22, false);
+    setTimeout(() => stage(23, true), 300);
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  await page.waitForTimeout(500);
+  await expect(toast).toBeHidden();
+  // A room change hides an offer too.
+  await play(24, 1);
+  await expect(toast).toBeVisible({timeout:10000});
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id:'living-room'}})));
+  await expect(toast).toBeHidden();
+});
+
 test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({page}) => {
   await page.route('**/codec-check', route => route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await page.goto('/codec-check');

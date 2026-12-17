@@ -30,7 +30,10 @@ export type Devices = Record<'camera' | Source,boolean>;
 /** Where finished captures go: the panel for a Record, the offer for a moment's run. */
 export type Clips = {
   show(snap: Snapshot, range: Span, run?: Run): void;
-  offer(snap: Snapshot, run: Run): void;
+  /** `announce` false keeps the clip for the player's card without a toast (a newer run began). */
+  offer(snap: Snapshot, run: Run, announce?: boolean): void;
+  /** A new run or room: an earlier offer's toast should not cover it. */
+  quiet?(): void;
 };
 
 export function makeReplay(link: Link, devices: Devices, picture: HTMLImageElement, changed: () => void) {
@@ -287,10 +290,11 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
       tail = window.setTimeout(async () => {
         tail = 0;
         const snap = await finish();
-        if (snap && run.end! > snap.span.start) clips?.offer(snap, run);
+        if (snap && run.end! > snap.span.start) clips?.offer(snap, run, current === run);
       }, TAIL_US/1000);
     }
     if (id && stage.playing && current?.id !== id) {
+      clips?.quiet?.();
       const elapsed = Math.max(0,Number(stage.elapsed_s) || 0) / Math.max(.25,Number(stage.speed) || 1);
       const moment = stage.moment!;
       current = {id, title: moments.get(`${stage.scene}/${moment}`)?.title ?? moment.replace(/[-_]/g,' ').replace(/^./,c => c.toUpperCase()),
