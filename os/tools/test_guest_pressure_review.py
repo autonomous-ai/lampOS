@@ -86,6 +86,8 @@ class Review(unittest.TestCase):
                     (case, "audit", 0, "differing_tables", 1),
                     (case, "audit", 0, "entries", True),
                     (case, "audit", 0, "differences", {"removed": 1}),
+                    (case, "audit", 0, "differences", {"changed": True}),
+                    (case, "audit", 0, "differences", {"changed": 1.0}),
                     (case, "retry", -1, "before_boot", PIN),
                     (case, "retry", 0, "product", dict(legacy="inactive", candidate="active", pending=True)),
                     (held, "cut", 1, "receipt_under_pressure", False),

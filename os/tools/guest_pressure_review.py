@@ -33,9 +33,11 @@ def audit(row):
             and row["search_data_only"] is False, "inventory mismatch")
     # Only the main SQLite file's byte layout may differ after a clean boot.
     changed = row["memory_bytes_changed"]
+    differences = row["differences"]
     require(type(changed) is bool and type(row["entries_changed"]) is int
             and row["entries_changed"] == int(changed)
-            and row["differences"] == ({"changed": 1} if changed else {}), "unexpected drift")
+            and differences == ({"changed": 1} if changed else {})
+            and (not changed or type(differences["changed"]) is int), "unexpected drift")
 
 
 def check(folder, baseline, pin, sequence, route, fault, disks, nonces):
