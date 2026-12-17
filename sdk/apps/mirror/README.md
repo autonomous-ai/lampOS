@@ -136,7 +136,7 @@ small props made in code. Dance, gesture, toast and the walk-in play clips
 retargeted from the Quaternius Universal Animation Library 1 and 2 (CC0) by
 `scripts/person-clips.mjs`. The other moves are aimed on top of the procedural
 pose in `src/moves.ts`. Every move works on any rig with the mannequin bone names.
-Changes cross-fade over 0.25 s. Open `/?person=dance` (or any action) to preview.
+Changes cross-fade over 0.25 s. Open `/?person=dance` (or any action) to preview, and add `&floor` to see a seated move from the front.
 
 On the kit simulator, Mirror draws the scene's people from `sim/stage` by
 itself (`src/stagepeople.ts`), so a room needs no code for them. Each person stands at

@@ -383,7 +383,8 @@ export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, op
   const first = options.action ?? 'stand';
   if (['wave', 'talk', 'look'].includes(first)) person.play('stand');
   person.play(first);
-  person.update(0);
+  // Arrive already in that pose: settle two seconds of it before the first picture, so nobody rises from thin air.
+  for (let i = 0; i < 20; i++) person.update(.1);
   return Object.assign(person, { model, dispose: (): void => { model.removeFromParent(); } });
 }
 
