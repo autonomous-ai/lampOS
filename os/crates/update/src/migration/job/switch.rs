@@ -4,7 +4,7 @@ use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
-    migration::{boundary::Boundary, host, transaction},
+    migration::{boundary::Boundary, host, setting_paths, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
     round::Config,
@@ -203,6 +203,7 @@ impl Job {
         approved(config, channel, records, self.release.as_bytes())?;
         let (steps, backs) = super::skills::plan(root, &bundle, &build.settings, &mut next)?;
         self.baseline.save_launcher(root)?;
+        setting_paths::check(root, records.folder(), true)?;
         self.skills = backs;
         self.skill_scratch_owned = true;
         self.save(records, Phase::Switch)?;
@@ -211,6 +212,7 @@ impl Job {
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
             self.baseline.publish_boot(root)?;
+            setting_paths::apply(root, records.folder(), true)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
             self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
@@ -403,6 +405,7 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                setting_paths::apply(root, records.folder(), false)?;
                 baseline.withdraw_boot(root)?;
                 baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
@@ -542,6 +545,7 @@ fn begin_return(
     sequence: u64,
 ) -> Result<(), String> {
     baseline.check_return_controls(root)?;
+    setting_paths::check(root, records.folder(), false)?;
     transaction::completed(root, sequence, true)?;
     // An optional reversal must not stop a serving product if staging
     // cannot fit. Capacity is checked again after the writer fence.

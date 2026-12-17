@@ -26,6 +26,8 @@ Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, 
 | Biến chỉ đường dẫn socket điều khiển của tập lệnh | `LAMP_CONTROL_SOCKET` | `PAI_CONTROL_SOCKET` |
 | Công cụ để tác nhân AI điều khiển ánh sáng | `lamp_light` | `robot_light` |
 
+Trong lúc chuyển đổi, khi cả hai phiên bản đã dừng, trình cập nhật đổi đường dẫn đến tệp thông tin xác thực và tệp chỉ dẫn trong `provider.json` và `second.json` của Voice. Trình cập nhật cũng đổi đường dẫn đến danh mục biểu cảm và sơ đồ chân điều khiển trong `robot.toml`. Kế hoạch đặt lại vẫn dùng cờ cập nhật tự động chung ở vị trí cũ. Chú thích trong tệp môi trường của Store được giữ nguyên. Trình cập nhật không mở các tệp mà đường dẫn trỏ tới. Khi quay lại, trình cập nhật đổi ngược đường dẫn trong cấu hình hiện tại trước khi kiểm kê lại, giữ nguyên các chỉnh sửa sau lần chuyển đổi.
+
 Với các biến môi trường đã đổi tên, giá trị của biến `PAI_` được ưu tiên ngay cả khi để trống. Chương trình chỉ đọc biến `LAMP_` khi chưa đặt biến mới.
 
 Trong tập lệnh của kỹ năng, hãy gọi `await Lamp.local()` mà không truyền đường dẫn. Đèn đặt cả hai biến trỏ đến cùng một socket tại `/run/pai-control/control.sock`. Nếu bạn truyền `path`, thư viện dùng đường dẫn đó và bỏ qua cả hai biến. Trong một phiên bản, đường dẫn cũ `/run/lampos-control/control.sock` cũng trỏ đến cùng socket đó trong môi trường chạy riêng của kỹ năng.
