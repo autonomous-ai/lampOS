@@ -10,7 +10,8 @@ export const profile = {
   head: 'wrist_roll',
   model: 'lamp.glb',
   skinSlots: { shell: ['Level 1'] },
-  matchRing: (robot: LiveLamp, color?: string) => robot.matchRing(color),
+  /** A robot with a light ring takes colours for it (see customize/rings.ts). Leave it out for a robot without one. */
+  ringColours: (robot: LiveLamp, stops?: readonly string[], spin?: boolean) => robot.ringColours(stops, spin),
   create: (canvas: HTMLCanvasElement, failed: (reason: string) => void, onModel?: StageEvents['onModel']) =>
     new LiveLamp(canvas, failed, onModel),
 };

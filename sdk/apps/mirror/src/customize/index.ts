@@ -3,11 +3,15 @@ import { profile } from '../profile.ts';
 import { painter } from './paint.ts';
 import { pickRobot } from './pick.ts';
 import { maxName, nameOf, preferences } from './preferences.ts';
-import { catalog, drawTile } from './tiles.ts';
+import { catalog, drawTile, loadPhoto } from './tiles.ts';
+import { patterns as patternNames, readCatalog, type Skin } from './catalog.ts';
+import { adopt, download, fromLink, idFor, linkPart, photoSkin } from './maker.ts';
 import { colours, drawChip, finishes } from './finishes.ts';
+import { drawRing, rings } from './rings.ts';
 import './panel.css';
 
-export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matchRing?: (color?: string) => void) {
+export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
+  ringColours?: (stops?: readonly string[], spin?: boolean) => void) {
   const key = 'mirror.customize.v1.' + profile.id;
   const panel = document.querySelector<HTMLElement>('#customize-body')!;
   const badge = document.querySelector<HTMLButtonElement>('#lamp-name')!;
@@ -20,15 +24,44 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
     <div class="finish-label">Finish <span class="picked" id="picked-finish"></span></div>
     <div class="coats" role="group" aria-label="Robot finish"></div>
     <button type="button" class="finish-label more" aria-expanded="false" aria-controls="patterns">Pattern <span class="picked" id="picked-pattern"></span></button>
-    <div class="finishes" id="patterns" role="group" aria-label="Robot pattern" hidden></div>
-    <label class="match-ring"><input type="checkbox"> Match ring to colour</label>
+    <div id="patterns" hidden>
+      <div class="finishes" role="group" aria-label="Robot pattern"></div>
+      <div class="skin-tools">
+        <button type="button" data-do="make">Make your own</button>
+        <button type="button" data-do="open">Open a file</button>
+        <button type="button" data-do="link">Copy link</button>
+        <button type="button" data-do="file">Save file</button>
+        <button type="button" data-do="remove">Remove</button>
+        <input type="file" accept=".json,application/json,image/*" hidden>
+      </div>
+      <form class="maker" hidden>
+        <label>Name <input name="name" maxlength="24" autocomplete="off" required></label>
+        <label>Pattern <select name="pattern"></select></label>
+        <div class="maker-colours" role="group" aria-label="Skin colours"></div>
+        <label>Shine <input type="range" name="shine" min="0" max="100"></label>
+        <label>Metal <input type="range" name="metal" min="0" max="100"></label>
+        <div class="maker-actions"><button type="button" data-do="shuffle">Shuffle</button>
+          <button type="button" data-do="cancel">Cancel</button><button type="submit">Save</button></div>
+      </form>
+    </div>
+    <div class="ring-part"><div class="finish-label">Ring <span class="picked" id="picked-ring"></span></div>
+    <div class="colours rings" role="group" aria-label="Ring colour"></div></div>
     <small role="status">Saved here for the 3D robot only.</small>`;
   const input = panel.querySelector('input')!;
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
   let raw = null;
   const unavailable = () => { status.textContent = 'Storage unavailable. Changes last until you reload.'; };
   try { raw = localStorage.getItem(key); } catch { unavailable(); }
-  const choice = preferences(raw, catalog.map(s => s.id), profile.name, colours.map(c => c.id), finishes.map(f => f.id));
+  // Skins made or opened here, kept in this browser beside the build's own.
+  const mineKey = 'mirror.customize.skins.v1.' + profile.id;
+  let mine: Skin[] = [];
+  try { mine = readCatalog(JSON.parse(localStorage.getItem(mineKey) ?? '[]'), { photos: true, taken: catalog.map(s => s.id) }); } catch { /* none yet */ }
+  let draft: Skin | undefined;
+  const skins = () => [...catalog, ...mine, ...(draft ? [draft] : [])];
+  const saveMine = () => {
+    try { localStorage.setItem(mineKey, JSON.stringify(mine)); } catch { unavailable(); }
+  };
+  const choice = preferences(raw, [...catalog, ...mine].map(s => s.id), profile.name, colours.map(c => c.id), finishes.map(f => f.id), rings.map(r => r.id));
   const save = () => {
     try { localStorage.setItem(key, JSON.stringify(choice)); } catch { unavailable(); }
   };
@@ -52,14 +85,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) input.blur(); };
 
   let paint: ReturnType<typeof painter> | undefined;
-  const match = panel.querySelector<HTMLInputElement>('[type=checkbox]')!;
-  match.parentElement!.hidden = !matchRing;
-  match.checked = choice.match;
-  match.onchange = () => {
-    choice.match = match.checked;
-    apply();
-    save();
-  };
+  panel.querySelector<HTMLElement>('.ring-part')!.hidden = !ringColours;
+  const pickedRing = panel.querySelector<HTMLElement>('#picked-ring')!;
   const pickedColour = panel.querySelector<HTMLElement>('#picked-colour')!;
   const pickedFinish = panel.querySelector<HTMLElement>('#picked-finish')!;
   const pickedPattern = panel.querySelector<HTMLElement>('#picked-pattern')!;
@@ -74,8 +101,12 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   const press = (button: HTMLButtonElement, on: boolean) => button.setAttribute('aria-pressed', String(on));
   // The finish chips show the chosen colour, or the pattern's ground, or the factory shell.
   let chipsFor = '';
+  let matchFor = '';
   function apply() {
-    const skin = catalog.find(s => s.id === choice.skin);
+    const skin = skins().find(s => s.id === choice.skin);
+    tools.link.disabled = !skin || skin.pattern === 'photo';
+    tools.file.disabled = !skin;
+    tools.remove.hidden = !mine.some(s => s.id === skin?.id);
     const colour = colours.find(c => c.id === choice.color);
     const finish = finishes.find(f => f.id === choice.finish);
     press(pressed.get('original')!, !skin && !colour && !finish);
@@ -88,9 +119,19 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
       chipsFor = ground;
       for (const f of finishes) coatChips.get(f.id)!.replaceWith(chip(drawChip(ground, f, 64), f.id));
     }
-    const ring = colour?.hex ?? skin?.colors[1];
-    match.disabled = !ring;
-    matchRing?.(choice.match ? ring : undefined);
+    // Match follows the shell: its colour, or a pattern's accents all around.
+    const matched = colour ? [colour.hex] : skin?.colors.slice(1);
+    const matchButton = pressed.get('ring:match')!;
+    matchButton.disabled = !matched;
+    if (String(matched) !== matchFor) {
+      matchFor = String(matched);
+      matchButton.querySelector('canvas')!.replaceWith(Object.assign(drawRing(matched, 64), { className: 'paint-chip' }));
+    }
+    const ring = rings.find(r => r.id === choice.ring)!;
+    const stops = ring.id === 'match' ? matched : ring.stops;
+    pickedRing.textContent = ring.id === 'match' && !matched ? 'Live' : ring.name;
+    for (const r of rings) press(pressed.get('ring:' + r.id)!, r.id === (stops || ring.id === 'live' ? ring.id : 'live'));
+    ringColours?.(stops, ring.spin);
     if (!skin && !colour && !finish) paint?.();
     else paint?.({ canvas: skin && drawTile(skin), color: colour?.hex, finish: finish ?? skin ?? finishes[1] });
   }
@@ -110,7 +151,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
     pressed.set(key, button);
   }
   const reset = panel.querySelector<HTMLButtonElement>('.finish-label button')!;
-  reset.onclick = () => { choice.skin = 'original'; choice.color = choice.finish = null; apply(); save(); };
+  reset.onclick = () => { choice.skin = 'original'; choice.color = choice.finish = null; choice.ring = 'live'; apply(); save(); };
   pressed.set('original', reset);
   for (const colour of colours) {
     const swatch = drawChip(colour.hex, finishes[1], 64);
@@ -124,12 +165,176 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   for (const f of finishes) {
     add(panel.querySelector('.coats')!, 'finish:' + f.id, f.name, chip(document.createElement('canvas'), f.id), () => { choice.finish = f.id; });
   }
-  for (const skin of catalog) {
-    const swatch = drawTile(skin, 96);
-    swatch.className = 'finish-swatch';
-    add(panel.querySelector('.finishes')!, skin.id, skin.name, swatch, () => { choice.skin = skin.id; choice.color = null; });
+  for (const r of rings) {
+    const swatch = drawRing(r.stops, 64);
+    swatch.className = 'paint-chip';
+    add(panel.querySelector('.rings')!, 'ring:' + r.id, r.name, swatch, () => { choice.ring = r.id; }, false);
+  }
+  const grid = panel.querySelector('.finishes')!;
+  function renderPatterns() {
+    for (const button of grid.querySelectorAll('button')) for (const [id, b] of pressed) if (b === button) pressed.delete(id);
+    grid.replaceChildren();
+    for (const skin of [...catalog, ...mine]) {
+      const swatch = drawTile(skin, 96);
+      swatch.className = 'finish-swatch';
+      add(grid, skin.id, skin.name, swatch, () => { choice.skin = skin.id; choice.color = null; });
+    }
+  }
+  const tools = Object.fromEntries([...panel.querySelectorAll<HTMLButtonElement>('.skin-tools button')]
+    .map(b => [b.dataset.do!, b])) as Record<'make' | 'open' | 'link' | 'file' | 'remove', HTMLButtonElement>;
+  const say = (text: string) => { status.textContent = text; };
+  const keep = (skin: Skin) => {
+    if (mine.length >= 12) return say('You have 12 skins of your own. Remove one first.');
+    mine.push(skin);
+    saveMine();
+    renderPatterns();
+    choice.skin = skin.id;
+    choice.color = null;
+    showPatterns(true);
+    apply();
+    save();
+  };
+  const fileInput = panel.querySelector<HTMLInputElement>('.skin-tools input')!;
+  tools.open.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    const taken = [...catalog, ...mine].map(s => s.id);
+    try {
+      let skin: Skin | undefined;
+      if (file.type.startsWith('image/')) skin = await photoSkin(file, taken);
+      else if (file.size <= 200_000) skin = adopt(JSON.parse(await file.text()), taken);
+      if (!skin) return say('That file is not a skin. Open a skin\'s .json file or a picture.');
+      if (skin.image) await loadPhoto(skin.image);
+      keep(skin);
+      say(`Added ${skin.name}.`);
+    } catch (error) {
+      say(error instanceof Error && error.message.startsWith('That') ? error.message : 'That file could not be read.');
+    }
+  };
+  tools.link.onclick = async () => {
+    const skin = skins().find(s => s.id === choice.skin);
+    if (!skin) return;
+    const link = location.origin + location.pathname + linkPart(skin);
+    try {
+      await navigator.clipboard.writeText(link);
+      say(`Link copied. Whoever opens it in Mirror gets ${skin.name}.`);
+    } catch {
+      say(link);
+    }
+  };
+  tools.file.onclick = () => {
+    const skin = skins().find(s => s.id === choice.skin);
+    if (skin) { download(skin); say(`Saved ${skin.id}.json. Open it in Customize to add it.`); }
+  };
+  tools.remove.onclick = () => {
+    const gone = mine.find(s => s.id === choice.skin);
+    if (!gone) return;
+    mine = mine.filter(s => s !== gone);
+    saveMine();
+    renderPatterns();
+    choice.skin = 'original';
+    apply();
+    save();
+    say(`Removed ${gone.name}.`);
+  };
+
+  // The maker edits a copy and paints it live; Save keeps it, Cancel puts the last look back.
+  const form = panel.querySelector<HTMLFormElement>('.maker')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement & HTMLSelectElement;
+  for (const name of patternNames) field('pattern').append(new Option(name[0].toUpperCase() + name.slice(1), name));
+  const inks = Array.from({ length: 5 }, (_, i) => {
+    const ink = Object.assign(document.createElement('input'), { type: 'color' });
+    ink.setAttribute('aria-label', `Colour ${i + 1}`);
+    form.querySelector('.maker-colours')!.append(ink);
+    return ink;
+  });
+  let before = choice.skin;
+  let editing: string | undefined;
+  const fallback = ['#1d2b4f', '#f3d98b', '#b3122a', '#9caf88', '#eeece6'];
+  tools.make.onclick = () => {
+    const from = skins().find(s => s.id === choice.skin && s.pattern !== 'photo');
+    const own = from && mine.includes(from);
+    editing = own ? from.id : undefined;
+    before = choice.skin;
+    const colour = colours.find(c => c.id === choice.color)?.hex;
+    draft = from ? { ...from, colors: [...from.colors] } : {
+      id: '', name: 'My skin', pattern: 'stripes', colors: colour ? [colour, ...fallback.slice(1)] : [...fallback],
+      roughness: 0.4, metalness: 0, seed: 1 + Math.floor(Math.random() * 1e6),
+    };
+    if (!own) draft.name = (from ? `My ${from.name}` : 'My skin').slice(0, 24);
+    draft.id = editing ?? '-draft';
+    field('name').value = draft.name;
+    field('pattern').value = draft.pattern;
+    inks.forEach((ink, i) => { ink.value = draft!.colors[i] ?? fallback[i]; });
+    field('shine').value = String(Math.round(100 * (1 - draft.roughness)));
+    field('metal').value = String(Math.round(100 * draft.metalness));
+    form.hidden = false;
+    tools.make.parentElement!.hidden = true;
+    field('name').focus();
+    preview();
+  };
+  function preview() {
+    if (!draft) return;
+    draft.name = field('name').value.trim().slice(0, 24) || 'My skin';
+    draft.pattern = field('pattern').value as Skin['pattern'];
+    draft.colors = inks.map(ink => ink.value);
+    draft.roughness = 1 - Number(field('shine').value) / 100;
+    draft.metalness = Number(field('metal').value) / 100;
+    choice.skin = draft.id;
+    choice.color = null;
+    apply();
+  }
+  form.oninput = preview;
+  const close = () => {
+    draft = undefined;
+    form.hidden = true;
+    tools.make.parentElement!.hidden = false;
+  };
+  form.querySelector<HTMLButtonElement>('[data-do=shuffle]')!.onclick = () => {
+    if (draft) draft.seed = 1 + Math.floor(Math.random() * 1e6);
+    preview();
+  };
+  form.querySelector<HTMLButtonElement>('[data-do=cancel]')!.onclick = () => {
+    close();
+    choice.skin = before;
+    apply();
+    tools.make.focus();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!draft) return;
+    preview();
+    const made: Skin = { ...draft, id: editing ?? idFor(draft.name, [...catalog, ...mine].map(s => s.id)) };
+    close();
+    if (editing) {
+      mine = mine.map(s => (s.id === editing ? made : s));
+      saveMine();
+      renderPatterns();
+      choice.skin = made.id;
+      apply();
+      save();
+    } else keep(made);
+    say(`Saved ${made.name}. Copy link or Save file to share it.`);
+    tools.link.focus();
+  };
+
+  renderPatterns();
+  // A shared link adds its skin once (the same skin again is only chosen) and leaves the address clean.
+  const linked = fromLink(location.hash, [...catalog, ...mine].map(s => s.id));
+  if (linked) {
+    const same = (a: Skin, b: Skin) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' });
+    const known = mine.find(s => same(s, linked));
+    history.replaceState(null, '', location.pathname + location.search);
+    if (known) { choice.skin = known.id; choice.color = null; showPatterns(true); save(); } else keep(linked);
+    say(`${linked.name} came with the link. It is in your patterns now.`);
+    open(false);   // (unfolded, so the person sees what came, without the keyboard)
   }
   apply();
+  // Pictures decode before photo skins can paint.
+  const pictures = mine.flatMap(s => (s.image ? [loadPhoto(s.image)] : []));
+  if (pictures.length) void Promise.allSettled(pictures).then(() => { renderPatterns(); apply(); });
   return (model: Group, camera: Camera) => {
     paint = painter(model, profile.skinSlots.shell);
     apply();

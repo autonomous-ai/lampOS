@@ -1,5 +1,15 @@
 import { readCatalog, type Skin } from './catalog.ts';
 
+/** Decoded pictures of photo skins, by their data URL. */
+export const photos = new Map<string, HTMLImageElement>();
+export async function loadPhoto(url: string) {
+  if (photos.has(url)) return;
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  photos.set(url, image);
+}
+
 export const catalog = readCatalog(Object.values(import.meta.glob('./skins/*.json', { eager: true, import: 'default' })));
 
 /** Canvas coordinates are independent of resolution so swatches match the model. */
@@ -166,6 +176,18 @@ export function drawTile(skin: Skin, size = 512) {
         c.fillRect(x, y, warp ? 6 : 8, warp ? 8 : 6);
       }
       break;
+    case 'photo': {
+      // Four mirrored copies make any picture tile without seams.
+      const image = photos.get(skin.image ?? '');
+      if (image) for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        c.save();
+        c.translate(256, 256);
+        c.scale(x, y);
+        c.drawImage(image, 0, 0, 256, 256);
+        c.restore();
+      }
+      break;
+    }
     case 'chips':
       for (let i = 0; i < 300; i++) {
         c.save();

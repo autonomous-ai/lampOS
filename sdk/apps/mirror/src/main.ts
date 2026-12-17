@@ -228,7 +228,8 @@ const showModelFailed = (why: string) => {
 };
 try {
   const canvas = $<HTMLCanvasElement>('#stage');
-  const attach = customize(canvas, () => openPanel('customize'), color => lamp && profile.matchRing(lamp, color));
+  const attach = customize(canvas, () => openPanel('customize'),
+    profile.ringColours && ((stops, spin) => lamp && profile.ringColours(lamp, stops, spin)));
   lamp = profile.create(canvas, showModelFailed, attach);
   if (physical) {
     // Share the studio geometry only. Live owns computer capture and is never entered here.
@@ -918,6 +919,7 @@ declare global {
       listening: () => { phase: string; topic: string; note: string; lost: number; blocks: number; cancelled: number; pending: number; sequence: number | null; level: number };
       Player: typeof Player;
       ring: () => number[];
+      ringAll: () => number[][];
     };
   }
 }
@@ -929,6 +931,7 @@ window.mirror = {
   }),
   Player,
   ring: () => lamp?.ringNow() ?? [],
+  ringAll: () => lamp?.ringAll() ?? [],
 };
 // Last: a room asked for in the address is chosen at once, which needs everything above.
 if (!physical) mountGallery(link, chooseRoom, gallery);

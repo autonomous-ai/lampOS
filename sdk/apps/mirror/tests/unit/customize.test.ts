@@ -6,7 +6,7 @@ import { painter } from '../../src/customize/paint.ts';
 import { colours, finishes, lighter } from '../../src/customize/finishes.ts';
 
 test('bad settings and retired skins fall back independently', () => {
-  const none = { match: false, name: 'Lamp', skin: 'original', color: null, finish: null };
+  const none = { ring: 'live', name: 'Lamp', skin: 'original', color: null, finish: null };
   for (const raw of [null, 'null', '{', '{"name":2,"skin":true,"color":3,"finish":"glitter"}'])
     assert.deepEqual(preferences(raw, ['chips'], 'Lamp', ['sage'], ['gloss']), none);
   assert.deepEqual(preferences('{"name":" 苗 ","skin":"retired"}', ['chips'], 'Lamp'), { ...none, name: '苗' });
@@ -15,6 +15,25 @@ test('bad settings and retired skins fall back independently', () => {
   // A colour and a pattern never both apply; the colour wins, as the panel only stores one.
   assert.deepEqual(preferences('{"skin":"chips","color":"sage","finish":"gloss"}', ['chips'], 'Lamp', ['sage'], ['gloss']),
     { ...none, color: 'sage', finish: 'gloss' });
+});
+
+test('a ring setting survives, and the old match box becomes the Match ring', () => {
+  const ids = ['live', 'match', 'aurora'];
+  assert.equal(preferences('{"ring":"aurora"}', [], 'Lamp', [], [], ids).ring, 'aurora');
+  assert.equal(preferences('{"ring":"gone"}', [], 'Lamp', [], [], ids).ring, 'live');
+  assert.equal(preferences('{"match":true}', [], 'Lamp', [], [], ids).ring, 'match');
+});
+
+test('ring colours go all the way around and close into a loop', async () => {
+  const { around, rings } = await import('../../src/customize/rings.ts');
+  const red = [1, 0, 0], blue = [0, 0, 1];
+  assert.deepEqual(around([red], .7), red);
+  assert.deepEqual(around([red, blue], 0), red);
+  assert.deepEqual(around([red, blue], .25), [.5, 0, .5]);
+  assert.deepEqual(around([red, blue], .75), [.5, 0, .5]);
+  assert.deepEqual(around([red, blue], 1.5), blue);
+  assert.equal(rings[0].id, 'live');
+  for (const ring of rings) for (const stop of ring.stops ?? []) assert.match(stop, /^#[0-9a-f]{6}$/);
 });
 
 test('painting swaps only the shells for physical twins that share the live glow, and puts the originals back', () => {
@@ -78,4 +97,38 @@ test('every shipped skin loads and malformed contributions do not displace it', 
   assert.ok(files.length >= 12);
   assert.deepEqual(readCatalog([null, ...files, files[0], { ...files[0], id: 'bad', colors: ['red'] },
     { ...files[0], id: 'original' }, { ...files[0], id: 'broken', metalness: 2 }]), files);
+});
+
+test('a skin goes into a link and comes back the same, checked like any contribution', async () => {
+  const { linkPart, fromLink, adopt, idFor } = await import('../../src/customize/maker.ts');
+  const skin = { id: 'tideline', name: 'Tidé line', pattern: 'stripes' as const, colors: ['#102b48', '#126078', '#20ada8'],
+    roughness: .35, metalness: .08, seed: 42 };
+  const part = linkPart(skin);
+  assert.match(part, /^#skin=[A-Za-z0-9_-]+$/);
+  assert.deepEqual(fromLink(part, []), skin);
+  // A taken id gets a fresh one; nothing else changes.
+  assert.deepEqual(fromLink(part, ['tideline']), { ...skin, id: 'tideline-2' });
+  for (const bad of ['#skin=', '#skin=!!', '#skin=' + btoa('{"id":"x"}'), '#other=1', linkPart({ ...skin, metalness: 3 })])
+    assert.equal(fromLink(bad, []), undefined, bad);
+  // A link never carries a photo, and a file's photo must be a small JPEG.
+  const pic = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+  assert.equal(adopt({ ...skin, pattern: 'photo', image: pic }, [], false), undefined);
+  assert.equal(adopt({ ...skin, pattern: 'photo', image: pic }, [])?.image, pic);
+  assert.equal(adopt({ ...skin, pattern: 'photo', image: 'data:image/svg+xml;base64,AAAA' }, []), undefined);
+  assert.equal(adopt({ ...skin, image: pic }, []), undefined);
+  assert.equal(adopt({ ...skin, extra: '<script>' }, [])!.hasOwnProperty('extra'), false);
+  assert.equal(idFor('Café Noir!', ['cafe-noir']), 'cafe-noir-2');
+  assert.equal(idFor('***', []), 'my-skin');
+  assert.equal(idFor('Original', []), 'original-2');
+});
+
+test('a picture gives three to five colours, its average first', async () => {
+  const { paletteOf } = await import('../../src/customize/maker.ts');
+  const pixels = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255]);
+  const palette = paletteOf(pixels);
+  assert.equal(palette[0], '#804080');
+  assert.ok(palette.length >= 3 && palette.length <= 5);
+  for (const colour of palette) assert.match(colour, /^#[0-9a-f]{6}$/);
+  assert.equal(paletteOf(new Uint8ClampedArray([9, 9, 9, 255])).length, 3);
+  assert.equal(paletteOf(new Uint8ClampedArray(0)).length, 3);
 });

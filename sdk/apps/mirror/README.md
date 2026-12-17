@@ -28,7 +28,9 @@ of buffered mic audio. Muting discards unsent speech.
 pane, and turn it off or on in ☰. Click the robot or its name to unfold it.
 Pick a colour, then a finish (matte, satin, gloss, metallic, chrome, pearl,
 frosted or soft-touch), or a pattern. A finish also works on a pattern or the
-factory colour. [Make and share a skin](SKINS.md) with one JSON file.
+factory colour. **Ring** colours the 3D light ring: live, matched to the shell,
+or a gradient. Under **Pattern**, make your own skin, open one from a file or a
+photo, and share it by link or file ([SKINS.md](SKINS.md)).
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`

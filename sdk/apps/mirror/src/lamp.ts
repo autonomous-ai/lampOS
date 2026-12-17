@@ -14,6 +14,7 @@ import { Office } from './office.ts';
 import { LampStage, type StageEvents } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
+import { around } from './customize/rings.ts';
 
 /** Each of lamp-school's joints by its name on the bus. */
 const BUS_NAME: Record<Joint, string> = { pitch: 'head_pitch', roll: 'head_roll', yaw: 'base_yaw', shoulder: 'shoulder', elbow: 'elbow' };
@@ -50,12 +51,13 @@ export function poseOf(message: JointStateMessage, stand: readonly number[] = ST
     light/state message. The ring drives its LEDs in shares of their brightest, which is light, and the stage turns a
     seen colour into light by a power of 2.2: so a channel is seen at its share to the power of 1 / 2.2. A level of 1
     is a quarter of the brightest; off is dark. */
-export function ringOf(message: LightMessage, out: Float32Array, accent?: number[]): void {
-  const tint = accent ?? TINTS[String(message.colour)] ?? TINTS.warm;
+export function ringOf(message: LightMessage, out: Float32Array, accent?: number[][], turn = 0): void {
   const level = Math.min(BRIGHTEST, Math.max(1, Number(message.level) || BRIGHTEST));
   const share = message.on === false ? 0 : 0.25 + (0.75 * (level - 1)) / (BRIGHTEST - 1);
-  const seen = tint.map((channel) => (channel * share) ** (1 / 2.2));
-  for (let i = 0; i < LEDS; i += 1) out.set(seen, i * 3);
+  const seen = (tint: number[]) => tint.map((channel) => (channel * share) ** (1 / 2.2));
+  // A chosen ring colour (one, or stops going around the ring) replaces only the hue.
+  const one = accent?.length ? null : seen(TINTS[String(message.colour)] ?? TINTS.warm);
+  for (let i = 0; i < LEDS; i += 1) out.set(one ?? seen(around(accent!, i / LEDS + turn)), i * 3);
 }
 
 export class LiveLamp {
@@ -66,7 +68,8 @@ export class LiveLamp {
   private asked: Pose = [...HOME];
   private ring = new Float32Array(LEDS * 3);
   private currentLight: LightMessage = { on: true, colour: 'warm', level: 3 };
-  private accent?: number[];
+  private accent?: number[][];
+  private turning = 0;
   private stand: number[] = [...STAND];
   private heard = 0;
 
@@ -101,13 +104,26 @@ export class LiveLamp {
 
   light(message: LightMessage): void {
     this.currentLight = message;
-    ringOf(message, this.ring, this.accent);
+    ringOf(message, this.ring, this.accent, this.turning ? performance.now() / 12000 : 0);
     this.stage.hold(this.asked, this.ring);
   }
 
-  /** Override only the rendered hue. Keep following live brightness and power. */
-  matchRing(hex?: string) {
-    this.accent = hex ? [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) : undefined;
+  /** Override only the rendered hue: one colour, or stops around the ring, turning once in 12 s if asked (never with
+      reduced motion). Keep following live brightness and power. */
+  ringColours(stops?: readonly string[], spin = false) {
+    this.accent = stops?.length ? stops.map(hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2)) : undefined;
+    const turn = spin && !!this.accent && this.accent.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (turn && !this.turning) {
+      const tick = () => {
+        if (!this.turning) return;
+        this.light(this.currentLight);
+        this.turning = requestAnimationFrame(tick);
+      };
+      this.turning = requestAnimationFrame(tick);
+    } else if (!turn && this.turning) {
+      cancelAnimationFrame(this.turning);
+      this.turning = 0;
+    }
     this.light(this.currentLight);
   }
 
@@ -122,6 +138,7 @@ export class LiveLamp {
   said(): Pose { return [...this.asked]; }
   /** The ring's first light as the stage draws it now: red, green and blue, 0 to 1, as seen. */
   ringNow(): number[] { return Array.from(this.ring.slice(0, 3)); }
+  ringAll(): number[][] { return Array.from({ length: LEDS }, (_, i) => Array.from(this.ring.slice(i * 3, i * 3 + 3))); }
   /** The pose the drawn lamp is in now (the stage's joints follow what was said as servos do). */
   drawn(): Pose { return this.stage.drawn(); }
 }

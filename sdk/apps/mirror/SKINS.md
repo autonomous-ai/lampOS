@@ -5,10 +5,33 @@ Click the robot, its name or ☰ → Customize. In **Customize**, pick a
 replace each other; the finish stays and works on either, or on the factory
 colour. Choose **Original** to restore the factory look. The display name,
 colour, finish and pattern stay in this browser for this site and robot
-profile. Clearing the name restores the profile name. **Match ring to colour**
-uses the colour, or a pattern's second palette color, on robots with a ring.
+profile. Clearing the name restores the profile name. On robots with a light
+ring, **Ring** colours the 3D ring: **Live** shows the robot's own colour,
+**Match** takes the shell's colour (a pattern's accents go all around), and
+Sunset, Aurora, Ocean, Candy, Ember and Rainbow are gradients around the ring
+(Aurora and Rainbow turn slowly, except with reduced motion). The presets are in
+[rings.ts](src/customize/rings.ts).
 Live brightness and power still apply. Original restores live color.
 The wake word and physical robot stay unchanged.
+
+## Make your own in Mirror
+
+Open **Pattern** in Customize:
+
+- **Make your own** starts from the skin you have on: pick a name, a pattern,
+  five colours, shine and metal, and watch the robot change. **Shuffle**
+  scatters the pattern differently. **Save** keeps it with your patterns.
+- **Open a file** adds a skin someone sent you (its `.json` file), or turns
+  any picture into a photo skin: its middle square, mirrored so it tiles
+  without seams, with colours taken from it for the ring and the finishes.
+- **Copy link** puts the skin in a link. Whoever opens the link in their Mirror
+  gets the skin chosen and kept with their patterns. The skin rides in the
+  link's `#skin=` part, which the browser never sends to a server.
+- **Save file** downloads the skin's `.json`. Photo skins share as a file only.
+- **Remove** takes away a skin of your own.
+
+Your skins stay in this browser (up to 12). Mirror checks every opened file
+or link as strictly as the skins in the build, and drops anything it does not know.
 
 ## Share a finish
 

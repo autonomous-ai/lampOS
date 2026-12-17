@@ -40,8 +40,7 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await page.getByRole('button', { name: /^Pattern/ }).click();
   await finish('Terrazzo').click();
   await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
-  const match = page.getByLabel('Match ring to colour');
-  await match.check();
+  await finish('Match').click();
   const title = page.locator('#fold-customize summary');
   await title.click();
   await expect(field).toBeHidden();
@@ -50,7 +49,8 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await page.reload();
   await expect(page.locator('#messages #fold-customize:not([open])')).toBeVisible();
   await page.evaluate(() => window.mirror!.ready);
-  await expect(match).toBeChecked();
+  // (The pane is folded, so find the button by its title, not its role.)
+  await expect(page.locator('#customize-body .rings button[title="Match"]')).toHaveAttribute('aria-pressed', 'true');
   const [r,g,b] = await page.evaluate(() => window.mirror!.ring());
   expect(g/r).toBeCloseTo(0x66/0xe4);
   expect(b/r).toBeCloseTo(0x4f/0xe4);
@@ -75,6 +75,11 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await finish('Original').click();
   await expect(finish('Original')).toHaveAttribute('aria-pressed', 'true');
   await expect(finish('Chrome')).toHaveAttribute('aria-pressed', 'false');
+  await expect(finish('Live')).toHaveAttribute('aria-pressed', 'true');
+  // A gradient goes around the ring: its lights differ.
+  await finish('Sunset').click();
+  const lights = await page.evaluate(() => window.mirror!.ringAll());
+  expect(new Set(lights.map(l => l.map(v => v.toFixed(2)).join())).size).toBeGreaterThan(8);
   await page.keyboard.press('Escape');
   await expect(field).toBeHidden();
   await page.mouse.move(586, 534);
@@ -98,4 +103,56 @@ test('the panel remains usable when browser storage is blocked', async ({ page }
   await expect(page.getByText(/Storage unavailable/)).toBeVisible();
   await page.locator('#display-name').fill('Mango');
   await expect(page.locator('#lamp-name')).toHaveText('Mango');
+});
+
+test('make a skin, share it by link to a fresh browser, and open a photo as a skin', async ({ browser, baseURL }) => {
+  test.setTimeout(480_000);   // (two pages draw the room in software here)
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(baseURL!);
+  await page.evaluate(() => window.mirror!.ready);
+  const button = (name: string) => page.locator('#customize-body').getByRole('button', { name, exact: true });
+  await page.click('#lamp-name');   // (Customize starts folded)
+  await page.getByRole('button', { name: /^Pattern/ }).click();
+  await button('Make your own').click();
+  const maker = page.locator('#customize-body .maker');
+  await maker.getByLabel('Name').fill('Night Sky');
+  await maker.getByLabel('Pattern').selectOption('stars');
+  await maker.getByLabel('Colour 1').fill('#101830');
+  await maker.getByLabel('Shine').fill('80');
+  await maker.getByRole('button', { name: 'Save' }).click();
+  await expect(maker).toBeHidden();
+  await expect(button('Night Sky')).toHaveAttribute('aria-pressed', 'true');
+  await button('Copy link').click();
+  await expect(page.locator('#customize-body [role=status]')).toContainText('Link copied');
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/#skin=[A-Za-z0-9_-]+$/);
+
+  // Someone else opens the link: the skin is theirs and chosen, and the address is clean again.
+  const friend = await browser.newPage();
+  await friend.goto(link);
+  await friend.evaluate(() => window.mirror!.ready);
+  // The link unfolds Customize, so they see what came.
+  await expect(friend.locator('#customize-body').getByRole('button', { name: 'Night Sky', exact: true })).toBeVisible();
+  await expect(friend.locator('#customize-body').getByRole('button', { name: 'Night Sky', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(new URL(friend.url()).hash).toBe('');
+  await friend.reload();
+  await friend.evaluate(() => window.mirror!.ready);
+  await expect(friend.locator('#customize-body').getByRole('button', { name: 'Night Sky', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await friend.close();
+
+  // A picture becomes a photo skin; a file that is not a skin is turned away; Remove takes a skin of your own away.
+  const red = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  const file = page.locator('#customize-body .skin-tools input[type=file]');
+  await file.setInputFiles({ name: 'Beach towel.png', mimeType: 'image/png', buffer: red });
+  await expect(button('Beach towel')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Copy link')).toBeDisabled();
+  await file.setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"id":"x"}') });
+  await expect(page.locator('#customize-body [role=status]')).toContainText('not a skin');
+  await button('Remove').click();
+  await expect(button('Beach towel')).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await context.close();
 });
