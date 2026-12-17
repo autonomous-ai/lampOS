@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addCue, cueAt, MIN_US, runSpan, trim, type Cue, type Run } from '../../src/clip-pick.ts';
 import { cardAlpha, score } from '../../src/clip-card.ts';
+import { silentIn } from '../../src/clip-pick.ts';
 
 const span = { start: 0, end: 60_000_000 };
 
@@ -22,6 +23,17 @@ test('trim handles stay inside the replay and keep a second selected', () => {
   assert.equal(picked.end, picked.start + MIN_US);
   picked = trim(span, picked, 'end', Infinity);
   assert.equal(picked.end, span.end);
+});
+
+test('a selection is silent when no sound fell inside it, even if the recording had some', () => {
+  const audible = [1_000_000, 1_250_000, 1_500_000];
+  assert.equal(silentIn([], { start: 0, end: 10_000_000 }), true);
+  assert.equal(silentIn(audible, { start: 0, end: 10_000_000 }), false);
+  // Trimmed past the only sound: silent.
+  assert.equal(silentIn(audible, { start: 2_000_000, end: 10_000_000 }), true);
+  // A quarter second of sound that starts just before the selection still counts.
+  assert.equal(silentIn(audible, { start: 1_600_000, end: 3_000_000 }), false);
+  assert.equal(silentIn(audible, { start: 0, end: 1_000_000 }), true);
 });
 
 test('a caption shows its latest words for a few seconds, then clears', () => {

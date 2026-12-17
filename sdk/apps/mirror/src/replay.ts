@@ -18,6 +18,7 @@ const VIDEO = (fps: number): VideoEncoderConfig => ({
 });
 const AUDIO: AudioEncoderConfig = {codec:'mp4a.40.2',sampleRate:RATE,numberOfChannels:1,bitrate:96000};
 const now = () => Math.round(performance.now()*1000);
+const AUDIBLE_STEP_US = 250_000;
 export const RECORD_US = 60_000_000;
 // Keep capturing briefly after a moment ends, so its clip holds the reaction.
 const TAIL_US = 1_500_000;
@@ -46,6 +47,8 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
   let timer = 0, epoch = 0, pace = new ReplayClock(), key = -Infinity, origin = 0;
   let cues: Cue[] = [], story = '';
   let ready = false, aac = false, sixty = false, failed = '';
+  // When sound reached the recording: one time per audible quarter second at most.
+  let audible: number[] = [];
   // The room's smoothed draw interval, measured even while nothing records.
   let lastDraw = 0, drawEvery = 0, warmed = false, fps = FPS;
   let syncSources: (() => void) | undefined;
@@ -88,6 +91,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     story = '';
     pace = new ReplayClock();
     key = -Infinity;
+    audible = [];
     queueMicrotask(changed);
   }
 
@@ -152,8 +156,10 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
       let budget = 6 - audio.encodeQueueSize;
       while (budget-- > 0 && mix.cursor + 1024 <= end) {
         const timestamp = origin + Math.round(1e6*mix.cursor/RATE);
+        const samples = mix.take(1024);
+        if (!(audible.length && timestamp - audible.at(-1)! < AUDIBLE_STEP_US) && samples.some(x => Math.abs(x) > 1e-3)) audible.push(timestamp);
         const block = new AudioData({format:'f32',sampleRate:RATE,numberOfFrames:1024,numberOfChannels:1,
-          timestamp,data:mix.take(1024)});
+          timestamp,data:samples});
         try { audio.encode(block); } finally { block.close(); }
       }
     };
@@ -214,7 +220,7 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     const last = ring.video.at(-1)!;
     return {
       video: ring.video.slice(), audio: ring.audio.filter(c => c.timestamp >= first), videoMeta, audioMeta,
-      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps,
+      span: {start:first,end:last.timestamp+(last.duration ?? 0)}, cues: cues.slice(), fps, audible: audible.filter(t => t >= first - AUDIBLE_STEP_US),
     };
   }
 

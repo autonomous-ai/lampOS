@@ -72,6 +72,8 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   const panel = page.locator('#clip-panel');
   await expect(panel, await record.getAttribute('title') ?? '').toBeVisible();
   await expect(panel.locator('.clip-length')).toHaveText(/0:0[45]/);
+  // The fake bridge's microphone tone reached the clip, so nothing warns about sound.
+  if (await aacSupported(page)) await expect(panel.locator('.clip-note')).toHaveText('');
   await expect.poll(() => panel.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2), {timeout:10000}).toBe(true);
 
   const saved = page.waitForEvent('download');
@@ -137,6 +139,26 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   await expect(panel).toBeHidden();
   await expect(record).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('a clip that heard nothing says so before it is shared', async ({page}) => {
+  // Without an AAC encoder no sound can reach the clip, as with a simulator without its relay.
+  await page.addInitScript(() => Object.defineProperty(window, 'AudioEncoder', {value: undefined}));
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record');
+  await record.click();
+  await page.waitForTimeout(2000);
+  await record.click();
+  const panel = page.locator('#clip-panel');
+  await expect(panel.locator('.clip-note')).toHaveText(/^No sound in this clip/);
+  // It stays after a trim, and Save still works.
+  await panel.getByRole('slider', {name:'Clip end'}).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(panel.locator('.clip-note')).toHaveText(/^No sound in this clip/);
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  expect((await saved).suggestedFilename()).toBe('lamp-clip.mp4');
 });
 
 test('Share… hands the file to the share sheet, or saves it and opens a tagged X post', async ({page}) => {
