@@ -1,3 +1,22 @@
+<p align="center">
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="900"></a>
+</p>
+
+### 🔥 The #1 Lamp Hackathon is ON · Dec 18 → Jan 3
+
+Your desk lamp, but it **sees, hears, talks and moves**. Teach it a new trick. Theme: **Lamp at Work** 💡
+Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 · 👉 **[Grab your spot](https://www.autonomous.ai/lamp-hackathon)**
+
+> [!TIP]
+> **No lamp? No problem 🧪** Follow [the hackathon page](https://www.autonomous.ai/lamp-hackathon) to get an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
+>
+> ```sh
+> PAI_RELAY_KEY=paste-your-key-here
+> LAMP_RELAY_KEY=paste-your-key-here   # same key, for older simulator bundles
+> ```
+
+---
+
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 AI agents have a mind but no body. Robots have a body but no mind.
