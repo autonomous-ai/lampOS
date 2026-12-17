@@ -739,6 +739,12 @@ goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
 
+A caller may give a call up while it waits (`Client::call_while`, which
+reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
+`Interrupted` and the client is free for its next call at once. The server
+is not told; its late answer is passed over by the next call, as any reply
+to another call is.
+
 ### Attachments
 
 A private call can carry bytes that never go inside a message: a frame, a

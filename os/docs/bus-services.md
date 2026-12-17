@@ -27,6 +27,10 @@ Service names require at least two topic tokens, such as `part/verb` or
   three retries after 1, 2 and 4 ms within the deadline, then `WouldBlock`.
   A timeout leaves the outcome unknown. Retry a write with the same nonempty
   id. The reply's `to` matches the request's source, boot and seq.
+- `call_while(call_id, &body, limit, keep)` gives a call up once `keep` is
+  false, read every 20 ms (`KEEP_EVERY`): `Interrupted`, and the client
+  free at once. The server is not told; the next call passes its late
+  answer over.
 - Each server retains the last 128 outcomes by unit, uid and call_id in
   memory. Eviction or restart ends replay protection. Persistent writes
   needing longer protection must store their ids. At most 64 calls may be

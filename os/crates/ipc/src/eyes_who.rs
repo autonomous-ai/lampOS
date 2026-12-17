@@ -153,7 +153,29 @@ fn call_id() -> String {
 /// the socket. Another thread's call out on the same client is waited for
 /// within `within` too (`TimedOut` past it).
 pub fn ask(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    ask_at(root, (WHO_SERVICE, WHO_TYPE), source, body, within)
+    ask_at(root, (WHO_SERVICE, WHO_TYPE), source, body, within, None)
+}
+
+/// [`ask`] given up as soon as `keep` is false (read every
+/// [`pai_bus::service::KEEP_EVERY`] while its answer is waited for):
+/// `Interrupted`, and this process's client free for its next ask at once,
+/// so a long ask let go never keeps a later one out. The eyes are not told;
+/// their late answer is passed over.
+pub fn ask_while(
+    root: &Path,
+    source: &str,
+    body: &Value,
+    within: Duration,
+    keep: &dyn Fn() -> bool,
+) -> io::Result<Value> {
+    ask_at(
+        root,
+        (WHO_SERVICE, WHO_TYPE),
+        source,
+        body,
+        within,
+        Some(keep),
+    )
 }
 
 /// One wait for who is known (`{"known_wait":REV}`, [`pai_msgs::known::known_wait`])
@@ -167,6 +189,7 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
         source,
         &pai_msgs::known::known_wait(rev),
         within,
+        None,
     )
 }
 
@@ -174,7 +197,14 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
 /// part of the app's photo, its remember or a cancel, pai-cloud's alone; on
 /// a client of its own, as [`ask`]'s.
 pub fn photo(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    ask_at(root, (PHOTO_SERVICE, PHOTO_TYPE), source, body, within)
+    ask_at(
+        root,
+        (PHOTO_SERVICE, PHOTO_TYPE),
+        source,
+        body,
+        within,
+        None,
+    )
 }
 
 /// [`ask`] of the eyes serving `service`: `eyes/who`, or a recording
@@ -187,7 +217,7 @@ pub fn ask_service(
     body: &Value,
     within: Duration,
 ) -> io::Result<Value> {
-    ask_at(root, (service, WHO_TYPE), source, body, within)
+    ask_at(root, (service, WHO_TYPE), source, body, within, None)
 }
 
 fn ask_at(
@@ -196,6 +226,7 @@ fn ask_at(
     source: &str,
     body: &Value,
     within: Duration,
+    keep: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Value> {
     let deadline = Instant::now()
         .checked_add(within)
@@ -214,16 +245,18 @@ fn ask_at(
         ));
     }
     let (_, client) = kept.as_mut().expect("made above");
-    let answer = client.call(
-        &call_id(),
-        body,
-        deadline.saturating_duration_since(Instant::now()),
-    );
+    let left = deadline.saturating_duration_since(Instant::now());
+    let answer = match keep {
+        Some(keep) => client.call_while(&call_id(), body, left, keep),
+        None => client.call(&call_id(), body, left),
+    };
     // A client whose reply socket may be gone is made again next time.
-    if answer
-        .as_ref()
-        .is_err_and(|error| error.kind() != io::ErrorKind::TimedOut)
-    {
+    if answer.as_ref().is_err_and(|error| {
+        !matches!(
+            error.kind(),
+            io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
+        )
+    }) {
         *kept = None;
     }
     answer

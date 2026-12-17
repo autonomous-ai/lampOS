@@ -143,6 +143,9 @@ impl Protocol {
     }
 }
 
+/// How often [`Client::call_while`] reads whether its call is still wanted.
+pub const KEEP_EVERY: Duration = Duration::from_millis(20);
+
 /// One synchronous caller. Each instance has its own publisher boot and reply socket.
 pub struct Client {
     bus: Bus,
@@ -236,7 +239,23 @@ impl Client {
 
     /// The deadline includes serialization, queue retries and unrelated replies.
     pub fn call(&mut self, call_id: &str, body: &Value, limit: Duration) -> io::Result<Value> {
-        self.exchange(call_id, body, None, None, limit)
+        self.exchange(call_id, body, None, None, limit, None)
+            .map(|(body, _)| body)
+    }
+
+    /// [`Self::call`], given up as soon as `keep` is false, read every
+    /// [`KEEP_EVERY`] while the answer is waited for: `Interrupted`, and the
+    /// client free for its next call at once. The server is not told (a
+    /// call has no connection to close); its late answer is passed over by
+    /// the next call, as any reply to another call is.
+    pub fn call_while(
+        &mut self,
+        call_id: &str,
+        body: &Value,
+        limit: Duration,
+        keep: &dyn Fn() -> bool,
+    ) -> io::Result<Value> {
+        self.exchange(call_id, body, None, None, limit, Some(keep))
             .map(|(body, _)| body)
     }
 
@@ -260,7 +279,7 @@ impl Client {
                 "an attachment goes only with a private call",
             ));
         }
-        self.exchange(call_id, body, attachment, Some(most), limit)
+        self.exchange(call_id, body, attachment, Some(most), limit, None)
     }
 
     fn exchange(
@@ -270,6 +289,7 @@ impl Client {
         attachment: Option<&[u8]>,
         most: Option<usize>,
         limit: Duration,
+        keep: Option<&dyn Fn() -> bool>,
     ) -> io::Result<Attached> {
         let deadline = Instant::now().checked_add(limit).ok_or(E::InvalidInput)?;
         if call_id.is_empty() {
@@ -334,7 +354,18 @@ impl Client {
         drop(attached);
         let address = Address::from(&header);
         while Instant::now() < deadline {
-            let Some((header, payload, _, file)) = self.replies.reply(deadline)? else {
+            let until = match keep {
+                Some(_) => deadline.min(Instant::now() + KEEP_EVERY),
+                None => deadline,
+            };
+            let got = self.replies.reply(until)?;
+            if keep.is_some_and(|keep| !keep()) {
+                return Err(E::Interrupted.into());
+            }
+            let Some((header, payload, _, file)) = got else {
+                if until < deadline {
+                    continue;
+                }
                 break;
             };
             if header.kind != Kind::Event

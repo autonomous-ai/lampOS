@@ -27,7 +27,9 @@ pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 /// asked on.
 pub const FLAG: &str = "--who-bus";
 /// The flag a worker of an older voice was given for the eyes' socket:
-/// taken once and ignored.
+/// taken once and ignored, with the eyes' flags that follow it (the names
+/// checked, the speaker's remembering, the photo's yes), so that worker
+/// starts without the eyes rather than being refused (`tools::take`).
 pub const OLD_FLAG: &str = "--who-socket";
 pub const REMEMBER: &str = "remember_my_face";
 pub const FORGET: &str = "forget_my_face";

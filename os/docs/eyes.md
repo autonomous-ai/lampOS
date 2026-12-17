@@ -1997,7 +1997,8 @@ this room" until someone asks to be recognised.
     older sender ([cloud.md](cloud.md)): a yes or no, never a name
     ([below](#who-is-known-asked-10152)). Guard mode names nobody now.
 - **The voice** (`crates/voice/src/known_faces.rs`, when
-  `PAI_EYES_WHO_SOCKET` names the socket):
+  `PAI_EYES_WHO_SOCKET` is set, its on-switch for the eyes: it asks them
+  on the bus, #10152):
   - The model has two functions, `remember_my_face` and `forget_my_face`,
     each with the name. They are called only when the person asks.
   - A forget that waits for set-aside files (#1586) is told as what it is,
@@ -2104,18 +2105,19 @@ no longer pass it.
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
-- **The voice** subscribes on one thread a process
-  (`crates/voice/src/eyes_known.rs`) and keeps the last answer. Every
-  reader reads that copy: none asks, waits or opens a file.
-  `coordinator::run_serve` subscribes at the service's start, and
-  `known_faces::known_of` keys the reads by the socket. The first
+- **The voice** keeps a wait on `eyes/known` on one thread a process
+  (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
+  Every reader reads that copy: none asks, waits or opens a file.
+  `coordinator::run_serve` starts it at the service's start, and
+  `known_faces::known_of` keys the reads by the bus root. The first
   subscription of a process waits up to 300 ms (`FIRST_WITHIN`) for its
   first answer. A change is heard at the turn of the eyes' loop that made
   it, as the file was written then, so the line's end wait adds nothing
-  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). Nothing
-  for 3 s (`SUBSCRIBE_SILENT`, three heartbeats), the connection closed,
-  eyes not reached, a refusal, or old eyes that answer `not_understood`
-  read as nobody at once, never a stale name, and the thread subscribes
+  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). A wait
+  unanswered for 3 s (`SUBSCRIBE_SILENT`, three heartbeats, as the socket
+  subscription's silence was, so a pass of the eyes' loop slowed by a
+  look is no gap), eyes not on the bus, a refusal, or old eyes that answer
+  `not_understood` read as nobody at once, never a stale name, and the thread subscribes
   again after 100 ms, doubling to at most 2 s (`RESUBSCRIBE_FIRST`,
   `RESUBSCRIBE_MOST`); an answer sets the wait back. The journal says each
   change of that, with no name, and once a minute, while any change was
@@ -2131,8 +2133,8 @@ no longer pass it.
   **pai-cloud** asks `tellable_check` on `eyes/who` in place of reading
   `tellable` beside `PAI_CLOUD_KNOWN_FILE`
   ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
-  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
-  keep `{"known_subscribe":true}` too
+  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` on
+  `eyes/who` and the waits on `eyes/known`, on the run's bus
   ([simulator-lamp.md](simulator-lamp.md)).
 - **One build apart**, see
   [updates.md](updates.md#what-parts-say-to-each-other-one-build-apart).
@@ -2198,8 +2200,10 @@ goes.
 - **One limit: a stop is heard at the wait's bound.** A socket
   subscription closed the moment the eyes stopped, and its reader read
   nobody at once. A wait has no connection to close: its reader learns the
-  eyes stopped when the wait is not answered within its bound, 1.5 s
-  (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat), and reads
+  eyes stopped when the wait is not answered within its bound, 1.5 s for
+  pai-skills (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat) and
+  3 s for the voice (`SUBSCRIBE_SILENT`, the socket subscription's
+  silence, so a loop pass slowed by a look reads no gap), and reads
   nobody then. While the eyes run, every change is heard at the turn of
   their loop that made it, as before.
 - **A recording session's eyes serve it apart.** With
@@ -2250,8 +2254,11 @@ goes.
     authority is checked before its call and after the eyes' answer, which
     is dropped if the authority fell meanwhile; the socket also checked
     between its connect and its write. A remembering on the speaker's own
-    evidence stops waiting the moment its lease or proof falls, but the
-    eyes are not told (a call has no connection to close). The socket's
+    evidence stops waiting within 20 ms of its lease or proof falling
+    (`pai_bus::service::Client::call_while`), and the process's one client
+    for `eyes/who` is free for its next ask at once, so a forget right after
+    is never kept out; but the eyes are not told (a call has no connection
+    to close), and their late answer is passed over. The socket's
     peer check before a required-face frame (`pai-eyes.service` as
     `pai`) is gone: the bus checks only that a private service is one
     uid's, so any program running as `pai` could serve `eyes/who` while

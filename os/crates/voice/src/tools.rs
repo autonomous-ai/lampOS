@@ -607,14 +607,16 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         settings.schedule_speak = true;
         flags = rest;
     }
-    // An older voice's worker flag for the eyes' socket: taken once and
-    // ignored (#10152).
+    // The eyes: `--who-bus ROOT`, or an older coordinator's `--who-socket
+    // PATH` (#10152), taken once and ignored with the flags that follow it,
+    // so its worker still starts, without the eyes: what needs them is off.
+    let mut eyes = false;
     if let [flag, _, rest @ ..] = flags
         && flag == crate::known_faces::OLD_FLAG
     {
         flags = rest;
-    }
-    if let [flag, rest @ ..] = flags
+        eyes = true;
+    } else if let [flag, rest @ ..] = flags
         && flag == crate::known_faces::FLAG
     {
         let [root, rest @ ..] = rest else {
@@ -625,22 +627,26 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         }
         settings.who = Some(PathBuf::from(root));
         flags = rest;
+        eyes = true;
+    }
+    if eyes {
+        let asked = settings.who.is_some();
         if let [flag, rest @ ..] = flags
             && flag == crate::known_faces::NAMES_FLAG
         {
-            settings.names_checked = true;
+            settings.names_checked = asked;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
             && flag == crate::remember_speaker::FLAG
         {
-            settings.remember_speaker = true;
+            settings.remember_speaker = asked;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
             && flag == crate::photo_faces::FLAG
         {
-            settings.photo_faces = true;
+            settings.photo_faces = asked;
             flags = rest;
         }
     }
@@ -6299,6 +6305,48 @@ mod tests {
         assert!(take(&[SKILLS_FLAG.to_owned(), "relative".to_owned()]).is_err());
         assert!(take(&[memory.to_owned()]).is_err());
         assert!(take(&[memory.to_owned(), "relative".to_owned()]).is_err());
+    }
+
+    /// An older coordinator's `--who-socket PATH` and the eyes' flags after
+    /// it are taken and ignored, so its worker starts with no eyes, never
+    /// refused for a flag left over (the Reviewer-lead's P2 on #11255).
+    #[test]
+    fn an_older_coordinators_who_socket_and_its_eyes_flags_are_taken_and_ignored() {
+        let old = [
+            crate::known_faces::OLD_FLAG,
+            "/x",
+            crate::known_faces::NAMES_FLAG,
+            crate::photo_faces::FLAG,
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&old).unwrap();
+        assert!(rest.is_empty(), "{rest:?}");
+        assert_eq!(settings.who, None);
+        assert!(!settings.names_checked && !settings.photo_faces);
+        let all = [
+            crate::known_faces::OLD_FLAG,
+            "/x",
+            crate::known_faces::NAMES_FLAG,
+            crate::remember_speaker::FLAG,
+            crate::photo_faces::FLAG,
+            "rest",
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&all).unwrap();
+        assert_eq!(rest, ["rest"]);
+        assert!(settings.who.is_none() && !settings.remember_speaker);
+        // The bus's own flag keeps them.
+        let bus = [
+            crate::known_faces::FLAG,
+            "/run/pai-bus",
+            crate::known_faces::NAMES_FLAG,
+            crate::photo_faces::FLAG,
+        ]
+        .map(str::to_owned);
+        let (settings, rest) = take(&bus).unwrap();
+        assert!(rest.is_empty());
+        assert_eq!(settings.who.as_deref(), Some(Path::new("/run/pai-bus")));
+        assert!(settings.names_checked && settings.photo_faces);
     }
 
     #[test]

@@ -4828,7 +4828,9 @@ night away).
 ### Each person's own (#764)
 
 When the voice has eyes that remember faces (`PAI_EYES_WHO_SOCKET` set,
-the worker's `--who-bus`), it reads who of those people is at the lamp from
+the worker's `--who-bus`; an older coordinator's `--who-socket PATH` and
+the eyes' flags after it are taken and ignored, so its worker starts
+without the eyes), it reads who of those people is at the lamp from
 the eyes' answers to its waits on the bus's `eyes/known` (#10152), counted only while the name is under
 4 s old ([eyes.md](eyes.md#who-is-known-asked-10152)). Both clients, legacy and Days,
 then use that person's scope:

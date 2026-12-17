@@ -15,12 +15,12 @@
 //! ([`pai_msgs::known::FRESH`] for the name, the 8 s of
 //! `known_faces::known_lately`). The eyes answer a wait at least every
 //! [`pai_msgs::known::SUBSCRIBE_HEARTBEAT`]; a wait unanswered within
-//! [`pai_msgs::known::WAIT_WITHIN`] (1.5 s), eyes not on the bus (stopped,
+//! [`WAIT`] (3 s), eyes not on the bus (stopped,
 //! crashed, restarting), a refusal, or eyes too old to know the wait are
 //! nobody known, never the last name heard, and the thread waits again,
 //! waiting longer each time up to [`RESUBSCRIBE_MOST`]. One limit: a
 //! subscription closed the moment the eyes stopped; a wait learns it only
-//! at its bound, so the last name is read for up to 1.5 s after the eyes
+//! at its bound, so the last name is read for up to 3 s after the eyes
 //! stop. The journal says each change of that, and once a minute how late
 //! the changes were heard, numbers only.
 //!
@@ -28,7 +28,7 @@
 //! ([`crate::known_faces::known_of`] starts this process's one thread for
 //! it). Tests put what the eyes would say under their own key ([`put`]) and
 //! start no thread.
-use pai_msgs::known::{FRESH, KnownAnswer, WAIT_WITHIN};
+use pai_msgs::known::{FRESH, KnownAnswer};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -239,7 +239,7 @@ pub fn watch(socket: &Path) {
     let first = Arc::clone(&slot);
     let started = std::thread::Builder::new()
         .name("pai-voice eyes known".to_owned())
-        .spawn(move || subscribe(&subscribing, &first, WAIT_WITHIN));
+        .spawn(move || subscribe(&subscribing, &first, WAIT));
     if let Err(error) = started {
         eprintln!(
             "pai-voice: the eyes' known person can't be subscribed to: {error}: nobody is known"
@@ -252,6 +252,14 @@ pub fn watch(socket: &Path) {
     }
 }
 
+/// How long the voice's wait for who is known waits for its answer before
+/// it takes the eyes for gone: three heartbeats
+/// ([`pai_msgs::known::SUBSCRIBE_SILENT`]), as the socket subscription did,
+/// so a pass of the eyes' loop slowed by a look is no gap (the Reviewer-lead's
+/// P2 on #11255). The eyes answer every second, so eyes that run never reach
+/// it. pai-skills waits [`pai_msgs::known::WAIT_WITHIN`].
+pub const WAIT: Duration = pai_msgs::known::SUBSCRIBE_SILENT;
+
 /// How a subscription went: an answer, or why none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asked {
@@ -259,7 +267,7 @@ enum Asked {
     /// No eyes serve `eyes/known` on the bus: they are stopped, crashed or
     /// restarting.
     Unreached,
-    /// A wait not answered within its bound ([`WAIT_WITHIN`]): the eyes
+    /// A wait not answered within its bound ([`WAIT`]): the eyes
     /// stopped, or are stuck.
     Silent,
     /// An error line (a refusal, busy, or eyes too old to know the
@@ -682,10 +690,7 @@ mod tests {
         eyes.push(&answer(Some("Generated Person"), 0));
         assert!(until(|| now(&socket).named.is_some(), ONE_PASS));
         eyes.close();
-        assert!(until(
-            || now(&socket).heard.is_none(),
-            WAIT_WITHIN + ONE_PASS
-        ));
+        assert!(until(|| now(&socket).heard.is_none(), WAIT + ONE_PASS));
         assert!(until(|| eyes.subscriptions() == 2, Duration::from_secs(3)));
         assert!(until(
             || now(&socket).named.is_some(),

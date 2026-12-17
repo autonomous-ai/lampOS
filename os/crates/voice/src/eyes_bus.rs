@@ -86,37 +86,23 @@ pub fn ask_fenced(
 }
 
 /// [`ask_fenced`] for an ask that may wait long on the eyes (a remembering
-/// on the speaker's own evidence): the call runs on a thread of its own and
-/// `current` is read every 20 ms while it is out, so a lease or proof that
-/// falls is answered none at once, as the socket's close was. The eyes are
-/// not told (a call has no connection to close): their answer, when it
-/// comes, is dropped, and this process's client for them stays busy until
-/// it does.
+/// on the speaker's own evidence): `current` is read every 20 ms while the
+/// call is out (`pai_ipc::eyes_who::ask_while`), so a lease or proof that
+/// falls is answered none at once, as the socket's close was, and this
+/// process's client for the eyes is free for its next ask at once (a forget
+/// right after is never kept out). The eyes are not told (a call has no
+/// connection to close): their answer, when it comes, is passed over.
 pub fn ask_guarded(
     root: &Path,
     line: &Value,
     within: Duration,
     current: &dyn Fn() -> bool,
 ) -> Option<Value> {
-    use std::sync::mpsc::RecvTimeoutError;
     if !current() {
         return None;
     }
-    let (told, answer) = std::sync::mpsc::channel();
-    let (root, line) = (root.to_path_buf(), line.clone());
-    std::thread::Builder::new()
-        .name("pai-voice eyes ask".to_owned())
-        .spawn(move || {
-            let _ = told.send(ask(&root, &line, within));
-        })
-        .ok()?;
-    loop {
-        match answer.recv_timeout(Duration::from_millis(20)) {
-            Ok(answer) => return current().then_some(answer).flatten(),
-            Err(RecvTimeoutError::Timeout) if current() => {}
-            Err(_) => return None,
-        }
-    }
+    let answer = pai_ipc::eyes_who::ask_while(root, SOURCE, line, within, current).ok();
+    current().then_some(answer).flatten()
 }
 
 /// For tests: the eyes on a bus of their own, each ask kept and answered
@@ -170,6 +156,66 @@ mod tests {
             ])),
             Some(PathBuf::from(pai_bus::DEFAULT_ROOT))
         );
+    }
+
+    /// A guarded ask the eyes hold (a remembering on the speaker's
+    /// evidence) is let go within its 20 ms read once its lease or proof
+    /// falls, and frees this process's client at once: a forget asked right
+    /// after is answered within 500 ms, never kept behind the given-up ask
+    /// (the Reviewer-lead's P2 on #11255).
+    #[test]
+    fn a_forget_right_after_a_guarded_ask_let_go_is_answered_at_once() {
+        use serde_json::json;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Instant;
+        let (root, asked) = test_eyes(|line| {
+            line.get("forget")
+                .map(|_| json!({"forgot": true, "name_id_free": true}))
+        });
+        let fell = std::sync::Arc::new(AtomicBool::new(false));
+        let guarded = {
+            let (root, fell) = (root.clone(), std::sync::Arc::clone(&fell));
+            std::thread::spawn(move || {
+                ask_guarded(
+                    &root,
+                    &json!({"remember_speaker": {"name": "Generated Person"}}),
+                    Duration::from_secs(6),
+                    &|| !fell.load(Ordering::SeqCst),
+                )
+            })
+        };
+        let held = Instant::now() + Duration::from_secs(2);
+        while asked.lock().unwrap().is_empty() && Instant::now() < held {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            asked.lock().unwrap().len(),
+            1,
+            "the eyes hold the remembering"
+        );
+        let let_go = Instant::now();
+        fell.store(true, Ordering::SeqCst);
+        assert_eq!(guarded.join().unwrap(), None);
+        assert!(
+            let_go.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            let_go.elapsed()
+        );
+        let start = Instant::now();
+        assert_eq!(
+            ask(
+                &root,
+                &json!({"forget": "Generated Person"}),
+                Duration::from_millis(500)
+            ),
+            Some(json!({"forgot": true, "name_id_free": true}))
+        );
+        assert!(
+            start.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            start.elapsed()
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// An ask is the line as a call; no eyes is none, and told apart from

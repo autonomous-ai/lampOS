@@ -30,6 +30,9 @@ Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` h
   đợi đầy, thử lại ba lần sau 1, 2 và 4 ms trong thời hạn rồi trả về
   `WouldBlock`. Hết thời hạn thì chưa biết kết quả. Khi thử ghi lại, dùng
   cùng mã khác rỗng. Trường `to` khớp source, boot và seq của yêu cầu.
+- `call_while(call_id, &body, limit, keep)` bỏ yêu cầu khi `keep` trả về
+  false, đọc mỗi 20 ms (`KEEP_EVERY`): trả về `Interrupted`, và máy khách
+  rảnh ngay. Máy chủ không được báo; lần gọi sau bỏ qua câu trả lời muộn.
 - Máy chủ giữ 128 kết quả gần nhất theo đơn vị, uid và call_id trong bộ
   nhớ. Khởi động lại hoặc loại kết quả cũ sẽ mất bảo vệ chống ghi lặp.
   Nếu cần bảo vệ lâu hơn, lưu mã cùng dữ liệu. Tối đa 64 yêu cầu đang xử lý.
