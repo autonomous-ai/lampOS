@@ -53,11 +53,11 @@ pub(in crate::migration) fn held_graph(root: &Path, sequence: u64) -> Result<Str
     pinned(root, sequence)?.graph.ok_or_else(|| BAD.into())
 }
 
-// A v2 return with a saved live inventory can replay under the fence.
-// It must prove the same seals again and cannot capture a new inventory.
+// A v1 copy can have two populated sides. A v2 move has one authoritative
+// side. After reclaiming space it can attempt normal fenced reversal once,
+// including when the first settings write failed before the return plan.
 pub(in crate::migration) fn isolation_required(root: &Path, sequence: u64) -> bool {
-    pinned(root, sequence)
-        .is_ok_and(|j| j.version != 2 || !matches!(j.phase, Phase::Restoring | Phase::Withdrawing))
+    pinned(root, sequence).is_ok_and(|j| j.version == 1)
 }
 
 // The guarded held-job path can resume after a cut between account files.
@@ -251,6 +251,15 @@ mod tests {
 
     #[test]
     fn held_retries_settings_after_unavailable_scratch_before_first_rename() {
+        blocked_settings(false);
+    }
+
+    #[test]
+    fn committed_move_retries_settings_without_reviving_forgotten_data() {
+        blocked_settings(true);
+    }
+
+    fn blocked_settings(retry: bool) {
         use crate::migration::setting_paths;
         use std::os::unix::fs::PermissionsExt;
         let (_dir, root) = super::super::tests::image();
@@ -285,6 +294,22 @@ mod tests {
             fs::read_to_string(new.join("voice/provider.json")).unwrap(),
             config
         );
+        if retry {
+            assert!(held_graph(&root, 17).is_ok());
+            assert!(!isolation_required(&root, 17));
+            let forgotten = "everyone/kept.jsonl";
+            fs::remove_file(root.join("var/lib/pai-memory").join(forgotten)).unwrap();
+            setting_paths::apply(&root, &records, false).unwrap();
+            reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+            authorize_restore(&root, 17, false).unwrap();
+            withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+            assert!(!root.join("var/lib/lampos-memory").join(forgotten).exists());
+            assert!(!root.join("var/lib/pai-memory").exists());
+            assert_eq!(fs::read_to_string(old.join("robot.toml")).unwrap(), profile);
+            assert_eq!(fs::read_to_string(&provider).unwrap(), config);
+            assert!(held_graph(&root, 17).is_err());
+            return;
+        }
         for _ in 0..2 {
             assert!(held_stores(&root, 17).unwrap().is_empty());
             assert_eq!(fs::read_to_string(old.join("robot.toml")).unwrap(), profile);
@@ -303,6 +328,7 @@ mod tests {
     #[test]
     fn a_forget_or_unreadable_store_never_reopens_the_prior_copy() {
         let (_dir, root) = committed();
+        assert!(isolation_required(&root, 17));
         assert!(held_stores(&root, 17).unwrap().is_empty());
         let kept = root.join("var/lib/lampos-memory/everyone/kept.jsonl");
         let original = fs::read(&kept).unwrap();

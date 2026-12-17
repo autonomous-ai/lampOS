@@ -678,7 +678,7 @@ mod tests {
         prepare(&root, 17, 0).unwrap();
         pin_graph(&root, 17, "graph".into()).unwrap();
         commit(&root, 17).unwrap();
-        assert!(isolation_required(&root, 17));
+        assert!(!isolation_required(&root, 17));
         assert_eq!(id(&kept).unwrap(), original);
         assert!(!root.join("var/lib/pai-journal").exists());
         fs::remove_file(&log).unwrap();
