@@ -124,6 +124,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     const matched = colour ? [colour.hex] : skin?.colors.slice(1);
     const matchButton = pressed.get('ring:match')!;
     matchButton.disabled = !matched;
+    matchButton.title = matched ? 'Match: the ring follows the robot\'s colours' : 'Match: pick a colour or a pattern first';
     if (String(matched) !== matchFor) {
       matchFor = String(matched);
       matchButton.querySelector('canvas')!.replaceWith(Object.assign(drawRing(matched, 64), { className: 'paint-chip' }));

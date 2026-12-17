@@ -50,7 +50,8 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await expect(page.locator('#messages #fold-customize:not([open])')).toBeVisible();
   await page.evaluate(() => window.mirror!.ready);
   // (The pane is folded, so find the button by its title, not its role.)
-  await expect(page.locator('#customize-body .rings button[title="Match"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#customize-body .rings button[aria-label="Match"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#customize-body .rings button[aria-label="Match"]')).toHaveAttribute('title', /follows the robot/);
   const [r,g,b] = await page.evaluate(() => window.mirror!.ring());
   expect(g/r).toBeCloseTo(0x66/0xe4);
   expect(b/r).toBeCloseTo(0x4f/0xe4);
