@@ -265,7 +265,7 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
   await page.click('#fold-topics summary');
   await expect(page.locator('#panels .dismiss')).toHaveCount(0);
   await page.click('#menu');
-  await expect(page.locator('#panel-menu .pane-switch')).toHaveCount(7);
+  await expect(page.locator('#panel-menu .pane-switch')).toHaveCount(10);
   await page.getByRole('checkbox',{name:'See',exact:true}).uncheck();
   await page.reload();
   await expect(page.locator('#side #fold-camera + #fold-learn')).toHaveCount(1);
@@ -362,7 +362,7 @@ test('the previous default layout migrates once and later choices stick', async 
   });
   await page.goto('/');
   await expect(page.locator('#side > details')).toHaveCount(2);
-  await expect(page.locator('#messages > details')).toHaveCount(5);
+  await expect(page.locator('#messages > details')).toHaveCount(8);
   await expect(page.locator('#side > #fold-learn[open] + #fold-customize:not([open])')).toBeVisible();
   await expect(page.locator('#messages > #fold-camera[open] + #fold-sound[open] + #fold-say[open] + #fold-lamp:not([open])')).toBeVisible();
   await page.click('#fold-customize summary');
