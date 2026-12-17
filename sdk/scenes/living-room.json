@@ -1,0 +1,126 @@
+{
+  "scene": 1,
+  "name": "living-room",
+  "title": "Living room",
+  "place": {
+    "desk": "side-table",
+    "floor": -0.55,
+    "room": {"size": [6, 2.7, 5], "wall": "#d9cbb8", "floor": "#8a6a4f", "accent": "#46604f"},
+    "light": {
+      "exposure": 1,
+      "luma": 60,
+      "key": {"kind": "window", "colour": "#ffb88a", "strength": 1.2, "from": [-1.6, 1.4, 0.4], "to": [0, 0, 0], "panes": [2, 2]},
+      "box": {
+        "walls": [0.3, 0.26, 0.22],
+        "ceiling": [0.28, 0.26, 0.24],
+        "floor": [0.14, 0.11, 0.09],
+        "panels": [{"at": [0.9, 0.3, 3.0], "size": [1.4, 0.8, 0.1], "light": [2, 2.4, 3]}]
+      }
+    },
+    "props": [
+      {"kind": "side-table", "at": [-0.4, -0.55, -0.08]},
+      {"kind": "sofa", "at": [1.3, -0.55, -0.2]},
+      {"kind": "coffee-table", "at": [1.2, -0.55, 1.1]},
+      {"kind": "tv", "at": [1.0, 0.3, 3.0]},
+      {"kind": "window", "at": [-1.6, 0.6, 0.6]}
+    ],
+    "spots": {
+      "sofa": [0.55, -0.05, 0],
+      "door": [3.0, 2.2, 90],
+      "away": [4.2, 2.6, 90]
+    },
+    "people": [
+      {"id": "you", "name": "You", "role": "owner", "known": "close", "colour": "#a8574b", "at": "sofa", "pose": "sit"}
+    ],
+    "extras": [],
+    "sound": {"floor_db": -58, "bed": ["room-tone", "tv-murmur"]},
+    "air": {"co2_ppm": 680, "temperature": 22, "humidity": 45, "room_m3": 55},
+    "rest": [
+      {"at": 20, "do": "look", "who": "you", "to": "lamp"}
+    ]
+  },
+  "moments": [
+    {
+      "name": "movie-night",
+      "title": "Movie night",
+      "lasts": 34,
+      "promise": "Dims the room for a film, stays quiet while it plays and brings the lights back for the credits.",
+      "story": "Friday evening, popcorn on the table. You ask your robot to set up movie night.",
+      "example": "movie-night",
+      "start": {
+        "you": {"at": "sofa", "pose": "sit"},
+        "media/tv": {"state": "menu", "title": "The Long Night"}
+      },
+      "steps": [
+        {"at": 0, "do": "look", "who": "you", "to": "lamp", "caption": "Friday evening. The popcorn is ready."},
+        {"at": 2, "do": "say", "who": "you", "text": "Hey Lamp, movie night!", "takes": 1.6, "to": "lamp"},
+        {"at": 8, "do": "event", "topic": "media/tv", "caption": "The film starts.", "message": {"state": "playing", "title": "The Long Night"}},
+        {"at": 8, "do": "sound", "kind": "music", "db": -36, "takes": 16},
+        {"at": 10, "do": "clock", "rate": 120, "caption": "The film plays."},
+        {"at": 14, "do": "laugh", "who": "you"},
+        {"at": 22, "do": "clock", "rate": 1},
+        {"at": 24, "do": "event", "topic": "media/tv", "caption": "The credits roll.", "message": {"state": "ended", "title": "The Long Night"}},
+        {"at": 29, "do": "stretch", "who": "you"}
+      ],
+      "goals": [
+        {"say": "Dim the room for the film", "from": 3.6, "to": 10, "topic": "home/scene", "is": {"scene": "movie"}, "hint": "Publish home/scene with {\"scene\": \"movie\"} when voice/heard says movie night."},
+        {"say": "Stay quiet while it plays", "from": 9, "to": 24, "topic": "voice/said", "never": ["voice/said"], "hint": "Say nothing while media/tv says \"playing\", even when someone laughs."},
+        {"say": "Bring the lights back", "from": 24.2, "to": 32, "topic": "home/scene", "is": {"scene": "normal"}, "hint": "When media/tv says \"ended\", publish home/scene with {\"scene\": \"normal\"}."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        text = heard[\"text\"].lower()",
+        "        if heard.get(\"finished\") and \"movie\" in text:",
+        "            pai.publish(\"home/scene\", {\"scene\": \"movie\"})",
+        "            pai.light(\"warm\", 1, seconds=20, wait=False)",
+        "            break",
+        "    # TODO: listen to media/tv. When its state is \"ended\",",
+        "    # publish home/scene {\"scene\": \"normal\"}."
+      ]
+    },
+    {
+      "name": "doorbell",
+      "title": "Who's at the door?",
+      "lasts": 30,
+      "promise": "When the doorbell rings during a film, it looks at the doorbell camera and says who it is.",
+      "story": "You're deep in a film when the doorbell rings. You don't want to get up just to see who it is.",
+      "example": "doorbell",
+      "start": {
+        "you": {"at": "sofa", "pose": "sit"},
+        "media/tv": {"state": "playing", "title": "The Long Night"}
+      },
+      "steps": [
+        {"at": 0, "do": "look", "who": "you", "to": "screen", "caption": "You're watching a film."},
+        {"at": 2, "do": "sound", "kind": "doorbell", "db": -24, "caption": "Ding-dong. The doorbell rings."},
+        {"at": 2, "do": "event", "topic": "home/doorbell", "message": {"state": "ringing", "seen": "A courier in a blue jacket, holding a parcel."}},
+        {"at": 8, "do": "say", "who": "you", "text": "Ask them to leave it at the door, please.", "takes": 2.2, "to": "lamp"},
+        {"at": 13, "do": "clock", "rate": 60, "caption": "Half an hour later."},
+        {"at": 16, "do": "clock", "rate": 1},
+        {"at": 17, "do": "sound", "kind": "doorbell", "db": -24, "caption": "Ding-dong. Someone else."},
+        {"at": 17, "do": "event", "topic": "home/doorbell", "message": {"state": "ringing", "seen": "Your neighbour Sam, holding a cake.", "known": "Sam"}},
+        {"at": 24, "do": "stand", "who": "you", "caption": "You get up to let Sam in."}
+      ],
+      "goals": [
+        {"say": "Say who's at the door", "from": 2.2, "to": 8, "topic": "voice/said", "mentions": ["courier", "parcel", "delivery", "package"], "hint": "When home/doorbell rings, say who you see: its \"seen\" field says what the doorbell camera shows."},
+        {"say": "Stay quiet between rings", "from": 12, "to": 17, "topic": "voice/said", "never": ["voice/said"], "hint": "Let the film play: speak only when the doorbell rings or you're asked."},
+        {"say": "Name a friend", "from": 17.2, "to": 24, "topic": "voice/said", "mentions": ["sam"], "hint": "When the doorbell event has \"known\", say the person's name."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "# On a robot, send the doorbell camera's picture to a vision",
+        "# model. The simulator says what it shows in \"seen\".",
+        "with pai.connect():",
+        "    for ring in pai.listen(\"home/doorbell\"):",
+        "        if ring.get(\"state\") == \"ringing\":",
+        "            print(\"At the door:\", ring[\"seen\"])",
+        "            pai.say(\"TODO: say who it is, by name if known\")"
+      ]
+    }
+  ]
+}

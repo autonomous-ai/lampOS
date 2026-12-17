@@ -57,6 +57,8 @@ def test_every_moment_checks_actual_responses(room):
         "calorie-coach",
         "candle-story",
         "sunrise-wake",
+        "movie-night",
+        "doorbell",
     }
 
 
@@ -364,6 +366,7 @@ ROOMS_A = {
     "meeting-room": ("fresh-air-break", "pitch-practice"),
     "kitchen-counter": ("recipe-steps", "onion-check", "calorie-coach"),
     "bedside-table": ("candle-story", "sunrise-wake"),
+    "living-room": ("movie-night", "doorbell"),
 }
 
 

@@ -15,7 +15,7 @@ from .testing import FakeBridge, _think_fast
 WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent", "work/docs")
 # Sample world state that moments set and change: kept for late listeners, cleared on every reset.
 # camera/caption says in words what the simulated camera shows, standing in for a vision model.
-WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption", "home/alarm")
+WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption", "home/alarm", "media/tv", "home/doorbell")
 
 
 class Player:

@@ -1,4 +1,4 @@
-// Prepare the open office (team desk), meeting room, kitchen counter and bedside table packs from Poly Haven's CC0 1K originals.
+// Prepare the open office (team desk), meeting room, kitchen counter, bedside table and living room packs from Poly Haven's CC0 1K originals.
 // Usage: node scripts/rooms-office.mjs <source directory>
 // The source directory holds one folder per model (<id>/<id>.gltf with its buffer and
 // textures), one folder per texture (<id>/Diffuse.jpg, nor_gl.jpg, Rough.jpg) and the
@@ -47,6 +47,12 @@ const PROPS = {
   alarm_clock_01: { size: 192, ratio: 0.4, drop: /_Glass$/ },
   throw_pillows_01: { size: 256, ratio: 0.6 },
   standing_picture_frame_01: { size: 256, ratio: 1, drop: /_glass$/ },
+  side_table_01: { size: 512, ratio: 1 },
+  sofa_03: { size: 512, ratio: 0.8 },
+  modern_coffee_table_02: { size: 384, ratio: 0.5 },
+  standing_picture_frame_02: { size: 192, ratio: 1, drop: /_glass$/ },
+  wooden_bowl_02: { size: 128, ratio: 0.6 },
+  mid_century_lounge_chair: { size: 384, ratio: 1 },
 };
 const ROOMS = {
   'open-office': ['modern_arm_chair_01', 'potted_plant_02', 'potted_plant_04', 'pachira_aquatica_01', 'office_notepads',
@@ -57,6 +63,8 @@ const ROOMS = {
     'strawberry_chocolate_cake', 'wine_bottles_01', 'wicker_basket_02', 'bar_chair_round_01', 'planter_pot_clay', 'potted_plant_04'],
   'bedside-table': ['ClassicNightstand_01', 'alarm_clock_01', 'throw_pillows_01', 'standing_picture_frame_01',
     'potted_plant_04'],
+  'living-room': ['side_table_01', 'sofa_03', 'modern_coffee_table_02', 'standing_picture_frame_02', 'wooden_bowl_02',
+    'mid_century_lounge_chair', 'potted_plant_02', 'throw_pillows_01'],
 };
 
 for (const [room, names] of Object.entries(ROOMS)) {
@@ -109,7 +117,7 @@ for (const [name, file] of SURFACES) {
 }
 
 // Small RGBE panoramas for reflections and soft ambient light, downsampled in linear light.
-for (const [name, file] of [['open-office', 'unfinished_office'], ['meeting-room', 'small_empty_room_3'], ['kitchen-counter', 'lythwood_room'], ['bedside-table', 'hotel_room']]) {
+for (const [name, file] of [['open-office', 'unfinished_office'], ['meeting-room', 'small_empty_room_3'], ['kitchen-counter', 'lythwood_room'], ['bedside-table', 'hotel_room'], ['living-room', 'lythwood_lounge']]) {
   const { width, height, data } = new HDRLoader().setDataType(FloatType)
     .parse(Uint8Array.from(readFileSync(join(source, file + '_1k.hdr'))).buffer);
   if (width !== 1024 || height !== 512) throw Error('Expected a 1K equirectangular panorama');

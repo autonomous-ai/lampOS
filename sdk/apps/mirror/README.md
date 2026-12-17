@@ -124,9 +124,9 @@ npm test
 npm run build
 ```
 
-## The team desk, meeting room, kitchen and bedside table
+## The team desk, meeting room, kitchen, bedside table and living room
 
-**Change room** offers four more places, each a lazy pack that loads only when chosen:
+**Change room** offers five more places, each a lazy pack that loads only when chosen:
 
 - **Office · Team desk** (`open-office`): a bench desk with a coding agent on the monitor,
   the team's desks beyond, and daylight from a wall of windows.
@@ -136,10 +136,12 @@ npm run build
   sage cabinets, white tiles and morning sun through a garden window.
 - **Bedside table · Night** (`bedside-table`): a nightstand beside an upholstered bed, moonlight through
   a curtained window, and the robot's ring as the warmest light in the room.
+- **Living room · Evening** (`living-room`): a side table at the end of a leather sofa, popcorn on the
+  coffee table, dusk through the window and the TV's flickering glow.
 
-Open one directly with `?room=open-office`, `?room=meeting-room`, `?room=kitchen-counter` or `?room=bedside-table`.
-Their moments are in `sdk/scenes/team-desk.json`, `meeting-work.json`, `kitchen-counter.json` and `bedside-table.json`.
-[Rooms at work, in the kitchen and by the bed](../../guide/tutorials/work-and-kitchen-rooms.md) walks a first-timer through them.
+Open one directly with `?room=open-office`, `?room=meeting-room`, `?room=kitchen-counter`, `?room=bedside-table` or `?room=living-room`.
+Their moments are in `sdk/scenes/team-desk.json`, `meeting-work.json`, `kitchen-counter.json`, `bedside-table.json` and `living-room.json`.
+[Rooms at work and at home](../../guide/tutorials/work-and-kitchen-rooms.md) walks a first-timer through them.
 
 Each pack holds Poly Haven CC0 models: [arm chair](https://polyhaven.com/a/modern_arm_chair_01),
 plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.com/a/potted_plant_04),
@@ -153,13 +155,15 @@ plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.co
 [bottles](https://polyhaven.com/a/wine_bottles_01), [basket](https://polyhaven.com/a/wicker_basket_02),
 [stool](https://polyhaven.com/a/bar_chair_round_01), [clay pot](https://polyhaven.com/a/planter_pot_clay),
 [nightstand](https://polyhaven.com/a/ClassicNightstand_01), [alarm clock](https://polyhaven.com/a/alarm_clock_01),
-[throw pillows](https://polyhaven.com/a/throw_pillows_01) and [photo frame](https://polyhaven.com/a/standing_picture_frame_01).
-The desks, monitors, keyboards, mugs, table, island, hob, pan, fridge, bed, curtains, windows and lights are built in code.
+[throw pillows](https://polyhaven.com/a/throw_pillows_01), photo frames ([01](https://polyhaven.com/a/standing_picture_frame_01), [02](https://polyhaven.com/a/standing_picture_frame_02)),
+[side table](https://polyhaven.com/a/side_table_01), [sofa](https://polyhaven.com/a/sofa_03), [coffee table](https://polyhaven.com/a/modern_coffee_table_02),
+[bowl](https://polyhaven.com/a/wooden_bowl_02) and [lounge chair](https://polyhaven.com/a/mid_century_lounge_chair).
+The desks, monitors, keyboards, mugs, table, island, hob, pan, fridge, bed, curtains, TV, floor lamp, windows and lights are built in code.
 Surfaces use the CC0 [white oak](https://polyhaven.com/a/white_oak_veneer), [wool carpet](https://polyhaven.com/a/poly_wool_herringbone),
 [plaster](https://polyhaven.com/a/white_plaster_02), [tiles](https://polyhaven.com/a/long_white_tiles) and
 [oak planks](https://polyhaven.com/a/oak_wood_planks) and [fabric](https://polyhaven.com/a/fabric_pattern_07) textures. Reflections come from the CC0
 [unfinished office](https://polyhaven.com/a/unfinished_office), [small empty room 3](https://polyhaven.com/a/small_empty_room_3)
-[Lythwood room](https://polyhaven.com/a/lythwood_room) and [hotel room](https://polyhaven.com/a/hotel_room) panoramas, downsampled to 128 × 64.
+[Lythwood room](https://polyhaven.com/a/lythwood_room) [hotel room](https://polyhaven.com/a/hotel_room) and [Lythwood lounge](https://polyhaven.com/a/lythwood_lounge) panoramas, downsampled to 128 × 64.
 
 To rebuild them, download each model's 1K glTF into `<source>/<id>/<id>.gltf`, each texture's 1K maps as
 `<source>/<id>/Diffuse.jpg` (for fabric, its `col_1` map) and `nor_gl.jpg`, and each panorama as `<source>/<id>_1k.hdr`. Then run

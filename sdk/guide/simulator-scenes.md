@@ -36,8 +36,10 @@ simulators open, add `--port` with the port from `pai sim status`.
 | `kitchen-counter` | `calorie-coach` | Sit down with dinner, then dessert, and hear what's left of today's goal. |
 | `bedside-table` | `candle-story` | Ask for a bedtime story by candle light, then say goodnight. |
 | `bedside-table` | `sunrise-wake` | A slow sunrise before a seven o'clock alarm, then good morning. |
+| `living-room` | `movie-night` | Dim the room for a film, stay quiet, bring the lights back at the credits. |
+| `living-room` | `doorbell` | The doorbell rings twice during a film: a courier, then Sam. |
 
-[Rooms at work, in the kitchen and by the bed](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
+[Rooms at work and at home](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
 
 ## Try one input
 
@@ -116,7 +118,7 @@ See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
 The simulator keeps the latest calendar, build, review, agent and handbook
 (`work/docs`) updates, the recipe (`kitchen/recipe`), the day's food goal
-(`health/today`), the alarm (`home/alarm`) and `camera/caption`, which says in words what the simulated
+(`health/today`), the alarm (`home/alarm`), the TV (`media/tv`), the doorbell (`home/doorbell`) and `camera/caption`, which says in words what the simulated
 camera shows in place of a vision model. Each `work/mail` message is a one-time event.
 
 A goal with `"mentions": ["break", "fresh air"]` passes only when the robot's

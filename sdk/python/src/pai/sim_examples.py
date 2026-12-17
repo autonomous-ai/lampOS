@@ -23,6 +23,8 @@ BUNDLED = {
     "calorie-coach",
     "candle-story",
     "sunrise-wake",
+    "movie-night",
+    "doorbell",
 }
 
 STORY = (
@@ -177,6 +179,18 @@ class Example:
             if "morning" in words.lower():
                 self.once("hello", 0.8, "greeting", None, 0, "Good morning! It's seven, and the sun is up.")
                 self.once("release", 6, None, "release")
+        elif moment == "movie-night":
+            if "movie" in words.lower():
+                self.once("dim", 0.6, "nod", "warm", 1, "Enjoy the film.", None, ("home/scene", {"scene": "movie"}))
+            if topic == "media/tv" and data.get("state") == "ended":
+                self.once("lights", 1, None, "release", 0, None, None, ("home/scene", {"scene": "normal"}))
+        elif moment == "doorbell" and topic == "home/doorbell" and data.get("state") == "ringing":
+            seen = data.get("seen", "")
+            who = data.get("known")
+            line = f"It's {who} at the door." if who else "It's a courier with a parcel at the door."
+            if who and "cake" in seen.lower():
+                line = f"It's {who} from next door, with a cake!"
+            self.once(seen, 0.8, None, None, 0, line)
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
@@ -191,7 +205,7 @@ class Example:
                 self.once("laugh", 1.2, "laugh")
 
 
-def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None):
+def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None):
     if mood and getattr(bridge, "body", None):
         bridge.body._mood({"mood": mood, "level": 180})
         if mood == "listening":
@@ -210,5 +224,8 @@ def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None):
         }
         for listener in bridge.on_publish:
             listener("light/request", request)
+    if publish:
+        # As a program's pai.publish would: on the bus, kept, and seen by the moment's goals.
+        bridge.emit(*publish, keep=True)
     if text:
         testing._say(bridge, {"text": text}, wait=False)

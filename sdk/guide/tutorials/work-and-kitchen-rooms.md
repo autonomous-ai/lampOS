@@ -1,8 +1,8 @@
-# Rooms at work, in the kitchen and by the bed
+# Rooms at work and at home
 
 Your robot can do real jobs beside you: check on the team's coding agent, notice stale air in a
-long meeting, read a recipe aloud, look at the onion in the pan, tell a bedtime story. This page
-shows you four rooms in Mirror, each with moments you can play, and how to make your own program pass them.
+long meeting, read a recipe aloud, look at the onion in the pan, tell a bedtime story, say who's at the
+door. This page shows you five rooms in Mirror, each with moments you can play, and how to make your own program pass them.
 
 You need the kit installed and `pai sim` running, as in [Your first moment](your-first-moment.md).
 
@@ -26,6 +26,8 @@ In Mirror, click the room name at the top, then pick a room:
 | | Calorie coach | Estimates a plate's calories and says what's left of today's goal. |
 | **Bedside table · Night** | Candle-light story | Glows like a candle, tells a short story and says goodnight. |
 | | Sunrise wake-up | Brightens like a sunrise before the alarm and says good morning. |
+| **Living room · Evening** | Movie night | Dims the room for a film, stays quiet, brings the lights back. |
+| | Who's at the door? | Says who rang the doorbell, by name when it knows them. |
 
 From a terminal, `pai sim scene meeting-room` does the same.
 
@@ -51,6 +53,11 @@ These moments use sample world data that the simulator keeps up to date, so `pai
 | `camera/caption` | Onion, calorie coach | What the simulated camera shows, in words. |
 | `health/today` | Calorie coach | `goal_kcal`, `eaten_kcal`, `weight_kg` and `target_kg`. |
 | `home/alarm` | Sunrise wake-up | The alarm's `state` (`set`, `soon`, `due`), `time` and `in_s`. |
+| `media/tv` | Movie night | The TV's `state` (`menu`, `playing`, `ended`) and `title`. |
+| `home/doorbell` | Who's at the door? | `state`, what the doorbell camera shows in `seen`, and `known` for a friend. |
+
+Movie night is also judged on what your program publishes: `home/scene` with `{"scene": "movie"}`
+dims the room, and `{"scene": "normal"}` brings the lights back.
 
 `camera/caption` exists only in the simulator. It stands in for a vision model: on a real robot,
 send `pai.latest("camera/jpeg")` to the model you use and ask it the same question.
@@ -76,7 +83,7 @@ pai sim play recipe-steps --check
 ## 5. Make it yours
 
 Every moment is a small JSON file in [the scene folder](../../scenes/): `team-desk.json`,
-`meeting-work.json`, `kitchen-counter.json` and `bedside-table.json`. Copy one, change the lines people say or the
+`meeting-work.json`, `kitchen-counter.json`, `bedside-table.json` and `living-room.json`. Copy one, change the lines people say or the
 recipe, and load it with `pai sim scene ./my-file.json`.
 [Play a moment on your virtual lamp](../simulator-scenes.md) explains the file.
 
