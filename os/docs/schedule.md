@@ -1603,6 +1603,10 @@ is asked to say them all together, once, in one short line ("While you were
 away: …", `reminder_policy::JOINED`), and the one completion proof
 completes each, each acknowledged on its own. A retirement retries each; an
 abandon offers each once more, and a second abandon of one holds it (below).
+A late timer is never joined to a reminder's line, on every route (#10683):
+the consumer keeps that rule itself, so on the Live and agent routes too a
+late timer and a late reminder come as two lines, the timer's next. A
+line a late timer leads still joins the late reminders after it.
 One the ledger already holds, or that can't be read or
 prepared, is said on its own, as before. A late line also waits for a pause
 in the talk (`TalkPause`): nobody's line heard for `TALK_PAUSE_US` (20 s),
@@ -1829,7 +1833,11 @@ consumer never counts it toward a hold and passes that one item over
 so a later due item is still offered meanwhile. The voice tells it to offer
 the item again (`ToWorker::QuietOver`) once something the model chose on
 has changed (`reminders::ChosenQuiet`, `coordinator::offer_quiet_one_again`),
-by events already kept, never a timer of its own:
+by events already kept, never a timer of its own. The choice is kept as the
+quiet `Abandon` goes out, so one settled while the privacy wait polls, before
+the voice loop looks, is still offered again (test
+`a_reminder_left_quiet_and_settled_in_the_privacy_wait_is_offered_again`).
+What changes it:
 
 - the talk's pause: no line for `TALK_PAUSE_US` (20 s) after the last one,
   when that pause ends after the choice (so also when the talk had already
@@ -1852,7 +1860,9 @@ and, when it is offered again,
 `pai-voice: the reminder the model stayed quiet on is offered to it again: the talk paused`
 (or `someone came to the lamp`, `the person at the lamp left`,
 `its last chance before Schedule drops it`). The agent route and the Live
-route say reminders as before.
+route ask the model no moment and say a reminder as before; only the rule
+above that a late timer never joins a reminder's line is the consumer's on
+every route.
 
 **Due while the microphones are off (#1545).** A muted lamp opens no
 session (`service_waiting_for_privacy`), so a reminder that comes due while

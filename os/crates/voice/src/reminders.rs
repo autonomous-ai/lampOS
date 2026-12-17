@@ -1047,6 +1047,11 @@ pub(crate) struct Reminders {
     /// The quiet attempt still being settled when it was owed: it waits for
     /// that attempt's own `Abandon`, and for no other attempt's.
     quiet_over_after: Option<PreparedToken>,
+    /// The model's `stay_quiet` on a reminder whose quiet `Abandon` went
+    /// out before the voice loop took it ([`Self::left_for_later`]): when it
+    /// was due. Kept here, so a `Settled` read meanwhile (the privacy wait
+    /// polls too) does not lose the choice with the attempt.
+    quiet_left: Option<Option<u64>>,
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
@@ -1076,6 +1081,7 @@ impl Reminders {
             link_back_owed: false,
             quiet_over_owed: false,
             quiet_over_after: None,
+            quiet_left: None,
         }))
     }
 
@@ -1217,11 +1223,13 @@ impl Reminders {
         if !self.sent
             && let Some(active) = &self.active
         {
-            let state = active.borrow();
+            let mut state = active.borrow_mut();
             if !state.live
                 && let Some(settlement) = &state.settlement
             {
                 self.sent = self.transport.send(settlement)?;
+                let quiet =
+                    self.sent && matches!(settlement, ToWorker::Abandon { quiet: true, .. });
                 if self.sent && matches!(settlement, ToWorker::RungOffline { .. }) {
                     self.link_waits = true;
                 }
@@ -1232,6 +1240,11 @@ impl Reminders {
                     && let Some(token) = cut_by_a_line(settlement)
                 {
                     self.cut_last = Some((token.clone(), now_us, state.cut_by));
+                }
+                // The quiet choice is taken with its `Abandon`, before its
+                // `Settled` can end the attempt (#10683).
+                if quiet && !std::mem::replace(&mut state.quiet_taken, true) {
+                    self.quiet_left = Some(state.due_at_us);
                 }
             }
         }
@@ -1297,9 +1310,13 @@ impl Reminders {
         }
     }
     /// The reminder being said now, if the model just stayed quiet on it with
-    /// none of it played ([`Receipt::stayed_quiet`], #10683): when it was
-    /// due (`None` inside when not known). Once for each turn.
+    /// none of it played ([`Receipt::stayed_quiet`], #10683), or the one
+    /// whose quiet `Abandon` went out since, settled or not: when it was due
+    /// (`None` inside when not known). Once for each turn.
     pub fn left_for_later(&mut self) -> Option<Option<u64>> {
+        if let Some(due_at_us) = self.quiet_left.take() {
+            return Some(due_at_us);
+        }
         let mut state = self.active.as_ref()?.borrow_mut();
         if !state.quiet || state.had_audio || state.quiet_taken {
             return None;
