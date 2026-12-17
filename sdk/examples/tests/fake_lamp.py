@@ -62,7 +62,8 @@ class FakeLamp(FakeBridge):
         self.music_scores: list[float] = []  # music's ears/classes scores in turn (a laptop's speaker), else about 0.9
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
-        self.tenths: deque[tuple[float, bool]] = deque()  # the next ears/level windows: dB over the quiet, own voice
+        # Each window is (dB over quiet, own voice). None is a loud clap heard on both topics.
+        self.tenths: deque[tuple[float, bool] | None] = deque()
         self._room = threading.RLock()  # the room's state and its kept snapshot change together
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
@@ -132,8 +133,8 @@ class FakeLamp(FakeBridge):
     def stood_up(self, sitting_s: int, side: str = "right") -> None:
         self.emit("room/stood_up", {"sitting_s": sitting_s, "side": side})
 
-    def clap(self, peak_db: float = -20.0) -> None:
-        self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
+    def clap(self, peak_db: float = -20.0, *, ago_ms: int = 300) -> None:
+        self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": ago_ms, "peak_db": peak_db, "floor_db": -55.0})
 
     def clap_level(self, over_db: float = 18.0, *, tenths: int = 1, own_voice: bool = False) -> None:
         """A clap as ears/level hears it: the next tenth (or two) `over_db` over the quiet, then the quiet again;
@@ -143,8 +144,7 @@ class FakeLamp(FakeBridge):
     def loud_clap(self) -> None:
         """A clap loud enough for ears/sudden too: its tenth in ears/level, and ears/sudden 300 ms after it began,
         once lamp-ears has watched it, saying so (ago_ms)."""
-        self.clap_level(28.0)
-        threading.Timer(0.3, self.clap).start()
+        self.tenths.append(None)
 
     def talk(self, seconds: float, *, own_voice: bool = False) -> None:
         """Talk beside the robot as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
@@ -199,6 +199,7 @@ class FakeLamp(FakeBridge):
         next_tick = start + 0.1
         next_classes = start + 0.5
         classes_n = 0
+        loud_claps: deque[tuple[int, float]] = deque()
         while True:
             wait_started = time.monotonic()
             requested = max(0.0, next_tick - wait_started)
@@ -230,7 +231,13 @@ class FakeLamp(FakeBridge):
             t = now - start
             own = False
             if self.tenths:  # a tenth a test set: a clap, talk, the robot's own voice
-                over, own = self.tenths.popleft()
+                window = self.tenths.popleft()
+                if window is None:
+                    # Start the observation when the loud window plays, even after a delayed tick.
+                    loud_claps.append((n + 3, time.monotonic()))
+                    over = 28.0
+                else:
+                    over, own = window
                 level = self.floor_db + over + random.uniform(-1, 1)
             elif self.music:  # a beat: a rise of loud_db at each beat, falling off over it
                 phase = (t % self.beat_s) / self.beat_s
@@ -238,6 +245,9 @@ class FakeLamp(FakeBridge):
             else:
                 level = self.floor_db + random.uniform(-1, 1)
             self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
+            if loud_claps and n >= loud_claps[0][0]:
+                _, onset = loud_claps.popleft()
+                self.clap(ago_ms=round((time.monotonic() - onset) * 1000))
             if now >= next_classes:
                 next_classes += 0.5
                 if next_classes <= now:

@@ -4,6 +4,8 @@ voice are no claps, and a clap heard both ways counts once."""
 
 import time
 
+import pytest
+
 from program_lamp import calls, published
 
 NOD = {"gesture": "nod", "source": "skill:hello-nod", "priority": "skill"}
@@ -152,9 +154,12 @@ def test_clap_light_takes_softer_claps_with_its_knob(fake, run, monkeypatch):
     assert published(fake, "light/command") == [{"on": False, "colour": "orange", "level": 2}]
 
 
-def test_a_loud_clap_heard_both_ways_counts_once(fake, run):
+@pytest.mark.parametrize("queued_quiet", [0, 4])
+def test_a_loud_clap_heard_both_ways_counts_once(fake, run, queued_quiet):
     program = run("clap-light")
     time.sleep(2)
+    # A backlog delays the loud window. Both reports must still describe that same clap.
+    fake.tenths.extend([(0.0, False)] * queued_quiet)
     fake.loud_clap()  # in the level, and as ears/sudden 300 ms after it began: one clap, not a pair
     time.sleep(2)
     assert published(fake, "light/command") == [], program.lines
