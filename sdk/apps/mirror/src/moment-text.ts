@@ -69,6 +69,11 @@ export function momentCaption(line: string) {
     .replace(/^You (\w+)\b/, (all, verb: string) => verbs.has(verb) ? 'You ' + verb.slice(0, -1) : all);
 }
 
+// The person's own words in a stage caption ("You says: …"). Mirror replay's clip captions use it.
+export function spokenWords(line: string) {
+  return line.match(/^.+? says?: (.+)$/)?.[1];
+}
+
 type Voice = { name: string; lang: string; localService: boolean; default?: boolean };
 // macOS ships sound-effect and 1980s voices beside the natural ones. A person never gets those.
 const novelty = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph)\b/;

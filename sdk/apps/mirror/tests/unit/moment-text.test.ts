@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checklist, describeGoal, momentCaption, pcmSamples, rankVoices, sayStep, score, simVoiceName, voiceFor, type Rule } from '../../src/moment-text.ts';
+import { checklist, describeGoal, momentCaption, pcmSamples, rankVoices, sayStep, score, simVoiceName, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
 
 test('the visitor "You" reads in the second person and quoted words stay as spoken', () => {
   assert.equal(momentCaption('You walks to the chair'), 'You walk to the chair');
@@ -17,6 +17,7 @@ test('the visitor "You" reads in the second person and quoted words stay as spok
   assert.equal(momentCaption('You walks to aisle-right'), 'You walk over');
   assert.equal(momentCaption('You says: My code says: hello.'), 'You: My code says: hello.');
   assert.equal(momentCaption('You say: Hello!'), 'You: Hello!');
+  assert.equal(spokenWords('You says: My code says: hello.'), 'My code says: hello.');
 });
 
 test('mechanism lines keep the previous caption instead of showing a bare word', () => {
