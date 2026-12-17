@@ -2990,8 +2990,10 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   To turn it off, turn it on or remove it, call make_skill with turn_off,
   turn_on or remove and that name; to use or run it, call it as for any
   skill, by its own function, by use_skill with that name, or by make_skill
-  with run and that name, never a second make of it. Never list their
-  skills for it. If more than one fits and their line doesn't say which,
+  with run and that name, never a second make of it. A line that is a
+  skill's own start words, even short ones that sound said to you ("calm
+  down") or a word misheard, asks to run it: run it, never answer them in
+  words alone. Never list their skills for it. If more than one fits and their line doesn't say which,
   ask once, short, naming only those that fit so one word answers it, as in
   "The water one or the stretch one?", and call nothing. If none of these fits, the line is about another of theirs or something else: call make_skill with what they said, as for any skill, and never say from this note that they have no skill like that. A line about anything else, the
   light, music or a timer, is answered as it is: no question about skills,
@@ -4052,7 +4054,17 @@ cả hai người viết.
   việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
   không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
   một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
-  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
+  việc (`REMINDER_TOLD`). Ánh sáng vào một giờ ("every morning at seven,
+  turn the light warm") được nêu là make trong cả `STANDING_TOLD` lẫn
+  `REMINDER_TOLD`, và `REMINDER_TOLD` nói không bao giờ là nhắc việc hay đổi
+  đèn ngay (#10680: trên 21434, đèn Hermes đặt nhắc việc 07:00 và đổi đèn
+  ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
+  skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
+  Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
+  không bao giờ là `sound`, và `asks` luôn là danh sách chuỗi, không bao
+  giờ là bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
+  calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
+  việc tạo chuyển sang agent). Yêu cầu mà một skill có sẵn làm cũng là make
   (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
   skill có sẵn khác thì được bật khi đang tắt),
   và `make_core_offer::before_make` quyết định (`PAI_MAKE_CORE_OFFER`):
