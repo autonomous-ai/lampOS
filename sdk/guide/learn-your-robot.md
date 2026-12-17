@@ -25,7 +25,7 @@ A card says:
 
 - what the part does, in one line;
 - the live reading, for sensors (for example "Room -46 dBFS");
-- the **topics** it sends and the **services** you can call;
+- what you can **Listen** to, **Ask** and **Do** (topics, services and actions);
 - a **Try** button, and the same command for the terminal, Python and
   JavaScript, ready to copy.
 
@@ -47,9 +47,21 @@ From a terminal: `pai sim hear clap`, `pai sim people 1`, `pai sim air stuffy`.
 
 ## See how it works
 
-**How it works** lists the robot's programs: eyes, ears, voice, body,
-light. A line flashes when a message passes. Click a program to see its
-topics and services, or search for one, such as `body/mood`.
+**How it works** is a live map of the robot's programs in three rows: what
+it **senses**, what it **thinks** about and what it **does**. A program glows
+when its news arrives, and each row says its newest news in plain words. Clap
+or bring someone in, then watch the map.
+
+Programs talk three ways:
+
+| Word | Technical name | What it is | Example |
+|---|---|---|---|
+| **Listen** | topic | news anyone can hear | `room/presence`: someone arrived |
+| **Ask** | service | a quick question with one answer | `sim/sense` |
+| **Do** | action | a job that takes time | `light_colour`: turn the light blue |
+
+Click a program to see what it Listens to, Asks and Does. **Every program**
+below the map lists them all, with a search such as `body/mood`.
 
 ## Panes
 

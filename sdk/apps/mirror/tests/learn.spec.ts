@@ -40,6 +40,9 @@ test('tour, internal markers, model picking, examples and live program map', asy
   }
   await tour.getByRole('button', { name: 'Step 2 of 5: It senses' }).click();
   await expect(tour.locator('h4')).toHaveText('It senses');
+  await tour.getByRole('button', { name: 'Step 4 of 5: Listen, Ask, Do' }).click();
+  await expect(tour.locator('.tour-small')).toHaveText('topic · service · action');
+  await expect(tour).not.toContainText('tool');
   await tour.getByRole('button', { name: 'Step 5 of 5: Now try it' }).click();
   await tour.getByRole('button', { name: 'Start exploring' }).click();
   // Sound's meter also reads ears/level; fold it so the map's own watch shows.
@@ -92,14 +95,21 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect(page.locator('.learn-pin')).toHaveCount(0);
   expect(await tinted()).toBe(false);
   expect(await probe(w => w.outlines())).toBe(0);
-  const line = box.locator('.learn-edge span').filter({ hasText: 'body/joint_states' });
-  await expect.poll(() => line.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
+  // The live map: senses, thinks and does, in plain words; a program glows when its news arrives.
+  const map = box.getByLabel("Live map of the robot's programs");
+  await expect(map.locator('h4')).toHaveText(['Senses', 'Thinks', 'Does']);
+  const moves = map.getByRole('button', { name: 'Moves body' });
+  await expect.poll(() => moves.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0);
+  await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
+  expect(await page.evaluate(() => window.mirror!.link.reading('mic1/audio'))).toBe(false);
+  await box.getByText(/^Every program/).click();
   const search = box.getByRole('searchbox');
   await search.fill('BODY/MOOD');
   await expect(box.locator('.learn-group:visible')).toHaveCount(1);
   await box.getByText('body', { exact: true }).first().click();
   await expect(box).toContainText('body/mood');
+  await expect(box.locator('h4 .learn-word').first()).toHaveText('Listentopic');
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(false);
   await page.click('#fold-topics summary');
   await page.fill('#filter', 'body/limits');

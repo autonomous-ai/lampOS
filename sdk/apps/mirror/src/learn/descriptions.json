@@ -27,6 +27,11 @@
       "light_colour":{"label":"Light blue","request":{"colour":"blue"}}
     },
     "readers":{"mic1/audio":"ears","mic2/audio":"eyes","camera/image":"seen","ears/sudden":"expression","speaker1/play":"speaker"},
+    "map":{
+      "senses":{"camera":"Sees","ears":"Hears","controls":"Feels a touch","air":"Feels the air"},
+      "thinks":{"room":"Who is here","humans":"Faces","voice":"Words","tasks":"Tasks","schedule":"Plans"},
+      "does":{"light":"Lights up","body":"Moves","speaker":"Plays sound"}
+    },
     "watch":{"ears/sudden":"mic","ears/level":"mic","room/presence":"camera","controls/touch":"","air/state":""},
     "topics": {
       "camera/jpeg":"A compressed picture from the camera",

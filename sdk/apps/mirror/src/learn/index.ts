@@ -4,7 +4,8 @@ import type { Link, Service } from '../link.ts';
 import { openPanel } from '../panels.ts';
 import { actions, catalog, connections, demo, descriptions, program, reading, simulations, type Part } from './catalog.ts';
 import { picking } from './model.ts';
-import { button, el, example, list, tour } from './ui.ts';
+import { liveMap } from './map.ts';
+import { button, el, example, list, tour, word } from './ui.ts';
 
 export function mountLearn(link: Link, id: string, discoverTools = true) {
   const profile = descriptions(id);
@@ -46,7 +47,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     row.children[Number(map)].setAttribute('aria-pressed', 'true');
     box.replaceChildren(row);
     if (!graph.programs.size) {
-      box.append(el('p', 'Waiting for robot declarations…'));
+      box.append(el('p', 'Waiting for the robot…'));
       return;
     }
     if (part) {
@@ -92,11 +93,15 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
       box.append(button('← All programs', () => { query = ''; show(true); }),
         el('h3', selected), list(graph.programs.get(selected)!));
     } else {
-      box.append(el('p', 'Lines flash on messages Mirror receives. Select a program for details.'));
+      box.append(el('p', 'Small programs run your robot. Each glows when its news arrives; click one to see how it talks.'));
+      stops.push(liveMap(box, link, graph.programs, profile, name => show(true, name)));
+      const every = el('details', '', 'learn-every');
+      every.open = !!query;
+      every.append(el('summary', `Every program (${graph.programs.size})`));
       const search = el('input');
       search.type = 'search';
-      search.placeholder = 'Find a program or topic';
-      search.setAttribute('aria-label', 'Search programs, topics, services and actions');
+      search.placeholder = 'Find a program';
+      search.setAttribute('aria-label', 'Find a program or what it listens to, asks or does');
       search.value = query;
       const empty = el('p', 'No matching programs.');
       const groups = new Map<HTMLElement, string>();
@@ -109,24 +114,31 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
           if (!group.hidden) empty.hidden = true;
         }
       };
-      box.append(search, empty);
+      every.append(search, empty);
       const open = (name: string) => button(name, () => show(true, name));
       for (const [name, ports] of graph.programs) {
         const group = el('section', '', 'learn-group');
-        const source = open(name);
-        group.append(source);
+        group.append(open(name));
         for (const topic of ports.topics) {
           const edge = el('div', '', 'learn-edge');
           const target = profile.readers[topic];
           const line = el('span', topic);
-          edge.append(line, target && graph.programs.has(target) ? open(target) : el('small', 'Mirror'));
+          edge.append(word('topics'), line);
+          if (target && graph.programs.has(target)) edge.append(open(target));
           lines.set(topic, line);
           group.append(edge);
         }
-        for (const call of [...ports.services, ...ports.actions]) group.append(el('small', '↳ ' + call + '()'));
+        for (const kind of ['services', 'actions'] as const) {
+          for (const call of ports[kind]) {
+            const edge = el('div', '', 'learn-edge');
+            edge.append(word(kind), el('span', call));
+            group.append(edge);
+          }
+        }
         groups.set(group, [name, ...ports.topics, ...ports.services, ...ports.actions].join(' ').toLowerCase());
-        box.append(group);
+        every.append(group);
       }
+      box.append(every);
       search.oninput = filter;
       filter();
       stops.push(...Object.entries(profile.watch)
