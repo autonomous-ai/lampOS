@@ -183,3 +183,22 @@ test('only the parts whose shadow can show cast one', async () => {
   for (const name of ['body', 'short04', 'ponytail01', 'toigo_fisherman_sweater', 'shoes02', 'beard_short', 'spamrakuen_tbm_glasses_frames_01'])
     assert.ok(!shadowless(name), name);
 });
+
+test('the culling sphere around the pelvis holds every pose of every look', async () => {
+  const { BODY_RADIUS } = await import('../../src/person.ts');
+  for (const file of ['public/person.glb', ...['ana', 'ben', 'kim', 'elder', 'young', 'ren', 'teen'].map(look => `public/people/${look}.glb`)]) {
+    const glb = readFileSync(file);
+    const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+    const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+    // Bones keep their lengths in any pose, so no joint gets farther from the pelvis than the bone lengths along its
+    // chain; 0.3 m more covers the skull above the head joint, hair, fingertips, toes and clothes.
+    let reach = 0;
+    const walk = (index: number, along: number) => {
+      reach = Math.max(reach, along);
+      for (const child of nodes[index].children ?? []) walk(child, along + new Vector3().fromArray(nodes[child].translation ?? [0, 0, 0]).length());
+    };
+    walk(nodes.findIndex(n => n.name === 'pelvis'), 0);
+    assert.ok(reach > .8, `${file} has a skeleton`);
+    assert.ok(reach + .3 <= BODY_RADIUS, `${file} reaches ${reach.toFixed(2)} m from its pelvis`);
+  }
+});

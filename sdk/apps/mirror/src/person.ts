@@ -24,6 +24,9 @@ function sample(clip: Clip, track: string, phase: number) {
 
 // The rig faces local +Z with arms along ±X. Pose the arms in the torso's
 // parent frame so that leaning doesn't also rotate the hands off the keys.
+/** How far a body reaches from its pelvis, in metres, for culling. */
+export const BODY_RADIUS = 1.7;
+
 export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, animations: T.AnimationClip[] = [], phase = 0) {
   const motion: Motion = model.userData.motion;
   const bones = new Map<string,T.Object3D>();
@@ -35,7 +38,8 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     bones.set(node.name, node);
     if (((node as T.Bone).isBone || node.name === 'pelvis') && !/^eye_/.test(node.name)) bind.set(node, node.quaternion.clone());
     if (node instanceof T.Mesh) {
-      node.frustumCulled = false;
+      // Culled by a sphere around the body that follows the pelvis (bounds() below), not by the bind pose's.
+      node.frustumCulled = node instanceof T.SkinnedMesh;
       node.receiveShadow = true;
       const shadow = !shadowless(node.name);
       node.castShadow = shadow;
@@ -251,6 +255,22 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       const lift = speech ? (speech.track.question ? .6*ending : speech.track.exclaim ? .4*ending : 0) + .15*mouth.onset : .1*mouth.onset;
       set('browInnerUp', lift);
       for (const side of ['Left','Right']) set('browOuterUp'+side, .7*lift);
+    }
+    bounds();
+  }
+  // Each mesh is culled by one sphere around the whole body, centred on the pelvis wherever the pose or the walk took
+  // it. Its radius is more than the longest bone chain (pelvis to fingertip, 1.4 m) reaches in any pose, so a person
+  // outside a camera's view (or the shadow's) costs no draws there, and one partly inside is never cut.
+  const skinned: T.SkinnedMesh[] = [];
+  model.traverse(node => { if (node instanceof T.SkinnedMesh) skinned.push(node); });
+  const centre = new T.Vector3(), local = new T.Vector3(), scale = new T.Vector3();
+  function bounds() {
+    pelvis.getWorldPosition(centre);
+    for (const mesh of skinned) {
+      mesh.updateWorldMatrix(true, false);
+      mesh.boundingSphere ??= new T.Sphere();
+      mesh.boundingSphere.center.copy(mesh.worldToLocal(local.copy(centre)));
+      mesh.boundingSphere.radius = BODY_RADIUS / Math.max(1e-6, mesh.getWorldScale(scale).x);
     }
   }
   /** Move the person's spot (floor position, or a raised one for a high seat; heading in radians); eased, so a walk
