@@ -17,10 +17,6 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 đi theo, tay hạ xuống vị trí gập; nếu khớp đứng yên nửa giây, điểm tựa
 được giữ nguyên.
 
-Khi đứng: nếu việc nới mục tiêu đứng không làm giảm tải và khớp vẫn thiếu
-hơn 20 (tối đa 80) đơn vị với tải trên 150 thêm 60 giây, bộ bảo vệ tải coi
-đó là quá tải: đèn ngồi xuống và thả lỏng tay sau khi gập.
-
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
