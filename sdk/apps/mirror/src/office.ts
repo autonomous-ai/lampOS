@@ -173,7 +173,12 @@ class Occlusion extends GTAOPass {
 export class Office implements StageView {
   private readonly morningFrame = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
   private readonly liveFrame = { height: .285, width: .245, offset: 0, centerY: .166, front: true };
-  get framing() { return this.asked === 'live' ? this.liveFrame : this.morningFrame; }
+  // Leave space for the pan beside the robot when both columns are open.
+  private readonly kitchenFrame = { ...this.morningFrame, width: 0.60 };
+  get framing() {
+    if (this.asked === 'live') return this.liveFrame;
+    return this.asked === 'kitchen-counter' ? this.kitchenFrame : this.morningFrame;
+  }
   readonly hdr: boolean;
   private furnished!: (ok: boolean) => void;
   private roomReady = new Promise<boolean>(resolve => { this.furnished = resolve; });
