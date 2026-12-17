@@ -241,8 +241,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for pai-eyes alone, on the bus's npu/look and npu/asd, each
-    // on its own thread (#8964, #10152).
+    // `faces`, for pai-eyes alone, on the bus's npu/look and npu/asd, and
+    // the eyes' body on npu/body, each on its own thread (#8964, #10152).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the
@@ -342,13 +342,14 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[pai-npu] faces on the bus's {}{} for {} only (model {}{}{}{})",
+        "[pai-npu] faces on the bus's {}{}, and the body on {}, for {} only (model {}{}{}{})",
         pai_msgs::NpuLook::NAME,
         if settings.asd_models.is_some() {
             format!(" and {}", pai_msgs::NpuAsd::NAME)
         } else {
             String::new()
         },
+        pai_msgs::NpuBody::NAME,
         faces::EYES_UNIT,
         said(&settings.model),
         settings

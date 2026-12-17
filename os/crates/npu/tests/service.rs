@@ -427,7 +427,7 @@ fn private_rate_and_heat() {
 }
 
 /// The eyes' `pose` of a picture they fitted themselves (`Service::pose_rgb`,
-/// pai-npu's faces socket): no JPEG, and the same rules as an app's: never
+/// asked on the bus's `npu/body`): no JPEG, and the same rules as an app's: never
 /// while private, before the run or after it; its own rate as a client; the
 /// NPU's share among all clients, against an app either way; and a picture of
 /// another size refused before any of it is spent.

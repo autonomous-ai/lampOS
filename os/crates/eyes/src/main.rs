@@ -1661,9 +1661,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .is_some_and(|npu| npu.mode == pai_eyes::npu::Mode::On)
         && bus_out.as_ref().is_some_and(|bus| bus.says_presence())
     {
-        pai_bus::Bus::from_environment()
-            .ok()
-            .and_then(|bus| pai_eyes::bodies::Worker::start(pai_eyes::npu::Link::body(&bus)))
+        match pai_bus::Bus::from_environment() {
+            Ok(bus) => pai_eyes::bodies::Worker::start(pai_eyes::npu::Link::body(&bus)),
+            Err(error) => {
+                eprintln!("pai-eyes: the body's thread did not start, no body is read: {error}");
+                None
+            }
+        }
     } else {
         None
     };
