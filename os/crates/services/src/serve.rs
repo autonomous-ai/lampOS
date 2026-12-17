@@ -1469,7 +1469,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         if event && matches!(reply.status, 404 | 410) {
             return Err(writes::EVENT_GONE.into());
         }
-        if link_refused(service.code, &reply) {
+        if link_refused(&reply) {
             self.mark_refused(service, entry);
         }
         Self::answer(service, entry, &reply, write)
@@ -1511,7 +1511,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         let mut call = Self::token_call(service, entry, Method::Get, url, None, false)?;
         call.most = most;
         let reply = self.http.send(call).await?;
-        if link_refused(service.code, &reply) {
+        if link_refused(&reply) {
             self.mark_refused(service, entry);
         }
         Self::answer(service, entry, &reply, false)
@@ -2298,8 +2298,8 @@ pub const LINK_CHANGED: &str =
 /// Whether a service's answer refuses the link itself: a 401 (GitHub's
 /// "Bad credentials" among them), never one that says its scopes are too
 /// few, nor a 403.
-fn link_refused(code: &str, reply: &net::Reply) -> bool {
-    (reply.status == 401 && !writes::scope_refused(&reply.body)) || key_refused(code, reply)
+fn link_refused(reply: &net::Reply) -> bool {
+    reply.status == 401 && !writes::scope_refused(&reply.body)
 }
 
 /// xAI's refusal of a wrong or revoked key: a 400 whose error names the
@@ -5077,8 +5077,7 @@ mod tests {
     /// GrokBot (#11312): the person's own xAI key, linked, listed and
     /// removed as any key; a question is one call to xAI's Responses API
     /// with its web and X searches on, the key only in its header, and the
-    /// answer passed on as a short summary with its sources' names, never a
-    /// link. A made skill
+    /// answer passed on as a short summary alone, never a link. A made skill
     /// never asks it. The key here is a made-up one, never a real key.
     #[test]
     fn a_grokbot_question_is_one_search_call_with_the_persons_key() {
@@ -5123,7 +5122,7 @@ mod tests {
             "Rain is coming to Hanoi tonight.\n\nPeople on X are sharing photos of the clouds.",
             "{read}"
         );
-        assert_eq!(quoted[0]["sources"], json!(["x.com", "news.example.test"]));
+        assert_eq!(quoted[0].as_object().unwrap().len(), 1, "{read}");
         let calls = on.http.calls.lock().unwrap().clone();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].method, Method::Post);
