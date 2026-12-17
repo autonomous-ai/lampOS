@@ -154,3 +154,21 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await page.reload();
   await expect(tour).toBeHidden();
 });
+
+test('on a phone, opening a program keeps the Learn header and tabs in view', async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, baseURL: info.project.use.baseURL });
+  await context.addInitScript(() => localStorage.setItem('mirror.tour.1', 'seen'));
+  const page = await context.newPage();
+  await page.goto('/?quality=low');
+  const box = page.locator('#learn-body');
+  await box.getByRole('button', { name: 'How it works' }).click();
+  await box.getByRole('button', { name: /^Moves/ }).click();
+  await expect(box.locator('h3')).toHaveText('Movesbody');
+  const [header, area] = await page.evaluate(() => [
+    document.querySelector('#fold-learn > summary')!.getBoundingClientRect().top,
+    document.getElementById('panels')!.getBoundingClientRect().top,
+  ]);
+  expect(header).toBeGreaterThanOrEqual(area - 1);
+  await expect(box.getByRole('button', { name: 'Parts', exact: true })).toBeInViewport({ ratio: 1 });
+  await context.close();
+});

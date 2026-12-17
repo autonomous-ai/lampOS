@@ -35,7 +35,15 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     map = network;
     selected = item;
     navigate();
-    pane.scrollIntoView({ block: 'nearest' });
+    reveal();
+  }
+
+  // Bring the pane into view. When it is taller than the panels' scroll area (a phone), keep its
+  // header and tabs in view rather than its bottom.
+  function reveal() {
+    let area = pane.parentElement;
+    while (area && area.scrollHeight <= area.clientHeight) area = area.parentElement;
+    pane.scrollIntoView({ block: area && pane.offsetHeight > area.clientHeight ? 'start' : 'nearest' });
   }
 
   // The new view replaces the button that opened it. Keep keyboard users in Learn,
