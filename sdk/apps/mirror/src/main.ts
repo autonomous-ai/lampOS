@@ -185,6 +185,7 @@ try {
     void lamp.office.placePerson(asked.get('person') || 'type').catch(error => console.warn('Could not load the person', error));
     lamp.stage.shot('two');
   }
+  lamp.office.headBone = profile.head;
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {

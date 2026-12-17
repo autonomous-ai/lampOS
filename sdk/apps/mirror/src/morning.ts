@@ -17,15 +17,19 @@ const windowLight = `
 export class Morning extends ShaderPass {
   needsDepthTexture = true;
   private lamp = new T.Vector3();
-  focus(camera: T.PerspectiveCamera, enabled: boolean) {
+  focus(camera: T.PerspectiveCamera, enabled: boolean, head: T.Object3D | undefined, sun: number) {
+    this.uniforms.sunScale.value = sun;
+    this.uniforms.steps.value = enabled ? 12 : 8;
+    if (head) head.getWorldPosition(this.lamp);
+    else this.lamp.set(-0.42, 0.20, -0.1);
     this.uniforms.focalDistance.value = enabled ?
-      -this.lamp.set(-0.42, 0.20, -0.1).applyMatrix4(camera.matrixWorldInverse).z : 0;
+      -this.lamp.applyMatrix4(camera.matrixWorldInverse).z : 0;
   }
   setDepthTexture(depth: T.DepthTexture) { this.uniforms.depthMap.value = depth; }
   constructor(camera: T.PerspectiveCamera) {
     super({
       uniforms: {
-        focalDistance: { value: 0 }, tDiffuse: { value: null }, depthMap: { value: null },
+        steps: {value: 12}, sunScale: {value: 1}, focalDistance: { value: 0 }, tDiffuse: { value: null }, depthMap: { value: null },
         unproject: { value: null }, world: { value: null },
       },
       vertexShader: `
@@ -35,15 +39,16 @@ export class Morning extends ShaderPass {
         varying vec2 at;
         uniform sampler2D tDiffuse, depthMap;
         uniform mat4 unproject, world;
-        uniform float focalDistance;
+        uniform float focalDistance, sunScale;
+        uniform int steps;
         ${windowLight}
         void main(){
           vec4 ray = unproject * (vec4(at,texture2D(depthMap,at).r,1.) * 2. - 1.);
           vec3 delta = mat3(world) * (ray.xyz / ray.w);
-          vec3 stepRay = delta / 16.;
+          vec3 stepRay = delta / float(steps);
           vec3 p = world[3].xyz + stepRay * .5;
           float haze = 0.;
-          for(int i=0;i<16;i++){ haze += sun(p); p += stepRay; }
+          for(int i=0;i<steps;i++){ haze += sun(p); p += stepRay; }
           vec3 light = texture2D(tDiffuse, at).rgb;
           if(focalDistance > 0.){
             float distanceZ = -ray.z / ray.w;
@@ -57,11 +62,15 @@ export class Morning extends ShaderPass {
               light /= 9.;
             }
           }
-          light += vec3(1.,.78,.46) * haze * length(stepRay) * .18;
+          light += vec3(1.,.78,.46) * haze * length(stepRay) * .18 * sunScale;
+          light = .18 * pow(max(light,vec3(0.)) / .18,vec3(1.15));
           float luma = dot(light,vec3(.2126,.7152,.0722));
-          light = mix(vec3(luma),light,1.08);
+          light = mix(vec3(luma),light,1.15);
           // Cool shade, warm highlights. Leave the final display transform to Three.
-          light *= mix(vec3(.94,.986,1.08), vec3(1.045,1.,.962),smoothstep(.08,.84,luma));
+          light *= mix(vec3(.96,1.,1.05), vec3(1.04,1.,.95),smoothstep(.08,.84,luma));
+          vec2 centre = at - .5;
+          float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+          light *= 1. - .5 * dot(centre,centre) + .03 * (grain - .5);
           gl_FragColor = vec4(max(light,vec3(0.)),1.);
         }`,
     });
@@ -72,7 +81,7 @@ export class Morning extends ShaderPass {
 
 export function dust() {
   const points = new T.BufferGeometry();
-  const seeds = new Float32Array(600 * 3);
+  const seeds = new Float32Array(250 * 3);
   for (let i=0; i<seeds.length; i++) seeds[i] = T.MathUtils.seededRandom(i + 53);
   points.setAttribute('position', new T.BufferAttribute(seeds, 3));
   const material = new T.ShaderMaterial({
@@ -84,9 +93,9 @@ export function dust() {
       ${windowLight}
       void main(){
         vec3 p = position * vec3(.95,.62,.8) - vec3(.88,-.01,.32);
-        p.x += .04 * sin(seconds*.31 + position.y * 36.);
-        p.y += .024 * cos(seconds*.4 + position.z * 40.);
-        opacity = sun(p) * (.22 + .48 * position.x);
+        p.x += .04 * sin(seconds*.12 + position.y * 36.);
+        p.y += .024 * cos(seconds*.21 + position.z * 40.);
+        opacity = sun(p) * (.42 + .20 * sin(seconds*1.6 + position.x*54.));
         vec4 v = modelViewMatrix * vec4(p,1.);
         gl_Position = projectionMatrix * v;
         gl_PointSize = clamp(2.1 / -v.z, 1., 4.);

@@ -4,7 +4,7 @@
   "order": 0,
   "sky": "#cfc6b8",
   "wall": "#e9e2d6",
-  "sun": "#ffdcb0",
-  "sunlight": 3.2,
+  "sun": "#ffe0b8",
+  "sunlight": 16,
   "exposure": 1
 }

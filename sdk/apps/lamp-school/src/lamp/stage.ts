@@ -688,7 +688,7 @@ export class LampStage {
           // (a light's own colour stays its colour: it is not passed through the picture's tone curve, which whitens what
           // is bright, and where it is lit it is seen in place of the pale part under it, not added to it)
           vec3 lit = colour * (band * bead * 1.3 + wash * 0.5);
-          gl_FragColor = vec4(lit * ${this.events.view?.hdr ? '2.7' : '1.0'}, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
+          gl_FragColor = vec4(lit * ${this.events.view?.hdr ? '3.0' : '1.0'}, clamp(max(lit.r, max(lit.g, lit.b)) * 1.15, 0.0, 1.0));
           #include <colorspace_fragment>
         }`,
       transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
