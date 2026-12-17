@@ -10788,16 +10788,30 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 /// The switch for what memory holds being told on each spoken turn of the
 /// second route (#2176 row 5c): `on`, and nothing else; Days only.
 pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
-/// A turn's memory searches (the kept list, the journal's and the told
-/// searches) are waited for until the memory answers (#10529: no
-/// wall-clock cut of what the model is told). Only a memory that does not
-/// answer at all is let go, at the same cap as any memory call the model
-/// makes ([`crate::tools::ASK_DEADLINE`]); its turn is then told
-/// [`HITS_SLOW_NOTE`], so the model calls `recall` to look.
+/// A turn's memory searches (the kept list, `about_me`, the journal's and
+/// the told searches) share one deadline from the turn's start (#10529):
+/// [`crate::tools::ASK_DEADLINE`] in all, so the round waits at most that
+/// for them. It decides only whether lines come in the turn or through the
+/// recall tool: a search not answered by then is let go and the turn is
+/// told [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits
+/// for the whole answer. No timer decides what the model can see.
+fn hits_deadline() -> Instant {
+    Instant::now() + crate::tools::ASK_DEADLINE
+}
+
+/// What is left of `until`; none once it has passed.
+fn left_of(until: Instant) -> Option<Duration> {
+    until
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+}
+
 /// Only the exact value `on` (#9771): a turn's own search (the journal's
 /// or told lines', [`hits_with_journal`]) asks the memory's fused ranking
-/// (`"fused":true`, as a recall's is), its meaning search waited on whole,
-/// as a recall's is (#10529: no `meaning_within_ms` cut).
+/// (`"fused":true`, as a recall's is) with `"turn":true`, so the memory
+/// ranks it as a turn's hits always were (never the recall's interleave)
+/// and waits on its meaning search whole (#10529: no `meaning_within_ms`
+/// cut; the turn's one deadline, [`hits_deadline`], bounds the search).
 /// The memory fuses only with its `PAI_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
 /// Read once.
 pub const HITS_MEANING_ENVIRONMENT: &str = "PAI_MEMORY_HITS_MEANING";
@@ -10826,12 +10840,13 @@ pub(crate) fn set_hits_meaning_for_test(on: bool) {
 }
 
 /// With [`hits_meaning_on`], a turn's own search `line` asks the fused
-/// ranking, and with told meaning
+/// ranking as a turn's (`"turn":true`), and with told meaning
 /// its lines only meaning found marked (`"meant":true`); off, `line` as it
 /// is.
 fn hits_meaning_fields(mut line: Value) -> Value {
     if hits_meaning_on() {
         line["fused"] = json!(true);
+        line["turn"] = json!(true);
         line["meant"] = json!(true);
     }
     line
@@ -11061,9 +11076,9 @@ fn hits_switch(value: Option<&str>) -> bool {
 }
 
 /// What memory holds that may fit `heard`, for one spoken turn: the kept
-/// things of `person`'s scope (the room's for `None`), waited for until the
-/// memory answers (#10529; not at all, [`crate::tools::ASK_DEADLINE`]), and matched here by the words they share with
-/// what was heard ([`hits_told`]). Not the memory's full-text search: on
+/// things of `person`'s scope (the room's for `None`), asked within the
+/// turn's one deadline ([`hits_deadline`], #10529), and matched here by the
+/// words they share with what was heard ([`hits_told`]). Not the memory's full-text search: on
 /// lamp-4ace on 20 Oct its twelve best for "what is my name" were all
 /// exchanges, none kept, and the room's took 44 ms where its kept list took
 /// 3. At most [`HITS`] are told, as context the model reads and never as
@@ -11103,7 +11118,8 @@ pub fn hits_note_counted(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> Option<(String, HitsCount)> {
-    hits_note_ids(socket, person, heard, now_unix_ms, zone).map(|(note, count, _)| (note, count))
+    hits_note_ids(socket, person, heard, now_unix_ms, zone, hits_deadline())
+        .map(|(note, count, _)| (note, count))
 }
 
 /// [`hits_note_counted`] with the kept things' ids told.
@@ -11113,11 +11129,12 @@ fn hits_note_ids(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     if hit_words(heard).is_empty() {
         return None;
     }
-    let (told, _, count, shown) = kept_hits(socket, person, heard, now_unix_ms, zone)?;
+    let (told, _, count, shown) = kept_hits(socket, person, heard, now_unix_ms, zone, until)?;
     Some((format!("{told}\n{}", hits_scope_note(person)), count, shown))
 }
 
@@ -11200,6 +11217,7 @@ fn kept_hits(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> Option<(String, Vec<String>, HitsCount, Vec<u64>)> {
     // #4196's gate, as recall's, here so a turn's hits with
     // `PAI_MEMORY_HITS_JOURNAL` or `PAI_MEMORY_HITS_TOLD` hold it too
@@ -11215,14 +11233,9 @@ fn kept_hits(
     }
 
     // Never asks by meaning (#9388, `semantic_ids`): the kept list is
-    // matched here by words. Waited for until the memory answers (#10529).
+    // matched here by words. Within the turn's one deadline (#10529).
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
-    let answer = bounded_exchange_up_to(
-        socket,
-        &request,
-        crate::tools::ASK_DEADLINE,
-        HITS_ANSWER_BYTES,
-    )?;
+    let answer = bounded_exchange_up_to(socket, &request, left_of(until)?, HITS_ANSWER_BYTES)?;
     let ids = DAYS
         .get()
         .and_then(Option::as_ref)
@@ -12109,13 +12122,15 @@ fn send_with_stem(
     let alias = fields.remove("alias").is_some();
     // An older memory refuses `meant` too (told meaning).
     let meant = fields.remove("meant").is_some();
+    // And `turn` (#10529).
+    let turn = fields.remove("turn").is_some();
     // #9773: an older memory refuses `also` too (RL's P3 on #9923).
     let also = fields.remove("also").is_some();
     // And `follow_ms` and `changes` (the told next lines).
     let follow = fields.remove("follow_ms").is_some() | fields.remove("changes").is_some();
     // And `meaning_query` (the sentence meaning question).
     let meaning_query = fields.remove("meaning_query").is_some();
-    if !(stem || not_ids || alias || meant || also || follow || meaning_query) {
+    if !(stem || not_ids || alias || meant || turn || also || follow || meaning_query) {
         return answer;
     }
     eprintln!("pai-voice provider: an older memory refused a stemmed search; sent as before");
@@ -12181,6 +12196,8 @@ pub fn turn_hits_told(
     // in one request. With
     // `PAI_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.
+    // One deadline for every search of the turn (#10529).
+    let until = hits_deadline();
     if let Some(person) = person.filter(|_| about_me_told_on()) {
         let name = DAYS
             .get()
@@ -12192,18 +12209,19 @@ pub fn turn_hits_told(
             if asks_about_me_whole(&asked, name.as_deref()) {
                 // Asked first, told after the search: a kept thing the
                 // search tells is not told twice (#9916 pre-review P3).
-                let answer = about_me_asked(socket, person);
-                let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
+                let answer = about_me_asked(socket, person, until);
+                let searched =
+                    turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone, until);
                 let about =
                     about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
                 return about_me_and_searched(about, searched);
             }
         } else if asks_about_me(&asked, name.as_deref()) {
-            let answer = about_me_asked(socket, person);
+            let answer = about_me_asked(socket, person, until);
             return about_me_told(socket, person, answer, &[], now_unix_ms, zone);
         }
     }
-    turn_hits_searched(socket, person, heard, now_unix_ms, zone)
+    turn_hits_searched(socket, person, heard, now_unix_ms, zone, until)
 }
 
 /// [`turn_hits_told`]'s search: the kept things, and with
@@ -12214,9 +12232,11 @@ fn turn_hits_searched(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     if !hits_journal_on() && !hits_told_on() {
-        let Some((note, count, kept)) = hits_note_ids(socket, person, heard, now_unix_ms, zone)
+        let Some((note, count, kept)) =
+            hits_note_ids(socket, person, heard, now_unix_ms, zone, until)
         else {
             return (None, None, ToldIds::default());
         };
@@ -12229,14 +12249,14 @@ fn turn_hits_searched(
     }
     let thread = thread_ids(socket, person);
     let room = (hits_told_on() && person.is_some()).then(|| thread_ids(socket, None));
-    let (note, journal, ids) = hits_with_journal_told(
+    let (note, journal, ids) = hits_with_journal_told_by(
         socket,
         person,
         heard,
         now_unix_ms,
         zone,
-        &thread,
-        room.as_deref(),
+        (&thread, room.as_deref()),
+        until,
     );
     (note, Some(journal), ids)
 }
@@ -12436,17 +12456,12 @@ fn about_me_and_searched(
     (note, journal, ids)
 }
 
-/// The memory's `about_me` answer for `person` once it answers, or none
-/// ([`crate::tools::ASK_DEADLINE`]: a memory not answering at all).
-fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
+/// The memory's `about_me` answer for `person` within the turn's one
+/// deadline `until` ([`hits_deadline`]), or none.
+fn about_me_asked(socket: &Path, person: &str, until: Instant) -> Option<Value> {
     let request = for_person(json!({"op":"about_me"}), Some(person));
-    bounded_exchange_up_to(
-        socket,
-        &request,
-        crate::tools::ASK_DEADLINE,
-        HITS_ANSWER_BYTES,
-    )
-    .filter(|answer| answer["ok"] == json!(true))
+    bounded_exchange_up_to(socket, &request, left_of(until)?, HITS_ANSWER_BYTES)
+        .filter(|answer| answer["ok"] == json!(true))
 }
 
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
@@ -12570,7 +12585,9 @@ fn about_me_note(
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines.
+/// things, then the told lines. Both within one deadline from its start
+/// ([`hits_deadline`]), so the held first sentence waits at most that
+/// (#10529).
 pub fn dont_know_note(
     socket: &Path,
     person: &str,
@@ -12611,10 +12628,10 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 }
 
 /// [`turn_hits_note`] with the switch on: the kept list and the journal's
-/// search asked one after the other, in the same scope, each waited for
-/// until the memory answers (#10529): the kept list first, then the
-/// search. A search the memory never answers ([`crate::tools::ASK_DEADLINE`])
-/// is let go and the kept things are told alone, with [`HITS_SLOW_NOTE`].
+/// search asked one after the other, in the same scope, within the turn's
+/// one deadline ([`hits_deadline`], #10529): the kept list first, then the
+/// search. A search not answered by then is let go and the kept things are
+/// told alone, with [`HITS_SLOW_NOTE`].
 /// The kept things first, as [`hits_note_counted`] tells them, then
 /// [`HITS_JOURNAL_NOTE`] and the lines ([`journal_told`]), then whose they
 /// are. The journal lines' count apart, never added to the kept things'.
@@ -12642,7 +12659,8 @@ fn hits_with_journal(
     (note, journal)
 }
 
-/// [`hits_with_journal`] with the ids told ([`ToldIds`]).
+/// [`hits_with_journal`] with the ids told ([`ToldIds`]), its searches
+/// within one deadline from now ([`hits_deadline`]).
 fn hits_with_journal_told(
     socket: &Path,
     person: Option<&str>,
@@ -12651,6 +12669,27 @@ fn hits_with_journal_told(
     zone: Option<&LocalTime>,
     thread: &[u64],
     room: Option<&[u64]>,
+) -> (Option<(String, HitsCount)>, HitsCount, ToldIds) {
+    hits_with_journal_told_by(
+        socket,
+        person,
+        heard,
+        now_unix_ms,
+        zone,
+        (thread, room),
+        hits_deadline(),
+    )
+}
+
+/// [`hits_with_journal_told`] within the turn's one deadline `until`.
+fn hits_with_journal_told_by(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+    (thread, room): (&[u64], Option<&[u64]>),
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, HitsCount, ToldIds) {
     if hit_words(heard).is_empty() {
         return (None, HitsCount::default(), ToldIds::default());
@@ -12713,31 +12752,28 @@ fn hits_with_journal_told(
     // The kept list first, the search after it: the memory answers one
     // client at a time, so a search asked beside it could hold the kept
     // list (the Reviewer-lead's P2 on #9393).
-    let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
+    let kept = kept_hits(socket, person, heard, now_unix_ms, zone, until);
     // A search (stemmed, the conversation going on left out:
-    // [`send_with_stem`]) and whether it was cut: waited for until the
-    // memory answers (#10529), no wall-clock cut of what is told; only a
-    // memory not answering at all is let go, at the cap of any memory call
-    // ([`crate::tools::ASK_DEADLINE`]), from the search's own start. An
-    // older memory's second ask shares the same cap. The memory answers one
-    // client at a time (#9393's P2), so an own search let go can still hold
-    // it and the room's then queues and is let go too: `journal_cut=2` may
-    // be one memory not answering.
+    // [`send_with_stem`]) and whether it was cut: within what is left of
+    // the turn's one deadline `until` ([`hits_deadline`], #10529), so the
+    // kept list, their own search and the room's together hold the round
+    // no longer than it. A search not answered by then is let go, counted,
+    // and the model told [`HITS_SLOW_NOTE`]: its lines come through
+    // `recall`. An older memory's second ask shares the same deadline. The
+    // memory answers one client at a time (#9393's P2), so an own search
+    // let go can still hold it and the room's then is let go too:
+    // `journal_cut=2` may be one slow memory.
     let timed = |line: &Value, current: &Current| {
-        let within = crate::tools::ASK_DEADLINE;
-        let asked = Instant::now();
+        if left_of(until).is_none() {
+            return (None, true);
+        }
         let answer = send_with_stem(line, current, |line| {
-            let rest = within
-                .checked_sub(asked.elapsed())
-                .filter(|rest| !rest.is_zero())?;
-            bounded_exchange_up_to(socket, line, rest, HITS_ANSWER_BYTES)
+            bounded_exchange_up_to(socket, line, left_of(until)?, HITS_ANSWER_BYTES)
         });
-        let cut = answer.is_none() && asked.elapsed() >= within;
+        let cut = answer.is_none() && left_of(until).is_none();
         (answer, cut)
     };
     let mut cut = 0;
-    // Their own search let go unanswered: told as memory slow (#11006).
-    let mut own_cut = false;
     let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
         None
@@ -12777,7 +12813,6 @@ fn hits_with_journal_told(
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
-        own_cut = late;
         // A recall's lines come oldest first: an overall ask's newest first.
         answer.map(|mut answer| {
             if overall.is_some()
@@ -12936,7 +12971,9 @@ fn hits_with_journal_told(
         (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
         (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
     };
-    let note = match (note, own_cut) {
+    // A search let go at the deadline, theirs or the room's: told as memory
+    // slow, so the model calls `recall` for its lines (#11006, #10529).
+    let note = match (note, cut > 0) {
         (note, false) => note,
         (None, true) => Some(HITS_SLOW_NOTE.to_owned()),
         (Some(note), true) => Some(format!("{note}\n{HITS_SLOW_NOTE}")),
@@ -36948,7 +36985,7 @@ mod tests {
             asked[1],
             json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
                 "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1",
-                "fused":true,"meant":true,"meaning_query":heard,
+                "fused":true,"turn":true,"meant":true,"meaning_query":heard,
                 "stem":true,"not_ids":[11],"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
         );
         assert_eq!(
@@ -45450,10 +45487,10 @@ mod tests {
     }
 
     /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, a turn's own search is
-    /// waited for from its own start, whatever the kept list took; a search
-    /// the memory never answers is let go at the memory call cap (#10529,
-    /// [`crate::tools::ASK_DEADLINE`]) and counted in the journal line
-    /// (`journal_cut`), a count only. Off, the line as before.
+    /// waited for after a slow kept list; a search the memory does not
+    /// answer by the turn's one deadline (#10529, [`hits_deadline`]) is let
+    /// go and counted in the journal line (`journal_cut`), a count only.
+    /// Off, the line as before.
     #[test]
     fn a_told_search_is_waited_for_and_an_unanswered_one_is_counted() {
         const NOW: u64 = 1_792_000_000_000;
@@ -45506,6 +45543,48 @@ mod tests {
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0"
         );
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529 (pre-review P1 on #11323): the kept list, their own search
+    /// and the room's, each 700 ms slow, share the turn's one deadline
+    /// ([`hits_deadline`]): the round is held no longer than it, and the
+    /// search not answered in time is told as memory slow
+    /// ([`HITS_SLOW_NOTE`]), so the model fetches its lines with `recall`.
+    #[test]
+    fn three_slow_searches_hold_the_turn_one_deadline_and_send_the_model_to_recall() {
+        const NOW: u64 = 1_792_000_000_000;
+        let none = json!({"ok":true,"entries":[]});
+        let (socket, served) = slow_memory(
+            "three-slow",
+            vec![
+                (700, Some(none.clone())),
+                (700, Some(none.clone())),
+                (700, Some(none)),
+            ],
+        );
+        set_hits_told_for_test(true);
+        let started = Instant::now();
+        let (note, journal) = hits_with_journal(
+            &socket,
+            Some("p-1"),
+            "where is my bike?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
+        );
+        let took = started.elapsed();
+        // Counted as the journal line says it, with the told switch on.
+        let counts = hits_journal_counts(Some(journal));
+        set_hits_told_for_test(false);
+        assert!(
+            took < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
+            "{took:?}"
+        );
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
+        assert_eq!(counts, " journal_told=0 journal_bytes_told=0 journal_cut=1");
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }

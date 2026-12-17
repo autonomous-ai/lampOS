@@ -198,12 +198,11 @@ bounded: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
 of at most 200 later lines in M ms`, counts and time only. Since #10529 the
-voice waits for the turn's hits search until the memory answers (until
-then it was cut at `remember::hits_within()`, 60 ms unless
+voice gives the turn's searches one deadline, `tools::ASK_DEADLINE` in all
+(until then the search was cut at `remember::hits_within()`, 60 ms unless
 `PAI_MEMORY_HITS_WITHIN_MS`, and the meaning leg at 250 ms,
 `PAI_MEMORY_HITS_MEANING_MS`), so the pull's cost adds to the turn's wait
-and no longer cuts the person's lines. A memory not answering at all is let
-go at `tools::ASK_DEADLINE`: the turn tells none of the person's lines,
+inside it. A search not answered by then is let go: the turn tells none of the person's lines,
 only the kept things, and the model is told memory was slow to search, so
 a thing not told is not known to be missing, and to call recall
 (`remember::HITS_SLOW_NOTE`, #11006). The cost
@@ -2049,10 +2048,10 @@ went behind every line sharing one, and ten of those filled the answer
 places, brought such lines into the top 10 but never into the 5 told
 (C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
 `"fused":true` is fused: the voice's recall with words (#9771), and a turn's
-hits only with `PAI_MEMORY_HITS_MEANING`, re-ranked as a recall's since
-#10529 (the voice sends no `meaning_within_ms`). A search that sends
-`meaning_within_ms` is never re-ranked (the re-rank reads each fused line
-again, outside that bound). A fused list with no line only meaning found (meaning
+hits only with `PAI_MEMORY_HITS_MEANING`, which this switch never re-ranks:
+they send `"turn":true` (`Wider::turn`, #10529; until then the bound
+`meaning_within_ms`, which still skips it too), as the re-rank reads each
+fused line again, inside the turn. A fused list with no line only meaning found (meaning
 search off, failing, finding none above 0, or only lines the keyword search
 found too) keeps fusion's order, a fusion on a name alone included
 (`a_names_only_fusion_keeps_its_order_with_the_interleave_on`). The switch
@@ -2194,9 +2193,11 @@ words).
 - **A turn's hits (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
   product's pai-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
-  hits also sends `"fused":true`; since #10529 no `"meaning_within_ms"`
-  (until then `PAI_MEMORY_HITS_MEANING_MS`, 250 ms), so its meaning search
-  is waited on whole, as a recall's; the room's search
+  hits also sends `"fused":true` and, since #10529, `"turn":true` in place
+  of `"meaning_within_ms"` (until then `PAI_MEMORY_HITS_MEANING_MS`, 250
+  ms): its meaning search is waited on whole, and it is ranked as before,
+  never the recall's interleave; the voice bounds the turn's searches with
+  one deadline of its own; the room's search
   never does, nor, since #9972, an overall ask's `recall`
   (`PAI_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   recall fused here too, the search ranks keyword, meaning

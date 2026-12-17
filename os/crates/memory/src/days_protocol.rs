@@ -98,14 +98,18 @@ enum Extra {
         /// #9681: a recall's search, ranked by keyword, meaning and names
         /// together when the memory fuses recall (`Wider::fused`).
         /// A turn's hits send it only with the voice's
-        /// `PAI_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
-        /// Absent, as before.
+        /// `PAI_MEMORY_HITS_MEANING`, and `turn` beside it (#10529; until
+        /// then `meaning_within_ms`). Absent, as before.
         #[serde(default)]
         fused: bool,
-        /// With `fused`, a turn's hits: the most ms its meaning search is
-        /// waited on (`Wider::meaning_within`). Absent, waited on whole.
+        /// With `fused`: the most ms its meaning search is waited on
+        /// (`Wider::meaning_within`). Absent, waited on whole.
         #[serde(default)]
         meaning_within_ms: Option<u64>,
+        /// With `fused`, a turn's hits: ranked as they always were, never the
+        /// recall's interleave (`Wider::turn`, #10529). Absent, as a recall.
+        #[serde(default)]
+        turn: bool,
         /// With `fused`, the voice's the sentence meaning question:
         /// the meaning search's question in place of `query` (the words
         /// heard, where `query` holds only the words that name something;
@@ -1132,6 +1136,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             fused,
             meaning_within_ms,
+            turn,
             meaning_query,
             alias,
             meant,
@@ -1166,6 +1171,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 fused,
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
+                turn,
                 meaning_query: meaning_query.as_deref(),
                 alias,
                 aliases: aliases.as_deref(),
@@ -1330,6 +1336,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 fused: false,
                 meaning_within: None,
+                turn: false,
                 meaning_query: None,
                 alias,
                 aliases: None,

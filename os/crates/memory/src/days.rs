@@ -245,14 +245,19 @@ pub struct Wider<'a> {
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
     /// keyword, meaning and names together. A turn's hits ask it only with
-    /// the voice's `PAI_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
+    /// the voice's `PAI_MEMORY_HITS_MEANING` (and [`Self::turn`]).
     pub fused: bool,
-    /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
-    /// `PAI_MEMORY_HITS_MEANING`): the meaning search's question is waited
-    /// on at most this long; later, the search answers its keyword hits
-    /// alone, as without `fused`, and journals the cut. None: as a recall,
-    /// waited on whole.
+    /// With `fused`, a search that sends `meaning_within_ms` (the voice
+    /// sent it for a turn's hits until #10529): the meaning search's
+    /// question is waited on at most this long; later, the search answers
+    /// its keyword hits alone, as without `fused`, and journals the cut.
+    /// None: as a recall, waited on whole.
     pub meaning_within: Option<std::time::Duration>,
+    /// With `fused`, a turn's hits (`turn`, the voice's
+    /// `PAI_MEMORY_HITS_MEANING` since #10529): ranked as a turn's hits
+    /// always were, in fusion's order, never the recall's interleave; its
+    /// meaning search waited on whole. False: as a recall.
+    pub turn: bool,
     /// With `fused`, the meaning search's question in place of the ask's
     /// query (`meaning_query`, the voice's
     /// the sentence meaning question): the whole line heard embeds
@@ -2009,18 +2014,21 @@ impl Days {
             // one (meaning search off, failing, finding none above 0, or only
             // lines the keyword search found too) fusion's order stands, so
             // a names-only fusion is ranked as without the switch. A turn's
-            // hits (bounded, `meaning_within`) keep fusion's order too: the
-            // re-rank reads each fused line again, outside that bound.
-            let lifted: Vec<u64> =
-                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
-                    meant_only
-                        .iter()
-                        .copied()
-                        .take(MEANING_SLOTS.len())
-                        .collect()
-                } else {
-                    vec![]
-                };
+            // hits (`turn`, or bounded, `meaning_within`) keep fusion's order
+            // too: the re-rank reads each fused line again, inside the turn.
+            let lifted: Vec<u64> = if self.fused_interleave
+                && by_match
+                && !wider.turn
+                && wider.meaning_within.is_none()
+            {
+                meant_only
+                    .iter()
+                    .copied()
+                    .take(MEANING_SLOTS.len())
+                    .collect()
+            } else {
+                vec![]
+            };
             ranked = if lifted.is_empty() {
                 None
             } else {

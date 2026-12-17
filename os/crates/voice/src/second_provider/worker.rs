@@ -4019,7 +4019,7 @@ pub fn serve(
     crate::service_records::sdk_counts::start();
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched, waited for (#10529), and told
+    // memory owner's call of 4 Nov): searched within the turn's one deadline (#10529), and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky

@@ -459,10 +459,10 @@ theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu ch�
 khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
 trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
 từ của voice, #9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`)
-mới được gộp. Từ #10529 voice không gửi `meaning_within_ms` nữa, nên gợi ý của
-một lượt được xếp lại như một recall; một lần tìm còn gửi `meaning_within_ms`
-thì không bao giờ được xếp lại (việc xếp lại đọc lại từng dòng, ngoài giới hạn
-đó). Danh sách gộp
+mới được gộp, và công tắc này không bao giờ xếp lại gợi ý của một lượt: chúng
+gửi `"turn":true` (`Wider::turn`, #10529; trước đó là giới hạn
+`meaning_within_ms`, vẫn bỏ qua việc xếp lại), vì việc xếp lại đọc lại từng
+dòng, trong lượt. Danh sách gộp
 không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
 thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
@@ -483,12 +483,11 @@ xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về gi
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Từ #10529 voice chờ lần tìm gợi ý của lượt đến khi ký ức trả lời (trước
-đó nó bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
+nào. Từ #10529 các lần tìm của lượt dùng chung một hạn, tổng cộng
+`tools::ASK_DEADLINE` (trước đó lần tìm bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
 `PAI_MEMORY_HITS_WITHIN_MS`, và phần tìm theo nghĩa bị cắt ở 250 ms,
 `PAI_MEMORY_HITS_MEANING_MS`), nên thời gian kéo cộng vào thời gian chờ của
-lượt và không còn cắt các dòng của người đó. Ký ức hoàn toàn không trả lời thì
-bị bỏ ở `tools::ASK_DEADLINE`: lượt đó không kể dòng nào của người đó, chỉ những
+lượt, trong hạn đó. Lần tìm chưa trả lời khi hết hạn thì bị bỏ: lượt đó không kể dòng nào của người đó, chỉ những
 điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể
 chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006).
 Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
@@ -1651,7 +1650,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (chờ đến khi ký ức trả lời, #10529); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (trong một hạn chung, tổng cộng `tools::ASK_DEADLINE`, #10529); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1660,7 +1659,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo mức chặn của cách tìm nhanh, `tools::ASK_DEADLINE` từ #10529; tách khỏi cách tìm nhanh, vốn được chờ đến khi ký ức trả lời, chỉ dùng
+1.000 ms hoặc `hits` để theo hạn của cách tìm nhanh, `tools::ASK_DEADLINE` từ #10529; không còn gì đọc giá trị này: `dont_know::recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi hạn của cách tìm nhanh, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2943,9 +2942,11 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
 - **Gợi ý một lượt (`PAI_MEMORY_HITS_MEANING`, #9771; unit
   pai-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
-  biết trong gợi ý một lượt gửi thêm `"fused":true`; từ #10529 không gửi
-  `"meaning_within_ms"` nữa (trước đó `PAI_MEMORY_HITS_MEANING_MS`, 250 ms),
-  nên phần tìm theo nghĩa được chờ trọn vẹn như một recall; lần tìm của căn
+  biết trong gợi ý một lượt gửi thêm `"fused":true` và, từ #10529,
+  `"turn":true` thay cho `"meaning_within_ms"` (trước đó
+  `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): phần tìm theo nghĩa được chờ trọn
+  vẹn, thứ hạng giữ như trước, không bao giờ xen kẽ như recall; voice giới hạn
+  các lần tìm của lượt bằng một hạn chung của nó; lần tìm của căn
   phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
   (`PAI_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
   chúng. Khi

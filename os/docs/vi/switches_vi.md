@@ -592,14 +592,15 @@ khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` (hoặc `PAI_MEMORY_HITS_JOURN
 của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true`. Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
 `recall` của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) cũng không,
-vì `recall` của trí nhớ từ chối chúng. Từ #10529 voice không gửi
-`"meaning_within_ms"` nữa, nên trí nhớ chờ nhúng câu hỏi trọn vẹn như một
-recall và xếp gợi ý của lượt như một recall (kể cả vị trí thứ 2 và thứ 4 cho
-dòng chỉ tìm theo nghĩa thấy); lần cắt 400 ms cả lần tìm của voice
-(`PAI_MEMORY_HITS_WITHIN_MS`) cũng bị bỏ, nên không còn chờ theo đồng hồ nào cắt
-điều mô hình được kể. Ký ức hoàn toàn không trả lời thì bị bỏ ở
-`tools::ASK_DEADLINE` và mô hình được báo hãy gọi recall
-(`remember::HITS_SLOW_NOTE`). Trước #10529 phần tìm theo nghĩa bị cắt ở 250 ms
+vì `recall` của trí nhớ từ chối chúng. Từ #10529 voice gửi `"turn":true` thay
+cho `"meaning_within_ms"`: trí nhớ chờ nhúng câu hỏi trọn vẹn và xếp gợi ý của
+lượt như trước (thứ tự gộp, không bao giờ xen kẽ như recall). Lần cắt 400 ms cả
+lần tìm của voice (`PAI_MEMORY_HITS_WITHIN_MS`) cũng bị bỏ: danh sách đã nhớ,
+`about_me` và các lần tìm dùng chung một hạn của lượt (tổng cộng
+`tools::ASK_DEADLINE`). Hạn này chỉ quyết định các dòng đến trong lượt hay qua
+công cụ recall: lần tìm chưa trả lời khi hết hạn thì được báo là ký ức tìm chậm
+(`remember::HITS_SLOW_NOTE`), đưa mô hình tới `recall`, và recall chờ trọn câu
+trả lời. Trước #10529 phần tìm theo nghĩa bị cắt ở 250 ms
 (`PAI_MEMORY_HITS_MEANING_MS`) và cả lần tìm ở 400 ms; các số dưới đây đo với
 những giới hạn đó. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -963,9 +964,9 @@ của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới
 quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
 câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng mà byte của câu trả lời hẹp
 hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
-mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
-cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
-bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
+mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong hạn chung của lượt
+(#10529; không kịp thì lượt mất hết các dòng của chính họ, được đếm trong
+`journal_cut` như mọi lần tìm bị bỏ, và mô hình được đưa tới `recall`). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
 trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
 mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
 phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
@@ -978,7 +979,7 @@ quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng đ
 phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
 hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
 của kit (`PAI_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`), giới hạn mà
-#10529 đã bỏ: lượt giờ chờ lần tìm trả lời. Giữ bật
+#10529 đã thay bằng một hạn chung 1,5 s cho cả lượt. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 
@@ -1527,8 +1528,8 @@ dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc t�
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
-một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần chờ đến khi ký ức
-trả lời (#10529), trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
+một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, cả hai trong một hạn chung
+của lượt (tổng cộng `tools::ASK_DEADLINE`, #10529), trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
 này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
 memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
 `PAI_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với

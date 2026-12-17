@@ -13,12 +13,12 @@
 //! it ([`opens_dont_know`]: "Your goldfish — I don't remember that." is one).
 //! One that does is searched for at once: the kept
 //! things of the line's own person that share its words, as memory's hits
-//! read them (`crate::remember::hits_note_counted`, waited for until the
-//! memory answers, #10529; with `PAI_MEMORY_HITS_TOLD`, what
+//! read them (`crate::remember::hits_note_counted`, within one deadline,
+//! #10529; with `PAI_MEMORY_HITS_TOLD`, what
 //! they told too, `crate::remember::dont_know_note`, #9390, holding the
 //! reply's first sentence until both answer: the kept list + their own
-//! search, a memory not answering let go at `crate::tools::ASK_DEADLINE`
-//! each, no room's).
+//! search, no room's, within one deadline, `crate::tools::ASK_DEADLINE` in
+//! all).
 //! Never the
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
@@ -34,8 +34,9 @@
 //! the model said "nothing kept" (no `recall` called) over facts a recall
 //! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
 //! nothing for runs the `recall` tool's own recall once, for the same
-//! person, within its own bound ([`recall_within`]: 300 ms unless
-//! [`WITHIN_MS_ENVIRONMENT`] sets it), and keeps
+//! person, within its own bound ([`recall_within_from`]: 300 ms unless
+//! [`WITHIN_MS_ENVIRONMENT`] sets it; its reader `recall_within` had no
+//! caller and went with #10529), and keeps
 //! only that person's own found things
 //! (`crate::remember::dont_know_recalled`, [`found_or_recalled`]). Nothing
 //! found there either, or none in time: the held words go on as they
@@ -70,14 +71,6 @@ pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::fr
 /// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
 /// `score-v2/BOUNDS-AUDIT-1208.md:27`).
 pub const WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_DONT_KNOW_WITHIN_MS";
-
-/// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else
-/// [`DONT_KNOW_RECALL_WITHIN`].
-pub fn recall_within() -> std::time::Duration {
-    recall_within_from(pai_env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(), || {
-        crate::tools::ASK_DEADLINE
-    })
-}
 
 /// [`WITHIN_MS_ENVIRONMENT`]'s `value` as a bound, `hits` read from `hits`.
 pub fn recall_within_from(
@@ -343,10 +336,6 @@ mod tests {
             assert_eq!(within, DONT_KNOW_RECALL_WITHIN, "{value:?}");
         }
         assert_eq!(DONT_KNOW_RECALL_WITHIN, Duration::from_millis(300));
-        // Read from this process's environment (unset in the tests).
-        if pai_env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
-            assert_eq!(recall_within(), DONT_KNOW_RECALL_WITHIN);
-        }
     }
 
     #[test]

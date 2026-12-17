@@ -1186,6 +1186,61 @@ mod tests {
         }
     }
 
+    /// #10529: a turn's fused hits (`turn`) are ranked as they were with
+    /// their old meaning bound (`meaning_within`): fusion's order, never the
+    /// recall's interleave, so the lines only meaning found stay out of the
+    /// top ten, as `fused_interleave_puts_meaning_only_lines_in_the_top_five`
+    /// has them without the interleave; the same search as a recall
+    /// interleaves.
+    #[test]
+    fn a_turns_hits_keep_their_order_with_the_interleave_on() {
+        const SOAP: &str = "the dish soap is under the sink";
+        const MEAL: &str = "crab salad for dinner, a lovely meal";
+        const CLASS: &str = "a cooking class on Tuesday evening";
+        let (mut store, dir) = open("fused-interleave-turn");
+        on(&mut store);
+        store.enable_recall_fused();
+        store.enable_rank_match_first();
+        store.enable_fused_interleave();
+        store.remember(&olivia(), NOW, SOAP).unwrap();
+        for n in 0..12 {
+            let line = format!("dish rack number {n} by the window needs a screw");
+            store.remember(&olivia(), NOW, &line).unwrap();
+        }
+        store.remember(&olivia(), NOW, MEAL).unwrap();
+        store.remember(&olivia(), NOW, CLASS).unwrap();
+        ready(&mut store);
+        let ask = crate::store::Ask {
+            query: Some("dish soap"),
+            day: None,
+            limit: 10,
+            max_bytes: 2400,
+        };
+        let found = |store: &mut Days, turn: bool| -> Vec<String> {
+            let wider = crate::days::Wider {
+                fused: true,
+                turn,
+                ..Default::default()
+            };
+            store
+                .search_wider(&olivia(), &ask, false, wider)
+                .unwrap()
+                .into_iter()
+                .map(|record| record.text)
+                .collect()
+        };
+        let turn = found(&mut store, true);
+        assert_eq!(turn[0], SOAP, "{turn:?}");
+        assert!(
+            !turn.iter().any(|text| text == MEAL || text == CLASS),
+            "{turn:?}"
+        );
+        let recall = found(&mut store, false);
+        assert_eq!([&recall[1], &recall[3]], [MEAL, CLASS], "{recall:?}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// #9773 (pre-review of #9923, P3-1): with the interleave, the fused
     /// re-rank counts an `also` word's matches as the query's, so a line only
     /// an `also` word found ranks by its count, above lines holding fewer of
