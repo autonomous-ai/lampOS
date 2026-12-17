@@ -11,6 +11,9 @@ use crate::{
 };
 use std::{fs, io, path::Path, process::Command, time::Duration};
 
+mod inputs;
+pub use inputs::Inputs;
+
 const BASE: u64 = 21233;
 const COMMIT: &str = "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261";
 const SOURCE: &str =

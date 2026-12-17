@@ -277,6 +277,24 @@ pub(crate) enum Purpose {
     Ordinary,
     GateCheck,
     GateSwitch,
+    StableCheck,
+    StableSwitch,
+}
+
+impl Purpose {
+    fn check(self, admission: &Admission) -> Result<(), &'static str> {
+        use Purpose::*;
+        match self {
+            Ordinary => {}
+            GateCheck | GateSwitch => admission.gate()?,
+            StableCheck | StableSwitch => {
+                if admission.audience != Audience::Stable || !admission.allowed {
+                    return Err("a live stable rollout for this lamp is required");
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn authorize_for(
@@ -335,11 +353,9 @@ pub(crate) fn authorize_for(
         records::unix_ms() / 1000,
         prior,
     )?;
-    if purpose != Purpose::Ordinary {
-        admission.gate()?;
-        if purpose == Purpose::GateCheck {
-            return Ok(());
-        }
+    purpose.check(&admission)?;
+    if matches!(purpose, Purpose::GateCheck | Purpose::StableCheck) {
+        return Ok(());
     }
     if prior != Some(&admission.receipt) {
         let saved = Saved {
@@ -502,6 +518,16 @@ mod tests {
                 .gate()
                 .is_ok()
         );
+        let listed = check(&github, &sign(&grant), host, 100, None).unwrap();
+        for purpose in [Purpose::StableCheck, Purpose::StableSwitch] {
+            assert!(purpose.check(&listed).is_err());
+            assert!(purpose.check(&pause).is_err());
+            assert_eq!(purpose.check(&a).is_ok(), a.allowed);
+        }
+        for purpose in [Purpose::GateCheck, Purpose::GateSwitch] {
+            assert!(purpose.check(&listed).is_ok());
+            assert!(purpose.check(&a).is_err());
+        }
         grant.share_bps = 0;
         assert!(
             check(&github, &sign(&grant), host, 100, None)
