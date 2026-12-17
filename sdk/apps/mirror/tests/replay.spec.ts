@@ -101,6 +101,8 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   // 9:16 saves a vertical 720×1280 clip of the same selection.
   await panel.getByRole('button', {name:'9:16'}).click();
   await expect(panel.getByRole('button', {name:'9:16'})).toHaveAttribute('aria-pressed','true');
+  // Only the two buttons carry the pressed state, not the preview that shares data-format.
+  await expect(panel.locator('[aria-pressed]')).toHaveCount(2);
   const tall = page.waitForEvent('download');
   await panel.getByRole('button', {name:'Save'}).click();
   expect((await tall).suggestedFilename()).toBe('lamp-clip-vertical.mp4');
