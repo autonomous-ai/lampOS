@@ -2738,7 +2738,9 @@ laid over the first as above; if the sum does not fit, the first eases out and
 the second plays after it. The look for that sum is begun while the second is
 held: on a hot lamp a look takes longer than the dance has left at its point.
 One that was quick (`blend::QUICK_LOOK_STEPS`) is made again at the point, from
-the pose the lamp has there. The held one is dropped if the first is ended by
+the pose the lamp has there. The reach map is asked of the sum only while the
+fade lasts: a dance that leaves the map by itself (hype, where its head dips
+most) is held by the map as it plays, blended or not. The held one is dropped if the first is ended by
 anything else or the body takes another gesture. An ask the body drops (the
 voice's nod during its reply) leaves it waiting.
 

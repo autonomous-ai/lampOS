@@ -25440,6 +25440,12 @@ fn long_dance(
     long_dance_as(clip, level, Priority::Conversation, false, stop_at, flags)
 }
 
+thread_local! {
+    /// The reach map a long dance's run holds, when a test gives it one.
+    static DANCE_MAP: std::cell::Cell<Option<&'static crate::reach_map::ReachMap>> =
+        const { std::cell::Cell::new(None) };
+}
+
 fn long_dance_as(
     clip: &'static Clip,
     level: u8,
@@ -25450,8 +25456,11 @@ fn long_dance_as(
 ) -> (BodyReport, Fated, Vec<Beat>) {
     let ms = Duration::from_millis;
     // As the product's body runs: without `--arbitration`.
+    let map = DANCE_MAP.with(std::cell::Cell::get);
     let limits = Limits {
         arbitration: false,
+        reach_map: map,
+        reach_refuse: map.is_some(),
         ..blend_limits((level > 0).then_some(1_000))
     };
     let mut asks: Vec<_> = [8_000, 9_200]
@@ -25562,6 +25571,46 @@ fn a_long_dance_blends_on_a_slow_clock() {
     assert_eq!(
         (report.blends.taken, report.blends.fell_back),
         (1, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The hype dance leaves the lamp's reach map by itself where its head dips
+/// most; the map holds those steps as it plays. A look that asked the whole
+/// second dance to be inside the map could never pass (17 Dec, on the lamp:
+/// `the old one ended first (looked 76 steps)`, hype only; the waltz, whose
+/// head barely dips, blended).
+#[test]
+fn a_long_dance_that_leaves_the_reach_map_by_itself_still_blends() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    let (_, _, seen) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    let rest = seen
+        .iter()
+        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
+        .map(|beat| beat.2[0])
+        .unwrap();
+    // The map's run ends so that only dips past 165 counts are outside it,
+    // 48 counts in from its end.
+    let map = flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0));
+    DANCE_MAP.with(|set| set.set(Some(map)));
+    crate::blend::set_test_look_ticks(3);
+    let (report, fates, seen) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    crate::blend::set_test_look_ticks(usize::MAX);
+    DANCE_MAP.with(|set| set.set(None));
+    let lowest = seen.iter().map(|beat| beat.2[0]).max().unwrap();
+    assert!(
+        lowest <= rest + 170 && lowest >= rest + 150,
+        "the map did not hold the head at its edge: {lowest} from {rest}"
+    );
+    assert_eq!(
+        (
+            report.blends.taken,
+            report.blends.fell_back,
+            report.blends.cut
+        ),
+        (1, 0, 0),
         "{:?} {fates:?}",
         report.blends
     );

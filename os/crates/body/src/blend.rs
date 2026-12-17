@@ -424,7 +424,9 @@ fn leads(frame: &Frame) -> impl Iterator<Item = (f32, f32)> + use<> {
 }
 
 /// One tick of the sum judged: the reach every tick, the map and the
-/// anti-tip share on the coarse ticks and the last.
+/// anti-tip share on the coarse ticks and the last. The map is asked only
+/// while the carry lasts: after its fade the sum is the clip alone, which the
+/// body's map holds as it plays, blended or not.
 fn check_tick(
     carry: &Carry,
     table: &Table,
@@ -447,7 +449,7 @@ fn check_tick(
         return Ok(());
     }
     for (ls, le) in leads(frame) {
-        if let Some(map) = frame.map {
+        if let Some(map) = frame.map.filter(|_| tick < fade_ticks(carry.len)) {
             // Head pitch, shoulder and elbow in the lamp's own counts, as the
             // body's per-step judge takes them.
             let pose = Pose {
