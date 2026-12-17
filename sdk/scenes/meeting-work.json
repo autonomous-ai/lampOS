@@ -43,7 +43,7 @@
       "goals": [
         {"say": "Stay quiet while the air is fine", "from": 0, "to": 12, "topic": "voice/said", "never": ["voice/said"], "hint": "Speak only when air/state says feel is \"stuffy\" (CO2 over 1,200 ppm)."},
         {"say": "Suggest a break with fresh air", "from": 12.5, "to": 23, "topic": "voice/said", "mentions": ["break", "fresh air", "window", "door"], "hint": "When air/state turns \"stuffy\", say something like \"Time for a break and some fresh air?\""},
-        {"say": "Say when the air is fresh again", "from": 32, "to": 41, "topic": "voice/said", "mentions": ["fresh", "better", "clean"], "hint": "After suggesting the break, wait for air/state feel \"fresh\" and say so once."}
+        {"say": "Say when the air is fresh again", "from": 27, "to": 41, "topic": "voice/said", "mentions": ["fresh", "better", "clean"], "hint": "After suggesting the break, wait for air/state feel \"fresh\" and say so once."}
       ],
       "starter": [
         "import pai",
@@ -56,7 +56,8 @@
         "            pai.say(\"TODO: suggest a break\")",
         "            break",
         "",
-        "# Then: keep listening, and say once when feel is \"fresh\" again."
+        "# Then: keep listening, and say once when feel",
+        "# is \"fresh\" again."
       ]
     },
     {
@@ -87,19 +88,24 @@
         "import pai",
         "",
         "# Run this, then press Try my program in Mirror.",
-        "with pai.connect():",
+        "def lines():",
         "    for heard in pai.listen(\"voice/heard\"):",
-        "        if heard.get(\"finished\") and \"customer\" in heard[\"text\"].lower():",
+        "        if heard.get(\"finished\"):",
+        "            yield heard[\"text\"]",
+        "",
+        "with pai.connect():",
+        "    for text in lines():",
+        "        if \"customer\" in text.lower():",
         "            pai.say(\"TODO: agree to play the customer\")",
         "            break",
-        "    pitch = [next(h for h in pai.listen(\"voice/heard\") if h.get(\"finished\"))[\"text\"]]",
+        "    pitch = [next(lines())]",
         "    try:",
         "        for heard in pai.listen(\"voice/heard\", timeout=2.5):",
         "            if heard.get(\"finished\"):",
         "                pitch.append(heard[\"text\"])",
         "    except pai.Timeout:",
         "        pass",
-        "    pai.say(\"TODO: ask one hard question about the pitch?\")"
+        "    pai.say(\"TODO: one hard question about the pitch?\")"
       ]
     }
   ]

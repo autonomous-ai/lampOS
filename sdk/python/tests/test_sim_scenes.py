@@ -355,3 +355,36 @@ def test_kitchen_camera_caption_changes_what_the_robot_should_say(room):
     assert state["goals"][0]["status"] == "missed"
     p.play({"stop": True})
     assert "camera/caption" not in b.kept
+
+
+ROOMS_A = {
+    "open-office": ("agent-check-in", "ask-the-handbook"),
+    "meeting-room": ("fresh-air-break", "pitch-practice"),
+    "kitchen-counter": ("recipe-steps", "onion-check", "calorie-coach"),
+}
+
+
+@pytest.mark.parametrize("place,moment", [(p, m) for p, ms in ROOMS_A.items() for m in ms])
+def test_examples_pass_in_live_ticks(room, place, moment):
+    """The live simulator reads the room every tenth of a second, so air and timers change between steps."""
+    _, p = room
+    p.scene({"scene": place})
+    lasts = p.play({"moment": moment, "example": True})["duration_s"]
+    t = 0.0
+    while t < lasts:
+        t = round(t + 0.1, 1)
+        state = p.advance(t)
+    assert [g["status"] for g in state["goals"]] == ["met"] * len(state["goals"]), state["goals"]
+
+
+def test_rooms_a_starters_compile_and_wait_for_words_before_reading_the_world():
+    """A starter runs before Play, when a moment's world topics are not set yet: read them after hearing."""
+    for place, names in ROOMS_A.items():
+        for m in sim_files.catalog()[place]["moments"]:
+            if m["name"] not in names:
+                continue
+            source = "\n".join(m["starter"])
+            compile(source, m["name"], "exec")
+            before = source.split("pai.listen(", 1)[0]
+            assert "pai.latest(" not in before, m["name"]
+            assert max(map(len, m["starter"])) <= 66, m["name"]
