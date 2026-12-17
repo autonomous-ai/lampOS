@@ -26,6 +26,12 @@ goals the body wrote were posed in the lamp's MuJoCo model
 | jazz | 5 | yes | 9.7 | 9.1 | 9.7 | 9.2 | 7.7 | 9.2 |
 
 The largest static figure, 19.9 mm, is hype at energy 5, and the dance reaches
-it in its first fifth, before any hand-over. Where the hand-over itself comes
-closest to the body's 22 mm rule is the waltz: 19.3 mm against 18.3 mm for the
-waltz alone.
+it in its first fifth, before any hand-over; its hand-over reads the same
+19.9 mm. The hand-over that adds most to its own dance's first fifth is jazz at
+the default energy: 16.0 mm against 14.1 mm.
+
+The table was printed by `tip.py`, beside this file, run on the GPU box with
+`LAMP_MUJOCO` set to `tools/mujoco/lamp` (built) and a `poses.txt` in the working
+folder: one line per written goal, `POSE <dance> <level> <blended> <ms> <yaw>
+<shoulder> <elbow> <roll> <pitch>` (encoder counts, in servo order), logged from the `long_dance` runs. The
+`poses.txt` itself is not committed.

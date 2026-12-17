@@ -817,7 +817,9 @@ skills".)
   itself once the other lapses.
 - **A long dance's two asks carry `source` even without
   `PAI_BODY_REQUESTS`**, and no `priority`: the body knows the second dance by
-  it ([body.md](body.md), "A gesture laid over the one before it").
+  it ([body.md](body.md), "A gesture laid over the one before it"). A clip
+  after a long dance waits for the second dance's end: the first's own end,
+  handed on or `over`, comes under the same name and is not taken for it.
 - **With `PAI_BODY_REQUESTS=on`** (#940), each gesture and move a skill
   sends on `mood.sock` says who asks:
   `{"gesture":"nod","source":"skill:<name>","priority":"skill"}`, and the

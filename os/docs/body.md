@@ -2710,10 +2710,12 @@ of the anti-tip limit makes the fade shorter (down to 0.6 s); if none fits, the
 old way plays (the first eases to nothing, then the new one begins). The look
 is spread over a few steps, each held to 0.5 ms by the clock, and the old
 gesture plays on meanwhile, so the new one may begin a few steps after the ask; the carry is then judged from the pose and speed the lamp has when
-the look ends. Reach is checked every step of the sum, the reach map and the
+the look ends. Reach is checked every step of the sum, to the clip's end; the
 anti-tip share every 200 ms (every 100 ms when settling the fade) and on the
-last, with the speed share and the body's own anti-tip check every step as the
-backstop. A hand or a pause that comes during the look drops the ask (said
+last step; the reach map at the same spacing, but only while the fade lasts.
+After the fade the sum is the clip alone, which the body's map holds step by
+step as for any gesture. The speed share and the body's own anti-tip check
+every step are the backstop. A hand or a pause that comes during the look drops the ask (said
 `dropped`), and the old gesture is untouched. The journal says `blend X over
 the pose it has, fade N s`, `blend X fell back to the ease: <why> (looked N
 steps)` or `blend X ended early, the pose under it moved: <why>`, and the
@@ -2738,11 +2740,11 @@ laid over the first as above; if the sum does not fit, the first eases out and
 the second plays after it. The look for that sum is begun while the second is
 held: on a hot lamp a look takes longer than the dance has left at its point.
 One that was quick (`blend::QUICK_LOOK_STEPS`) is made again at the point, from
-the pose the lamp has there. The reach map is asked of the sum only while the
-fade lasts: a dance that leaves the map by itself (hype, where its head dips
-most) is held by the map as it plays, blended or not. The held one is dropped if the first is ended by
-anything else or the body takes another gesture. An ask the body drops (the
-voice's nod during its reply) leaves it waiting.
+the pose the lamp has there. Because the map is asked only while the fade
+lasts, a dance that leaves the map by itself (hype, where its head dips most)
+still blends. The held one is dropped if the first is ended by anything else
+or the body takes another gesture. An ask the body drops (the voice's nod
+during its reply) leaves it waiting.
 
 ### Energy: gestures under the servo's speed, an S-curve follower (the energy level, #6893)
 

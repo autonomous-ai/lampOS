@@ -4977,6 +4977,10 @@ struct Sent {
     name: String,
     source: Option<String>,
     gestures: Option<Subscriber>,
+    /// A long dance's second dance, until the body says it began: the first
+    /// ends meanwhile under the same name. `Some(true)` once that end was
+    /// read; `None` for any other clip.
+    behind: Option<bool>,
 }
 
 impl Sent {
@@ -5286,6 +5290,8 @@ fn perform(
                 if let Ok(gesture) = message.parse::<BodyGesture>()
                     && gesture.state == GestureState::Dropped
                     && gesture.why.is_some()
+                    // A long dance's first, handed on to its second.
+                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON)
                     && is_clip(&gesture, &last.name, last.source.as_deref())
                 {
                     said.push(dropped(&gesture));
@@ -5423,6 +5429,7 @@ fn act(
                 // and the body lays it over the first at the dance's point.
                 // The run then lasts for both.
                 let mut before = Duration::ZERO;
+                let mut behind = None;
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
@@ -5433,6 +5440,7 @@ fn act(
                     played.stopped = held_until(&mut last, bus, repeat);
                     if repeat {
                         before = last.until().saturating_duration_since(clock::now());
+                        behind = Some(false);
                     }
                 }
                 if let Some(why) = &played.stopped {
@@ -5442,6 +5450,7 @@ fn act(
                 // The next clip waits for the body to say this one is over.
                 played.last = length_us.map(|us| Sent {
                     gestures: body_gestures(bus),
+                    behind,
                     at: clock::now(),
                     rest: before + Duration::from_micros(us + CLIP_GAP_US),
                     name,
@@ -5745,16 +5754,22 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<String> {
                 continue;
             }
             match gesture.state {
+                // The first of a long dance's two ends before the second
+                // begins: `dropped` when it was handed on, `over` when it ran
+                // out. A second `dropped` is the waiting dance's own.
+                GestureState::Over if sent.behind.is_some() => sent.behind = Some(true),
+                GestureState::Dropped if sent.behind == Some(false) => sent.behind = Some(true),
                 GestureState::Over => return stopped(),
                 GestureState::Dropped => {
                     return Some(format!("{}, so nothing more is sent", dropped(&gesture)));
                 }
                 // Its length counts from here: a folded lamp stood up first.
                 GestureState::Began if begun => {
+                    sent.behind = None;
                     sent.at = clock::now();
                     return stopped();
                 }
-                GestureState::Began => {}
+                GestureState::Began => sent.behind = None,
             }
         }
         if clock::now().saturating_duration_since(sent.at) >= within {
@@ -9707,6 +9722,7 @@ mod tests {
             .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
             .unwrap();
         let mut sent = Sent {
+            behind: None,
             gestures: body_gestures(&bus),
             at: clock::now() - Duration::from_secs(6),
             rest: Duration::from_secs(8),
@@ -9815,6 +9831,169 @@ mod tests {
                     say(GestureState::Over);
                     assert!(asked(Duration::from_secs(3)), "{name}: on over");
                 }
+            });
+        }
+    }
+
+    /// A clip after a long dance waits for the second dance's end. The first
+    /// one's end comes under the same name while the second waits or begins:
+    /// `dropped` when the body handed it on, `over` when it ran out.
+    #[test]
+    fn a_clip_after_a_long_dance_is_sent_when_the_second_dance_is_over() {
+        for first_ends in [GestureState::Dropped, GestureState::Over] {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut says = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    ..Permissions::default()
+                },
+            );
+            let body = UnixDatagram::bind(&sockets.mood).unwrap();
+            let asked = |within: Duration| -> Option<String> {
+                body.set_read_timeout(Some(within)).unwrap();
+                let mut datagram = [0u8; 256];
+                let length = body.recv(&mut datagram).ok()?;
+                let ask: serde_json::Value = serde_json::from_slice(&datagram[..length]).unwrap();
+                Some(ask["gesture"].as_str().unwrap().to_owned())
+            };
+            let mut say = |state: GestureState| {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state,
+                    source: None,
+                    why: None,
+                    by: None,
+                    mark: None,
+                };
+                says.publish_json(1, &serde_json::to_value(event).unwrap())
+                    .unwrap();
+            };
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let calls = [
+                        Call::Gesture("dance_groove".into()),
+                        Call::Gesture("dance_groove".into()),
+                        Call::Gesture("nod".into()),
+                    ];
+                    let played = Played {
+                        dancer: Some("dance".into()),
+                        ..Played::default()
+                    };
+                    let (mut changed, mut played, mut glow, mut said) =
+                        (Changed::default(), played, None, Vec::new());
+                    act(
+                        &calls,
+                        &sockets,
+                        &bus,
+                        None,
+                        &mut changed,
+                        &mut played,
+                        &mut glow,
+                        &mut said,
+                    );
+                });
+                let five = Duration::from_secs(5);
+                assert_eq!(asked(five).as_deref(), Some("dance_groove"));
+                clock::sleep(Duration::from_millis(400));
+                say(GestureState::Began);
+                assert_eq!(asked(five).as_deref(), Some("dance_groove"));
+                clock::sleep(Duration::from_millis(400));
+                say(first_ends);
+                let early = asked(Duration::from_millis(800));
+                assert_eq!(early, None, "{first_ends:?}: before the second began");
+                say(GestureState::Began);
+                let early = asked(Duration::from_millis(800));
+                assert_eq!(early, None, "{first_ends:?}: as the second began");
+                say(GestureState::Over);
+                assert_eq!(asked(five).as_deref(), Some("nod"), "{first_ends:?}");
+            });
+        }
+    }
+
+    /// The second dance is sent only for a first that plays: not after the
+    /// body refused it, a push or a pause.
+    #[test]
+    fn a_long_dance_whose_first_is_refused_pushed_or_paused_is_not_asked_again() {
+        for case in ["refused", "pushed", "paused"] {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut says = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    ..Permissions::default()
+                },
+            );
+            let body = UnixDatagram::bind(&sockets.mood).unwrap();
+            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            std::thread::scope(|scope| {
+                let run = scope.spawn(|| {
+                    let calls = vec![Call::Gesture("dance_groove".into()); 2];
+                    let played = Played {
+                        dancer: Some("dance".into()),
+                        ..Played::default()
+                    };
+                    let (mut changed, mut played, mut glow, mut said) =
+                        (Changed::default(), played, None, Vec::new());
+                    act(
+                        &calls,
+                        &sockets,
+                        &bus,
+                        None,
+                        &mut changed,
+                        &mut played,
+                        &mut glow,
+                        &mut said,
+                    );
+                    said
+                });
+                let mut datagram = [0u8; 256];
+                body.recv(&mut datagram).expect("the first dance is asked");
+                clock::sleep(Duration::from_millis(400));
+                let (mut hand, mut pause);
+                match case {
+                    "refused" => {
+                        let event = BodyGesture {
+                            name: "dance_groove".into(),
+                            state: GestureState::Dropped,
+                            source: None,
+                            why: None,
+                            by: None,
+                            mark: None,
+                        };
+                        says.publish_json(1, &serde_json::to_value(event).unwrap())
+                            .unwrap();
+                    }
+                    "pushed" => {
+                        hand = bus
+                            .publisher_declared(Hand::TOPIC, &Hand::declaration(), "body")
+                            .unwrap();
+                        hand.publish_json(1, &json!({"pushed": true, "since_us": 1}))
+                            .unwrap();
+                    }
+                    _ => {
+                        pause = bus
+                            .publisher_declared(Pause::TOPIC, &Pause::declaration(), "control")
+                            .unwrap();
+                        pause.publish_json(1, &json!({"paused": true})).unwrap();
+                    }
+                }
+                let said = run.join().unwrap();
+                body.set_read_timeout(Some(Duration::from_millis(100)))
+                    .unwrap();
+                assert!(body.recv(&mut datagram).is_err(), "{case}: {said:?}");
+                assert!(
+                    said.iter().any(|line| line.contains("not sent")),
+                    "{case}: {said:?}"
+                );
             });
         }
     }

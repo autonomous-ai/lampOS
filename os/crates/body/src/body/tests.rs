@@ -25441,6 +25441,10 @@ fn long_dance(
 }
 
 thread_local! {
+    /// A test's own limits for a long dance's run, over the product's.
+    #[allow(clippy::type_complexity)]
+    static DANCE_LIMITS: std::cell::Cell<Option<fn(Limits) -> Limits>> =
+        const { std::cell::Cell::new(None) };
     /// Only the first of the two asks: the same dance alone.
     static DANCE_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The reach map a long dance's run holds, when a test gives it one.
@@ -25459,12 +25463,15 @@ fn long_dance_as(
     let ms = Duration::from_millis;
     // As the product's body runs: without `--arbitration`.
     let map = DANCE_MAP.with(std::cell::Cell::get);
-    let limits = Limits {
+    let mut limits = Limits {
         arbitration: false,
         reach_map: map,
         reach_refuse: map.is_some(),
         ..blend_limits((level > 0).then_some(1_000))
     };
+    if let Some(with) = DANCE_LIMITS.with(std::cell::Cell::get) {
+        limits = with(limits);
+    }
     let mut asks: Vec<_> = [8_000, 9_200]
         .map(|at| (ms(at), clip, by, Some("skill:dance"), false))
         .into();
@@ -25716,22 +25723,101 @@ fn a_long_dance_ended_before_its_point_does_not_dance_again() {
     assert!(report.gestures <= 1, "{fates:?}");
 }
 
-/// Another skill asking for the same dance is not the repeat: it is dropped
-/// while one plays, as before.
+/// Only the skill that asked for the dance, at the priority it asked at,
+/// asks its repeat: the same dance from another skill, or from the same one
+/// at another priority, is dropped while the first plays.
 #[test]
 fn another_skills_ask_for_the_same_dance_is_not_the_repeat() {
     let ms = Duration::from_millis;
     let clip = crate::clips::named("dance_groove").unwrap();
-    let asks = vec![
-        (ms(8_000), clip, Priority::Skill, None),
-        (ms(9_200), clip, Priority::Skill, None),
-    ];
-    let (report, fates, _, _) = replace_run(false, asks, 22);
-    assert_eq!(report.blends.taken, 0, "{fates:?}");
-    assert!(
-        fates.contains(&("dance_groove", "dropped: another gesture plays")),
-        "{fates:?}"
-    );
+    for (source, by) in [
+        ("skill:other", Priority::Conversation),
+        ("skill:dance", Priority::Skill),
+    ] {
+        DANCE_ONCE.with(|set| set.set(true));
+        ALSO.with(|also| {
+            also.borrow_mut()
+                .push((ms(9_200), clip, by, Some(source), false));
+        });
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
+        DANCE_ONCE.with(|set| set.set(false));
+        assert_eq!(report.blends.taken, 0, "{source} {fates:?}");
+        assert_eq!(report.gestures, 1, "{source} {fates:?}");
+        assert!(
+            fates.contains(&("dance_groove", "dropped: another gesture plays")),
+            "{source} {fates:?}"
+        );
+    }
+}
+
+/// However the first dance is ended before its point, the waiting second is
+/// not danced: by the stop, a hand, the lamp's name, or a gesture the
+/// conversation has the body take.
+#[test]
+fn a_long_dance_ended_by_a_stop_a_hand_a_call_or_another_gesture_does_not_dance_again() {
+    let ms = Duration::from_millis;
+    let name = "dance_groove";
+    let clip = crate::clips::named(name).unwrap();
+    let event = ms(11_000);
+    for case in ["stop", "hand", "name", "gesture"] {
+        let limits: fn(Limits) -> Limits = match case {
+            "hand" => |limits| Limits {
+                give_way: Some(GiveWay::Return),
+                ..limits
+            },
+            "name" => |limits| Limits {
+                arbitration: true,
+                gesture_pause: true,
+                ..limits
+            },
+            "gesture" => |limits| Limits {
+                arbitration: true,
+                ..limits
+            },
+            _ => |limits| limits,
+        };
+        DANCE_LIMITS.with(|set| set.set(Some(limits)));
+        if case == "name" {
+            TALK_FROM.with(|set| set.set(Some(event)));
+        }
+        if case == "gesture" {
+            ALSO.with(|also| {
+                also.borrow_mut().push((
+                    event,
+                    &crate::clips::NOD,
+                    Priority::Conversation,
+                    None,
+                    false,
+                ));
+            });
+        }
+        let stop_at = if case == "stop" {
+            event
+        } else {
+            Duration::from_secs(60)
+        };
+        let (report, fates, _) =
+            long_dance_as(clip, 0, Priority::Skill, false, stop_at, move |at| Asked {
+                held_by_test: case == "hand" && at >= event && at < event + ms(4_000),
+                ..Asked::default()
+            });
+        DANCE_LIMITS.with(|set| set.set(None));
+        TALK_FROM.with(|set| set.set(None));
+        assert_eq!(report.blends.taken, 0, "{case} {fates:?}");
+        let danced = fates
+            .iter()
+            .filter(|fate| **fate == (name, "taken: it plays"))
+            .count();
+        assert_eq!(danced, 1, "{case} {fates:?}");
+        if case != "stop" {
+            assert!(
+                fates
+                    .iter()
+                    .any(|(clip, why)| *clip == name && why.starts_with("ended")),
+                "{case}: the first was not ended {fates:?}"
+            );
+        }
+    }
 }
 
 /// Each dance's point, at every energy level (which changes its size, its
