@@ -27,7 +27,7 @@ class Request(unittest.TestCase):
         self.assertNotIn("contains(github.event.", condition)
         self.assertIn("github.event_name != 'issue_comment' ||", condition)
         for field in ("comment.body", "changes.body.from"):
-            for prefix in ("**HOLD", "**READ-OK", "Pipeline: **READ-OK", "**PM-LIFT"):
+            for prefix in ("*", "Pipeline:", " "):
                 self.assertIn(f"startsWith(github.event.{field}, '{prefix}')", condition)
             for token in ("READ-OK", "HOLD", "PM-LIFT", "PM-HOLD-STANDS"):
                 self.assertIn(f"startsWith(github.event.{field}, '{token}')", condition)
