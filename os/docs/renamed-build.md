@@ -84,7 +84,8 @@ baseline run both `full` and `inodes` at all 30 nonterminal boundaries and
 the incomplete-undo row. The guest must observe ENOSPC with the other
 resource still available before resuming the updater. Record both counts.
 Require recovery, offline comparison and retry on the audited disk for
-each of these 124 cases. Keep the four held recovery cases separate.
+each of these 124 cases.
+The final target sample must explicitly report pending=false. Keep the four held recovery cases separate.
 Use a disposable root with at most 16 GiB free for block exhaustion or
 at most 65,536 free inodes and at least 128 MiB free for inode exhaustion.
 

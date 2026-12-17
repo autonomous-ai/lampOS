@@ -248,6 +248,7 @@ def run_row(case, pin, folder, driver, seen):
             matched = rows[0]["ok"] is True
         if stage == "retry":
             check_product(rows[0]["product"], "candidate")
+            require(rows[0]["product"].get("pending") is False, "unfinished retry")
             require(host["before_boot"] == snapshot, "retry disk differs from audit")
             require(rows[0]["ok"] is True and rows[0]["sequence"] == sequence, "retry failed")
     return dict(**fields, disk=disk, sequence=sequence, retry=True, ok=matched)

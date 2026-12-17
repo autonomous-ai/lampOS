@@ -619,6 +619,7 @@ class Cuts(unittest.TestCase):
 
     def test_disk_rows_check_recovery_audit_and_retry_on_one_clone(self):
         seen = set()
+        pending = False
 
         def run(args, **kwargs):
             _, stage, case, pin, nonce, _ = args
@@ -629,6 +630,11 @@ class Cuts(unittest.TestCase):
             product = dict(legacy="inactive" if stage == "retry" else "active",
                            candidate="active" if stage == "retry" else "inactive",
                            pending=stage == "cut" and route == "incomplete")
+            if stage == "retry":
+                if pending is None:
+                    del product["pending"]
+                else:
+                    product["pending"] = pending
             rows = [dict(event=stage, baseline=baseline, sequence=21651, product=product,
                          entries=29, tables=34, ok=True, integrity=True)]
             if stage == "cut":
@@ -647,6 +653,10 @@ class Cuts(unittest.TestCase):
                     result = matrix.run_row(name, PIN, Path(tmp) / name, "driver", seen)
                     self.assertTrue(result["ok"] and result["retry"])
             self.assertEqual(len(seen), 124)
+            for pending in (True, None, 0):
+                with self.assertRaisesRegex(ValueError, "unfinished retry"):
+                    matrix.run_row("21233-forward-moving-inodes", PIN, Path(tmp) / str(pending),
+                                   "driver", set())
 
     def test_replay_wrong_disk_or_missing_power_proof_refused(self):
         fields = matrix.key(CASE, PIN, NONCE)

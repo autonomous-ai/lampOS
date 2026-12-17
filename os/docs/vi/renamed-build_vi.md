@@ -80,6 +80,7 @@ bản gốc, thử cả `full` và `inodes` tại 30 mốc còn thao tác tiếp
 mốc hoàn tác dở dang. Trước khi tiếp tục, phải thấy ENOSPC và ghi số
 khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 124 lượt
 đều phải khôi phục, đối chiếu ngoại tuyến và thử lại trên chính đĩa đó.
+Lần đọc trạng thái đích cuối phải ghi rõ pending=false.
 Bốn lượt cách ly khi hết dung lượng được tính riêng. Dùng đĩa bỏ đi còn
 tối đa 16 GiB khi thử hết khối hoặc tối đa 65.536 inode trống và ít nhất
 128 MiB khi thử hết inode.
