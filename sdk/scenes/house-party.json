@@ -273,7 +273,7 @@
    },
    {
     "at": 40,
-    "do": "stand",
+    "do": "wave",
     "who": "maya"
    }
   ]
@@ -444,7 +444,8 @@
       {
        "at": 34,
        "do": "stand",
-       "who": "maya"
+       "who": "maya",
+       "caption": "Maya stops dancing."
       }
      ],
      "else": [
@@ -767,7 +768,7 @@
    "title": "Keep it down",
    "lasts": 40,
    "level": "easy",
-   "story": "It's 23:40 and the party is loud. The neighbour texts: their baby is asleep. Turn the music down, tell the room kindly, and calm the light.",
+   "story": "It's nearly midnight and the party is loud. The neighbour texts: their baby is asleep. Turn the music down, tell the room kindly, and calm the light.",
    "promise": "When the neighbour's text comes in, turn the music down, say why in a friendly way, and dim to a warm light.",
    "example": "keep-it-down",
    "topics": [
@@ -866,7 +867,7 @@
      "message": {
       "from": "Neighbour, flat 2B",
       "text": "Hi! Could you keep the music down a bit? Our baby is asleep. Thanks!",
-      "time": "23:40"
+      "time": "23:59"
      }
     },
     {
@@ -888,12 +889,14 @@
       {
        "at": 12.5,
        "do": "stand",
-       "who": "priya"
+       "who": "priya",
+       "caption": "Priya stops dancing."
       },
       {
        "at": 13,
        "do": "stand",
-       "who": "maya"
+       "who": "maya",
+       "caption": "Maya stops too."
       },
       {
        "at": 15,

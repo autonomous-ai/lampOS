@@ -272,7 +272,8 @@
    {
     "at": 44,
     "do": "sit",
-    "who": "leo"
+    "who": "leo",
+    "caption": "Leo sits back."
    }
   ]
  },
@@ -846,7 +847,8 @@
     {
      "at": 18.5,
      "do": "sit",
-     "who": "you"
+     "who": "you",
+     "caption": "You sit back."
     },
     {
      "at": 26,
