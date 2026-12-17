@@ -95,6 +95,50 @@ Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
+## Giao dịch cài sản phẩm 21233 đã ký
+
+Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
+ổn định, `serve` ở chế độ áp dụng chọn theo biên nhận sản phẩm đang cài.
+Bản dưới 21233 cài sản phẩm 21233 đã ký trước. Hai bản gốc đúng 21233
+và 21434 bỏ qua bước này. Nếu bản mới hơn không thuộc danh sách, quá
+trình dừng lại. Trình cập nhật giữ nguyên số thứ tự đã xác nhận.
+
+Trong khi giữ khóa, trình cập nhật lưu trình cài đặt và bản kê đã xác
+minh, rồi ghi bản nguồn vào `legacy-21233-intent.json`. Khi khởi động
+lại, nó dùng các tệp này để khôi phục ngoại tuyến nhật ký tương ứng,
+kể cả khi biên nhận đã ghi 21233. Khôi phục kết thúc lượt hiện tại.
+Lượt tiếp theo phải xác minh lại quyền cập nhật.
+
+Sau khi chuyển bản, trình cập nhật kiểm tra lại kênh, quyền, bản đã cài
+và tình trạng dịch vụ trước khi chạy tác vụ chuyển đổi riêng qua systemd.
+Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó. Kênh thử nghiệm
+GitHub cố định phải khớp số thứ tự đã xác nhận và có quyền còn hiệu lực
+ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
+vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
+
+Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
+bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
+Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.
+Chỉ quyền có số phiên bản cao hơn mới cho phép tiếp tục bản phát hành đó.
+Kiểm tra thủ công và quyền sai đối tượng không thay đổi biên nhận.
+
+Trình cài trung gian xác minh bản kê 21233 cố định trên GitHub bằng khóa
+của đèn và kiểm tra tệp lamp-update gồm 9.602.800 byte. Khi khôi phục
+ngoại tuyến, bên gọi cung cấp lại cả hai tệp. Trình cài kiểm tra trình
+cập nhật mới hơn đã xác nhận trước và sau giao dịch. Trình cài cũ chạy
+một lượt với chức năng tự cập nhật đã tắt và chức năng ghi cấu hình đã
+bật. Bản kê lấy từ thư mục tạm tại chỗ. Các tệp sản phẩm lấy từ địa chỉ
+trong bản kê đã ký.
+
+Trước khi cài mới, trình cập nhật lưu biên nhận sản phẩm cũ vào
+`legacy-21233-before.json`, thay và kiểm tra trình ghi cấu hình khi đang
+giữ khóa, rồi nhả khóa cho giao dịch cũ. Nếu nhật ký 21233 còn tồn tại,
+tác vụ khôi phục không thay trình ghi. Nếu bị ngắt sau khi ghi biên nhận
+mới, tác vụ khôi phục các trường của sản phẩm cũ trước để biên nhận khớp
+với các tệp sau khi hoàn tác. Nhật ký khác, hoàn tác chưa xong hoặc kết quả
+tạm giữ đều chặn việc đổi tên. Bên gọi phải kiểm tra riêng tình trạng hoạt
+động và quyền thực hiện hiện tại.
+
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.

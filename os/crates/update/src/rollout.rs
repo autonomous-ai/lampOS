@@ -277,6 +277,7 @@ pub(crate) enum Purpose {
     Ordinary,
     GateCheck,
     GateSwitch,
+    StableSwitch,
 }
 
 pub(crate) fn authorize_for(
@@ -335,11 +336,18 @@ pub(crate) fn authorize_for(
         records::unix_ms() / 1000,
         prior,
     )?;
-    if purpose != Purpose::Ordinary {
-        admission.gate()?;
-        if purpose == Purpose::GateCheck {
-            return Ok(());
+    // Manual inspection never advances the revision. Applying checks must
+    // remember even a pause before returning, so an older mirror cannot
+    // resume a wave. Never advance the record for the wrong audience.
+    match purpose {
+        Purpose::GateCheck => return admission.gate(),
+        Purpose::GateSwitch if admission.audience != Audience::Gate => {
+            return Err("a gate grant is required");
         }
+        Purpose::StableSwitch if admission.audience != Audience::Stable => {
+            return Err("a stable rollout is required");
+        }
+        _ => {}
     }
     if prior != Some(&admission.receipt) {
         let saved = Saved {
@@ -367,34 +375,148 @@ mod tests {
         signature::{Ed25519KeyPair, KeyPair},
     };
 
+    fn release(key: &Ed25519KeyPair, host: &str) -> Vec<u8> {
+        let file = |name: &str| manifest::File {
+            name: name.into(),
+            size: 1,
+            sha256: manifest::sha256_hex(b"a"),
+        };
+        let build = Manifest {
+            schema: 1,
+            channel: "lamp-voice".into(),
+            sequence: 23456,
+            commit: "a".repeat(40),
+            files_url: format!("https://{host}/"),
+            files: vec![file("lamp-update"), file("pai-voice")],
+            units: vec![],
+            min_updater: Some(LEVEL),
+            rollout_bps: Some(FIRST_WAVE),
+            models: vec![],
+            settings: vec![],
+            image: vec![],
+            reset_plan: None,
+        };
+        manifest::seal(&serde_json::to_vec(&build).unwrap(), key).unwrap()
+    }
+
+    #[test]
+    fn applying_checks_remember_pauses_across_reopen_and_mirrors() {
+        struct Feed(Vec<u8>);
+        impl crate::fetch::Channel for Feed {
+            fn fetch(
+                &mut self,
+                _: &str,
+                _: u64,
+                out: &mut dyn std::io::Write,
+            ) -> Result<u64, crate::fetch::Fetch> {
+                out.write_all(&self.0).unwrap();
+                Ok(self.0.len() as u64)
+            }
+        }
+        let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let key = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
+        let public: [u8; 32] = key.public_key().as_ref().try_into().unwrap();
+        let github = release(&key, "origin.test");
+        let cdn = release(&key, "cdn.test");
+        let host = "lamp-7071";
+        let now = crate::records::unix_ms() / 1000;
+        for (gate, purpose, wrong) in [
+            (false, Purpose::StableSwitch, Purpose::GateSwitch),
+            (true, Purpose::GateSwitch, Purpose::StableSwitch),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join("etc")).unwrap();
+            std::fs::write(dir.path().join("etc/hostname"), host).unwrap();
+            let config = crate::round::Config {
+                root: dir.path().to_owned(),
+                units: "/etc/systemd/system/".into(),
+                records: "/var/lib/lampos-update/".into(),
+                channel: "lamp-voice".into(),
+                channel_url: "https://channel.test/".into(),
+                key: public,
+                lamp: host.into(),
+                apply: true,
+                quiet_wait: std::time::Duration::ZERO,
+                watch: std::time::Duration::ZERO,
+                keep_free: 0,
+                self_switch: true,
+                running: None,
+                updater: manifest::UPDATER,
+                models: false,
+                models_file: false,
+                settings: false,
+                product_settings: false,
+                image: false,
+                first_update: false,
+                auto_update: false,
+                writer_from: None,
+            };
+            let path = dir.path().join("rollout.json");
+            let attempt = |mode, release: &[u8], revision, share_bps| {
+                let grant = Grant {
+                    channel: config.channel.clone(),
+                    sequence: 23456,
+                    github_envelope_sha256: manifest::sha256_hex(&github),
+                    cdn_envelope_sha256: manifest::sha256_hex(&cdn),
+                    revision,
+                    not_before: now - 1,
+                    expires_at: now + 3600,
+                    share_bps,
+                    audience: if gate {
+                        Audience::Gate
+                    } else {
+                        Audience::Stable
+                    },
+                    gate_ids: if gate {
+                        vec![manifest::sha256_hex(format!("{FORMAT}\0{host}").as_bytes())]
+                    } else {
+                        vec![]
+                    },
+                };
+                let payload = serde_json::to_vec(&grant).unwrap();
+                let msg = [FORMAT.as_bytes(), b"\0", &payload].concat();
+                let mut feed = Feed(
+                    serde_json::to_vec(&Envelope {
+                        format: FORMAT.into(),
+                        key: manifest::fingerprint(&public),
+                        authorization: STANDARD.encode(payload),
+                        signature: STANDARD.encode(key.sign(&msg)),
+                    })
+                    .unwrap(),
+                );
+                authorize_for(&config, dir.path(), &mut feed, release, mode)
+            };
+            assert!(attempt(wrong, &github, 1, ALL).is_err());
+            assert_eq!(attempt(Purpose::GateCheck, &github, 1, ALL).is_ok(), gate);
+            assert!(!path.exists());
+            attempt(purpose, &github, 1, ALL).unwrap();
+            let first = std::fs::read(&path).unwrap();
+            assert!(attempt(Purpose::GateCheck, &cdn, 2, 0).is_err());
+            assert!(attempt(wrong, &cdn, 2, 0).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), first);
+            assert_eq!(
+                attempt(purpose, &cdn, 2, 0),
+                Err("waiting for this lamp's rollout wave")
+            );
+            let saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved["receipt"]["revision"], 2);
+            assert_eq!(
+                attempt(purpose, &github, 1, ALL),
+                Err("rollout grant changed or went backwards")
+            );
+            assert!(attempt(purpose, &github, 2, ALL).is_err());
+            attempt(purpose, &github, 3, ALL).unwrap();
+            assert!(attempt(purpose, &cdn, 2, 0).is_err());
+        }
+    }
+
     #[test]
     fn both_mirrors_have_one_bucket_and_only_new_signed_grants_can_widen() {
         let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
         let key = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
         let public: [u8; 32] = key.public_key().as_ref().try_into().unwrap();
-        let release = |host: &str| {
-            let file = |name: &str| manifest::File {
-                name: name.into(),
-                size: 1,
-                sha256: manifest::sha256_hex(b"a"),
-            };
-            let build = Manifest {
-                schema: 1,
-                channel: "lamp-voice".into(),
-                sequence: 23456,
-                commit: "a".repeat(40),
-                files_url: format!("https://{host}/"),
-                files: vec![file("lamp-update"), file("pai-voice")],
-                units: vec![],
-                min_updater: Some(LEVEL),
-                rollout_bps: Some(FIRST_WAVE),
-                models: vec![],
-                settings: vec![],
-                image: vec![],
-                reset_plan: None,
-            };
-            manifest::seal(&serde_json::to_vec(&build).unwrap(), &key).unwrap()
-        };
+        let release = |host: &str| release(&key, host);
         let github = release("origin.test");
         let cdn = release("cdn.test");
         let (valid, _) = manifest::open_as(&github, &public, LEVEL).unwrap();
