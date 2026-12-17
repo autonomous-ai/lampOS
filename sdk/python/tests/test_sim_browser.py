@@ -52,8 +52,8 @@ def pcm(sound=b"\0\0" * 160):
     return {"pcm": base64.b64encode(sound).decode()}
 
 
-def test_without_a_relay_only_host_playback_can_be_muted(bridge):
-    browser = sim_browser.install(bridge, None)
+def test_without_a_relay_or_a_voice_only_host_playback_can_be_muted(bridge):
+    browser = sim_browser.install(bridge, None, own_voice=lambda: False)
     assert [s["name"] for s in bridge.services.values() if s["name"].startswith("sim/")] == ["sim/host_speaker"]
     service(bridge, "sim/host_speaker")({"on": False})
     assert browser.has_speaker()
@@ -101,6 +101,53 @@ def test_speech_is_whole_samples(bridge):
     assert service(bridge, "sim/speech")({"text": "hi"}) == {"pcm": base64.b64encode(b"\x01\x02").decode(), "rate": 24000}
     with pytest.raises(ValueError):
         service(bridge, "sim/speech")({"text": " "})
+
+
+def test_without_a_relay_this_computers_voice_gives_a_lines_sound(bridge):
+    # Mirror plays it through Web Audio, so a recorded clip carries the robot's voice.
+    spoken = []
+    sim_browser.install(bridge, None, render=lambda text: spoken.append(text) or (b"\x05\x06\x07", 22050),
+                        own_voice=lambda: True)
+    names = [s["name"] for s in bridge.services.values() if s["name"].startswith("sim/")]
+    assert names == ["sim/host_speaker", "sim/speech", "sim/speaker"]
+    assert service(bridge, "sim/speech")({"text": "hello"}) == {"pcm": base64.b64encode(b"\x05\x06").decode(), "rate": 22050}
+    assert spoken == ["hello"]
+
+
+def test_a_persons_line_is_spoken_in_their_named_voice(bridge):
+    asked = []
+    sim_browser.install(bridge, Relay(), render=lambda text, voice=None: asked.append((text, voice)) or (b"\x01\x00", 22050))
+    assert service(bridge, "sim/speech")({"text": "Yes!", "voice": "Daniel"})["rate"] == 22050
+    assert asked == [("Yes!", "Daniel")]  # a person's voice is never the relay's robot voice
+    for bad in ["", "x" * 41, "-v evil", "rm;ls", 3]:
+        with pytest.raises(ValueError):
+            service(bridge, "sim/speech")({"text": "hi", "voice": bad})
+
+
+def test_a_failing_relay_falls_back_to_this_computers_voice(bridge):
+    class Broken(Relay):
+        def speech(self, text):
+            raise RuntimeError("relay down")
+
+    sim_browser.install(bridge, Broken(), render=lambda text: (b"\x09\x00", 22050))
+    assert service(bridge, "sim/speech")({"text": "hi"}) == {"pcm": base64.b64encode(b"\x09\x00").decode(), "rate": 22050}
+
+
+def test_no_voice_at_all_is_said_not_silent(bridge):
+    class Broken(Relay):
+        def speech(self, text):
+            raise RuntimeError("relay down")
+
+    sim_browser.install(bridge, Broken(), render=lambda text: None)
+    with pytest.raises(RuntimeError, match="no voice here"):
+        service(bridge, "sim/speech")({"text": "hi"})
+
+
+@pytest.mark.skipif(not sim_browser.has_own_voice(), reason="no say, espeak-ng or espeak here")
+def test_this_computers_own_voice_renders_whole_samples():
+    sound, rate = sim_browser.own_speech("Hello from the simulator.")
+    assert rate >= 8000 and len(sound) > rate // 4 and len(sound) % 2 == 0
+    assert max(abs(int.from_bytes(sound[i:i + 2], "little", signed=True)) for i in range(0, len(sound), 2)) > 1000
 
 
 def test_the_speaker_is_lent_and_comes_back():

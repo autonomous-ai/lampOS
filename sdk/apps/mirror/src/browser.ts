@@ -104,13 +104,15 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   const camera = cameraGate(cameraOn, cameraOff);
 
   // ---- speaker
-  let speaker: { context: AudioContext; renew: number; stopLines: () => void; unsubscribe: () => void } | null = null;
+  let speaker: { context: AudioContext; renew: number; stopLines: () => void; unsubscribe: () => void; wake: () => void } | null = null;
+  const gestures = ['pointerdown', 'keydown'] as const;
   const speakerOff = () => {
     turn.speaker += 1;
     if (speaker) {
       window.clearInterval(speaker.renew);
       speaker.unsubscribe();
       speaker.stopLines();
+      for (const name of gestures) window.removeEventListener(name, speaker.wake, true);
       void speaker.context.close();
       if (link.state.phase === 'open' && has('sim/speaker')) link.call('sim/speaker', { on: false }).catch(() => {});
     }
@@ -164,7 +166,14 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
     };
     context.onstatechange = lend;
     lend();
-    speaker = { context, renew: window.setInterval(lend, 2000), stopLines, unsubscribe };
+    // Chrome starts a page's audio suspended until the person clicks or types. Resume on the
+    // first such gesture, so the robot is heard (and recorded) without a separate prompt.
+    const wake = () => {
+      if (context.state !== 'suspended') return;
+      void context.resume().then(() => { for (const name of gestures) window.removeEventListener(name, wake, true); }, () => {});
+    };
+    for (const name of gestures) window.addEventListener(name, wake, true);
+    speaker = { context, renew: window.setInterval(lend, 2000), stopLines, unsubscribe, wake };
   };
 
   // Only Send snapshots and clears the rolling buffer for transcription.
