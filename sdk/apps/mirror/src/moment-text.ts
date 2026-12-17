@@ -56,6 +56,8 @@ export function momentCaption(line: string) {
   // The room clock beside the timeline shows speed-ups and jumps, so the story stays up.
   if (mechanical.test(line) || line.startsWith('Clock x')) return '';
   return line.replace(/^You says?: /, 'You: ')
+    // A walk to an internal spot ("dance-2", "aisle-right") reads as walking over.
+    .replace(/^([A-Z][\w ]*? walks?) to [a-z0-9]+(?:[-_][a-z0-9]+)+$/, '$1 over')
     .replace(/^You (stretch|push)es\b/, 'You $1')
     .replace(/^You (\w+)\b/, (all, verb: string) => verbs.has(verb) ? 'You ' + verb.slice(0, -1) : all);
 }

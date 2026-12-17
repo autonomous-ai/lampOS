@@ -13,6 +13,8 @@ test('the visitor "You" reads in the second person and quoted words stay as spok
   assert.equal(momentCaption('You pats the lamp'), 'You pat the lamp');
   assert.equal(momentCaption('You walk to the chair'), 'You walk to the chair');
   assert.equal(momentCaption('Sam walks to the chair'), 'Sam walks to the chair');
+  assert.equal(momentCaption('Maya walks to dance-2'), 'Maya walks over');
+  assert.equal(momentCaption('You walks to aisle-right'), 'You walk over');
   assert.equal(momentCaption('You says: My code says: hello.'), 'You: My code says: hello.');
   assert.equal(momentCaption('You say: Hello!'), 'You: Hello!');
   assert.equal(spokenWords('You says: My code says: hello.'), 'My code says: hello.');
