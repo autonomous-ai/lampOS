@@ -397,7 +397,8 @@ export function dress(model: T.Object3D) {
       color: base ? tint(model.userData.topColor ?? SAGE, base) : old.color });
     else if (/pants|trousers|jeans|skirt/.test(name)) Object.assign(material, { roughness: .86, sheen: .4, sheenRoughness: .7, sheenColor: new T.Color('#8a8780') });
     else if (/shoes|boots/.test(name)) material.roughness = .6;
-    else if (card && !/eyelash|eyebrow/.test(name)) Object.assign(material, { roughness: .5, sheen: .5, sheenRoughness: .35, sheenColor: new T.Color('#8a6a55') });
+    // Hair: a soft, dark sheen; a bright one turns dark hair grey under strong kitchen light.
+    else if (card && !/eyelash|eyebrow/.test(name)) Object.assign(material, { roughness: .55, sheen: .22, sheenRoughness: .5, sheenColor: new T.Color('#4a3a30') });
     material.userData.person = true;
     node.material = material;
     old.dispose();
