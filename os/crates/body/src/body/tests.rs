@@ -19617,6 +19617,25 @@ fn powered_up_tuned(
     run_for: Duration,
     tune: impl FnOnce(&mut Limits),
 ) -> PoweredUp {
+    powered_up_waking(
+        flags,
+        found,
+        prepare,
+        run_for,
+        Duration::from_secs(100),
+        tune,
+    )
+}
+
+/// As [`powered_up_tuned`], first asked to stand at `wake`.
+fn powered_up_waking(
+    flags: &Flags,
+    found: [u16; 5],
+    prepare: impl FnOnce(&mut Lamp),
+    run_for: Duration,
+    wake: Duration,
+    tune: impl FnOnce(&mut Limits),
+) -> PoweredUp {
     let (mut lamp, mut clock) = folded(run_for);
     lamp.may_take_hold = true;
     lamp.arm_moves = true;
@@ -19648,7 +19667,7 @@ fn powered_up_tuned(
         .idling(true);
     let time = clock.time.clone();
     let news = move || {
-        Some(if time.get() >= Duration::from_secs(100) {
+        Some(if time.get() >= wake {
             (Mood::Listening, 120)
         } else {
             (Mood::Resting, 0)
@@ -20906,6 +20925,176 @@ fn pressed_on_its_rest(lamp: &Lamp, rest: f32) -> Duration {
         }
     }
     longest
+}
+
+// #8659: after a restart the folded shoulder still holds the saved goal.
+// The next request to stand arrives at 100 s, well after the resting spell.
+#[test]
+fn a_folded_shoulder_under_load_rests_at_the_stop_before_standing() {
+    for (gap, load, expected) in [(30, 220, 30), (0, 220, 0), (30, 20, 0)] {
+        let [shoulder, elbow] = PAI_52E6.folded;
+        let rest = shoulder + gap;
+        let powered = powered_up_on(
+            &PAI_52E6,
+            [2_035, rest, elbow, 2_035, 1_771],
+            |lamp| {
+                lamp.floor = Some((1, f32::from(rest), load));
+                for servo in &mut lamp.servos {
+                    servo.torque = 1;
+                    servo.goal = servo.position as u16;
+                }
+                lamp.servos[1].goal = shoulder;
+            },
+            Duration::from_secs(130),
+        );
+        let mut held = shoulder;
+        for (goals, at) in powered.lamp.goals.iter().zip(&powered.lamp.goal_times) {
+            if *at >= Duration::from_secs(100) {
+                break;
+            }
+            if let Some((_, goal)) = goals.iter().find(|(id, _)| *id == 2) {
+                held = *goal;
+            }
+            if *at >= Duration::from_secs(5) {
+                assert_eq!(
+                    held,
+                    shoulder + expected,
+                    "gap {gap}, load {load} at {at:?}"
+                );
+            }
+        }
+        assert_eq!(held, shoulder + expected);
+        assert!(powered.report.stood && powered.stood_at_pose);
+        assert_ended_as_asked(&powered.report);
+    }
+}
+
+#[test]
+fn the_reported_shoulder_stops_at_2078_after_a_normal_fold() {
+    let flags = Flags {
+        folded: [2_048, 2_049],
+        stand: [1_772, 1_961, 2_033, 2_636, 2_541],
+        ..PAI_52E6
+    };
+    let (report, goals) = standing_session(&flags, 160, 5, &[], &[], |lamp| {
+        lamp.floor = Some((1, 2_078.0, 220));
+    });
+    assert!(report.stood);
+    assert_eq!(report.stop, Stop::Cancelled);
+    let stood = goals.iter().position(|g| g[0] == flags.stand[3]).unwrap();
+    let fold = &goals[stood..];
+    let contact = fold.iter().position(|g| g[0] == flags.folded[0]).unwrap();
+    let settled = fold[contact..].iter().position(|g| g[0] == 2_078).unwrap();
+    assert!(fold[contact + settled..].iter().all(|g| g[0] == 2_078));
+}
+
+/// A rest of `seconds` nobody ends, the shoulder found 30 counts short of
+/// its fold and stopped there by what `prepare` puts there. Gives the
+/// shoulder's goal writes with their times.
+fn shoulder_resting_30_short(
+    seconds: u64,
+    prepare: impl FnOnce(&mut Lamp, u16),
+) -> Vec<(Duration, u16)> {
+    let [shoulder, elbow] = PAI_52E6.folded;
+    let rest = shoulder + 30;
+    let powered = powered_up_waking(
+        &PAI_52E6,
+        [2_035, rest, elbow, 2_035, 1_771],
+        |lamp| {
+            prepare(lamp, rest);
+            for servo in &mut lamp.servos {
+                servo.torque = 1;
+                servo.goal = servo.position as u16;
+            }
+            lamp.servos[1].goal = shoulder;
+        },
+        Duration::from_secs(seconds),
+        Duration::from_secs(seconds + 1_000),
+        |_| {},
+    );
+    assert_ended_as_asked(&powered.report);
+    powered
+        .lamp
+        .goals
+        .iter()
+        .zip(&powered.lamp.goal_times)
+        .filter_map(|(goals, at)| {
+            let (_, goal) = goals.iter().find(|(id, _)| *id == 2)?;
+            Some((*at, *goal))
+        })
+        .collect()
+}
+
+fn goal_at(goals: &[(Duration, u16)], seconds: u64) -> u16 {
+    let at = Duration::from_secs(seconds);
+    goals.iter().rev().find(|(when, _)| *when <= at).unwrap().1
+}
+
+/// #8659: a hand stops the fold 30 short for 20 s and leaves. The reached
+/// position is kept at first, as for any stop, but the fold is tried again
+/// after a while, and with nothing there the arm comes down onto it.
+#[test]
+fn a_kept_stop_that_went_away_is_tried_again_and_the_arm_comes_down() {
+    let goals = shoulder_resting_30_short(240, |lamp, rest| {
+        let gone = Duration::from_secs(20);
+        lamp.hand = Some((Duration::ZERO, gone, 1, f32::from(rest)));
+        lamp.strains = vec![(Duration::ZERO, gone, 1, 220)];
+    });
+    let shoulder = PAI_52E6.folded[0];
+    assert_eq!(goal_at(&goals, 60), shoulder + 30);
+    assert_eq!(goal_at(&goals, 235), shoulder);
+}
+
+/// #8659: the same with the stop still there. Each try asks a little past
+/// it and gives up; the goal is back at the stop, never far under it.
+#[test]
+fn a_kept_stop_that_is_still_there_is_tried_gently_and_kept() {
+    let goals = shoulder_resting_30_short(800, |lamp, rest| {
+        lamp.floor = Some((1, f32::from(rest), 220));
+    });
+    let rest = PAI_52E6.folded[0] + 30;
+    let settled: Vec<_> = goals
+        .iter()
+        .filter(|(at, _)| *at >= Duration::from_secs(5))
+        .collect();
+    assert!(
+        settled
+            .iter()
+            .all(|(_, goal)| (rest - 12..=rest).contains(goal)),
+        "{settled:?}"
+    );
+    let tried = |from: u64, until: u64| {
+        settled.iter().any(|(at, goal)| {
+            (Duration::from_secs(from)..Duration::from_secs(until)).contains(at) && *goal < rest
+        })
+    };
+    assert!(tried(175, 205), "tried after three minutes");
+    assert!(tried(470, 515), "and again five minutes on");
+    assert!(!tried(210, 465), "and not between");
+    assert_eq!(goal_at(&goals, 450), rest);
+}
+
+#[test]
+fn a_small_hand_lift_does_not_replace_the_folded_stop() {
+    let (report, goals) = standing_session(&PAI_52E6, 50, 5, &[], &[], |lamp| {
+        let from = Duration::from_secs(24);
+        let until = Duration::from_secs(36);
+        lamp.hand = Some((from, until, 1, f32::from(PAI_52E6.folded[0]) + 30.0));
+        lamp.strains = vec![(from, until, 1, 220)];
+    });
+    assert!(report.stalls[3] > 0);
+    assert_eq!(goals.last().unwrap()[0], PAI_52E6.folded[0]);
+}
+
+#[test]
+fn a_strain_retreat_rests_at_the_folded_shoulders_stop() {
+    let (report, goals) = standing_session(&PAI_52E6, 40, 30, &[], &[], |lamp| {
+        lamp.floor = Some((1, f32::from(PAI_52E6.folded[0]) + 30.0, 220));
+        lamp.strains = vec![(Duration::from_secs(9), Duration::from_secs(10), 1, 990)];
+    });
+    assert!(report.stood);
+    assert_eq!(report.retreats.len(), 1);
+    assert_eq!(goals.last().unwrap()[0], PAI_52E6.folded[0] + 30);
 }
 
 /// The same factory lamp's restarts: found folded with torque on, its elbow 61 counts
