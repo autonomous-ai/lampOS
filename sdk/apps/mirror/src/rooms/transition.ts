@@ -5,10 +5,11 @@ import {ROOMS, roomOf, type Room} from './index.ts';
 export async function prepare(room: Room, report: (percent: number) => void, background = false) {
   if (!room.load) return;
   let done = 0;
-  const complete = () => report(++done * 20);
+  const assets = room.procedural ? ['hdr'] : ['glb','hdr'];
+  const complete = () => report(Math.round(++done * 60 / (assets.length + 1)));
   const code = room.load().then(module => { complete(); return module; });
   const priority = background ? 'low' : 'high';
-  const files = ['glb','hdr'].map(ext => roomBytes('rooms/' + room.id + '.' + ext, priority).then(complete));
+  const files = assets.map(ext => roomBytes('rooms/' + room.id + '.' + ext, priority).then(complete));
   await Promise.all([code, ...files]);
   return code;
 }
