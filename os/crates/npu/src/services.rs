@@ -297,6 +297,16 @@ pub fn serve_faces(bus: Bus, server: Server, faces: Arc<faces::Faces>, asd: bool
     endpoint.serve(&bus, server, &*check);
 }
 
+/// Failed receives in a row that cost no wait. A caller's trouble (a
+/// refusal's reply to a reply socket that is full, gone or not its own) is
+/// one failure for each bad request, so a burst of them never holds up the
+/// next look's ask. Past this many in a row, with no request read between,
+/// the call's own socket is failing, whatever the error's kind: each further
+/// failure waits [`FAILED_WAIT`], so the thread never spins on it.
+const FREE_FAILURES: u32 = 16;
+/// The wait after each failed receive past [`FREE_FAILURES`] in a row.
+const FAILED_WAIT: Duration = Duration::from_millis(100);
+
 /// Serves `server` on this thread until the process ends: each call
 /// answered as `answer` says, its attachment beside it; nothing kept for a
 /// retry (a read can't be replayed across a privacy or frame change). A
@@ -313,34 +323,30 @@ fn serve_receiving(
     mut answer: impl FnMut(&mut Request) -> Attached,
 ) {
     let mut said = false;
+    let mut failed: u32 = 0;
     loop {
         match recv(server, Duration::from_secs(1)) {
             Ok(Some(mut call)) => {
+                failed = 0;
                 let (result, bytes) = answer(&mut call);
                 let _ = server.reply_attached(call, result, bytes.as_deref());
                 server.clear_replies();
             }
-            Ok(None) => {}
+            Ok(None) => failed = 0,
             Err(error) => {
                 if !said {
                     eprintln!("[pai-npu] a call could not be received: {error}; trying again");
                     said = true;
                 }
-                // A caller's own trouble (a refusal's reply to a socket that is
-                // full, gone or not its own) costs no wait: otherwise any
-                // program of the bus group could hold up the next look's ask.
-                // Only this socket's own failure waits before it is read again.
-                if !matches!(
-                    error.kind(),
-                    io::ErrorKind::WouldBlock
-                        | io::ErrorKind::TimedOut
-                        | io::ErrorKind::NotConnected
-                        | io::ErrorKind::ConnectionRefused
-                        | io::ErrorKind::NotFound
-                        | io::ErrorKind::BrokenPipe
-                        | io::ErrorKind::PermissionDenied
-                ) {
-                    std::thread::sleep(Duration::from_millis(100));
+                failed = failed.saturating_add(1);
+                if failed == FREE_FAILURES + 1 {
+                    eprintln!(
+                        "[pai-npu] a call's receive failed {failed} times in a row ({error}): read again each {} ms until one succeeds",
+                        FAILED_WAIT.as_millis()
+                    );
+                }
+                if failed > FREE_FAILURES {
+                    std::thread::sleep(FAILED_WAIT);
                 }
             }
         }
@@ -696,34 +702,16 @@ mod tests {
     /// `failures` says, one each read, then the server's own; the time from
     /// its start to the answer of one ask the eyes make at once.
     fn answered_after(failures: &[io::ErrorKind]) -> Duration {
-        use pai_bus::service::{Caller, Calls};
         use std::collections::VecDeque;
-        // In tests the eyes and pai-npu are root's units (`pai` has no uid
-        // on a Mac).
-        const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
-        const NPU: &[Writer] = &[Writer::new("pai-npu.service", "root")];
-        let named = |unit: &str| Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some(unit.into()),
-        };
         let root = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(root.path()).unwrap();
-        let mut server = Server::bind_private_for_test(
-            &bus,
-            NpuLook::NAME,
-            NpuLook::STEM,
-            "npu",
-            EYES,
-            named("pai-eyes.service"),
-        )
-        .unwrap();
-        let eyes = Calls::new_private_from_naming(
+        let mut server = look_server(&bus);
+        let eyes = pai_bus::service::Calls::new_private_from_naming(
             &bus,
             NpuLook::NAME,
             NpuLook::STEM,
             "eyes",
-            NPU,
+            NPU_IN_TESTS,
             Arc::new(move || Box::new(move |_| Some(named("pai-npu.service")))),
         );
         let mut failures: VecDeque<io::ErrorKind> = failures.iter().copied().collect();
@@ -751,14 +739,39 @@ mod tests {
         started.elapsed()
     }
 
+    // In tests the eyes and pai-npu are root's units (`pai` has no uid on a
+    // Mac).
+    const EYES_IN_TESTS: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
+    const NPU_IN_TESTS: &[Writer] = &[Writer::new("pai-npu.service", "root")];
+
+    fn named(unit: &str) -> pai_bus::service::Caller {
+        pai_bus::service::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        }
+    }
+
+    /// `npu/look`'s server on `bus`, its asks named as the eyes'.
+    fn look_server(bus: &Bus) -> Server {
+        Server::bind_private_for_test(
+            bus,
+            NpuLook::NAME,
+            NpuLook::STEM,
+            "npu",
+            EYES_IN_TESTS,
+            named("pai-eyes.service"),
+        )
+        .unwrap()
+    }
+
     /// A caller's own trouble, as a receive gives it (a refusal's reply to a
-    /// reply socket that is full, gone or not its own), costs the call's
-    /// thread no wait: the next look is answered at once. Each kind waited
-    /// 100 ms before (the review of #11196 at 5076b8e8e6): seven of them,
-    /// 700 ms. Only another failure, the socket's own, waits before the
-    /// next read.
+    /// reply socket that is full, gone or not its own, whatever the error's
+    /// kind), costs the call's thread no wait: the next look is answered at
+    /// once. Each failure waited 100 ms before the review of #11196 at
+    /// 5076b8e8e6: these nine, 900 ms.
     #[test]
-    fn a_callers_trouble_never_holds_up_the_next_look_and_the_sockets_own_failure_waits() {
+    fn a_callers_trouble_never_holds_up_the_next_look() {
         use io::ErrorKind::*;
         let callers = [
             WouldBlock,
@@ -768,13 +781,46 @@ mod tests {
             NotFound,
             BrokenPipe,
             PermissionDenied,
+            Other,
+            Interrupted,
         ];
         let after = answered_after(&callers);
         assert!(
             after < Duration::from_millis(350),
             "{after:?} for {callers:?}"
         );
-        let after = answered_after(&[Other]);
-        assert!(after >= Duration::from_millis(100), "{after:?} for Other");
+    }
+
+    /// A receive that keeps failing, whatever its kind (here `NotFound`, as
+    /// the call's own socket gone would give), is read again at once only
+    /// [`FREE_FAILURES`] times; after that each read waits [`FAILED_WAIT`],
+    /// so the thread never spins (the review of #11196 at 9e0a1fb959: with
+    /// no wait for the caller's kinds it read again thousands of times a
+    /// second).
+    #[test]
+    fn a_receive_that_keeps_failing_waits_between_reads_and_never_spins() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut server = look_server(&bus);
+        let reads = Arc::new(AtomicUsize::new(0));
+        let counted = reads.clone();
+        std::thread::spawn(move || {
+            serve_receiving(
+                &mut server,
+                move |_, _| {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    Err(io::ErrorKind::NotFound.into())
+                },
+                |_| (Ok(json!({"ok": true})), None),
+            )
+        });
+        std::thread::sleep(Duration::from_millis(600));
+        let read = reads.load(Ordering::SeqCst);
+        // The free ones at once, then about one each 100 ms: 16 + 6.
+        assert!(
+            read > FREE_FAILURES as usize && read <= FREE_FAILURES as usize + 10,
+            "{read} reads in 600 ms"
+        );
     }
 }
