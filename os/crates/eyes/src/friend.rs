@@ -29,13 +29,16 @@
 //!
 //! A sitting ends with no read for [`GAP_US`], another passing face id, or a
 //! face moved more than [`SAME_PLACE`] of its height from the last one
-//! (someone else): everything seen is dropped. The look also ends it
+//! (someone else): the next read drops everything seen (reads come only with
+//! the face-expressions yes and a near face), so an ended sitting's numbers
+//! stay in memory until that read. The look drops them at once
 //! ([`Shared::clear`]) when the lamp has no yes to face reads or the camera
 //! closes. Only these numbers are kept, in memory, for that sitting: no face,
 //! picture or mood is written, and nothing leaves the eyes but the mood said
 //! on `humans/seems`.
 //!
 //! Set offline at desk size (lamp-vision-evals `data/mood-five-20261216`,
+//! its score files in the pre-release `lampos-rows-11183`;
 //! `tools/mood/five_moods.py`'s `Judge` is the reference this follows): the
 //! face's moods on RAF-DB train and CREMA-D actors 1001-1024 (`tune/pick.py`),
 //! focused on DAiSEE train, tired on drowsy drivers a-m, whose frames have no

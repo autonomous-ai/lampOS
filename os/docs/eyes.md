@@ -3962,10 +3962,12 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   (`expression::cut_full`, else `cut` from the 320x240 picture), enlarged to
   224 (bilinear, `Cut::bytes`) and sent as red, green and blue bytes, black
   outside the picture. Picked on the tuning people (`tune/pick.py`, below):
-  the box's lowest of happy, sad and stressed 55% there against the print's
-  alignment's 50%. Held out, under the friend's judgement below, it read sad
-  5 points better (RAF-DB 61% to 66%, AffectNet 36% to 41%), the other moods
-  within 2.
+  the box's lowest of happy, sad and stressed 0.554 there against the print's
+  alignment's 0.500 (`pick-on-tune.txt`). Held out, under the friend's
+  judgement below, it read sad 5 points better (RAF-DB 240/394, 61%, to
+  262/394, 66%; AffectNet 73/203, 36%, to 84/203, 41%;
+  `after-friend-aligned-heldout.txt` against `after-friend-heldout.txt`), the
+  other moods within 2.
 - **One read's kind (`expression::read`):** a yawn in the movements first,
   `tired` (Blendshape V2's `jawOpen` at 0.5 or more with `eyeBlinkLeft` and
   `eyeBlinkRight`'s mean at 0.3 or more; talking opens the jaw with the
@@ -4003,11 +4005,17 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   or `cut_full`: at most 448 by 448, a copy, no resize) and hands it over
   with the read's mesh points or crop, the face (its box and marks) and its
   passing id; the enlarge to 224, the ask, its wait and the friend's
-  judgement are the `eyes-seems` thread's, never the look's.
+  judgement are the `eyes-seems` thread's, never the look's. Timed on the
+  office Mac under load (`examples/friend_cost.rs`, 2,000 runs each, made-up
+  numbers; this Mac's figures, not a lamp's): the look's copy of a 250 to
+  448-pixel face from the full frame 55 to 88 µs at the median (0.2 to
+  0.9 ms at p99); the seems thread's enlarge to 224 1.0 to 1.3 ms at the
+  median; the friend's judgement of a read against a full sitting of 300
+  reads 11 µs at the median (14 µs at p99). Not yet timed on a lamp.
 - **What is kept:** no face, picture or score outlives the read; the
   friend keeps a few numbers of each read for its sitting, in memory only,
-  dropped when the sitting ends, when the eyes find no yes to face reads and
-  when the camera closes (below). The journal says only how many reads there were, how many the
+  dropped by the next read once the sitting has ended, and at once when the
+  eyes find no yes to face reads or the camera closes (below). The journal says only how many reads there were, how many the
   model said ("Blendshape V2 and the expression model (N the model's)"),
   and how long they took.
 
@@ -4056,12 +4064,12 @@ reads in a row) are as before.
   - the head's turn, the face's middle and height in the picture's pixels, and its passing id.
 - **The sitting (`friend::Shared`):**
   - it keeps those numbers for its last 300 reads (10 minutes at one every 2 s), in memory only;
-  - it ends, dropping everything seen, when:
-    - no read comes for 15 s (`GAP_US`);
-    - the read's passing id is not the last one's;
-    - the face moved more than its own height from the last one (`SAME_PLACE`: the pixels moved over the face's
-      height, so leaning in, the face taller where it was, is the same sitting);
-    - the look finds no yes to face reads (`seems::Due::NoYes`), or the camera closes (each of its closes);
+  - it ends when no read came for 15 s (`GAP_US`), the read's passing id is not the last one's, or the face moved
+    more than its own height from the last one (`SAME_PLACE`: the pixels moved over the face's height, so leaning in,
+    the face taller where it was, is the same sitting). The next read drops everything seen: reads come only with
+    the face-expressions yes and a near face, so an ended sitting's numbers stay in memory until then;
+  - the look drops everything seen at once when it finds no yes to face reads (`seems::Due::NoYes`), or the camera
+    closes (each of its closes);
   - nothing is written, and nothing leaves the eyes but the mood said.
 - **The judgement (`Friend::see`), in this order:**
   - **Tired, by a yawn:** `jawOpen` at 0.5 or more with the eyes 0.3 closed on 2 reads within 6 s, tired for 10 s.
@@ -4078,8 +4086,9 @@ reads in a row) are as before.
   - **Tired, by heavy eyes:** the eyes 0.5 or more closed on 30% of the last 60 s of reads (at least 10), smiling
     reads left out. Reads looking down are kept: Blendshape V2's `eyeLookDown` rises with drooping lids (the
     drowsy drivers' heavy-eyed reads look down 0.79 at the median, the desk's 0.47 to 0.65), and leaving out those
-    over 0.3 took tired from 35% of the held-out drivers' reads to none. The sitting's ends alone took the desk
-    sessions' tired from 14 of 383 reads to none (`tired-lookdown.txt`).
+    over 0.3 took tired from 609 of the held-out drivers' 1,721 reads to none (that run judges their reads without
+    the model's answers; the whole read with them says 592, the table below). The sitting's ends alone took the
+    desk sessions' tired from 14 of 383 reads to none (`tired-lookdown.txt`).
   - **Focused:** over the last 30 s (at least 12 reads):
     - the head's turn steady (sd 8° or less);
     - the face's place steady (the sd of its middle in pixels, 0.3 of its mean height or less);
@@ -4091,7 +4100,8 @@ reads in a row) are as before.
 - **Without the model's answer:** a read keeps its eyes and jaw. A window with fewer than 3 answered reads names no
   face mood; yawns, heavy eyes and focus are judged as usual.
 
-**How the settings were chosen** (lamp-vision-evals `data/mood-five-20261216`; `tools/mood/five_moods.py`'s
+**How the settings were chosen** (lamp-vision-evals `data/mood-five-20261216`, its score files in the pre-release
+`lampos-rows-11183`, whose pull request's body names which file each number comes from; `tools/mood/five_moods.py`'s
 `Judge` is the reference, and `tests/fixtures/friend/` holds a sitting it judged):
 - the face's cut, happy's smile and the rises: on RAF-DB train and CREMA-D actors 1001-1024 only (`tune/pick.py`,
   its objective fixed first: the largest lowest of happy, sad and stressed with named reads at most 15% wrong and
@@ -4101,7 +4111,8 @@ reads in a row) are as before.
   video, so tired's minute, the yawn's seconds and the 15 s gap were not checked in real seconds on it.
 
 **Offline, held out by person.** Every read is counted: one the friend names nothing for yet is `none`, as the lamp
-says it. #10790's read of each look against the friend:
+says it. #10790's read of each look against the friend (`before-10790-heldout.txt`, `after-friend-heldout.txt`, and
+`settled-heldout.txt` for the rows 10 s or more in):
 
 | mood | set | each look | the friend |
 |---|---|---|---|
