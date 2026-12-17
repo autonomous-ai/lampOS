@@ -47,6 +47,10 @@ echo "measure $*" >>"$FAKE_LOG"
 [[ -n ${FAKE_HELD:-} && ! -e $FAKE_LOG.let-go ]] && { echo "pai-body-measure: joint 1 has torque on: read the lamp at rest with torque off on all five" >&2; exit 1; }
 text='BODY_POSES="--home 1774,2054,2033 --folded-arm 2049,2047 --stand 1772,2054,2033,2657,2602 --pitch-window 1740,2030 --torque on"'
 comment="# home, folded-arm: found at rest. stand: lamp-4ace's with this lamp's roll and yaw. pitch-window: the default, checked."
+if [[ " $* " == *" --low-stand "* ]]; then
+  text='BODY_POSES="--home 1774,2054,2033 --folded-arm 2049,2047 --stand 780,2054,2033,2480,2048 --pitch-window 1740,2030 --torque on --rest-lets-go on"'
+  comment="# home, folded-arm: found at rest. stand: lamp body v2's low stand, from this lamp's own rest; let go at rest. pitch-window: the default, checked."
+fi
 echo "$text"
 while [[ $# -gt 0 ]]; do [[ $1 == --write ]] && printf '%s\n%s\n' "$comment" "$text" >"$2"; shift; done
 EOF
@@ -168,6 +172,7 @@ check "on a private socket, with nothing else that moves on its own, and let go 
 check "the stands wake a sagged head home first (lamp-a63e, #2396)" '[[ $(grep "^body --device" "$T/log" | grep -c -- "--wake on --stand-share") == 2 ]] && ! grep "^body --device" "$T/log" | grep -q -- "--wake off"'
 check "each stand is told listening on its own socket, and eased back" '[[ $(grep -c "^mood --socket $T/root/tmp/factory-stand.*/mood.sock --mood listening --level 128$" "$T/log") == 2 && $(grep -c "^body eased back" "$T/log") == 2 ]]'
 check "lamp.env holds this arm's stand" 'grep -q -- "--stand 1772,2054,2033,2637,2541 " "$T/root/$ENV" && grep -q "this arm.s, stood at 100%" "$T/root/$ENV"'
+check "without --low-stand nothing of body v2 is asked" '! grep -q -- "--low-stand\|--rest-lets-go" "$T/log" "$T/root/$ENV"'
 check "a written run places the key" 'cmp -s "$KEYFILE" "$T/root/etc/lampOS/update/key.pub"'
 check "a written run runs the self-test after its yes" 'grep -Fxq "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" "$T/log"'
 # Step 1 left pai-body stopped: a whole run starts it before step 4 and
@@ -197,6 +202,15 @@ check "a no at the console moves nothing" '[[ $status == 1 ]] && ! grep -q "^bod
 # Going on from step 4 after the rest, with the steps before it untouched.
 lamp; : >"$T/log"; ASK_ANSWER=y run --write --from 4 --update-key "$KEYFILE"; status=$?
 check "--from 4 runs only step 4" '! grep -q "^measure" "$T/log" && grep -q "step 4 of 4" "$T/out" && [[ $status == 0 ]]'
+
+# Lamp body v2 (--low-stand): read as such, stood the same two times, and its file keeps the low stand's own numbers, never
+# where the arm sagged to, since an elbow on its fold has nothing under it.
+lamp; ASK_ANSWER=y run --write --low-stand --to 1; status=$?
+check "--low-stand: the read is the low stand's" '[[ $status == 0 ]] && grep -q "^measure .* --low-stand$" "$T/log"'
+check "--low-stand: the arm stands at 30% then 100% in it" '[[ $(grep "^body --device" "$T/log" | grep -c -- "--stand 780,2054,2033,2480,2048 .*--rest-lets-go on") == 2 ]]'
+check "--low-stand: lamp.env keeps the low stand and lets go at rest" 'grep -q -- "--stand 780,2054,2033,2480,2048 .*--rest-lets-go on\"$" "$T/root/$ENV" && grep -q "body v2.s low stand" "$T/root/$ENV"'
+lamp; ASK_ANSWER=y FAKE_NO_STAND=1 run --write --low-stand --to 1; status=$?
+check "--low-stand: an arm that never reaches it writes nothing" '[[ $status == 1 ]] && grep -q "did not reach its full stand" "$T/out" && [[ ! -e $T/root/$ENV ]]'
 
 # The self-test's head_move needs the lamp standing (#2232): the running body
 # is told listening on its own socket before the self-test, after the yes.

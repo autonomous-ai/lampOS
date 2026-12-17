@@ -23558,3 +23558,437 @@ fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
         );
     }
 }
+
+/// lamp-f76a's servos' own stored limits (14 Dec 2026, after the factory's calibration), by `Joint::index`: yaw, shoulder,
+/// elbow, roll, pitch.
+const LAMP_F76A_RANGES: [(u16, u16); 5] = [
+    (840, 3_285),
+    (0, 4_095),
+    (0, 4_095),
+    (880, 3_252),
+    (779, 2_455),
+];
+
+/// Lamp body v2's stands, as the hardware lead posed them on lamp-f76a on 14 Dec 2026, from this lamp's rest: the lower one, its
+/// elbow a count off its fold (shoulder 431 up, head pitch 994 under home), and the high one (701, 342 and 810 under).
+fn v2_stand(high: bool) -> Standing {
+    let (shoulder, elbow, pitch) = if high { (701, 342, 810) } else { (431, 1, 994) };
+    Standing::new(
+        [2_050, 2_047],
+        [
+            HOME[0] - pitch,
+            HOME[1],
+            HOME[2],
+            2_050 + shoulder,
+            2_047 + elbow,
+        ],
+        100,
+        6,
+        60,
+        [950, 950],
+    )
+    .unwrap()
+}
+
+/// A lamp with f76a's servos and the product's reach, standing in `up`, its mood `mood` and asked `clip` at 12 s.
+fn v2_run(
+    up: Standing,
+    ranges: [(u16, u16); 5],
+    seconds: u64,
+    clip: Option<&'static Clip>,
+    mood: impl Fn(Duration) -> Mood,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Lamp, Vec<Step>, f32) {
+    let (mut lamp, mut clock) = ranged(ranges, Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let (time, mood_at, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
+    let (mut asked, mut highest, mut seen) = (false, 0.0f32, Vec::new());
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((mood(mood_at.get()), 60)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(12);
+            asked |= due;
+            Asked {
+                gesture: clip.filter(|_| due),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            highest = highest.max(glimpse.stand);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+            ));
+        },
+    );
+    (report, lamp, seen, highest)
+}
+
+/// Lamp body v2 (lamp-f76a, 14 Dec): a stand whose head pitch is under the floor tuned for lamp-4ace's head (1,670) is reached,
+/// held and folded from. The floor had stayed over the pose, so the head's bounds crossed partway up and the body panicked.
+#[test]
+fn a_stand_with_the_head_under_the_floor_is_reached_held_and_folded_from() {
+    for high in [false, true] {
+        let up = v2_stand(high);
+        let spoken = |at: Duration| match at.as_secs() {
+            1..20 => Mood::Speaking,
+            _ => Mood::Resting,
+        };
+        let (report, lamp, seen, highest) = v2_run(up, LAMP_F76A_RANGES, 100, None, spoken, |_| {});
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!((report.standing, report.stood), (Some(up), true));
+        assert!(report.retreats.is_empty(), "{:?}", report.retreats);
+        assert_eq!(highest, 1.0);
+        let pitch: Vec<u16> = seen.iter().map(|step| step.2[0]).collect();
+        let least = *pitch.iter().min().unwrap();
+        // No lower than its reach from the pose, and over the servo's own limit less the margin.
+        assert!(least >= (up.pose[0] - 150).max(799), "{least}");
+        // It stood there: within its sway of the pose, where 1,670 would have held it hundreds of counts off.
+        let stood: Vec<u16> = seen
+            .iter()
+            .filter(|step| (10..20).contains(&step.0.as_secs()))
+            .map(|step| step.2[0])
+            .collect();
+        assert!(
+            !stood.is_empty() && stood.iter().all(|at| at.abs_diff(up.pose[0]) <= 150),
+            "{:?}",
+            (stood.iter().min(), stood.iter().max())
+        );
+        // And down again: folded, the head home.
+        assert_eq!((lamp.servos[1].goal, lamp.servos[2].goal), (2_050, 2_047));
+        assert!(
+            lamp.servos[PITCH].goal.abs_diff(HOME[0]) <= 60,
+            "{}",
+            lamp.servos[PITCH].goal
+        );
+    }
+}
+
+/// The factory's first stand goes 30% of the way (`steps.sh --low-stand`): reached and folded from with the same floor, the
+/// head then far over it.
+#[test]
+fn the_low_stand_is_stood_a_third_of_the_way_first() {
+    let full = v2_stand(false);
+    let up = Standing::new(full.folded, full.pose, 30, 6, 20, [560, 560]).unwrap();
+    let spoken = |at: Duration| match at.as_secs() {
+        1..10 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let (report, lamp, _, highest) = v2_run(up, LAMP_F76A_RANGES, 60, None, spoken, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.retreats.is_empty(), "{:?}", report.retreats);
+    assert!((0.25..=0.35).contains(&highest), "{highest}");
+    assert_eq!((lamp.servos[1].goal, lamp.servos[2].goal), (2_050, 2_047));
+}
+
+/// Such a stand needs the head pitch servo's own limits: without any (0 to 4,095, never calibrated), or past them, the body does
+/// not start, writes nothing and says why.
+#[test]
+fn a_stand_with_the_head_under_the_floor_and_past_its_servo_is_refused() {
+    for (range, why) in [
+        (
+            (0, 4_095),
+            "its head pitch servo stores no limits of its own",
+        ),
+        ((1_200, 2_455), "outside its head pitch servo's own"),
+    ] {
+        let mut ranges = LAMP_F76A_RANGES;
+        ranges[PITCH] = range;
+        let (report, lamp, _, _) =
+            v2_run(v2_stand(false), ranges, 4, None, |_| Mood::Resting, |_| {});
+        match &report.stop {
+            Stop::Refused { why: said } => {
+                assert!(said.contains("stand") && said.contains(why), "{said}");
+            }
+            stop => panic!("{stop:?}"),
+        }
+        assert!(lamp.nothing_was_written());
+    }
+}
+
+/// A stand over the floor reads no limit of the head pitch servo's, so every lamp standing as today starts as before.
+#[test]
+fn a_stand_over_the_floor_reads_no_pitch_limit() {
+    let (report, lamp, _, _) = v2_run(
+        standing(100, 60),
+        [(2_000, 2_001); 5],
+        8,
+        None,
+        |_| Mood::Speaking,
+        |_| {},
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(lamp.limit_reads.is_empty(), "{:?}", lamp.limit_reads);
+}
+
+/// Found standing in it (started again while it stood), the body takes the lamp as it is, as it does at the usual stand.
+#[test]
+fn found_standing_with_the_head_under_the_floor_it_is_taken_as_it_is() {
+    let up = v2_stand(false);
+    let (report, lamp, seen, highest) = v2_run(
+        up,
+        LAMP_F76A_RANGES,
+        3,
+        None,
+        |_| Mood::Speaking,
+        |lamp| {
+            for (index, at) in [(1usize, up.pose[3]), (2, up.pose[4]), (PITCH, up.pose[0])] {
+                lamp.servos[index].position = f32::from(at);
+                lamp.servos[index].goal = at;
+                lamp.servos[index].status = 0;
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.standing_refused, None);
+    assert!(highest > 0.98, "{highest}");
+    assert!(seen[0].2[0].abs_diff(up.pose[0]) <= 20, "{:?}", seen[0]);
+    assert_eq!((lamp.servos[1].goal, lamp.servos[2].goal), (2_050, 2_047));
+}
+
+/// An elbow standing on its fold has no room under it: a gesture that dips the arm, and a lean, stop at the fold. On lamp-f76a
+/// (14 Dec, 19:11) the greeting asked it under its stop, it pushed to load 600 and the lamp sat down for a strain.
+#[test]
+fn a_gesture_never_asks_the_arm_under_its_fold() {
+    for clip in crate::clips::ALL {
+        let up = v2_stand(false);
+        let (report, _, seen, _) = v2_run(
+            up,
+            LAMP_F76A_RANGES,
+            30,
+            Some(clip),
+            |_| Mood::Speaking,
+            |_| {},
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{}: {report:?}", clip.name);
+        assert_eq!(report.gestures, 1, "{}", clip.name);
+        let least = [0, 1].map(|index| seen.iter().map(|step| step.3[index]).min().unwrap());
+        assert!(
+            least[0] >= up.folded[0] && least[1] >= up.folded[1],
+            "{}: {least:?} under the fold {:?}",
+            clip.name,
+            up.folded
+        );
+    }
+}
+
+/// A run of lamp body v2's lower stand with `--rest-lets-go` on: the mood by time, what `asks` adds each step, and per
+/// step the time, the stand, every joint's torque as the wire last left it and the goals.
+type Rested = (Duration, f32, [u16; 3], [u16; 2]);
+fn rest_run(
+    on: bool,
+    seconds: u64,
+    mood: impl Fn(Duration) -> Mood,
+    asks: impl Fn(Duration) -> Asked,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Lamp, Vec<Rested>) {
+    let (mut lamp, mut clock) = ranged(LAMP_F76A_RANGES, Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    lamp.goal_turns_torque_on = true;
+    prepare(&mut lamp);
+    let limits = Limits {
+        rest_lets_go: on,
+        rest_glance: true,
+        torque_on: true,
+        wake: true,
+        ..gesture_limits()
+    };
+    let (mood_at, asked_at, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
+    let mut up = v2_stand(false);
+    up.awake = Duration::from_secs(8);
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((mood(mood_at.get()), 60)),
+        || asks(asked_at.get()),
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.stand,
+                glimpse.goals,
+                glimpse.arm_goals,
+            ))
+        },
+    );
+    (report, lamp, seen)
+}
+
+/// The writes of torque enable (register 40) as (servo, value), in order.
+fn torques_written(lamp: &Lamp) -> Vec<(u8, u8)> {
+    lamp.registers
+        .iter()
+        .filter(|(_, address, _)| *address == 40)
+        .map(|(id, _, bytes)| (*id, bytes[0]))
+        .collect()
+}
+
+/// Expression's breath: it asks something small of the head all the time.
+fn breathing(_: Duration) -> Asked {
+    Asked {
+        expression: Some([-30.0, 0.0, 0.0]),
+        ..Asked::default()
+    }
+}
+
+/// `--rest-lets-go on` (the hardware lead, 15 Dec 2026): folded and left alone, all five are let go within seconds though
+/// Expression breathes, no goal is written while they are, and a stop leaves them so.
+#[test]
+fn folded_at_rest_it_lets_go_of_all_five_and_stays_so() {
+    let (report, lamp, seen) = rest_run(true, 40, |_| Mood::Resting, breathing, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.rest_releases, 1);
+    assert!(report.let_go_at_stop);
+    assert_eq!(lamp.servos.map(|servo| servo.torque), [0; 5]);
+    assert_eq!(
+        torques_written(&lamp)
+            .iter()
+            .filter(|(_, on)| *on == 0)
+            .count(),
+        5
+    );
+    assert!(seen.iter().all(|step| step.1 == 0.0));
+}
+
+/// Off, as before: it holds its fold, torque on, and Expression's breath moves the head.
+#[test]
+fn without_the_switch_it_holds_its_fold_as_before() {
+    let (report, lamp, _) = rest_run(false, 40, |_| Mood::Resting, breathing, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!((report.rest_releases, report.let_go_at_stop), (0, false));
+    assert_eq!(lamp.servos.map(|servo| servo.torque), [1; 5]);
+    assert!(torques_written(&lamp).iter().all(|(_, on)| *on == 1));
+}
+
+/// Spoken to while it is let go, it takes hold where it lies and stands; left alone it folds and is let go again, every time. How
+/// long the hold takes is the latency it adds: the stand begins within 0.3 s of the same lamp's with the switch off.
+#[test]
+fn spoken_to_it_takes_hold_and_stands_and_every_fold_lets_go_again() {
+    let spoken = |at: Duration| match at.as_secs() {
+        10..14 | 50..54 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let began = |on: bool| {
+        let (report, lamp, seen) = rest_run(on, 90, spoken, breathing, |_| {});
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(report.retreats.is_empty(), "{:?}", report.retreats);
+        assert_eq!(report.rest_releases, if on { 3 } else { 0 });
+        assert_eq!(lamp.servos.map(|servo| servo.torque), [u8::from(!on); 5]);
+        let highest = |from: u64, to: u64| {
+            seen.iter()
+                .filter(|step| (from..to).contains(&step.0.as_secs()))
+                .map(|step| step.1)
+                .fold(0.0, f32::max)
+        };
+        assert_eq!((highest(10, 30), highest(50, 70)), (1.0, 1.0));
+        // The head's largest goal step from the ask until it stands.
+        let jump = seen
+            .windows(2)
+            .filter(|pair| {
+                let at = pair[1].0.as_secs();
+                (10..20).contains(&at) || (50..60).contains(&at)
+            })
+            .flat_map(|pair| (0..3).map(|index| pair[0].2[index].abs_diff(pair[1].2[index])))
+            .max()
+            .unwrap();
+        (
+            seen.iter().find(|step| step.1 > 0.0).unwrap().0,
+            i32::from(jump),
+        )
+    };
+    let (held, let_go) = (began(false), began(true));
+    assert!(
+        let_go.0.saturating_sub(held.0) <= Duration::from_millis(300),
+        "{held:?} held, {let_go:?} let go"
+    );
+    // Taken up, nothing jumps that does not when it held.
+    assert!(let_go.1 <= held.1 + 5, "{held:?} held, {let_go:?} let go");
+}
+
+/// A gesture asked of it while it is let go is not lost: it stands up for it and plays it.
+#[test]
+fn a_gesture_asked_while_it_is_let_go_is_played() {
+    let (report, _, seen) = rest_run(
+        true,
+        40,
+        |_| Mood::Resting,
+        |at| Asked {
+            gesture: (at.as_millis() / 20 == 600).then_some(&crate::clips::NOD),
+            ..breathing(at)
+        },
+        |_| {},
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!((report.gestures, report.rest_releases), (1, 2));
+    assert!(seen.iter().any(|step| step.1 == 1.0));
+}
+
+/// Moved by a hand while it is let go, nothing pushes back; spoken to, it starts again from where it lies: folded first, then up.
+#[test]
+fn moved_by_a_hand_while_it_is_let_go_it_folds_before_it_stands() {
+    let spoken = |at: Duration| match at.as_secs() {
+        30..34 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let (report, lamp, seen) = rest_run(true, 90, spoken, breathing, |lamp| {
+        let secs = Duration::from_secs;
+        lamp.hands = vec![
+            (secs(10), secs(15), 2, 2_268.0),
+            (secs(10), secs(15), PITCH, 1_980.0),
+            (secs(10), secs(15), 0, 2_215.0),
+        ];
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    // Still let go right up to the talk: no torque written between.
+    let on_again = lamp
+        .registers
+        .iter()
+        .filter(|(_, address, bytes)| *address == 40 && bytes[0] == 1)
+        .count();
+    assert!(on_again >= 5, "{on_again}");
+    assert!(
+        seen.iter()
+            .any(|step| step.0.as_secs() > 30 && step.1 == 1.0)
+    );
+    assert_eq!(lamp.servos.map(|servo| servo.torque), [0; 5]);
+    assert_eq!(report.rest_releases, 2);
+    assert!(
+        lamp.servos[2].position.round() as u16 <= 2_047 + 20,
+        "{}",
+        lamp.servos[2].position
+    );
+}
+
+/// Held by a program (lamp-control's lease), it holds: a held lamp is not let go.
+#[test]
+fn held_by_a_program_it_is_not_let_go() {
+    let (report, lamp, _) = rest_run(
+        true,
+        30,
+        |_| Mood::Resting,
+        |at| Asked {
+            held: at.as_secs() >= 1,
+            ..Asked::default()
+        },
+        |_| {},
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.rest_releases, 0);
+    assert_eq!(lamp.servos.map(|servo| servo.torque), [1; 5]);
+}
