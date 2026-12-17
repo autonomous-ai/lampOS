@@ -2171,7 +2171,8 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
         Some(vec![(
             "Claude Code: sum up my inbox".to_owned(),
             77,
-            "idle".to_owned()
+            "idle".to_owned(),
+            crate::task_news::Handle::default()
         )])
     );
     dial.service.send(idle_complete()).await;

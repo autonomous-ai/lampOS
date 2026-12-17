@@ -19429,8 +19429,11 @@ fn days_answer(
             "exchange" => {
                 entry.get("heard")?.as_str()?;
                 entry.get("said")?.as_str()?;
-                let item = json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?});
+                let mut item = json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?});
                 dated_words |= item_dated(&item, entry);
+                if let Some(tasks) = agent_tasks_told(entry) {
+                    item["agent_tasks"] = tasks;
+                }
                 item
             }
             "observation" => {
@@ -19494,6 +19497,41 @@ fn mark_own_none(told: &mut Value) {
     if none_theirs && told.get("service_records").is_none() {
         told["own"] = json!(OWN_NONE);
     }
+}
+
+/// What a recall tells of an agent task whose agent can be asked again
+/// (#10738): its kept Harness agent id is the session a follow-up names
+/// (`agent_tasks::START`'s `session`, reopened with `harness resume`).
+const AGENT_TASK_SESSION: &str = "For more about this task than you_said, hand their question to the agent that did it: start_agent_task with session set to this session exactly. Never say the id aloud.";
+/// What a recall tells of an agent task no agent can be asked about again
+/// (#10738): its engine keeps no session that can be reopened yet.
+const AGENT_TASK_NO_SESSION: &str = "The agent that did this task can't be asked about it again. If they want more than you_said, say that is all you kept, never add to it, and offer to start a new task for it.";
+
+/// The tasks an agent's news line tells (#10738, the memory's
+/// `agent_tasks`), for the model: what was asked, how it ended, and how a
+/// deeper follow-up goes: into the agent's own session when the memory
+/// kept its Harness agent id, else what was kept is all there is. None for
+/// any other line.
+fn agent_tasks_told(entry: &Value) -> Option<Value> {
+    let tasks: Vec<Value> = entry["agent_tasks"]
+        .as_array()?
+        .iter()
+        .filter_map(|task| {
+            let mut told = json!({"asked":task["asked"].as_str()?,"ended":task["state"].as_str()?});
+            match task["agent_id"]
+                .as_str()
+                .filter(|id| pai_msgs::harness_agent_id(id))
+            {
+                Some(id) => {
+                    told["session"] = json!(id);
+                    told["follow_up"] = json!(AGENT_TASK_SESSION);
+                }
+                None => told["follow_up"] = json!(AGENT_TASK_NO_SESSION),
+            }
+            Some(told)
+        })
+        .collect();
+    (!tasks.is_empty()).then(|| json!(tasks))
 }
 
 /// A recall answer's `scope`, with W1's rule when any item `found` says
@@ -20978,15 +21016,19 @@ fn days_writer(
                 // asked it in and how the task engine says it ended, never
                 // this line, while that hand-off is not forgotten. One whose hand-off
                 // this writer did not write in their scope goes unmarked.
+                // Each with which agent did it and how it can be asked
+                // again (#10738, `task_news::Handle`), told back by recall.
                 if let Some(asks) = person.as_deref().and_then(|whose| {
                     crate::task_news::asked_in(request, whose)?
                         .into_iter()
-                        .map(|(asked, asked_in, state)| {
+                        .map(|(asked, asked_in, state, handle)| {
                             handoffs
                                 .iter()
                                 .find(|(written, by, _)| *written == asked_in && by == whose)
                                 .map(|(_, _, id)| {
-                                    json!({"asked":asked,"handoff_id":id,"state":state})
+                                    json!({"asked":asked,"handoff_id":id,"state":state,
+                                        "engine":handle.engine,"machine":handle.machine,
+                                        "agent_id":handle.agent_id})
                                 })
                         })
                         .collect::<Option<Vec<Value>>>()
@@ -32270,6 +32312,57 @@ mod tests {
         );
     }
 
+    /// #10738: an agent's task news line found by recall tells each task's
+    /// ask and end, and how a deeper follow-up goes: one whose Harness
+    /// agent the memory kept names it as the session to hand the question
+    /// to; one with none (the lamp's own engines, Devin's cloud, a Codex or
+    /// Claude Code run with no resume kept) says what was said is all that
+    /// was kept and offers a new task, with nothing else of the task told.
+    /// A line with no tasks is told as before.
+    #[test]
+    fn a_recalled_agent_task_names_its_session_or_says_only_what_was_kept() {
+        const AGENT: &str = "11111111-1111-4111-8111-111111111111";
+        let said = "Claude Code finished your inbox summary.";
+        let entry = |tasks: Value| {
+            json!({"ok":true,"entries":[{"id":7,"kind":"exchange","at_unix_ms":NOW,
+                "heard":"","said":said,"agent_tasks":tasks}]})
+        };
+        let told = days_answer(
+            &entry(json!([
+                {"asked":"Claude Code: sum up my inbox","state":"idle","engine":"claude",
+                    "machine":"0123456789abcdef0123456789abcdef","agent_id":AGENT},
+                {"asked":"Codex: fix the build","state":"failed","engine":"codex",
+                    "engine_session":"thread-1"},
+                {"asked":"Hermes: tidy notes","state":"idle","engine":"hermes","agent_id":"x"}
+            ])),
+            NOW,
+            Some(&EAST),
+            None,
+        )
+        .unwrap()
+        .0;
+        let item = &told["found"][0];
+        assert_eq!(item["you_said"], said);
+        assert_eq!(
+            item["agent_tasks"],
+            json!([
+                {"asked":"Claude Code: sum up my inbox","ended":"idle","session":AGENT,
+                    "follow_up":AGENT_TASK_SESSION},
+                {"asked":"Codex: fix the build","ended":"failed","follow_up":AGENT_TASK_NO_SESSION},
+                {"asked":"Hermes: tidy notes","ended":"idle","follow_up":AGENT_TASK_NO_SESSION}
+            ])
+        );
+        assert!(AGENT_TASK_SESSION.contains("start_agent_task with session"));
+        assert!(AGENT_TASK_NO_SESSION.contains("never add to it"));
+        assert!(AGENT_TASK_NO_SESSION.contains("offer to start a new task"));
+        for plain in [json!(null), json!([])] {
+            let told = days_answer(&entry(plain), NOW, Some(&EAST), None)
+                .unwrap()
+                .0;
+            assert!(told["found"][0].get("agent_tasks").is_none(), "{told}");
+        }
+    }
+
     /// Reviewer-two's size P2 (#3625, #3629): the span text added, recall
     /// stays a valid function with and without its second version, and with
     /// `PAI_MEMORY_REPLACES` alone; with both, it fits once #3625's and
@@ -32840,7 +32933,8 @@ mod tests {
         assert_eq!(marked["category"], json!(pai_msgs::known::AGENT_TASK));
         assert_eq!(
             marked["asks"],
-            json!([{"asked":"Claude Code: sum up my inbox","handoff_id":1,"state":"idle"}])
+            json!([{"asked":"Claude Code: sum up my inbox","handoff_id":1,"state":"idle",
+                "engine":"","machine":"","agent_id":""}])
         );
         for request in [HAND_OFF, REMARK, NOT_THEIRS, NO_HAND_OFF, ROOM] {
             let line = line(request);

@@ -1035,17 +1035,9 @@ pub fn this_computer(value: &str) -> bool {
     uuid(value)
 }
 
-/// An agent's id as Harness gives it: a UUID for one on a computer, or
-/// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27).
-pub fn agent_id(value: &str) -> bool {
-    uuid(value)
-        || value.strip_prefix("cloud_").is_some_and(|hex| {
-            hex.len() == 16
-                && hex
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-}
+/// An agent's id as Harness gives it ([`pai_msgs::harness_agent_id`],
+/// shared with the voice, which names a kept one for a follow-up, #10738).
+pub use pai_msgs::harness_agent_id as agent_id;
 
 /// What Harness's `state` for agent `id` means here, with its `answer` when
 /// it was read (`show`; `None` for `wait` and `ps`, which only wake and list).
@@ -1067,16 +1059,7 @@ fn state_of(id: &str, state: String, answer: Option<&str>) -> String {
     }
 }
 
-fn uuid(value: &str) -> bool {
-    value.len() == 36
-        && value.bytes().enumerate().all(|(index, byte)| {
-            if matches!(index, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-            }
-        })
-}
+use pai_msgs::harness_uuid as uuid;
 
 impl Target {
     pub fn validate(&self) -> Result<(), String> {
@@ -5872,7 +5855,7 @@ fn named_session(bytes: &[u8], session: &str) -> Named {
     // worked on ("the book program one"), found in what it was asked and
     // what it says it did (the owner, 9 Nov: a person remembers the work,
     // never a session's name or id).
-    let by_work = fits.is_empty();
+    let by_work = fits.is_empty() && names_work(session);
     let fits = if by_work {
         by_its_work(rows, &said_words)
     } else {
@@ -6014,8 +5997,17 @@ fn unix_now_ms() -> u64 {
 /// none is, each of whose words said begins one of its words, in order
 /// (three letters said at least): [`named_session`]'s name rules, which the
 /// index of the sessions the lamp started is matched by too (#6274,
-/// [`Cli::find_named`]).
+/// [`Cli::find_named`]). A Harness agent id (#10738: one the memory kept
+/// for a past task, which a deeper follow-up names) fits only the row of
+/// that id.
 fn by_name<'a>(rows: &'a [Value], session: &str) -> Vec<&'a Value> {
+    let session_id = session.trim();
+    if agent_id(session_id) {
+        return rows
+            .iter()
+            .filter(|row| row["id"].as_str() == Some(session_id))
+            .collect();
+    }
     let said = session_words(session);
     if said.is_empty() {
         return Vec::new();
@@ -6394,11 +6386,13 @@ fn stopped_newest(bytes: &[u8]) -> Vec<Value> {
 }
 
 /// Whether the words said name any work at all ([`NOT_THE_WORK`] left
-/// out): with none, no stopped session's last ask is read.
+/// out): with none, no stopped session's last ask is read. A Harness agent
+/// id names its session only ([`by_name`], #10738), never work.
 fn names_work(session: &str) -> bool {
-    words_of(session)
-        .iter()
-        .any(|word| !NOT_THE_WORK.contains(&word.as_str()))
+    !agent_id(session.trim())
+        && words_of(session)
+            .iter()
+            .any(|word| !NOT_THE_WORK.contains(&word.as_str()))
 }
 
 /// Whether `harness reply --json` took the words for `agent_id`: queued in

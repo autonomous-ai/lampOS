@@ -200,6 +200,20 @@ and not used: on lamp-c0a4 on 9 Nov it took 6.6–18.6 s a call and called
 --machine <id> <agent> --json -- <task>`, which Harness takes for a live,
 idle session behind the person's `programs-reply` switch. Nothing is
 routed and nothing is started new in any case.
+
+A session may also be named by the Harness agent id the memory kept for a
+past task (#10738): the person asks more about work an agent did days ago,
+recall tells that task with its `session` (`docs/memory.md`, "Asking the
+agent that did it"), and the model hands the question over with
+`start_agent_task`'s `session` set to that id. An id (`harness_agent_id`,
+`pai_msgs`, the one check the tasks part and the voice share) fits only the
+row of that id (`harness::by_name`), in `ps --all` or in the sessions index,
+on the lamp or a computer, never one by name or by its work, and no stopped
+session's last ask is read for it (`names_work`); found closed, it is
+reopened with `harness resume` as above and the question typed in. The
+voice's read-back calls it "the session of that earlier task", never the
+id. An id no row has is `session_not_found`. Test:
+`a_kept_agent_id_finds_its_own_session_and_reopens_it`.
 - **One live session fits and takes it:** the task's agent, `joined`, as a
   routed one: watched, told, and never closed by the lamp. How the person
   knows that session is kept on the task (`dispatch.joined`, listed): its

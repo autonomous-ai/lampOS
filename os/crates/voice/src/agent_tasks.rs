@@ -6088,18 +6088,29 @@ fn run_for_asked(
                     let cloud = member.is_some_and(|member| {
                         member.alias == sent_to && member.kind.engine == "devin-cloud"
                     });
+                    // A recalled task's kept Harness agent id (#10738) is
+                    // said as that task's session, never read out.
+                    let named_as = session.map(|session| {
+                        if pai_msgs::harness_agent_id(session) {
+                            "the session of that earlier task".to_owned()
+                        } else {
+                            format!("the session \"{session}\"")
+                        }
+                    });
                     let place_said = if cloud {
                         format!("{who}, in Devin's cloud")
-                    } else if let Some(session) = session.filter(|_| sent_to == PAI_TARGET) {
+                    } else if let Some(session) =
+                        named_as.as_ref().filter(|_| sent_to == PAI_TARGET)
+                    {
                         // Looked for on the lamp first, then the computers
                         // (#5978): where it is found is said once it is.
                         format!(
-                            "the session \"{session}\", on the lamp or, found only there, on their computer, not a new one"
+                            "{session}, on the lamp or, found only there, on their computer, not a new one"
                         )
-                    } else if let Some(session) = session {
+                    } else if let Some(session) = named_as {
                         // The read-back says who, and where it goes (#5535).
                         format!(
-                            "{who}, in the session \"{session}\" on {}, not a new one",
+                            "{who}, in {session} on {}, not a new one",
                             where_done(&sent_to)
                         )
                     } else if who == OWN_ENGINE {

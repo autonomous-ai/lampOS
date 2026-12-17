@@ -6194,6 +6194,53 @@ No switch. Tests:
 `second_provider::worker::tests::an_agent_task_news_note_reaches_the_engine_untagged`
 and `provider_worker::tests::spoken_to::an_agent_task_news_note_reaches_the_service_untagged`.
 
+**Asking the agent that did it (#10738).** Each task such a line tells also
+keeps which agent did it and how it can be asked again, and recall tells it,
+so a deeper question about past work goes to that agent, whatever the
+default agent is now:
+
+- As the coordinator reads a task's news, it keeps, beside how the task
+  ended, a handle from the task's `get_task` answer (`task_news::Handle`):
+  the engine (the joined session's, else the launch target's), and, for a
+  hand-off to a computer through Harness only, the Harness agent id
+  (`dispatch.agent_id`, a Harness id by `pai_msgs::harness_agent_id`) and
+  its machine (`dispatch.joined_on`'s, else the target's). Work on the
+  lamp's own engines (Hermes, OpenClaw, Codex or Claude Code run directly,
+  whose ids are per turn) and in Devin's cloud keeps the engine only. The
+  Days writer sends them with each ask (`engine`, `machine`, `agent_id`);
+  the engine's own resume id (`engine_session`: a Codex thread id, a Claude
+  Code `session_id`, a Hermes or OpenClaw key) has its column in the memory
+  but stays empty until the tasks part keeps one (agent-builder's engine
+  PRs). The night is given none of them.
+- A recall that finds the news line tells it with `agent_tasks`: each
+  task's `asked` and `ended`, and a `follow_up` line for the model
+  (`remember::agent_tasks_told`). A task with a kept Harness agent id has
+  it as `session`, and the line says to hand a question beyond what was said
+  to that agent, `start_agent_task` with that `session` exactly, never
+  saying the id aloud (`AGENT_TASK_SESSION`). The tasks part finds the
+  session by that id alone (`harness::by_name`, `docs/tasks.md`) and, closed,
+  reopens it with `harness resume` before typing the question in
+  (`serve --reply-named`, `resume_named`). The read-back calls it the
+  session of that earlier task, never the id. A task with none says that
+  agent can't be asked about it again: say what was said is all that was
+  kept, add nothing, and offer to start a new task
+  (`AGENT_TASK_NO_SESSION`). This is the tool result's own text, never a
+  rule over the person's words (#10529).
+- Still open (agent-builder, #10738 part 3): a per-task resume for the
+  lamp's own engines (Codex `exec resume`, Claude `--resume`, a Hermes or
+  OpenClaw per-task session), and a session kept resumable as long as the
+  memory points at it; until then those tasks get the honest line above.
+  A Harness session gone from Harness (past what `ps --all` and the
+  sessions index reach) is said as not found.
+
+No switch. Tests:
+`nightly::tests::a_task_keeps_its_agent_and_resume_handle_and_recall_tells_them`,
+`nightly::tests::an_agent_asks_table_without_state_takes_it_on_open`,
+`task_news::tests::each_task_keeps_its_engine_and_a_computer_hand_off_its_harness_agent`,
+`remember::tests::a_recalled_agent_task_names_its_session_or_says_only_what_was_kept`
+and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it`
+(`crates/tasks/tests/harness.rs`).
+
 Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
