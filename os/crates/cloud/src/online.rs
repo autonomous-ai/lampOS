@@ -273,7 +273,7 @@ pub fn reply(
             // A change after setup (#1959): taken now, its result later.
             if answered.is_ok()
                 && (crate::settings::KINDS.contains(&kind.as_str())
-                    || crate::settings::KEYS_KINDS.contains(&kind.as_str())
+                    || crate::settings::is_keys_kind(&kind)
                     || crate::settings::PLACE_KINDS.contains(&kind.as_str())
                     || crate::settings::VOICE_KINDS.contains(&kind.as_str())
                     || kind == crate::settings::PREVIEW_KIND
@@ -284,8 +284,9 @@ pub fn reply(
                     || crate::attach::id_of(&kind).is_some())
             {
                 let mut starting = identity.starting(now, &kind);
-                // The keys' kinds say the app's id back at once too (#2094).
-                if crate::settings::KEYS_KINDS.contains(&kind.as_str())
+                // The keys' kinds say the app's id back at once too (#2094),
+                // the agents' model's too (#10758).
+                if crate::settings::is_keys_kind(&kind)
                     && let Some(id) = data
                         .get("request_id")
                         .and_then(serde_json::Value::as_str)
@@ -2207,6 +2208,87 @@ mod tests {
             replies[1].1["data"],
             serde_json::json!({"code": "refused", "request_id": "r-7"})
         );
+        for (_, reply) in &replies {
+            assert!(!reply.to_string().contains("sk-planted"), "{reply}");
+        }
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10758 (Reviewer-lead's P1 on #11355): `agents.model.set` is acked
+    /// `starting` at once with the app's id, as `keys.set` is, then exactly
+    /// one terminal reply, the helper's; the key is in no message.
+    #[tokio::test]
+    async fn an_agents_model_is_acked_starting_and_answered_once() {
+        let socket =
+            std::env::temp_dir().join(format!("lco-{}-agents-keys.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let helper = std::thread::spawn(move || {
+            use std::io::{BufRead, Write};
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            stream
+                .write_all(b"{\"done\":{\"for\":\"agents\",\"uses\":\"own\",\"auth\":\"api_key\",\"service\":\"openrouter\",\"model\":\"m\",\"host\":\"openrouter.ai\",\"code\":\"works\"}}\n")
+                .unwrap();
+            line
+        });
+        let (port, seen) = broker(
+            Broker::Takes,
+            vec![
+                r#"{"cmd":"data","kind":"agents.model.set","data":{"for":"agents","auth":"api_key","service":"openrouter","key":"sk-planted-10758-cloud","model":"m","request_id":"r-8"}}"#,
+            ],
+        )
+        .await;
+        let (accounts_tx, accounts) = watch::channel(Some(account(port)));
+        let (_identity_tx, me) = watch::channel(identity());
+        let changes = crate::settings::Changes::with_helpers(
+            std::env::temp_dir().join("lco-no-change.sock"),
+            Duration::from_secs(5),
+            None,
+            Some((socket.clone(), Duration::from_secs(5))),
+        );
+        let lamp = tokio::spawn(async move {
+            let mut lamp = Fake {
+                changes: Some(changes),
+                ..Fake::default()
+            };
+            let mut say = |_: &str| {};
+            run(
+                accounts,
+                me,
+                no_wss(),
+                &mut lamp,
+                &mut say,
+                Duration::from_millis(50),
+            )
+            .await;
+        });
+        let sets = |seen: &[Seen]| {
+            publishes(seen)
+                .into_iter()
+                .filter(|(_, reply)| reply["kind"] == "agents.model.set")
+                .collect::<Vec<_>>()
+        };
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while sets(&seen.lock().unwrap()).len() < 2 && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Long enough for a second terminal reply to show, were there one.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        drop(accounts_tx);
+        lamp.await.unwrap();
+        let line: serde_json::Value = serde_json::from_str(helper.join().unwrap().trim()).unwrap();
+        assert_eq!(line["for"], "agents");
+        let replies = sets(&seen.lock().unwrap());
+        assert_eq!(replies.len(), 2, "{replies:?}");
+        assert_eq!(replies[0].1["status"], "starting");
+        assert_eq!(replies[0].1["data"]["request_id"], "r-8");
+        assert_eq!(replies[1].1["status"], "success");
+        assert_eq!(replies[1].1["data"]["request_id"], "r-8");
+        assert_eq!(replies[1].1["data"]["host"], "openrouter.ai");
         for (_, reply) in &replies {
             assert!(!reply.to_string().contains("sk-planted"), "{reply}");
         }

@@ -1007,7 +1007,7 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 56] = [
+const PERSON_STORES: [&str; 57] = [
     // lamp-4ace's units.
     "/var/lib/lampos-memory",
     "/var/lib/lampos-eyes/people.json",
@@ -1113,6 +1113,9 @@ const PERSON_STORES: [&str; 56] = [
     // The person's own DeepSeek and Deepgram keys (#2094), the folder the
     // voice loads whole: `keys::FOLDER` in crates/setup/src/keys.rs.
     "/etc/lampOS/voice/own",
+    // The reasoning agents' own model key (#10758), beside it:
+    // `keys::AGENTS_FOLDER`.
+    "/etc/lampOS/voice/agents",
     "/etc/lampOS/policy/jev.key",
     // The name and the owner's place from the app beside it (#4333), in the
     // person's folder the plan empties whole (#7771).

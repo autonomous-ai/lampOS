@@ -96,6 +96,63 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #10758 hands lamp-cloud the reasoning agents' own model key, each file
+    // with its blank fallback, after the fast brain's.
+    if name == "product/lamp-cloud.service" {
+        expected = String::from_utf8(expected).unwrap().replacen(
+            "LoadCredential=own_deepseek.checked:/etc/lampOS/voice/own/deepseek.checked\n",
+            concat!(
+                "LoadCredential=own_deepseek.checked:/etc/lampOS/voice/own/deepseek.checked\n",
+                "# The reasoning agents' own model (#10758, docs/cloud.md), when the app set one: the same files from the keys\n",
+                "# helper's /etc/lampOS/voice/agents (beside its own/, never in it), as own_agents_<file>, each with its blank fallback first. The fast brain's above.\n",
+                "SetCredential=own_agents_openai_compatible.key:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.key:/etc/lampOS/voice/agents/openai_compatible.key\n",
+                "SetCredential=own_agents_openai_compatible.url:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.url:/etc/lampOS/voice/agents/openai_compatible.url\n",
+                "SetCredential=own_agents_openai_compatible.model:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.model:/etc/lampOS/voice/agents/openai_compatible.model\n",
+                "SetCredential=own_agents_openai_compatible.checked:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.checked:/etc/lampOS/voice/agents/openai_compatible.checked\n",
+                "SetCredential=own_agents_openrouter.key:\\n\n",
+                "LoadCredential=own_agents_openrouter.key:/etc/lampOS/voice/agents/openrouter.key\n",
+                "SetCredential=own_agents_openrouter.model:\\n\n",
+                "LoadCredential=own_agents_openrouter.model:/etc/lampOS/voice/agents/openrouter.model\n",
+                "SetCredential=own_agents_openrouter.checked:\\n\n",
+                "LoadCredential=own_agents_openrouter.checked:/etc/lampOS/voice/agents/openrouter.checked\n",
+                "SetCredential=own_agents_gemini.key:\\n\n",
+                "LoadCredential=own_agents_gemini.key:/etc/lampOS/voice/agents/gemini.key\n",
+                "SetCredential=own_agents_gemini.model:\\n\n",
+                "LoadCredential=own_agents_gemini.model:/etc/lampOS/voice/agents/gemini.model\n",
+                "SetCredential=own_agents_gemini.checked:\\n\n",
+                "LoadCredential=own_agents_gemini.checked:/etc/lampOS/voice/agents/gemini.checked\n",
+                "SetCredential=own_agents_anthropic.key:\\n\n",
+                "LoadCredential=own_agents_anthropic.key:/etc/lampOS/voice/agents/anthropic.key\n",
+                "SetCredential=own_agents_anthropic.model:\\n\n",
+                "LoadCredential=own_agents_anthropic.model:/etc/lampOS/voice/agents/anthropic.model\n",
+                "SetCredential=own_agents_anthropic.checked:\\n\n",
+                "LoadCredential=own_agents_anthropic.checked:/etc/lampOS/voice/agents/anthropic.checked\n",
+                "SetCredential=own_agents_deepseek.key:\\n\n",
+                "LoadCredential=own_agents_deepseek.key:/etc/lampOS/voice/agents/deepseek.key\n",
+                "SetCredential=own_agents_deepseek.url:\\n\n",
+                "LoadCredential=own_agents_deepseek.url:/etc/lampOS/voice/agents/deepseek.url\n",
+                "SetCredential=own_agents_deepseek.checked:\\n\n",
+                "LoadCredential=own_agents_deepseek.checked:/etc/lampOS/voice/agents/deepseek.checked\n",
+            ),
+            1,
+        ).into_bytes();
+    }
+    // #10758: the keys helper also writes the agents' folder beside its own.
+    if name == "product/lamp-setup-keys@.service" {
+        expected = String::from_utf8(expected).unwrap().replacen(
+            "ConfigurationDirectory=lampOS/voice/own\n",
+            concat!(
+                "ConfigurationDirectory=lampOS/voice/own\n",
+                "# The reasoning agents' own model (#10758), beside the voice's folder, never in it.\n",
+                "ConfigurationDirectory=lampOS/voice/agents\n",
+            ),
+            1,
+        ).into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()

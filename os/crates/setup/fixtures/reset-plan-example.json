@@ -60,6 +60,7 @@
     "/run/lampos-voice/thread.json",
     "/etc/lampOS/voice/credential",
     "/etc/lampOS/voice/own",
+    "/etc/lampOS/voice/agents",
     "/etc/lampOS/policy/jev.key",
     "/etc/lampOS/setup/backend.json",
     "/etc/lampOS/setup/reports.json",
