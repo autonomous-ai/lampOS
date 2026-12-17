@@ -269,6 +269,16 @@
           "caption": "The onion fries. Five minutes pass."
         },
         {
+          "at": 21,
+          "do": "event",
+          "topic": "camera/caption",
+          "caption": "The onion turns soft and golden.",
+          "message": {
+            "text": "A pan of soft onion, golden at the edges.",
+            "by": "simulator"
+          }
+        },
+        {
           "at": 23.5,
           "do": "clock",
           "rate": 1
