@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from pai import cli, robots
+from pai import cli, robots, sim_background
 from pai.testing import lamp_bridge
 
 
@@ -86,7 +86,7 @@ def test_with_no_robot_named_or_saved_the_one_simulator_here_is_used(monkeypatch
         cli._explicit_target(args)
         return cli._destination(args)
 
-    monkeypatch.setattr(robots, "simulator", lambda: "127.0.0.1:8765")
+    monkeypatch.setattr(sim_background, "running", lambda: [{"robot": "127.0.0.1:8765"}])
     assert target("ls") == "127.0.0.1:8765"
     assert capsys.readouterr().err == ""
     monkeypatch.setenv("ROBOT", "lamp-1a2b.local")  # ROBOT comes first
@@ -97,15 +97,14 @@ def test_with_no_robot_named_or_saved_the_one_simulator_here_is_used(monkeypatch
     assert "simulated" not in capsys.readouterr().err
 
 
-def test_simulator_is_the_one_running_and_none_when_several_or_none(monkeypatch):
-    from pai import sim_background
+def test_simulator_uses_the_newest_valid_local_registration(monkeypatch):
     for running, expected in (
         ([], ""),
         ([{"robot": "remote.local:8765", "where": "terminal"}], ""),
         ([{"robot": "127.0.0.1:8765", "where": "background"}], "127.0.0.1:8765"),
         ([{"robot": "127.0.0.1:8765", "where": "background"}, {"robot": "127.0.0.1:8765", "where": "terminal"}],
          "127.0.0.1:8765"),
-        ([{"robot": "127.0.0.1:8765", "where": "background"}, {"robot": "127.0.0.1:8770", "where": "terminal"}], ""),
+        ([{"robot": "127.0.0.1:8765", "where": "background"}, {"robot": "127.0.0.1:8770", "where": "terminal"}], "127.0.0.1:8770"),
     ):
         monkeypatch.setattr(sim_background, "running", lambda port=None, found=running: found)
         assert robots.simulator() == expected

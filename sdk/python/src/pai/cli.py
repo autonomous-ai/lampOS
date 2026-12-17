@@ -1,6 +1,6 @@
 """pai: control a robot from a terminal with the Python `pai` library.
 
-    pai hello lamp-1a2b                            your robot nods; with no name, only says what is here
+    pai hello                                      nod on your selected robot or list nearby robots
     pai find lamp-1a2b                             your robot, by the name on its label
     pai doctor                                     check the way to your robot; say how to fix it
     pai mirror                                     open Mirror in your browser
@@ -166,7 +166,7 @@ def _robot_argument(sub: argparse.ArgumentParser) -> None:
     """The robot as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
     apps, skill ls), as find and forward take it: pai doctor lamp-340d is pai doctor --robot lamp-340d."""
     sub.add_argument("plain_robot", nargs="?", default=None, metavar="robot",
-                     help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
+                     help="your robot's name or address (default: --robot, ROBOT, saved selection, then the newest local simulator)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -220,7 +220,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
-                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then the newest local simulator)")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
@@ -233,7 +233,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=None,
-                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then the newest local simulator)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -248,10 +248,10 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     choice = use.add_mutually_exclusive_group(required=True)
     choice.add_argument("robot", nargs="?", metavar="NAME")
     choice.add_argument("--clear", action="store_true", help="forget the saved robot")
-    hello = command("hello", _hello, "connect to a named robot and nod if supported; try a sole simulator before listing nearby robots")
+    hello = command("hello", _hello, "nod on your chosen robot or the newest local simulator, otherwise list nearby robots")
     _robot_argument(hello)
     find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
-    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then a single local simulator)")
+    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then the newest local simulator)")
     find.add_argument(
         "--seconds", type=_seconds, default=3.0,
         help="the time for each robot, its name's lookups and every address all told (default 3)",
@@ -267,7 +267,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "your robot on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
         "(under tmux, SSH or an agent); export ROBOT as it says",
     )
-    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
+    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then the newest local simulator)")
     forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "run a virtual lamp on this computer until Ctrl-C")
     sim.add_argument("what", nargs="?", choices=["status", "stop", "people", "touch", "hear", "air"],
@@ -570,21 +570,25 @@ def _display_name(target: str) -> str:
     return "your robot"
 
 
+def _newest_notice(args: argparse.Namespace) -> None:
+    if not args.json:
+        print("Several virtual lamps are running. Using the newest one.", file=sys.stderr)
+
+
 def _destination(args: argparse.Namespace) -> str:
     if args.target:
         return robots.local(args.target)
-    value, _ = robots.default()
+    value, source = robots.default()
+    if source == "newest":
+        _newest_notice(args)
     return robots.local(value)
 
 
 def _hello(args: argparse.Namespace) -> int:
-    """Nod on an explicitly named robot or the only simulator when nothing is selected.
-    Without an explicit name, never move a saved or discovered physical robot."""
-    target = args.target or robots.environment()
-    if not target and not robots.selected():
-        target = robots.simulator()
+    """Discovery alone never authorizes a nod."""
+    target = _destination(args)
     if target:
-        name = address = robots.local(target)
+        name = address = target
     else:
         found = _lamps_here()
         if not args.json:
@@ -1202,17 +1206,17 @@ def _change_room(args: argparse.Namespace) -> int:
         raise _Usage("use --port to select a running simulator")
     # Never use the configured robot for a simulator command.
     try:
-        addresses = {row["robot"] for row in sim_background.running(args.port)}
+        running = sim_background.running(args.port)
     except (sim_background.SimFailed, OSError) as error:
         return _fail(FAILED, str(error), args.json)
-    if not addresses:
+    if not running:
         return _fail(FAILED, "no matching pai sim running; start one with pai sim --background", args.json)
-    if len(addresses) != 1:
-        raise _Usage("several simulators are running; choose one with --port from pai sim status")
-    address = addresses.pop()
-    match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", address)
-    if not match or not 0 < int(match[1]) <= 65535:
+    addresses = robots.local_simulators(running)
+    if not addresses:
         raise _Usage("invalid local simulator address")
+    if len(addresses) > 1:
+        _newest_notice(args)
+    address = addresses[0]
     with client.connect(address) as here:
         if here.server_info.get("name") != client.SIMULATED_BRIDGE or "sim/sense" not in here.services():
             raise _Usage("this bridge does not support simulator senses; restart pai sim with the updated kit")

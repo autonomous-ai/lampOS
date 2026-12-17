@@ -21,30 +21,40 @@ def environment() -> str:
     return os.environ.get("ROBOT", "").strip()
 
 
+def local_simulators(found: list[dict]) -> list[str]:
+    """Distinct loopback addresses, newest registration first."""
+    addresses = []
+    for each in reversed(found):
+        address = each["robot"]
+        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", address)
+        if match and 0 < int(match[1]) <= 65535 and address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
 def simulator() -> str:
-    """The simulated robot running on this computer (pai sim, in the background or a terminal), when
-    exactly one does: what pai uses with no ROBOT and no saved robot. "" when none runs, or several."""
+    return _simulator_choice()[0]
+
+
+def _simulator_choice() -> tuple[str, str]:
     from . import sim_background
+
     try:
-        found = sim_background.running()
+        addresses = local_simulators(sim_background.running())
     except (sim_background.SimFailed, OSError):
-        return ""
-    robots = list(dict.fromkeys(each["robot"] for each in found))
-    if len(robots) == 1:
-        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", robots[0])
-        if match and 0 < int(match[1]) <= 65535:
-            return robots[0]
-    return ""
+        return "", ""
+    if not addresses:
+        return "", ""
+    return addresses[0], "newest" if len(addresses) > 1 else "simulator"
 
 
 def default() -> tuple[str, str]:
-    """The robot to use and where it came from: ROBOT ("environment"), the saved one ("saved", pai use)
-    or the one simulator running here ("simulator"); ("", "") when there is none."""
-    for value, source in ((environment, "environment"), (selected, "saved"), (simulator, "simulator")):
+    """Select by environment, saved choice, then newest local simulator."""
+    for value, source in ((environment, "environment"), (selected, "saved")):
         target = value()
         if target:
             return target, source
-    return "", ""
+    return _simulator_choice()
 
 
 def _file() -> Path:

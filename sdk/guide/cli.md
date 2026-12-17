@@ -18,7 +18,9 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
 over the environment. Without an explicit address or `ROBOT`, both the CLI and Python
-try the saved name, then a single local simulator. The rc5 checkout supports Windows too.
+try the saved name, then the newest local simulator in the rc5 checkout.
+If several are running, the CLI tells you it picked the newest one.
+For Windows support, use the rc5 checkout.
 
 With no `ROBOT` override, `pai use lamp-1a2b` confirms the selection.
 
@@ -55,9 +57,9 @@ Name your robot to request a nod. A robot without `body/mood` reports that it co
 pai hello lamp-1a2b
 ```
 
-With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
-Otherwise, without an explicit target, it looks along the network this computer is on (its own
-subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
+In the rc5 checkout, after `pai use lamp-1a2b`, run `pai hello` to make that robot nod.
+An explicit name or `ROBOT` still takes priority. With no selection, the newest local
+simulator nods. If none is running, the CLI lists nearby robots. Discovery alone never moves a robot.
 The [installer](../start.sh) runs only `pai robots --json` after installation. It lists names and suggests commands. You choose whether to connect or start a simulator.
 
 A successful nod in the rc5 checkout looks like this.
@@ -381,8 +383,8 @@ pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 **Change the room (rc5 checkout).** Open `pai mirror` and run these
-in another terminal. Only the local simulator changes. If several are running, use
-`pai sim status --json` and add the port, for example `pai sim air stuffy --port 51234`.
+in another terminal. Only the local simulator changes. If several are running, the newest gets the change.
+To choose another, run `pai sim status --json` and add the port, for example `pai sim air stuffy --port 51234`.
 
 ```sh
 pai sim people 0

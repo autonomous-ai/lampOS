@@ -149,7 +149,7 @@ def test_first_run_terminal_examples(tutorial_bridge, monkeypatch, capsys):
     address = f"127.0.0.1:{bridge.port}"
     monkeypatch.delenv("ROBOT")
     monkeypatch.setattr(cli.robots, "selected", lambda: "")
-    monkeypatch.setattr(cli.robots, "simulator", lambda: address)
+    monkeypatch.setattr(sim_background, "running", lambda: [{"robot": address}])
 
     monkeypatch.setattr(sim_background, "start", lambda _: ({"robot": address}, True))
     for args in (["sim", "--background"], ["hello"], ["mirror"], ["mirror", "--no-open"], ["ls"]):

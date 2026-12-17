@@ -27,8 +27,8 @@ Connect to yours (its name is on the label):
 ```
 
 **Your own robot** — Match the name on its label. Replace `lamp-1a2b` in
-`pai use lamp-1a2b` to save your choice. Run `pai hello lamp-1a2b` with the
-same name to ask it to nod.
+`pai use lamp-1a2b` to save your choice. In the rc5 checkout, run `pai hello`
+to ask it to nod. On rc4, use `pai hello lamp-1a2b`.
 
 **Virtual lamp** — `pai robots` looks on your network. It can find no robots
 even when your local simulator is running. If you already started one, keep it.

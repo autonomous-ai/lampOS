@@ -151,8 +151,26 @@ def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_
                 run.kill()
 
 
-def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeypatch):
+def test_registration_time_beats_pid_and_background_order(tmp_path, monkeypatch):
     from pai import robots, sim_background
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    folder = sim_background.folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    notes = [folder / "900.json", folder / "100.json", folder / "sim.json"]
+    for i, note in enumerate(notes):
+        note.write_text(json.dumps({"robot": f"127.0.0.1:{9000 + i}"}))
+        os.utime(note, (100 + i, 100 + i))
+    monkeypatch.setattr(sim_background, "_lock", lambda: None)
+    monkeypatch.setattr(sim_background, "_in_terminals", lambda: [
+        (note, json.loads(note.read_text())) for note in reversed(notes[:2])])
+    assert robots.simulator() == "127.0.0.1:9002"
+    os.utime(notes[1], (110, 110))
+    assert robots.simulator() == "127.0.0.1:9001"
+
+
+def test_newest_live_sim_is_the_default_for_the_cli_and_python(tmp_path, monkeypatch):
+    from pai import robots
 
     monkeypatch.delenv("ROBOT", raising=False)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
@@ -167,10 +185,24 @@ def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeyp
             spoken = run_cli(tmp_path, "say", "Hello, world")
             assert spoken.returncode == 0, spoken.stderr
             assert next(said) == {"text": "Hello, world", "finished": True}
-        with sim_background.foreground(f"127.0.0.1:{free_port()}"):
-            with pytest.raises(pai.NotConnected, match="which robot"):
-                pai.connect()
-            assert "which robot" in run_cli(tmp_path, "say", "No guessing").stderr
+        other = free_port()
+        second = foreground(tmp_path, other)
+        try:
+            with pai.connect() as newest, newest.listen("voice/said", timeout=5) as said:
+                spoken = run_cli(tmp_path, "say", "Newest")
+                assert spoken.returncode == 0
+                assert spoken.stderr == "Several virtual lamps are running. Using the newest one.\n"
+                assert next(said)["text"] == "Newest"
+            hello = run_cli(tmp_path, "hello", "--json")
+            assert not hello.stderr and json.loads(hello.stdout)["address"] == f"127.0.0.1:{other}"
+            explicit = run_cli(tmp_path, "hello", f"127.0.0.1:{port}", "--json")
+            assert not explicit.stderr and json.loads(explicit.stdout)["address"] == f"127.0.0.1:{port}"
+            changed = run_cli(tmp_path, "sim", "people", "1")
+            assert changed.returncode == 0 and changed.stderr == spoken.stderr
+        finally:
+            run_cli(tmp_path, "sim", "stop", "--port", str(other))
+            second.wait(10)
+        assert robots.simulator() == f"127.0.0.1:{port}"
         robots.save("saved.local")
         assert robots.default() == ("saved.local", "saved")
         monkeypatch.setenv("ROBOT", "chosen.local")
@@ -223,14 +255,10 @@ def test_sim_room_changes_state_and_delivers_one_contact_and_clap(tmp_path):
         run_cli(tmp_path, "sim", "stop")
 
 
-def test_senses_require_a_single_registered_local_simulator(monkeypatch, capsys):
+def test_senses_require_a_registered_local_simulator(monkeypatch, capsys):
     from pai import cli, sim_background
 
     monkeypatch.setenv("ROBOT", "example.invalid")
     monkeypatch.setattr(sim_background, "running", lambda port: [{"robot": "example.invalid:8765"}])
     assert cli.main(["sim", "people", "1"]) == 2
     assert "invalid local simulator" in capsys.readouterr().err
-    monkeypatch.setattr(sim_background, "running", lambda port: [
-        {"robot": "127.0.0.1:8888"}, {"robot": "127.0.0.1:9999"}])
-    assert cli.main(["sim", "hear", "clap"]) == 2
-    assert "--port" in capsys.readouterr().err

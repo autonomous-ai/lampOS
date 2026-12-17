@@ -113,7 +113,7 @@ _default: Lamp | None = None
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
     """Connect to the bridge on the robot at ``host`` (ws://host:8765), or use ROBOT,
-    the saved robot, then the only running local pai sim, in that order.
+    the saved robot, then the newest running local pai sim, in that order.
 
     The first connection open becomes the default one, which robot.listen(), pai.call() and the
     module's other functions use; connect again for a second lamp, and use the Lamp it returns.

@@ -1,5 +1,4 @@
-"""pai hello, the first thing to run: the robot named nods once; with no name it says what it finds on
-this network and moves nothing."""
+"""A chosen robot nods once. Discovery alone never moves one."""
 
 from __future__ import annotations
 
@@ -59,6 +58,16 @@ def test_installer_discovery_does_not_select_or_move_a_robot(capsys, monkeypatch
     assert code == 0 and not err
     assert [robot["name"] for robot in json.loads(out)] == ["lamp-1a2b.local"]
     assert nods(bridge) == []
+
+
+def test_plain_hello_nods_the_robot_chosen_with_use(capsys, monkeypatch, body):
+    bridge, _, at = body
+    monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
+    assert run_cli(capsys, "use", at)[0] == 0
+    assert not nods(bridge)
+    code, out, err = run_cli(capsys, "hello")
+    assert code == 0 and not err and "Saying hello" in out
+    assert [request["gesture"] for request in nods(bridge)] == ["nod"]
 
 
 def test_a_lamp_named_nods_once(capsys, monkeypatch, body):

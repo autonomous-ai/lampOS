@@ -209,7 +209,7 @@ def _in_terminals() -> list[tuple[Path, dict]]:
 
 
 def running(port: int | None = None) -> list[dict]:
-    """Your simulated robots now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
+    """Live simulators, oldest registration first. Each note is written once at startup."""
     found = []
     held = _lock()
     if held is not None:
@@ -218,9 +218,14 @@ def running(port: int | None = None) -> list[dict]:
         said = _said()
         if said is None:
             raise SimFailed("a background pai sim is starting: try again in a moment")
-        found.append({"robot": str(said.get("robot")), "where": "background"})
-    found += [{"robot": said["robot"], "where": "terminal"} for _, said in _in_terminals()]
-    return [each for each in found if port is None or each["robot"].endswith(f":{port}")]
+        found.append((folder() / "sim.json", str(said.get("robot")), "background"))
+    found.extend((note, said["robot"], "terminal") for note, said in _in_terminals())
+    live = []
+    for note, robot, where in found:
+        if port is None or robot.endswith(f":{port}"):
+            with contextlib.suppress(FileNotFoundError):  # stopped since the lock check
+                live.append((note.stat().st_mtime_ns, {"robot": robot, "where": where}))
+    return [row for _, row in sorted(live, key=lambda pair: pair[0])]
 
 
 def stop(port: int | None = None) -> str | None:

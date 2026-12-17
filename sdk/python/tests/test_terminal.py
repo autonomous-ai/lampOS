@@ -16,7 +16,7 @@ def tty(monkeypatch, capsys):
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
     monkeypatch.delenv("ROBOT", raising=False)
     monkeypatch.setattr(robots, "selected", lambda: "")
-    monkeypatch.setattr(robots, "simulator", lambda: "127.0.0.1:8765")
+    monkeypatch.setattr(sim_background, "running", lambda: [{"robot": "127.0.0.1:8765"}])
     monkeypatch.setattr(type(sys.stdout), "isatty", lambda self: True)
     monkeypatch.setattr(sim_background, "start", lambda _: ({"robot": "127.0.0.1:8765", "log": "/private/log"}, True))
 

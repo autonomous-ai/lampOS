@@ -16,7 +16,7 @@ Start a simulated desk lamp. The rc5 kit supports macOS, Linux and Windows.
 pai sim --background
 ```
 
-The kit finds a single local simulator automatically if you have no saved
+The kit uses the newest local simulator automatically if you have no saved
 robot or `ROBOT` setting. To override either, run `pai sim status --json`
 and use the `robot` value for your simulator. For example, if it shows
 `127.0.0.1:51234`, run `export ROBOT=127.0.0.1:51234` in a POSIX shell
