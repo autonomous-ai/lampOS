@@ -4651,9 +4651,22 @@ the index before changing any live unit. Recovery checks file identities and
 digests before each rename. A damaged index or a direction that conflicts
 with the private data decision keeps both sets of services stopped.
 
-The migration job places a persistent condition on both names of each supplied
-product unit. It stops triggers before services and requires complete evidence
-of inactivity before moving stores. An interrupted stop can be cancelled before the
+Before the first switch, `migrate` watches the running legacy Voice on
+`/run/lampos-bus` for up to one hour. As in an ordinary update, it needs a
+fresh resting state and 45 seconds without speech or a turn. A fresh mute or
+closed privacy slide allows an immediate switch unless Voice reports a turn.
+Missing or stale evidence from a running Voice cannot authorize a stop. A
+confirmed inactive or failed Voice with no process or pending restart can
+proceed. A timeout leaves the old product running. Recovery and return do
+not wait for quiet.
+
+After the wait the job checks the grant and health again. It places a
+persistent condition on both names of each supplied product unit and reloads
+systemd. It checks Voice again before any stop. If a turn began meanwhile,
+the job unwinds without stopping the product. Otherwise it stops Voice first
+because stopping `lampos.target` also stops Voice. It then stops triggers
+before the remaining services and verifies inactivity before moving stores.
+An interrupted stop can be cancelled before the
 first move. Once moving starts, recovery must finish or undo the transaction
 before removing the barrier. The updater and its fallback stay outside it.
 

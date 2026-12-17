@@ -4,11 +4,11 @@ use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
-    migration::{host, transaction},
+    migration::{boundary::Boundary, host, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
     round::Config,
-    world::Systemd,
+    world::{BusEars, Monotonic, Systemd},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -156,6 +156,17 @@ impl Job {
         host::programs::verify(root, build)?;
         let bundle = super::skills::read(&files, build)?;
         drop(files);
+        // Wait before the last authorization and health sample. An hour of
+        // conversation must not turn an expired grant into permission.
+        let mut ears = BusEars::named(
+            &config.on(crate::UPDATE_BUS_ROOT),
+            "migration",
+            &mut |line| {
+                eprintln!("lamp-update: {line}");
+            },
+        );
+        let clock = Monotonic::default();
+        let mut boundary = Boundary::wait(&mut ears, &clock, manager, config.quiet_wait)?;
         approved(config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
         let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
@@ -169,7 +180,13 @@ impl Job {
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts and moves the stores.
         self.baseline.legacy_boot(root, true)?;
-        graph.prepare(&approved_units, config.keep_free, manager)?;
+        graph.prepare_with(
+            &approved_units,
+            config.keep_free,
+            manager,
+            Some(&mut boundary),
+        )?;
+        drop(ears);
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
         next.previous = next.installed.replace(Build {
