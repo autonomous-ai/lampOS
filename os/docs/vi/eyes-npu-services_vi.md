@@ -1,8 +1,7 @@
 # Dịch vụ camera và suy luận
 
-Các socket vẫn hoạt động. Ứng dụng không tự đổi kênh. Bảng ghi dịch vụ,
-tên kiểu dưới `pai_msgs/`, đơn vị và người dùng do nhân hệ điều hành
-xác nhận, cùng nội dung JSON của yêu cầu.
+Bảng ghi dịch vụ, tên kiểu dưới `pai_msgs/`, đơn vị và người dùng do
+nhân hệ điều hành xác nhận, cùng nội dung JSON của yêu cầu.
 
 | Dịch vụ | Kiểu | Bên gọi | Nội dung |
 |---|---|---|---|
@@ -36,8 +35,9 @@ Khi NPU hoạt động, ví dụ REF là
 trường từ cùng một tiêu đề còn hạn. Mắt thêm mã sha256 của JPEG dạng hex
 chữ thường vào ImageRef. NPU có quyền chỉ đọc thư mục camera và chỉ đọc
 tệp cố định camera.jpg. Thiếu mã, đổi tệp, số thứ tự cũ hoặc camera đã
-đóng đều cần tham chiếu mới. Yêu cầu không được gửi đường dẫn, dữ liệu
-ảnh hay ảnh cắt. Giới hạn riêng tư và nhiệt độ vẫn áp dụng. Pose trả kết
-quả như socket. Faces chỉ chạy cùng socket phát hiện mặt, trả score và
+đóng đều cần tham chiếu mới. Yêu cầu đã tham chiếu một khung hình thì
+không được gửi kèm đường dẫn tệp, dữ liệu ảnh hay ảnh cắt. Giới hạn riêng
+tư và nhiệt độ vẫn áp dụng. Pose trả lời như `npu.md` mô tả, `ok` là true
+hoặc false kèm mã của nó. Faces chỉ chạy cùng socket phát hiện mặt, trả score và
 x, y, width, height của mỗi khung trên ảnh 320 × 256. Tensor thô, lưới,
 đặc trưng nhận diện và âm thanh vẫn qua socket.
