@@ -8,9 +8,21 @@ export type Action = typeof actions[number];
 const { sin, PI } = Math;
 const { smoothstep, lerp, clamp } = T.MathUtils;
 
+type Clip = { duration: number; tracks: Record<string, number[]> };
+type Motion = Record<'walk'|'sit'|'stand'|'seated'|'idle'|'talk'|'speak', Clip>;
+
+// The exporter samples positions and angles at 20 Hz, in millimetres and milliradians.
+function sample(clip: Clip, track: string, phase: number) {
+  const keys = clip.tracks[track];
+  const cursor = clamp(phase,0,1) * (keys.length-1);
+  const i = Math.floor(cursor);
+  return lerp(keys[i], keys[i+1] ?? keys[i], cursor-i) / 1000;
+}
+
 // The rig faces local +Z with arms along ±X. Pose the arms in the torso's
 // parent frame so that leaning doesn't also rotate the hands off the keys.
 export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
+  const motion: Motion = model.userData.motion;
   const bones = new Map<string,T.Object3D>();
   const faces: T.Mesh[] = [];
   model.traverse(node => {
@@ -35,9 +47,17 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
   let target: T.Vector3 | null = null;
   let standing = false, up = 0, lean = 0, typing = 1, wave = 0, talk = 0, turn = 0, nod = 0;
 
+  let gazeAge = 0, nextBlink = 3.8, blinkIndex = 0, nextGlance = 24;
+  let glance = false;
+  function lookAt(point: T.Vector3|null) {
+    target = point;
+    gazeAge = 0;
+  }
   function play(next: Action) {
     action = next;
-    target = ['wave','talk','look'].includes(next) ? robot : null;
+    lookAt(['wave','talk','look'].includes(next) ? robot : null);
+    glance = false;
+    nextGlance = clock + 24;
     elapsed = 0;
     if (['sit','type','lean'].includes(next)) standing = false;
     if (next === 'stand' || next === 'walk') standing = true;
@@ -49,24 +69,48 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
     elapsed += dt;
     if (!reduced) clock += dt;
     const t = clock;
-    const ease = reduced ? 1 : 1 - Math.exp(-8*dt);
-    up = reduced ? +standing : clamp(up + (standing ? dt : -dt) / 1.35, 0, 1);
-    const rise = smoothstep(up, .16, 1);
-    const bend = sin(PI*up);
+    const ease = reduced ? 1 : 1-Math.exp(-12*dt); // 95% of a change in .25 s
+    const transition = standing ? motion.stand : motion.sit;
+    up = reduced ? +standing : clamp(up + (standing ? dt : -dt) / transition.duration, 0, 1);
+    const phase = standing ? up : 1-up;
+    const rise = clamp((sample(transition,'height',phase)-.542)/.335,0,1);
+    const bend = sample(transition,'pitch',phase) - lerp(.226,.146,rise);
     lean = lerp(lean, +(action === 'lean'), ease);
     typing = lerp(typing, +(action === 'type') * (1-rise), ease);
     wave = lerp(wave, action === 'wave' ? 1-smoothstep(elapsed,2,2.6) : 0, ease);
     talk = lerp(talk, +(action === 'talk'), ease);
-    const walk = action === 'walk' && !reduced ? 1-smoothstep(elapsed,1.7,2.25) : 0;
-    const stride = elapsed*PI*2;
+    const beat = t % 6.7;
+    const pause = smoothstep(beat,4.5,4.85) * (1-smoothstep(beat,6.1,6.6));
+    const striking = reduced ? 0 : typing*(1-pause);
+    if (action === 'type' && !target && t >= nextGlance) {
+      glance = true;
+      lookAt(robot);
+      nextGlance = t+30+7*sin(t);
+    }
+    gazeAge += dt;
+    if (glance && gazeAge > 1.65) { glance = false; lookAt(null); }
+    if (t > nextBlink+.13) nextBlink += [3.2,5.5,2.6,4.4][blinkIndex++ % 4];
+
+    // Walk one and a half strides. The source root and feet share a clock,
+    // so a planted foot cancels the root's forward travel.
+    const cycles = Math.min(1.5, elapsed / motion.walk.duration);
+    const stepAt = (key: string) => sample(motion.walk,key,cycles%1);
+    const walk = action === 'walk' && !reduced ? 1-smoothstep(cycles,1.25,1.5) : 0;
+    const stride = sample(motion.walk,'distance',1);
+    const idle = standing ? motion.idle : motion.seated;
+    const breath = sample(idle,'pitch',(t/idle.duration)%1)-sample(idle,'pitch',0);
+    const voice = standing ? motion.speak : motion.talk;
+    const speech = (key:string) => sample(voice,key,(t/voice.duration)%1);
     chair.position.copy(seat).addScaledVector(forward, -.35*smoothstep(up,0,.55));
     model.position.copy(seat).addScaledVector(forward, .035+.065*rise+.105*bend);
-    model.position.x += walk*Math.max(0,2-elapsed)*.86;
-    model.rotation.y = lerp(yaw, 1.5*PI, walk);
-    pelvis.position.y = lerp(.554,hip+.023,rise) + .022*walk*sin(stride)**2;
-    const pitch = .18*typing - .12*lean + .29*bend + .009*sin(t*2.1);
+    if (walk) model.position.x += (1.5-Math.floor(cycles))*stride-stepAt('distance');
+    model.rotation.y = lerp(yaw,1.5*PI,walk);
+    pelvis.position.x = walk*stepAt('sway');
+    const footDrop = (side:string) => Math.sqrt(.856**2-stepAt('reach_'+side)**2)+stepAt('lift_'+side);
+    pelvis.position.y = lerp(lerp(.554,hip+.023,rise),Math.min(footDrop('l'),footDrop('r')),walk);
+    const pitch = .18*typing - .12*lean + .64*bend + .4*breath + .006*sin(t*2.1);
     bone('spine_01').rotation.x = pitch;
-    bone('spine_03').rotation.y = .035*talk*sin(t*3);
+    bone('spine_03').rotation.y = .14*turn + .035*talk*sin(t*3);
 
     let x = 0, y = .16*typing;
     if (target) {
@@ -75,28 +119,33 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
       x = clamp(Math.atan2(direction.x,direction.z),-1.12,1.12);
       y = clamp(Math.atan2(-direction.y,Math.hypot(direction.x,direction.z))-pitch,-.45,.58);
     }
-    turn = lerp(turn,x,ease);
-    nod = lerp(nod,y,ease);
+    if (!target || gazeAge >= .4 || reduced) {
+      turn = lerp(turn,x,ease);
+      nod = lerp(nod,y,ease);
+    }
+    for (const side of ['l','r']) {
+      const eye = bone('eye_'+side);
+      eye.rotation.x = lerp(eye.rotation.x,clamp(y-nod,-.23,.23),ease);
+      eye.rotation.y = lerp(eye.rotation.y,clamp(x-turn,-.33,.33),ease);
+    }
     bone('neck_01').rotation.set(.45*nod,.42*turn,0);
-    head.rotation.set(.55*nod+.04*talk*sin(5*t),.58*turn+.02*sin(1.3*t),.025*sin(t));
+    head.rotation.set(.55*nod+talk*(speech('nod')-sample(voice,'nod',0)+.03*sin(5*t)),.44*turn+.02*sin(1.3*t),.025*sin(t));
 
     for (const s of [-1,1]) {
       const suffix = s === 1 ? '_l' : '_r';
       const joint = (name: string) => bone(name+suffix);
-      const step = walk*s*sin(stride);
-      const knee = walk*.56*Math.max(0,s*Math.cos(stride));
-      // Bend both knees as the hips descend. Solve for ankle height
-      // instead of interpolating angles through the floor.
-      const reachZ = .40*(1-rise)-.10*bend;
-      const drop = pelvis.position.y-.099;
+      // Solve knee flexion from the clip ankle targets and this rig's leg lengths.
+      const reachZ = lerp(.40*(1-rise)-.10*bend,stepAt('reach'+suffix),walk);
+      const drop = pelvis.position.y-lerp(.099,stepAt('lift'+suffix),walk);
       const flex = Math.acos(clamp(Math.hypot(drop,reachZ)/.856,0,1));
-      const thigh = -Math.atan2(reachZ,drop)-flex-.42*step-.42*knee;
-      joint('thigh').rotation.x = thigh;
-      joint('calf').rotation.x = 2*flex + knee;
-      joint('foot').rotation.x = -thigh-joint('calf').rotation.x;
+      const thigh = -Math.atan2(reachZ,drop)-flex;
+      joint('thigh').rotation.x = thigh+.08*walk;
+      joint('calf').rotation.x = 2*flex-.11*walk;
+      joint('foot').rotation.x = -thigh-2*flex-walk*(stepAt('roll'+suffix)+.06)*5;
+      const step = walk*(.12-stepAt('arm'+suffix))*5;
       const hello = s < 0 ? wave : 0;
-      const gesture = talk*(.5+.5*sin(t*3+s));
-      const tap = typing*.018*sin(t*15+s);
+      const gesture = talk*clamp((speech(s>0?'left':'right')-.2)*4.3,0,1);
+      const tap = striking*.018*sin(t*15+s) + typing*pause*.022;
       const rest = rise*(1-hello)*(1-gesture);
       const upper = joint('upperarm');
       const lower = joint('lowerarm');
@@ -115,7 +164,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
       relative(hand,1.78-.35*hello,-.16+tap+.49*gesture+hello*(1.58+.24*sin(9*t))
         -1.16*rest-.16*step,s*(1.4*hello+.9*rest));
       for (const [i,name] of ['index','middle','ring','pinky'].entries()) {
-        joint(name+'_01').rotation.z = -s*(.11+.09*typing*sin(18*t+i*2+s)+.21*rise)*(1-hello);
+        joint(name+'_01').rotation.z = -s*(.11+.09*striking*sin(18*t+i*2+s)+.21*rise)*(1-hello);
         joint(name+'_02').rotation.z = -s*(.32+.24*rise)*(1-hello);
       }
     }
@@ -125,13 +174,13 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
         if (index !== undefined) mesh.morphTargetInfluences![index] = v;
       };
       for (const side of ['Left','Right']) {
-        set('eyeBlink'+side,Math.max(0,1-10*Math.abs(t%4.3-3.8)));
+        set('eyeBlink'+side,Math.max(0,1-10*Math.abs(t-nextBlink)));
         set('mouthSmile'+side,.13+.38*wave);
       }
       set('jawOpen',talk*(.16+.11*sin(17*t)+.05*sin(27*t)));
     }
   }
-  return { play, update, lookAt(point:T.Vector3|null) { target = point; } };
+  return { play, update, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // Wait for the actual room props before moving anything. A failed model load

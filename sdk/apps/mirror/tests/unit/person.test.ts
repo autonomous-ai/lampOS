@@ -7,7 +7,7 @@ import { place, type Action } from '../../src/person.ts';
 // Test the actual exported skeleton without a graphics context or texture decoder.
 test('morning person reaches the keyboard, sits, stands and gestures', () => {
   const glb = readFileSync('public/person.glb');
-  assert.ok(glb.length < 5_000_000);
+  assert.ok(glb.length < 1_200_000);
   const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
   assert.ok(json.extensionsRequired.includes('KHR_texture_basisu'));
   assert.ok(json.extensionsRequired.includes('EXT_meshopt_compression'));
@@ -20,6 +20,10 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   });
   nodes.forEach((n,i) => n.children?.forEach(c => bones[i].add(bones[c])));
   const model = new Group().add(bones[0]);
+  model.userData.motion = json.scenes[0].extras.motion;
+  const triangles = json.meshes.flatMap((m: { primitives: { indices:number }[] }) => m.primitives)
+    .reduce((sum:number, p:{indices:number}) => sum + json.accessors[p.indices].count/3, 0);
+  assert.ok(triangles <= 30000);
   const chair = new Group();
   chair.position.set(.19,-.73,.69);
   chair.rotation.y = Math.PI+.41;
