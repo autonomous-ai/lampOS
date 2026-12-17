@@ -36,3 +36,16 @@ test('only an acknowledged webcam stops on takeover, with no release of the new 
   assert.equal(stopped, 2);
   assert.equal(labels.at(-1), '');
 });
+
+test('a closing socket cannot interrupt Live room cleanup', () => {
+  let sent = 0;
+  const camera = cameraSource({
+    state: { phase: 'open' },
+    subscribe: () => () => {},
+    publish() { if (++sent > 1) throw Error('socket closed'); },
+  }, () => {});
+  camera.start(() => {});
+  assert.doesNotThrow(() => camera.release());
+  camera.release();
+  assert.equal(sent, 2);
+});

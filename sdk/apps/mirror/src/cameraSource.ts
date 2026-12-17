@@ -6,7 +6,10 @@ export function cameraSource(link: Pick<Link, 'subscribe' | 'publish' | 'state'>
   function release() {
     if (!turn) return;
     turn = undefined;
-    if (link.state.phase === 'open') link.publish('sim/camera', { on: false });
+    // A closing socket must never interrupt local capture teardown.
+    if (link.state.phase !== 'open') return;
+    try { link.publish('sim/camera', { on: false }); }
+    catch { /* The simulator also releases the lease on disconnect or timeout. */ }
   }
   function revoke() {
     const old = turn;
