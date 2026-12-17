@@ -353,6 +353,16 @@ export function dress(model: T.Object3D) {
 
 // Wait for the actual room props before moving anything. A failed model load
 // leaves the ordinary morning scene intact.
+/** Compile a person's shaders off the main thread before they join the room (KHR_parallel_shader_compile where the
+    browser has it), against the room's own lights, so a person arriving never freezes the picture. */
+async function warm(renderer: T.WebGLRenderer, model: T.Object3D, into: T.Object3D) {
+  let root: T.Object3D = into;
+  while (root.parent) root = root.parent;
+  try {
+    await renderer.compileAsync(model, new T.PerspectiveCamera(), root instanceof T.Scene ? root : null);
+  } catch { /* an older browser compiles on first draw instead */ }
+}
+
 // One download and decode per page; every person after the first is a skeleton clone sharing its meshes and textures.
 /** The people's looks (scripts/person.mjs LOOKS): the owner at the desk, then the others, each its own GLB. */
 export const looks = ['owner', 'ana', 'ben', 'kim', 'elder', 'young'] as const;
@@ -410,6 +420,7 @@ export async function addPerson(scene: T.Object3D, renderer: T.WebGLRenderer, op
   spot.position.copy(options.at);
   spot.rotation.y = options.facing ?? 0;
   const ahead = new T.Vector3(Math.sin(spot.rotation.y), 1.2, Math.cos(spot.rotation.y)).add(options.at);
+  await warm(renderer, model, scene);
   scene.add(model);
   const person = place(model, spot, options.robot ?? ahead, animations, options.phase ?? Math.random() * 20);
   // Wave, talk and look keep the posture they find: someone added with one of them stands for it.
@@ -435,6 +446,8 @@ export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, 
   laptop.rotation.y = .41;
   prop('mug').position.set(-.34,0,.17);
   prop('binder_notebook').position.set(.49,0,.12);
+  await warm(renderer, model, scene);
+  if (disposed()) throw Error('Morning room closed');
   scene.add(model);
   const person = place(model,chair,new T.Vector3(-.42,.24,-.1),animations);
   const action = actions.find(a => a === requested) ?? 'type';
