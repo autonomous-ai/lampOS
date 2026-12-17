@@ -1,0 +1,17 @@
+{
+  "title": "Desk greeter",
+  "scene": "open-office",
+  "duration_s": 40,
+  "events": [
+    {"at": 3, "action": "arrive", "person": "sam", "x": 0.32},
+    {"at": 3, "action": "walk", "person": "sam", "x": 0.46, "seconds": 2},
+    {"at": 5, "action": "knock", "person": "sam"},
+    {"at": 9, "action": "talk", "person": "sam", "text": "Good morning!"},
+    {"at": 11, "action": "pause", "person": "sam"},
+    {"at": 14, "action": "sit", "person": "sam"},
+    {"at": 18, "action": "pat", "person": "sam"},
+    {"at": 25, "action": "stand", "person": "sam"},
+    {"at": 29, "action": "walk", "person": "sam", "x": 0.95, "seconds": 3},
+    {"at": 32, "action": "leave", "person": "sam"}
+  ]
+}

@@ -353,6 +353,10 @@ pai doctor
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
+**[Play a moment](simulator-scenes.md)** in the simulator checkout. List places with
+`pai sim scene` and moments with `pai sim play`. Try `pai sim play desk-greeter --speed 4`
+to watch a visitor arrive and leave in ten seconds.
+
 **Change the room (rc5 checkout, macOS and Linux).** Open `pai mirror` and run these
 in another terminal. Only the local simulator changes. If several are running, use
 `pai sim status` and add the port, for example `pai sim air stuffy --port 51234`.

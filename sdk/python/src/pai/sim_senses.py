@@ -8,6 +8,7 @@ import threading
 import time
 
 from .testing import FakeBridge
+from .sim_scenes import Player
 
 EVERY = 0.5
 # A 320 by 240 JPEG: colour bars and the words "simulated lamp, no camera here: a test picture", with a JPEG comment
@@ -91,7 +92,8 @@ def ears_and_light(bridge: FakeBridge) -> None:
 
     def hear() -> None:
         while not bridge._closed.wait(HEARS_EVERY) and not played.is_set():
-            bridge.emit("ears/level", dict(QUIET), keep=True)
+            with bridge.lock:
+                bridge.emit("ears/level", bridge.kept.get("ears/level", QUIET), keep=True)
 
     def light() -> None:
         while not bridge._closed.wait(LIGHT_EVERY):
@@ -120,7 +122,7 @@ STUFFY = dict(AIR, humidity=54.0, temperature=26.0, co2_ppm=1520, feel="stuffy")
 CHANGES = {"people": ("0", "1"), "touch": ("pet",), "hear": ("clap",), "air": ("fresh", "stuffy")}
 
 
-def room(bridge: FakeBridge) -> None:
+def room(bridge: FakeBridge) -> Player:
     """Install after seed_catalog. Only pai sim offers these changes, never a robot bridge."""
     bridge.emit("air/state", AIR, keep=True)
     bridge.emit("ears/level", QUIET, keep=True)
@@ -152,9 +154,9 @@ def room(bridge: FakeBridge) -> None:
             if kind == "people":
                 # Skip the lamp's 20-second grace period so a lesson can show a departure now.
                 left = time.monotonic()
-                empty = {"someone": False, "nobody_s": 21}
-                here = {"someone": True, "nobody_s": 0, "by": "face"}
-                bridge.emit("room/presence", here if value == "1" else empty, keep=True)
+                player.set_people(value == "1")
+                if value == "0":
+                    empty = bridge.kept["room/presence"]
             elif kind == "air":
                 bridge.emit("air/state", STUFFY if value == "stuffy" else AIR, keep=True)
             elif kind == "hear":
@@ -169,8 +171,11 @@ def room(bridge: FakeBridge) -> None:
         return {"sense": kind, "value": value}
 
     bridge.add_service("sim/sense", change)
+    player = Player(bridge, change)
+    threading.Thread(target=player.run, name="simulated scenes", daemon=True).start()
     if not bridge.fast:
         threading.Thread(target=readings, name="simulated room", daemon=True).start()
+    return player
 
 
 def _pet(bridge: FakeBridge, contact: int) -> None:

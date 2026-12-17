@@ -1,0 +1,12 @@
+{
+  "title": "Focus timer",
+  "scene": "home-morning",
+  "duration_s": 60,
+  "events": [
+    {"at": 2, "action": "talk", "person": "alex", "text": "Give me a minute to focus."},
+    {"at": 5, "action": "pause", "person": "alex"},
+    {"at": 8, "action": "pat", "person": "alex"},
+    {"at": 48, "action": "stand", "person": "alex"},
+    {"at": 56, "action": "leave", "person": "alex"}
+  ]
+}
