@@ -156,6 +156,18 @@ fn to_frame(face: &Face, scale: f32) -> Face {
 /// The crop of `face` from a frame `filled` across and down, read pixel by
 /// pixel through `at(colour, x, y)`, colour 0 red, 1 green, 2 blue, each 0
 /// to 255.
+///
+/// Each crop pixel is the frame's at its centre offset from the middle and
+/// turned by the eye line's angle, bilinear between the four pixels around
+/// it, over 255; outside the frame it is black. The columns' turned offsets
+/// are made once a crop, a pixel's weights once for its three colours, and
+/// the three colours are summed side by side, which the compiler runs two
+/// to a vector. Every value is the same float operations in the same order
+/// as one colour at a time, `((a * (1 - du)) * (1 - dv) + (b * du) * (1 -
+/// dv) + (c * (1 - du)) * dv + (d * du) * dv) / 255`, so the crop is the
+/// same to the bit (`mesh::crop_tests`, against that cut). Plain loops, so
+/// a test build (unoptimised) cuts as fast as before too: the gaze's tests
+/// time their asks.
 fn crop_with(
     face: &Face,
     filled: (usize, usize),
@@ -167,28 +179,43 @@ fn crop_with(
     let step = side / SIDE as f32;
     let (filled_x, filled_y) = filled;
     let mut out = vec![0.0f32; SIDE * SIDE * 3];
+    // An empty frame has no pixel to read: the crop is black.
+    let (Some(last_x), Some(last_y)) = (filled_x.checked_sub(1), filled_y.checked_sub(1)) else {
+        return Some(out);
+    };
+    let (most_x, most_y) = (last_x as f32, last_y as f32);
+    let half = side / 2.0;
+    // Each column's offset from the middle, turned: the products every row
+    // takes, the same for all of them.
+    let mut across = [(0.0f32, 0.0f32); SIDE];
+    for (column, turned) in across.iter_mut().enumerate() {
+        let p = (column as f32 + 0.5) * step - half;
+        *turned = (p * cos, p * sin);
+    }
     for row in 0..SIDE {
-        for column in 0..SIDE {
+        let q = (row as f32 + 0.5) * step - half;
+        let (q_sin, q_cos) = (q * sin, q * cos);
+        let line = &mut out[row * SIDE * 3..(row + 1) * SIDE * 3];
+        for (column, &(p_cos, p_sin)) in across.iter().enumerate() {
             // From the crop's pixel to the frame's: offset from the middle,
             // turned by the eye line's angle.
-            let (p, q) = (
-                (column as f32 + 0.5) * step - side / 2.0,
-                (row as f32 + 0.5) * step - side / 2.0,
-            );
-            let (u, v) = (centre.0 + p * cos - q * sin, centre.1 + p * sin + q * cos);
-            if u < 0.0 || v < 0.0 || u > (filled_x - 1) as f32 || v > (filled_y - 1) as f32 {
+            let (u, v) = (centre.0 + p_cos - q_sin, centre.1 + p_sin + q_cos);
+            if u < 0.0 || v < 0.0 || u > most_x || v > most_y {
                 continue;
             }
             let (u0, v0) = (u.floor() as usize, v.floor() as usize);
-            let (u1, v1) = ((u0 + 1).min(filled_x - 1), (v0 + 1).min(filled_y - 1));
+            let (u1, v1) = ((u0 + 1).min(last_x), (v0 + 1).min(last_y));
             let (du, dv) = (u - u0 as f32, v - v0 as f32);
-            for colour in 0..3 {
-                let value = at(colour, u0, v0) * (1.0 - du) * (1.0 - dv)
-                    + at(colour, u1, v0) * du * (1.0 - dv)
-                    + at(colour, u0, v1) * (1.0 - du) * dv
-                    + at(colour, u1, v1) * du * dv;
-                out[(row * SIDE + column) * 3 + colour] = value / 255.0;
-            }
+            let (eu, ev) = (1.0 - du, 1.0 - dv);
+            let a = [at(0, u0, v0), at(1, u0, v0), at(2, u0, v0)];
+            let b = [at(0, u1, v0), at(1, u1, v0), at(2, u1, v0)];
+            let c = [at(0, u0, v1), at(1, u0, v1), at(2, u0, v1)];
+            let d = [at(0, u1, v1), at(1, u1, v1), at(2, u1, v1)];
+            line[column * 3..column * 3 + 3].copy_from_slice(&[
+                (a[0] * eu * ev + b[0] * du * ev + c[0] * eu * dv + d[0] * du * dv) / 255.0,
+                (a[1] * eu * ev + b[1] * du * ev + c[1] * eu * dv + d[1] * du * dv) / 255.0,
+                (a[2] * eu * ev + b[2] * du * ev + c[2] * eu * dv + d[2] * du * dv) / 255.0,
+            ]);
         }
     }
     Some(out)
@@ -484,6 +511,9 @@ fn read_pinned(path: &Path) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod crop_tests;
 
 #[cfg(test)]
 mod tests {
