@@ -95,7 +95,7 @@ attachment: a sealed memory file, never base64 and never a path
   per-connection rules of the old socket (8 askers at once, a 5 s line) are
   gone with it: an ask comes whole, in one datagram.
 - **The cost.** The JPEG is decoded from base64 once, in pai-control, and
-  never encoded again: about a third fewer bytes moved for each pose.
+  never encoded again: about a quarter fewer bytes moved for each pose.
 
 `pai-npu pose FILE.jpg` and `pai-npu status` ask a running service from the
 lamp's own shell, on the same call: as pai-control is its only caller, run
@@ -128,8 +128,8 @@ ways (`faces::Settings`):
   before the Store, whatever the switch. A model without `--faces-socket`, or
   `--faces-mesh-model` without `--faces-model`, is refused at start.
 
-- **A socket of its own.** One frame is 245,760 bytes, which in base64 is
-  past `npu.sock`'s line. So `faces` takes raw bytes on its own socket, for
+- **A socket of its own.** One frame is 245,760 bytes, which in base64 was
+  past the line the old `npu.sock` took. So `faces` takes raw bytes on its own socket, for
   example `/run/pai-npu/faces.sock` in the unit's 0700 folder, mode 0600
   (`crates/npu/src/faces.rs`).
 - **Only pai-eyes.** A connection is taken only from
