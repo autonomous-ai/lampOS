@@ -416,3 +416,21 @@ def test_words_must_be_strings(room):
     moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
     with pytest.raises(ValueError):
         p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+@pytest.mark.parametrize("scene, who, spot", [("hotel-front-desk", "kenji", "desk"), ("office-reception", "dana", "desk"),
+                                              ("home-office-morning", "you", "chair")])
+def test_someone_arrives_where_the_robot_can_see_them(room, scene, who, spot):
+    b, p = room
+    p.scene({"scene": scene})
+    p.set_people(True)
+    people = {person["id"]: person for person in b.kept["sim/stage"]["people"]}
+    assert list(people) == [who]
+    assert people[who]["at"] == p.place["spots"][spot]
+    # A visitor at the counter gets the visit shot; the home office's own person keeps the hero shot.
+    assert (b.kept["sim/stage"]["shot"], b.kept["sim/stage"]["moment"]) == ("visit" if spot == "desk" else "hero", None)
+    p.set_people(False)
+    assert b.kept["sim/stage"]["people"] == []
+    assert b.kept["sim/stage"]["shot"] == "hero"
+    p.set_people(True)
+    assert [person["at"] for person in b.kept["sim/stage"]["people"]] == [p.place["spots"][spot]]

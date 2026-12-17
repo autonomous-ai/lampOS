@@ -211,8 +211,15 @@ class Player:
     def set_people(self, present):
         self.reset(preserve_manual=True)
         self.queue.clear()
+        spots = self.place["spots"]
         for i, p in enumerate(self.people.values()):
             p["away"] = not present or i != 0
+            # Someone who arrives from away comes to the desk (or the chair), where the robot can see them, rather
+            # than standing on the away spot.
+            if not p["away"] and p["at"] == spots.get("away"):
+                p["at"] = spots.get("desk") or spots.get("chair") or next(v for k, v in spots.items() if k != "away")
+                # Framed as the room's moments frame a visitor at the counter.
+                self.shot = "visit"
         self.room.absent = self.seconds - 21
         self.room.readings(True)
         self.stage()

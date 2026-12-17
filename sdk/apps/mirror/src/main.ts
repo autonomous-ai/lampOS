@@ -24,6 +24,7 @@ import { mountClip } from './clip.ts';
 import { browserSenses } from './browser.ts';
 import { CameraTurn } from './cameraturn.ts';
 import { previewPlan } from './preview.ts';
+import { stageShotOf } from './stageshot.ts';
 import { bindRelay, devices, mountDevices, selectInputs } from './devices.ts';
 import { profile } from './profile.ts';
 import { mountLearn } from './learn/index.ts';
@@ -361,18 +362,19 @@ link.subscribe('sim/scene', message => {
   stageFloor = typeof floor === 'number' && Number.isFinite(floor) ? floor : undefined;
   if (stagePeople) stagePeople.floor = stageFloor ?? -0.73;
 });
-// While a moment plays, the camera takes the scene's shot (a visitor walking up to a counter is seen in 'visit'),
-// and returns to the hero shot when it ends. The person previews and the Live room keep their own camera.
-let stageShot = '';
-function followShot(stage: { playing?: unknown; shot?: unknown }) {
+// While a moment plays (or someone is brought in by hand), the camera takes the scene's shot: a visitor walking up to
+// a counter is seen in 'visit'. It returns to the hero shot when the moment ends (stageshot.ts). The person previews
+// and the Live room keep their own camera.
+let stageShot: string = 'hero';
+function followShot(stage: { playing?: unknown; moment?: unknown; shot?: unknown }) {
   if (!lamp || asked.has('person') || asked.has('people') || document.body.dataset.place === 'live') return;
-  const wanted = stage.playing === true && typeof stage.shot === 'string' && ['two', 'visit', 'wide', 'hero'].includes(stage.shot) ? stage.shot : '';
+  const wanted = stageShotOf(stage);
   if (wanted === stageShot) return;
   stageShot = wanted;
-  lamp.stage.shot((wanted || 'hero') as 'hero');
+  lamp.stage.shot(wanted);
 }
 link.subscribe('sim/stage', message => {
-  followShot((message ?? {}) as { playing?: unknown; shot?: unknown });
+  followShot((message ?? {}) as { playing?: unknown; moment?: unknown; shot?: unknown });
   const { people, scene, lines } = (message ?? {}) as { people?: unknown; scene?: unknown; lines?: string[] };
   const place = typeof scene === 'string' ? scene : '';
   const office = lamp?.office;
