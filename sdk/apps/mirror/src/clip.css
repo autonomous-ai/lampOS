@@ -39,3 +39,12 @@
 #clip-toast .clip-toast-open { background: #f4cc92; color: #412813; font-weight: 600; }
 @keyframes clip-toast { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { #clip-toast { animation: none; } }
+
+/* Shape: 16:9 or a vertical 9:16 for phones. */
+.clip-format { display: flex; gap: 2px; padding: 3px; border-radius: 16px; background: #ffffff10; }
+.clip-format button { border: 0; border-radius: 13px; padding: 4px 11px; background: none; color: #d9deea; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.clip-format [aria-pressed=true] { background: #f4cc92; color: #412813; }
+.clip-screen[data-format=tall] { aspect-ratio: 9 / 16; height: min(62vh, 640px); justify-self: center; }
+/* The vertical preview is painted from the video on the canvas. Keep the video
+   composited (not hidden) so its frame callbacks keep coming. */
+.clip-screen[data-format=tall] video { opacity: 0; }

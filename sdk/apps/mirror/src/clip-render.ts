@@ -18,20 +18,21 @@ export type Snapshot = {
 // In Chrome on a Mac, 'quality' without a hardware preference picked a software
 // encoder about eight times slower than the hardware one. Ask for hardware first,
 // then fall back to the realtime encoder the live replay already uses.
-const base = (fps: number): VideoEncoderConfig => ({
-  codec: fps > FPS ? 'avc1.420028' : 'avc1.42001f', width: WIDTH, height: HEIGHT,
+type Size = [number, number];
+const base = (fps: number, [width, height]: Size): VideoEncoderConfig => ({
+  codec: fps > FPS ? 'avc1.420028' : 'avc1.42001f', width, height,
   bitrate: fps > FPS ? 6_000_000 : 4_000_000, framerate: fps, avc: { format: 'avc' },
 });
-export const encoders = (fps = FPS): VideoEncoderConfig[] => [
-  { ...base(fps), latencyMode: 'quality', hardwareAcceleration: 'prefer-hardware' },
-  { ...base(fps), latencyMode: 'realtime' },
+export const encoders = (fps = FPS, size: Size = [WIDTH, HEIGHT]): VideoEncoderConfig[] => [
+  { ...base(fps, size), latencyMode: 'quality', hardwareAcceleration: 'prefer-hardware' },
+  { ...base(fps, size), latencyMode: 'realtime' },
 ];
 
-function muxer(target: ArrayBufferTarget, audio: boolean, fps = FPS) {
+function muxer(target: ArrayBufferTarget, audio: boolean, fps = FPS, [width, height]: Size = [WIDTH, HEIGHT]) {
   // Both tracks share the replay clock: offset them together to keep their sync.
   return new Muxer({
     target, fastStart: 'in-memory', firstTimestampBehavior: 'cross-track-offset',
-    video: { codec: 'avc', width: WIDTH, height: HEIGHT, frameRate: fps },
+    video: { codec: 'avc', width, height, frameRate: fps },
     audio: audio ? { codec: 'aac', numberOfChannels: 1, sampleRate: RATE } : undefined,
   });
 }
@@ -68,10 +69,11 @@ export function copyRange(snap: Snapshot, range: Span = snap.span) {
 
 const abortError = () => new DOMException('The clip was replaced', 'AbortError');
 
-/** Re-encode `range` at a steady frame rate with `draw` painting the overlay for each
-    second into the clip. Each output picture shows the newest captured one at or
-    before its time, so a stall in the room holds its picture and the card still moves. */
-export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: CanvasRenderingContext2D, t: number) => void,
+/** Re-encode `range` at a steady frame rate. `draw` paints each finished picture from the
+    newest captured one (a 1280×720 canvas) and the second into the clip, so a stall in
+    the room holds its picture while the card still moves. `config` sets the output size. */
+export async function renderRange(snap: Snapshot, range: Span,
+  draw: (ctx: CanvasRenderingContext2D, picture: HTMLCanvasElement, t: number) => void,
   progress: (done: number) => void, signal: AbortSignal, config = encoders(snap.fps)[0]) {
   let key = 0, last = -1;
   snap.video.forEach((chunk, i) => {
@@ -82,9 +84,9 @@ export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: Canva
   const fps = snap.fps ?? FPS;
   const step = 1e6 / fps;
   const total = Math.max(1, Math.round((range.end - range.start) / step));
+  const size: Size = [config.width, config.height];
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  [canvas.width, canvas.height] = size;
   const ctx = canvas.getContext('2d', { alpha: false })!;
   // The newest captured picture, decoded once. A held picture is copied from
   // here, not read from the decoder again for every output frame.
@@ -93,7 +95,7 @@ export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: Canva
   still.height = HEIGHT;
   const stillCtx = still.getContext('2d', { alpha: false })!;
   const target = new ArrayBufferTarget();
-  const mux = muxer(target, hasAudio(snap, range.start, range.end), fps);
+  const mux = muxer(target, hasAudio(snap, range.start, range.end), fps, size);
   let failure: unknown, tick = 0, latest = false;
   const decoded: VideoFrame[] = [];
   const encoder = new VideoEncoder({
@@ -128,8 +130,7 @@ export async function renderRange(snap: Snapshot, range: Span, draw: (ctx: Canva
     if (tick % 4 === 3) await new Promise(resolve => setTimeout(resolve));
     check();
     const stamp = Math.round(tick * step);
-    ctx.drawImage(still, 0, 0);
-    draw(ctx, stamp / 1e6);
+    draw(ctx, still, stamp / 1e6);
     const picture = new VideoFrame(canvas, { timestamp: stamp, duration: Math.round(step) });
     // A keyframe every two seconds keeps scrubbing in players responsive.
     try { encoder.encode(picture, { keyFrame: tick % (2 * fps) === 0 }); } finally { picture.close(); }
