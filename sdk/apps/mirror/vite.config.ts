@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { defineConfig } from 'vite';
 
 // Mirror is built into dist/, which pai-bridge embeds and serves at http://<lamp>:8765/ (dist/ is committed, so the
@@ -7,6 +8,23 @@ import { defineConfig } from 'vite';
 // (../lamp-school/src/lamp/ from this folder); `three` is resolved from this package for those files too.
 export default defineConfig({
   base: './',
+  // The bridge embeds fixed filenames. A content key also invalidates older
+  // simulator caches without interrupting a running program.
+  plugins: [{
+    name: 'mirror-asset-version',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        if (!bundle) return html;
+        return html.replace(/assets\/mirror\.(?:css|js)\b/g, path => {
+          const file = bundle[path];
+          if (!file) return path;
+          const data = file.type === 'asset' ? file.source : file.code;
+          return path + '?v=' + createHash('sha256').update(data).digest('hex').slice(0, 12);
+        });
+      },
+    },
+  }],
   resolve: { dedupe: ['three'] },
   build: {
     outDir: 'dist',
