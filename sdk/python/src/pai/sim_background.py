@@ -31,6 +31,14 @@ class SimFailed(Exception):
     """Why the background lamp did not start or stop, in words."""
 
 
+class StartFailed(SimFailed):
+    """Keep the original message for JSON and the log path for the terminal."""
+
+    def __init__(self, reason: str, log: Path):
+        super().__init__(f"it did not start: {reason} ({log})")
+        self.log = log
+
+
 def folder() -> Path:
     """Where its lock, address and log are: yours alone."""
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
@@ -123,7 +131,7 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
                     child.kill()
                     child.wait()
                 last = log.read_text(errors="replace").strip().splitlines()[-1:]
-                raise SimFailed(f"it did not start: {last[0] if last else 'it said nothing'} ({log})")
+                raise StartFailed(last[0] if last else "it said nothing", log)
             time.sleep(0.05)
     finally:
         if held is not None:

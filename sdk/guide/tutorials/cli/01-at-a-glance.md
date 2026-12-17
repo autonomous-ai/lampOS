@@ -25,7 +25,7 @@ Watch the robot in your browser.
 pai mirror
 ```
 
-Check the connection. It ends with `all good: pai ls lists what the robot has`.
+Check the connection. In the rc5 checkout, look for `Checking your robot... done`.
 
 ```sh
 pai doctor

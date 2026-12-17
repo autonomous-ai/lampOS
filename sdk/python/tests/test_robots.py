@@ -29,7 +29,7 @@ def test_discovery_is_read_only_and_deduplicated(monkeypatch, capsys):
 def test_empty_discovery_checks_setup_and_network(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [])
     assert cli.main(["robots"]) == 0
-    assert capsys.readouterr().out == "No robots found. Check that your robot has finished setup and is on the same network.\n"
+    assert capsys.readouterr().err == "Looking for robots... failed\n\n  No robots found on this network.\n  Check setup and Wi-Fi.\n\nTry:\n  pai sim --background\n"
 
 
 def test_saved_robot_and_explicit_overrides(monkeypatch, capsys):
@@ -88,7 +88,7 @@ def test_with_no_robot_named_or_saved_the_one_simulator_here_is_used(monkeypatch
 
     monkeypatch.setattr(robots, "simulator", lambda: "127.0.0.1:8765")
     assert target("ls") == "127.0.0.1:8765"
-    assert "using the simulated robot running here, 127.0.0.1:8765" in capsys.readouterr().err
+    assert capsys.readouterr().err == ""
     monkeypatch.setenv("ROBOT", "lamp-1a2b.local")  # ROBOT comes first
     assert target("ls") == "lamp-1a2b.local"
     monkeypatch.delenv("ROBOT")

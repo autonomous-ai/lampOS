@@ -43,9 +43,7 @@ def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at)])
     code, out, err = run_cli(capsys, "hello")
     assert code == 2
-    assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
-    assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
-    assert err.index("pai sim") < err.index("pai hello lamp-1a2b.local")  # no robot of your own comes first
+    assert err == "Saying hello... failed\n\n  No robot moved.\n  Match the name on your label:\n  lamp-1a2b\n\nTry:\n  pai hello lamp-1a2b\n"
     assert "export ROBOT" not in out + err
     assert nods(bridge) == []
     code, out, _ = run_cli(capsys, "hello", "--json")
@@ -68,7 +66,7 @@ def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
     monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
     code, out, _ = run_cli(capsys, "hello", at)
     assert code == 0
-    assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
+    assert out.splitlines()[:2] == ["Saying hello to your virtual lamp... done", ""]
     assignment = f"$env:ROBOT = '{at}'" if sys.platform == "win32" else f"export ROBOT={at}"
     assert assignment in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
@@ -89,8 +87,8 @@ def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at), ("lamp-3c4d.local", at)])
     code, _, err = run_cli(capsys, "hello")
     assert code == 2
-    assert "2 robots here, so none was moved: lamp-1a2b.local" in err and "pai hello lamp-xxxx" in err
-    assert err.index("pai sim") < err.index("pai hello lamp-xxxx")  # no robot of your own comes first
+    assert err == ("Saying hello... failed\n\n  No robot moved.\n  Match the name on your label:\n"
+                   "  lamp-1a2b\n  lamp-3c4d\n\nTry:\n  pai hello lamp-xxxx\n")
     assert nods(bridge) == []
 
 
@@ -98,7 +96,7 @@ def test_no_lamp_points_to_the_network_and_simulator(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [])
     code, _, err = run_cli(capsys, "hello")
     assert code == 3
-    assert "robot's Wi-Fi" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
+    assert "robot's Wi-Fi" in err and err.endswith("Try:\n  pai sim --background\n")
     assert "Connect SDK" not in err
 
 
@@ -106,7 +104,7 @@ def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):
     with closing(lamp_bridge()) as bridge:
         FakeBody(bridge, drop=True)
         code, out, err = run_cli(capsys, "hello", f"127.0.0.1:{bridge.port}")
-    assert code == 1 and "it nodded" not in out and err
+    assert code == 1 and "done" not in out and err.startswith("Saying hello... failed")
 
 
 def test_the_neighbours_are_this_computers_own_network_by_its_prefix(monkeypatch):
