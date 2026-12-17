@@ -479,6 +479,10 @@ hai tệp quyền nhà phát triển và Local Agent. Nếu lựa chọn đã đ
 quyền đang được thay đổi, tác vụ giữ nguyên biên nhận, sản phẩm đang chạy
 và lựa chọn hiện tại. Khi tiếp tục hoàn tác bị gián đoạn, tác vụ vẫn chấp
 nhận tệp đã gỡ. Tệp bật có sẵn được khôi phục với inode ban đầu.
+Khi bật Local Agent, Setup chờ khóa này tối đa tám giây kể cả khi tài
+khoản đã có. Setup kiểm tra lại quyền nhà phát triển, chuẩn bị tài khoản
+và ghi tệp cấu hình trước khi nhả khóa. Control khởi động lại riêng sau
+khi gửi phản hồi.
 
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước

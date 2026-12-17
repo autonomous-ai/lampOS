@@ -4523,7 +4523,10 @@ Before an optional return, the updater checks the presence and exact bytes
 of both the developer access and Local Agent flags under its lock. A change
 or a pending developer transition leaves the kept receipt, current product
 and owner settings in place. Recovery of an already active return still
-allows partially withdrawn files.
+allows partially withdrawn files. Setup waits up to eight seconds for
+the same lock to enable Local Agent, even for an existing account. It
+rechecks developer access, prepares the account and writes the drop-in
+before releasing the lock. Control restarts separately after the reply.
 An existing legacy On flag returns with its original inode. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
