@@ -107,6 +107,7 @@ def test_manual_inputs_and_push(room):
     assert b.body.held and b.kept["body/hand"]["pushed"]
     p.advance(1)
     assert not b.body.held
+    b.emit("ears/level", {"level_db": -10}, keep=True)
     p.published("ears/level", {"level_db": -10})
     p.advance(66)
     assert b.kept["ears/level"] == {"level_db": -10}
@@ -236,3 +237,24 @@ def test_wall_time_without_a_bridge(monkeypatch):
     assert start + 0.009 <= pai.now() <= time.time()
     with pytest.raises(ValueError):
         pai.sleep(-1)
+
+
+@pytest.mark.parametrize("change_people", [False, True])
+def test_manual_events_do_not_replay_to_late_listeners(change_people):
+    with closing(testing.lamp_bridge(fast=False)) as bridge:
+        testing.seed_catalog(bridge)
+        sim_senses.room(bridge)
+        address = f"127.0.0.1:{bridge.port}"
+        before = {"event": "before"}
+        with pai.connect(address) as publisher:
+            for topic in ("work/mail", "voice/heard", "work/build"):
+                publisher.publish(topic, before)
+            publisher.call("sim/scene", {})
+            if change_people:
+                publisher.call("sim/sense", {"sense": "people", "value": "0"})
+            with pai.connect(address) as late:
+                assert late.latest("work/build") == before
+                for topic in ("work/mail", "voice/heard"):
+                    with late.listen(topic, seconds=0.25) as events:
+                        assert list(events) == [], topic
+                    assert topic not in bridge.kept

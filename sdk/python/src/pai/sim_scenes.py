@@ -44,7 +44,8 @@ class Player:
             return {"text": sim_examples.QUESTION}
         return reply
 
-    def published(self, topic, data):
+    def published(self, topic, _data):
+        """Silence the room here. The bridge already retains publications according to topic kind."""
         if topic in ("body/hand", "voice/heard", "controls/touch", "controls/pet") or topic.split("/")[0] in (
             "air",
             "eyes",
@@ -58,7 +59,6 @@ class Player:
         ):
             with self.bridge.lock:
                 self.manual.add(topic)
-                self.bridge.kept[topic] = data
 
     def observe(self, topic, data):
         if self.injecting or not isinstance(data, dict):
@@ -131,11 +131,12 @@ class Player:
                 raise ValueError("Only bundled moments have examples.")
             return self.reset(m, speed, example)
 
-    def reset(self, m=None, speed=1, example=False):
+    def reset(self, m=None, speed=1, example=False, *, preserve_manual=False):
         if self.example:
             sim_examples.respond(self.bridge, colour="release")
         self.run_id += 1
-        self.manual.clear()
+        if not preserve_manual:
+            self.manual.clear()
         self.moment = m["name"] if m else None
         self.playing = bool(m)
         self.paused = False
@@ -155,7 +156,8 @@ class Player:
         self.goals = []
         self.hand()
         for topic in WORK:
-            self.bridge.kept.pop(topic, None)
+            if topic not in self.manual:
+                self.bridge.kept.pop(topic, None)
         if "light/state" in self.bridge.kept:
             light = {"on": True, "colour": "warm", "level": 2 if self.place["light"]["luma"] < 30 else 1}
             self.keep("light/state", light)
@@ -201,10 +203,7 @@ class Player:
             self.injecting = False
 
     def set_people(self, present):
-        manual = {k: self.bridge.kept.get(k) for k in self.manual}
-        self.reset()
-        self.manual.update(manual)
-        self.bridge.kept.update(manual)
+        self.reset(preserve_manual=True)
         self.queue.clear()
         for i, p in enumerate(self.people.values()):
             p["away"] = not present or i != 0
