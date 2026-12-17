@@ -1,6 +1,6 @@
 {
   "name": "@autonomous-ai/physical-ai",
-  "version": "0.1.113-rc.7",
+  "version": "0.1.113-rc.8",
   "description": "Connect to your robot, read topics and call services over WebSocket from JavaScript or TypeScript",
   "type": "module",
   "license": "Apache-2.0",
