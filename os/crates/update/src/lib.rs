@@ -43,6 +43,7 @@ pub mod hermes_schedule;
 pub mod image;
 pub mod install;
 pub mod judge;
+pub mod legacy_21233;
 pub mod manifest;
 pub mod migration;
 pub mod models;

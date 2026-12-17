@@ -97,6 +97,25 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 ## Giao dịch cài sản phẩm 21233 đã ký
 
+Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
+ổn định, `serve` ở chế độ áp dụng chọn theo biên nhận sản phẩm đang cài.
+Bản dưới 21233 cài sản phẩm 21233 đã ký trước. Hai bản gốc đúng 21233
+và 21434 bỏ qua bước này. Nếu bản mới hơn không thuộc danh sách, quá
+trình dừng lại. Trình cập nhật giữ nguyên số thứ tự đã xác nhận.
+
+Trong khi giữ khóa, trình cập nhật lưu trình cài đặt và bản kê đã xác
+minh, rồi ghi bản nguồn vào `legacy-21233-intent.json`. Khi khởi động
+lại, nó dùng các tệp này để khôi phục ngoại tuyến nhật ký tương ứng,
+kể cả khi biên nhận đã ghi 21233. Khôi phục kết thúc lượt hiện tại.
+Lượt tiếp theo phải xác minh lại quyền cập nhật.
+
+Sau khi chuyển bản, trình cập nhật kiểm tra lại kênh, quyền, bản đã cài
+và tình trạng dịch vụ trước khi chạy tác vụ chuyển đổi riêng qua systemd.
+Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó. Kênh thử nghiệm
+GitHub cố định phải khớp số thứ tự đã xác nhận và có quyền còn hiệu lực
+ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
+vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
+
 Trình cài trung gian xác minh bản kê 21233 cố định trên GitHub bằng khóa
 của đèn và kiểm tra tệp lamp-update gồm 9.602.800 byte. Khi khôi phục
 ngoại tuyến, bên gọi cung cấp lại cả hai tệp. Trình cài kiểm tra trình
