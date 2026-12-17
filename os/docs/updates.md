@@ -1882,6 +1882,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
+| `adding <unit>` | the updater is about to publish the staged path or slice and any missing enablement links. A local entry can still prevent publication |
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |

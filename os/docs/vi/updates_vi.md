@@ -68,7 +68,9 @@ tệp sao lưu. Mỗi tệp .path cần có unit đích, được bật theo dan
 đặt và bắt đầu sau thời gian theo dõi nếu sản phẩm đang chạy. Đèn giữ
 nguyên tệp có sẵn, unit bị khóa và liên kết hợp lệ. Sau khi chờ yên
 lặng, đèn kiểm tra lại các vị trí còn trống. Nhật ký ghi tên thư mục
-riêng của mỗi mục. Đèn dùng liên kết cứng để đưa từng tệp hoặc liên kết
+riêng của mỗi mục. Dòng `adding <unit>` cho biết đèn sắp cài tệp và
+các liên kết còn thiếu. Nếu đã có mục khác ở vị trí đó, thao tác sẽ dừng.
+Đèn dùng liên kết cứng để đưa từng tệp hoặc liên kết
 tượng trưng vào vị trí trống. Đến khi xóa nhật ký, đèn vẫn phân biệt
 được inode đã cài với tệp khác có cùng nội dung hoặc liên kết khác có
 cùng đích. Khi khôi phục, đèn không dừng slice vì có thể vẫn có dịch vụ
