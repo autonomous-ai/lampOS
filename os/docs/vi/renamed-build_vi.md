@@ -188,7 +188,11 @@ kèm, giữ lại quy tắc khởi động và tập lệnh cũ, rồi đổi t�
 socket trong hai tệp cấu hình bổ sung của Control. Đơn vị, lựa chọn bản phát
 hành và tệp khôi phục của trình cập nhật vẫn ở nguyên chỗ. Đèn phải chạy các
 đơn vị thật và có báo cáo tình trạng mới. Cầu nối có thể không chạy nếu chủ
-đèn đã tắt SDK. Với mỗi cổng đã bật trước khi chuyển, tác vụ kiểm tra liên kết
+đèn đã tắt SDK. Khi bỏ qua bước khởi chạy cầu nối, systemd 252 có thể
+báo `ConditionResult=no` cùng với `Result=exec-condition`. Tác vụ chỉ
+chấp nhận cặp này khi đã xác nhận SDK tắt, không có thay đổi đang chờ,
+cầu nối ở trạng thái `inactive/dead`, không có tiến trình chính và chưa
+khởi động lại lần nào. Với mỗi cổng đã bật trước khi chuyển, tác vụ kiểm tra liên kết
 kích hoạt mới, nội dung đơn vị, tiến trình đang chạy và điểm kết nối cục bộ.
 Hermes phải trả về HTTP 200 khi kiểm tra tình trạng. OpenClaw phải nhận kết nối
 nội bộ qua cổng 18789. Các cổng đã tắt không cần chạy.

@@ -259,17 +259,30 @@ fn known_override_at(root: &Path, name: &str, path: &str) -> bool {
     }
 }
 
-// With an explicit Off, systemd reports an ExecCondition skip. A failed
-// check, pending change or stopped service is not evidence of that choice.
-fn bridge_off(row: &str) -> bool {
+fn clean_skip(row: &str, bridge_off: bool) -> bool {
     field(row, "ActiveState") == Some("inactive")
         && field(row, "SubState") == Some("dead")
         && field(row, "MainPID") == Some("0")
         && field(row, "NRestarts") == Some("0")
-        && matches!(
-            (field(row, "ConditionResult"), field(row, "Result")),
-            (Some("yes"), Some("exec-condition")) | (Some("no"), Some("success"))
-        )
+        && match (field(row, "ConditionResult"), field(row, "Result")) {
+            (Some("yes"), Some("exec-condition")) | (Some("no"), Some("success")) => true,
+            // systemd 252 can report both for Bridge's skipped ExecCondition.
+            // This pair cannot excuse a legacy one-shot during return.
+            (Some("no"), Some("exec-condition")) => bridge_off,
+            _ => false,
+        }
+}
+
+fn bridge_choice(row: &str, enabled: bool) -> Result<(), &'static str> {
+    // Even an optional Bridge must not report a kit veto while enabled.
+    let consistent = if enabled {
+        field(row, "ConditionResult") == Some("yes") && field(row, "Result") == Some("success")
+    } else {
+        clean_skip(row, true)
+    };
+    consistent
+        .then_some(())
+        .ok_or("bridge inconsistent with owner setting")
 }
 
 fn loaded(
@@ -298,23 +311,18 @@ fn loaded(
     Ok(())
 }
 
-fn check(name: &str, text: &str, row: &str, required: bool) -> Result<(), &'static str> {
+fn check(
+    name: &str,
+    text: &str,
+    row: &str,
+    required: bool,
+    kit_on: bool,
+) -> Result<(), &'static str> {
     loaded(name, text, row, genuine)?;
     if name == "pai-bridge.service" {
-        let flag = Path::new(pai_msgs::kit::FLAG);
-        if flag
-            .with_file_name("developer.pending")
-            .try_exists()
-            .map_err(|_| "kit state unreadable")?
-        {
-            return Err("kit change pending");
-        }
-        if !pai_msgs::kit::read(flag, 0).map_err(|_| "invalid kit state")? {
-            return if bridge_off(row) {
-                Ok(())
-            } else {
-                Err("bridge inconsistent with owner setting")
-            };
+        bridge_choice(row, kit_on)?;
+        if !kit_on {
+            return Ok(());
         }
     }
     if !required {
@@ -653,6 +661,9 @@ pub fn verify(
     let mut args = vec!["show", "--all", PROPERTIES];
     args.extend(units.keys().chain(gateways.keys()).copied());
     let shown = query(&args)?;
+    // Revalidate the captured choice after sampling systemd. A pending
+    // change or stale drop-in cannot authorize a skipped Bridge.
+    let kit_on = baseline.settings.verify_kit(Path::new("/"))?;
     let mut rows = BTreeMap::new();
     for row in shown.trim().split("\n\n") {
         let id = field(row, "Id").ok_or("unit with no ID")?;
@@ -686,7 +697,7 @@ pub fn verify(
                 .then_some(())
                 .ok_or("dormant member changed state");
             }
-            check(name, text, row, before.required(name))
+            check(name, text, row, before.required(name), kit_on)
         }) {
             issues.push(format!("{name}: {reason}"));
         }
@@ -906,14 +917,29 @@ mod tests {
         let off = DEAD
             .replace("waking", "bridge")
             .replace("success", "exec-condition");
-        assert!(bridge_off(&off));
-        assert!(bridge_off(
-            &DEAD.replace("waking", "bridge").replace("=yes", "=no")
-        ));
-        assert!(!bridge_off(&off.replace("exec-condition", "exit-code")));
-        assert!(!bridge_off(&off.replace("NRestarts=0", "NRestarts=1")));
-        assert!(!bridge_off(&off.replace("MainPID=0", "MainPID=42")));
-        assert!(!bridge_off(&RUN.replace("body", "bridge")));
+        let bookworm = off.replace("ConditionResult=yes", "ConditionResult=no");
+        assert!(bridge_choice(&bookworm, false).is_ok());
+        assert!(bridge_choice(&bookworm, true).is_err());
+        assert!(bridge_choice(&RUN.replace("body", "bridge"), true).is_ok());
+        let path_skip = DEAD.replace("waking", "bridge").replace("=yes", "=no");
+        assert!(bridge_choice(&off, false).is_ok());
+        assert!(bridge_choice(&path_skip, false).is_ok());
+        assert!(bridge_choice(&path_skip, true).is_err());
+        assert!(bridge_choice(&off, true).is_err());
+        for invalid in [
+            bookworm.replace("ConditionResult=no", "ConditionResult=unknown"),
+            bookworm.replace("exec-condition", "exit-code"),
+            bookworm.replace("MainPID=0", "MainPID=42"),
+            bookworm.replace("NRestarts=0", "NRestarts=1"),
+            bookworm.replace("inactive", "failed"),
+            bookworm.replace("dead", "running"),
+            off.replace("exec-condition", "exit-code"),
+            off.replace("NRestarts=0", "NRestarts=1"),
+            off.replace("MainPID=0", "MainPID=42"),
+            RUN.replace("body", "bridge"),
+        ] {
+            assert!(bridge_choice(&invalid, false).is_err());
+        }
     }
 
     #[test]
@@ -922,7 +948,7 @@ mod tests {
             "{RUN}\nLoadState=loaded\nFragmentPath=/run/systemd/system/pai-body.service\nNeedDaemonReload=no\nDropInPaths="
         );
         assert_eq!(
-            check("pai-body.service", "", &row, true),
+            check("pai-body.service", "", &row, true, true),
             Err("missing, changed or stale unit")
         );
     }
