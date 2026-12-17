@@ -70,9 +70,11 @@ impl Store {
         path: &Path,
         key: &ring::hmac::Key,
     ) -> Result<(u64, ring::hmac::Tag), String> {
+        // Never include a path, a link target or an OS error message here.
+        let mut stage = "root";
         let tree = self
-            .scan(path, None, true)
-            .map_err(|_| "cannot seal private store".to_owned())?;
+            .scan_links(path, None, true, None, &mut stage)
+            .map_err(|err| format!("cannot seal private store ({stage}, {:?})", err.kind()))?;
         Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
     }
 
@@ -158,12 +160,12 @@ impl Store {
         path: &Path,
     ) -> io::Result<std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>> {
         let mut out = std::collections::BTreeMap::new();
-        self.scan_links(path, None, false, Some(&mut out))?;
+        self.scan_links(path, None, false, Some(&mut out), &mut "root")?;
         Ok(out)
     }
 
     fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
-        self.scan_links(path, destination, read_data, None)
+        self.scan_links(path, destination, read_data, None, &mut "root")
     }
 
     fn scan_links(
@@ -172,6 +174,7 @@ impl Store {
         destination: Option<&Path>,
         read_data: bool,
         capture: Option<&mut std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>>,
+        stage: &mut &'static str,
     ) -> io::Result<Tree> {
         let (parent, name) = location(path)?;
         let target = destination.map(location).transpose()?;
@@ -192,11 +195,14 @@ impl Store {
             name,
             target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
             0,
+            stage,
         )?;
         if let Some(groups) = walk.hard {
+            *stage = "hard link group";
             groups.complete()?;
         }
         if let Some(links) = walk.links {
+            *stage = "link confinement";
             links.check(matches!(self, Self::Withdrawn))?;
             if let Some(out) = capture {
                 *out = links.targets;
@@ -364,12 +370,23 @@ impl Walk {
         name: &OsStr,
         target: Option<(&File, &OsStr)>,
         depth: usize,
+        stage: &mut &'static str,
     ) -> io::Result<()> {
+        *stage = "entry metadata";
         if depth > 128 {
             return Err(invalid());
         }
         self.inodes = self.inodes.checked_add(1).ok_or_else(invalid)?;
         let before = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        *stage = match FileType::from_raw_mode(before.st_mode) {
+            FileType::RegularFile if before.st_nlink > 1 => "hard link",
+            FileType::RegularFile => "file",
+            FileType::Directory => "directory",
+            FileType::Symlink => "symlink",
+            FileType::Socket => "socket",
+            FileType::Fifo => "fifo",
+            _ => "other node",
+        };
         if depth > 0 && FileType::from_raw_mode(before.st_mode) == FileType::Symlink {
             return self.link(parent, name, target, &before);
         }
@@ -401,7 +418,10 @@ impl Walk {
             }
             self.field(b"");
         }
+        let entry = *stage;
+        *stage = "extended attributes";
         let attrs = attributes(&file)?;
+        *stage = entry;
         self.charge(4096)?;
         self.hash.update(&meta.mode().to_le_bytes());
         self.hash.update(&meta.uid().to_le_bytes());
@@ -428,6 +448,7 @@ impl Walk {
                     &child,
                     out.as_ref().map(|p| (p, child.as_os_str())),
                     depth + 1,
+                    stage,
                 )?;
                 if let Some(links) = &mut self.links {
                     links.path.pop();
@@ -450,6 +471,7 @@ impl Walk {
                 }
             }
         }
+        *stage = "entry changed";
         let current = file.metadata()?;
         if current.len() != meta.len()
             || current.ctime() != meta.ctime()
@@ -538,13 +560,20 @@ mod tests {
         let (_tmp, old, new) = roots();
         write(old.join("private-name"), b"private-text").unwrap();
         symlink("private-name", old.join("link")).unwrap();
+        let rejected = |kind: &str| {
+            let error = Store::Strict.receipt(&old, &[7; 32]).unwrap_err();
+            assert_eq!(error, format!("cannot seal private store ({kind}, Other)"));
+        };
+        rejected("symlink");
         let message = duplicate(&old, &new).unwrap_err();
         assert!(!message.contains("private-name") && !message.contains("private-text"));
         disk::remove_file(old.join("link")).unwrap();
         disk::hard_link(old.join("private-name"), old.join("extra")).unwrap();
         assert!(footprint(&old).is_err());
+        rejected("hard link");
         disk::remove_file(old.join("extra")).unwrap();
         let _socket = UnixListener::bind(old.join("sock")).unwrap();
+        rejected("socket");
         assert!(footprint(&old).is_err());
     }
 
