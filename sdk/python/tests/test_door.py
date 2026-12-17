@@ -215,3 +215,12 @@ def test_the_store_commands_say_what_lamp_says(run, monkeypatch, argv):
         monkeypatch.setattr(store, "request_public", lambda self, _id: None)
     lamp, pai = run("lamp", *argv), run("pai", *argv)
     assert pai == (0, lamp[1].replace("`lamp app", "`pai app"), "")
+
+
+def test_unpair_drops_the_pairing_here_and_says_the_robot_still_lists_it(paired, run):
+    # The door has no forget-me op yet (#11396, Builder 4's list): only this computer's side goes.
+    code, out, err = run("pai", "unpair")
+    assert (code, err) == (0, ""), (code, out, err)
+    assert out.startswith("unpaired here from ") and "still lists this computer" in out
+    code, out, err = run("pai", "unpair")
+    assert code != 0 and "not paired" in (out + err)

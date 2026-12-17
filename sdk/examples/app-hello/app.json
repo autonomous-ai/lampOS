@@ -1,13 +1,9 @@
 {
-  "format": 2,
-  "kind": "app",
   "name": "app-hello",
   "title": "App hello",
   "version": "0.1.0",
   "min_build": 1,
   "runtime": {"name": "python3", "entry": "main"},
   "grants": ["speak"],
-  "topics": {"read": ["room/presence"], "publish": ["demo/*"]},
-  "triggers": [],
-  "files": ["src/main.py"]
+  "triggers": []
 }

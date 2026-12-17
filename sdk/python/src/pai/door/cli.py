@@ -183,6 +183,36 @@ def _app_request_public(args: argparse.Namespace) -> int:
     return cli.OK
 
 
+# The control door's "forget me" op: the paired computer removing only itself (#11396, Builder 4's list).
+FORGET_OP = "pair.forget"
+
+
+@_door
+async def _unpair(args: argparse.Namespace) -> int:
+    """Tell the robot to forget this computer, then drop the pairing here. Until the robot's door has the
+    forget-me op, only this computer's side goes, and it says so: the owner removes it in the app."""
+    from .. import cli
+    from . import schema
+    from .client import Lamp
+    from .keys import Keyring
+
+    keyring = Keyring()
+    pairing = keyring.pairing(args.lamp)
+    if pairing is None:
+        return cli._fail(cli.USAGE, "not paired with that robot here (or with more than one: name it)", args.json)
+    told = False
+    if FORGET_OP in schema.ops():
+        async with await Lamp.connect(pairing.lamp, keyring=keyring) as lamp:
+            await lamp.request(FORGET_OP)
+        told = True
+    keyring.forget(pairing.lamp)
+    line = (f"unpaired from {pairing.lamp}: it forgot this computer" if told else
+            f"unpaired here from {pairing.lamp}; the robot can't be told yet, so it still lists this computer "
+            "until its owner removes it in the app")
+    _say(args, {"lamp": pairing.lamp, "told_robot": told}, line)
+    return cli.OK
+
+
 def paired_here(args: argparse.Namespace) -> bool:
     """Whether `pai skill push` goes to a paired robot's door: a robot's id was given, or nothing names a robot
     with the kit on (--robot, ROBOT, pai use, a running simulator) and this computer is paired."""
@@ -206,6 +236,8 @@ def add_pair(command: Callable[[str, Run, str], argparse.ArgumentParser]) -> Non
     pair.add_argument("--host", help="the robot's address; without it, found by mDNS")
     pair.add_argument("--port", type=int, help="the door's port (7731)")
     pair.add_argument("--name", help="this computer's name in the app")
+    unpair = command("unpair", _unpair, "forget a paired robot: tells it when it can be told, and drops the pairing here")
+    _lamp(unpair)
 
 
 def _lamp(sub: argparse.ArgumentParser) -> None:
