@@ -813,9 +813,10 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
     parsed.1.tools.watch = false;
-    // `PAI_SIMPLE_CALL`: every line let out is the lamp's, so the model is
-    // offered no `not_for_me`, and no note tells it a line may be people's
-    // talk (the product owner, 27 Nov 2026).
+    // `PAI_SIMPLE_CALL`: a line let out is the lamp's, so the model is
+    // offered no `not_for_me` here (the product owner, 27 Nov 2026); only an
+    // unasked follow-up in the 20 s window is, per turn
+    // (`with_decline_when_unasked`, #10684).
     parsed.1.tools.decline = decline_offered(
         parsed.1.tools.decline,
         crate::second_provider::simple_call_on(),
@@ -3138,6 +3139,9 @@ pub fn serve(
         None => spoken_declare,
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
+    // `PAI_SIMPLE_CALL`: `not_for_me` on an unasked follow-up (#10684).
+    let unasked_now = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let spoken_declare = with_decline_when_unasked(spoken_declare, unasked_now.clone());
     // An installed app's tools (#8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
@@ -5157,9 +5161,12 @@ pub fn serve(
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (PAI_SIMPLE_CALL)"
+                "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered a decline only on a line in that window with no \"Hey Lamp\" after lamp words that asked nothing (PAI_SIMPLE_CALL)"
             );
             engine = engine.taking_simple_calls();
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.telling_unasked_now(unasked_now.clone());
+            }
             let unasked = heeding.clone();
             engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
                 unasked
@@ -6588,6 +6595,37 @@ fn without_desk_offer_in_walk(
     Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
 }
 
+/// `declare` with `not_for_me` while `unasked` (`Heeding::telling_unasked_now`):
+/// with `PAI_SIMPLE_CALL` the decline is offered on no other line, but an
+/// unnamed follow-up to lamp words that asked nothing may be people's talk,
+/// and the model decides (the user's ruling on #10684, 17 Dec).
+/// ponytail: reads the newest line judged, not the turn's own request; a
+/// called turn still in its rounds when such a line comes is offered it too,
+/// with its note still saying to answer.
+fn with_decline_when_unasked(
+    declare: crate::second_provider::net::Declare,
+    unasked: Arc<std::sync::atomic::AtomicBool>,
+) -> crate::second_provider::net::Declare {
+    Arc::new(move || {
+        decline_when_unasked(
+            declare(),
+            unasked.load(std::sync::atomic::Ordering::Acquire),
+        )
+    })
+}
+
+/// `tools` with `not_for_me` first when `unasked` and not declared yet.
+fn decline_when_unasked(mut tools: Vec<pai_gemini::Tool>, unasked: bool) -> Vec<pai_gemini::Tool> {
+    if unasked
+        && !tools
+            .iter()
+            .any(|tool| tool.name == crate::tools::NOT_FOR_ME)
+    {
+        tools.insert(0, crate::tools::not_for_me());
+    }
+    tools
+}
+
 /// `tools` without `seen_yes::OFFER` while `walk`.
 fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
     if walk {
@@ -7042,6 +7080,9 @@ pub(crate) struct Heeding {
     /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
+    /// Told whether [`Self::unasked`] is the newest line judged: the spoken
+    /// turns are then offered `not_for_me` ([`with_decline_when_unasked`]).
+    unasked_now: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The same caller ([`Self::checking_the_caller`]).
     same_caller: Option<crate::second_provider::same_caller::Gate>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
@@ -8341,6 +8382,7 @@ impl Heeding {
             alone: None,
             after_news: None,
             unasked: None,
+            unasked_now: None,
             same_caller: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
@@ -9815,6 +9857,12 @@ impl Heeding {
         if let Some((eyes, _)) = &self.eyes {
             eyes.forget();
         }
+    }
+
+    /// Tell `flag` whether the newest line judged is an unnamed follow-up
+    /// to lamp words that asked nothing (#10684).
+    pub(crate) fn telling_unasked_now(&mut self, flag: Arc<std::sync::atomic::AtomicBool>) {
+        self.unasked_now = Some(flag);
     }
 
     /// Tell `flag` whether the conversation has shown another person
@@ -11540,9 +11588,12 @@ impl Heeding {
                 })
                 .unwrap_or_default())
             .then_some(request);
+            if let Some(now) = &self.unasked_now {
+                now.store(self.unasked.is_some(), std::sync::atomic::Ordering::Release);
+            }
             if self.unasked.is_some() {
                 eprintln!(
-                    "pai-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
+                    "pai-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\"; told it may not be for the lamp and offered not_for_me (#10684)"
                 );
             }
             // A line the one rule holds gets no reply of any kind: not the
@@ -11873,10 +11924,19 @@ impl Heeding {
     }
 
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
-    /// lamp's name called the lamp, else [`DECLINE_NOTE`].
+    /// lamp's name called the lamp, else [`DECLINE_NOTE`]. With
+    /// `PAI_SIMPLE_CALL`, [`SIMPLE_NOTE`], but [`DECLINE_NOTE`] for an
+    /// unnamed follow-up to lamp words that asked nothing
+    /// ([`Self::unasked_follow_up`]): the model decides whether it was said
+    /// to the lamp (the user's ruling on #10684, 17 Dec: a phone call beside
+    /// the lamp after a reminder had every line answered).
     pub(crate) fn call_note_for(&self, request: u64) -> &'static str {
         if self.simple_call {
-            return SIMPLE_NOTE;
+            return if self.unasked_follow_up(request) {
+                DECLINE_NOTE
+            } else {
+                SIMPLE_NOTE
+            };
         }
         call_note(self.by_name == Some(request))
     }
@@ -25688,6 +25748,10 @@ mod tests {
             (
                 "telling_another_voice",
                 "the other voice's state, shared at the start",
+            ),
+            (
+                "telling_unasked_now",
+                "the spoken turns' declare reads it, shared at the start; it decides no line's verdict (#10684)",
             ),
             (
                 "asking_what_is_linked",

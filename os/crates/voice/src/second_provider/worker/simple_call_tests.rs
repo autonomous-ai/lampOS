@@ -122,7 +122,11 @@ fn admitted_lines_keep_the_simple_note_without_holding_round_one() {
 
     let mut follow = heeding(true, Some(5));
     assert_eq!(judged(&mut follow, 8, now, "And tomorrow?", quiet()), None);
-    check(&follow, 8);
+    // No lamp words that asked anything in the thread: an unasked follow-up,
+    // told it may not be for the lamp (#10684), still with no round 1 held.
+    assert_eq!(follow.conversation_note_for(8), None);
+    assert_eq!(follow.call_note_for(8), DECLINE_NOTE);
+    assert!(!follow.holds_round_one(8));
 
     let mut call = heeding(true, None);
     assert_eq!(
@@ -1017,6 +1021,70 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
         "the lamp asked"
     );
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
+}
+
+/// #10684 (the user's ruling, 17 Dec): in the 20 s window, a line with no
+/// "Hey Lamp" after lamp words that asked nothing (a phone call beside the
+/// lamp after its reminder) is told [`DECLINE_NOTE`] and offered
+/// `not_for_me`, so the model decides; the answer to the lamp's own question
+/// and a "Hey Lamp" line keep [`SIMPLE_NOTE`] and no decline.
+#[test]
+fn simple_call_an_unasked_follow_up_is_offered_the_decline() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let told = |lamp_said: &str, called: bool| {
+        let mut thread = crate::thread::Thread::new();
+        let at = Instant::now() - Duration::from_secs(8);
+        thread.person("Hey Lamp, remind me at five.", true, at);
+        thread.lamp(8, lamp_said, at);
+        *crate::thread::THREAD.lock().unwrap() = thread;
+        let mut heeding = heeding(true, Some(5));
+        let now_flag = Arc::new(std::sync::atomic::AtomicBool::new(
+            // The opposite of what the line should set.
+            called || lamp_said.ends_with('?'),
+        ));
+        heeding.telling_unasked_now(now_flag.clone());
+        let now = monotonic_us();
+        let signs = if called {
+            call_at(now)
+        } else {
+            signs(None, Room::Unknown, vec![])
+        };
+        let verdict = judged(
+            &mut heeding,
+            9,
+            now,
+            "No, I said Tuesday, not Monday.",
+            signs,
+        );
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        assert_eq!(verdict, None, "{lamp_said}: answered in the window");
+        let offered = decline_when_unasked(
+            Vec::new(),
+            now_flag.load(std::sync::atomic::Ordering::Acquire),
+        )
+        .iter()
+        .any(|tool| tool.name == crate::tools::NOT_FOR_ME);
+        (heeding.call_note_for(9), offered)
+    };
+    assert_eq!(
+        told("It's five o'clock: call the bank.", false),
+        (DECLINE_NOTE, true),
+        "the lamp asked nothing"
+    );
+    assert_eq!(
+        told("Which day should I move it to?", false),
+        (SIMPLE_NOTE, false),
+        "the lamp asked"
+    );
+    assert_eq!(
+        told("It's five o'clock: call the bank.", true),
+        (SIMPLE_NOTE, false),
+        "\"Hey Lamp\" is a call"
+    );
+    // Declared once, first, whatever came before.
+    let twice = decline_when_unasked(vec![crate::tools::not_for_me()], true);
+    assert_eq!(twice.len(), 1);
 }
 
 /// `PAI_NAME_WORDS_SHADOW` (#9697): a line with pai-name's hearing at its

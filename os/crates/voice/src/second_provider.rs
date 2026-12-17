@@ -16323,10 +16323,18 @@ fn prepared_on(
             );
             // Give the quiet note before the cut-in, as in round one.
             // The cut-in's note as these words choose it (#7285).
-            // The simple-call worker adds this fixed instruction on admission.
-            // Its final note list must still match even for a tentative pause.
-            let call = (provisional && shared.simple_call && shared.call_note.is_some())
-                .then(|| worker::SIMPLE_NOTE.to_owned());
+            // The simple-call worker's note on admission (`SIMPLE_NOTE`, or
+            // `DECLINE_NOTE` on an unasked follow-up, #10684). Its final
+            // note list must still match even for a tentative pause.
+            let call = (provisional && shared.simple_call)
+                .then(|| {
+                    shared
+                        .call_note
+                        .as_ref()
+                        .and_then(|note| note(request, &words))
+                })
+                .flatten()
+                .map(str::to_owned);
             let notes: Vec<String> = call
                 .into_iter()
                 .chain(crate::seen_yes::state_note(
