@@ -346,3 +346,32 @@ test('M opens and folds the player, and P pauses and resumes a run', async ({ pa
   await page.keyboard.press('p');
   expect(await page.evaluate(() => window.fake.calls)).toEqual([['sim/play', { pause: true }]]);
 });
+
+test('keyboard focus stays in the player when the card rebuilds or hides', async ({ page }) => {
+  await fake(page);
+  const player = page.locator('#moments');
+  await player.getByRole('button', { name: /Moments/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(player.locator('.actions .moment').first()).toBeFocused();
+  // Picking a moment rebuilds the card: focus lands on its main action.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(player.getByRole('button', { name: 'Try my program' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(player.getByRole('button', { name: 'Watch the example' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  // The card hides while the run plays: focus moves to Pause.
+  await page.evaluate(g => {
+    window.fake.stage({ moment: 'build-light', run: 1, playing: true, duration_s: 45, goals: g });
+    window.fake.release({ run: 1 });
+  }, pending);
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeFocused();
+  // When it ends, focus goes to the result card's main action.
+  await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
+    { say: 'Show red', status: 'met' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
+  await expect(player.getByRole('button', { name: 'Try my program' })).toBeFocused();
+  // After a click elsewhere, the player never takes focus back.
+  await page.mouse.click(5, 300);
+  await page.evaluate(g => window.fake.stage({ run: 2, playing: true, elapsed_s: 0, goals: g }), pending);
+  await expect(player.getByRole('button', { name: 'Pause' })).not.toBeFocused();
+});

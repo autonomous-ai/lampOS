@@ -469,6 +469,7 @@ export function mountMoments(link: Link) {
     renderCaption(now === 'playing' && modeOf(active!.run) === 'example' ? 'Example · ' : '');
     renderCard();
     renderLive();
+    keepFocus();
   }
 
   // While playing: the last one or two spoken lines, else the story so far.
@@ -491,6 +492,22 @@ export function mountMoments(link: Link) {
     }
     clearTimeout(lingering);
     if (playing && dialogue.length) lingering = window.setTimeout(render, Math.max(50, dialogue[0].until - now));
+  }
+
+  // Keyboard focus that was in the player stays in it when the card rebuilds or hides: during a run on
+  // Pause, otherwise on the card's main action (or the first one).
+  let focusHere = false;
+  document.addEventListener('focusin', event => { focusHere = root.contains(event.target as Node); });
+  // A click elsewhere (the room isn't focusable) means the learner left the player: never pull focus back.
+  document.addEventListener('pointerdown', event => { if (!root.contains(event.target as Node)) focusHere = false; }, true);
+  function keepFocus() {
+    if (!focusHere || root.hidden || player.hidden) return;
+    const active = document.activeElement;
+    // Focus on a control that just hid (Pause when a run ends) is about to be lost, so it counts as lost.
+    if (active && active !== document.body && root.contains(active) && (active as HTMLElement).checkVisibility()) return;
+    const target = phase() === 'playing' ? play
+      : card.querySelector<HTMLButtonElement>('.actions .primary') ?? card.querySelector<HTMLButtonElement>('.actions button');
+    target?.focus({ preventScroll: true });
   }
 
   function silence() {
