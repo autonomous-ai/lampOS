@@ -8,17 +8,38 @@ Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its m
 live camera and readings float above the room. Press **T** to hide or show
 the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it and × to
-close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its subscriptions. Listening requires a click.
-
-The pane and header buttons share this browser’s device preferences.
-Camera, microphone and speaker start enabled. Switching off a source
-stops its use in Mirror. These choices do not change the robot’s system
-privacy settings. The simulator’s media relay owns device permissions.
+close it. The menu restores closed panes. The browser remembers the layout. Closing a pane releases its own subscriptions. Listening requires a click.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).
 
+
+## Instant replay
+
+Use localhost or HTTPS in a browser that supports WebCodecs H.264. Mirror
+keeps up to 30 seconds of the current room in memory, starting on a keyframe.
+Video targets 720p at 30 fps. When drawing or encoding falls behind, Mirror
+steps down to 20, 15 or 10 fps and recovers when the room runs smoothly.
+The previous picture stays on screen during a stall so time stays in sync
+with the audio. At 16 MB of encoded data, older keyframe groups expire early.
+Download makes a 16:9 MP4 on this computer. Share downloads the same file
+and opens an X draft. Attach the file yourself. Mirror never uploads it.
+The menu shows how many seconds are available or why replay is unavailable.
+
+The camera, microphone and speaker buttons in the header and panes share
+this browser's settings. All start on. They remain accessible when T hides
+the panels. Turning any input off clears the current buffer. Changing tabs,
+leaving the page or losing the robot connection also clears it. The robot's
+physical privacy settings still apply. The simulator relay manages device permissions. With replay active, hiding a pane
+does not switch off a device. Use its button to stop including it.
+
+The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
+playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
+microphone and voice through the replay audio tap. Without the relay, the
+simulator supplies its test picture and no live sound. If AAC encoding is
+unavailable, the replay is silent. The room and controls still work when
+the browser has no video encoder.
 
 ## The morning room
 
@@ -47,3 +68,27 @@ internet access and does not run these scripts at startup.
 
 Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setup`,
 `npm run build` and `npm run test:e2e` with Chrome installed.
+
+## MP4 muxer license
+
+MIT License
+
+Copyright (c) 2023 Vanilagy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

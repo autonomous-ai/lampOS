@@ -212,11 +212,11 @@ test('the morning room fills the window between floating tools on one connection
   const stage = page.locator('#stage');
   await expect(stage).toHaveAttribute('data-environment', 'daylight', { timeout: 30000 });
   await expect(page.locator('#moment, #places, #chips, #goals')).toHaveCount(0);
-  // Sample the wall during the stage's draw frame, before WebGL clears the buffer.
+  // Sample the wall left of the framed print during the stage's draw frame, before WebGL clears the buffer.
   const wall = () => stage.evaluate((canvas: HTMLCanvasElement) => new Promise<number>(resolve => {
     requestAnimationFrame(() => {
       const sample = document.createElement('canvas').getContext('2d')!;
-      sample.drawImage(canvas, canvas.width * 0.74, canvas.height * 0.25, 8, 8, 0, 0, 1, 1);
+      sample.drawImage(canvas, canvas.width * 0.55, canvas.height * 0.20, 8, 8, 0, 0, 1, 1);
       const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
       resolve((r + g + b) / 3);
     });
@@ -265,7 +265,7 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
   await expect(page.locator('#fold-camera')).toBeHidden();
   await expect(page.locator('#topics')).toBeVisible();
   await page.click('#menu');
-  await page.getByLabel('Camera',{exact:true}).check();
+  await page.getByRole('checkbox',{name:'Camera',exact:true}).check();
   await expect(page.locator('#camera')).toBeVisible({timeout:20000});
 });
 

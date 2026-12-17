@@ -13,6 +13,7 @@ import './style.css';
 import { mountPanels } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
+import { makeReplay } from './replay.ts';
 import { devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
 import { Listening, Player } from './listen.ts';
@@ -117,6 +118,7 @@ link.onState = (state) => {
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
+  replay.restart();
   syncPanels();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
@@ -246,8 +248,7 @@ window.setInterval(() => {
   camera.src = newestPicture;
   newestPicture = '';
 }, 200);
-// The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
-// bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
+// Replay and the pane share one subscription, both gated by the camera control.
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
 const setCamera = (open: boolean) => {
@@ -508,7 +509,7 @@ function syncPanels() {
   const simulated = !simSpeech.hidden;
   $('#fold-sim').hidden = !simulated;
   showRoom(open && simulated && !folded('sim') && !folded('sound'));
-  setCamera(devices.camera && open && !folded('camera'));
+  setCamera(devices.camera && (replay.active() || (open && !folded('camera'))));
   const sound = open && !folded('sound');
   syncMonitor();
   readAloud.disabled = !devices.speaker;
@@ -534,7 +535,10 @@ function setPanels(open: boolean) {
   $('#panel-menu').hidePopover();
   $('#menu').focus({ preventScroll: true });
 }
+const replay = makeReplay(link, devices, camera, syncPanels);
+if (lamp) lamp.office.afterDraw = replay.frame;
 mountDevices(key => {
+  replay.restart();
   if (key === 'speaker' && !devices.speaker && readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   syncPanels();
 });
@@ -623,6 +627,7 @@ function applyFilter() {
 }
 
 function syncTopics() {
+  replay.channels();
   const now = new Map<string, Channel>();
   for (const channel of link.channels.values()) if (!now.has(channel.topic)) now.set(channel.topic, channel);
   for (const [topic, channel] of now) {

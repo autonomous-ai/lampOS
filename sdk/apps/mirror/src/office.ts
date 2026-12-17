@@ -176,6 +176,7 @@ export class Office implements StageView {
   private motes = dust();
   private plume = steam();
   private drift = true;
+  afterDraw?: (canvas: HTMLCanvasElement) => void;
   private eye = new T.Vector3();
   private motion = matchMedia('(prefers-reduced-motion: reduce)');
   private lighting?: T.DataTexture;
@@ -300,6 +301,7 @@ export class Office implements StageView {
     this.eye.copy(camera.position);
     if (this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
     renderer.render(scene, camera);
+    this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (!this.hdr || this.fixed) return;
