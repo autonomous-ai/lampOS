@@ -1,0 +1,79 @@
+// Every room Mirror can show, in gallery order. A room's id is the simulator's place id (sdk/scenes/<id>.json),
+// so `pai sim scene <id>` and the gallery agree. Each room but the built-in morning office is its own lazy pack:
+// load() imports the room's module and its art only when someone goes there, so the first page stays light.
+//
+// A room is built for any robot: it supplies a work surface at y = 0 (metres, x right, z towards the viewer),
+// with the robot standing at about (-0.42, 0, -0.1), and its own light. The robot itself comes from the profile.
+import type * as T from 'three';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Quality } from '../quality.ts';
+
+export type Vec3 = [number, number, number];
+
+/** What a room's loader gets from the stage. */
+export type RoomContext = {
+  scene: T.Scene;
+  renderer: T.WebGLRenderer;
+  camera: T.PerspectiveCamera;
+  /** The stage's glTF loader, meshopt ready. */
+  loader: GLTFLoader;
+  /** Float buffers and post effects are on (medium or high quality). */
+  hdr: boolean;
+  quality: Quality;
+};
+
+/** The room's key light, drawn by the stage's one shadowed spot light. */
+export type RoomSun = {
+  color: string;
+  /** Candela-ish, as the morning office's 16. */
+  intensity: number;
+  position: Vec3;
+  target: Vec3;
+  /** Cone half-angle in radians. */
+  angle: number;
+  penumbra?: number;
+  /** Throw window-pane shadows (the morning office does). */
+  panes?: boolean;
+};
+
+export type RoomBuild = {
+  /** Everything the room adds. The stage adds it to the scene and removes it on leaving. */
+  root: T.Object3D;
+  sun?: RoomSun;
+  /** Background colour behind everything. */
+  sky?: string;
+  exposure?: number;
+  /** An equirectangular .hdr for reflections, served beside index.html. */
+  environment?: { url: string; intensity?: number; rotation?: number };
+  /** Called every frame with seconds since the room opened (0 under reduced motion) and the frame's seconds. */
+  update?(t: number, dt: number): void;
+  /** The stage changed its quality level: drop or restore costly parts. */
+  quality?(level: Quality): void;
+  dispose(): void;
+};
+
+export type Room = {
+  id: string;
+  label: string;
+  /** The gallery's picture, served beside index.html. */
+  picture: string;
+  order: number;
+  /** The built-in morning office has no loader: the stage builds it. */
+  load?(ctx: RoomContext): Promise<RoomBuild>;
+};
+
+export const HOME = 'home-office-morning';
+
+export const ROOMS: Room[] = ([
+  { id: HOME, label: 'Home office · Morning', picture: 'morning.jpg', order: 0 },
+  {
+    id: 'shop-counter', label: 'Shop counter', picture: 'rooms/shop-counter.jpg', order: 20,
+    load: (ctx: RoomContext) => import('./shop-counter.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'studio-front-desk', label: 'Studio front desk', picture: 'rooms/studio-front-desk.jpg', order: 21,
+    load: (ctx: RoomContext) => import('./studio-front-desk.ts').then(room => room.build(ctx)),
+  },
+] as Room[]).sort((a, b) => a.order - b.order);
+
+export const roomOf = (id: string | undefined | null) => ROOMS.find(room => room.id === id);
