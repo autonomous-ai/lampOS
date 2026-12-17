@@ -196,7 +196,8 @@ pub const MOST_BACK_OFF: Duration = Duration::from_secs(600);
 /// A body sure enough to hold someone at the lamp with no face in view
 /// (`room/presence`, `crate::away::Away::body_run`, which keeps the runs
 /// going): both shoulders at least 0.3 sure and 0.15 of the frame apart. On recorded
-/// looks with no face (the presence kit's `offline/body-rules.txt`), none of
+/// looks with no face (the presence kit's `offline/body-rules.txt`, in
+/// #11135's pre-release asset `lampos-rows-11135`), none of
 /// 2,022 with nobody there was (lamp-6baf's desk 832, AMI's seats 1,190); 36
 /// of 64 with someone at lamp-6baf were.
 pub fn sure(body: &Body) -> bool {

@@ -3836,7 +3836,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   within 20 s and a face or voice within 10 minutes) and nothing read the
   body into `room/presence`. A body is sure with both shoulders at least
   0.3 sure and 0.15 of the frame apart (`bodies::sure`): on the presence kit's recorded looks with no face
-  (`offline/body-rules.txt`), none of 2,022 with nobody there (lamp-6baf's
+  (`offline/body-rules.txt`, also in #11135's pre-release asset
+  `lampos-rows-11135`), none of 2,022 with nobody there (lamp-6baf's
   desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
   Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
   body on no more looks with nobody there than before (lamp-6baf 240 of 832
@@ -3856,13 +3857,18 @@ face is out of view: standing at the desk, a back turned) and the gestures
 - **Into `room/presence`** (16 Dec, the presence goal): on the presence
   kit's lamp run of #10739's first build (`bodies-1215-1837`, 2,579 runs
   over the monitor material), a sure body was found on 482 of 503 runs
-  with someone head down writing and on none of the 368 with nobody at the
-  desk (an empty chair, a black screen after a cut), and it is never run
-  with nobody there. Replayed through `away.rs` on that run's own looks and
+  with someone head down writing and on 1 of the 361 with nobody at the
+  desk and no counted face for a second (the 10 s after a leaving, an empty
+  chair, a black screen), that one in the material's black lead-in; it is
+  run only while `someone` holds (#11135's pre-release asset
+  `lampos-rows-11135`, `analysis/body-runs-by-scene.txt`). Replayed through `away.rs` on that run's own looks and
   bodies (`examples/presence_replay.rs`), `someone_now` is right in 1,089
   of 1,122 seconds against 1,073 by faces alone, head down 174 of 182
   against 158, with the same 19 false present ([presence.md](presence.md),
-  "How it is measured"). Nothing is added to a look: the body was already
+  "How it is measured"; `lampos-rows-11135`,
+  `analysis/rust-replay-bodies-block-after.txt`). On lamp-9e5f, held out
+  (presence.md), head down's false absent went 24 → 8 on `someone_now` and
+  9 → 8 on `someone`. Nothing is added to a look: the body was already
   run and said; the eyes read it back off the bus once each turn of the
   loop.
 - **On each look's own picture, no second decode:** the 320 by 240 the

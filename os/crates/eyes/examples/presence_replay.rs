@@ -3,7 +3,9 @@
 //! `humans/faces/tracked` and each body run off `humans/bodies/tracked`,
 //! fed to the eyes' own [`pai_eyes::away::Away`] as `bus_out` feeds them,
 //! the loop turning each 100 ms. A measuring tool for the presence goal
-//! (`lamp-vision-evals` `data/presence-body-20261216`); nothing deploys it.
+//! (`lamp-vision-evals` `data/presence-body-20261216`; its outputs behind
+//! #11135's figures are in that PR's pre-release asset `lampos-rows-11135`);
+//! nothing deploys it.
 //!
 //! ```text
 //! cargo run --release -p pai-eyes --example presence_replay -- REC_DIR [--faces-only] > replay.jsonl
