@@ -243,8 +243,9 @@ Services: the actions part (light and volume, and the schedule tools;
 `/run/pai-actions/call.sock`), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
-open"; not `who.sock`, the faces it knows, which the eyes take from the voice,
-pai-cloud and the developer kit's bridge alone, eyes.md "Who is there";
+open"; not the eyes' who asks, the faces it knows, which the eyes take from their
+own callers alone, the voice, pai-cloud, pai-skills and the developer kit's
+bridge, eyes.md "Who is there";
 of it the program is told only who is known at the lamp, the name, its
 id and its age, for a watch and a hello, waited for on the bus's
 `eyes/known` (`{"known_wait":REV}`, eyes.md "Who is asked on the bus",
@@ -623,7 +624,7 @@ skills".)
   service;
   guard mode names nobody, so it asks no yes to being named. The eyes keep
   who is known in their own memory and give `pai-skills.service` as
-  `lampos` the name, its memory id and its age alone, by the unit and uid
+  `pai` the name, its memory id and its age alone, by the unit and uid
   the kernel names for each call: there is no known file. The eyes answer
   a wait at the turn of their loop after a change or renewal and at least
   every second, and the loop reads the last answer without waiting. An ask
@@ -1980,7 +1981,7 @@ mark = { colour = "blue", level = 1 }   # a faint light while on: level 1 or 2, 
   its tool call, a hello) reads that answer and never waits on the eyes. The eyes renew the one known every
   2 s while they are at the lamp; older than 5 s, as the eyes gave its age
   and since the answer came, is nobody known. Eyes that refuse, serve no
-  `eyes/who` or leave a wait unanswered for 1.5 s are nobody at once, and
+  `eyes/known` or leave a wait unanswered for 1.5 s are nobody at once, and
   the thread waits again. A watch says only
   known or not; the name stays in the program, to tell the person who
   asked, whose face back after they left ends the watch, from anyone else.

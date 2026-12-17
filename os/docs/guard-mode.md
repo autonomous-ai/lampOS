@@ -237,7 +237,7 @@ only the voice and `pai-skills` may ask who is known). `pai-skills` keeps
 a wait on a thread of its own for its life, the eyes answer each change at
 once and at least every second, and its loop reads the last answer, so a
 watch and its tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
-its age and since, is nobody; eyes that refuse, serve no `eyes/who` or
+its age and since, is nobody; eyes that refuse, serve no `eyes/known` or
 leave a wait unanswered for 1.5 s are nobody at once, and it waits again.
 An older unit's `--known-file PATH` is taken once and ignored, with one
 journal line, so `pai-skills` still starts under it. Without the eyes on

@@ -4,7 +4,7 @@
 //! from a file: the PM's ruling on the topic rule, "`known` does not become a
 //! topic. A name does not go in front of every reader. It becomes an ask on
 //! the who service". The eyes take each ask from `pai-skills.service` as
-//! `lampos` alone, by the unit and uid the kernel names for the call.
+//! `pai` alone, by the unit and uid the kernel names for the call.
 //!
 //! What this program asks them, each a call on the bus at this program's bus
 //! root:
@@ -37,9 +37,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-/// Where units still give the eyes' who socket (the voice and pai-cloud
-/// read it too): no longer read here, the eyes being asked on the bus.
-pub const SOCKET_ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 /// This program's name as it asks on the bus.
 pub const SOURCE: &str = "skills";
 /// The eyes' renewal period, used when checking for the owner.

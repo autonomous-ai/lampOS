@@ -299,7 +299,8 @@ gone) closes the camera on time
 
 `/run/pai-eyes` holds what the eyes write while they run:
 `who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
-#10152: who is known is asked on `who.sock`; no sight file, `sight.jpg`, and
+#10152: who is known is asked of the eyes, on `who.sock` by the voice and on
+the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
 (`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills reach

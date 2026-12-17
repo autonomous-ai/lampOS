@@ -7511,8 +7511,8 @@ struct LampRoom {
     say: PathBuf,
     services: PathBuf,
     bus: Bus,
-    /// The eyes' who socket, asked whether the owner is in view as the
-    /// read's gate is judged (on the read's own thread).
+    /// The bus root the eyes are asked on (`eyes/who`), whether the owner
+    /// is in view as the read's gate is judged (on the read's own thread).
     who_bus: Option<PathBuf>,
     /// The owner's name as typed at setup, if known.
     owner: Option<String>,
