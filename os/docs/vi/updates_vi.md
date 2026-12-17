@@ -343,6 +343,12 @@ script"). `skill-start` không nằm trong danh sách: nó được thay bằng
 `pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
 ra cho gateway và skill-start được mọi vòng 21233 ghi lại, nên mã băm 21233
 là đủ.
+Nội dung namespace OpenClaw của các bản dựng từ 12 đến 16/11 giống nhau dù
+bật hay tắt đường chạy chung, nên danh sách ghi cờ đường chạy chung của
+chúng là `w`. Với tám tệp này, quá trình đổi tên lấy cài đặt từ tệp bọc
+OpenClaw của chính lamp, vốn phân biệt được hai trường hợp, để namespace
+mới và tệp bọc mới khớp nhau. Lamp có một trong các tệp này mà không có
+tệp bọc đã biết vẫn dừng quá trình đổi tên.
 
 ## Cập nhật theo từng đợt có chữ ký
 

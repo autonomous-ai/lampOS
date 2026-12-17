@@ -4844,6 +4844,12 @@ matching none of them still stops migration ("unrecognized agent script").
 `pai-tasks`, and the original is kept for return. The three generated
 gateway and skill-start units are rewritten by every 21233 round, so their
 21233 digests suffice.
+The OpenClaw namespace texts of the builds of 12–16 Nov were the same
+with the one run path on or off, so the list marks their one-path flag
+`w`. For these eight, the migration takes the setting from the lamp's own
+OpenClaw wrapper, whose text tells the two apart, so the new namespace and
+the new wrapper agree. A lamp holding one of them without a known wrapper
+still stops migration.
 
 ## Signed product waves
 

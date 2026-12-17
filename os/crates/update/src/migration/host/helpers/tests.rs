@@ -390,11 +390,108 @@ fn recognized_list_is_one_line_per_digest_with_a_real_profile() {
             "{line}"
         );
         let bits = profile.strip_prefix("generic").unwrap_or(profile);
+        assert!(seen.insert((name, digest)), "{line}");
+        // One-path from the lamp's wrapper: the OpenClaw namespace only,
+        // with tasks on, as only tasks reads the one run path.
+        if bits.ends_with(FROM_WRAPPER) {
+            assert!(
+                name == "openclaw-ns" && matches!(bits, "01w" | "11w"),
+                "{line}"
+            );
+            assert!(script(name, digest).is_err(), "{line}");
+            for wrapper in [WRAPPER_OFF, WRAPPER_ON] {
+                assert!(script_with(name, digest, Some(wrapper)).is_ok(), "{line}");
+            }
+            continue;
+        }
         assert!(
             profile == "fixed" || matches!(bits, "000" | "010" | "011" | "100" | "110" | "111"),
             "{line}"
         );
-        assert!(seen.insert((name, digest)), "{line}");
         assert!(script(name, digest).is_ok(), "{line}");
+    }
+}
+
+// The OpenClaw wrappers of the builds of 12-16 Nov (Pipeline's history run):
+// one path off, listed 000, and one path on, listed 011.
+const WRAPPER_OFF: &str = "666d31c1f1ef45b8da20c153cac266def6d10f202dfeba54062f7d5d7c28b7be";
+const WRAPPER_ON: &str = "8a81fcaac5db327cbdc07dfd06b79ee3c4b183e984d9149a725e597067c5d226";
+const WRAPPER_ON_EARLIER: &str = "f4c2f9a7ebc3d0ec1dc85833a1ee5519490392d869bab3039b82f07dc33b9b20";
+
+// Those builds' OpenClaw namespace texts, the same with the one run path on
+// or off, by skills: tasks was on in each.
+const ONE_TEXT_EITHER_WAY: [(&str, bool); 8] = [
+    (
+        "8e3b47746c03a9f65d957bd26f019c3cb7e9d6594c55576f9becbf5661bfce5c",
+        false,
+    ),
+    (
+        "7c6774053f5bc3ae8076c3895d5f7d0b83ba240eee0844a5dd7919044214594f",
+        true,
+    ),
+    (
+        "8853d41e355bb9d0fd5050d858d44d64961fc4b66c6fa755bce849a2bf432337",
+        false,
+    ),
+    (
+        "e3352270a48f999f408a089e3b33d67f49d7367cbe8496d80c6c153aed7d17fc",
+        true,
+    ),
+    (
+        "ce642ea9159f99973a34877db8d7f3927bc5f27991cf5a90bb8d52b42cae966d",
+        false,
+    ),
+    (
+        "ebf9640ceeadffa4a44f45b0482d7bd247d190590270370037be150b2b9d4123",
+        true,
+    ),
+    (
+        "90c202892f18550c68704536346021613403eb8e119d5b46babaad7bec0f9928",
+        false,
+    ),
+    (
+        "42a55e3033cacb07ff3c52b68cd8c1c72147ec862dcb575a8b9f574e132c94bd",
+        true,
+    ),
+];
+
+#[test]
+fn a_namespace_of_12_16_nov_takes_one_path_from_the_lamps_wrapper() {
+    for (digest, skills) in ONE_TEXT_EITHER_WAY {
+        for (wrapper, one_path) in [
+            (WRAPPER_OFF, false),
+            (WRAPPER_ON, true),
+            (WRAPPER_ON_EARLIER, true),
+        ] {
+            let shown = Shown {
+                skills,
+                tasks: true,
+                one_path,
+            };
+            // The new namespace is today's for the setting the lamp's own
+            // wrapper says, the one its new wrapper is written for.
+            assert_eq!(
+                script_with("openclaw-ns", digest, Some(wrapper)).unwrap(),
+                openclaw_install::ns_text(shown),
+                "{digest} {wrapper}"
+            );
+        }
+        // Today's generator tells the two settings apart.
+        assert_ne!(
+            script_with("openclaw-ns", digest, Some(WRAPPER_OFF)).unwrap(),
+            script_with("openclaw-ns", digest, Some(WRAPPER_ON)).unwrap()
+        );
+        // No wrapper, or one the list does not know: refused.
+        assert_eq!(
+            script("openclaw-ns", digest).unwrap_err(),
+            "openclaw-ns without the lamp's openclaw wrapper"
+        );
+        let unknown = format!("0{}", &WRAPPER_ON[1..]);
+        assert_eq!(
+            script_with("openclaw-ns", digest, Some(&unknown)).unwrap_err(),
+            "unrecognized agent script openclaw"
+        );
+        // Never for another script.
+        assert!(script_with("agent-ns", digest, Some(WRAPPER_ON)).is_err());
     }
 }

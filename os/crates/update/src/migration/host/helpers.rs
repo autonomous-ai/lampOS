@@ -44,7 +44,7 @@ const FILES: &[(&str, &str)] = &[
 // earlier tap wrappers still recognised by that build. The three digits
 // select skills, tasks and one-path respectively. Equal bytes collapse
 // to the first matching profile. Do not infer ownership from a marker.
-fn script(name: &str, old: &str) -> Result<String, String> {
+fn profile(name: &str, old: &str) -> Result<&'static str, String> {
     let profile = include_str!("helpers/scripts.txt")
         .lines()
         .find_map(|line| {
@@ -53,11 +53,37 @@ fn script(name: &str, old: &str) -> Result<String, String> {
             (key == name && old == hash).then_some(profile)
         })
         .ok_or_else(|| format!("unrecognized agent script {name}"))?;
-    let flags = profile.strip_prefix("generic").unwrap_or(profile);
+    if profile.ends_with(FROM_WRAPPER) && name != "openclaw-ns" {
+        return Err(BAD.into());
+    }
+    Ok(profile)
+}
+
+// A one-path digit `w`: the builds of 12-16 Nov wrote one OpenClaw
+// namespace text with the one run path on or off, while its wrapper's text
+// tells them apart. Take the setting from the lamp's own wrapper, so the
+// new namespace and the new wrapper agree.
+const FROM_WRAPPER: char = 'w';
+
+fn script(name: &str, old: &str) -> Result<String, String> {
+    script_with(name, old, None)
+}
+
+/// `wrapper`: the digest of the lamp's own OpenClaw wrapper, if it has one.
+fn script_with(name: &str, old: &str, wrapper: Option<&str>) -> Result<String, String> {
+    let found = profile(name, old)?;
+    let flags = found.strip_prefix("generic").unwrap_or(found);
+    let one_path = if flags.ends_with(FROM_WRAPPER) {
+        let wrapper =
+            wrapper.ok_or_else(|| format!("{name} without the lamp's openclaw wrapper"))?;
+        profile("openclaw", wrapper)?.ends_with('1')
+    } else {
+        flags.ends_with('1')
+    };
     let shown = Shown {
         skills: flags.starts_with('1'),
         tasks: flags.as_bytes().get(1) == Some(&b'1'),
-        one_path: flags.ends_with('1'),
+        one_path,
     };
     Ok(match name {
         "harness-hook" => agent_ns::HOOK_SHIM_TEXT.into(),
@@ -68,7 +94,7 @@ fn script(name: &str, old: &str) -> Result<String, String> {
         "openclaw-ns" => openclaw_install::ns_text(shown),
         "hermes" => hermes_install::wrapper_for(shown),
         "openclaw" => openclaw_install::wrapper_text_for(shown),
-        "codex" | "claude" if profile.starts_with("generic") => wrapper::text_for(name, shown)?,
+        "codex" | "claude" if found.starts_with("generic") => wrapper::text_for(name, shown)?,
         "codex" | "claude" => tap_install::named(name).ok_or(BAD)?.wrapper_text.into(),
         other => tap_install::ns_text(
             tap_install::named(other.strip_suffix("-ns").ok_or(BAD)?).ok_or(BAD)?,
@@ -247,14 +273,22 @@ impl<'a> Slot<'a> {
             return Err(format!("occupied agent destination {}", self.name));
         }
         let old = self.hash(source)?;
+        // A namespace that takes its one-path setting from the lamp's
+        // wrapper is resolved with it (`Agents::inspect`).
         if let Some(pin) = &old
             && self.name != LAUNCHER
+            && !profile(self.name, pin)?.ends_with(FROM_WRAPPER)
         {
             script(self.name, pin)?;
         }
         Ok(old)
     }
-    fn candidate(&self, build: &Manifest, old: &str) -> Result<(String, Option<Vec<u8>>), String> {
+    fn candidate(
+        &self,
+        build: &Manifest,
+        old: &str,
+        wrapper: Option<&str>,
+    ) -> Result<(String, Option<Vec<u8>>), String> {
         if self.name == LAUNCHER {
             let file = build
                 .files
@@ -269,11 +303,17 @@ impl<'a> Slot<'a> {
             }
             return Ok((file.sha256.clone(), None));
         }
-        let bytes = script(self.name, old)?.into_bytes();
+        let bytes = script_with(self.name, old, wrapper)?.into_bytes();
         Ok((manifest::sha256_hex(&bytes), Some(bytes)))
     }
-    fn switch(&self, build: &Manifest, old: &str, forward: bool) -> Result<(), String> {
-        let (pin, bytes) = self.candidate(build, old)?;
+    fn switch(
+        &self,
+        build: &Manifest,
+        old: &str,
+        forward: bool,
+        wrapper: Option<&str>,
+    ) -> Result<(), String> {
+        let (pin, bytes) = self.candidate(build, old, wrapper)?;
         let prior = self.hash(&self.prior)?;
         let live = self.hash(&self.live)?;
         let initial = self.shared && prior.is_none() && live.as_deref() == Some(old);
@@ -379,6 +419,15 @@ impl Helpers {
                 }
             }
         }
+        if let Some(digest) = installed.get("openclaw-ns")
+            && let Err(why) = script_with(
+                "openclaw-ns",
+                digest,
+                installed.get("openclaw").map(String::as_str),
+            )
+        {
+            errors.push(format!("openclaw-ns entry point: {why}"));
+        }
         Ok(Self {
             installed,
             harness: harness::capture(root)?,
@@ -390,6 +439,10 @@ impl Helpers {
             .filter(|(name, _)| self.installed.contains_key(*name))
             .map(|(_, dest)| dest.to_string())
     }
+    fn wrapper(&self) -> Option<&str> {
+        self.installed.get("openclaw").map(String::as_str)
+    }
+
     pub(super) fn installs_hook(&self) -> bool {
         self.installed.contains_key("harness-hook")
     }
@@ -407,7 +460,7 @@ impl Helpers {
     pub fn install(&self, root: &Path, build: &Manifest) -> Result<(), String> {
         for &(name, dest) in FILES {
             if let Some(old) = self.installed.get(name) {
-                Slot::new(root, name, dest, true)?.switch(build, old, true)?;
+                Slot::new(root, name, dest, true)?.switch(build, old, true, self.wrapper())?;
             }
         }
         harness::switch(root, self.harness, true)
@@ -416,7 +469,7 @@ impl Helpers {
         harness::switch(root, self.harness, false)?;
         for &(name, dest) in FILES.iter().rev() {
             if let Some(old) = self.installed.get(name) {
-                Slot::new(root, name, dest, false)?.switch(build, old, false)?;
+                Slot::new(root, name, dest, false)?.switch(build, old, false, self.wrapper())?;
             }
         }
         self.verify_restored(root)
