@@ -2,7 +2,7 @@
 #customize-body { padding: 2px 10px 10px; font-size: 12px; }
 #customize-body label, .finish-label { font-weight: 600; }
 #display-name { display: block; width: 100%; padding: 7px 9px; background: #0003; border: 1px solid #ffffff38; border-radius: 8px; margin-top: 5px; font-size: 14px; }
-#customize-body small { display: block; font-size: 11px; line-height: 1.4; opacity: .8; margin-top: 6px; }
+#customize-body small { scroll-margin-block: 10px; display: block; font-size: 11px; line-height: 1.4; opacity: .8; margin-top: 6px; }
 .finish-label { align-items: center; margin: 10px 0 6px; display: flex; justify-content: space-between; }
 .finish-label button { font-size: 11px; }
 .finishes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }

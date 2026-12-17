@@ -184,8 +184,9 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
   const tools = Object.fromEntries([...panel.querySelectorAll<HTMLButtonElement>('.skin-tools button')]
     .map(b => [b.dataset.do!, b])) as Record<'make' | 'open' | 'link' | 'file' | 'remove', HTMLButtonElement>;
   const say = (text: string) => { status.textContent = text; };
-  const keep = (skin: Skin) => {
+  const keep = (skin: Skin, message: string) => {
     if (mine.length >= 12) return say('You have 12 skins of your own. Remove one first.');
+    say(message);  // Storage errors below take precedence.
     mine.push(skin);
     saveMine();
     renderPatterns();
@@ -208,8 +209,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
       else if (file.size <= 200_000) skin = adopt(JSON.parse(await file.text()), taken);
       if (!skin) return say('That file is not a skin. Open a skin\'s .json file or a picture.');
       if (skin.image) await loadPhoto(skin.image);
-      keep(skin);
-      say(`Added ${skin.name}.`);
+      keep(skin, `Added ${skin.name}.`);
     } catch (error) {
       say(error instanceof Error && error.message.startsWith('That') ? error.message : 'That file could not be read.');
     }
@@ -309,15 +309,16 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     preview();
     const made: Skin = { ...draft, id: editing ?? idFor(draft.name, [...catalog, ...mine].map(s => s.id)) };
     close();
+    const message = `Saved ${made.name}. Copy link or Save file to share it.`;
     if (editing) {
+      say(message);
       mine = mine.map(s => (s.id === editing ? made : s));
       saveMine();
       renderPatterns();
       choice.skin = made.id;
       apply();
       save();
-    } else keep(made);
-    say(`Saved ${made.name}. Copy link or Save file to share it.`);
+    } else keep(made, message);
     tools.link.focus();
   };
 
@@ -328,11 +329,23 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     const same = (a: Skin, b: Skin) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' });
     const known = mine.find(s => same(s, linked));
     history.replaceState(null, '', location.pathname + location.search);
-    if (known) { choice.skin = known.id; choice.color = null; showPatterns(true); save(); } else keep(linked);
-    say(`${linked.name} came with the link. It is in your patterns now.`);
+    const message = `${linked.name} came with the link. It is in your patterns now.`;
+    if (known) {
+      choice.skin = known.id;
+      choice.color = null;
+      showPatterns(true);
+      say(message);
+      save();
+    } else keep(linked, message);
     open(false);   // (unfolded, so the person sees what came, without the keyboard)
     // On a small screen other panes sit above Customize: bring the new skin and its message into view.
-    requestAnimationFrame(() => grid.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' }));
+    requestAnimationFrame(() => {
+      status.scrollIntoView({ block: 'nearest' });
+      // Prefer the swatch if a short pane cannot fit both. Leave a capacity warning in view.
+      if (choice.skin === (known ?? linked).id) {
+        grid.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
   apply();
   // Pictures decode before photo skins can paint.
