@@ -113,9 +113,31 @@ function intercom() {
     ctx.fillStyle = '#07090b';
     ctx.fillRect(0, 0, 512, 384);
     if (!seen) {
-      ctx.font = `500 26px ${FONT}`;
-      ctx.fillStyle = '#3c4650';
-      ctx.fillText('Front door', 28, 52);
+      // Standby: a door, and the doorbell camera's ready light.
+      const glow = ctx.createLinearGradient(0, 0, 0, 384);
+      glow.addColorStop(0, '#16202a');
+      glow.addColorStop(1, '#0b1016');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = '#6f8396';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(216, 92, 80, 136);
+      ctx.fillStyle = '#6f8396';
+      ctx.beginPath();
+      ctx.arc(278, 164, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `600 30px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#9fb0c0';
+      ctx.fillText('Front door', 256, 286);
+      ctx.font = `400 20px ${FONT}`;
+      ctx.fillStyle = '#6f8396';
+      ctx.fillText('camera ready', 266, 322);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#5ccf8a';
+      ctx.beginPath();
+      ctx.arc(194, 315, 7, 0, Math.PI * 2);
+      ctx.fill();
       texture.needsUpdate = true;
       return;
     }
@@ -242,8 +264,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, surface('#2a2522', 0.5), 0.68, 0.84, 0.025, 0.84, 1.0, WALL + 0.002);
   const door = intercom();
   const doorScreen = new T.MeshPhysicalMaterial({ color: '#05070a', roughness: 0.2, clearcoat: 1, emissive: 0xffffff, emissiveMap: door.texture, emissiveIntensity: 0.25 });
-  box(root, surface('#e8e4dc', 0.45), 0.25, 0.2, 0.025, -0.2, 0.3, WALL + 0.013);
-  part(root, new T.PlaneGeometry(0.21, 0.1575), doorScreen, -0.2, 0.31, WALL + 0.027).castShadow = false;
+  // A slim plastic case with the screen at the top and the call button below it.
+  box(root, surface('#d6d2ca', 0.4), 0.2, 0.2, 0.022, -0.2, 0.3, WALL + 0.012);
+  part(root, new T.PlaneGeometry(0.18, 0.135), doorScreen, -0.2, 0.32, WALL + 0.024).castShadow = false;
+  const call = part(root, new T.CylinderGeometry(0.013, 0.013, 0.008, 24), surface('#3a3f45', 0.5, 0.3), -0.2, 0.226, WALL + 0.026);
+  call.rotation.x = Math.PI / 2;
   const wz = 0.75, ww = 1.2, wy = 0.95, wh = 1.45;
   const view = new T.MeshBasicMaterial({ map: dusk(), color: new T.Color(ctx.hdr ? 1.3 : 1, ctx.hdr ? 1.25 : 0.95, ctx.hdr ? 1.2 : 0.9) });
   const pane = part(root, new T.PlaneGeometry(ww, wh), view, -1.696, wy, wz);
