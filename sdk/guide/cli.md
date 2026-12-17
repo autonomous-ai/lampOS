@@ -403,6 +403,11 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
+Think fast and slow give stand-in answers. For real ones (kit 0.1.113rc5), put
+`PAI_RELAY_KEY=...` in a `.env` in the folder you start `pai sim` from, or in `~/.lampos/.env`,
+or export it. `pai sim` says whether the relay accepts the key and never prints it. `--fast`
+never uses it, and a program you `pai deploy` to the simulated robot is not given it.
+
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh

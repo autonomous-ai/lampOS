@@ -18,7 +18,7 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc5", "5a087c5f4dcbfdc6")
+BUILD = ("0.1.113rc5", "4dafc144e946b7d2")
 
 
 def build_files() -> list[Path]:
@@ -98,6 +98,7 @@ def test_every_install_line_and_the_start_script_name_one_kit():
         "guide/python-setup.md": 5,
         "guide/cli.md": 1,
         "agent-skill/physical-ai/SKILL.md": 1,
+        "../robots/lamp/HACKATHON.md": 1,
     }
     found = {page: re.findall(pin, (dev / page).read_text()) for page in pages}
     for page, count in pages.items():

@@ -1134,7 +1134,7 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("only people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1154,7 +1154,16 @@ def _sim(args: argparse.Namespace) -> int:
     else:
         testing.FakeBody(bridge)
     testing.FakeRing(bridge)
-    testing.FakeAgent(bridge)
+    # --fast is for tests and CI: it never spends a key's allowance.
+    relay, relay_notes = (None, []) if args.fast else sim_relay.find()
+    if args.fast:
+        pass
+    elif relay is None:
+        relay_notes.append(sim_relay.NO_KEY)
+    else:
+        bridge.remove_service("think/fast")
+        bridge.add_service("think/fast", relay.think_fast)
+    testing.FakeAgent(bridge, ask=relay.think_slow if relay else None)
     bridge.metadata["robot_kind"] = "lamp"
     testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
@@ -1181,6 +1190,11 @@ def _sim(args: argparse.Namespace) -> int:
                 _print_json(ready)
             else:
                 _sim_ready(at, background=False, drop=args.drop)
+            for note in relay_notes:
+                print(note, file=sys.stderr, flush=True)
+            if relay is not None:  # off to the side: a slow relay holds nothing up
+                threading.Thread(target=lambda: print(relay.check(), file=sys.stderr, flush=True),
+                                 name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
             # Wake the main thread regularly for Ctrl-C and Windows stop requests.
             while stop is None or not stop.exists():
@@ -1253,6 +1267,14 @@ def _sim_background(args: argparse.Namespace) -> int:
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
+        if started and not args.fast:  # its own lines go to its log
+            from . import sim_relay
+
+            found = sim_relay.find()
+            for note in found.notes:
+                print(note, file=sys.stderr)
+            print(f"pai: relay key set (from {found.relay.where}): think fast and slow ask the relay" if found.relay
+                  else sim_relay.NO_KEY, file=sys.stderr)
     except sim_background.SimFailed as error:
         if not args.json:
             if args.what:
