@@ -747,7 +747,8 @@ nhận được máy ảo, yêu cầu đó vẫn giữ. Khi quay lại, đèn đ
 cũ: tác vụ chỉ chờ Body nếu trạng thái đã lưu cho thấy Body đang chạy, còn
 không thì xếp hàng khởi động Body mà không chờ. Nhờ vậy, đèn có Body đã
 dừng từ trước khi chuyển đổi, ví dụ do rút bộ điều khiển, vẫn quay lại xong
-với giọng nói đang chạy và tiếp tục nhận bản cập nhật. Nếu thiếu trạng thái
+với giọng nói đang chạy. Bản thân lệnh tạm giữ vẫn chặn các bản cập nhật
+tiếp theo cho đến khi được gỡ. Nếu thiếu trạng thái
 đã lưu, vẫn cần đủ ba tiến trình. Trước khi ghi biên nhận tạm giữ, các tiến trình
 bắt buộc phải giữ nguyên PID qua hai bản tin `light/state` còn hạn từ cùng
 nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
