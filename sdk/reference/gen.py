@@ -51,6 +51,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lesson_topics  # noqa: E402  (the CLI lesson's short list, made from topics.md)
+
 HERE = Path(__file__).resolve().parent
 LAMPOS = HERE.parent.parent / "os"
 MSGS = LAMPOS / "crates/msgs/src"
@@ -2490,6 +2493,8 @@ def main() -> int:
         return 1
     if arguments.check:
         stale = [name for name, text in pages.items() if not (HERE / name).exists() or (HERE / name).read_text() != text]
+        if "topics.md" in pages and lesson_topics.lesson(lesson_topics.LESSON.read_text(), pages["topics.md"]) != lesson_topics.LESSON.read_text():
+            stale.append(rel(lesson_topics.LESSON))
         if stale:
             print(f"gen.py: not current: {', '.join(stale)}; run python3.12 sdk/reference/gen.py", file=sys.stderr)
             return 1
@@ -2497,6 +2502,7 @@ def main() -> int:
         return 0
     for name, text in pages.items():
         (HERE / name).write_text(text)
+    lesson_topics.LESSON.write_text(lesson_topics.lesson(lesson_topics.LESSON.read_text(), (HERE / "topics.md").read_text()))
     print(f"gen.py: wrote {', '.join(pages)} in {rel(HERE)}")
     return 0
 
