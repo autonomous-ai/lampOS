@@ -358,10 +358,13 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
   và ở lần tìm dòng đã kể của chính người hỏi, ghi chú dòng đã kể về từ khác
   và tên nghe nhầm, điều đã nhận thấy được kể trước, danh sách đã nhớ khớp
-  theo gốc từ, và mô tả `about` của recall (`RECALL_ABOUT`). Con số 6 dòng
-  chỉ còn là giới hạn kích thước (`HITS_TOLD_MOST` dòng, mỗi dòng `HIT_CHARS`
-  là 160 ký tự, trên lời nhắc mà một lượt mang theo); thứ hạng của ký ức quyết
-  định dòng nào được kể. `PAI_MEMORY_OVERALL_SPAN` và
+  theo gốc từ, và mô tả `about` của recall (`RECALL_ABOUT`). Không còn con số dòng
+  nào: mọi dòng lần tìm trả lời mà các luật dòng đã kể giữ lại đều có thể
+  được kể, mỗi dòng cắt còn `HIT_CHARS` (160 ký tự), chỉ bị giới hạn bởi
+  giới hạn kích thước của chính các yêu cầu (10 trong 4.096 byte; của chính
+  họ 20 trong 8.192 với `PAI_MEMORY_HITS_PLACES_20`; của phòng 10 trong
+  4.096). Trường hợp xấu nhất của sản phẩm là 32 dòng (20 + 10 + 2 dòng
+  nối) 160 ký tự, 5.120; câu hỏi tổng quát 28 dòng (2 một ngày, 14 ngày). `PAI_MEMORY_OVERALL_SPAN` và
   `PAI_MEMORY_NOTICED_IN_RANK` có tác dụng với `PAI_MEMORY_HITS_TOLD` và
   công tắc riêng của chúng.
 - `PAI_MEMORY_DAY_LINES_NO_WORD`: không cụm thời gian nào trong `about` của
@@ -693,7 +696,7 @@ gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` 
 dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
 tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
 câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
-hạn 6 (`HITS_TOLD_MOST`), kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+hạn của lượt (mỗi mục mà câu trả lời của họ và của phòng có là một chỗ; không còn con số dòng từ #10529 nhóm 4), kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
@@ -715,7 +718,7 @@ cũng nhận các dòng này. Cần pai-memory cùng bản build: bản cũ hơn
 (`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
 R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
 không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
-kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`HITS_TOLD_MOST`)
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm khi đó (`FOCUS_JOURNAL`, bỏ ở #10529 nhóm 4)
 kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
 nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
@@ -726,7 +729,7 @@ của sản phẩm có đặt; của voice, chỉ truyền cho worker second) ch
 cùng the told lines by meaning. Các dòng của chính người hỏi vẫn được xếp y
 như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
 với `PAI_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
-giới hạn sau tất cả việc đó (6, trừ đi số dòng
+giới hạn sau tất cả việc đó (số mục được trả lời, trừ đi số dòng
 của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
 lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
 (`remember::journal_told_up_to`). Không dòng nào được

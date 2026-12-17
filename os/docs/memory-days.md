@@ -703,7 +703,7 @@ left out (the seven days before today and today; a
 named weekday's latest day up to today, a week back after "last" or "since"
 when it is today; the 14 days to today for "fortnight", "couple of weeks",
 "two weeks"; "yesterday" and "last night" the day before, "last week"
-the seven days before today; to today with "since"), and tells up to 6 of them newest first,
+the seven days before today; to today with "since"), and tells them newest first (no line count since #10529 group 4),
 at most 2 of one day, never the person's questions (a line ending in "?", as
 speech to text punctuates it) nor a line holding a secret (a line with,
 e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits
@@ -723,9 +723,10 @@ before.
 With `PAI_MEMORY_NOTICED_IN_RANK=on` (off unless set, on in the product's
 `pai-voice.service`, acting only once `PAI_MEMORY_HITS_TOLD` is on;
 forwarded to the second route's worker, #9674),
-the turn's told lines are the first 6 the memory's search ranked; a noticed
+the turn's told lines are the first `most` the memory's search ranked (6
+then; since #10529 group 4 every entry answered); a noticed
 preference, promise or thread among them is still told first, but one ranked
-below the 6 no longer takes the place of a line ranked above it. On 10 Dec
+below them no longer takes the place of a line ranked above it. On 10 Dec
 (corpus night 1208k, ask noor-a09) the search ranked the answering line 6th,
 a noticed thing ranked 9th took the sixth place, and the lamp said it did not
 know. Under the cap, the same lines in the same order, except for an overall

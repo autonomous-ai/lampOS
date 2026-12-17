@@ -2476,9 +2476,9 @@ trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy 
 Với `PAI_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
 `search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
-phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 6
-dòng (`HITS_TOLD_MOST`, giới hạn kích thước của lời nhắc mà một lượt mang theo;
-thứ hạng của ký ức quyết định dòng nào được kể), mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
+phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Mỗi mục ký ức
+trả lời tối đa một dòng (không còn con số dòng từ #10529 nhóm 4: `limit` và
+`max_bytes` của chính yêu cầu giới hạn nó), mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
 bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
 `HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
 có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
@@ -2614,7 +2614,7 @@ và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu
 đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
 với «fortnight», «couple of weeks», «two weeks»; «yesterday» và «last night» là
 hôm trước, «last week» là bảy ngày trước hôm nay; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+rồi kể các dòng đó, mới nhất trước (không còn con số dòng từ #10529 nhóm 4), mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
 ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
 nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
@@ -2633,9 +2633,10 @@ không dòng nào của những ngày trước đó trong khoảng. Tắt thì n
 
 Với `PAI_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
 sản phẩm `pai-voice.service` nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật, được truyền cho worker second),
-các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
+các dòng được kể của lượt là `most` dòng đầu theo thứ hạng lần tìm của ký ức
+(6 khi đó; từ #10529 nhóm 4 là mọi mục được trả lời); một
 điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
-trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
+trước, nhưng một điều xếp hạng dưới chúng không còn chiếm chỗ của dòng xếp
 trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
 hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
 biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng

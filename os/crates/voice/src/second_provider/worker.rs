@@ -4032,8 +4032,7 @@ pub fn serve(
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
-                    crate::remember::HITS_TOLD_MOST,
+                    "pai-voice second: each spoken turn's hits also tell the lines said in the last {} days that the memory's search answers, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_TOLD_DAYS,
                     crate::remember::HITS_TOLD_ENVIRONMENT
                 );

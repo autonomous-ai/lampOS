@@ -11478,11 +11478,6 @@ fn told_lines_note() -> String {
 /// stemmed recall.
 pub const RECALL_STEM_ENTRIES: u64 = 10;
 
-/// The told text's size bound: at most this many lines of [`HIT_CHARS`]
-/// characters a turn (the product's 6 since #9390). It bounds the prompt a
-/// spoken turn carries; the memory's rank order decides which lines fill
-/// it, and the model calls `recall` for more.
-pub const HITS_TOLD_MOST: usize = 6;
 /// Words a question is asked with, never what it is about: the call and
 /// recall verbs, in [`hit_words`]' form. Only [`overall_span`]'s check
 /// reads them now (a turn's told search asks the words heard).
@@ -11709,9 +11704,10 @@ const OVERALL_FORTNIGHT_PHRASES: &[&[&str]] = &[
 /// in "how has my week been?".
 const OVERALL_WEEK: i64 = 7;
 /// What an overall ask's recall asks for: the memory's most lines and
-/// bytes (`days::find_more` takes at most 50 and 16,384), so six of the
-/// span's statements are left once its questions are out ([`journal_told`]'s
-/// `every`); the answer stays within [`HITS_ANSWER_BYTES`].
+/// bytes (`days::find_more` takes at most 50 and 16,384), so the span's
+/// statements are left once its questions are out ([`journal_told`]'s
+/// `every`), each told while its day holds [`OVERALL_PER_DAY`]; the answer
+/// stays within [`HITS_ANSWER_BYTES`].
 const OVERALL_ASKED: usize = 50;
 const OVERALL_BYTES: usize = 16_384;
 /// The most lines of one day an overall ask is told, so the week is spread.
@@ -12444,7 +12440,7 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 /// lines ([`journal_told`]), then whose they are. The told lines' count
 /// apart, never added to the kept things'. With `room` (someone known's
 /// turn, the room's conversation going on in it), the room's search follows
-/// theirs in what is left of [`HITS_TOLD_MOST`], as
+/// theirs, as
 /// `recall` reads both ([`recall_both`]), none of the room's lines about a
 /// person the day they forgot everything (#2849), after their own note and
 /// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs. With
@@ -12463,6 +12459,14 @@ fn hits_with_journal(
     let (note, journal, _) =
         hits_with_journal_told(socket, person, heard, now_unix_ms, zone, thread, room);
     (note, journal)
+}
+
+/// How many entries a memory answer holds: the told lines' bound
+/// ([`hits_with_journal_told`]), no count of its own (#10529 group 4).
+fn entries_answered(answer: Option<&Value>) -> usize {
+    answer
+        .and_then(|answer| answer["entries"].as_array())
+        .map_or(0, Vec::len)
 }
 
 /// [`hits_with_journal`] with the ids told ([`ToldIds`]).
@@ -12484,7 +12488,6 @@ fn hits_with_journal_told(
     let overall = (overall_span_on() && person.is_some())
         .then(|| overall_span(heard, today))
         .flatten();
-    let most = HITS_TOLD_MOST;
     // The words heard as they are, no span: the memory ranks them (with
     // `recall_v2` it leaves out its common words), and a day the model
     // wants is its `recall`'s `days_ago` (#10529 group 4).
@@ -12587,6 +12590,21 @@ fn hits_with_journal_told(
             answer
         })
     };
+    // The room's after theirs, as recall reads both (`room`: with the told
+    // switch, for someone known); none for an overall ask about their days.
+    let room_answer = match (room, person) {
+        (Some(room_thread), Some(_)) if overall.is_none() => {
+            let (answer, late) = timed(&search, &(None, room_thread.to_vec()));
+            cut += usize::from(late);
+            answer
+        }
+        _ => None,
+    };
+    // No line count (#10529 group 4): the told lines are bounded by what
+    // the memory answered, the entries of their answer and the room's, each
+    // asked within its request's own limit and bytes; every line answered
+    // that the rules below keep may be told.
+    let most = entries_answered(journal.as_ref()) + entries_answered(room_answer.as_ref());
     let (told, texts, count, kept_ids) = match kept {
         Some((told, texts, count, shown)) => (Some(told), texts, count, shown),
         None => (None, vec![], HitsCount::default(), vec![]),
@@ -12647,16 +12665,6 @@ fn hits_with_journal_told(
     // The room's lines apart from theirs: they close with the room's note,
     // never told as the asker's own (Fifth's HOLD on #9623; #4196, #8570).
     let mut room_lines = None;
-    // The room's after theirs, as recall reads both (`room`: with the told
-    // switch, for someone known); none for an overall ask about their days.
-    let room_answer = match (room, person) {
-        (Some(room_thread), Some(_)) if own < most && overall.is_none() => {
-            let (answer, late) = timed(&search, &(None, room_thread.to_vec()));
-            cut += usize::from(late);
-            answer
-        }
-        _ => None,
-    };
     if let (Some(room_thread), Some(person), Some(mut answer)) = (room, person, room_answer) {
         if let Some(client) = DAYS
             .get()
@@ -12675,7 +12683,7 @@ fn hits_with_journal_told(
             zone,
             room_thread,
             &texts,
-            most - own,
+            most.saturating_sub(own),
             false,
         ) {
             ids.journal.extend(more_ids);
@@ -37011,7 +37019,7 @@ mod tests {
         };
         set_hits_told_for_test(true);
         assert_eq!(
-            told(&marked, Some("p-1"), HITS_TOLD_MOST),
+            told(&marked, Some("p-1"), entries_answered(Some(&marked))),
             Some(vec![2, 1, 3, 4, 5]),
             "the free places take the rest"
         );
@@ -37026,7 +37034,7 @@ mod tests {
             "a full cap"
         );
         assert_eq!(
-            told(&marked, None, HITS_TOLD_MOST),
+            told(&marked, None, entries_answered(Some(&marked))),
             Some(vec![1]),
             "the room's"
         );
@@ -37279,7 +37287,7 @@ mod tests {
     }
 
     /// #9996's TOLD_MEANING block under #9972's cap (#9999 pre-review P2-1):
-    /// the turn's cap is [`HITS_TOLD_MOST`],
+    /// the turn's bound is the entries the memory answered,
     /// so five of their own lines sharing a word all stay and a marked line
     /// takes the one place left; never cut to three.
     #[test]
@@ -37465,8 +37473,9 @@ mod tests {
                     line(1, "The wedding is in June", false),
                     line(3, "Aunt Rose is flying in for it", true)
                 ]}),
-                // The room's: one line for a "day" ask, more than the cap for
-                // a "cake" ask, else two, each sharing a word.
+                // The room's: one line for a "day" ask, seven (more than a
+                // count of 6 once kept) for a "cake" ask, else two, each
+                // sharing a word.
                 _ if asks("day?") => {
                     json!({"ok":true,"entries":[line(40, "Our wedding toast is ready", false)]})
                 }
@@ -37511,8 +37520,8 @@ mod tests {
         );
         assert_eq!(
             told("told-meaning-room-many", many),
-            [40, 41, 42, 43, 44, 45],
-            "the room's at the cap: none marked told"
+            [2, 3, 40, 41, 42, 43, 44, 45, 46],
+            "no line count: every room line and their 2 marked lines told"
         );
     }
 
@@ -38920,9 +38929,10 @@ mod tests {
         }
     }
 
-    /// U2 (night 1211, linus-a11): the line a change changes shares a word but
-    /// the cap cuts it; its change is told after the six lines, marked, and
-    /// none of them gives way.
+    /// U2 (night 1211, linus-a11): the line a change changes shares a word and
+    /// was ranked past a count of 6 that once cut it; with no line count
+    /// (#10529 group 4) it is told too, its change just before it, marked,
+    /// and none of the six gives way.
     #[test]
     fn a_change_of_a_line_the_cap_cut_is_told_after_the_cap() {
         const NOW: u64 = 1_792_000_000_000;
@@ -38956,7 +38966,7 @@ mod tests {
         set_hits_told_for_test(false);
         let _ = std::fs::remove_file(&socket);
         let note = note.unwrap().0;
-        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21]);
+        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21, 20]);
         assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
         assert!(
             note.contains("they want synthwave. (they said earlier on"),
@@ -39054,7 +39064,9 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                // A `most` below the answer, for this rule's own order: the
+                // product's is every entry answered (#10529 group 4).
+                6,
                 false,
                 0,
             );
@@ -39069,17 +39081,17 @@ mod tests {
             "the 10th told, the 17th not"
         );
         assert_eq!(count.linked, 1, "a tier line takes no room's place");
-        assert!(count.bytes <= HITS_TOLD_MOST * HIT_CHARS, "{}", count.bytes);
+        assert!(count.bytes <= 6 * HIT_CHARS, "{}", count.bytes);
         // Six lines of 147 characters leave 78 of the 960, room for the 10th's 33;
         // six of 157 leave 18, none.
         let long = format!("the kayak trip {}", "x".repeat(130));
         let (ids, count) = told(&entries(&long));
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6, 10]);
-        assert!(count.bytes <= HITS_TOLD_MOST * HIT_CHARS, "{}", count.bytes);
+        assert!(count.bytes <= 6 * HIT_CHARS, "{}", count.bytes);
         let long = format!("the kayak trip {}", "x".repeat(140));
         let (ids, count) = told(&entries(&long));
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "no room left for the tier");
-        assert!(count.bytes <= HITS_TOLD_MOST * HIT_CHARS, "{}", count.bytes);
+        assert!(count.bytes <= 6 * HIT_CHARS, "{}", count.bytes);
     }
 
     /// #10743: the told tier takes only lines the main told loop would have
@@ -39543,50 +39555,60 @@ mod tests {
         }
     }
 
-    /// #9390: six told lines ([`HITS_TOLD_MOST`]), and a noticed
-    /// preference told first.
+    /// #10529 group 4 (Leo's rule check): no told-line count. Their own
+    /// answer holds 8 lines sharing the asked word and a noticed
+    /// preference, the room's 2 lines: every one is told (11, more than
+    /// the 6 a count once kept), the noticed one first, each cut to
+    /// [`HIT_CHARS`] characters. The memory's answer is the only bound.
     #[test]
-    fn the_told_lines_are_six_with_noticed_things_first() {
+    fn the_told_lines_are_every_line_answered_with_noticed_things_first() {
         const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let mut entries: Vec<Value> = (1..=7)
-            .map(|n| {
-                json!({"id":n,"kind":"exchange","at_unix_ms":NOW - n * 60_000,
-                "heard":format!("the kayak trip number {n}"),"said":"Okay."})
-            })
-            .collect();
-        entries.push(
-            json!({"id":9,"kind":"observation","at_unix_ms":NOW - 86_400_000,
-            "text":"Prefers kayaking at dawn.","category":"preference","active":true}),
-        );
-        let answer = json!({"ok":true,"entries":entries});
-        let told = || {
-            set_hits_told_for_test(true);
-            let most = HITS_TOLD_MOST;
-            let told = journal_told(
-                &answer,
-                "kayak",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                most,
-                false,
-            );
-            set_hits_told_for_test(false);
-            told.unwrap()
+        let answer = |request: &Value| {
+            let line = |id: u64| {
+                json!({"id":id,"kind":"exchange","at_unix_ms":NOW - id * 60_000,
+                    "heard":format!("the kayak trip number {id} {}", "x".repeat(200)),
+                    "said":"Okay."})
+            };
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) => {
+                    let mut entries: Vec<Value> = (1..=8).map(line).collect();
+                    entries.push(json!({"id":9,"kind":"observation",
+                        "at_unix_ms":NOW - 86_400_000,"text":"Prefers kayaking at dawn.",
+                        "category":"preference","active":true}));
+                    json!({"ok":true,"entries":entries})
+                }
+                _ => json!({"ok":true,"entries":[line(21), line(22)]}),
+            }
         };
-        // With the told tier's 3 more (#10743).
-        let (on, count, _) = told();
-        assert_eq!(count.told, 8, "{on}");
-        assert!(
-            on.lines()
-                .next()
-                .unwrap()
-                .starts_with("- Prefers kayaking at dawn. (noticed about them"),
-            "{on}"
+        let (socket, served) = memory_within("told-every-line", 3, answer);
+        set_hits_told_for_test(true);
+        let (note, count, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "how was the kayak trip?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
         );
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(asked.len(), 3, "kept, theirs, the room's");
+        assert_eq!(ids.journal, [9, 1, 2, 3, 4, 5, 6, 7, 8, 21, 22]);
+        assert_eq!(count.told, 11);
+        let (note, _) = note.unwrap();
+        let lines: Vec<&str> = note.lines().filter(|line| line.starts_with("- ")).collect();
+        assert_eq!(lines.len(), 11, "{note}");
+        assert!(
+            lines[0].starts_with("- Prefers kayaking at dawn. (noticed about them"),
+            "{note}"
+        );
+        for line in &lines[1..] {
+            let text = &line[2..line.find(" (").unwrap()];
+            assert_eq!(text.chars().count(), HIT_CHARS, "{line}");
+        }
     }
 
     /// `PAI_MEMORY_NOTICED_IN_RANK`: a noticed thing ranked past the six
@@ -39614,7 +39636,9 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                // A `most` below the answer, for this rule's own order: the
+                // product's is every entry answered (#10529 group 4).
+                6,
                 false,
             );
             set_noticed_in_rank_for_test(false);
@@ -39667,7 +39691,9 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                // A `most` below the answer, for this rule's own order: the
+                // product's is every entry answered (#10529 group 4).
+                6,
                 false,
             );
             set_noticed_in_rank_for_test(false);
@@ -39714,7 +39740,7 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                entries_answered(Some(&answer)),
                 true,
                 0,
             );
@@ -39819,7 +39845,7 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                entries_answered(Some(&answer)),
                 false,
             );
             set_hits_places_20_for_test(false);
@@ -39934,7 +39960,7 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                entries_answered(Some(&answer)),
                 false,
                 TOLD_MEANING_MOST,
             );
@@ -39988,7 +40014,9 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                // A `most` below the answer, for this rule's own order: the
+                // product's is every entry answered (#10529 group 4).
+                6,
                 false,
             );
             set_hits_places_20_for_test(false);
@@ -40090,7 +40118,9 @@ mod tests {
                 None,
                 &[],
                 &[],
-                HITS_TOLD_MOST,
+                // A `most` below the answer, for this rule's own order: the
+                // product's is every entry answered (#10529 group 4).
+                6,
                 true,
                 0,
             );
