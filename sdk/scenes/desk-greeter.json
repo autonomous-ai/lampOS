@@ -7,8 +7,27 @@
       "name": "desk-greeter",
       "title": "Desk greeter",
       "lasts": 36,
+      "story": "You're out. A colleague stops by your desk. Your robot greets them and passes the message on.",
       "promise": "Says hi to whoever stops by and tells them where you went.",
       "example": "desk-greeter",
+      "starter": [
+        "# Desk greeter: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect():",
+        "    print(\"Ready for Desk greeter\", flush=True)",
+        "    with pai.listen(\"humans/familiar\") as faces:",
+        "        for face in faces:",
+        "            if face[\"level\"] == \"new\":          # someone it doesn't know",
+        "                break",
+        "    pai.gesture(\"greeting\", wait=False)",
+        "    pai.say(\"Hi! Alex is in a meeting until half past three.\")",
+        "    with pai.listen(\"work/calendar\") as calendar:",
+        "        for event in calendar:",
+        "            if event.get(\"event\") == \"ended\":   # you're back",
+        "                break",
+        "    pai.say(\"Sam stopped by while you were out.\")"
+      ],
       "start": {
         "you": {
           "at": "away",
@@ -32,7 +51,8 @@
           "who": "sam",
           "to": "across",
           "takes": 3,
-          "shot": "visit"
+          "shot": "visit",
+          "caption": "Sam walks over to your desk."
         },
         {
           "at": 7.5,
@@ -76,7 +96,8 @@
           "who": "you",
           "to": "chair",
           "takes": 2,
-          "shot": "hero"
+          "shot": "hero",
+          "caption": "You come back to your desk."
         },
         {
           "at": 29,
@@ -89,7 +110,8 @@
           "topic": "work/calendar",
           "message": {
             "event": "ended"
-          }
+          },
+          "caption": "Your meeting ends and you sit back down."
         },
         {
           "at": 34,
@@ -100,7 +122,8 @@
             "subject": "Contract signed",
             "waited_for": true,
             "unread": 4
-          }
+          },
+          "caption": "Mail from Priya: Contract signed."
         }
       ],
       "goals": [
@@ -111,29 +134,37 @@
           "topic": "voice/said",
           "never": [
             "voice/said"
-          ]
+          ],
+          "group": "Greet the visitor when they arrive",
+          "hint": "It spoke before anyone arrived: wait for humans/familiar to say level \"new\"."
         },
         {
-          "say": "greeting",
+          "say": "Wave hello",
           "from": 6,
           "to": 10,
           "topic": "body/gesture",
           "is": {
             "state": "began",
             "name": "greeting"
-          }
+          },
+          "group": "Greet the visitor when they arrive",
+          "hint": "No wave: call pai.gesture(\"greeting\") when humans/familiar says level \"new\"."
         },
         {
           "say": "Greet Sam",
           "from": 6,
           "to": 10,
-          "topic": "voice/said"
+          "topic": "voice/said",
+          "group": "Greet the visitor when they arrive",
+          "hint": "No hello: call pai.say with a greeting when humans/familiar says level \"new\"."
         },
         {
           "say": "Tell the owner",
           "from": 29,
           "to": 36,
-          "topic": "voice/said"
+          "topic": "voice/said",
+          "group": "Pass the message on when you're back",
+          "hint": "Nothing for you when you came back: call pai.say when work/calendar says \"ended\"."
         },
         {
           "say": "Three lines at most",
@@ -143,7 +174,9 @@
           "count": [
             0,
             3
-          ]
+          ],
+          "group": "Say three lines at most",
+          "hint": "Too many lines: keep voice/said to three in the whole moment."
         }
       ]
     }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checklist, describeGoal, momentCaption, score, spokenWords, voiceFor, type Rule } from '../../src/moment-text.ts';
 
@@ -55,17 +55,25 @@ test('fallback hints name the topic and its window', () => {
   assert.equal(describeGoal({ say: 'x', same: ['light/drawn', 'light/state'] }, 45), 'At the end, light/drawn and light/state should match.');
 });
 
-test('every morning moment fits the card: a story, at most three goals with hints, and starter code', () => {
-  const file = JSON.parse(readFileSync(new URL('../../../../scenes/morning-work.json', import.meta.url), 'utf8'));
-  for (const moment of file.moments) {
-    assert.ok(moment.story, moment.name);
-    assert.ok(Array.isArray(moment.starter) && moment.starter.every((line: unknown) => typeof line === 'string'), moment.name);
-    const groups = new Set(moment.goals.map((goal: Rule) => goal.group || goal.say));
-    assert.ok(groups.size <= 3, moment.name);
-    assert.ok(moment.goals.every((goal: Rule) => goal.hint), moment.name);
-    // The simulator refuses control characters and links inside scene strings.
-    assert.ok(!JSON.stringify(moment).includes('://') && !/\\[nrt]/.test(JSON.stringify(moment)), moment.name);
-    for (const step of moment.steps) if (['event', 'screen', 'sound'].includes(step.do)) assert.ok(step.caption, step.do);
+// Every moment of a room in the gallery opens the same card, so each one carries the card's data.
+const gallery = ['home-office-morning', 'open-office', 'meeting-room', 'kitchen-counter', 'hotel-front-desk', 'office-reception'];
+test('every gallery room\'s moment fits the card: a story, at most three goals with hints, and starter code', () => {
+  const folder = new URL('../../../../scenes/', import.meta.url);
+  for (const name of readdirSync(folder).filter(file => file.endsWith('.json'))) {
+    const file = JSON.parse(readFileSync(new URL(name, folder), 'utf8'));
+    const room = file.in ?? file.name;
+    if (!gallery.includes(room)) continue;
+    for (const moment of file.moments ?? []) {
+      const where = `${name}: ${moment.name}`;
+      assert.ok(moment.story, where);
+      assert.ok(Array.isArray(moment.starter) && moment.starter.every((line: unknown) => typeof line === 'string'), where);
+      const groups = new Set(moment.goals.map((goal: Rule) => goal.group || goal.say));
+      assert.ok(groups.size <= 3, where);
+      assert.ok(moment.goals.every((goal: Rule) => goal.hint), where);
+      // The simulator refuses control characters and links inside scene strings.
+      assert.ok(!JSON.stringify(moment).includes('://') && !/\\[nrt]/.test(JSON.stringify(moment)), where);
+      for (const step of moment.steps) if (['event', 'screen', 'sound'].includes(step.do)) assert.ok(step.caption, `${where} at ${step.at}`);
+    }
   }
 });
 

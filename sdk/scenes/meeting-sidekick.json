@@ -7,8 +7,27 @@
       "name": "meeting-sidekick",
       "title": "Meeting sidekick",
       "lasts": 48,
+      "story": "A video call is about to start. Your robot glows amber before it, red during it, so nobody walks in.",
       "promise": "Glows amber five minutes before a call, then red while you're on it, so nobody walks in mid-meeting.",
       "example": "meeting-sidekick",
+      "starter": [
+        "# Meeting sidekick: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"work/calendar\") as calendar:",
+        "    print(\"Ready for Meeting sidekick\", flush=True)",
+        "    for event in calendar:",
+        "        if event.get(\"event\") == \"starts_soon\":",
+        "            break",
+        "    with pai.light(\"orange\", 3, wait=False):        # soon",
+        "        for event in calendar:",
+        "            if event.get(\"event\") == \"started\":",
+        "                break",
+        "    with pai.light(\"red\", 3, wait=False):           # on the call",
+        "        for event in calendar:",
+        "            if event.get(\"event\") == \"ended\":",
+        "                break"
+      ],
       "start": {
         "work/calendar": {
           "title": "Sprint review",
@@ -22,7 +41,8 @@
         {
           "at": 0,
           "do": "screen",
-          "value": "laptop"
+          "value": "laptop",
+          "caption": "You open your laptop."
         },
         {
           "at": 2,
@@ -44,12 +64,14 @@
             "title": "Sprint review",
             "with": 3,
             "where": "video"
-          }
+          },
+          "caption": "Sprint review starts in five minutes."
         },
         {
           "at": 10,
           "do": "door",
-          "value": "open"
+          "value": "open",
+          "caption": "Ana and Ben come in for the call."
         },
         {
           "at": 10,
@@ -78,7 +100,8 @@
         {
           "at": 12,
           "do": "door",
-          "value": "closed"
+          "value": "closed",
+          "caption": "The door closes."
         },
         {
           "at": 14,
@@ -116,19 +139,22 @@
             "title": "Sprint review",
             "with": 3,
             "where": "video"
-          }
+          },
+          "caption": "The call starts."
         },
         {
           "at": 23,
           "do": "screen",
-          "value": "call"
+          "value": "call",
+          "caption": "The call starts."
         },
         {
           "at": 23,
           "do": "sound",
           "kind": "speech",
           "db": -30,
-          "takes": 18
+          "takes": 18,
+          "caption": "The call starts."
         },
         {
           "at": 30,
@@ -136,7 +162,8 @@
           "who": "kim",
           "to": "door",
           "takes": 2,
-          "shot": "visit"
+          "shot": "visit",
+          "caption": "Kim comes to the door."
         },
         {
           "at": 32,
@@ -158,7 +185,8 @@
             {
               "at": 32,
               "do": "door",
-              "value": "open"
+              "value": "open",
+              "caption": "Kim opens the door."
             },
             {
               "at": 32,
@@ -196,13 +224,15 @@
             "title": "Sprint review",
             "with": 3,
             "where": "video"
-          }
+          },
+          "caption": "The call ends."
         },
         {
           "at": 41,
           "do": "screen",
           "value": "off",
-          "shot": "hero"
+          "shot": "hero",
+          "caption": "The call ends."
         },
         {
           "at": 41,
@@ -221,7 +251,7 @@
       ],
       "goals": [
         {
-          "say": "Show ['orange', 'yellow', 'warm']",
+          "say": "Glow amber",
           "from": 6,
           "to": 11,
           "topic": "light/drawn",
@@ -231,7 +261,9 @@
               "yellow",
               "warm"
             ]
-          }
+          },
+          "group": "Glow amber before the call",
+          "hint": "No amber: call pai.light(\"orange\", 3) when work/calendar says \"starts_soon\"."
         },
         {
           "say": "Show red",
@@ -241,7 +273,9 @@
           "is": {
             "colour": "red"
           },
-          "hold": 41
+          "hold": 41,
+          "group": "Stay red and quiet during the call",
+          "hint": "Not red for the whole call: call pai.light(\"red\", 3) when work/calendar says \"started\" and keep it until \"ended\"."
         },
         {
           "say": "Stay quiet",
@@ -250,7 +284,9 @@
           "topic": "voice/said",
           "never": [
             "voice/said"
-          ]
+          ],
+          "group": "Stay red and quiet during the call",
+          "hint": "It spoke during the meeting: say nothing (voice/said) until the call ends."
         },
         {
           "say": "Kim stays outside",
@@ -258,7 +294,9 @@
           "to": 36,
           "never": [
             "ears/sudden"
-          ]
+          ],
+          "group": "Stay red and quiet during the call",
+          "hint": "Kim walked in: a red light keeps people out while the call is on."
         },
         {
           "say": "Give the ring back",
@@ -266,7 +304,9 @@
           "same": [
             "light/drawn",
             "light/state"
-          ]
+          ],
+          "group": "Give the ring back after",
+          "hint": "The light stayed changed: release it when work/calendar says \"ended\"."
         }
       ]
     }

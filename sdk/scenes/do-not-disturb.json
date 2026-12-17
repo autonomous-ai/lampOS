@@ -8,7 +8,24 @@
       "title": "Do not disturb",
       "promise": "Deep in work? Lamp turns to a visitor and asks them to come back later.",
       "example": "do-not-disturb",
+      "starter": [
+        "# Do not disturb: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Do not disturb\", flush=True)",
+        "    for line in heard:",
+        "        if line[\"finished\"] and \"minute\" in line[\"text\"]:   # a visitor asks",
+        "            break",
+        "    with pai.light(\"red\", 2, wait=False):                      # busy light",
+        "        pai.gesture(\"greeting\", wait=False)",
+        "        pai.say(\"Deep in focus until three. Can you come back later?\")",
+        "        for line in heard:",
+        "            if line[\"finished\"] and \"Later\" in line[\"text\"]:",
+        "                break"
+      ],
       "lasts": 30,
+      "story": "You're deep in work. Your robot lets passers-by go and kindly asks a visitor to come back later.",
       "start": {
         "you": {
           "pose": "type",
@@ -31,7 +48,8 @@
           "do": "walk",
           "from": "aisle-left",
           "to": "aisle-right",
-          "takes": 4
+          "takes": 4,
+          "caption": "Someone walks past your desk."
         },
         {
           "at": 9.0,
@@ -39,7 +57,8 @@
           "do": "walk",
           "to": "across",
           "takes": 3,
-          "shot": "visit"
+          "shot": "visit",
+          "caption": "Mai walks over to your desk."
         },
         {
           "at": 12.5,
@@ -77,7 +96,9 @@
           "never": [
             "body/gesture",
             "voice/said"
-          ]
+          ],
+          "group": "Let passers-by go",
+          "hint": "It reacted to someone walking past: do nothing until voice/heard brings a question."
         },
         {
           "say": "It turns to the visitor",
@@ -86,7 +107,9 @@
           "topic": "body/gesture",
           "is": {
             "state": "began"
-          }
+          },
+          "group": "Ask the visitor to come back later",
+          "hint": "It never turned to the visitor: call pai.gesture when voice/heard says \"got a minute\"."
         },
         {
           "say": "It asks once, kindly",
@@ -96,7 +119,9 @@
           "count": [
             1,
             1
-          ]
+          ],
+          "group": "Ask the visitor to come back later",
+          "hint": "Say exactly one kind line (voice/said) when the visitor asks."
         },
         {
           "say": "It gives the light back",
@@ -104,7 +129,9 @@
           "same": [
             "light/drawn",
             "light/state"
-          ]
+          ],
+          "group": "Give the light back",
+          "hint": "The light stayed changed: use \"with pai.light(...):\" so it is released on light/request."
         }
       ]
     }
