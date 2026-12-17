@@ -34,9 +34,21 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     lessons = false;
     map = network;
     selected = item;
+    navigate();
+    pane.scrollIntoView({ block: 'nearest' });
+  }
+
+  // The new view replaces the button that opened it. Keep keyboard users in Learn,
+  // without taking focus on a model click or a background update.
+  function navigate() {
+    const keyboard = box.querySelector('button:focus-visible');
     draw();
     box.scrollTop = 0;
-    pane.scrollIntoView({ block: 'nearest' });
+    if (keyboard) {
+      const back = box.querySelector<HTMLButtonElement>('.learn-nav + button');
+      const active = box.querySelector<HTMLButtonElement>('.learn-nav [aria-pressed=true]');
+      (back ?? active)?.focus({ preventScroll: true });
+    }
   }
 
   function draw() {
@@ -48,7 +60,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
     if (!visible) return;
     const row = el('div', '', 'learn-row learn-nav');
     const taught = profile.lessons ?? [];
-    const learn = (item?: Lesson) => { lessons = true; map = false; selected = undefined; lesson = item; draw(); box.scrollTop = 0; };
+    const learn = (item?: Lesson) => { lessons = true; map = false; selected = undefined; lesson = item; navigate(); };
     row.append(button('Parts', () => show(false)), button('How it works', () => show(true)),
       ...(taught.length ? [button('Lessons', () => learn())] : []));
     row.children[lessons ? 2 : Number(map)].setAttribute('aria-pressed', 'true');
